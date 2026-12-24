@@ -2,6 +2,7 @@ package alu.aiplayer.task;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import net.minecraft.block.Block;
 import net.minecraft.world.World;
@@ -9,10 +10,8 @@ import net.minecraft.world.World;
 import com.google.gson.JsonObject;
 
 import alu.aiplayer.bot.Bot;
-import alu.aiplayer.nav.Goal;
-import alu.aiplayer.nav.Navigator;
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.nav.Rules;
-import alu.aiplayer.util.J;
 
 /**
  * Digs out everything in a box, one layer at a time from the top, so nothing is ever dug from underneath and the
@@ -20,13 +19,9 @@ import alu.aiplayer.util.J;
  */
 public class ClearTask extends AreaTask {
 
-    static final int MAX_VOLUME = 32768;
-
-    protected int x1, y1, z1, x2, y2, z2;
     private int stage;
     private int layerY;
     private List<int[]> layer = new ArrayList<>();
-    private int[] current;
     private int removedAtSweep;
     private int pass = 1;
     private final List<int[]> retry = new ArrayList<>();
@@ -35,17 +30,8 @@ public class ClearTask extends AreaTask {
 
     public ClearTask(JsonObject params) {
         this("clear", params);
-        setBox(
-            J.reqCoord(params, "x1"),
-            J.reqHeight(params, "y1"),
-            J.reqCoord(params, "z1"),
-            J.reqCoord(params, "x2"),
-            J.reqHeight(params, "y2"),
-            J.reqCoord(params, "z2"));
-        long volume = ((long) x2 - x1 + 1) * ((long) y2 - y1 + 1) * ((long) z2 - z1 + 1);
-        if (volume > MAX_VOLUME) {
-            throw new IllegalArgumentException("the box holds " + volume + " cells; the limit is " + MAX_VOLUME);
-        }
+        readBox(0, 255);
+        boxSet();
     }
 
     protected ClearTask(String type, JsonObject params) {
@@ -53,12 +39,11 @@ public class ClearTask extends AreaTask {
     }
 
     protected final void setBox(int ax, int ay, int az, int bx, int by, int bz) {
-        x1 = Math.min(ax, bx);
-        x2 = Math.max(ax, bx);
-        y1 = Math.max(0, Math.min(ay, by));
-        y2 = Math.min(255, Math.max(ay, by));
-        z1 = Math.min(az, bz);
-        z2 = Math.max(az, bz);
+        setBox(ax, ay, az, bx, by, bz, 0, 255);
+        boxSet();
+    }
+
+    private void boxSet() {
         rule = Rules.within(x1, y1, z1, x2, y2, z2);
         layerY = y2;
     }
@@ -67,13 +52,7 @@ public class ClearTask extends AreaTask {
     public void start(Bot bot) {
         super.start(bot);
         if (!withinTravel((x1 + x2) / 2, (z1 + z2) / 2)) return;
-        phase = "going to the area";
-        nav.go(Goal.column((x1 + x2) / 2, (z1 + z2) / 2, approachRange()), Rules.NATURAL_ONLY);
-    }
-
-    /** Close enough that the whole area is loaded and the first target is a short walk. */
-    private int approachRange() {
-        return Math.max(4, Math.max(x2 - x1, z2 - z1) / 2 + 6);
+        approach(Rules.NATURAL_ONLY);
     }
 
     @Override
@@ -81,41 +60,21 @@ public class ClearTask extends AreaTask {
         if (busyWithErrand()) return;
         switch (stage) {
             case 0:
-                if (approach()) {
+                if (atArea()) {
                     stage = 1;
                     beginClearing();
                 }
                 break;
-            case 1: {
-                int r = clearTick();
-                if (r > 0) {
+            case 1:
+                if (clearTick() > 0) {
                     stage = 2;
                     sweep(x1, y1, z1, x2, y2, z2);
                 }
                 break;
-            }
             default:
-                afterClearing();
+                if (!tidying() && !finished()) finish();
                 break;
         }
-    }
-
-    /** Returns true once the bot is at the area. Fails the task if it cannot get near. */
-    protected boolean approach() {
-        // The bot may ignore height here: it only has to be near enough for the chunks to be loaded.
-        int dx = bot.blockX() - (x1 + x2) / 2, dz = bot.blockZ() - (z1 + z2) / 2;
-        int r = approachRange();
-        if (dx * dx + dz * dz <= r * r) {
-            nav.stop();
-            return true;
-        }
-        Navigator.Status st = nav.tick();
-        if (st == Navigator.Status.FAILED) {
-            fail(nav.failCode, "cannot get to the area: " + nav.failMessage);
-            return false;
-        }
-        if (st == Navigator.Status.ARRIVED) return true;
-        return false;
     }
 
     protected void beginClearing() {
@@ -137,7 +96,7 @@ public class ClearTask extends AreaTask {
     /** One tick of clearing. Returns 1 when the box is clear, 0 while working, -1 if the task failed. */
     protected int clearTick() {
         if (current != null) {
-            Act a = digCell(current[0], current[1], current[2]);
+            Act a = digCell(current);
             if (a == Act.BUSY) return 0;
             if (a == Act.FAILED) return -1;
             if (a == Act.UNREACHABLE) outOfReach(current);
@@ -159,7 +118,7 @@ public class ClearTask extends AreaTask {
                     // What could not be reached the first time may be reachable now that the bot carries blocks
                     // to climb with. One more pass over the layers that had such cells.
                     pass = 2;
-                    for (int[] c : retry) gaveUp.remove(key(c[0], c[1], c[2]));
+                    for (int[] c : retry) gaveUp.remove(key(c));
                     retry.clear();
                     layerY = y2;
                     return 0;
@@ -194,13 +153,13 @@ public class ClearTask extends AreaTask {
         layer.add(cell);
         for (int[] c : layer) {
             if (isFoliage(w, c[0], c[1], c[2])) {
-                skip(c[0], c[1], c[2], "foliage out of reach");
+                skip(c, "foliage out of reach");
             } else if (pass == 1) {
-                gaveUp.add(key(c[0], c[1], c[2]));
+                gaveUp.add(key(c));
                 retry.add(c);
             } else {
                 unreachable++;
-                skip(c[0], c[1], c[2], "unreachable");
+                skip(c, "unreachable");
             }
         }
         layer.clear();
@@ -208,7 +167,7 @@ public class ClearTask extends AreaTask {
     }
 
     /** Item ids a drop-off trip should leave with the bot (in limited amount) because the task needs them. */
-    protected java.util.Set<String> keepOnDropoff() {
+    protected Set<String> keepOnDropoff() {
         return null;
     }
 
@@ -222,20 +181,20 @@ public class ClearTask extends AreaTask {
         layerY = y2;
     }
 
-    protected void afterClearing() {
-        if (tidying() || finished()) return;
-        if (!dropoff.isEmpty() && removed > 0 && stage == 2) {
-            stage = 3;
-            startDropoff(null, null);
+    private boolean droppedOff;
+
+    /** Ends the task, after one last trip to the drop-off when there is one and something was dug. */
+    protected final void finish() {
+        if (droppedOff || dropoff.isEmpty() || removed == 0) {
+            done();
             return;
         }
-        done();
+        droppedOff = true;
+        startDropoff(null, null);
     }
 
     @Override
     protected JsonObject summary() {
-        JsonObject o = super.summary();
-        o.addProperty("clearedDownTo", Math.max(y1, layerY + 1));
-        return o;
+        return Json.put(super.summary(), "clearedDownTo", Math.max(y1, layerY + 1));
     }
 }

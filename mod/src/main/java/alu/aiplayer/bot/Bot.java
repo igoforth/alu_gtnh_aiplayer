@@ -613,6 +613,28 @@ public final class Bot implements BotConnection.Listener {
         return MathHelper.floor_double(player().posZ);
     }
 
+    /** Whether a screen other than the player's own inventory is open. */
+    public boolean screenOpen() {
+        return player().openContainer != player().inventoryContainer;
+    }
+
+    /** Closes the open screen, if there is one, and says whether there was. */
+    public boolean closeScreen() {
+        boolean open = screenOpen();
+        if (open) conn().closeWindow();
+        return open;
+    }
+
+    /** The cell the feet are in, {x, y, z}. */
+    public static int[] feet(EntityPlayerMP p) {
+        return new int[] { MathHelper.floor_double(p.posX), MathHelper.floor_double(p.posY + 0.01), MathHelper.floor_double(p.posZ) };
+    }
+
+    /** The cell the feet are in, as JSON. */
+    public JsonObject block() {
+        return Json.pos(feet(player()));
+    }
+
     private static final class Heard {
 
         final long seq;

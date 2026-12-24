@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
@@ -18,6 +17,7 @@ import com.google.gson.JsonObject;
 
 import alu.aiplayer.act.Inventories;
 import alu.aiplayer.act.ItemFilter;
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.nav.Rules;
 import alu.aiplayer.util.Names;
 import alu.aiplayer.world.Blueprint;
@@ -39,10 +39,6 @@ public final class BlueprintTask extends ClearTask {
     private final BlueprintPlan plan;
     private final Set<String> materialIds;
     private int stage;
-    private List<int[]> targets = new ArrayList<>();
-    private List<int[]> deferred = new ArrayList<>();
-    private boolean progressSinceDeferral;
-    private int[] current;
     /** A cell being dug out during placing: a climbing block of the bot's own, or a block that came out wrong. */
     private int[] digging;
     private boolean placeAfterDigging;
@@ -87,7 +83,7 @@ public final class BlueprintTask extends ClearTask {
         if (busyWithErrand()) return;
         switch (stage) {
             case 0:
-                if (approach()) {
+                if (atArea()) {
                     beginClearing();
                     stage = 1;
                 }
@@ -117,7 +113,7 @@ public final class BlueprintTask extends ClearTask {
                 if (!dropoff.isEmpty() && removed > 0) startDropoff(materialIds, null);
                 break;
             default:
-                finish();
+                wrapUp();
                 break;
         }
     }
@@ -138,16 +134,12 @@ public final class BlueprintTask extends ClearTask {
     protected List<int[]> cellsToDig(int ax, int y, int az, int bx, int bz) {
         World w = bot.player().worldObj;
         List<int[]> cells = plan.cellsToRemove(w, y, gaveUp);
-        if (noToolFor.isEmpty()) return cells;
         // What one block of a kind needed, the others of that kind need too: no use walking up to each.
-        for (Iterator<int[]> it = cells.iterator(); it.hasNext();) {
-            int[] c = it.next();
-            String id = Names.blockId(w.getBlock(c[0], c[1], c[2]));
-            if (!noToolFor.contains(id)) continue;
-            String why = noToolWhy.get(id);
-            skip(c[0], c[1], c[2], why != null ? why : "no tool for " + id);
-            it.remove();
-        }
+        if (!noToolWhy.isEmpty()) cells.removeIf(c -> {
+            String why = noToolWhy.get(Names.blockId(w.getBlock(c[0], c[1], c[2])));
+            if (why != null) skip(c, why);
+            return why != null;
+        });
         return cells;
     }
 
@@ -177,9 +169,9 @@ public final class BlueprintTask extends ClearTask {
         World w = bot.player().worldObj;
         phase = "placing";
         if (digging != null) {
-            Act a = digCell(digging[0], digging[1], digging[2]);
+            Act a = digCell(digging);
             if (a == Act.BUSY || a == Act.FAILED) return;
-            if (a == Act.UNREACHABLE) skip(digging[0], digging[1], digging[2], "unreachable");
+            if (a == Act.UNREACHABLE) skip(digging, "unreachable");
             else if (a == Act.OK && placeAfterDigging) targets.add(digging);
             digging = null;
             return;
@@ -196,7 +188,7 @@ public final class BlueprintTask extends ClearTask {
                     digging = current;
                     placeAfterDigging = true;
                 } else {
-                    skip(x, y, z, "something else is there");
+                    skip(current, "something else is there");
                 }
             } else if (s == BlueprintPlan.State.PLACE) {
                 if (unavailable.contains(kind.index)) {
@@ -207,7 +199,7 @@ public final class BlueprintTask extends ClearTask {
                 } else {
                     int before = placed;
                     // A block that comes out one way or another by how it is placed is placed to come out as drawn.
-                    Act a = placeCell(x, y, z, kind.item, kind.facing ? kind.meta : -1);
+                    Act a = placeCell(current, kind.item, kind.facing ? kind.meta : -1);
                     if (a == Act.BUSY || a == Act.FAILED) return;
                     if (a == Act.NEED_MATERIAL) {
                         needMaterial(kind);
@@ -235,21 +227,8 @@ public final class BlueprintTask extends ClearTask {
             waiting = new ArrayList<>();
             postponed.clear();
         }
-        if (targets.isEmpty()) {
-            if (!deferred.isEmpty() && progressSinceDeferral) {
-                // Blocks that had nothing to go against may have neighbours now.
-                targets = deferred;
-                deferred = new ArrayList<>();
-                progressSinceDeferral = false;
-            } else {
-                for (int[] d : deferred) skip(d[0], d[1], d[2], why(d[0], d[1], d[2], "nothing to place against"));
-                deferred.clear();
-                stage = 4;
-                return;
-            }
-        }
-        current = takeNearest(targets, true);
-        if (current != null) note = "layer y=" + current[1];
+        if (nextTarget()) note = "layer y=" + current[1];
+        else stage = 4;
     }
 
     private void placedOrFound(World w, int x, int y, int z, boolean byThisBot) {
@@ -260,18 +239,18 @@ public final class BlueprintTask extends ClearTask {
         }
         if (byThisBot) {
             // It went in as something other than what is drawn. Out it comes; a player will have to place this one.
-            skip(x, y, z, "came out differently than drawn");
+            skip(current, "came out differently than drawn");
             digging = current;
             placeAfterDigging = false;
         } else {
-            skip(x, y, z, "something else is there");
+            skip(current, "something else is there");
         }
     }
 
     static final String LAYER_GIVEN_UP = "not tried: 3 cells of this layer in a row were unreachable";
 
     private void tooFar(int[] cell) {
-        skip(cell[0], cell[1], cell[2], why(cell[0], cell[1], cell[2], "unreachable"));
+        skip(cell, "unreachable");
         if (nav.climbingBlocksWouldTake > 0 && Rules.scaffold(bot.player()) == null) needsClimbingBlocks = true;
         if (cell[1] != failingLayer) {
             failingLayer = cell[1];
@@ -281,12 +260,10 @@ public final class BlueprintTask extends ClearTask {
         // Three in a row on one layer with nothing placed in between: the rest of it is most likely just as far
         // out of reach, and finding that out cell by cell costs a path search each. Those cells were not tried,
         // and the result says so: from somewhere else they may well be within reach.
-        for (Iterator<int[]> it = targets.iterator(); it.hasNext();) {
-            int[] t = it.next();
-            if (t[1] != failingLayer) continue;
-            skip(t[0], t[1], t[2], LAYER_GIVEN_UP);
-            it.remove();
-        }
+        targets.removeIf(t -> {
+            if (t[1] == failingLayer) skip(t, LAYER_GIVEN_UP);
+            return t[1] == failingLayer;
+        });
         layerFailures = 0;
     }
 
@@ -319,18 +296,14 @@ public final class BlueprintTask extends ClearTask {
             fail("inventory_full", "there is no room in the inventory to fetch building blocks");
             return;
         }
-        fetch(want, new Runnable() {
-
-            @Override
-            public void run() {
-                relieved = false;
-                phase = "placing";
-                EntityPlayerMP p = bot.player();
-                for (Blueprint.Kind k : asked) if (Inventories.count(p, k.item) == 0) unavailable.add(k.index);
-                targets.addAll(waiting);
-                waiting.clear();
-                postponed.clear();
-            }
+        fetch(want, () -> {
+            relieved = false;
+            phase = "placing";
+            EntityPlayerMP p = bot.player();
+            for (Blueprint.Kind k : asked) if (Inventories.count(p, k.item) == 0) unavailable.add(k.index);
+            targets.addAll(waiting);
+            waiting.clear();
+            postponed.clear();
         });
     }
 
@@ -398,29 +371,24 @@ public final class BlueprintTask extends ClearTask {
 
     // ---- wrapping up ----------------------------------------------------------------------------------------
 
-    private void finish() {
+    private void wrapUp() {
         finishing = true;
         int missing = 0;
         JsonArray list = new JsonArray();
         for (Blueprint.Kind k : plan.blueprint.kinds) {
             if (starved[k.index] == 0) continue;
             missing += starved[k.index];
-            JsonObject m = BlueprintPlan.kindJson(k);
-            m.addProperty("count", starved[k.index]);
-            list.add(m);
+            list.add(Json.put(BlueprintPlan.kindJson(k), "count", starved[k.index]));
         }
         if (missing == 0) {
             done();
             return;
         }
-        JsonObject detail = new JsonObject();
-        detail.add("missing", list);
-        if (supplyProblem != null) detail.addProperty("supplyProblem", supplyProblem);
         fail(
             "no_material",
             missing + " blocks were left unplaced for want of material"
                 + (supply.isEmpty() ? "; no supply container was given" : ""),
-            detail);
+            Json.of("missing", list, "supplyProblem", supplyProblem));
     }
 
     private static final String[] COUNTS = { "cells", "done", "toPlace", "byHand", "blocked", "extra", "unloaded" };
@@ -432,7 +400,7 @@ public final class BlueprintTask extends ClearTask {
         JsonObject o = super.summary();
         o.remove("clearedDownTo");
         if (needsClimbingBlocks) o.addProperty("needsClimbingBlocks", true);
-        if (!finishing || bot == null || !bot.online()) return o;
+        if (!finishing || !online()) return o;
         // How the place compares with the drawing now that the work has stopped.
         JsonObject s = plan.survey(bot.player().worldObj, bot.player(), false);
         JsonObject now = new JsonObject();

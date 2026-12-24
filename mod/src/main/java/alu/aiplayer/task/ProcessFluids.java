@@ -11,6 +11,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.util.J;
 
 /** Two independent measurements: GT's pending products for completed rounds, and the change in visible stock. */
@@ -59,10 +60,7 @@ final class ProcessFluids {
         if (!made.isEmpty()) {
             JsonArray products = new JsonArray();
             for (Map.Entry<String, Long> e : made.entrySet()) {
-                JsonObject f = new JsonObject();
-                f.addProperty("fluid", e.getKey());
-                f.addProperty("amount", e.getValue());
-                products.add(f);
+                products.add(Json.of("fluid", e.getKey(), "amount", e.getValue()));
             }
             result.add(observation ? "observedMadeFluids" : "madeFluids", products);
         }
@@ -77,13 +75,7 @@ final class ProcessFluids {
         JsonArray changes = new JsonArray();
         for (String fluid : kinds) {
             long a = was.getOrDefault(fluid, 0L), b = now.getOrDefault(fluid, 0L);
-            if (a == b) continue;
-            JsonObject change = new JsonObject();
-            change.addProperty("fluid", fluid);
-            change.addProperty("before", a);
-            change.addProperty("after", b);
-            change.addProperty("delta", b - a);
-            changes.add(change);
+            if (a != b) changes.add(Json.of("fluid", fluid, "before", a, "after", b, "delta", b - a));
         }
         if (changes.size() > 0 || !made.isEmpty()) result.add("fluidChanges", changes); // []: measured, no net change
     }
