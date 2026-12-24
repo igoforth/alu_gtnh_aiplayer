@@ -83,10 +83,12 @@ function CallRow({ call }: { call: HelperCall }) {
   const args = describeArgs(call.input, itemName) ?? call.input
   return (
     <details className="fold helper-call">
-      <summary className={`now-tool${call.isError ? ' is-error' : ''}`}>
+      <summary className={`now-tool flex gap-2 items-baseline min-w-0 ${call.isError ? 'is-error' : ''}`}>
         <span className="feed-tool">{call.name}</span>
-        <span className="now-tool-args">{args}</span>
-        <span className="now-tool-result">{call.result === undefined ? _('(not back yet)') : `→ ${firstLine(call.result, 160)}`}</span>
+        <span className="truncate flex-[0_1_auto] min-w-0">{args}</span>
+        <span className="truncate flex-[1_1_30%] min-w-0 text-muted text-md in-[.now-tool.is-error]:text-bad in-[.now-tool.pending]:text-warn">
+          {call.result === undefined ? _('(not back yet)') : `→ ${firstLine(call.result, 160)}`}
+        </span>
       </summary>
       <pre className="code">{_('Arguments: {{args}}', { args: call.input })}</pre>
       {call.result !== undefined ? <pre className={`code${call.isError ? ' bad' : ''}`}>{call.result}</pre> : null}
@@ -101,15 +103,15 @@ function StepBlock({ step }: { step: HelperStep }) {
   if (typeof step.inputTokens === 'number')
     bits.push(_('in {{input}} / out {{output}}', { input: compact(step.inputTokens), output: compact(step.outputTokens ?? 0) }))
   return (
-    <div className={`helper-step${step.error ? ' failed' : ''}`}>
+    <div className={`helper-step py-1 ${step.error ? 'failed' : ''}`}>
       <div className="step-head">
-        <span className="step-n">{_('Step {{n}}', { n: step.n })}</span>
+        <span className="in-[.helper-step.failed]:text-bad text-model font-semibold">{_('Step {{n}}', { n: step.n })}</span>
         {step.final ? (
           <span className="chip warn" title={_('It reached the step limit: this step cannot call tools and writes what it hands back')}>
             {_('Last step')}
           </span>
         ) : null}
-        {typeof step.ms !== 'number' && !step.error ? <span className="thinking">{_('Thinking…')}</span> : null}
+        {typeof step.ms !== 'number' && !step.error ? <span className="thinking text-model">{_('Thinking…')}</span> : null}
         {bits.map((b) => (
           <span key={b} className="muted">
             {b}
@@ -118,7 +120,7 @@ function StepBlock({ step }: { step: HelperStep }) {
         {step.error ? <span className="bad">{step.error}</span> : null}
       </div>
       {step.text ? (
-        <div className="model-text">
+        <div className="model-text flex gap-2 items-baseline text-md text-[#cdc6f3] py-0.5 wrap-anywhere whitespace-pre-wrap">
           <span className="label">{_('It wrote')}</span>
           <span>{step.text}</span>
         </div>
@@ -143,7 +145,7 @@ function ProcessBox({ summary }: { summary: HelperSummary }) {
     <div className="helper-process">
       <div className="now-row">
         <span className="now-key">{_('Task')}</span>
-        <div className="now-val helper-task">{r.task}</div>
+        <div className="now-val whitespace-pre-wrap wrap-anywhere">{r.task}</div>
       </div>
       {r.model ? (
         <div className="now-row">
@@ -163,9 +165,9 @@ function ProcessBox({ summary }: { summary: HelperSummary }) {
         </div>
       ) : null}
       {r.status !== 'running' ? (
-        <div className="helper-final">
+        <div className="helper-final mt-2 py-2 px-2.5 rounded-md bg-raised">
           <div className="now-key">{_('Handed back to the talk line')}</div>
-          {r.final ? <div className="helper-final-text">{r.final}</div> : <p className="muted">{_('It left no message.')}</p>}
+          {r.final ? <div className="whitespace-pre-wrap wrap-anywhere">{r.final}</div> : <p className="muted">{_('It left no message.')}</p>}
         </div>
       ) : null}
       <p className="hint">{_('Every step is also on the Chat page (marked "Helper {{id}}").', { id: r.id })}</p>
@@ -198,9 +200,9 @@ function RunningRow({ r, opened }: { r: HelperSummary; opened: boolean }) {
             : _('Finished {{n}} steps, checking', { n: r.steps })
   return (
     <li className="helper-row">
-      <div className="helper-line">
-        <span className="mono helper-id">{r.id}</span>
-        <span className="helper-what" title={r.task}>
+      <div className="helper-line flex items-baseline gap-2 min-w-0">
+        <span className="mono flex-none text-model">{r.id}</span>
+        <span className="helper-what truncate flex-auto min-w-0" title={r.task}>
           {firstLine(r.task)}
         </span>
         <ShowSteps summary={r} opened={opened} />
@@ -214,7 +216,7 @@ function RunningRow({ r, opened }: { r: HelperSummary; opened: boolean }) {
           {_('Stop')}
         </ActButton>
       </div>
-      <div className="helper-sub">
+      <div className="helper-sub flex items-baseline gap-x-3 gap-y-1 min-w-0 mt-0.5 ml-[calc(2ch_+_8px)] text-md">
         <Since since={r.startedAt} label={_('{{doing}} · for', { doing })} className="state think" />
         <span className="muted">{r.maxSteps === 1 ? _('At most 1 step') : _('At most {{n}} steps', { n: r.maxSteps })}</span>
       </div>
@@ -229,16 +231,16 @@ function EndedRow({ r, opened }: { r: HelperSummary; opened: boolean }) {
   const spent = r.endedAt !== undefined ? duration(Math.max(0, r.endedAt - r.startedAt)) : ''
   return (
     <li className="helper-row">
-      <div className="helper-line">
-        <span className="mono helper-id">{r.id}</span>
+      <div className="helper-line flex items-baseline gap-2 min-w-0">
+        <span className="mono flex-none text-model">{r.id}</span>
         <Badge text={end ? t(end[0]) : r.status} tone={end?.[1] ?? ''} />
-        <span className="helper-what" title={r.task}>
+        <span className="helper-what truncate flex-auto min-w-0" title={r.task}>
           {firstLine(r.task)}
         </span>
         <ShowSteps summary={r} opened={opened} />
       </div>
-      <div className="helper-sub">
-        <span className="helper-result" title={r.final ?? ''}>
+      <div className="helper-sub flex items-baseline gap-x-3 gap-y-1 min-w-0 mt-0.5 ml-[calc(2ch_+_8px)] text-md">
+        <span className="truncate flex-auto min-w-0 text-muted" title={r.final ?? ''}>
           {r.final ? `→ ${firstLine(r.final, 120)}` : _('(left no message)')}
         </span>
         <span className="muted">
@@ -287,13 +289,13 @@ export function Helpers() {
   const running = helpers.running ?? []
   const recent = helpers.recent ?? []
   return (
-    <div className="card now-card helpers-card">
+    <div className="card now-card py-3 px-4 helpers-card">
       <div className="now-card-head">
         <span className="tag model">{_('Helper')}</span>
         <strong>{running.length > 0 ? _('{{n}} thinking', { n: running.length }) : _('None thinking')}</strong>
         <span className="muted">{_('Up to {{max}} at once · up to {{steps}} steps each', { max: helpers.max, steps: helpers.maxSteps })}</span>
-        <span className="spacer" />
-        <a className="muted helper-model" href="#settings/models" title={_('Change it under "Settings → Models"')}>
+        <span className="flex-1" />
+        <a className="muted text-sm" href="#settings/models" title={_('Change it under "Settings → Models"')}>
           {_('Model: {{model}}', { model: modelText(helpers) })}
         </a>
       </div>

@@ -69,7 +69,7 @@ export function TodoPage(_props: PageProps) {
     const c = data.counts ?? {}
     body = (
       <>
-        <div className="row todo-head">
+        <div className="row todo-head items-baseline mb-1">
           <h1 className="page-title fill">{_('Todo list')}</h1>
           <span className="muted">
             {_('{{open}} open · {{waiting}} waiting · {{done}} done', { open: c.open ?? 0, waiting: c.waiting ?? 0, done: c.done ?? 0 })}
@@ -116,7 +116,7 @@ export function TodoPage(_props: PageProps) {
     )
   }
   return (
-    <section id="page-todo" className="page page-todo" aria-label={_('Todo')}>
+    <section id="page-todo" className="page page-todo max-w-245" aria-label={_('Todo')}>
       {body}
     </section>
   )

@@ -182,7 +182,7 @@ function PresenceForm({ bot }: { bot: BotConfig }) {
         <span className="muted">{_('after')}</span>
         <input
           id="bf-idle-minutes"
-          className="narrow"
+          className="w-24"
           type="number"
           min={0.05}
           max={1440}
@@ -417,12 +417,18 @@ function PersonaForm({ data, two }: { data: BotData; two: boolean }) {
               ? _('Using the default prompt')
               : _('Using a custom prompt')}
         </span>
-        <span className="spacer" />
+        <span className="flex-1" />
         <button type="button" className="small" onClick={() => edit({ text: data.defaultPersona, restored: true })}>
           {_('Restore default')}
         </button>
       </div>
-      <textarea id="bf-persona" className="tall" value={v.text} onChange={(ev) => edit({ text: ev.currentTarget.value })} aria-label={_('Persona prompt')} />
+      <textarea
+        id="bf-persona"
+        className="min-h-85"
+        value={v.text}
+        onChange={(ev) => edit({ text: ev.currentTarget.value })}
+        aria-label={_('Persona prompt')}
+      />
       {/* The hints show {{name}} literally: with no value given, i18next leaves the placeholder as written */}
       <p className="hint">
         {two

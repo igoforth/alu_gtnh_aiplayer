@@ -22,25 +22,28 @@ export function NowPage(_props: PageProps) {
     return () => watchLiveClosely(false)
   }, [])
   return (
-    <section id="page-now" className="page page-now" aria-label={_('Now')}>
-      <div className="now-left">
-        <div className="now-work">
+    <section id="page-now" className="page grid grid-cols-[minmax(0,1fr)_384px] gap-5 items-start mid:grid-cols-[minmax(0,1fr)]" aria-label={_('Now')}>
+      <div className="flex flex-col gap-3.5 min-w-0">
+        <div className="flex flex-col gap-3">
           <Work />
         </div>
         <div className="now-helpers">
           <Helpers />
         </div>
-        <div className="now-todo-wrap">
+        <div className="empty:hidden">
           <TodoCard />
         </div>
         <div className="card now-feed">
           <Feed />
         </div>
-        <div className="card now-say">
+        <div className="card py-2.5 px-3">
           <Say />
         </div>
       </div>
-      <div className="now-game" aria-label={_('In the game')}>
+      <div
+        className="now-game flex flex-col gap-3.5 min-w-0 mid:-order-1 mid:grid mid:grid-cols-[repeat(auto-fit,minmax(340px,1fr))] mid:items-start narrow:order-0"
+        aria-label={_('In the game')}
+      >
         <Game />
       </div>
     </section>

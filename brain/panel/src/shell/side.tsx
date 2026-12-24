@@ -66,10 +66,10 @@ function EnvBand({ s }: { s: PanelState }) {
         env.rules ? _('Rules here: {{rules}}', { rules: env.rules }) : _('The server this panel is connected to (change its name under “Settings → Player”)')
       }
     >
-      <span className="env-dot" aria-hidden="true" />
-      <span className="env-name">{env.name}</span>
+      <span className="size-2.25 rounded-[2px] bg-current flex-none" aria-hidden="true" />
+      <span className="truncate flex-1 min-w-0">{env.name}</span>
       {env.rules ? (
-        <a className="env-rules" href="#settings/player">
+        <a className="text-xs font-medium [color:inherit] opacity-85" href="#settings/player">
           {_('Rules')}
         </a>
       ) : null}
@@ -151,18 +151,18 @@ function PlayerCard({ s }: { s: PanelState }) {
     )
   }
   return (
-    <div className="pcard">
+    <div className="pcard flex gap-2.5 items-start pt-0.5 pb-1 px-0.5">
       <PlayerHead name={name} skin={botSkin(o)} scale={5} />
-      <div className="pcard-info">
-        <div className="pcard-name">
+      <div className="flex-1 min-w-0">
+        <div className="pcard-name flex items-center gap-2 text-lg font-[650] leading-[1.3]">
           <span>{name}</span>
           {toggle}
         </div>
-        <div className="pcard-state">{state}</div>
-        {!online && why === 'idle' ? <div className="pcard-note">{_('Back when someone comes')}</div> : null}
+        <div className="flex flex-wrap gap-x-2 gap-y-0.5 items-center text-sm">{state}</div>
+        {!online && why === 'idle' ? <div className="text-xs text-muted mt-0.25">{_('Back when someone comes')}</div> : null}
         {online && live?.online ? (
           <div
-            className="pcard-vitals"
+            className="pcard-vitals flex items-center gap-1 mt-0.75 text-sm tabular-nums"
             title={_('Health {{health}} / {{maxHealth}}, food {{food}} / 20', {
               health: live.health ?? '?',
               maxHealth: live.maxHealth ?? 20,
@@ -205,7 +205,7 @@ export function ModelPicker({ agent, s }: { agent: AgentView; s: PanelState }) {
           : ''
   return (
     <select
-      className="model-pick"
+      className="py-0.75 px-1.5 text-sm text-muted bg-transparent border-line mb-1.25 hover:border-line-strong hover:text-text"
       aria-label={_('Model used by {{line}}', { line: agentLabel(agent) })}
       title={_('A change takes effect from the next turn; no restart needed')}
       disabled={choices.length === 0 || picked !== null}
@@ -244,23 +244,23 @@ function RoutineRow({ agent }: { agent: AgentView }) {
     const status = last ? (LAST_RUN_STATES[last.status ?? ''] ? t(LAST_RUN_STATES[last.status ?? ''] ?? '') : last.status) : ''
     return (
       <div className="lane-row">
-        <span className="lane-name">{_('Routine')}</span>
-        <span className="lane-main muted">{last ? _('None running (last: {{id}}, {{status}})', { id: last.id, status }) : _('None running')}</span>
+        <span className="text-faint text-xs leading-5">{_('Routine')}</span>
+        <span className="min-w-0 muted">{last ? _('None running (last: {{id}}, {{status}})', { id: last.id, status }) : _('None running')}</span>
       </div>
     )
   }
   const over = typeof r.limitMs === 'number' && serverNow() - r.startedAt > r.limitMs * 0.9
   return (
     <div className="lane-row active">
-      <span className="lane-name">{_('Routine')}</span>
-      <div className="lane-main">
-        <div className="lane-line">
+      <span className="text-faint text-xs leading-5">{_('Routine')}</span>
+      <div className="min-w-0">
+        <div className="flex gap-1.5 items-baseline">
           <span className="mono">{r.id}</span>
-          <span className="lane-title" title={r.name}>
+          <span className="truncate min-w-0 font-[550] narrow:in-[.side-status]:whitespace-normal narrow:in-[.side-status]:wrap-anywhere" title={r.name}>
             {r.name || _('(no name)')}
           </span>
         </div>
-        <div className="lane-sub">
+        <div className="flex flex-wrap gap-x-2 gap-y-0 text-xs items-center">
           <Since since={r.startedAt} label={_('Running for')} className={`state ${over ? 'warn' : 'routine'}`} />
           <span className="muted">
             {[
@@ -293,8 +293,8 @@ function BodyRow({ agent }: { agent: AgentView }) {
   if (!task) {
     return (
       <div className="lane-row">
-        <span className="lane-name">{_('Body')}</span>
-        <span className="lane-main muted">
+        <span className="text-faint text-xs leading-5">{_('Body')}</span>
+        <span className="min-w-0 muted">
           {body.error
             ? _('Cannot see it ({{error}})', { error: body.error })
             : queue.length > 0
@@ -316,14 +316,16 @@ function BodyRow({ agent }: { agent: AgentView }) {
   const p = task.progress
   return (
     <div className="lane-row active">
-      <span className="lane-name">{_('Body')}</span>
-      <div className="lane-main">
-        <div className="lane-line">
-          <span className="lane-title">{taskName(task.type)}</span>
+      <span className="text-faint text-xs leading-5">{_('Body')}</span>
+      <div className="min-w-0">
+        <div className="flex gap-1.5 items-baseline">
+          <span className="truncate min-w-0 font-[550] narrow:in-[.side-status]:whitespace-normal narrow:in-[.side-status]:wrap-anywhere">
+            {taskName(task.type)}
+          </span>
           {p && typeof p.done === 'number' && typeof p.total === 'number' && p.total > 0 ? <span className="mono muted">{`${p.done}/${p.total}`}</span> : null}
         </div>
         <ProgressBar ratio={ratio} tone={stale > STALE_TASK_MS ? 'warn' : 'body'} />
-        <div className="lane-sub">
+        <div className="flex flex-wrap gap-x-2 gap-y-0 text-xs items-center">
           {stale > STALE_TASK_MS ? (
             <span
               className="state warn"
@@ -362,7 +364,7 @@ function WaitingRow({ agent }: { agent: AgentView }) {
       <div className="waiting-head">
         <Since since={w.since} label={_('Waiting for an answer')} className="state warn" />
       </div>
-      <div className="waiting-text">{w.text}</div>
+      <div className="text-md wrap-anywhere my-0.5">{w.text}</div>
       <div className="hint">{withLink(_('Reply on the {{page}} and the talk line passes it on.', { page: LINK }), <a href="#chat">{_('Chat page')}</a>)}</div>
     </div>
   )
@@ -422,9 +424,9 @@ function LineCard({ agent, ownsBody, alone, s }: { agent: AgentView; ownsBody: b
     )
   }
   return (
-    <section className={`line-card agent-${agent.agent}`} aria-label={agentLabel(agent)}>
-      <div className="line-head">
-        <span className="line-name" title={agentHint(agent)}>
+    <section className={`line-card border border-line rounded-lg bg-bg pt-2.25 pb-1 px-2.5 agent-${agent.agent}`} aria-label={agentLabel(agent)}>
+      <div className="flex items-center justify-between gap-2 mb-1.5">
+        <span className="font-[650]" title={agentHint(agent)}>
           {alone ? _('Model') : agentLabel(agent)}
         </span>
         <StateChip s={st} />
@@ -497,7 +499,7 @@ export function StopAll({ s, short = false }: { s: PanelState; short?: boolean }
 function LostBanner({ lostAt }: { lostAt: number }) {
   const { _ } = useTranslation()
   return (
-    <div className="lost" role="alert">
+    <div className="lost py-2 px-2.5 border border-[#7a2e2a] rounded-lg bg-bad-bg text-[#ffd0cc] text-md" role="alert">
       <strong>{_('Cannot reach the brain process')}</strong>
       <Since since={lostAt} label={_('for')} />
       <p>
@@ -535,14 +537,14 @@ export function SideStatus({ sheet = false, route }: { sheet?: boolean; route: R
         <PlayerCard s={s} />
       )}
       {squad ? null : (
-        <div className="lines-head">
-          <span className="side-label">{agents.length > 1 ? _('Both lines') : _('What it is doing')}</span>
+        <div className="lines-head flex items-center justify-between gap-2 mt-0.5">
+          <span className="text-xs text-faint tracking-[0.04em]">{agents.length > 1 ? _('Both lines') : _('What it is doing')}</span>
           {sheet ? null : <StopAll s={s} />}
         </div>
       )}
       {squad ? agents.map((a) => <WaitingRow key={a.agent} agent={a} />) : null}
       {squad ? null : agents.length === 0 ? (
-        <p className="muted pad">{s.error ? _('Cannot reach the brain process: {{error}}', { error: s.error }) : _('Asking the brain…')}</p>
+        <p className="muted px-1">{s.error ? _('Cannot reach the brain process: {{error}}', { error: s.error }) : _('Asking the brain…')}</p>
       ) : (
         agents.map((a) => <LineCard key={a.agent} agent={a} ownsBody={a === owner} alone={agents.length === 1} s={s} />)
       )}
@@ -555,7 +557,7 @@ export function SideFoot() {
   const { _ } = useTranslation()
   const s = usePanel()
   const o = s.overview
-  if (!o) return <div className="side-foot muted">{s.error ?? ''}</div>
+  if (!o) return <div className="side-foot flex flex-col gap-0.5 text-xs muted">{s.error ?? ''}</div>
   const b = o.bridge ?? {}
   const u = o.usage?.today
   const limit = o.usage?.dailyTokenLimit ?? 0
@@ -572,15 +574,18 @@ export function SideFoot() {
     ? { calls: num(u.calls), input: num(u.inputTokens), cached: num(u.cacheReadTokens ?? 0), output: num(u.outputTokens), limit: num(limit) }
     : undefined
   return (
-    <div className="side-foot">
-      <div className="foot-row" title={b.lastError && b.state !== 'connected' ? b.lastError : (b.address ?? '')}>
+    <div className="side-foot flex flex-col gap-0.5 text-xs">
+      <div
+        className="foot-row flex gap-2 items-center whitespace-nowrap overflow-hidden"
+        title={b.lastError && b.state !== 'connected' ? b.lastError : (b.address ?? '')}
+      >
         <span className="muted">{_('Game')}</span>
         <span className={`state ${b.state === 'connected' ? 'ok' : b.state === 'connecting' ? 'warn' : 'bad'}`}>{bridgeText}</span>
         {o.server?.tps !== undefined && o.server?.tps !== null ? <span className="muted">{`TPS ${o.server.tps}`}</span> : null}
       </div>
       {u ? (
         <div
-          className="foot-row"
+          className="foot-row flex gap-2 items-center whitespace-nowrap overflow-hidden"
           title={
             limit > 0
               ? _('Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}; daily limit {{limit}}', usage)

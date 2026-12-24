@@ -59,7 +59,7 @@ describe('a todo item in English', () => {
 
   it('the compact item (the "Now" page) can only be checked off, and does not say who wrote it', () => {
     const li = row(waitingTodo, true)
-    assert.equal(li.className, 'todo s-waiting compact')
+    assert.ok(li.matches('.todo.s-waiting.compact'))
     assert.deepEqual(buttons(li), ['✓'])
     assert.doesNotMatch(li.textContent ?? '', /wrote it/)
   })
@@ -191,11 +191,11 @@ describe('the Todo page', () => {
       item(13, 'Old thing', { state: 'done' }),
     ])
     click(liOf(11).querySelector('.todo-check'))
-    await waitFor(() => assert.equal(liOf(11).className, 'todo s-done'))
+    await waitFor(() => assert.ok(liOf(11).matches('.todo.s-done')))
 
     accepts([item(11, 'Mine coal'), item(12, 'Smelt ore', { state: 'waiting', waitingFor: 'coal' }), item(13, 'Old thing', { state: 'done' })])
     click(liOf(11).querySelector('.todo-check'))
-    await waitFor(() => assert.equal(liOf(11).className, 'todo s-open'))
+    await waitFor(() => assert.ok(liOf(11).matches('.todo.s-open')))
 
     click(buttonIn(liOf(11), 'Waiting on…'))
     fireEvent.change(screen.getByRole('textbox', { name: 'What it is waiting on' }), { target: { value: ' Steve bringing a pickaxe ' } })
@@ -208,7 +208,7 @@ describe('the Todo page', () => {
 
     accepts([item(11, 'Mine coal', { state: 'waiting', waitingFor: 'Steve bringing a pickaxe' }), item(12, 'Smelt ore')])
     click(buttonIn(liOf(12), 'Stop waiting'))
-    await waitFor(() => assert.equal(liOf(12).className, 'todo s-open'))
+    await waitFor(() => assert.ok(liOf(12).matches('.todo.s-open')))
 
     vi.stubGlobal('confirm', () => true)
     click(buttonIn(liOf(12), 'Remove…'))

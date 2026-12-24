@@ -44,7 +44,7 @@ function MemoryRow({ note, onAdded }: { note: MemoryNote | null; onAdded?: () =>
   const [key, setKey] = useState(note?.key ?? '')
   const [text, setText] = useState(note?.text ?? '')
   return (
-    <div className="memo">
+    <div className="memo grid grid-cols-[minmax(140px,240px)_minmax(0,1fr)_auto] gap-2.5 items-start py-2.5 border-t border-t-line first:border-t-0 phone:grid-cols-[minmax(0,1fr)]">
       <div className="memo-key">
         <input
           type="text"
@@ -60,7 +60,7 @@ function MemoryRow({ note, onAdded }: { note: MemoryNote | null; onAdded?: () =>
       <div className="memo-text">
         <textarea rows={2} value={text} maxLength={1000} placeholder={_('Content')} aria-label={_('Content')} onChange={(ev) => setText(ev.target.value)} />
       </div>
-      <div className="memo-actions">
+      <div className="flex flex-col gap-1.5 phone:flex-row">
         <ActButton
           className={note ? 'small' : 'small primary'}
           run={() => api<MemoryAnswer>('PUT', '/memory', { key, text, ...(note ? { previousKey: note.key } : {}) })}
@@ -115,7 +115,7 @@ function Memory({ data }: { data: MemoryAnswer }) {
             hint={_('It takes notes by itself (for example the names and uses of homes), and you can add one for it below.')}
           />
         ) : (
-          <div className="memos">
+          <div className="flex flex-col">
             {data.notes.map((note) => (
               // A saved note comes back with a new time, and its row starts again from what was saved
               <MemoryRow key={`${note.key}\u0000${note.updatedAt}`} note={note} />
@@ -125,7 +125,7 @@ function Memory({ data }: { data: MemoryAnswer }) {
       </div>
       <div className="card">
         <h2>{_('New note')}</h2>
-        <div className="memos">
+        <div className="flex flex-col">
           <MemoryRow key={added} note={null} onAdded={() => setAdded((n) => n + 1)} />
         </div>
       </div>

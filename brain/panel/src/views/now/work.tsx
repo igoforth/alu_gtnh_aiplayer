@@ -166,10 +166,12 @@ function LastCallText({ lc }: { lc: LastCall | undefined }) {
 function ToolLines({ step }: { step: Step }) {
   const { _ } = useTranslation()
   return step.tools.map((tool) => (
-    <div key={tool.key} className={`now-tool${tool.isError ? ' is-error' : ''}${tool.pending ? ' pending' : ''}`}>
+    <div key={tool.key} className={`now-tool flex gap-2 items-baseline min-w-0 ${tool.isError ? 'is-error' : ''}${tool.pending ? ' pending' : ''}`}>
       <span className="feed-tool">{tool.name}</span>
-      <span className="now-tool-args">{describeArgs(tool.argsDetail ?? tool.args, itemName) ?? tool.args ?? ''}</span>
-      <span className="now-tool-result">{tool.pending ? _('(not back yet)') : `→ ${tool.result ?? ''}`}</span>
+      <span className="truncate flex-[0_1_auto] min-w-0">{describeArgs(tool.argsDetail ?? tool.args, itemName) ?? tool.args ?? ''}</span>
+      <span className="truncate flex-[1_1_30%] min-w-0 text-muted text-md in-[.now-tool.is-error]:text-bad in-[.now-tool.pending]:text-warn">
+        {tool.pending ? _('(not back yet)') : `→ ${tool.result ?? ''}`}
+      </span>
     </div>
   ))
 }
@@ -189,7 +191,7 @@ function TurnCard({ agent, many }: { agent: NowAgent; many: boolean }) {
   const done = steps.filter((x) => x !== nowStep && x.tools.length > 0)
   const prev = done[done.length - 1]
   return (
-    <div className="card now-card">
+    <div className="card now-card py-3 px-4">
       <div className="now-card-head">
         <span className={`tag ${agent.agent === 'talk' ? 'talk' : 'model'}`}>{many ? agentLabel(agent) : _('Model')}</span>
         <strong>{_('Turn {{n}}', { n: turn.id })}</strong>
@@ -248,13 +250,13 @@ function WaitingCard({ agent }: { agent: NowAgent }) {
   const w = agent.waitingAnswer
   if (!w) return null
   return (
-    <div className="card now-card waiting-card" role="status">
+    <div className="card now-card py-3 px-4 waiting-card border-[#6a531d] bg-[#1d190e]" role="status">
       <div className="now-card-head">
         <span className="tag work">{agentLabel(agent)}</span>
         <strong>{_('It is asking')}</strong>
         <Since since={w.since} label={_('waiting for')} className="state warn" />
       </div>
-      <p className="waiting-question">{w.text}</p>
+      <p className="waiting-question text-lg leading-[1.5] mt-1 mb-2.5 wrap-anywhere whitespace-pre-wrap">{w.text}</p>
       <div className="row">
         <button
           type="button"
@@ -280,16 +282,16 @@ function WaitingText({ waiting }: { waiting: string }) {
   return (
     <>
       <span className="feed-tool">{tool}</span>
-      <span className="now-tool-args">{describeArgs(raw, itemName) ?? raw}</span>
+      <span className="truncate flex-[0_1_auto] min-w-0">{describeArgs(raw, itemName) ?? raw}</span>
     </>
   )
 }
 
 function Counter({ value, label, tone = '' }: { value: string; label: string; tone?: string }) {
   return (
-    <div className={`counter ${tone}`}>
-      <span className="counter-n">{value}</span>
-      <span className="counter-label">{label}</span>
+    <div className={`counter flex items-baseline gap-1.5 ${tone}`}>
+      <span className="text-[22px] font-bold tabular-nums leading-[1.1] in-[.counter.bad]:text-bad">{value}</span>
+      <span className="text-muted text-sm">{label}</span>
     </div>
   )
 }
@@ -301,7 +303,7 @@ function RoutineCard({ agent }: { agent: NowAgent }) {
   const forLabel = _('for')
   const stuck = typeof r.waitingSince === 'number' && serverNow() - r.waitingSince > STALE_TASK_MS
   return (
-    <div className="card now-card">
+    <div className="card now-card py-3 px-4">
       <div className="now-card-head">
         <span className="tag routine">{_('Routine')}</span>
         <strong>
@@ -310,7 +312,7 @@ function RoutineCard({ agent }: { agent: NowAgent }) {
         </strong>
         <Since since={r.startedAt} label={_('Running for')} className="state routine" />
         {typeof r.limitMs === 'number' ? <span className="muted">{_('Up to {{duration}}', { duration: duration(r.limitMs) })}</span> : null}
-        <span className="spacer" />
+        <span className="flex-1" />
         <ActButton
           className="small danger"
           title={_('Stops it and cancels the task it is doing; the model is woken to see the result')}
@@ -321,7 +323,7 @@ function RoutineCard({ agent }: { agent: NowAgent }) {
           {_('Stop the routine')}
         </ActButton>
       </div>
-      <div className="counters">
+      <div className="flex gap-5.5 mt-0.5 mb-2">
         <Counter value={num(r.calls)} label={r.calls === 1 ? _('tool call') : _('tool calls')} />
         <Counter value={num(r.tasks)} label={r.tasks === 1 ? _('task') : _('tasks')} />
         <Counter value={num(r.errors ?? 0)} label={r.errors === 1 ? _('error') : _('errors')} tone={(r.errors ?? 0) > 0 ? 'bad' : ''} />
@@ -329,7 +331,7 @@ function RoutineCard({ agent }: { agent: NowAgent }) {
       {r.waiting ? (
         <div className="now-row">
           <span className="now-key">{_('Waiting on')}</span>
-          <div className="now-val now-tool">
+          <div className="now-val now-tool flex gap-2 items-baseline min-w-0">
             <WaitingText waiting={r.waiting} />
             {typeof r.waitingSince === 'number' ? (
               <Since
@@ -376,13 +378,13 @@ function BodyCard({ agent }: { agent: NowAgent }) {
   const p = task?.progress
   const stuck = stale > STALE_TASK_MS
   return (
-    <div className="card now-card">
+    <div className="card now-card py-3 px-4">
       <div className="now-card-head">
         <span className="tag body">{_('Body')}</span>
         {task ? <strong>{taskLine(task)}</strong> : <strong>{queue.length === 1 ? _('1 task queued') : _('{{n}} tasks queued', { n: queue.length })}</strong>}
         {task ? <span className="mono muted">{`${task.type} · ${task.id}`}</span> : null}
         {task?.startedAt ? <Since since={task.startedAt} label={_('for')} className="muted" /> : null}
-        <span className="spacer" />
+        <span className="flex-1" />
         <CancelButton label={queue.length > 0 ? _('Cancel all') : _('Cancel')} />
       </div>
       {task ? <ProgressBar ratio={taskProgress(task)} tone={stuck ? 'warn' : 'body'} /> : null}
@@ -461,7 +463,7 @@ function DetailsFold({ s, agents, owner }: { s: PanelState; agents: NowAgent[]; 
   const last = owner?.lastRoutine
   return (
     <details
-      className="card fold now-more"
+      className="card fold now-more py-2.5 px-4"
       open={open}
       onToggle={(ev) => {
         moreWasOpen = ev.currentTarget.open
@@ -564,7 +566,7 @@ function WatchersNowCard({ watchers, two }: { watchers: NonNullable<PanelState['
   const active = (watchers ?? []).filter((w) => w.trigger.kind !== 'time' || !w.enabled)
   if (active.length === 0) return null
   return (
-    <div className="card now-card now-watchers">
+    <div className="card now-card py-3 px-4 now-watchers">
       <div className="now-card-head">
         <span className="tag routine">{_('Watchers')}</span>
         <strong>{_('{{count}} active', { count: active.filter((w) => w.enabled).length })}</strong>
@@ -597,13 +599,15 @@ export function Work() {
   const facts = quiet.join(_('; '))
   return (
     <>
-      <div className={`now-head ${head.tone}`}>
-        <div className="now-headline">
-          <span className="pulse" aria-hidden="true" />
-          <span className="now-text">{head.text}</span>
-          {head.since !== undefined ? <Since since={head.since} label={_('for')} className="now-since" /> : null}
+      <div className={`now-head pt-0.5 px-0.5 ${head.tone}`}>
+        <div className="now-headline flex items-baseline gap-2.5 flex-wrap narrow:block">
+          <span className={`pulse ${head.tone}`} aria-hidden="true" />
+          <span className="now-text text-[24px] font-bold leading-[1.25] in-[.now-head.bad]:text-bad narrow:text-[19px]">{head.text}</span>
+          {head.since !== undefined ? (
+            <Since since={head.since} label={_('for')} className="now-since text-[15px] text-muted tabular-nums narrow:ml-2" />
+          ) : null}
         </div>
-        {head.sub ? <div className="now-sub">{head.sub}</div> : null}
+        {head.sub ? <div className="now-sub text-muted mt-0.5 wrap-anywhere in-[.now-head.warn]:text-warn">{head.sub}</div> : null}
       </div>
       {agents
         .filter((a) => a.waitingAnswer)
@@ -619,7 +623,7 @@ export function Work() {
       <WatchersNowCard watchers={s.overview?.watchers} two={many} />
       {owner && (body.task || (body.queue ?? []).length > 0) ? <BodyCard agent={owner} /> : null}
       {quiet.length > 0 && agents.length > 0 ? (
-        <p className="now-quiet muted">{_('{{facts}}.', { facts: facts.charAt(0).toUpperCase() + facts.slice(1) })}</p>
+        <p className="now-quiet mx-0.5 my-0 text-md muted">{_('{{facts}}.', { facts: facts.charAt(0).toUpperCase() + facts.slice(1) })}</p>
       ) : null}
       {agents.length > 0 ? <DetailsFold s={s} agents={agents} owner={owner} /> : null}
     </>

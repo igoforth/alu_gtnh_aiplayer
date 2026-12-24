@@ -22,7 +22,7 @@ export function Badge({ text, tone = '', title }: { text: ReactNode; tone?: stri
 /** A key-value list; falsy pairs are left out. */
 export function Kv({ pairs }: { pairs: (readonly [ReactNode, ReactNode] | null | undefined | false)[] }) {
   return (
-    <dl className="kv">
+    <dl className="kv grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 gap-y-0.75 m-0">
       {pairs.map((pair, n) =>
         pair ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: the pairs are a fixed list in the order written
@@ -51,7 +51,7 @@ export function Field({ label, htmlFor, hint, children }: { label: ReactNode; ht
 export function Empty({ title, hint }: { title: ReactNode; hint?: ReactNode }) {
   return (
     <div className="empty">
-      <p className="empty-title">{title}</p>
+      <p className="font-semibold mt-0 mb-1 in-[.empty.bad]:text-bad">{title}</p>
       {hint ? <p className="hint">{hint}</p> : null}
     </div>
   )
@@ -62,7 +62,7 @@ export function LoadError({ message, retry }: { message: ReactNode; retry?: (() 
   const { _ } = useTranslation()
   return (
     <div className="empty bad">
-      <p className="empty-title">{message}</p>
+      <p className="font-semibold mt-0 mb-1 in-[.empty.bad]:text-bad">{message}</p>
       {retry ? (
         <button type="button" className="small" onClick={retry}>
           {_('Retry')}
@@ -104,7 +104,7 @@ export function Segmented<T extends string>({
   label?: string
 }) {
   return (
-    <div className="segmented" role="radiogroup" aria-label={label}>
+    <div className="segmented inline-flex border border-line-strong rounded-[7px] overflow-hidden" role="radiogroup" aria-label={label}>
       {options.map((opt) => (
         <button
           key={opt.value}
@@ -132,7 +132,7 @@ export interface SubTab {
 /** The second row of tabs inside a page (Knowledge, Build, Settings). */
 export function SubTabs({ tabs, current, onPick }: { tabs: SubTab[]; current: string; onPick: (id: string) => void }) {
   return (
-    <div className="subtabs" role="tablist">
+    <div className="subtabs flex gap-1 border-b border-b-line mb-4 overflow-x-auto" role="tablist">
       {tabs.map((tab) => (
         <button key={tab.id} type="button" role="tab" aria-selected={tab.id === current ? 'true' : 'false'} data-id={tab.id} onClick={() => onPick(tab.id)}>
           {tab.label}

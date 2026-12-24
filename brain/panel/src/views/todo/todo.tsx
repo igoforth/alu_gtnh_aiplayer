@@ -128,27 +128,29 @@ function MetaLine({ item }: { item: TodoItem }) {
   if (item.state === 'done' && item.doneAt) {
     then = (
       <span title={dateTime(item.doneAt)}>
-        {item.changedBy ? <span className={`todo-by by-${item.changedBy}`}>{whoLabel(item.changedBy)}</span> : null}
+        {item.changedBy ? (
+          <span className={`[&.by-owner]:text-accent [&.by-talk]:text-[#8fb8ff] [&.by-work]:text-model by-${item.changedBy}`}>{whoLabel(item.changedBy)}</span>
+        ) : null}
         {` ${_('checked it off {{when}}', { when: shortWhen(item.doneAt) })}`}
       </span>
     )
   } else if (item.changedBy && item.changedAt) {
     then = (
       <span title={dateTime(item.changedAt)}>
-        <span className={`todo-by by-${item.changedBy}`}>{whoLabel(item.changedBy)}</span>
+        <span className={`[&.by-owner]:text-accent [&.by-talk]:text-[#8fb8ff] [&.by-work]:text-model by-${item.changedBy}`}>{whoLabel(item.changedBy)}</span>
         {` ${_('changed it {{when}}', { when: shortWhen(item.changedAt) })}`}
       </span>
     )
   }
   return (
-    <div className="todo-meta">
+    <div className="flex flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-muted mt-0.25">
       <span>
-        <span className={`todo-by by-${item.by}`}>{whoLabel(item.by)}</span>
+        <span className={`[&.by-owner]:text-accent [&.by-talk]:text-[#8fb8ff] [&.by-work]:text-model by-${item.by}`}>{whoLabel(item.by)}</span>
         {item.at !== undefined ? <span title={dateTime(item.at)}>{` ${_('wrote it {{when}}', { when: shortWhen(item.at) })}`}</span> : null}
       </span>
       {then ? (
         <>
-          <span className="faint">·</span>
+          <span className="text-faint">·</span>
           {then}
         </>
       ) : null}
@@ -176,7 +178,7 @@ function EditForm({ item }: { item: TodoItem }) {
   }
   return (
     <form
-      className="todo-form"
+      className="todo-form flex flex-col gap-1.5 my-1"
       onSubmit={(ev) => {
         ev.preventDefault()
         void submit()
@@ -232,7 +234,7 @@ function WaitForm({ item }: { item: TodoItem }) {
   }
   return (
     <form
-      className="todo-form row"
+      className="todo-form row my-1 gap-1.5"
       onSubmit={(ev) => {
         ev.preventDefault()
         void submit()
@@ -274,7 +276,7 @@ export function TodoRow({ item, compact = false }: { item: TodoItem; compact?: b
   const editing = ui.editing?.id === item.id ? ui.editing.mode : null
   const error = ui.errors.get(item.id)
   const actions = compact ? null : (
-    <div className="todo-actions">
+    <div className="flex gap-1.5 phone:[grid-column:2]">
       <button type="button" className="small" disabled={editing !== null} onClick={() => startEditing(item.id, 'edit')}>
         {_('Change')}
       </button>
@@ -316,33 +318,35 @@ export function TodoRow({ item, compact = false }: { item: TodoItem; compact?: b
     </div>
   )
   return (
-    <li className={`todo s-${item.state}${compact ? ' compact' : ''}`}>
+    <li
+      className={`todo grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 gap-y-0.5 items-start py-2.25 border-t border-t-line first:border-t-0 [&.compact]:py-1.5 phone:grid-cols-[auto_minmax(0,1fr)] s-${item.state}${compact ? ' compact' : ''}`}
+    >
       <RunButton
-        className={`todo-check${done ? ' done' : ''}`}
+        className={`todo-check size-6 p-0 rounded-md text-md leading-none text-faint mt-0.25 hover:not-disabled:text-ok hover:not-disabled:border-ok hover:not-disabled:bg-ok-bg [&.done]:text-ok [&.done]:border-[#24502f] [&.done]:bg-ok-bg [&.done]:hover:not-disabled:text-warn [&.done]:hover:not-disabled:border-warn [&.done]:hover:not-disabled:bg-warn-bg ${done ? 'done' : ''}`}
         title={done ? _('Reopen: not done yet') : _('Mark as done')}
         aria-label={done ? _('Reopen item {{id}}', { id: item.id }) : _('Mark item {{id}} as done', { id: item.id })}
         run={() => change(item.id, [{ id: item.id, state: done ? 'open' : 'done' }])}
       >
         {done ? '↺' : '✓'}
       </RunButton>
-      <div className="todo-body">
+      <div className="min-w-0">
         {editing === 'edit' ? (
           <EditForm item={item} />
         ) : (
           <>
-            <div className="todo-text">
-              <span className="todo-id">{`#${item.id}`}</span>
+            <div className="todo-text flex flex-wrap gap-x-2 gap-y-0.5 items-baseline wrap-anywhere">
+              <span className="todo-id font-mono text-xs leading-[normal] font-normal text-faint">{`#${item.id}`}</span>
               <span>{item.text}</span>
               {waiting ? <span className="chip warn">{_('Waiting on someone')}</span> : null}
             </div>
             {waiting ? (
-              <div className="todo-waiting">
+              <div className="text-md text-warn">
                 <span className="muted">{_('Waiting on: ')}</span>
                 {item.waitingFor ?? _('(did not say what for)')}
               </div>
             ) : null}
             {item.note ? (
-              <div className="todo-note">
+              <div className="text-md text-text">
                 <span className="muted">{_('Note: ')}</span>
                 {item.note}
               </div>
@@ -405,13 +409,13 @@ export function AddForm({ full = false }: { full?: boolean }) {
   }
   return (
     <form
-      className={`todo-add${full ? ' full' : ''}`}
+      className={`todo-add mt-1 mb-2 in-[.now-todo]:mt-2 in-[.now-todo]:mb-0 ${full ? 'full' : ''}`}
       onSubmit={(ev) => {
         ev.preventDefault()
         void submit()
       }}
     >
-      <div className="todo-add-row">
+      <div className="todo-add-row flex gap-2 phone:flex-wrap">
         <input
           type="text"
           maxLength={500}

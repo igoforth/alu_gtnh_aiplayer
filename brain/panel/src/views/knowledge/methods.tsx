@@ -324,16 +324,19 @@ function PartView({ m }: { m: MethodEntry }) {
   return (
     <div className="m-main">
       <strong>{prefixLabel(m.prefix)}</strong>
-      <span className="mono faint">{` ${m.prefix}`}</span>
+      <span className="mono text-faint">{` ${m.prefix}`}</span>
       {m.material ? (
         phrase(_(', only for {{material}}'), { material: <span className="mono">{m.material}</span> })
       ) : (
         <span className="muted">{_(' (all materials)')}</span>
       )}
-      <span className="arrow">{' ← '}</span>
+      <span className="text-faint">{' ← '}</span>
       <span className="m-way">{m.way}</span>
       {m.from
-        ? phrase(_(', from {{from}}{{prefix}}'), { from: <strong>{prefixLabel(m.from)}</strong>, prefix: <span className="mono faint">{` ${m.from}`}</span> })
+        ? phrase(_(', from {{from}}{{prefix}}'), {
+            from: <strong>{prefixLabel(m.from)}</strong>,
+            prefix: <span className="mono text-faint">{` ${m.from}`}</span>,
+          })
         : null}
       {staleOf(m) ? (
         <>
@@ -347,11 +350,11 @@ function PartView({ m }: { m: MethodEntry }) {
 
 function OrderView({ m }: { m: MethodEntry }) {
   return (
-    <div className="m-main m-order">
+    <div className="m-main flex flex-wrap gap-x-0.5 gap-y-1 items-center">
       {(m.ways ?? []).map((w, n) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the methods in their order; a name may come twice
         <Fragment key={n}>
-          {n > 0 ? <span className="faint">{' › '}</span> : null}
+          {n > 0 ? <span className="text-faint">{' › '}</span> : null}
           <span className="m-way">{w}</span>
         </Fragment>
       ))}
@@ -369,7 +372,7 @@ function ReadyView({ m }: { m: MethodEntry }) {
     what = (
       <>
         <strong>{prefixLabel(text)}</strong>
-        <span className="mono faint">{` ${text}`}</span>
+        <span className="mono text-faint">{` ${text}`}</span>
         <span className="muted">{_(' (the whole class)')}</span>
       </>
     )
@@ -389,15 +392,15 @@ function ReadyView({ m }: { m: MethodEntry }) {
     what = (
       <>
         <strong>{m.name ?? text}</strong>
-        <span className="mono faint">{` ${text}${m.meta !== undefined ? `/${m.meta}` : _(' (any meta)')}`}</span>
+        <span className="mono text-faint">{` ${text}${m.meta !== undefined ? `/${m.meta}` : _(' (any meta)')}`}</span>
       </>
     )
   }
   return (
     <div className="m-main">
       {what}
-      <span className="arrow">{' → '}</span>
-      <span className="m-ready">{_('taken ready-made, not made from its ingredients')}</span>
+      <span className="text-faint">{' → '}</span>
+      <span className="text-ok">{_('taken ready-made, not made from its ingredients')}</span>
       {staleOf(m) ? (
         <>
           {' '}
@@ -442,8 +445,8 @@ function ThingView({ m }: { m: MethodEntry }) {
   return (
     <div className="m-main">
       <strong>{m.name || m.thing}</strong>
-      <span className="mono faint" title={_('How this thing is written in the record')}>{` ${m.thing}`}</span>
-      <span className="arrow">{' ← '}</span>
+      <span className="mono text-faint" title={_('How this thing is written in the record')}>{` ${m.thing}`}</span>
+      <span className="text-faint">{' ← '}</span>
       <span className="m-way">{r?.wayName ?? r?.way}</span>
       {stale ? (
         <StaleBadge m={m} />
@@ -453,7 +456,7 @@ function ThingView({ m }: { m: MethodEntry }) {
           title={typeof m.recipeNow === 'number' && m.recipeNow !== r?.ref ? _('It was #{{ref}} when recorded', { ref: r?.ref }) : _('Recipe number')}
         >{` #${recipeRefOf(m)}`}</span>
       )}
-      <div className="m-recipe">
+      <div className="text-md text-muted mt-0.25">
         {stale ? <span className="muted">{_('When recorded it was #{{ref}}: ', { ref: r?.ref })}</span> : null}
         {r?.text}
       </div>
@@ -472,9 +475,9 @@ function MachineView({ m }: { m: MethodEntry }) {
     <div className="m-main">
       <strong>{m.name ?? _('Machine')}</strong>
       <span className="mono muted">{` ${posText(m)}${m.dim !== undefined && m.dim !== 0 ? ` ${_('dimension {{dim}}', { dim: m.dim })}` : ''}`}</span>
-      <div className="m-does">{m.does}</div>
+      <div className="mt-0.25">{m.does}</div>
       {rows.length > 0 ? (
-        <div className="m-sub">
+        <div className="flex flex-wrap gap-x-3.5 gap-y-0.5 text-md">
           {rows.map(([k, value]) => (
             <span key={k}>
               <span className="muted">{`${k} `}</span>
@@ -502,21 +505,21 @@ function EntryView({ m, k, editing }: { m: MethodEntry; k: Kind; editing: boolea
   return (
     <>
       {Main ? <Main m={m} /> : <div className="m-main mono">{m.line ?? m.key}</div>}
-      <div className="m-meta">
+      <div className="[grid-area:meta] flex flex-wrap gap-x-2.5 gap-y-1 items-center text-sm">
         {m.by === 'owner' ? <Badge text={_('Set by you')} tone="ok" /> : <span className="badge self">{_('Set by itself')}</span>}
         <span className="muted" title={m.at !== undefined ? dateTime(m.at) : undefined}>
           {m.at ? when(m.at) : ''}
         </span>
         {m.why ? (
-          <span className="m-why">
+          <span className="text-text">
             <span className="muted">{_('Reason: ')}</span>
             {m.why}
           </span>
         ) : (
-          <span className="faint">{_('No reason given')}</span>
+          <span className="text-faint">{_('No reason given')}</span>
         )}
       </div>
-      <div className="m-actions">
+      <div className="[grid-area:actions] flex gap-1.5 self-start">
         {k.unknown ? null : (
           <button type="button" className="small" disabled={editing} onClick={() => void edit(m.key)}>
             {_('Change')}
@@ -873,7 +876,7 @@ function Section({ k, list, total, v }: { k: Kind; list: MethodEntry[]; total: n
       <div className="card-head">
         <h2>
           {k.title}
-          <span className="muted count-note">{` ${total}`}</span>
+          <span className="muted text-md font-medium">{` ${total}`}</span>
         </h2>
         {canAdd && !adding ? (
           <button type="button" className="small" onClick={() => void edit(`new:${k.kind}`)}>
@@ -886,9 +889,12 @@ function Section({ k, list, total, v }: { k: Kind; list: MethodEntry[]; total: n
       {list.length === 0 ? (
         <p className="muted">{total === 0 ? (k.kind === 'order' ? _('Not set yet.') : _('None yet.')) : _('Filtered out.')}</p>
       ) : (
-        <ul className="mlist">
+        <ul className="list-none m-0 p-0">
           {list.map((m) => (
-            <li key={m.key} className={`method${staleOf(m) ? ' stale' : ''}`}>
+            <li
+              key={m.key}
+              className={`method grid grid-cols-[minmax(0,1fr)_auto] [grid-template-areas:'main_actions'_'meta_actions'] gap-x-3 gap-y-0.5 py-2.25 border-t border-t-line first:border-t-0 [&.stale]:[background:linear-gradient(90deg,var(--bad-bg),transparent_70%)] [&.stale]:pl-2 [&.stale]:-ml-2 [&.stale]:border-l-2 [&.stale]:border-l-bad phone:[grid-template-areas:'main'_'meta'_'actions'] phone:grid-cols-[minmax(0,1fr)] ${staleOf(m) ? 'stale' : ''}`}
+            >
               {v.editing === m.key ? (
                 <MethodForm kind={k.kind} m={m} error={v.error} picked={v.picked[m.key]} />
               ) : (

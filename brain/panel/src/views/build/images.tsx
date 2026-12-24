@@ -153,8 +153,13 @@ export function ImagesPane({ active, visit }: Omit<PaneProps, 'viewer'>) {
         ) : (
           <ul className="plain">
             {list.map((i) => (
-              <li key={i.name} className="with-thumb">
-                <img className="thumb" alt="" loading="lazy" src={apiUrl(`/images/file?name=${encodeURIComponent(i.name)}&t=${i.uploadedAt}`)} />
+              <li key={i.name} className="items-center">
+                <img
+                  className="thumb size-11 object-contain bg-raised rounded-sm [image-rendering:pixelated] self-center"
+                  alt=""
+                  loading="lazy"
+                  src={apiUrl(`/images/file?name=${encodeURIComponent(i.name)}&t=${i.uploadedAt}`)}
+                />
                 <div className="grow">
                   <span className="mono">{i.name}</span>
                 </div>

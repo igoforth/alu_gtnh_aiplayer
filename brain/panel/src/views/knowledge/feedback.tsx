@@ -131,7 +131,7 @@ function Part({ title, text }: { title: string; text: string | undefined }) {
   return (
     <>
       <h4>{title}</h4>
-      <p className="pre">{text}</p>
+      <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>
     </>
   )
 }
@@ -237,7 +237,7 @@ function Feedback({ v, data }: { v: FeedbackView; data: FeedbackList }) {
             </option>
           ))}
         </select>
-        <span className="spacer" />
+        <span className="flex-1" />
         {/* The export is what the filter shows now, each with the situation it attached */}
         {list.length > 0 ? (
           <a className="button" href={apiUrl(`/feedback/export${feedbackQuery(v)}`)} download="">
@@ -257,11 +257,11 @@ function Feedback({ v, data }: { v: FeedbackView; data: FeedbackList }) {
               {list.map((r) => (
                 <li key={r.id}>
                   <ActButton className="pick" aria-current={r.id === v.openId ? 'true' : 'false'} run={() => openFeedback(r.id)}>
-                    <span className="pick-title">
+                    <span className="flex gap-2 items-baseline flex-wrap wrap-anywhere">
                       <span>{r.title}</span>
                       {r.count > 1 ? <span className="muted">{`×${r.count}`}</span> : null}
                     </span>
-                    <span className="pick-sub">
+                    <span className="line-clamp-2 text-xs text-muted">
                       <Badge text={labelOf(STATUS_LABELS, r.status)} tone={STATUS_TONES[r.status] ?? ''} />
                       <Badge text={labelOf(CATEGORY_LABELS, r.category)} />
                       <span>{` ${when(r.lastTime)}`}</span>

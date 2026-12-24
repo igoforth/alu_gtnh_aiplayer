@@ -133,7 +133,7 @@ function ManualForm({ manual, data, draft }: { manual: Manual | null; data: Manu
         <label htmlFor="mf-body">{_('Body text')}</label>
         <textarea
           id="mf-body"
-          className="tall"
+          className="min-h-85"
           value={draft.body}
           required
           placeholder={_('The body, written for it to read. Markdown works.')}
@@ -175,10 +175,10 @@ function ManualDetail({ m, editing }: { m: Manual; editing: boolean }) {
   const { _ } = useTranslation()
   return (
     <div className="card detail">
-      <div className="provider-head">
+      <div className="provider-head flex flex-wrap gap-2 items-center">
         <span className="name mono">{m.name}</span>
         <ManualBadge m={m} />
-        <span className="spacer" />
+        <span className="flex-1" />
         <button
           type="button"
           className="small"
@@ -276,11 +276,11 @@ function Manuals({ v, data }: { v: ManualsView; data: ManualsAnswer }) {
                 disabled={editing && v.editing !== m.name}
                 onClick={() => update({ open: m.name })}
               >
-                <span className="pick-title">
+                <span className="flex gap-2 items-baseline flex-wrap wrap-anywhere">
                   <span className="mono">{m.name}</span>
                   <ManualBadge m={m} />
                 </span>
-                <span className="pick-sub">{m.summary}</span>
+                <span className="line-clamp-2 text-xs text-muted">{m.summary}</span>
               </button>
             </li>
           ))}

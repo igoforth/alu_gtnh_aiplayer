@@ -154,7 +154,13 @@ export function phrase(text: string, nodes: Record<string, ReactNode>): ReactNod
 }
 
 function Swatch({ color, title }: { color: RGB; title: string }) {
-  return <span className="swatch-dot" title={title} style={{ backgroundColor: rgb(color) }} />
+  return (
+    <span
+      className="size-2.75 inline-block rounded-[2px] border border-line-strong [vertical-align:-1px]"
+      title={title}
+      style={{ backgroundColor: rgb(color) }}
+    />
+  )
 }
 
 /** Blocks it leaves for people to place: how many kinds, and why (in each block's tooltip). */
@@ -177,7 +183,7 @@ function PartChooser({ data, reopen }: { data: BlueprintView; reopen: (part: Par
       step={1}
       defaultValue={axis === 'x' ? box.x1 : box.z1}
       aria-label={_('First {{axis}} cell', { axis })}
-      className="narrow"
+      className="w-24"
     />
   )
   const from = (input: HTMLInputElement | null) => String(Math.max(0, Number(input?.value) || 0))
@@ -422,7 +428,7 @@ export function ViewerCard({ v, onSettings, onClose, reopen }: ViewerProps) {
       </div>
       {want3d && model !== null ? <Viewer3D scene={model} /> : <div>{want3d && modelError !== null ? <p className="error">{modelError}</p> : null}</div>}
       <img
-        className="draft-picture"
+        className="draft-picture block max-w-full h-auto mt-2 border border-line rounded-md"
         alt={_('Picture of {{title}}', { title })}
         hidden={want3d}
         src={src}
@@ -446,7 +452,7 @@ export function ViewerCard({ v, onSettings, onClose, reopen }: ViewerProps) {
         {materials.map((k) => (
           <span
             key={k.key}
-            className={`item${k.byHand ? ' by-hand' : ''}`}
+            className={`item bg-raised rounded-sm py-0.25 px-1.75 text-sm [&.by-hand]:[outline:1px_dashed_#6a531d] ${k.byHand ? 'by-hand' : ''}`}
             title={k.byHand ? _('{{block}}\nIt does not place this; left for people: {{reason}}', { block: k.key, reason: k.byHand }) : k.key}
           >
             <Swatch color={k.color} title={k.colorKnown ? '' : _('This block is not in the color table; the color only tells it apart')} />

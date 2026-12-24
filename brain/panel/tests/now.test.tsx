@@ -131,7 +131,7 @@ describe('the Now page in English', () => {
   it('idle: the headline, when the model was last called, and what is quiet', async () => {
     await show({ status: status(line()) })
     render(<NowPage sub={undefined} />)
-    assert.equal(document.querySelector('.now-head')?.className, 'now-head idle')
+    assert.ok(document.querySelector('.now-head.idle'))
     assert.equal(text('.now-text'), 'Idle')
     assert.equal(text('.now-sub'), 'The model has not been called yet.')
     assert.equal(text('.now-quiet'), 'No routine running; the body has no task.')
@@ -149,7 +149,7 @@ describe('the Now page in English', () => {
       { kind: 'tool_call', text: '{"x":1,"y":64,"z":2}', agent: 'main', turn: 12, step: 2, who: 'goto' },
       { kind: 'tool_result', text: 'Arrived at (1, 64, 2)', agent: 'main', turn: 12, step: 2, who: 'goto' },
     )
-    assert.equal(document.querySelector('.now-head')?.className, 'now-head think')
+    assert.ok(document.querySelector('.now-head.think'))
     assert.equal(text('.now-text'), 'Thinking (step 3)')
     assert.match(text('.now-since'), /^for 5\.\d s$/)
     const card = document.querySelector('.now-card') as HTMLElement
@@ -171,7 +171,7 @@ describe('the Now page in English', () => {
     assert.equal(text('.now-text'), 'Routine r3 is running in the background')
     assert.equal(text('.now-sub'), 'Chisel the dirt')
     assert.deepEqual(texts('.counter'), ['312tool calls', '150tasks', '1error'])
-    assert.equal(document.querySelectorAll('.counter')[2]?.className, 'counter bad')
+    assert.ok(document.querySelectorAll('.counter')[2]?.matches('.bad'))
     const head = text('.now-card .now-card-head')
     assert.match(head, /^Routiner3 Chisel the dirtRunning for 1 min 0\d sUp to 2 h 00 minStop the routine$/)
     assert.match(text('.now-card .now-row'), /^Waiting ongoto\(-519,69,85\)for 4\.\d s$/)
@@ -183,7 +183,7 @@ describe('the Now page in English', () => {
   it('a question waiting for an answer: the work line says what it asks, and "Answer it" goes to the chat', async () => {
     await show({ status: waiting(Date.now()) })
     render(<NowPage sub={undefined} />)
-    assert.equal(document.querySelector('.now-head')?.className, 'now-head warn')
+    assert.ok(document.querySelector('.now-head.warn'))
     assert.equal(text('.now-text'), 'Work line is waiting for an answer')
     assert.match(text('.now-since'), /^for 1 min 3\d s$/)
     const card = document.querySelector('.waiting-card') as HTMLElement

@@ -111,13 +111,13 @@ describe('items in English', () => {
     const panel = screen.getByRole('tabpanel')
     assert.equal(panel.getAttribute('aria-label'), 'Tooltip: No key')
     assert.deepEqual(
-      [...panel.children].map((line) => [line.tagName, line.className, line.textContent]),
+      [...panel.children].map((line) => [line.tagName, line.textContent]),
       [
-        ['DIV', 'mc-tt-name', 'Centrifuge'],
-        ['DIV', 'mc-tt-line', 'Machine type: Centrifuge'],
-        ['DIV', 'mc-tt-gap', ''],
-        ['HR', '', ''],
-        ['DIV', 'mc-tt-line', 'Voltage IN: 32'],
+        ['DIV', 'Centrifuge'],
+        ['DIV', 'Machine type: Centrifuge'],
+        ['DIV', ''],
+        ['HR', ''],
+        ['DIV', 'Voltage IN: 32'],
       ],
     )
     fireEvent.click(screen.getByRole('tab', { name: 'Holding Shift' }))

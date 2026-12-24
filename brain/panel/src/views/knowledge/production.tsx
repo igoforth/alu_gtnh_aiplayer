@@ -101,7 +101,11 @@ function stamp(value: unknown): string {
 }
 
 function Json({ value }: { value: unknown }) {
-  return <pre className="production-json">{JSON.stringify(value, null, 2)}</pre>
+  return (
+    <pre className="whitespace-pre-wrap wrap-anywhere max-w-full overflow-auto text-xs leading-[1.5] p-2.5 bg-bg border border-line rounded-[5px]">
+      {JSON.stringify(value, null, 2)}
+    </pre>
+  )
 }
 
 function Details({ value, label }: { value: unknown; label?: string }) {
@@ -120,8 +124,8 @@ function MachineRows({ items }: { items: unknown[] }) {
     return <Empty title={_('No machines on this page')} hint={_('This is empty when the calculation failed, no node runs, or paging has reached the end.')} />
   }
   return (
-    <div className="table-scroll">
-      <table className="production-table">
+    <div className="in-[.production-report]:overflow-x-auto">
+      <table className="production-table w-full [border-collapse:collapse] text-md">
         <thead>
           <tr>
             {[_('Node / shared group'), _('Continuous load'), _('Machines to build'), _('Average EU/t'), _('All parameters')].map((head) => (
@@ -169,8 +173,8 @@ function EnergyRows({ items }: { items: unknown[] }) {
         </p>
       ) : null}
       {machines.length ? (
-        <div className="table-scroll">
-          <table className="production-table">
+        <div className="in-[.production-report]:overflow-x-auto">
+          <table className="production-table w-full [border-collapse:collapse] text-md">
             <thead>
               <tr>
                 {[_('Node'), _('Average EU/t'), _('Full-speed EU/t'), _('Avg. steam mB/s'), _('Full-speed steam mB/s'), _('Upstream parameters')].map(
@@ -257,7 +261,7 @@ function Entries({ items, section }: { items: unknown[]; section: string }) {
 function Pagination({ data, load }: { data: Paged<unknown>; load: (offset: number) => void }) {
   const { _ } = useTranslation()
   return (
-    <div className="production-pagination">
+    <div className="flex flex-wrap gap-2.5 items-center my-4">
       <button type="button" className="small" disabled={data.offset <= 0} onClick={() => load(Math.max(0, data.offset - data.limit))}>
         {_('Previous')}
       </button>
@@ -300,19 +304,21 @@ function AnalysisReport({ id, data, section, load }: { id: string; data: Analysi
         ]}
       />
       {forced ? (
-        <p className="production-warning">
+        <p className="border-l-3 border-l-warn py-2.5 px-3 text-warn [background:color-mix(in_srgb,var(--warn)_6%,var(--panel))] wrap-anywhere">
           {_(
             'The upstream solver used supply or discharge from outside the graph. Reaching the target numbers does not mean the supply and the byproducts are taken care of; see the external inputs, shortages and diagnostics.',
           )}
         </p>
       ) : null}
-      {summary.error ? <p className="production-warning">{`${summary.error.code}: ${summary.error.message}`}</p> : null}
+      {summary.error ? (
+        <p className="border-l-3 border-l-warn py-2.5 px-3 text-warn [background:color-mix(in_srgb,var(--warn)_6%,var(--panel))] wrap-anywhere">{`${summary.error.code}: ${summary.error.message}`}</p>
+      ) : null}
       <p className="muted">
         {_(
           "Items are in item/s and fluids in mB/s (1 GT L = 1 mB). Average power use is not the supply capacity whole machines need to run; for steam, running power and machine type conditions, see the machines' full parameters. The different upstream views of external flows must not be added together.",
         )}
       </p>
-      <div className="production-actions">
+      <div className="production-actions flex flex-wrap gap-2.5 items-center my-4">
         <select aria-label={_('Analysis section')} value={section} onChange={(ev) => load(ev.target.value, 0)}>
           {SECTIONS.map(([value, key]) => (
             <option key={value} value={value}>
@@ -401,7 +407,7 @@ function Production({ selectedId, onRefresh }: { selectedId: string | undefined;
           return (
             <a
               key={item.id}
-              className={`card production-link${selectedId === item.id ? ' selected' : ''}`}
+              className={`card flex flex-col gap-1.75 mb-2 p-3 no-underline [color:inherit] wrap-anywhere hover:border-accent [&.selected]:border-accent [&.selected]:[background:color-mix(in_srgb,var(--accent)_8%,var(--panel))] ${selectedId === item.id ? 'selected' : ''}`}
               href={`#knowledge/production:${encodeURIComponent(item.id)}`}
             >
               <strong>{item.namePreview ?? item.id}</strong>

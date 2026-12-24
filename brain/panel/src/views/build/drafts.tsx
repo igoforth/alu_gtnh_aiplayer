@@ -34,9 +34,9 @@ function DraftRow({
     setOpening(false)
   }
   return (
-    <li className={`with-thumb${current ? ' current' : ''}`}>
+    <li className={`items-center ${current ? 'current' : ''}`}>
       <img
-        className="draft-thumb"
+        className="draft-thumb w-14 h-10 object-contain rounded-sm cursor-pointer flex-none"
         src={draftPictureUrl(d, { plain: '1', size: '96' })}
         alt=""
         loading="lazy"

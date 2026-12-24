@@ -79,7 +79,7 @@ export function App({ route, tone, onLogout }: { route: Route; tone: string; onL
   const squad = useSquad()
   const side = useDismiss(narrow && open, close)
   const bottom = (
-    <div className="side-bottom">
+    <div className="mt-auto flex flex-col gap-1 pt-2 border-t border-t-line narrow:flex-row narrow:items-center narrow:justify-between narrow:mt-0">
       <div id="side-foot">
         <SideFoot />
       </div>
@@ -99,9 +99,19 @@ export function App({ route, tone, onLogout }: { route: Route; tone: string; onL
   return (
     <div id="app" className={`app${squad ? ' with-squad' : ''}${s.lostAt !== null ? ' stale' : ''}`} data-env={tone}>
       {squad && narrow ? <Roster squad={squad} route={route} /> : null}
-      <aside id="side" ref={side} className={`side${narrow && open ? ' open' : ''}`} aria-label={_("The AI player's status and navigation")}>
+      <aside
+        id="side"
+        ref={side}
+        className={`side flex flex-col gap-3 pt-3.5 pb-2.5 px-3 bg-panel border-r border-r-line overflow-y-auto min-h-0 in-[.app[data-env=prod]]:[box-shadow:inset_3px_0_0_#e5484d] narrow:contents ${narrow && open ? 'open' : ''}`}
+        aria-label={_("The AI player's status and navigation")}
+      >
         {narrow ? <StatusBar open={open} onToggle={() => setOpen(!open)} /> : null}
-        <div id="side-status" className="side-status" aria-live="polite" hidden={narrow && !open}>
+        <div
+          id="side-status"
+          className="side-status flex flex-col gap-2.5 narrow:row-start-2 narrow:in-[.with-squad]:row-start-3 narrow:[grid-column:1] narrow:self-start narrow:z-20 narrow:max-h-full narrow:overflow-y-auto narrow:[overscroll-behavior:contain] narrow:p-3 narrow:bg-panel narrow:border-b narrow:border-b-line-strong narrow:[box-shadow:0_18px_40px_rgb(0_0_0_/_0.55)]"
+          aria-live="polite"
+          hidden={narrow && !open}
+        >
           {narrow && !open ? null : <SideStatus sheet={narrow} route={route} />}
           {narrow && open ? bottom : null}
         </div>
@@ -117,9 +127,9 @@ export function App({ route, tone, onLogout }: { route: Route; tone: string; onL
                 location.hash = `#${page}`
               }}
             >
-              <span className="nav-mark" aria-hidden="true" />
+              <span className="w-0.75 h-3.5 rounded-[2px] bg-transparent in-[.nav_button[aria-current=page]]:bg-accent narrow:hidden" aria-hidden="true" />
               {narrow ? <PageIcon page={page} /> : null}
-              <span className="nav-name">{t(PAGES[page])}</span>
+              <span className="narrow:truncate narrow:max-w-full">{t(PAGES[page])}</span>
               <NavCount page={page} />
             </button>
           ))}

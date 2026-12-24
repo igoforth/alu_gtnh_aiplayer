@@ -40,7 +40,7 @@ function MaterialList({ data }: { data: BlueprintRead }) {
           return (
             <span
               key={id}
-              className={`item${m.byHand ? ' by-hand' : ''}`}
+              className={`item bg-raised rounded-sm py-0.25 px-1.75 text-sm [&.by-hand]:[outline:1px_dashed_#6a531d] ${m.byHand ? 'by-hand' : ''}`}
               title={m.byHand ? _('{{block}}\nIt does not place this; left for people: {{reason}}', { block: id, reason: m.byHand }) : id}
             >
               {`${m.name ?? m.id} × ${num(m.count)}`}
@@ -63,7 +63,7 @@ function Thumb({ src, onClick }: { src: string; onClick: () => void }) {
   const [broken, setBroken] = useState(false)
   return (
     <img
-      className="draft-thumb"
+      className="draft-thumb w-14 h-10 object-contain rounded-sm cursor-pointer flex-none"
       alt=""
       loading="lazy"
       src={src}
@@ -114,7 +114,7 @@ function BlueprintRow({
   const wide = size !== undefined && !big && Math.max(size.x, size.z) > MAX_SIDE
   const stamp = `${sizeText(size)}-${b.blocks}`
   return (
-    <li className={`wrap with-thumb${current ? ' current' : ''}`}>
+    <li className={`wrap flex-wrap items-center ${current ? 'current' : ''}`}>
       {size && !big && !wide ? (
         <Thumb
           key={seq}
@@ -124,7 +124,7 @@ function BlueprintRow({
           }}
         />
       ) : (
-        <span className="draft-thumb" />
+        <span className="draft-thumb w-14 h-10 object-contain rounded-sm cursor-pointer flex-none" />
       )}
       <div className="grow">
         <span className="mono">{b.name}</span>
@@ -397,7 +397,7 @@ export function BlueprintsPane({ active, visit, viewer }: PaneProps) {
             <h2>{_('Schematic: {{name}}', { name: failed.name })}</h2>
             {/* LoadError's markup, with a retry that is busy while it reads */}
             <div className="empty bad">
-              <p className="empty-title">{failed.message}</p>
+              <p className="font-semibold mt-0 mb-1 in-[.empty.bad]:text-bad">{failed.message}</p>
               <ActButton className="small" run={() => open(failed.name, failed.part)}>
                 {_('Retry')}
               </ActButton>

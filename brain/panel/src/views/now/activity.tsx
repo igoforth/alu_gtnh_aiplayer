@@ -33,7 +33,7 @@ export function TodoCard() {
       <div className="card-head">
         <h3>
           {_('Todo list')}
-          <span className="muted count-note">
+          <span className="muted text-md font-medium">
             {pending.length > 0 ? ` ${_('{{open}} open · {{waiting}} waiting on someone', { open: c.open ?? 0, waiting: c.waiting ?? 0 })}` : ''}
           </span>
         </h3>
@@ -102,13 +102,16 @@ export function Feed() {
       {rows.length === 0 ? (
         <Empty title={_('No activity yet')} hint={_('Say something to it, or call its name in the game.')} />
       ) : (
-        <ol className="feed">
+        <ol className="feed list-none m-0 p-0">
           {rows.map((r) => {
             const [key, tone] = Object.hasOwn(FEED_TAGS, r.kind) ? (FEED_TAGS[r.kind] ?? ['', '']) : ['', '']
             const label = key ? t(key) : ''
             const pending = r.pending && (r.kind !== 'tool' || (r.turn !== undefined && live.has(r.turn)))
             return (
-              <li key={r.key} className={`feed-row k-${r.kind}${r.isError ? ' is-error' : ''}${pending ? ' pending' : ''}`}>
+              <li
+                key={r.key}
+                className={`feed-row grid grid-cols-[auto_auto_minmax(0,1fr)] gap-2 items-baseline py-0.75 text-md k-${r.kind}${r.isError ? ' is-error' : ''}${pending ? ' pending' : ''}`}
+              >
                 <time className="time">{clock(r.time)}</time>
                 {r.kind === 'tool' ? (
                   <span className="feed-tool">{r.label}</span>
@@ -120,9 +123,9 @@ export function Feed() {
                     {r.program ? _('{{label}} · said by the program', { label: label || r.label }) : label || r.label}
                   </span>
                 )}
-                <span className="feed-text">
+                <span className="truncate text-muted in-[.feed-row.k-say]:text-text in-[.feed-row.k-heard]:text-text in-[.feed-row.is-error]:text-bad in-[.feed-row.pending]:text-warn">
                   {r.kind === 'tool' && r.args ? (
-                    <span className="feed-args">{`${describeArgs(r.argsFull ?? r.args, itemName) ?? r.args.slice(0, 48)} `}</span>
+                    <span className="text-text">{`${describeArgs(r.argsFull ?? r.args, itemName) ?? r.args.slice(0, 48)} `}</span>
                   ) : null}
                   {r.kind !== 'tool'
                     ? r.text
@@ -162,7 +165,7 @@ export function Say() {
   }
   return (
     <form
-      className="quick-say"
+      className="flex gap-2"
       onSubmit={(ev) => {
         ev.preventDefault()
         void send()

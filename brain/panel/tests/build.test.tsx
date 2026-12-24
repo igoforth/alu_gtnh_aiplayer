@@ -100,7 +100,7 @@ describe('the Build page in English', () => {
     answers['/drafts/model'] = scene
     render(<BuildPage sub="drafts" />)
     const row = (await screen.findByText('小木屋')).closest('li')!
-    assert.equal(row.className, 'with-thumb')
+    assert.ok(!row.matches('.current'))
     assert.match(row.textContent ?? '', /9×7×7, 292 blocks, (\d\d:\d\d:\d\d|Dec 20 09:05:07)/)
     assert.deepEqual(
       [...row.querySelectorAll('button')].map((b) => b.textContent),
@@ -114,7 +114,7 @@ describe('the Build page in English', () => {
     fireEvent.click(within(row).getByText('View'))
     const card = (await screen.findByText('Draft: 小木屋')).closest('.card') as HTMLElement
     assert.ok(card.parentElement?.id === 'draft-viewer')
-    assert.equal(row.className, 'with-thumb current')
+    assert.ok(row.matches('.current'))
     assert.match(card.textContent ?? '', /9 east–west × 7 high × 7 north–south, 292 blocks, 3 kinds\. Saved /)
     assert.equal(card.querySelector('h4')?.textContent, 'Materials needed')
     // Most first; a block not in the color table says so
@@ -152,7 +152,7 @@ describe('the Build page in English', () => {
 
     fireEvent.click(within(card).getByText('Close'))
     assert.equal(pane('drafts').querySelector('#draft-viewer')?.childElementCount, 0)
-    assert.equal(row.className, 'with-thumb')
+    assert.ok(!row.matches('.current'))
   })
 
   it('deleting a draft shows the list the brain answers with and closes its viewer', async () => {

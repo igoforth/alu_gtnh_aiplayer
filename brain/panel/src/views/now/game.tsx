@@ -30,15 +30,15 @@ function Hud({ live }: { live: LiveGame }) {
   if (live.inWater) facts.push(_('in water'))
   return (
     <div className="hud">
-      <div className="hud-bars">
+      <div className="flex justify-between items-center mb-1.5">
         <Hearts health={live.health} max={live.maxHealth} />
         <FoodBar food={live.food} />
       </div>
-      <div className="hud-facts">
+      <div className="hud-facts flex flex-wrap gap-x-3 gap-y-1 items-center text-sm text-muted mb-2 tabular-nums">
         <span title={_('Health')}>{_('HP {{health}}/{{max}}', { health: live.health == null ? '?' : Math.ceil(live.health), max: live.maxHealth ?? 20 })}</span>
         <span title={_('Food level')}>{_('Food {{food}}/20', { food: live.food ?? '?' })}</span>
         {live.xpLevel != null ? (
-          <span className="xp" title={_('Experience level')}>
+          <span className="text-[#8fd94a]" title={_('Experience level')}>
             {_('Level {{level}}', { level: live.xpLevel })}
           </span>
         ) : null}
@@ -229,7 +229,7 @@ function MapCanvas({ data }: { data: MiniMap }) {
     <>
       <canvas
         ref={ref}
-        className="map-canvas"
+        className="block [image-rendering:pixelated] border-2 border-black rounded-[2px] mx-auto max-w-full"
         role="img"
         aria-label={_('Top-down view of the ground around it')}
         width={width}
@@ -250,7 +250,7 @@ function MapCanvas({ data }: { data: MiniMap }) {
           })
         }}
       />
-      <p className="hint map-note">
+      <p className="hint min-h-[2.6em]">
         {hover?.data === data ? hover.text : _('The white arrow is it (pointing the way it faces); yellow dots are players. Hover to see what block is there.')}
       </p>
       {data.unloaded > 0 ? (
@@ -320,10 +320,10 @@ function Online({ live }: { live: LiveGame }) {
       <div className="card game">
         <Hud live={live} />
       </div>
-      <div className="mc-wrap">
+      <div className="flex flex-col gap-2.5 items-center">
         <InventoryPanel live={live} onPick={onPick} />
         {live.screen ? <ScreenPanel screen={live.screen} looks={live.looks} onPick={onPick} /> : null}
-        <div className="slot-detail-box">
+        <div className="w-88 max-w-full">
           <SlotDetail slot={pickedSlot(live, pick)} />
         </div>
       </div>

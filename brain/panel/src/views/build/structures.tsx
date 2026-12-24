@@ -47,7 +47,7 @@ function StructureDetail({ machine, model, pick }: { machine: Machine; model: St
       <h4>{_('Materials')}</h4>
       <div className="items">
         {model.blocks.map((b) => (
-          <span key={b.id} className="item" title={b.id}>
+          <span key={b.id} className="item bg-raised rounded-sm py-0.25 px-1.75 text-sm [&.by-hand]:[outline:1px_dashed_#6a531d]" title={b.id}>
             {`${b.name ?? b.id} × ${num(b.n)}`}
           </span>
         ))}
@@ -160,7 +160,7 @@ export function StructuresPane({ active, visit }: { active: boolean; visit: unkn
           </button>
         </div>
       ) : null}
-      <div className="row machines">
+      <div className="row machines my-2.5 max-h-55 overflow-y-auto">
         {list.machines.map((m) => (
           <button
             key={machineKey(m)}

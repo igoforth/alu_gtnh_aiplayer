@@ -15,17 +15,17 @@ import type { Route } from './route'
 function RosterBot({ bot, member, hash, card }: { bot: SquadBot; member: SquadIdentity | undefined; hash: string; card: ReactNode }) {
   const { _ } = useTranslation()
   const doing = member && !bot.running ? processOf(member) : doingOf(bot)
-  const role = bot.role === 'leader' ? <span className="roster-role">{_('Leader')}</span> : null
+  const role = bot.role === 'leader' ? <span className="roster-role text-2xs font-medium text-faint">{_('Leader')}</span> : null
   const now = (
     <span className={`state ${doing.tone}`}>
-      <span className="roster-doing">{doing.text}</span>
+      <span className="roster-doing overflow-hidden text-ellipsis">{doing.text}</span>
     </span>
   )
   if (card !== null && isShown(bot)) {
     return (
       <li className={`${bot.role} shown`} aria-current="true">
         {card}
-        <div className="roster-now" title={doing.hint}>
+        <div className="flex items-center gap-2 min-w-0 order-1 text-md" title={doing.hint}>
           {role}
           {now}
         </div>
@@ -35,11 +35,11 @@ function RosterBot({ bot, member, hash, card }: { bot: SquadBot; member: SquadId
   return (
     <li className={bot.role}>
       <a className="roster-bot" href={botHref(addressOf(bot), hash)} aria-current={isShown(bot) ? 'true' : undefined} title={doing.hint}>
-        <span className="roster-head">
+        <span className="roster-head flex-none">
           <PlayerHead name={bot.name} skin={skinOf(bot)} scale={card === null ? 4 : 3} />
         </span>
-        <span className="roster-text">
-          <span className="roster-name">
+        <span className="flex-1 min-w-0 flex items-center gap-2 narrow:flex-row narrow:items-center narrow:justify-center narrow:gap-1.25 narrow:max-w-full">
+          <span className="roster-name flex-none max-w-[60%] flex items-center gap-1.75 font-semibold leading-[1.35] narrow:flex-[0_1_auto] narrow:max-w-none narrow:min-w-0 narrow:text-xs">
             <span>{bot.name}</span>
             {role}
           </span>
@@ -56,15 +56,15 @@ function RosterKept({ member, small }: { member: SquadIdentity; small: boolean }
   return (
     <li className="member kept">
       <a className="roster-bot" href="#squad" title={state.hint}>
-        <span className="roster-head">
+        <span className="roster-head flex-none">
           <PlayerHead name={member.name} scale={small ? 4 : 3} />
         </span>
-        <span className="roster-text">
-          <span className="roster-name">
+        <span className="flex-1 min-w-0 flex items-center gap-2 narrow:flex-row narrow:items-center narrow:justify-center narrow:gap-1.25 narrow:max-w-full">
+          <span className="roster-name flex-none max-w-[60%] flex items-center gap-1.75 font-semibold leading-[1.35] narrow:flex-[0_1_auto] narrow:max-w-none narrow:min-w-0 narrow:text-xs">
             <span>{member.name}</span>
           </span>
           <span className={`state ${state.tone}`}>
-            <span className="roster-doing">{state.text}</span>
+            <span className="roster-doing overflow-hidden text-ellipsis">{state.text}</span>
           </span>
         </span>
       </a>
@@ -78,7 +78,10 @@ export function Roster({ squad, route, card = null }: { squad: SquadView; route:
   // From the squad's own page a bot opens on "Now": the squad page is the same for all of them
   const hash = onSquad ? '#now' : `#${route.sub ? `${route.page}/${route.sub}` : route.page}`
   return (
-    <nav className="roster" aria-label={_('The squad')}>
+    <nav
+      className="roster narrow:[grid-row:1] narrow:col-span-full narrow:flex narrow:gap-1.5 narrow:min-w-0 narrow:bg-code narrow:border-b narrow:border-b-line-strong narrow:overflow-x-auto narrow:pt-[max(4px,env(safe-area-inset-top))] narrow:pb-1 narrow:pr-[max(8px,env(safe-area-inset-right))] narrow:pl-[max(8px,env(safe-area-inset-left))]"
+      aria-label={_('The squad')}
+    >
       <a className="roster-squad" href="#squad" aria-current={onSquad ? 'page' : undefined}>
         <span>{_('Squad')}</span>
       </a>

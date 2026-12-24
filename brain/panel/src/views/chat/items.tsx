@@ -58,7 +58,10 @@ function ChannelChip({ item }: { item: MsgItem }) {
   if (item.role === 'owner') return null
   if (item.channel === 'panel') {
     return (
-      <span className="ch ch-panel" title={_('Written to you by the talk line: only on the panel; nobody in the game sees it')}>
+      <span
+        className="ch text-[#a9b8cc] border border-[#3a475a] bg-[#19202a]"
+        title={_('Written to you by the talk line: only on the panel; nobody in the game sees it')}
+      >
         {_('Panel only')}
       </span>
     )
@@ -67,7 +70,7 @@ function ChannelChip({ item }: { item: MsgItem }) {
     if (item.role === 'bot') {
       return (
         <span
-          className="ch ch-whisper"
+          className="ch ch-whisper text-[#e9c46a] border border-dashed border-[#7a6324] bg-[#241d0c]"
           title={item.to ? _('Whispered to {{player}} in the game: only they see it', { player: item.to }) : _('A whisper in the game')}
         >
           {item.to ? _('Whisper → {{player}}', { player: item.to }) : _('Whisper')}
@@ -75,13 +78,16 @@ function ChannelChip({ item }: { item: MsgItem }) {
       )
     }
     return (
-      <span className="ch ch-whisper" title={_('Whispered to it in the game: nobody else sees it')}>
+      <span
+        className="ch ch-whisper text-[#e9c46a] border border-dashed border-[#7a6324] bg-[#241d0c]"
+        title={_('Whispered to it in the game: nobody else sees it')}
+      >
         {_('Whispered to it')}
       </span>
     )
   }
   return (
-    <span className="ch ch-public" title={_('Public chat in the game: everyone on the server sees it')}>
+    <span className="ch text-[#0f2014] bg-[#5fbf74]" title={_('Public chat in the game: everyone on the server sees it')}>
       {_('Public chat')}
     </span>
   )
@@ -103,17 +109,20 @@ function Msg({ item, prev }: { item: MsgItem; prev: TimelineItem | undefined }) 
   const who = item.role === 'owner' ? _('You (panel)') : item.who
   return (
     <div
-      className={`msg from-${item.role} at-${item.channel ?? 'public'}${item.whisper ? ' whisper' : ''}${grouped ? ' grouped' : ''}${item.role === 'player' && item.note ? ' unheard' : ''}`}
+      className={`msg mt-2 mb-0.5 max-w-[94%] w-[fit-content] [&.grouped]:mt-0.75 [&.from-owner]:ml-auto from-${item.role} at-${item.channel ?? 'public'}${item.whisper ? ' whisper' : ''}${grouped ? ' grouped' : ''}${item.role === 'player' && item.note ? ' unheard' : ''}`}
     >
       {grouped ? null : (
-        <div className="msg-meta">
+        <div className="msg-meta flex items-center gap-1.5 text-xs text-muted mb-0.5 in-[.msg.from-owner]:justify-end">
           {item.role === 'bot' ? <PlayerHead name={item.who} skin={skin} scale={2} /> : null}
           <span className="who" style={item.role === 'player' ? { color: `hsl(${nameHue(item.who)}, 55%, 70%)` } : undefined}>
             {who}
           </span>
           <ChannelChip item={item} />
           {item.program ? (
-            <span className="ch ch-program" title={_('This line was said by the program for it; the model did not write it')}>
+            <span
+              className="ch text-faint border border-line-strong font-medium"
+              title={_('This line was said by the program for it; the model did not write it')}
+            >
               {_('Said by the program')}
             </span>
           ) : null}
@@ -124,7 +133,9 @@ function Msg({ item, prev }: { item: MsgItem; prev: TimelineItem | undefined }) 
         {item.text}
       </div>
       {/* Several lines in a row with the same note ("did not wake the model: another bot said it"): under the first only */}
-      {item.note && !(grouped && grouped.note === item.note) ? <div className={`msg-note${item.sent ? ' warn' : ''}`}>{item.note}</div> : null}
+      {item.note && !(grouped && grouped.note === item.note) ? (
+        <div className={`text-2xs text-faint mt-0.25 [&.warn]:text-warn in-[.msg.from-owner]:text-right ${item.sent ? 'warn' : ''}`}>{item.note}</div>
+      ) : null}
     </div>
   )
 }
@@ -147,64 +158,110 @@ const RELAY_KINDS: Readonly<Record<string, readonly [string, string]>> = {
   helper: [N_('Helper handed back'), 'ok'],
 }
 
-/** In "Talk only" it takes one line and leaves the room to what people said; the full text is in the other levels. */
+/** The strip itself; in "Talk only" it takes one line and leaves the room to what people said (the full text is in the other levels). */
+function Band({
+  item,
+  compact,
+  route,
+  ends,
+  arrow,
+  chip,
+  children,
+}: {
+  item: RelayItem
+  compact: boolean
+  /** Who handed what to whom, in words. */
+  route: string
+  /** What is at the left and at the right end of the arrow. */
+  ends: [string, ReactNode]
+  arrow: { tone: string; label: string; glyph: string }
+  chip: { tone: string; label: string }
+  children?: ReactNode
+}) {
+  const { _ } = useTranslation()
+  return (
+    <div className={`rband k-${item.kind}${item.isError ? ' is-error' : ''}${compact ? ' compact' : ''}`} title={compact ? item.text : ''}>
+      <div className="relay-route flex items-center gap-1.5 whitespace-nowrap" title={route}>
+        <span className="tag talk">{ends[0]}</span>
+        <span className={`font-bold tracking-[-1px] ${arrow.tone}`} aria-label={arrow.label}>
+          {arrow.glyph}
+        </span>
+        {ends[1]}
+      </div>
+      <div className={`min-w-0 flex gap-x-2 gap-y-0.5 items-baseline ${compact ? '' : 'flex-wrap'}`}>
+        <span className={`chip ${chip.tone}`}>{chip.label}</span>
+        {children}
+      </div>
+      <Time ms={item.time} />
+      {!compact && item.detail && item.detail !== item.text ? <Fold title={_('Full text')} text={item.detail} k={`relay:${item.id}`} /> : null}
+    </div>
+  )
+}
+
+function RelayText({ item, compact }: { item: RelayItem; compact: boolean }) {
+  return (
+    <span className={`relay-text ${compact ? 'truncate' : 'wrap-anywhere whitespace-pre-wrap'} ${compact || item.kind === 'progress' ? 'text-muted' : ''}`}>
+      {item.text}
+    </span>
+  )
+}
+
 function Relay({ item, compact }: { item: RelayItem; compact: boolean }) {
   const { _, t } = useTranslation()
-  const kind = pick(RELAY_KINDS, item.kind)
-  const label = kind ? t(kind[0]) : item.kind
-  const tone = kind?.[1] ?? ''
+  const [label, tone] = pick(RELAY_KINDS, item.kind) ?? [item.kind, '']
   const toWork = item.to === 'work'
   const fromPanel = item.kind === 'stop' && item.from === 'panel'
-  const left = fromPanel ? _('Panel') : _('Talk line')
   const route = toWork
     ? fromPanel
       ? _('Handed to the work line by the panel')
       : _('Handed to the work line by the talk line')
     : _('Sent to the talk line by the work line')
+  const arrow = {
+    tone: tone === 'warn' ? 'text-warn' : tone === 'bad' ? 'text-bad' : toWork ? 'text-accent' : 'text-model',
+    label: toWork ? _('hands over to') : _('sends back to'),
+    glyph: item.kind === 'stop' ? '■→' : toWork ? '──→' : '←──',
+  }
   return (
-    <div
-      className={`rband k-${item.kind}${item.isError ? ' is-error' : ''} ${toWork ? 'to-work' : 'to-talk'}${compact ? ' compact' : ''}`}
-      title={compact ? item.text : ''}
+    <Band
+      item={item}
+      compact={compact}
+      route={route}
+      ends={[
+        fromPanel ? _('Panel') : _('Talk line'),
+        <span key="to" className="tag work">
+          {_('Work line')}
+        </span>,
+      ]}
+      arrow={arrow}
+      chip={{ tone, label: t(label) }}
     >
-      <div className="relay-route" title={route}>
-        <span className="tag talk">{left}</span>
-        <span className="relay-arrow" aria-label={toWork ? _('hands over to') : _('sends back to')}>
-          {item.kind === 'stop' ? '■→' : toWork ? '──→' : '←──'}
+      {item.background && item.kind !== 'progress' ? (
+        <span
+          className="chip"
+          title={_(
+            "The two lines went back and forth too many times with no news from outside: this one only went into the other line's background and did not wake it",
+          )}
+        >
+          {_('Background only, did not wake it')}
         </span>
-        <span className="tag work">{_('Work line')}</span>
-      </div>
-      <div className="relay-main">
-        <span className={`chip ${tone}`}>{label}</span>
-        {item.background && item.kind !== 'progress' ? (
-          <span
-            className="chip"
-            title={_(
-              "The two lines went back and forth too many times with no news from outside: this one only went into the other line's background and did not wake it",
-            )}
-          >
-            {_('Background only, did not wake it')}
-          </span>
-        ) : null}
-        <span className="relay-text">{item.text}</span>
-        {item.kind === 'progress' ? (
-          <span
-            className="muted"
-            title={_(
-              "The task or routine it started is still running: this only went into the talk line's background and did not wake it; when the task or routine ends, the work line is woken by itself and carries on",
-            )}
-          >
-            {item.waiting ? _('({{waiting}})', { waiting: item.waiting }) : _('(did not wake the talk line)')}
-          </span>
-        ) : null}
-        {item.quotes > 0 && !compact ? (
-          <span className="muted" title={_("The owner's own words, position and pointing, attached as-is by the program")}>
-            {item.quotes === 1 ? _('(with 1 quote)') : _('(with {{n}} quotes)', { n: item.quotes })}
-          </span>
-        ) : null}
-      </div>
-      <Time ms={item.time} />
-      {!compact && item.detail && item.detail !== item.text ? <Fold title={_('Full text')} text={item.detail} k={`relay:${item.id}`} /> : null}
-    </div>
+      ) : null}
+      <RelayText item={item} compact={compact} />
+      {item.kind === 'progress' ? (
+        <span
+          className="muted"
+          title={_(
+            "The task or routine it started is still running: this only went into the talk line's background and did not wake it; when the task or routine ends, the work line is woken by itself and carries on",
+          )}
+        >
+          {item.waiting ? _('({{waiting}})', { waiting: item.waiting }) : _('(did not wake the talk line)')}
+        </span>
+      ) : null}
+      {item.quotes > 0 && !compact ? (
+        <span className="muted" title={_("The owner's own words, position and pointing, attached as-is by the program")}>
+          {item.quotes === 1 ? _('(with 1 quote)') : _('(with {{n}} quotes)', { n: item.quotes })}
+        </span>
+      ) : null}
+    </Band>
   )
 }
 
@@ -215,21 +272,21 @@ function HelperRelay({ item, compact }: { item: RelayItem; compact: boolean }) {
   // How it ended is in the brain's own language (old logs: Chinese), so both are read
   const tone = item.isError ? 'bad' : word === undefined || /想完了|finished/i.test(word) ? 'ok' : 'warn'
   return (
-    <div className={`rband k-helper${item.isError ? ' is-error' : ''} to-talk${compact ? ' compact' : ''}`} title={compact ? item.text : ''}>
-      <div className="relay-route" title={_('A helper the talk line sent out has finished thinking; its last words go back to the talk line (and wake it)')}>
-        <span className="tag talk">{_('Talk line')}</span>
-        <span className="relay-arrow" aria-label={_('hands back to')}>
-          ←──
-        </span>
-        <span className="tag model">{item.helper ? _('Helper {{id}}', { id: item.helper }) : _('Helper')}</span>
-      </div>
-      <div className="relay-main">
-        <span className={`chip ${tone}`}>{word ? _('Handed back: {{ending}}', { ending: word }) : _('Handed back')}</span>
-        <span className="relay-text">{item.text}</span>
-      </div>
-      <Time ms={item.time} />
-      {!compact && item.detail && item.detail !== item.text ? <Fold title={_('Full text')} text={item.detail} k={`relay:${item.id}`} /> : null}
-    </div>
+    <Band
+      item={item}
+      compact={compact}
+      route={_('A helper the talk line sent out has finished thinking; its last words go back to the talk line (and wake it)')}
+      ends={[
+        _('Talk line'),
+        <span key="to" className="tag model">
+          {item.helper ? _('Helper {{id}}', { id: item.helper }) : _('Helper')}
+        </span>,
+      ]}
+      arrow={{ tone: 'text-model', label: _('hands back to'), glyph: '←──' }}
+      chip={{ tone, label: word ? _('Handed back: {{ending}}', { ending: word }) : _('Handed back') }}
+    >
+      <RelayText item={item} compact={compact} />
+    </Band>
   )
 }
 
@@ -244,7 +301,7 @@ function StepHead({ step, live }: { step: Step; live: boolean }) {
     if (call.state === 'thinking') {
       parts.push(
         live ? (
-          <Since key="thinking" className="thinking" since={call.startedAt ?? step.time} label={t(THINKING_NOW)} />
+          <Since key="thinking" className="thinking text-model" since={call.startedAt ?? step.time} label={t(THINKING_NOW)} />
         ) : (
           <span key="thinking" className="muted">
             {_('Broke off mid-thought, with nothing after')}
@@ -288,7 +345,9 @@ function StepHead({ step, live }: { step: Step; live: boolean }) {
   }
   return (
     <div className="step-head">
-      <span className="step-n">{step.n !== undefined ? _('Step {{n}}', { n: step.n }) : _('In this turn')}</span>
+      <span className="in-[.helper-step.failed]:text-bad text-model font-semibold">
+        {step.n !== undefined ? _('Step {{n}}', { n: step.n }) : _('In this turn')}
+      </span>
       {/* The one step given after the step limit */}
       {call?.final ? (
         <span className="chip warn" title={t(CLOSING_HINT)}>
@@ -299,7 +358,7 @@ function StepHead({ step, live }: { step: Step; live: boolean }) {
         n === 0
           ? [part]
           : [
-              <span key={`sep-${part.key}`} className="sep">
+              <span key={`sep-${part.key}`} className="text-faint">
                 ·
               </span>,
               part,
@@ -312,7 +371,7 @@ function StepHead({ step, live }: { step: Step; live: boolean }) {
 function InlineNote({ note }: { note: StepNote }) {
   const { _ } = useTranslation()
   return (
-    <div className={`inline-note ${note.tone}`}>
+    <div className={`flex flex-wrap gap-1.5 items-baseline text-sm text-muted py-0.5 [&.error]:text-bad ${note.tone}`}>
       <span className="chip">{note.tone === 'error' ? _('Error') : _('Note')}</span>
       <span>{note.text}</span>
       {note.detail ? <Fold title={_('Details')} text={note.detail} k={`note:${note.id}`} /> : null}
@@ -323,11 +382,15 @@ function InlineNote({ note }: { note: StepNote }) {
 function StepView({ step, live, ctx }: { step: Step; live: boolean; ctx: ViewContext }) {
   const { _ } = useTranslation()
   return (
-    <div className={`step${step.call?.state === 'failed' && step.call.errorKind !== 'aborted' ? ' failed' : ''}`}>
+    <div className={`step py-1 ${step.call?.state === 'failed' && step.call.errorKind !== 'aborted' ? 'failed' : ''}`}>
       {/* Old logs have no account of each step: no step head, the tools straight away */}
       {step.call || step.n !== undefined ? <StepHead step={step} live={live} /> : null}
       {step.texts.map((text) => (
-        <div key={text.id} className="model-text" title={_('Text the model wrote. Only what it says with say reaches the game chat')}>
+        <div
+          key={text.id}
+          className="model-text flex gap-2 items-baseline text-md text-[#cdc6f3] py-0.5 wrap-anywhere whitespace-pre-wrap"
+          title={_('Text the model wrote. Only what it says with say reaches the game chat')}
+        >
           <span className="label">{_('It wrote')}</span>
           <span>{text.text}</span>
         </div>
@@ -456,18 +519,23 @@ function Work({ item, ctx }: { item: WorkItem; ctx: ViewContext }) {
     head = (
       <button
         type="button"
-        className="turn-head"
+        className="turn-head grid grid-cols-[10px_auto_minmax(0,1fr)_auto] gap-x-2 gap-y-0 items-baseline w-full text-left border-0 bg-transparent py-1 px-1.5 rounded-md whitespace-normal hover:not-disabled:bg-raised in-[.turn.quiet]:pt-0.25 in-[.turn.quiet]:pb-0.25 phone:flex-wrap"
         aria-expanded={open ? 'true' : 'false'}
         title={open ? _('Collapse this turn') : _('Expand to see each step')}
         onClick={() => setTurnsOpen([turn.key], !open)}
       >
-        <span className="caret" aria-hidden="true" />
+        <span
+          className="text-faint text-[10px] self-center before:content-['▶'] before:inline-block before:[transition:transform_0.12s] in-[.turn.open]:before:[transform:rotate(90deg)]"
+          aria-hidden="true"
+        />
         {/* Which line: the entry's own (not /api/status: a row drawn before the status came is not drawn again when it does) */}
         <span className={`tag ${quiet ? 'talk' : 'model'}`}>{turnTag(item)}</span>
-        <span className="turn-title">
-          <span className="turn-n">{turn.helper ? turn.helper : _('Turn {{turn}}', { turn: turn.id })}</span>
+        <span className="truncate min-w-0 in-[.turn.open]:whitespace-normal in-[.turn.open]:wrap-anywhere in-[.turn.quiet]:text-xs">
+          <span className="turn-n text-muted mr-2 tabular-nums in-[.turn.quiet]:text-xs">
+            {turn.helper ? turn.helper : _('Turn {{turn}}', { turn: turn.id })}
+          </span>
           {quiet ? (
-            <span className="stats" title={statsText(turn)}>
+            <span className="stats text-muted text-xs" title={statsText(turn)}>
               {statsText(turn, !open)}
             </span>
           ) : (
@@ -476,7 +544,7 @@ function Work({ item, ctx }: { item: WorkItem; ctx: ViewContext }) {
         </span>
         <Time ms={turn.startedAt ?? turn.firstTime} />
         <span className="turn-meta">
-          {quiet ? open ? null : chipEls(chips) : <span className="stats">{statsText(turn)}</span>}
+          {quiet ? open ? null : chipEls(chips) : <span className="stats text-muted text-xs">{statsText(turn)}</span>}
           {turnFlags(turn, live)}
         </span>
       </button>
@@ -485,10 +553,10 @@ function Work({ item, ctx }: { item: WorkItem; ctx: ViewContext }) {
       const text = lastText(turn)
       if (chips.length > 0 || text) {
         brief = (
-          <div className="turn-brief">
-            {chips.length > 0 ? <div className="tool-chips">{chipEls(chips)}</div> : null}
+          <div className="pt-0.25 pb-0.5 pr-1.5 pl-6">
+            {chips.length > 0 ? <div className="flex flex-wrap gap-x-1 gap-y-0.75 in-[.run]:mt-1.25 in-[.run]:mb-0.5">{chipEls(chips)}</div> : null}
             {text ? (
-              <div className="turn-said" title={_('The last text the model wrote in this turn')}>
+              <div className="line-clamp-2 text-muted text-sm mt-0.5" title={_('The last text the model wrote in this turn')}>
                 {text}
               </div>
             ) : null}
@@ -503,7 +571,7 @@ function Work({ item, ctx }: { item: WorkItem; ctx: ViewContext }) {
     if (item.index === 0) {
       if (quiet && turn.hasStart) {
         parts.push(
-          <div key="woken" className="turn-model">
+          <div key="woken" className="turn-model text-xs wrap-anywhere">
             <span className="muted">{_('Woken by:')}</span>
             {turn.trigger || _('(not recorded)')}
           </div>,
@@ -511,7 +579,7 @@ function Work({ item, ctx }: { item: WorkItem; ctx: ViewContext }) {
       }
       if (turn.model) {
         parts.push(
-          <div key="model" className="turn-model muted">
+          <div key="model" className="turn-model text-xs wrap-anywhere muted">
             {_('Model used: {{model}}', { model: turn.model })}
           </div>,
         )
@@ -522,10 +590,17 @@ function Work({ item, ctx }: { item: WorkItem; ctx: ViewContext }) {
     }
     for (const note of item.notes) parts.push(<InlineNote key={`n${note.id}`} note={note} />)
     for (const step of item.steps) parts.push(<StepView key={step.key} step={step} live={live} ctx={ctx} />)
-    if (parts.length > 0) body = <div className="work-body">{parts}</div>
+    if (parts.length > 0)
+      body = (
+        <div className="mt-0.5 mb-1 ml-2.5 py-0.5 pl-3.25 border-l-2 border-l-[#3a3270] in-[.turn.live]:border-l-model in-[.turn.quiet]:border-l-[#26436d] in-[.turn.quiet.live]:border-l-accent">
+          {parts}
+        </div>
+      )
   }
   return (
-    <div className={`turn${open ? ' open' : ''}${live ? ' live' : ''}${quiet ? ' quiet' : ''}${turn.errors > 0 ? ' has-error' : ''}${blank ? ' blank' : ''}`}>
+    <div
+      className={`turn my-0.75 [&.blank]:hidden ${open ? 'open' : ''}${live ? ' live' : ''}${quiet ? ' quiet' : ''}${turn.errors > 0 ? ' has-error' : ''}${blank ? ' blank' : ''}`}
+    >
       {head}
       {brief}
       {body}
@@ -541,7 +616,7 @@ function Note({ item }: { item: NoteItem }) {
     <div className={`note ${item.tone}`}>
       <Time ms={item.time} />
       <span className={`chip${item.tone === 'error' ? ' bad' : ''}`}>{item.label}</span>
-      <span className="note-text">{item.text}</span>
+      <span className="in-[.note]:flex-1 in-[.note]:min-w-[12em] in-[.note]:wrap-anywhere in-[.note.error]:text-bad">{item.text}</span>
       {item.times !== undefined && item.times > 1 && item.lastTime !== undefined ? (
         <span className="chip" title={_('{{n}} identical entries in a row; the last at {{time}}', { n: item.times, time: dateTime(item.lastTime) })}>
           {_('×{{n}}, last at {{time}}', { n: item.times, time: clock(item.lastTime) })}
@@ -555,10 +630,10 @@ function Note({ item }: { item: NoteItem }) {
 function EventRow({ line }: { line: EventLine }) {
   const { _ } = useTranslation()
   return (
-    <div className="event">
+    <div className="flex gap-2 items-baseline py-0.25 in-[.lane.talk]:justify-center">
       <Time ms={line.time} />
       {line.system ? <span className="chip">{_('System message')}</span> : null}
-      <span className="event-text">{line.text}</span>
+      <span className="wrap-anywhere">{line.text}</span>
       {line.detail ? <span className="muted">{_('({{detail}})', { detail: line.detail })}</span> : null}
     </div>
   )
@@ -569,7 +644,7 @@ function Events({ item }: { item: EventsItem }) {
   const { _ } = useTranslation()
   const { open, onToggle } = useDetails(`events:${item.key}`)
   const lines = item.lines.map((line) => <EventRow key={line.id} line={line} />)
-  if (item.lines.length <= 3) return <div className="events">{lines}</div>
+  if (item.lines.length <= 3) return <div className="events text-sm text-faint py-0.5 px-1.5 in-[.lane.talk]:text-center">{lines}</div>
   const n = item.lines.length
   const system = item.lines.filter((l) => l.system).length
   const others = item.lines.filter((l) => !l.system)
@@ -585,7 +660,7 @@ function Events({ item }: { item: EventsItem }) {
     .join(_('; '))
   const title = others.length === 0 ? head : others.length > 2 ? _('{{head}}: {{sample}}…', { head, sample }) : _('{{head}}: {{sample}}', { head, sample })
   return (
-    <details className="events fold" open={open} onToggle={onToggle}>
+    <details className="events text-sm text-faint py-0.5 px-1.5 in-[.lane.talk]:text-center fold" open={open} onToggle={onToggle}>
       <summary>
         <Time ms={item.time} />
         <span>{title}</span>

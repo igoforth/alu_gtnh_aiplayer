@@ -168,7 +168,7 @@ function ModelRow({ p, m, lines, state, busy }: { p: Provider; m: Model; lines: 
   const what = `${p.label} / ${modelLabel(m)}`
   const summary = modelSummary(m, _)
   return (
-    <li className="wrap">
+    <li className="wrap flex-wrap">
       {users.map((line) => (
         <Badge key={line.agent} text={lines.length > 1 ? _('{{line}}: in use', { line: line.label }) : _('In use')} tone="ok" />
       ))}
@@ -249,10 +249,10 @@ function ProviderCard({ p, lines, state, busy }: { p: Provider; lines: LineChoic
   const adding = editing?.provider === p.id && editing.model === 'new'
   return (
     <div className="card">
-      <div className="provider-head">
+      <div className="provider-head flex flex-wrap gap-2 items-center">
         <span className="name">{p.label}</span>
         <Badge text={adapter?.label ?? p.kind} />
-        <span className="spacer" />
+        <span className="flex-1" />
         <button type="button" className="small" disabled={busy} onClick={() => startEditing({ provider: p.id })}>
           {_('Edit')}
         </button>
@@ -304,8 +304,8 @@ function ProviderCard({ p, lines, state, busy }: { p: Provider; lines: LineChoic
           ]}
         />
       )}
-      <div className="row models-head">
-        <h3 className="spacer">{_('Models ({{count}})', { count: p.models.length })}</h3>
+      <div className="row mt-3.5 mb-0.5">
+        <h3 className="flex-1">{_('Models ({{count}})', { count: p.models.length })}</h3>
         <button type="button" className="small" disabled={busy} onClick={() => startEditing({ provider: p.id, model: 'new' })}>
           {_('Add model')}
         </button>

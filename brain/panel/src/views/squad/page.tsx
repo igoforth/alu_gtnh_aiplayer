@@ -75,8 +75,8 @@ function BotCard({ bot, squad }: { bot: SquadBot; squad: SquadView }) {
   const outside = bot.doing.state === 'offline'
   const full = squad.managed !== undefined && squad.managed.running >= squad.managed.max
   return (
-    <section className={`card squad-bot ${bot.role}`} aria-label={bot.name}>
-      <div className="squad-bot-head">
+    <section className={`card squad-bot flex flex-col justify-between ${bot.role}`} aria-label={bot.name}>
+      <div className="flex gap-3">
         <PlayerHead name={bot.name} skin={skinOf(bot)} scale={5} />
         <div className="fill">
           <h3>
@@ -86,7 +86,7 @@ function BotCard({ bot, squad }: { bot: SquadBot; squad: SquadView }) {
           <span className={`state ${doing.tone}`} title={doing.hint}>
             {doing.text}
           </span>
-          {member?.job ? <p className="squad-job">{member.job}</p> : null}
+          {member?.job ? <p className="mt-1.5 text-muted text-xs wrap-anywhere">{member.job}</p> : null}
         </div>
       </div>
       <div className="row">
@@ -130,15 +130,15 @@ function OnlineButton({ bot, outside }: { bot: SquadBot; outside: boolean }) {
 function KeptCard({ member, full }: { member: SquadIdentity; full: boolean }) {
   const state = processOf(member)
   return (
-    <section className="card squad-bot member" aria-label={member.name}>
-      <div className="squad-bot-head">
+    <section className="card squad-bot flex flex-col justify-between member" aria-label={member.name}>
+      <div className="flex gap-3">
         <PlayerHead name={member.name} scale={5} />
         <div className="fill">
           <h3>{member.name}</h3>
           <span className={`state ${state.tone}`} title={state.hint}>
             {state.text}
           </span>
-          {member.job ? <p className="squad-job">{member.job}</p> : null}
+          {member.job ? <p className="mt-1.5 text-muted text-xs wrap-anywhere">{member.job}</p> : null}
         </div>
       </div>
       <div className="row">
@@ -210,7 +210,7 @@ function TellLeader({ leader }: { leader: SquadBot }) {
   const [busy, setBusy] = useState(false)
   return (
     <form
-      className="card quick-say"
+      className="card flex gap-2"
       onSubmit={async (ev) => {
         ev.preventDefault()
         const said = text.trim()
@@ -251,7 +251,7 @@ export function SquadPage(_props: PageProps) {
   const managed = squad.managed
   const full = managed !== undefined && managed.running >= managed.max
   return (
-    <section id="page-squad" className="page page-squad" aria-label={_('Squad')}>
+    <section id="page-squad" className="page flex flex-col gap-3.5" aria-label={_('Squad')}>
       <div className="row">
         <h1 className="page-title fill">{_('Squad')}</h1>
         {managed ? <span className="muted">{_('{{running}} of at most {{max}} members running', { running: managed.running, max: managed.max })}</span> : null}
@@ -271,7 +271,7 @@ export function SquadPage(_props: PageProps) {
           {_('Stop everyone')}
         </ActButton>
       </div>
-      <div className="squad-bots">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-3.5">
         {squad.members.map((bot) => (
           <BotCard key={bot.id} bot={bot} squad={squad} />
         ))}

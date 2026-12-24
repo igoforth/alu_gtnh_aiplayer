@@ -30,7 +30,11 @@ export function Login({ env, onLoggedIn }: { env: { name: string; tone: EnvTone 
   }
   return (
     <div id="login" className="login" data-env={env.tone}>
-      <form id="login-form" className="login-card" onSubmit={submit}>
+      <form
+        id="login-form"
+        className="login-card w-full max-w-95 bg-panel border border-line rounded-[10px] py-5.5 px-6 in-[.login[data-env=prod]]:border-[#e5484d] in-[.login[data-env=prod]]:[box-shadow:0_0_0_1px_#e5484d55]"
+        onSubmit={submit}
+      >
         <div id="login-env" className={`env-band ${env.tone}`} role="note" hidden={env.tone === 'none'}>
           {env.name}
         </div>
