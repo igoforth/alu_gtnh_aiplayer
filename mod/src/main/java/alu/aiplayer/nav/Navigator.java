@@ -41,8 +41,10 @@ public final class Navigator {
     private int plans;
     private int airTicks;
     private boolean allowFlight = true;
-    /** Cells this walk has jumped from across a gap and missed: no route of it jumps from them again. */
-    private final java.util.Set<Long> noLeapFrom = new java.util.HashSet<>();
+    /** The jumps across a gap this walk has missed, each by the cell it left and the cell it was for. */
+    private final java.util.Set<String> missedLeaps = new java.util.HashSet<>();
+    /** The cell the search in hand started from. */
+    private int searchX, searchY, searchZ;
     /** From the last search that found no way: where a way gets nearest, and what lies past that. */
     public String closest;
     private int ticks;
@@ -106,7 +108,7 @@ public final class Navigator {
         fruitless = 0;
         plans = 0;
         airTicks = 0;
-        noLeapFrom.clear();
+        missedLeaps.clear();
         ticks = 0;
         failCode = null;
         failMessage = null;
@@ -208,7 +210,17 @@ public final class Navigator {
             if (st == PathFollower.Status.FAILED) {
                 return fail(done.failCode, done.failMessage, done.failBlock);
             }
-            if (done.missedLeapFrom != null) noLeapFrom.add(done.missedLeapFrom);
+            if (done.missedLeap != null) {
+                int[] m = done.missedLeap;
+                // One miss can be chance; the same jump missed again is one this body does not make here.
+                if (!missedLeaps.add(java.util.Arrays.toString(m))) {
+                    return fail(
+                        "stuck",
+                        "the jump from (" + m[0] + "," + m[1] + "," + m[2] + ") to (" + m[3] + "," + m[4] + "," + m[5]
+                            + ") was missed twice on this walk",
+                        null);
+                }
+            }
             if (st == PathFollower.Status.BLOCKED) {
                 fruitless = made >= 2 ? 0 : fruitless + 1;
                 if (fruitless > MAX_FRUITLESS) {
@@ -228,24 +240,28 @@ public final class Navigator {
             if (++plans > MAX_PLANS) return fail("stuck", "could not get there after many attempts", null);
             // First look for a way that leaves the terrain as it is. Digging through and stacking blocks to climb
             // are the fallback, for when walking there is impossible.
+            searchX = bot.blockX();
+            searchY = bot.blockY();
+            searchZ = bot.blockZ();
             search = new PathSearch(
                 new NavWorld(p, rule, gentle, bot.scaffoldCells(), bot.shutDoors()),
-                bot.blockX(),
-                bot.blockY(),
-                bot.blockZ(),
+                searchX,
+                searchY,
+                searchZ,
                 goal,
                 probing || (!gentle && mayPillar && Rules.scaffold(p) != null),
                 gentle ? MAX_NODES : MAX_NODES_CLIMBING,
                 maxDrop(),
                 swim,
-                mayFly,
-                noLeapFrom).body(bot.motion.canSprint(p), bot.motion.pace(p));
+                mayFly).body(bot.motion.canSprint(p), bot.motion.pace(p));
         }
 
         PathSearch.Status st = search.step(budget());
         if (st == PathSearch.Status.RUNNING) return Status.WORKING;
         PathSearch finished = search;
         search = null;
+        // The way was worked out from where the body stood then; it is somewhere else now.
+        if (searchX != bot.blockX() || searchY != bot.blockY() || searchZ != bot.blockZ()) return Status.WORKING;
         if (probing) {
             probing = false;
             int pillars = 0;
@@ -327,6 +343,10 @@ public final class Navigator {
             teleportsSeen = now;
             if (follower == null || !follower.riding()) {
                 report.movedByServer(lastX, lastY, lastZ, bot.blockX(), bot.blockY(), bot.blockZ());
+                // The route in hand was for where the body was: plan again from where it is.
+                if (follower != null) follower.stop();
+                follower = null;
+                search = null;
             }
         }
         lastX = bot.blockX();
