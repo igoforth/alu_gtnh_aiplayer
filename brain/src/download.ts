@@ -5,7 +5,7 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { isRecord } from './util.ts'
+import { fetchErrorText, isRecord } from './util.ts'
 
 /** How long a server may take to answer, and how long a download may stand still. */
 const RESPONSE_TIMEOUT_MS = 60_000
@@ -17,23 +17,11 @@ const ABANDONED_MS = 3_600_000
 
 /** The download did not complete. The message starts with the URL. */
 export class DownloadError extends Error {
-  constructor(message: string, opts: { cause?: unknown } = {}) {
-    super(message, opts.cause === undefined ? undefined : { cause: opts.cause })
-    this.name = 'DownloadError'
-  }
+  override name = 'DownloadError'
 }
 
 export function megabytes(bytes: number): string {
   return `${(bytes / 1_048_576).toFixed(1)} MB`
-}
-
-function describeFetchError(e: unknown): string {
-  if (e instanceof Error) {
-    const cause = (e as { cause?: unknown }).cause
-    const detail = isRecord(cause) ? [cause.code, cause.message].filter((v) => typeof v === 'string' && v !== '').join(' ') : ''
-    return detail ? `${e.message}: ${detail}` : e.message
-  }
-  return String(e)
 }
 
 /**
@@ -72,7 +60,7 @@ export async function download(url: string, opts: { fetch?: typeof fetch | undef
     }
   } catch (e) {
     abort.abort()
-    throw new DownloadError(`${url}: ${why || (e instanceof DownloadError ? e.message : describeFetchError(e))}`, { cause: e })
+    throw new DownloadError(`${url}: ${why || (e instanceof DownloadError ? e.message : fetchErrorText(e))}`, { cause: e })
   } finally {
     clearTimeout(timer)
   }

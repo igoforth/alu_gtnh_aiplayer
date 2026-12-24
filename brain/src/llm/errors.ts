@@ -1,3 +1,5 @@
+import { errorText } from '../util.ts'
+
 export type LlmErrorKind =
   | 'auth'
   | 'rate_limit'
@@ -33,7 +35,7 @@ export class LlmError extends Error {
     message: string,
     opts: { status?: number; retryable?: boolean; retryAfterMs?: number; cause?: unknown } = {},
   ) {
-    super(message, opts.cause === undefined ? undefined : { cause: opts.cause })
+    super(message, opts)
     this.name = 'LlmError'
     this.kind = kind
     this.retryable = opts.retryable ?? RETRYABLE[kind]
@@ -44,6 +46,12 @@ export class LlmError extends Error {
 
 export function isLlmError(e: unknown): e is LlmError {
   return e instanceof LlmError
+}
+
+/** A failed call as the panel is told of it. */
+export function describeFailure(e: unknown): { kind: LlmErrorKind | 'unknown'; status?: number; message: string } {
+  if (!isLlmError(e)) return { kind: 'unknown', message: errorText(e) }
+  return { kind: e.kind, message: e.message, ...(e.status !== undefined ? { status: e.status } : {}) }
 }
 
 export const CONTEXT_LENGTH_RE =

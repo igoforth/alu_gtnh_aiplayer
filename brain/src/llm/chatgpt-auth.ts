@@ -15,7 +15,8 @@
 // Nothing here logs or returns a token, a code or a verifier in an error message.
 
 import crypto from 'node:crypto'
-import { isRecord } from '../util.ts'
+import { fields, needed, number, record, string, text, withDefault, words } from '../fields.ts'
+import { errorText, isRecord, parseJson, stringsOf } from '../util.ts'
 
 export const ISSUER = 'https://auth.openai.com'
 export const AUTHORIZE_URL = 'https://auth.openai.com/api/accounts/authorize'
@@ -41,7 +42,7 @@ export class ChatGptAuthError extends Error {
   status?: number
 
   constructor(code: string, message: string, opts: { status?: number; cause?: unknown } = {}) {
-    super(message, opts.cause === undefined ? undefined : { cause: opts.cause })
+    super(message, opts)
     this.name = 'ChatGptAuthError'
     this.code = code
     if (opts.status !== undefined) this.status = opts.status
@@ -120,33 +121,24 @@ export function earliestRefreshAt(c: ChatGptCredentials): number | undefined {
   return undefined
 }
 
+const refreshTime = (raw: unknown): string | number | undefined => string(raw) ?? number(raw)
+
 /** A credential record read from a file; undefined when it is not one. */
-export function parseCredentials(raw: unknown): ChatGptCredentials | undefined {
-  if (!isRecord(raw)) return undefined
-  const need = (key: string): string | undefined => (typeof raw[key] === 'string' && raw[key].length > 0 ? raw[key] : undefined)
-  const subject = need('subject')
-  const clientId = need('client_id')
-  const access = need('access_token')
-  const refresh = need('refresh_token')
-  const savedAt = need('saved_at')
-  if (!subject || !clientId || !access || !refresh || !savedAt || typeof raw.expires_in !== 'number') return undefined
-  const out: ChatGptCredentials = {
-    email: typeof raw.email === 'string' ? raw.email : '',
-    issuer: typeof raw.issuer === 'string' ? raw.issuer : ISSUER,
-    subject,
-    client_id: clientId,
-    ext_agent_host_id: typeof raw.ext_agent_host_id === 'string' ? raw.ext_agent_host_id : '',
-    id_token: typeof raw.id_token === 'string' ? raw.id_token : '',
-    access_token: access,
-    refresh_token: refresh,
-    token_type: typeof raw.token_type === 'string' && raw.token_type.length > 0 ? raw.token_type : 'Bearer',
-    expires_in: raw.expires_in,
-    scopes: Array.isArray(raw.scopes) ? raw.scopes.filter((s): s is string => typeof s === 'string') : [],
-    saved_at: savedAt,
-  }
-  if (typeof raw.earliest_refresh_at === 'string' || typeof raw.earliest_refresh_at === 'number') out.earliest_refresh_at = raw.earliest_refresh_at
-  return out
-}
+export const parseCredentials: (raw: unknown) => ChatGptCredentials | undefined = record({
+  email: withDefault(string, ''),
+  issuer: withDefault(string, ISSUER),
+  subject: needed(text),
+  client_id: needed(text),
+  ext_agent_host_id: withDefault(string, ''),
+  id_token: withDefault(string, ''),
+  access_token: needed(text),
+  refresh_token: needed(text),
+  token_type: withDefault(text, 'Bearer'),
+  expires_in: needed(number),
+  scopes: stringsOf,
+  saved_at: needed(text),
+  earliest_refresh_at: refreshTime,
+})
 
 /** One authorization attempt's secrets and the registration it belongs to. */
 export interface AuthAttempt {
@@ -324,15 +316,10 @@ async function request(http: AuthHttp, url: string, init: RequestInit, what: str
   try {
     const res = await doFetch(url, { ...init, redirect: 'manual', signal: http.signal ? AbortSignal.any([http.signal, timeout]) : timeout })
     const text = await res.text()
-    let body: unknown
-    try {
-      body = text.length > 0 ? JSON.parse(text) : undefined
-    } catch {
-      body = text.slice(0, 200)
-    }
-    return { status: res.status, body }
+    const body = parseJson(text)
+    return { status: res.status, body: body === undefined && text.length > 0 ? text.slice(0, 200) : body }
   } catch (e) {
-    throw new ChatGptAuthError('network', `${what} could not be reached: ${e instanceof Error ? e.message : String(e)}`, { cause: e })
+    throw new ChatGptAuthError('network', `${what} could not be reached: ${errorText(e)}`, { cause: e })
   }
 }
 
@@ -373,30 +360,32 @@ export async function exchangeCode(http: AuthHttp, attempt: AuthAttempt, clientI
   return body
 }
 
-function scopesOf(body: Record<string, unknown>): string[] | undefined {
-  return typeof body.scope === 'string' && body.scope.trim().length > 0 ? body.scope.trim().split(/\s+/) : undefined
-}
+/** What a token response gives of the credentials; a field it leaves out is the caller's to fill in. */
+const tokenFields = fields({
+  id_token: text,
+  access_token: withDefault(string, ''),
+  refresh_token: text,
+  token_type: text,
+  expires_in: withDefault(number, 3600),
+  scopes: (raw) => words()(raw)?.split(/\s+/),
+  earliest_refresh_at: refreshTime,
+})
 
-function earliest(body: Record<string, unknown>): Pick<ChatGptCredentials, 'earliest_refresh_at'> {
-  const raw = body.earliest_refresh_at
-  return typeof raw === 'string' || typeof raw === 'number' ? { earliest_refresh_at: raw } : {}
-}
+const readTokens = (body: Record<string, unknown>): ReturnType<typeof tokenFields> => tokenFields({ ...body, scopes: body.scope })
 
 export function credentialsFromTokenResponse(body: Record<string, unknown>, claims: Record<string, unknown>, clientId: string, hostId: string, now: number = Date.now()): ChatGptCredentials {
   return {
-    email: typeof claims.email === 'string' ? claims.email : '',
+    email: string(claims.email) ?? '',
     issuer: ISSUER,
     subject: String(claims.sub),
     client_id: clientId,
     ext_agent_host_id: hostId,
-    id_token: typeof body.id_token === 'string' ? body.id_token : '',
-    access_token: String(body.access_token),
-    refresh_token: typeof body.refresh_token === 'string' ? body.refresh_token : '',
-    token_type: typeof body.token_type === 'string' && body.token_type.length > 0 ? body.token_type : 'Bearer',
-    expires_in: typeof body.expires_in === 'number' ? body.expires_in : 3600,
-    scopes: scopesOf(body) ?? [],
+    id_token: '',
+    refresh_token: '',
+    token_type: 'Bearer',
+    scopes: [],
     saved_at: new Date(now).toISOString(),
-    ...earliest(body),
+    ...readTokens(body),
   }
 }
 
@@ -410,17 +399,7 @@ export async function refreshTokens(http: AuthHttp, credentials: ChatGptCredenti
   if (status !== 200) throw tokenError(status, body)
   if (!isRecord(body) || typeof body.access_token !== 'string' || body.access_token.length === 0) throw new ChatGptAuthError('invalid_token_response', 'the refresh answered without an access token')
   const { earliest_refresh_at: _previous, ...kept } = credentials
-  return {
-    ...kept,
-    access_token: body.access_token,
-    refresh_token: typeof body.refresh_token === 'string' && body.refresh_token.length > 0 ? body.refresh_token : credentials.refresh_token,
-    id_token: typeof body.id_token === 'string' && body.id_token.length > 0 ? body.id_token : credentials.id_token,
-    token_type: typeof body.token_type === 'string' && body.token_type.length > 0 ? body.token_type : credentials.token_type,
-    expires_in: typeof body.expires_in === 'number' ? body.expires_in : 3600,
-    scopes: scopesOf(body) ?? credentials.scopes,
-    saved_at: new Date(now()).toISOString(),
-    ...earliest(body),
-  }
+  return { ...kept, saved_at: new Date(now()).toISOString(), ...readTokens(body) }
 }
 
 /** Ends the renewable session; true when OpenAI confirmed it (an already-invalid token also answers 200). */

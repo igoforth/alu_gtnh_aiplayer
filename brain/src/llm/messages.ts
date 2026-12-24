@@ -1,7 +1,8 @@
 // Tidying of the message list before a request, independent of the specific API.
 // Both providers require alternating roles, tool results right after their tool calls, and no empty content.
 
-import type { AssistantPart, ImageAttachment, Message, OpaquePart, ToolResultPart, UserPart } from './types.ts'
+import type { AssistantPart, ImageAttachment, Message, OpaquePart, ToolCallPart, ToolResultPart, UserPart } from './types.ts'
+import { errorText, isRecord } from '../util.ts'
 
 export interface NormalizeOptions {
   /** Decides whether an OpaquePart is kept (usually "was it produced by my kind of adapter"). */
@@ -27,9 +28,7 @@ export function countImages(messages: readonly Message[]): number {
 
 /** Whether an OpaquePart is an Anthropic signed thinking block (thinking / redacted_thinking). */
 export function isAnthropicThinkingPart(part: OpaquePart): boolean {
-  if (part.provider !== 'anthropic-messages' || typeof part.data !== 'object' || part.data === null) return false
-  const t = (part.data as { type?: unknown }).type
-  return t === 'thinking' || t === 'redacted_thinking'
+  return part.provider === 'anthropic-messages' && isRecord(part.data) && (part.data.type === 'thinking' || part.data.type === 'redacted_thinking')
 }
 
 /**
@@ -101,8 +100,13 @@ export function withoutImages(messages: readonly Message[]): Message[] {
   return keepLatestImages(messages, 0)
 }
 
-function hasText(text: string): boolean {
-  return text.trim().length > 0
+/** The call of a tool whose arguments came as JSON text (none is an empty object); invalid when the text is not JSON. */
+export function toolCall(id: string, name: string, raw: string): ToolCallPart {
+  try {
+    return { type: 'tool_call', id, name, input: raw.trim() === '' ? {} : JSON.parse(raw) }
+  } catch (e) {
+    return { type: 'tool_call', id, name, input: {}, invalid: { reason: errorText(e), raw } }
+  }
 }
 
 /**
@@ -115,35 +119,15 @@ function hasText(text: string): boolean {
  * Doesn't modify the arrays and objects passed in.
  */
 export function normalizeMessages(messages: readonly Message[], opts: NormalizeOptions): Message[] {
-  // 1. Filter
-  const filtered: Message[] = []
-  for (const m of messages) {
-    if (m.role === 'assistant') {
-      const content = m.content.filter((p) => {
-        if (p.type === 'text') return hasText(p.text)
-        if (p.type === 'opaque') return opts.keepOpaque(p)
-        return true
-      })
-      if (content.length > 0) filtered.push({ role: 'assistant', content })
-    } else {
-      const content = m.content.filter((p) => (p.type === 'text' ? hasText(p.text) : true))
-      if (content.length > 0) filtered.push({ role: 'user', content })
-    }
-  }
-
-  // 2. Merge consecutive messages of the same role
+  // 1. Filter, and 2. merge consecutive messages of the same role
+  const kept = (p: AssistantPart | UserPart): boolean => (p.type === 'text' ? p.text.trim().length > 0 : p.type !== 'opaque' || opts.keepOpaque(p))
   const merged: Message[] = []
-  for (const m of filtered) {
-    const last = merged[merged.length - 1]
-    if (last && last.role === 'user' && m.role === 'user') {
-      last.content = [...last.content, ...m.content]
-    } else if (last && last.role === 'assistant' && m.role === 'assistant') {
-      last.content = [...last.content, ...m.content]
-    } else if (m.role === 'user') {
-      merged.push({ role: 'user', content: [...m.content] })
-    } else {
-      merged.push({ role: 'assistant', content: [...m.content] })
-    }
+  for (const m of messages) {
+    const content = (m.content as readonly (AssistantPart | UserPart)[]).filter(kept)
+    if (content.length === 0) continue
+    const last = merged.at(-1)
+    if (last?.role === m.role) (last.content as (AssistantPart | UserPart)[]).push(...content)
+    else merged.push({ role: m.role, content } as Message)
   }
 
   // 3. Pair up

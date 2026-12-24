@@ -31,10 +31,14 @@ import { chatGptAccount } from './chatgpt-account.ts'
 import type { ChatGptAccount } from './chatgpt-account.ts'
 import { ChatGptAuthError } from './chatgpt-auth.ts'
 import { CONTEXT_LENGTH_RE, LlmError, classifyHttpError, parseRetryAfter } from './errors.ts'
-import { LIST_MODELS_TIMEOUT_MS, asRecord, getJson, postEvents, requestTimeoutMs } from './http.ts'
+import type { LlmErrorKind } from './errors.ts'
+import { LIST_MODELS_TIMEOUT_MS, asRecord, asText, getJson, postEvents, remoteModels, requestTimeoutMs } from './http.ts'
 import type { HttpRefusal } from './http.ts'
 import { ResponsesStream, buildResponsesBody, hasReasoningItems, parseResponsesOutput, responsesUsage, withoutReasoningItems } from './responses.ts'
 import type { Adapter, AdapterDeps, GenerateRequest, GenerateResult, LlmClient, ProviderConfig, RemoteModel } from './types.ts'
+import { choice, toggle } from './options.ts'
+import { fields, oneOf } from '../fields.ts'
+import { errorText } from '../util.ts'
 import { N_ } from '../i18n/index.ts'
 
 export const CHATGPT_KIND = 'chatgpt'
@@ -47,8 +51,17 @@ const TOOL_NAMESPACE = { name: 'player', description: "Everything the player can
 // The codes of developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery
 export const USAGE_LIMIT_CODE = 'subscription_sharing_usage_limit_exceeded'
 export const UNSUPPORTED_CAPABILITY_CODE = 'subscription_sharing_unsupported_capability'
-const UNAVAILABLE_CODES = new Set(['subscription_sharing_usage_unavailable', 'subscription_sharing_user_unavailable'])
-const NOT_ALLOWED_CODES = new Set(['subscription_sharing_user_not_eligible', 'subscription_sharing_invalid_user', 'chatpass_v2_scope_not_authorized', 'chatpass_v2_invalid_authorization_context'])
+const PLAN_CODES: Readonly<Record<string, LlmErrorKind>> = {
+  subscription_sharing_usage_unavailable: 'overloaded',
+  subscription_sharing_user_unavailable: 'overloaded',
+  subscription_sharing_user_not_eligible: 'auth',
+  subscription_sharing_invalid_user: 'auth',
+  chatpass_v2_scope_not_authorized: 'auth',
+  chatpass_v2_invalid_authorization_context: 'auth',
+  [UNSUPPORTED_CAPABILITY_CODE]: 'bad_request',
+  subscription_sharing_route_not_supported: 'bad_request',
+  context_length_exceeded: 'context_length',
+}
 const REASONING_REFUSED_RE = /encrypted[_ ]content|reasoning item|could not be (?:verified|decrypted)|item with id 'rs_/i
 
 /** An LlmError that keeps OpenAI's own code and the parameter it names. */
@@ -57,7 +70,7 @@ export class ChatGptPlanError extends LlmError {
   param: string
 
   constructor(error: LlmError, code: string, param: string) {
-    super(error.kind, error.message, { retryable: error.retryable, ...(error.status !== undefined ? { status: error.status } : {}), ...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}) })
+    super(error.kind, error.message, error)
     this.code = code
     this.param = param
   }
@@ -76,10 +89,8 @@ export function planError(status: number | undefined, code: string, message: str
   if (code === USAGE_LIMIT_CODE) {
     // No reset time comes with it, and asking again does not bring usage back
     error = new LlmError('rate_limit', `${text}. The usage limit of the ChatGPT plan, or the one set for this app, is reached: see ${USAGE_URL}`, { ...opts, retryable: false })
-  } else if (UNAVAILABLE_CODES.has(code)) error = new LlmError('overloaded', text, opts)
-  else if (NOT_ALLOWED_CODES.has(code)) error = new LlmError('auth', text, opts)
-  else if (code === UNSUPPORTED_CAPABILITY_CODE || code === 'subscription_sharing_route_not_supported') error = new LlmError('bad_request', text, opts)
-  else if (code === 'context_length_exceeded' || CONTEXT_LENGTH_RE.test(text)) error = new LlmError('context_length', text, opts)
+  } else if (Object.hasOwn(PLAN_CODES, code)) error = new LlmError(PLAN_CODES[code]!, text, opts)
+  else if (CONTEXT_LENGTH_RE.test(text)) error = new LlmError('context_length', text, opts)
   else if (status !== undefined) error = classifyHttpError(status, text, code, retryAfterMs)
   else if (code === 'rate_limit_exceeded') error = new LlmError('rate_limit', text, opts)
   else if (code === 'insufficient_quota') error = new LlmError('rate_limit', text, { ...opts, retryable: false })
@@ -91,15 +102,14 @@ export function planError(status: number | undefined, code: string, message: str
 function refused(refusal: HttpRefusal): LlmError {
   const root = asRecord(refusal.json)
   const error = asRecord(root?.error)
-  const str = (v: unknown): string => (typeof v === 'string' ? v : '')
-  const message = error ? str(error.message) : str(root?.detail) || str(root?.message) || refusal.text.trim().slice(0, 500)
-  return planError(refusal.status, str(error?.code), message, str(error?.param), parseRetryAfter(refusal.headers))
+  const message = error ? asText(error.message) : asText(root?.detail) || asText(root?.message) || refusal.text.trim().slice(0, 500)
+  return planError(refusal.status, asText(error?.code), message, asText(error?.param), parseRetryAfter(refusal.headers))
 }
 
 /** A sign-in that cannot give a token, as the error the layers above act on. */
 function authError(e: unknown): LlmError {
   if (e instanceof LlmError) return e
-  if (!(e instanceof ChatGptAuthError)) return new LlmError('auth', e instanceof Error ? e.message : String(e), { cause: e })
+  if (!(e instanceof ChatGptAuthError)) return new LlmError('auth', errorText(e), { cause: e })
   if (e.code === 'network') return new LlmError('network', e.message, { cause: e })
   // The token endpoint itself is in trouble: worth another try, and nothing is wrong with the sign-in
   if (e.status === 429) return new LlmError('rate_limit', e.message, { status: e.status, cause: e })
@@ -116,15 +126,7 @@ function accountOf(deps: AdapterDeps): ChatGptAccount {
   return account
 }
 
-interface ChatGptOptions {
-  effort: (typeof EFFORTS)[number] | undefined
-  replayReasoning: boolean
-}
-
-function readOptions(config: ProviderConfig): ChatGptOptions {
-  const o = config.options ?? {}
-  return { effort: EFFORTS.find((v) => v === o.effort), replayReasoning: o.replayReasoning !== false }
-}
+const readOptions = fields({ effort: oneOf(...EFFORTS), replayReasoning: (raw) => raw !== false })
 
 /** What the route refused once and is not asked again in this process. */
 interface Learnt {
@@ -133,7 +135,7 @@ interface Learnt {
 }
 
 function createChatGptClient(config: ProviderConfig, deps: AdapterDeps): LlmClient {
-  const options = readOptions(config)
+  const options = readOptions(config.options)
   const learnt: Learnt = { namespace: false, cacheKeys: true }
 
   const build = (req: GenerateRequest): Record<string, unknown> =>
@@ -165,12 +167,11 @@ function createChatGptClient(config: ProviderConfig, deps: AdapterDeps): LlmClie
     account.clearLimit()
     const { items } = stream.items()
     const reply = parseResponsesOutput(items, CHATGPT_KIND, stream.ending)
-    const model = stream.completed.model
     return {
       message: { role: 'assistant', content: reply.content },
       stopReason: reply.stopReason,
       usage: responsesUsage(stream.completed),
-      model: typeof model === 'string' && model.length > 0 ? model : config.model,
+      model: asText(stream.completed.model) || config.model,
     }
   }
 
@@ -245,18 +246,10 @@ async function listChatGptModels(_config: ProviderConfig, deps: AdapterDeps & { 
     throw authError(e)
   }
   const root = asRecord(json) ?? {}
-  const list = Array.isArray(root.models) ? root.models : Array.isArray(root.data) ? root.data : undefined
-  if (!list) throw new LlmError('server', 'the response has no list of models')
-  const models: RemoteModel[] = []
-  for (const item of list) {
-    const m = asRecord(item)
-    if (!m) continue
-    if (m.visibility !== undefined && m.visibility !== 'list') continue
-    const id = typeof m.slug === 'string' && m.slug.length > 0 ? m.slug : typeof m.id === 'string' ? m.id : ''
-    if (id.length === 0) continue
-    models.push(typeof m.display_name === 'string' && m.display_name.length > 0 && m.display_name !== id ? { id, label: m.display_name } : { id })
-  }
-  return models
+  return remoteModels([root.models, root.data].find(Array.isArray), (m) => ({
+    id: m.visibility !== undefined && m.visibility !== 'list' ? '' : asText(m.slug) || m.id,
+    label: m.display_name,
+  }))
 }
 
 export const chatgpt: Adapter = {
@@ -273,19 +266,12 @@ export const chatgpt: Adapter = {
   extraBodyPlaceholder: '{"text": {"verbosity": "low"}}',
   extraBodyHint: N_('Responses API fields, e.g. {"text": {"verbosity": "low"}}. The output limit and the temperature are not sent: the ChatGPT plan route refuses them.'),
   options: [
-    {
-      key: 'effort',
-      description: N_('How hard the model thinks (reasoning.effort). default leaves it to the model; a value the model does not take fails with what it does take'),
-      type: 'enum',
-      values: ['default', ...EFFORTS],
-      default: 'default',
-    },
-    {
-      key: 'replayReasoning',
-      description: N_("Give the model's reasoning back in later requests, so that it goes on from it after a tool call"),
-      type: 'boolean',
-      default: true,
-    },
+    choice(
+      'effort',
+      N_('How hard the model thinks (reasoning.effort). default leaves it to the model; a value the model does not take fails with what it does take'),
+      ['default', ...EFFORTS],
+    ),
+    toggle('replayReasoning', N_("Give the model's reasoning back in later requests, so that it goes on from it after a tool call"), true),
   ],
   create: createChatGptClient,
   listModels: listChatGptModels,

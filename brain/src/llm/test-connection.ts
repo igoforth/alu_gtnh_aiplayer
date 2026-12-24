@@ -1,10 +1,9 @@
-import { LlmError } from './errors.ts'
+import { describeFailure } from './errors.ts'
 import type { LlmErrorKind } from './errors.ts'
 import type { ChatGptAccount } from './chatgpt-account.ts'
 import { textOf } from './messages.ts'
 import { createClient } from './registry.ts'
 import type { ProviderConfig, UsageRecord, UserPart } from './types.ts'
-import { errorText } from '../util.ts'
 
 /**
  * A small 32×32 image (white background with a red square in the middle, PNG): used to test whether the model accepts
@@ -44,12 +43,7 @@ export async function testConnection(
   const content: UserPart[] = [{ type: 'text', text: 'Reply with the single word: pong' }]
   if (config.vision === true) content.push({ type: 'image', image: { label: 'a small test picture', mediaType: 'image/png', data: TEST_PICTURE } })
   try {
-    const client = createClient(config, {
-      retry: false,
-      ...(opts.fetch ? { fetch: opts.fetch } : {}),
-      ...(opts.onUsage ? { onUsage: opts.onUsage } : {}),
-      ...(opts.chatgptAccount ? { chatgptAccount: opts.chatgptAccount } : {}),
-    })
+    const client = createClient(config, { ...opts, retry: false })
     const result = await client.generate({
       system: '',
       messages: [{ role: 'user', content }],
@@ -64,16 +58,6 @@ export async function testConnection(
       ...picture,
     }
   } catch (e) {
-    if (e instanceof LlmError) {
-      const error: NonNullable<TestConnectionResult['error']> = { kind: e.kind, message: e.message }
-      if (e.status !== undefined) error.status = e.status
-      return { ok: false, durationMs: elapsed(), error, ...picture }
-    }
-    return {
-      ok: false,
-      durationMs: elapsed(),
-      error: { kind: 'unknown', message: errorText(e) },
-      ...picture,
-    }
+    return { ok: false, durationMs: elapsed(), error: describeFailure(e), ...picture }
   }
 }

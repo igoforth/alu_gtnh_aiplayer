@@ -29,6 +29,7 @@ import { Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import zlib from 'node:zlib'
 import { DownloadError, download, lockOrDone, megabytes, removeAbandoned } from '../download.ts'
+import { needed, number, record, string } from '../fields.ts'
 import { errorText, isRecord } from '../util.ts'
 
 export interface AddonPackage {
@@ -57,10 +58,7 @@ export interface Addons {
 
 /** What went wrong with the add-on, worded for the person who runs the server. */
 export class AddonError extends Error {
-  constructor(message: string, opts: { cause?: unknown } = {}) {
-    super(message, opts.cause === undefined ? undefined : { cause: opts.cause })
-    this.name = 'AddonError'
-  }
+  override name = 'AddonError'
 }
 
 const BRAIN_ROOT = path.resolve(import.meta.dirname, '..', '..')
@@ -101,13 +99,7 @@ function addonPackage(value: unknown, what: string, file: string): AddonPackage 
   if (!isRecord(value) || typeof value.name !== 'string' || typeof value.url !== 'string' || typeof value.integrity !== 'string') {
     throw new AddonError(`${file} does not describe ${what} (name, url, integrity)`)
   }
-  let url: URL
-  try {
-    url = new URL(value.url)
-  } catch {
-    throw new AddonError(`${file}: ${what} has no usable url: ${value.url}`)
-  }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new AddonError(`${file}: ${what} has no usable url: ${value.url}`)
+  if (!/^https?:$/.test(URL.parse(value.url)?.protocol ?? '')) throw new AddonError(`${file}: ${what} has no usable url: ${value.url}`)
   if (!/^sha512-[A-Za-z0-9+/]{86}==$/.test(value.integrity)) throw new AddonError(`${file}: ${what} is not pinned by a sha512 integrity`)
   if (!/^[A-Za-z0-9._-]+\.tgz$/.test(tarballName(value.url))) throw new AddonError(`${file}: the url of ${what} does not end in a .tgz file name: ${value.url}`)
   return { name: value.name, url: value.url, integrity: value.integrity }
@@ -385,27 +377,21 @@ export interface InstalledAgentSdk {
   platform: string
 }
 
-interface Marker {
-  version: string
-  platform: string
-  sdk: { integrity: string; entry: string; size: number }
-  executable: { integrity: string; path: string; size: number }
-}
+/** What installed.json says the tree was made from; undefined when it does not say all of it. */
+const parseMarker = record({
+  version: needed(string),
+  platform: needed(string),
+  sdk: needed(record({ integrity: needed(string), entry: needed(string), size: needed(number) })),
+  executable: needed(record({ integrity: needed(string), path: needed(string), size: needed(number) })),
+})
+type Marker = NonNullable<ReturnType<typeof parseMarker>>
 
 function readMarker(dir: string): Marker | undefined {
-  let parsed: unknown
   try {
-    parsed = JSON.parse(fs.readFileSync(path.join(dir, MARKER), 'utf8'))
+    return parseMarker(JSON.parse(fs.readFileSync(path.join(dir, MARKER), 'utf8')))
   } catch {
     return undefined
   }
-  if (!isRecord(parsed) || !isRecord(parsed.sdk) || !isRecord(parsed.executable)) return undefined
-  const { sdk, executable } = parsed
-  const ok =
-    typeof parsed.version === 'string' && typeof parsed.platform === 'string' &&
-    typeof sdk.integrity === 'string' && typeof sdk.entry === 'string' && typeof sdk.size === 'number' &&
-    typeof executable.integrity === 'string' && typeof executable.path === 'string' && typeof executable.size === 'number'
-  return ok ? (parsed as unknown as Marker) : undefined
 }
 
 function sizeOf(file: string): number | undefined {

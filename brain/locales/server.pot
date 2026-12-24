@@ -57,11 +57,11 @@ msgstr ""
 msgid "An image name can only have letters, digits, Chinese characters, underscores and hyphens, starts with a letter, a digit or a Chinese character, and is at most {{max}} characters long"
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:328
+#: src/llm/anthropic-messages.ts:294
 msgid "Anthropic Messages fields, e.g. {\"thinking\": {\"type\": \"enabled\", \"budget_tokens\": 4096}} or {\"cache_control\": {\"type\": \"ephemeral\", \"ttl\": \"1h\"}}. Do not use reasoning_effort here."
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:325
+#: src/llm/anthropic-messages.ts:291
 msgid "Anthropic-compatible (Messages)"
 msgstr ""
 
@@ -84,15 +84,15 @@ msgstr ""
 msgid "Both lines' models were switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn."
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:348
+#: src/llm/anthropic-messages.ts:300
 msgid "Cache the conversation history too: saves more when a turn makes several tool calls. Needs the option above turned on"
 msgstr ""
 
-#: src/llm/chatgpt.ts:263
+#: src/llm/chatgpt.ts:256
 msgid "ChatGPT (your ChatGPT plan, no API key)"
 msgstr ""
 
-#: src/llm/claude-code.ts:788
+#: src/llm/claude-code.ts:760
 msgid "Claude Code (Claude subscription, no API key)"
 msgstr ""
 
@@ -141,7 +141,7 @@ msgstr ""
 msgid "For the side view, from is one of the four sides: {{sides}}"
 msgstr ""
 
-#: src/llm/chatgpt.ts:285
+#: src/llm/chatgpt.ts:274
 msgid "Give the model's reasoning back in later requests, so that it goes on from it after a tool call"
 msgstr ""
 
@@ -150,7 +150,7 @@ msgstr ""
 msgid "Helper {{id}} was stopped on the panel; what it has thought so far goes back to the talk line."
 msgstr ""
 
-#: src/llm/chatgpt.ts:278
+#: src/llm/chatgpt.ts:271
 msgid "How hard the model thinks (reasoning.effort). default leaves it to the model; a value the model does not take fails with what it does take"
 msgstr ""
 
@@ -205,7 +205,7 @@ msgstr ""
 msgid "Manual {{name}} was saved on the panel."
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:342
+#: src/llm/anthropic-messages.ts:299
 msgid "Mark the system prompt and tool definitions for caching (saves money)"
 msgstr ""
 
@@ -223,11 +223,11 @@ msgstr ""
 msgid "Mojang did not answer with a skin picture: {{detail}}"
 msgstr ""
 
-#: src/llm/chatgpt.ts:268
+#: src/llm/chatgpt.ts:261
 msgid "No URL or key needed: requests use your own ChatGPT plan through OpenAI's \"Sign in with ChatGPT\". Add the provider, then sign in on its card."
 msgstr ""
 
-#: src/llm/claude-code.ts:793
+#: src/llm/claude-code.ts:765
 msgid "No URL or key needed: the brain calls the model through Claude Code on this machine, using the Claude subscription that the system user running the brain is signed in with (run claude auth login as that user first)."
 msgstr ""
 
@@ -307,19 +307,19 @@ msgstr ""
 msgid "Only this AI player's owners may open its panel from the game"
 msgstr ""
 
-#: src/llm/openai-chat.ts:279
+#: src/llm/openai-chat.ts:228
 msgid "OpenAI-compatible (Chat Completions)"
 msgstr ""
 
-#: src/llm/openai-chat.ts:282
+#: src/llm/openai-chat.ts:231
 msgid "OpenAI-compatible request fields, e.g. {\"reasoning_effort\": \"high\"} or {\"service_tier\": \"flex\"}."
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:354
+#: src/llm/anthropic-messages.ts:303
 msgid "Prompt cache lifetime. 1h avoids cold rewrites after pauses longer than 5 minutes (2x write cost vs 1.25x for 5m) and sends the extended-cache-ttl beta header"
 msgstr ""
 
-#: src/llm/chatgpt.ts:274
+#: src/llm/chatgpt.ts:267
 msgid "Responses API fields, e.g. {\"text\": {\"verbosity\": \"low\"}}. The output limit and the temperature are not sent: the ChatGPT plan route refuses them."
 msgstr ""
 
@@ -356,15 +356,15 @@ msgstr ""
 msgid "Schematic {{name}} was uploaded on the panel ({{x}}×{{y}}×{{z}}, {{blocks}} blocks)."
 msgstr ""
 
-#: src/llm/openai-chat.ts:300
+#: src/llm/openai-chat.ts:235
 msgid "Send the reasoning_content from responses back in later requests (a few services require it)"
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:375
+#: src/llm/anthropic-messages.ts:314
 msgid "Send the thinking-binding-controls beta header and ask the server to drop thinking blocks whose prefix no longer matches when thinking is configured"
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:368
+#: src/llm/anthropic-messages.ts:311
 msgid "Sets output_config.effort for adaptive thinking models. default leaves it unset"
 msgstr ""
 
@@ -397,7 +397,7 @@ msgstr ""
 msgid "That is not the address this sign-in ends on. Copy the whole address from the browser's address bar: it starts with http://127.0.0.1"
 msgstr ""
 
-#: src/llm/claude-code.ts:792
+#: src/llm/claude-code.ts:764
 msgid "The Claude subscription of Claude Code on this machine"
 msgstr ""
 
@@ -724,11 +724,11 @@ msgstr ""
 msgid "There is no such bot in the squad"
 msgstr ""
 
-#: src/llm/claude-code.ts:801
+#: src/llm/claude-code.ts:770
 msgid "Thinking effort. default is Claude Code's own default"
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:361
+#: src/llm/anthropic-messages.ts:308
 msgid "Thinking mode. default leaves it unset (or uses extraBody.thinking); adaptive lets supported models decide when to think; disabled turns thinking off"
 msgstr ""
 
@@ -869,7 +869,7 @@ msgstr ""
 msgid "What to look for: q"
 msgstr ""
 
-#: src/llm/openai-chat.ts:286
+#: src/llm/openai-chat.ts:233
 msgid "Which field name sets the output limit. Newer OpenAI models need max_completion_tokens"
 msgstr ""
 
@@ -877,11 +877,11 @@ msgstr ""
 msgid "Which page to read: path (book:path)"
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:334
+#: src/llm/anthropic-messages.ts:298
 msgid "Which request header carries the API key. Third-party gateways often use bearer"
 msgstr ""
 
-#: src/llm/openai-chat.ts:293
+#: src/llm/openai-chat.ts:234
 msgid "Which role sends the system prompt"
 msgstr ""
 
@@ -902,7 +902,7 @@ msgstr ""
 msgid "You can close this tab and go back to the panel."
 msgstr ""
 
-#: src/llm/chatgpt.ts:267
+#: src/llm/chatgpt.ts:260
 msgid "Your ChatGPT plan, through Sign in with ChatGPT"
 msgstr ""
 

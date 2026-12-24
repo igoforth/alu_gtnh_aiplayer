@@ -36,8 +36,10 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { CONTEXT_LENGTH_RE, LlmError } from './errors.ts'
 import type { LlmErrorKind } from './errors.ts'
-import { parseInputTransformations, requestTimeoutMs } from './http.ts'
-import { normalizeMessages } from './messages.ts'
+import { anthropicStopReason, anthropicUsage, imageBlock } from './anthropic-messages.ts'
+import { asNumber, asText, parseInputTransformations, remoteModels, requestTimeoutMs } from './http.ts'
+import { normalizeMessages, toolCall } from './messages.ts'
+import { choice } from './options.ts'
 import type {
   Adapter,
   AdapterDeps,
@@ -50,12 +52,11 @@ import type {
   Message,
   ProviderConfig,
   RemoteModel,
-  StopReason,
   ToolCallPart,
   ToolSpec,
-  Usage,
   UserMessage,
 } from './types.ts'
+import { oneOf } from '../fields.ts'
 import { errorText } from '../util.ts'
 import { N_ } from '../i18n/index.ts'
 
@@ -108,14 +109,7 @@ export type QueryFn = (params: { prompt: string | AsyncIterable<SDKUserMessage>;
 
 type Block = Record<string, unknown>
 
-function effortOf(config: ProviderConfig): EffortLevel | undefined {
-  const e = config.options?.effort
-  return EFFORTS.find((x) => x === e)
-}
-
-function imageBlock(image: ImageAttachment): Block {
-  return { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } }
-}
+const effortOf = (config: ProviderConfig): EffortLevel | undefined => oneOf(...EFFORTS)(config.options?.effort)
 
 function attr(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
@@ -337,38 +331,26 @@ function baseOptions(config: ProviderConfig, abort: AbortController, extraEnv: R
 /** The subscription's usage window is used up, in the wordings Claude Code has for it. */
 const USAGE_LIMIT_RE = /usage limit|hit your (?:\w+ ){0,3}limit|out of (?:extra )?usage|credit balance/i
 
+/** What its words mean, the first that fits. */
+const FAILURES: readonly (readonly [RegExp, LlmErrorKind])[] = [
+  [USAGE_LIMIT_RE, 'rate_limit'],
+  [/rate.?limit|\b429\b/i, 'rate_limit'],
+  [/overloaded|\b529\b/i, 'overloaded'],
+  [CONTEXT_LENGTH_RE, 'context_length'],
+  [/\/login|log ?in|not logged|oauth|authenticat|unauthori[sz]ed|invalid api key|\b401\b|\b403\b/i, 'auth'],
+  [/ENOENT|EACCES|executable/i, 'bad_request'],
+]
+
 /**
  * Sorts a failure Claude Code reported in words into the brain's error kinds. `detail` (its last stderr lines) is
  * shown with the error and takes no part in the sorting.
  */
 export function classifyClaudeCodeError(message: string, detail = ''): LlmError {
   const text = message.trim() || 'Claude Code failed without saying why'
-  const kind: LlmErrorKind = USAGE_LIMIT_RE.test(text) || /rate.?limit|\b429\b/i.test(text)
-    ? 'rate_limit'
-    : /overloaded|\b529\b/i.test(text)
-      ? 'overloaded'
-      : CONTEXT_LENGTH_RE.test(text)
-        ? 'context_length'
-        : /\/login|log ?in|not logged|oauth|authenticat|unauthori[sz]ed|invalid api key|\b401\b|\b403\b/i.test(text)
-          ? 'auth'
-          : /ENOENT|EACCES|executable/i.test(text)
-            ? 'bad_request'
-            : 'server'
+  const kind = FAILURES.find(([words]) => words.test(text))?.[1] ?? 'server'
   // The subscription's usage window: trying again within minutes does nothing.
-  const retryable = USAGE_LIMIT_RE.test(text) ? false : undefined
   const shown = [text, detail.trim()].filter((t) => t.length > 0).join('\n')
-  return new LlmError(kind, `Claude Code: ${shown}`, retryable === undefined ? {} : { retryable })
-}
-
-function mapStopReason(reason: unknown): StopReason {
-  if (reason === 'end_turn' || reason === 'stop_sequence') return 'end'
-  if (reason === 'tool_use') return 'tool_use'
-  if (reason === 'max_tokens') return 'max_tokens'
-  return 'other'
-}
-
-function num(v: unknown): number {
-  return typeof v === 'number' && Number.isFinite(v) ? v : 0
+  return new LlmError(kind, `Claude Code: ${shown}`, USAGE_LIMIT_RE.test(text) ? { retryable: false } : {})
 }
 
 type Pending = { kind: 'text'; text: string } | { kind: 'tool'; id: string; name: string; json: string } | { kind: 'other' }
@@ -392,16 +374,16 @@ export class MessageAssembler {
         this.blocks = []
         this.stopReason = null
         this.started = true
-        this.model = typeof message.model === 'string' ? message.model : ''
+        this.model = asText(message.model)
         this.usage = (message.usage ?? {}) as Record<string, unknown>
-        this.outputTokens = num(this.usage.output_tokens)
+        this.outputTokens = asNumber(this.usage.output_tokens)
         this.inputTransformations = parseInputTransformations(message.input_transformations)
         break
       }
       case 'content_block_start': {
         const block = (event.content_block ?? {}) as Record<string, unknown>
-        const index = num(event.index)
-        if (block.type === 'text') this.blocks[index] = { kind: 'text', text: typeof block.text === 'string' ? block.text : '' }
+        const index = asNumber(event.index)
+        if (block.type === 'text') this.blocks[index] = { kind: 'text', text: asText(block.text) }
         else if (block.type === 'tool_use') {
           const input = block.input !== undefined && JSON.stringify(block.input) !== '{}' ? JSON.stringify(block.input) : ''
           this.blocks[index] = { kind: 'tool', id: String(block.id ?? ''), name: String(block.name ?? ''), json: input }
@@ -410,9 +392,9 @@ export class MessageAssembler {
       }
       case 'content_block_delta': {
         const delta = (event.delta ?? {}) as Record<string, unknown>
-        const block = this.blocks[num(event.index)]
-        if (block?.kind === 'text' && delta.type === 'text_delta' && typeof delta.text === 'string') block.text += delta.text
-        if (block?.kind === 'tool' && delta.type === 'input_json_delta' && typeof delta.partial_json === 'string') block.json += delta.partial_json
+        const block = this.blocks[asNumber(event.index)]
+        if (block?.kind === 'text' && delta.type === 'text_delta') block.text += asText(delta.text)
+        if (block?.kind === 'tool' && delta.type === 'input_json_delta') block.json += asText(delta.partial_json)
         break
       }
       case 'message_delta': {
@@ -440,22 +422,12 @@ export class MessageAssembler {
         continue
       }
       const name = block.name.startsWith(TOOL_PREFIX) ? block.name.slice(TOOL_PREFIX.length) : block.name
-      const raw = block.json.trim() === '' ? '{}' : block.json
-      try {
-        content.push({ type: 'tool_call', id: block.id, name, input: JSON.parse(raw) })
-      } catch (e) {
-        content.push({ type: 'tool_call', id: block.id, name, input: {}, invalid: { reason: errorText(e), raw } })
-      }
+      content.push(toolCall(block.id, name, block.json))
     }
-    const cacheRead = num(this.usage.cache_read_input_tokens)
-    const cacheWrite = num(this.usage.cache_creation_input_tokens)
-    const usage: Usage = { inputTokens: num(this.usage.input_tokens) + cacheRead + cacheWrite, outputTokens: this.outputTokens }
-    if (typeof this.usage.cache_read_input_tokens === 'number') usage.cacheReadTokens = cacheRead
-    if (typeof this.usage.cache_creation_input_tokens === 'number') usage.cacheWriteTokens = cacheWrite
     return {
       message: { role: 'assistant', content },
-      stopReason: mapStopReason(this.stopReason),
-      usage,
+      stopReason: anthropicStopReason(this.stopReason),
+      usage: { ...anthropicUsage(this.usage), outputTokens: this.outputTokens },
       model: this.model || fallbackModel,
       ...(this.inputTransformations.length > 0 ? { inputTransformations: this.inputTransformations } : {}),
     }
@@ -771,7 +743,7 @@ async function listClaudeCodeModels(config: ProviderConfig, deps: AdapterDeps & 
       throw new LlmError('auth', `Claude Code would use an API key (${account.apiKeySource}) instead of the Claude subscription`)
     }
     const models = await q.supportedModels()
-    return models.map((m) => (m.displayName && m.displayName !== m.value ? { id: m.value, label: m.displayName } : { id: m.value }))
+    return remoteModels(models, (m) => ({ id: m.value, label: m.displayName }))
   } catch (e) {
     if (e instanceof LlmError) throw e
     if (abort.signal.aborted) throw new LlmError('timeout', 'Claude Code did not list its models in time')
@@ -795,15 +767,7 @@ export const claudeCode: Adapter = {
     ),
   },
   ignoresExtraBody: true,
-  options: [
-    {
-      key: 'effort',
-      description: N_("Thinking effort. default is Claude Code's own default"),
-      type: 'enum',
-      values: ['default', ...EFFORTS],
-      default: 'default',
-    },
-  ],
+  options: [choice('effort', N_("Thinking effort. default is Claude Code's own default"), ['default', ...EFFORTS])],
   create: createClaudeCodeClient,
   listModels: listClaudeCodeModels,
 }

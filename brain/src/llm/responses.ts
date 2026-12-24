@@ -17,10 +17,9 @@
 // finished that way. `response.completed` gives the usage and the model; its `output` can be empty on the plan route
 // and is only used when the stream carried no items.
 
-import { asNumber, asRecord } from './http.ts'
-import { normalizeMessages } from './messages.ts'
+import { asNumber, asRecord, asText } from './http.ts'
+import { normalizeMessages, toolCall } from './messages.ts'
 import type { AssistantPart, GenerateRequest, ImageAttachment, OpaquePart, StopReason, ToolSpec, Usage } from './types.ts'
-import { errorText } from '../util.ts'
 
 type Item = Record<string, unknown>
 
@@ -152,19 +151,18 @@ export class ResponsesStream {
     }
     if (type === 'response.incomplete') {
       this.completed = asRecord(event.response) ?? {}
-      const reason = asRecord(this.completed.incomplete_details)?.reason
-      this.ending = { type: 'incomplete', reason: typeof reason === 'string' && reason.length > 0 ? reason : 'unknown' }
+      this.ending = { type: 'incomplete', reason: asText(asRecord(this.completed.incomplete_details)?.reason) || 'unknown' }
       return
     }
     if (type === 'response.failed') {
       const error = asRecord(asRecord(event.response)?.error)
-      this.ending = { type: 'failed', code: text(error?.code) || 'unknown_error', message: text(error?.message) || 'the response failed' }
+      this.ending = { type: 'failed', code: asText(error?.code) || 'unknown_error', message: asText(error?.message) || 'the response failed' }
       return
     }
     if (type === 'error') {
       // Either flat ({type:'error', code, message}) or wrapped ({type:'error', error:{code, message}})
       const error = asRecord(event.error) ?? event
-      this.ending = { type: 'failed', code: text(error.code) || 'stream_error', message: text(error.message) || 'the stream reported an error' }
+      this.ending = { type: 'failed', code: asText(error.code) || 'stream_error', message: asText(error.message) || 'the stream reported an error' }
       return
     }
     const index = event.output_index
@@ -192,10 +190,6 @@ export class ResponsesStream {
     })
     return { items, from: 'stream' }
   }
-}
-
-function text(v: unknown): string {
-  return typeof v === 'string' ? v : ''
 }
 
 /**
@@ -240,7 +234,7 @@ export function parseResponsesOutput(items: readonly Item[], opaqueProvider: str
   items.forEach((item, index) => {
     if (item.type === 'reasoning') {
       // Only an item that can be given back: without its encrypted content the API would look it up and not find it
-      if (typeof item.encrypted_content === 'string' && item.encrypted_content.length > 0) content.push({ type: 'opaque', provider: opaqueProvider, data: item })
+      if (asText(item.encrypted_content)) content.push({ type: 'opaque', provider: opaqueProvider, data: item })
       return
     }
     if (item.type === 'message') {
@@ -248,8 +242,8 @@ export function parseResponsesOutput(items: readonly Item[], opaqueProvider: str
       let said = ''
       for (const raw of parts) {
         const part = asRecord(raw)
-        if (part?.type === 'output_text' && typeof part.text === 'string') said += part.text
-        else if (part?.type === 'refusal' && typeof part.refusal === 'string') said += part.refusal
+        if (part?.type === 'output_text') said += asText(part.text)
+        else if (part?.type === 'refusal') said += asText(part.refusal)
       }
       if (said.length === 0) return
       if (typeof item.phase === 'string') content.push({ type: 'opaque', provider: opaqueProvider, data: { type: 'message_phase', phase: item.phase } })
@@ -258,17 +252,8 @@ export function parseResponsesOutput(items: readonly Item[], opaqueProvider: str
     }
     if (item.type !== 'function_call' || typeof item.name !== 'string') return
     calls++
-    const id = typeof item.call_id === 'string' && item.call_id.length > 0 ? item.call_id : `call_${index}_${Date.now().toString(36)}`
-    const raw = typeof item.arguments === 'string' ? item.arguments : ''
-    if (raw.trim().length === 0) {
-      content.push({ type: 'tool_call', id, name: item.name, input: {} })
-      return
-    }
-    try {
-      content.push({ type: 'tool_call', id, name: item.name, input: JSON.parse(raw) })
-    } catch (e) {
-      content.push({ type: 'tool_call', id, name: item.name, input: {}, invalid: { reason: errorText(e), raw } })
-    }
+    const id = asText(item.call_id) || `call_${index}_${Date.now().toString(36)}`
+    content.push(toolCall(id, item.name, asText(item.arguments)))
   })
   const stopReason: StopReason = ending?.type === 'incomplete' ? (ending.reason === 'max_output_tokens' ? 'max_tokens' : 'other') : calls > 0 ? 'tool_use' : 'end'
   return { content, stopReason }

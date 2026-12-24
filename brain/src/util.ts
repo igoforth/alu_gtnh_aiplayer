@@ -26,6 +26,13 @@ export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
+/** errorText for what fetch throws: the reason it could not connect is in the cause. */
+export function fetchErrorText(e: unknown): string {
+  const cause = e instanceof Error && isRecord(e.cause) ? e.cause : {}
+  const detail = stringsOf([cause.code, cause.message]).filter(Boolean).join(' ')
+  return detail ? `${errorText(e)}: ${detail}` : errorText(e)
+}
+
 /** The value of a JSON text; undefined when it is not JSON (no JSON text means undefined). */
 export function parseJson(text: string): unknown {
   try {
