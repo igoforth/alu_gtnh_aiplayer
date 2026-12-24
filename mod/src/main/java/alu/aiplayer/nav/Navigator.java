@@ -43,8 +43,7 @@ public final class Navigator {
     private boolean allowFlight = true;
     /** The jumps across a gap this walk has missed, each by the cell it left and the cell it was for. */
     private final java.util.Set<String> missedLeaps = new java.util.HashSet<>();
-    /** The cell the search in hand started from. */
-    private int searchX, searchY, searchZ;
+
     /** From the last search that found no way: where a way gets nearest, and what lies past that. */
     public String closest;
     private int ticks;
@@ -240,14 +239,11 @@ public final class Navigator {
             if (++plans > MAX_PLANS) return fail("stuck", "could not get there after many attempts", null);
             // First look for a way that leaves the terrain as it is. Digging through and stacking blocks to climb
             // are the fallback, for when walking there is impossible.
-            searchX = bot.blockX();
-            searchY = bot.blockY();
-            searchZ = bot.blockZ();
             search = new PathSearch(
                 new NavWorld(p, rule, gentle, bot.scaffoldCells(), bot.shutDoors()),
-                searchX,
-                searchY,
-                searchZ,
+                bot.blockX(),
+                bot.blockY(),
+                bot.blockZ(),
                 goal,
                 probing || (!gentle && mayPillar && Rules.scaffold(p) != null),
                 gentle ? MAX_NODES : MAX_NODES_CLIMBING,
@@ -260,8 +256,6 @@ public final class Navigator {
         if (st == PathSearch.Status.RUNNING) return Status.WORKING;
         PathSearch finished = search;
         search = null;
-        // The way was worked out from where the body stood then; it is somewhere else now.
-        if (searchX != bot.blockX() || searchY != bot.blockY() || searchZ != bot.blockZ()) return Status.WORKING;
         if (probing) {
             probing = false;
             int pillars = 0;

@@ -86,6 +86,8 @@ public final class PathFollower {
     private Leaps.Jump leapJump;
     /** How the jump in hand left the floor, in words, for a miss to tell and for the jump log. */
     private String leapTookOff;
+    /** Whether the jump in hand was gone into from a run, without lining up first. */
+    private boolean leapFromRun;
     /** A jump across a gap that did not make it: the cell it left and the cell it was for; null when none. */
     public int[] missedLeap;
     /** Set with -Daiplayer.dev.logJumps=true: every jump across a gap is written to the server log as it ends. */
@@ -212,6 +214,7 @@ public final class PathFollower {
             leapAirTicks = 0;
             if (leapTookOff != null) logJump(p, s, "landed");
             leapTookOff = null;
+            leapFromRun = false;
             leapJump = null;
             longWayTicks = 0;
             straightWay = false;
@@ -351,7 +354,6 @@ public final class PathFollower {
         }
         Leaps.Jump jump = leapJump;
         if (jump == null) {
-            missedLeap = new int[] { px, py, pz, s.x, s.y, s.z };
             return blocked("the jump across cannot be made as things are now (no run, or less floor to run on)", null);
         }
         boolean run = jump.run;
@@ -362,10 +364,9 @@ public final class PathFollower {
         // Coming at the gap already, on its line and at speed: that is the run. Stopping to line up is for a body
         // that comes from the side or stands, and for a jump that has to start further back.
         double aside = Math.abs(rx * uz - rz * ux);
-        boolean linedUp = true;
         if (leapStage == 0 && jump.back == 0 && p.onGround && aside <= 0.2 && speed >= LEAP_RUNNING && along <= 0.3) {
             leapStage = 1;
-            linedUp = false;
+            leapFromRun = true;
         }
         if (leapStage == 0) {
             // The start is on the line of the jump, which is not the middle of a cell when the line is slanted.
@@ -397,7 +398,7 @@ public final class PathFollower {
                     speed,
                     Math.abs(p.motionX * uz - p.motionZ * ux),
                     p.isSprinting() ? "running" : "walking",
-                    stepTicks <= 1 && !linedUp ? "from a running start" : "from the step's own start",
+                    leapFromRun ? "without stopping to line up" : "after lining up and standing still",
                     stepTicks);
             }
             return Status.MOVING;
