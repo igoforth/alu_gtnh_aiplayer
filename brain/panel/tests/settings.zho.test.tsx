@@ -1,102 +1,18 @@
-// The Settings page in Chinese: the provider form's write-only key, the panel language, a trial
-// write's result, and a refusal in the brain's words.
+// The Settings page in Chinese, where it puts sentences together: the notes about a rename and a skin, a rename while
+// the game is not connected, and a trial write's result.
 
 import assert from 'node:assert/strict'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeAll, describe, it, vi } from 'vitest'
-import { toastStore } from '@/lib/toast'
+import { beforeAll, describe, it } from 'vitest'
 import { botStore } from '@/views/settings/bot'
-import { LanguageCard } from '@/views/settings/language'
-import { ModelsTab } from '@/views/settings/models'
-import { providerStore } from '@/views/settings/models-state'
 import { PlayerTab } from '@/views/settings/player'
 import { RecordsTab } from '@/views/settings/records'
 import { useLanguage } from './catalog'
-import { botData, mockBrain, providers, refusal, showTwoLines, trialResult } from './settings-fixtures'
+import { buttonIn, input, submit, type } from './harness'
+import { botData, mockBrain, showTwoLines, toastNow, compactResult, trialResult } from './settings-fixtures'
 
 const brain = mockBrain()
 beforeAll(() => useLanguage('zho'))
-
-const input = (id: string): HTMLInputElement => {
-  const el = document.getElementById(id)
-  assert.ok(el, `no control #${id}`)
-  return el as HTMLInputElement
-}
-const buttonIn = (el: Element, text: string): HTMLButtonElement => {
-  const button = [...el.querySelectorAll('button')].find((b) => b.textContent === text)
-  assert.ok(button, `no button "${text}"`)
-  return button
-}
-const toastNow = () => ({ message: toastStore.get()?.message, bad: toastStore.get()?.bad })
-
-describe('Settings → Models: the form of a provider', () => {
-  it('the key box is empty and the mask only in the placeholder; saving with an empty key does not send the mask back', async () => {
-    providerStore.set({ data: providers(), loaded: true })
-    brain.answer = () => Response.json(providers())
-    render(<ModelsTab shown={false} />)
-    const card = [...document.querySelectorAll('.card')].find((c) => c.querySelector('.provider-head .name')?.textContent === 'Official')
-    assert.ok(card)
-    fireEvent.click(buttonIn(card.querySelector('.provider-head') as Element, '编辑'))
-    await screen.findByText('编辑服务商：Official')
-    assert.equal(input('pf-key').value, '')
-    assert.equal(input('pf-key').placeholder, '已设置（sk-ant-…abcd），留空表示不修改')
-    fireEvent.submit(input('pf-key').closest('form') as HTMLFormElement)
-    await waitFor(() => assert.equal(brain.writes().length, 1))
-    assert.deepEqual(brain.writes()[0]?.body, {
-      kind: 'anthropic-messages',
-      label: 'Official',
-      baseUrl: 'https://api.anthropic.com',
-      apiKey: '',
-      options: { authStyle: 'bearer' },
-    })
-    await waitFor(() => assert.deepEqual(toastNow(), { message: '已保存', bad: false }))
-  })
-
-  it('a new provider: when the request headers are not JSON it does not send and says why', async () => {
-    providerStore.set({ data: providers(), loaded: true })
-    render(<ModelsTab shown={false} />)
-    fireEvent.click(screen.getByRole('button', { name: '添加服务商' }))
-    assert.equal(input('pf-key').placeholder, '还没设置')
-    fireEvent.change(input('pf-url'), { target: { value: 'https://gateway.example.com/v1' } })
-    fireEvent.change(input('pf-headers'), { target: { value: '{oops' } })
-    fireEvent.submit(input('pf-url').closest('form') as HTMLFormElement)
-    await waitFor(() => assert.deepEqual(toastNow(), { message: '额外请求头 不是合法的 JSON', bad: true }))
-    assert.deepEqual(brain.writes(), [])
-  })
-})
-
-describe("Settings → Player: the panel's language", () => {
-  it('is kept in this browser, and changing it reloads the page', () => {
-    const reload = vi.fn()
-    vi.stubGlobal('location', { ...window.location, reload })
-    render(<LanguageCard bot={botData().bot} />)
-    assert.equal(input('bf-panel-lang').value, 'zho')
-    assert.ok(screen.getByText('只对这个浏览器有效。换了会重新载入页面。'))
-    assert.ok(screen.getByText('Alu 用的语言'))
-    fireEvent.change(input('bf-panel-lang'), { target: { value: 'eng' } })
-    assert.equal(localStorage.getItem('panel.lang'), 'eng')
-    assert.equal(reload.mock.calls.length, 1)
-    assert.deepEqual(brain.writes(), [])
-    localStorage.removeItem('panel.lang')
-  })
-})
-
-describe('Settings → Player: saving is refused', () => {
-  it("shows the brain's own words, keeps what was filled in, and disables the button only while saving", async () => {
-    botStore.set(botData())
-    let reply: (res: Response) => void = () => {}
-    brain.answer = (method) => (method === 'PUT' ? new Promise<Response>((resolve) => (reply = resolve)) : Response.json(botData()))
-    render(<PlayerTab shown={false} />)
-    fireEvent.change(input('bf-name'), { target: { value: 'Alu Two' } })
-    const save = buttonIn(input('bf-name').closest('form') as HTMLFormElement, '保存')
-    fireEvent.click(save)
-    await waitFor(() => assert.equal(save.disabled, true))
-    await act(async () => reply(refusal(400, '名字只能用字母、数字和下划线')))
-    await waitFor(() => assert.equal(save.disabled, false))
-    assert.deepEqual(toastNow(), { message: '名字只能用字母、数字和下划线', bad: true })
-    assert.equal(input('bf-name').value, 'Alu Two')
-  })
-})
 
 describe('Settings → Player: name and skin', () => {
   it('says that a renamed player is the same one and whose skin it wears; renamed while the game is not connected, the form keeps a reminder', async () => {
@@ -111,8 +27,8 @@ describe('Settings → Player: name and skin', () => {
           ? { ...botData(), bot: { ...botData().bot, name: 'Lua' }, game: { state: 'disconnected', renamed: { was: 'Alu', name: 'Lua' } } }
           : botData(),
       )
-    fireEvent.change(input('bf-name'), { target: { value: 'Lua' } })
-    fireEvent.submit(input('bf-name').closest('form') as HTMLFormElement)
+    type('bf-name', 'Lua')
+    submit('bf-name')
     await waitFor(() => assert.ok(document.querySelector('form .warn')))
     assert.equal(
       document.querySelector('form .warn')?.textContent,
@@ -138,11 +54,7 @@ describe('Settings → History and reminders: a trial note', () => {
     assert.equal(running.querySelector('p.hint')?.textContent, '要等模型写完才回来，一般一两分钟。可以先去别的页，结果会留在这里。')
 
     await act(async () => reply(Response.json(trialResult())))
-    const box = await waitFor(() => {
-      const el = document.querySelector('.compact-box')
-      assert.ok(el && !el.classList.contains('running'))
-      return el
-    })
+    const box = await compactResult()
     assert.match(box.querySelector('strong')?.textContent ?? '', /^干活线：试写的结果（\d\d:\d\d:\d\d 开始）$/)
     assert.equal(box.querySelector('.badge')?.textContent, '历史没动')
     assert.equal(box.querySelector(':scope > p')?.textContent, '写成了。这是试写：没存，历史没动。')

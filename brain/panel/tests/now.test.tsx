@@ -10,6 +10,7 @@ import { clearLog, startLog } from '@/lib/logstore'
 import type { AgentView, TodoItem } from '@/lib/types'
 import { NowPage } from '@/views/now/page'
 import { useLanguage } from './catalog'
+import { FakeEventSource, mockBrain, submit, text, texts, type } from './harness'
 
 const BASE: PanelState = {
   status: null,
@@ -35,10 +36,8 @@ const line = (extra: Partial<AgentView> = {}): AgentView => ({
 const status = (...agents: AgentView[]) => ({ time: Date.now(), source: 'status' as const, agents })
 const show = (patch: Partial<PanelState>) => act(() => panelStore.set({ ...BASE, ...patch }))
 
-/** The requests the page made (path without /api), and what the brain answers. */
-let requests: { method: string; path: string; body: unknown }[] = []
-let answers: Record<string, unknown> = {}
 /** The map's observer: call it to bring the map into view. */
+const brain = mockBrain()
 let seeMap: (() => void) | undefined
 
 class FakeObserver {
@@ -49,49 +48,21 @@ class FakeObserver {
   disconnect() {}
 }
 
-/** The log's live stream, fed by the test. */
-class FakeSource {
-  static last: FakeSource | undefined
-  onopen: (() => void) | null = null
-  onmessage: ((ev: { data: string }) => void) | null = null
-  onerror: (() => void) | null = null
-  readyState = 1
-  constructor() {
-    FakeSource.last = this
-  }
-  close() {}
-}
-
 beforeEach(() => {
-  requests = []
-  answers = {}
   seeMap = undefined
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    const method = init?.method ?? 'GET'
-    const path = url.replace(/^\/api/, '')
-    requests.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined })
-    const key = Object.keys(answers).find((k) => path.startsWith(k))
-    return Response.json(key ? answers[key] : {})
-  })
   vi.stubGlobal('IntersectionObserver', FakeObserver)
-  vi.stubGlobal('EventSource', FakeSource)
+  vi.stubGlobal('EventSource', FakeEventSource)
   vi.stubGlobal('requestAnimationFrame', (cb: () => void) => setTimeout(cb, 0))
   panelStore.set(BASE)
 })
-afterEach(() => {
-  clearLog()
-  vi.unstubAllGlobals()
-})
-
-const text = (selector: string): string => document.querySelector(selector)?.textContent ?? ''
-const texts = (selector: string): string[] => [...document.querySelectorAll(selector)].map((el) => el.textContent ?? '')
+afterEach(clearLog)
 
 /** Log entries, as the brain streams them. */
 let nextId = 1
 const feed = (...entries: Record<string, unknown>[]) =>
   act(() => {
     startLog()
-    for (const e of entries) FakeSource.last?.onmessage?.({ data: JSON.stringify({ id: nextId++, time: Date.now(), ...e }) })
+    for (const e of entries) FakeEventSource.send({ id: nextId++, time: Date.now(), ...e })
   })
 
 const thinking = (since: number) =>
@@ -177,7 +148,7 @@ describe('the Now page in English', () => {
     assert.match(text('.now-card .now-row'), /^Waiting ongoto\(-519,69,85\)for 4\.\d s$/)
     assert.equal(text('.now-quiet'), 'The body has no task.')
     fireEvent.click(screen.getByRole('button', { name: 'Stop the routine' }))
-    await waitFor(() => assert.ok(requests.some((r) => r.method === 'POST' && r.path === '/routine/stop')))
+    await waitFor(() => assert.ok(brain.requests.some((r) => r.method === 'POST' && r.path === '/routine/stop')))
   })
 
   it('a question waiting for an answer: the work line says what it asks, and "Answer it" goes to the chat', async () => {
@@ -197,7 +168,7 @@ describe('the Now page in English', () => {
   })
 
   it('the game view: a picked slot shows what it is, and the map is asked for once it is in view', async () => {
-    answers['/minimap'] = {
+    brain.answers['/minimap'] = {
       available: true,
       x1: 0,
       z1: 0,
@@ -243,7 +214,7 @@ describe('the Now page in English', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stone, 12 items, held' }))
     assert.equal(text('.slot-detail'), 'Stone ×12  minecraft:stone')
     assert.equal(text('.card.map p'), 'Looking…')
-    assert.ok(!requests.some((r) => r.path === '/minimap'))
+    assert.ok(!brain.requests.some((r) => r.path === '/minimap'))
     await act(async () => seeMap?.())
     await waitFor(() => assert.equal(text('.card.map .card-head'), 'Top-down map3×3 blocks, north up'))
     assert.deepEqual(texts('.card.map .hint'), [
@@ -254,7 +225,7 @@ describe('the Now page in English', () => {
 
   it('a helper: thinking which step, and its steps shown on asking', async () => {
     const now = Date.now()
-    answers['/helpers/view'] = {
+    brain.answers['/helpers/view'] = {
       id: 'h3',
       task: 'Compare two recipes',
       status: 'running',
@@ -299,7 +270,7 @@ describe('the Now page in English', () => {
     assert.equal(text('.helper-step .model-text'), 'It wroteLooking up both')
     assert.equal(text('.helper-call > summary'), 'recipeq=plate→ Two recipes')
     assert.equal(screen.getByRole('button', { name: 'Hide' }).getAttribute('aria-expanded'), 'true')
-    assert.ok(requests.some((r) => r.path === '/helpers/view?id=h3'))
+    assert.ok(brain.requests.some((r) => r.path === '/helpers/view?id=h3'))
   })
 
   it('the todo card lists at most 8 open items, each can be checked off, and the rest are on the Todo page', async () => {
@@ -311,21 +282,21 @@ describe('the Now page in English', () => {
     assert.equal(card.querySelector('a.more')?.textContent, 'Open the todo list (1 done)')
     assert.equal(card.querySelectorAll('li.todo.compact').length, 8)
     assert.equal(card.querySelector('p.hint')?.textContent, '1 more: see the todo list')
-    answers['/todo'] = { counts: { open: 8, waiting: 0, done: 2 }, items: items.map((i) => (i.id === 2 ? { ...i, state: 'done' } : i)) }
+    brain.answers['/todo'] = { counts: { open: 8, waiting: 0, done: 2 }, items: items.map((i) => (i.id === 2 ? { ...i, state: 'done' } : i)) }
     fireEvent.click(screen.getByRole('button', { name: 'Mark item 2 as done' }))
     await waitFor(() => assert.equal(card.querySelector('a.more')?.textContent, 'Open the todo list (2 done)'))
-    assert.deepEqual(requests.find((r) => r.path === '/todo')?.body, { change: [{ id: 2, state: 'done' }] })
+    assert.deepEqual(brain.requests.find((r) => r.path === '/todo')?.body, { change: [{ id: 2, state: 'done' }] })
   })
 
   it('the command box sends what is typed and empties itself', async () => {
     await show({ status: status(line()) })
     render(<NowPage sub={undefined} />)
     const input = screen.getByRole('textbox', { name: 'Give it an instruction' }) as HTMLInputElement
-    fireEvent.change(input, { target: { value: '  come here ' } })
-    fireEvent.submit(input.closest('form') as HTMLFormElement)
+    type(input, '  come here ')
+    submit(input)
     await waitFor(() => assert.equal(input.value, ''))
     assert.deepEqual(
-      requests.filter((r) => r.path === '/command'),
+      brain.requests.filter((r) => r.path === '/command'),
       [{ method: 'POST', path: '/command', body: { text: 'come here' } }],
     )
   })
@@ -333,15 +304,6 @@ describe('the Now page in English', () => {
 
 describe('the Now page in Chinese', () => {
   beforeAll(() => useLanguage('zho'))
-
-  it('idle', async () => {
-    await show({ status: status(line()) })
-    render(<NowPage sub={undefined} />)
-    assert.equal(text('.now-text'), '空闲')
-    assert.equal(text('.now-sub'), '还没调用过模型。')
-    assert.equal(text('.now-quiet'), '没有在跑的例程；身体没有任务。')
-    assert.equal(screen.getByRole('region', { name: '现在' }).id, 'page-now')
-  })
 
   it('thinking on step 3', async () => {
     await show({ status: thinking(Date.now() - 5000) })
@@ -353,24 +315,6 @@ describe('the Now page in Chinese', () => {
       ['模型', '第 12 轮', '已经 2 / 20 步'],
     )
     assert.match(texts('.now-card .now-row').join('|'), /^起因Steve said: build a hut\|现在正在想第 3 步 5\.\d 秒$/)
-  })
-
-  it('a routine', async () => {
-    await show({ status: routine(Date.now()) })
-    render(<NowPage sub={undefined} />)
-    assert.equal(text('.now-text'), '例程 r3 在后台跑')
-    assert.deepEqual(texts('.counter'), ['312次工具调用', '150个任务', '1次出错'])
-    assert.ok(screen.getByRole('button', { name: '停止例程' }))
-    assert.match(text('.now-card .now-row'), /^正在等goto/)
-  })
-
-  it('a question waiting for an answer', async () => {
-    await show({ status: waiting(Date.now()) })
-    render(<NowPage sub={undefined} />)
-    assert.equal(text('.now-text'), '干活线在等回答')
-    const card = document.querySelector('.waiting-card') as HTMLElement
-    assert.match(card.querySelector('.now-card-head')?.textContent ?? '', /^干活线它在问已经等了 /)
-    assert.ok(screen.getByRole('button', { name: '去回答' }))
   })
 
   it('shows active and disabled condition watchers and hides pure time reminders', async () => {

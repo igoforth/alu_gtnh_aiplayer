@@ -3,34 +3,13 @@
 
 import assert from 'node:assert/strict'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterAll, beforeAll, beforeEach, describe, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, it, vi } from 'vitest'
 import { BuildPage } from '@/views/build/page'
 import { useLanguage } from './catalog'
+import { mockBrain, notFound, refusal, texts, type } from './harness'
 
-/** An answer with a status other than 200. */
-class Status {
-  constructor(
-    readonly status: number,
-    readonly body: unknown,
-  ) {}
-}
-
-/** The answers a test gives: "METHOD /path" or "/path" (without /api, query left off) → JSON. */
-let answers: Record<string, unknown> = {}
-let requests: { method: string; path: string; body: unknown }[] = []
-
-async function answer(input: string, init?: RequestInit): Promise<Response> {
-  const method = init?.method ?? 'GET'
-  const path = input.replace(/^\/api/, '')
-  requests.push({ method, path, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined })
-  const bare = path.split('?')[0] ?? path
-  const given = answers[`${method} ${path}`] ?? answers[`${method} ${bare}`] ?? (method === 'GET' ? (answers[path] ?? answers[bare]) : undefined)
-  if (given === undefined) return new Response(JSON.stringify({ error: { code: 'not_found', message: 'no' } }), { status: 404 })
-  if (given instanceof Status) return new Response(JSON.stringify(given.body), { status: given.status })
-  return new Response(JSON.stringify(given))
-}
-
-const notConnected = new Status(503, { error: { code: 'disconnected', message: 'The game side did not do it: not connected (disconnected)' } })
+const brain = mockBrain({ otherwise: notFound })
+const notConnected = refusal(503, 'The game side did not do it: not connected (disconnected)', 'disconnected')
 
 const savedAt = new Date(2026, 11, 20, 9, 5, 7).getTime()
 const hut = { name: '小木屋', size: { x: 9, y: 7, z: 7 }, blocks: 292, kinds: 5, savedAt }
@@ -49,19 +28,7 @@ const hutView = {
 }
 const scene = { size: hut.size, origin: { x: 0, y: 0, z: 0 }, kinds: [null], runs: [0, 441] }
 
-beforeAll(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
-  vi.stubGlobal('fetch', vi.fn(answer))
-  vi.stubGlobal('confirm', () => true)
-})
-afterAll(() => {
-  vi.restoreAllMocks()
-  vi.unstubAllGlobals()
-})
-beforeEach(() => {
-  answers = {}
-  requests = []
-})
+beforeEach(() => vi.stubGlobal('confirm', () => true))
 
 const section = () => document.getElementById('page-build')!
 const pane = (id: string) => section().querySelector<HTMLElement>(`[data-tab="${id}"]`)!
@@ -70,7 +37,7 @@ describe('the Build page in English', () => {
   beforeAll(() => useLanguage('eng'))
 
   it('shows its four sub-tabs, the chosen one selected, and an empty drafts list', async () => {
-    answers['/drafts'] = { drafts: [], max: 40 }
+    brain.answers['/drafts'] = { drafts: [], max: 40 }
     render(<BuildPage sub="drafts" />)
     assert.equal(section().querySelector('h1.page-title')?.textContent, 'Build')
     const tabs = [...section().querySelectorAll('.subtabs button')]
@@ -95,17 +62,14 @@ describe('the Build page in English', () => {
   })
 
   it('a draft row opens the viewer: 3D first, then the sketches the brain draws', async () => {
-    answers['/drafts'] = { drafts: [hut], max: 40 }
-    answers['/drafts/view'] = hutView
-    answers['/drafts/model'] = scene
+    brain.answers['/drafts'] = { drafts: [hut], max: 40 }
+    brain.answers['/drafts/view'] = hutView
+    brain.answers['/drafts/model'] = scene
     render(<BuildPage sub="drafts" />)
     const row = (await screen.findByText('小木屋')).closest('li')!
     assert.ok(!row.matches('.current'))
     assert.match(row.textContent ?? '', /9×7×7, 292 blocks, (\d\d:\d\d:\d\d|Dec 20 09:05:07)/)
-    assert.deepEqual(
-      [...row.querySelectorAll('button')].map((b) => b.textContent),
-      ['View', 'Publish to game', 'Delete'],
-    )
+    assert.deepEqual(texts('button', row), ['View', 'Publish to game', 'Delete'])
     assert.equal(
       row.querySelector('img.draft-thumb')?.getAttribute('src'),
       `/api/drafts/picture?name=${encodeURIComponent('小木屋')}&t=${savedAt}&plain=1&size=96`,
@@ -118,10 +82,7 @@ describe('the Build page in English', () => {
     assert.match(card.textContent ?? '', /9 east–west × 7 high × 7 north–south, 292 blocks, 3 kinds\. Saved /)
     assert.equal(card.querySelector('h4')?.textContent, 'Materials needed')
     // Most first; a block not in the color table says so
-    assert.deepEqual(
-      [...card.querySelectorAll('.items > .item')].map((i) => i.textContent),
-      [' 橡木木板 × 96', ' 圆石 × 63', ' mod:odd × 2'],
-    )
+    assert.deepEqual(texts('.items > .item', card), [' 橡木木板 × 96', ' 圆石 × 63', ' mod:odd × 2'])
     assert.match(card.textContent ?? '', /1 kind of block is not in the color table/)
     assert.equal(card.querySelector('details.fold pre.code')?.textContent, hutView.program)
     // The 3D preview: jsdom cannot run WebGL, which the viewer says in the page's language
@@ -131,7 +92,7 @@ describe('the Build page in English', () => {
     assert.equal(picture.getAttribute('src'), null)
 
     // Isometric, then turned to the next corner
-    fireEvent.change(within(card).getByLabelText('How to view'), { target: { value: 'iso' } })
+    type(within(card).getByLabelText('How to view'), 'iso')
     assert.ok(!picture.hidden)
     assert.match(picture.getAttribute('src') ?? '', /^\/api\/drafts\/picture\?name=.*&t=\d+&view=iso&from=southeast$/)
     assert.match(card.textContent ?? '', /From the southeast corner/)
@@ -139,7 +100,7 @@ describe('the Build page in English', () => {
     assert.match(picture.getAttribute('src') ?? '', /view=iso&from=southwest$/)
     assert.match(card.textContent ?? '', /This is a sketch drawn by block color/)
     // Layer by layer: the label follows the slider, the picture follows when it is let go
-    fireEvent.change(within(card).getByLabelText('How to view'), { target: { value: 'layer' } })
+    type(within(card).getByLabelText('How to view'), 'layer')
     assert.match(picture.getAttribute('src') ?? '', /view=layer&layer=0$/)
     const slider = within(card).getByLabelText('Which layer to view') as HTMLInputElement
     fireEvent.input(slider, { target: { value: '3' } })
@@ -156,22 +117,22 @@ describe('the Build page in English', () => {
   })
 
   it('deleting a draft shows the list the brain answers with and closes its viewer', async () => {
-    answers['/drafts'] = { drafts: [hut], max: 40 }
-    answers['/drafts/view'] = hutView
-    answers['/drafts/model'] = scene
-    answers['DELETE /drafts'] = { removed: true, drafts: [], max: 40 }
+    brain.answers['/drafts'] = { drafts: [hut], max: 40 }
+    brain.answers['/drafts/view'] = hutView
+    brain.answers['/drafts/model'] = scene
+    brain.answers['DELETE /drafts'] = { removed: true, drafts: [], max: 40 }
     render(<BuildPage sub="drafts" />)
     const row = (await screen.findByText('小木屋')).closest('li')!
     fireEvent.click(within(row).getByText('View'))
     await screen.findByText('Draft: 小木屋')
     fireEvent.click(within(row).getByText('Delete'))
     await screen.findByText('No drafts yet')
-    assert.deepEqual(requests.at(-1), { method: 'DELETE', path: '/drafts', body: { name: '小木屋' } })
+    assert.deepEqual(brain.requests.at(-1), { method: 'DELETE', path: '/drafts', body: { name: '小木屋' } })
     assert.equal(screen.queryByText('Draft: 小木屋'), null)
   })
 
   it('schematics: thumbnails only for ones read in one go; large, too wide and unreadable ones say so', async () => {
-    answers['/blueprints'] = {
+    brain.answers['/blueprints'] = {
       blueprints: [
         { name: 'big-tower', size: { x: 70, y: 60, z: 70 }, blocks: 21184 },
         { name: 'broken', error: 'not a .schematic file' },
@@ -193,16 +154,13 @@ describe('the Build page in English', () => {
       rows.map((r) => r.querySelector('img.draft-thumb')?.getAttribute('src') ?? null),
       [null, null, '/api/blueprints/picture?name=hut&plain=1&size=96&t=5%C3%975%C3%975-99', null],
     )
-    assert.deepEqual(
-      [...small.querySelectorAll('button')].map((b) => b.textContent),
-      ['View', 'View materials', 'Delete'],
-    )
+    assert.deepEqual(texts('button', small), ['View', 'View materials', 'Delete'])
     assert.match(pane('blueprints').textContent ?? '', /The files are in config\/aiplayer\/schematics on the game server/)
     assert.equal(pane('blueprints').querySelector('form.card h2')?.textContent, 'Upload a schematic')
   })
 
   it('schematics without the game: the list says why, and so does a View that cannot read', async () => {
-    answers['/blueprints'] = notConnected
+    brain.answers['/blueprints'] = notConnected
     const { unmount } = render(<BuildPage sub="blueprints" />)
     await screen.findByText('Could not get the list of schematics: The game side did not do it: not connected (disconnected)')
     assert.match(
@@ -211,8 +169,8 @@ describe('the Build page in English', () => {
     )
     unmount()
 
-    answers['/blueprints'] = { blueprints: [{ name: 'hut', size: { x: 5, y: 5, z: 5 }, blocks: 99 }], folder: '', maxBytes: 2097152 }
-    answers['/blueprints/view'] = notConnected
+    brain.answers['/blueprints'] = { blueprints: [{ name: 'hut', size: { x: 5, y: 5, z: 5 }, blocks: 99 }], folder: '', maxBytes: 2097152 }
+    brain.answers['/blueprints/view'] = notConnected
     render(<BuildPage sub="blueprints" />)
     const row = (await screen.findByText('hut')).closest('li')!
     fireEvent.click(within(row).getByText('View'))
@@ -226,8 +184,8 @@ describe('the Build page in English', () => {
 
   it('images: the list, and deleting one', async () => {
     const image = { name: 'cat', width: 64, height: 48, bytes: 3000, uploadedAt: savedAt }
-    answers['/images'] = { images: [image], max: 30, maxSide: 256 }
-    answers['DELETE /images'] = { removed: true, images: [], max: 30, maxSide: 256 }
+    brain.answers['/images'] = { images: [image], max: 30, maxSide: 256 }
+    brain.answers['DELETE /images'] = { removed: true, images: [], max: 30, maxSide: 256 }
     render(<BuildPage sub="images" />)
     const row = (await screen.findByText('cat')).closest('li')!
     assert.equal(row.querySelector('img.thumb')?.getAttribute('src'), `/api/images/file?name=cat&t=${savedAt}`)
@@ -236,11 +194,11 @@ describe('the Build page in English', () => {
     assert.match(pane('images').textContent ?? '', /at most 256 pixels on the longest side/)
     fireEvent.click(within(row).getByText('Delete'))
     await screen.findByText('No images yet')
-    assert.deepEqual(requests.at(-1), { method: 'DELETE', path: '/images', body: { name: 'cat' } })
+    assert.deepEqual(brain.requests.at(-1), { method: 'DELETE', path: '/images', body: { name: 'cat' } })
   })
 
   it('multiblock structures without packdata say the brain does not have the data', async () => {
-    answers['/structures'] = { available: false, total: 0, machines: [] }
+    brain.answers['/structures'] = { available: false, total: 0, machines: [] }
     render(<BuildPage sub="structures" />)
     await screen.findByText('The brain does not have this data.')
     assert.equal(pane('structures').querySelector('.card h2')?.textContent, 'Multiblock structures')
@@ -248,15 +206,15 @@ describe('the Build page in English', () => {
   })
 
   it('switching sub-tabs shows the other one and loads it, keeping the first mounted', async () => {
-    answers['/drafts'] = { drafts: [], max: 40 }
-    answers['/images'] = { images: [], max: 30, maxSide: 256 }
+    brain.answers['/drafts'] = { drafts: [], max: 40 }
+    brain.answers['/images'] = { images: [], max: 30, maxSide: 256 }
     const { rerender } = render(<BuildPage sub="drafts" />)
     await screen.findByText('No drafts yet')
     rerender(<BuildPage sub="images" />)
     await screen.findByText('No images yet')
     assert.ok(pane('drafts').hidden && !pane('images').hidden)
     assert.ok(pane('drafts').querySelector('.card'))
-    await waitFor(() => assert.ok(requests.some((r) => r.path === '/images')))
+    await waitFor(() => assert.ok(brain.requests.some((r) => r.path === '/images')))
   })
 })
 
@@ -264,8 +222,8 @@ describe('the Build page in Chinese', () => {
   beforeAll(() => useLanguage('zho'))
 
   it('reads as before', async () => {
-    answers['/drafts'] = { drafts: [], max: 40 }
-    answers['/blueprints'] = notConnected
+    brain.answers['/drafts'] = { drafts: [], max: 40 }
+    brain.answers['/blueprints'] = notConnected
     const { rerender } = render(<BuildPage sub="drafts" />)
     await screen.findByText('还没有草稿')
     assert.equal(pane('drafts').querySelector('h2')?.textContent, '草稿（0）')

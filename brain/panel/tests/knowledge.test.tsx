@@ -8,12 +8,11 @@ import { FeedbackPane } from '@/views/knowledge/feedback'
 import { GuidePane } from '@/views/knowledge/guide'
 import { MethodsPane } from '@/views/knowledge/methods'
 import { useLanguage } from './catalog'
-import { guide, guidePage, methods, mockApi } from './knowledge-fixtures'
+import { input, mockBrain, notFound, refusal, submit, type } from './harness'
+import { guide, guidePage, methods } from './knowledge-fixtures'
 
-const api = mockApi()
+const api = mockBrain({ otherwise: notFound })
 beforeAll(() => useLanguage('eng'))
-
-const requested = (url: string, method = 'GET') => api.requests.some((r) => r.url === url && r.method === method)
 
 describe('the Knowledge page in English', () => {
   it('base methods put the recipe pages (game data) inside English sentences', async () => {
@@ -37,7 +36,7 @@ describe('the Knowledge page in English', () => {
     Object.assign(api.answers, guide, { '/guide/page?path=gregtech%3Aintro&english=1': guidePage(true) })
     const { container } = render(<GuidePane visit={0} arg="gregtech:intro" />)
     await waitFor(() => assert.match(container.textContent ?? '', /Welcome\./))
-    assert.ok(requested('/api/guide/page?path=gregtech%3Aintro&english=1'))
+    assert.ok(api.asked('/guide/page?path=gregtech%3Aintro&english=1'))
     const text = container.textContent ?? ''
     assert.match(text, /The in-game guide bundled with the modpack .*: 1 book, 1 page\./)
     assert.match(text, /IntroductionEnglish originalRead in Chinese/)
@@ -47,7 +46,7 @@ describe('the Knowledge page in English', () => {
     Object.assign(api.answers, guide, { '/guide/page?path=gregtech%3Aintro': guidePage(false) })
     fireEvent.click(screen.getByText('Read in Chinese'))
     await waitFor(() => assert.match(container.textContent ?? '', /欢迎。/))
-    assert.ok(requested('/api/guide/page?path=gregtech%3Aintro'))
+    assert.ok(api.asked('/guide/page?path=gregtech%3Aintro'))
     assert.match(container.textContent ?? '', /入门Read the English original/)
   })
 
@@ -119,16 +118,16 @@ describe('the Knowledge page in English', () => {
 
   it("the methods form shows the backend's rejection under it, as the backend wrote it", async () => {
     api.answers['/methods'] = methods
-    api.failures['PUT /methods'] = [400, 'There is no recipe page called 卷板机机.']
+    api.answers['PUT /methods'] = refusal(400, 'There is no recipe page called 卷板机机.')
     const { container } = render(<MethodsPane visit={2} />)
     const add = await screen.findAllByText('Add one')
     fireEvent.click(add[0] as HTMLElement)
-    const prefix = container.querySelector('#mf-prefix') as HTMLInputElement
+    const prefix = input('mf-prefix')
     await waitFor(() => assert.equal(document.activeElement, prefix))
-    fireEvent.change(prefix, { target: { value: 'plate' } })
+    type(prefix, 'plate')
     assert.match(container.querySelector('label[for="mf-prefix"]')?.textContent ?? '', /= Plate/)
-    fireEvent.change(container.querySelector('#mf-way') as HTMLInputElement, { target: { value: '卷板机机' } })
-    fireEvent.submit(container.querySelector('form.method-form') as HTMLFormElement)
+    type('mf-way', '卷板机机')
+    submit('mf-way')
     await waitFor(() => assert.equal(screen.getByRole('alert').textContent, 'Could not record it: There is no recipe page called 卷板机机.'))
     const put = api.requests.find((r) => r.method === 'PUT')
     assert.deepEqual(put?.body, { part: 'plate', way: '卷板机机', why: '' })
@@ -136,9 +135,9 @@ describe('the Knowledge page in English', () => {
     fireEvent.click(screen.getByText('Cancel'))
     const machines = screen.getByRole('region', { name: 'Machine uses' })
     fireEvent.click(machines.querySelector('button') as HTMLElement)
-    fireEvent.change(container.querySelector('#mf-at') as HTMLInputElement, { target: { value: '1 2' } })
-    fireEvent.change(container.querySelector('#mf-does') as HTMLInputElement, { target: { value: 'plates' } })
-    fireEvent.submit(container.querySelector('form.method-form') as HTMLFormElement)
+    type('mf-at', '1 2')
+    type('mf-does', 'plates')
+    submit('mf-at')
     await waitFor(() => assert.equal(screen.getByRole('alert').textContent, 'Write coordinates as three integers, for example -510 70 84'))
     assert.equal(api.requests.filter((r) => r.method === 'PUT').length, 1)
   })
@@ -154,7 +153,7 @@ describe('the Knowledge page in English', () => {
     api.answers['POST /feedback/status'] = { report: { ...entry, status: 'seen', context: { bot: 'Alu', brainVersion: '1.0' } }, unread: 0 }
     const { container } = render(<FeedbackPane visit={0} />)
     await screen.findByText('No tool for drawers')
-    assert.ok(requested('/api/feedback?status=open'))
+    assert.ok(api.asked('/feedback?status=open'))
     assert.equal(container.querySelector('a.button')?.getAttribute('href'), '/api/feedback/export?status=open')
     fireEvent.click(screen.getByText('No tool for drawers'))
     await screen.findByText('Mark as handled')
@@ -168,7 +167,7 @@ describe('the Knowledge page in English', () => {
     assert.deepEqual(api.requests.filter((r) => r.method === 'POST').at(-1)?.body, { id: 'f1', status: 'handled' })
 
     // The filters ask again
-    fireEvent.change(screen.getByLabelText('Filter by status'), { target: { value: '' } })
-    await waitFor(() => assert.ok(requested('/api/feedback')))
+    type(screen.getByLabelText('Filter by status'), '')
+    await waitFor(() => assert.ok(api.asked('/feedback')))
   })
 })
