@@ -192,7 +192,8 @@ public final class Navigator {
         boolean mayFly = allowFlight && p.capabilities.allowFlying;
         // Asked to stay on foot while in flight: let go of it, as the second of two taps of jump does, and come down.
         if (!allowFlight && p.capabilities.isFlying) bot.fly(false);
-        if (++ticks > MAX_TICKS) return fail("stuck", "the approach timed out after 90 seconds of game ticks" + (mayFly ? "" : "; no flight route was attempted"), null);
+        // The 90 seconds are for getting there; working out a way takes what it takes, within its own limits.
+        if (search == null && ++ticks > MAX_TICKS) return fail("stuck", "the approach timed out after 90 seconds of game ticks" + (mayFly ? "" : "; no flight route was attempted"), null);
         // A walking plan cannot control a body that a pack keeps in the air. Allow a normal jump/fall to settle, but
         // do not repeatedly search from mid-air while a backpack spends fuel. Stopping does not switch equipment off.
         if (!mayFly && !(p.onGround || p.isInWater() || p.isOnLadder())) {
@@ -280,7 +281,10 @@ public final class Navigator {
         }
         if (st == PathSearch.Status.NONE) {
             closest = finished.closest();
-            if (gentle) {
+            // A second look may dig and stack blocks, and looks further. When this walk may do neither and the
+            // first look saw every cell a way reaches, it would only see the same again.
+            boolean mayAlter = rule != Rules.NO_BREAK || (mayPillar && Rules.scaffold(p) != null);
+            if (gentle && (mayAlter || !finished.sawEverything())) {
                 gentle = false;
                 return Status.WORKING;
             }
@@ -288,7 +292,7 @@ public final class Navigator {
                 probing = true;
                 return Status.WORKING;
             }
-            return fail("unreachable", "no way to get there: " + closest, null);
+            return fail("unreachable", "no way to get there" + (closest == null ? "" : ": " + closest), null);
         }
         follower = new PathFollower(
             bot,

@@ -291,8 +291,7 @@ public final class NavWorld {
         if (b.slipperiness != 0.6F || b == net.minecraft.init.Blocks.soul_sand) return false;
         if (feet == SLAB) return true;
         // A floor a little lower than a whole block (a path) is jumped from and onto at its own height.
-        net.minecraft.util.AxisAlignedBB box = b.getCollisionBoundingBoxFromPool(world, x, under, z);
-        return box == null || box.maxY >= under + 0.9;
+        return floorHeight(x, y, z) >= -0.1;
     }
 
     /**
@@ -331,16 +330,45 @@ public final class NavWorld {
     }
 
     /**
-     * How far from the bottom of its cell a body stands on this floor: half a block up on a slab, a little below on a
-     * floor lower than a whole block, 0 on a whole one.
+     * How far from the bottom of its cell a body stands on the top of this floor: half a block up on a slab, a little
+     * below on a floor lower than a whole block, 0 on a whole one.
      */
     public double floorHeight(int x, int y, int z) {
-        if (cls(x, y, z) == SLAB) return 0.5;
-        net.minecraft.util.AxisAlignedBB box = world.getBlock(x, y - 1, z)
-            .getCollisionBoundingBoxFromPool(world, x, y - 1, z);
-        if (box == null) return 0;
-        double h = box.maxY - y;
-        return h < 0 && h >= -0.15 ? h : 0;
+        return heightOf(x, y, z, 0, 0);
+    }
+
+    /**
+     * The same for a body that comes over this floor along a direction: the height of what it comes over first, which
+     * on a stair whose low step is on that side is half a block under the stair's top.
+     */
+    public double floorHeightFrom(int x, int y, int z, double ux, double uz) {
+        return heightOf(x, y, z, ux, uz);
+    }
+
+    private double heightOf(int x, int y, int z, double ux, double uz) {
+        boolean slab = cls(x, y, z) == SLAB;
+        int fy = slab ? y : y - 1;
+        List<AxisAlignedBB> boxes = collisionBoxes(world, x, fy, z, world.getBlock(x, fy, z), player);
+        if (boxes == null || boxes.isEmpty()) return slab ? 0.5 : 0;
+        boolean alongX = Math.abs(ux) > Math.abs(uz);
+        double top = Double.NEGATIVE_INFINITY;
+        for (AxisAlignedBB bb : boxes) {
+            // Coming from a side, only what reaches the block's face on that side is come over first.
+            if (ux != 0 || uz != 0) {
+                boolean near = alongX ? (ux > 0 ? bb.minX <= x + 0.01 : bb.maxX >= x + 0.99)
+                    : (uz > 0 ? bb.minZ <= z + 0.01 : bb.maxZ >= z + 0.99);
+                if (!near) continue;
+            }
+            top = Math.max(top, bb.maxY);
+        }
+        double h = top - y;
+        if (slab) return h >= 0.4 && h <= 0.6 ? h : 0.5;
+        return h < 0 && h >= -0.6 && (h >= -0.15 || ux != 0 || uz != 0) ? h : 0;
+    }
+
+    /** The id of the block in a cell, for a sentence that names it. */
+    public String blockId(int x, int y, int z) {
+        return alu.aiplayer.util.Names.blockId(world.getBlock(x, y, z));
     }
 
     public boolean passable(int x, int y, int z) {
