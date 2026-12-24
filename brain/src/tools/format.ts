@@ -1065,10 +1065,19 @@ export function formatBlueprintCheck(c: BlueprintCheck, opts: { clearGiven: bool
     lines.push('Materials to place (taken from your inventory, then from the supply containers):')
     for (const l of capKinds(materials, BLUEPRINT_MATERIALS_SHOWN, materialText, (m) => count(m.need))) lines.push(`- ${l}`)
     if (materials.every((m) => typeof m.have === 'number')) {
-      const short = materials.reduce((n, m) => n + Math.max(0, count(m.need) - count(m.have)), 0)
+      // Kinds placed with one item (stairs that face different ways) share what is carried of it
+      const perItem = new Map<string, { need: number; have: number }>()
+      for (const m of materials) {
+        const key = isRecord(m.item) && typeof m.item.id === 'string' ? itemKey({ id: m.item.id, meta: typeof m.item.meta === 'number' ? m.item.meta : 0 }) : itemKey({ id: m.id, meta: m.meta ?? 0 })
+        const sum = perItem.get(key) ?? { need: 0, have: count(m.have) }
+        sum.need += count(m.need)
+        perItem.set(key, sum)
+      }
+      const lacking = [...perItem].filter(([, v]) => v.need > v.have)
+      const short = lacking.reduce((n, [, v]) => n + v.need - v.have, 0)
       lines.push(
         short > 0
-          ? `You are ${short} blocks short in total; they have to come from supply containers or the owner.`
+          ? `You are ${short} blocks short in total (${lacking.slice(0, 8).map(([k, v]) => `${v.need - v.have}× [${k}]`).join(', ')}${lacking.length > 8 ? ', …' : ''}); they have to come from supply containers or the owner.`
           : 'You carry enough of all of them.',
       )
     }
