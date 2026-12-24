@@ -316,8 +316,11 @@ public final class PathFollower {
 
     /** How far past the middle of the cell it leaves the feet are when the jump is made: the edge is at 0.5. */
     private static final double LEAP_TAKE_OFF = 0.4;
-    /** Speed along the line of a jump, in blocks a tick, from which a body counts as already running at it. */
-    private static final double LEAP_RUNNING = 0.18;
+    /**
+     * Speed along the line of a jump from which a body counts as already coming at it. Read between ticks, after
+     * the floor has taken its share: a walk leaves 0.12 of its 0.22 blocks a tick, a run 0.15 of its 0.28.
+     */
+    private static final double LEAP_RUNNING = 0.1;
     /** Ticks in the air of a jump that lands at the height it left. */
     private static final int LEAP_AIR_TICKS = 12;
 
@@ -453,10 +456,14 @@ public final class PathFollower {
         return true;
     }
 
-    /** Whether the end of a straight way is still far enough off to run toward. */
+    /** Whether to run on along a straight way: its end is still far off, or it ends at a gap to run and jump. */
     private boolean sprintRoom(EntityPlayerMP p, Step s) {
-        return bot.manager()
-            .config().sprint && across(p, s) > WALK_RUN_UNTIL;
+        if (!bot.manager()
+            .config().sprint) return false;
+        if (across(p, s) > WALK_RUN_UNTIL) return true;
+        if (index + 1 >= steps.size()) return false;
+        Step next = steps.get(index + 1);
+        return next.move == PathSearch.LEAP && Math.abs(next.x - s.x) + Math.abs(next.z - s.z) > 2;
     }
 
     /** Whether the flight ends in this step's cell: no step of flight follows it. */
@@ -766,8 +773,13 @@ public final class PathFollower {
             || next.move == PathSearch.CLIMB_DOWN) return false;
         int px = index == 0 ? ox : steps.get(index - 1).x;
         int pz = index == 0 ? oz : steps.get(index - 1).z;
-        // Keep walking through cells that lie on a straight line.
-        return next.x - s.x != s.x - px || next.z - s.z != s.z - pz;
+        // Keep walking through cells that lie on a straight line, and on into a jump that lies on it.
+        int nx = next.x - s.x, nz = next.z - s.z;
+        if (next.move == PathSearch.LEAP) {
+            nx = Integer.signum(nx);
+            nz = Integer.signum(nz);
+        }
+        return nx != s.x - px || nz != s.z - pz;
     }
 
     private static boolean centered(EntityPlayerMP p, int x, int z, double tolerance) {
