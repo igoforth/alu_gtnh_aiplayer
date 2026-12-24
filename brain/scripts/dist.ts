@@ -84,20 +84,18 @@ function sha256(data: Buffer): string {
   return createHash('sha256').update(data).digest('hex')
 }
 
-function walk(dir: string, rel: string, out: ZipEntry[]): void {
-  for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, item.name)
-    const itemRel = `${rel}/${item.name}`
-    if (item.isDirectory()) walk(full, itemRel, out)
-    else if (item.isFile()) out.push({ path: itemRel, data: fs.readFileSync(full) })
-    else throw new Error(`dist: ${itemRel} is neither a file nor a directory`)
-  }
+/** A file as it is on disk, under the path it has below `root`. */
+function fileEntry(rel: string, root = BRAIN_ROOT): ZipEntry {
+  return { path: rel, data: fs.readFileSync(path.join(root, rel)) }
 }
 
 function tree(rel: string): ZipEntry[] {
-  const out: ZipEntry[] = []
-  walk(path.join(BRAIN_ROOT, rel), rel, out)
-  return out
+  const items = fs.readdirSync(path.join(BRAIN_ROOT, rel), { recursive: true, withFileTypes: true }).filter((item) => !item.isDirectory())
+  return items.map((item) => {
+    const itemRel = path.relative(BRAIN_ROOT, path.join(item.parentPath, item.name)).split(path.sep).join('/')
+    if (!item.isFile()) throw new Error(`dist: ${itemRel} is neither a file nor a directory`)
+    return fileEntry(itemRel)
+  })
 }
 
 /** The catalogs the brain reads; the .pot templates are for translators. */
@@ -109,13 +107,17 @@ function locales(): ZipEntry[] {
 export function plannerReferences(sources: readonly ZipEntry[]): string[] {
   const found = new Set<string>()
   for (const source of sources) {
-    const text = source.data.toString('utf8')
-    for (const line of text.split('\n')) {
-      if (/^\s*import\s+type\b/.test(line)) continue
+    for (const line of source.data.toString('utf8').split('\n')) {
+      if (/^\s*(?:import|export)\s+type\b/.test(line)) continue
       for (const m of line.matchAll(/['"](?:\.\.\/)+vendor\/gtnh-planner\/([^'"]+)['"]/g)) found.add(m[1]!)
     }
   }
   return [...found].sort()
+}
+
+/** The package at the start of a path: `@scope/name` or `name`. */
+function packageNameOf(rest: string): string {
+  return rest.split('/', rest.startsWith('@') ? 2 : 1).join('/')
 }
 
 /**
@@ -125,9 +127,8 @@ export function plannerReferences(sources: readonly ZipEntry[]): string[] {
 export function importedPackages(sources: readonly ZipEntry[]): Map<string, string[]> {
   const found = new Map<string, Set<string>>()
   const add = (specifier: string) => {
-    if (specifier.startsWith('.') || specifier.startsWith('/') || specifier.startsWith('node:')) return
-    const parts = specifier.split('/')
-    const name = specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]!
+    if (/^(\.|\/|node:)/.test(specifier)) return
+    const name = packageNameOf(specifier)
     const rest = specifier.slice(name.length)
     const subpaths = found.get(name) ?? new Set<string>()
     subpaths.add(rest === '' ? '.' : `.${rest}`)
@@ -149,14 +150,16 @@ interface PackageInfo {
   licenseText?: string
 }
 
+const packageId = (p: PackageInfo): string => `${p.name}@${p.version}`
+
+const byId = (packages: Iterable<PackageInfo>): PackageInfo[] => [...packages].sort((a, b) => comparePaths(packageId(a), packageId(b)))
+
 /** The root directory of the package a bundled module belongs to, or undefined for a module of our own. */
 function packageRootOf(moduleId: string): string | undefined {
   const marker = `${path.sep}node_modules${path.sep}`
-  const at = moduleId.lastIndexOf(marker)
-  if (at < 0) return undefined
-  const parts = moduleId.slice(at + marker.length).split(path.sep)
-  const name = parts[0]!.startsWith('@') ? parts.slice(0, 2) : parts.slice(0, 1)
-  return path.join(moduleId.slice(0, at + marker.length), ...name)
+  const at = moduleId.lastIndexOf(marker) + marker.length
+  if (at < marker.length) return undefined
+  return path.join(moduleId.slice(0, at), packageNameOf(moduleId.slice(at).split(path.sep).join('/')))
 }
 
 function packageInfo(root: string): PackageInfo {
@@ -198,7 +201,7 @@ async function bundlePackage(name: string, subpaths: readonly string[]): Promise
       if (root) roots.add(root)
     }
   }
-  const bundled = [...roots].map(packageInfo).sort((a, b) => comparePaths(`${a.name}@${a.version}`, `${b.name}@${b.version}`))
+  const bundled = byId([...roots].map(packageInfo))
   const own = bundled.find((p) => p.name === name)
   if (!own) throw new Error(`dist: bundling ${name} took no module from ${name}`)
   const exports = Object.fromEntries(subpaths.map((subpath) => [subpath, `./${fileOf(subpath)}`]))
@@ -301,7 +304,7 @@ export async function buildDist(options: DistOptions = {}): Promise<Dist> {
 
   const missing = plannerReferences(sources).filter((file) => !PLANNER_FILES.includes(file))
   if (missing.length > 0) throw new Error(`dist: the sources load ${missing.map((f) => `${PLANNER}/${f}`).join(', ')}, which PLANNER_FILES in scripts/dist.ts leaves out`)
-  for (const file of PLANNER_FILES) entries.push({ path: `${PLANNER}/${file}`, data: fs.readFileSync(path.join(BRAIN_ROOT, PLANNER, file)) })
+  entries.push(...PLANNER_FILES.map((file) => fileEntry(`${PLANNER}/${file}`)))
 
   const bundled = new Map<string, PackageInfo>()
   for (const [name, subpaths] of importedPackages(sources)) {
@@ -309,7 +312,7 @@ export async function buildDist(options: DistOptions = {}): Promise<Dist> {
     if (name === AGENT_SDK) continue
     const result = await bundlePackage(name, subpaths)
     entries.push(...result.entries)
-    for (const info of result.bundled) bundled.set(`${info.name}@${info.version}`, info)
+    for (const info of result.bundled) bundled.set(packageId(info), info)
   }
   const panelBundled = PANEL_BUNDLED.map((name) => packageInfo(fs.realpathSync(path.join(BRAIN_ROOT, 'panel', 'node_modules', name))))
 
@@ -318,10 +321,10 @@ export async function buildDist(options: DistOptions = {}): Promise<Dist> {
     { path: 'VERSION', data: Buffer.from(`${version}\n`) },
     { path: 'addons.json', data: json(addonsFromLockfile(fs.readFileSync(path.join(BRAIN_ROOT, 'pnpm-lock.yaml'), 'utf8'))) },
     // Which dataset to download for which pack version (src/packdata/fetch.ts)
-    { path: 'almanac-data.json', data: fs.readFileSync(path.join(BRAIN_ROOT, 'almanac-data.json')) },
-    { path: 'LICENSE', data: fs.readFileSync(path.join(REPO_ROOT, 'LICENSE')) },
-    { path: 'NOTICE', data: fs.readFileSync(path.join(REPO_ROOT, 'NOTICE')) },
-    { path: 'THIRD-PARTY-NOTICES', data: notices([...bundled.values()].sort((a, b) => comparePaths(`${a.name}@${a.version}`, `${b.name}@${b.version}`)), panelBundled) },
+    fileEntry('almanac-data.json'),
+    fileEntry('LICENSE', REPO_ROOT),
+    fileEntry('NOTICE', REPO_ROOT),
+    { path: 'THIRD-PARTY-NOTICES', data: notices(byId(bundled.values()), panelBundled) },
   )
   entries.sort((a, b) => comparePaths(a.path, b.path))
 

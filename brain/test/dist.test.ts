@@ -90,7 +90,7 @@ describe('what the sources need', () => {
 
   it('finds the planner files the sources load, not the ones only named for their types', () => {
     const found = plannerReferences([
-      source('src/planner/a.ts', "import * as native from '../../vendor/gtnh-planner/dist/catalog.mjs'\nimport type { T } from '../../vendor/gtnh-planner/dist/catalog.d.mts'\nconst url = new URL('../../vendor/gtnh-planner/dist/highs.wasm', import.meta.url)\n"),
+      source('src/planner/a.ts', "import * as native from '../../vendor/gtnh-planner/dist/catalog.mjs'\nimport type { T } from '../../vendor/gtnh-planner/dist/catalog.d.mts'\nexport type * from '../../vendor/gtnh-planner/types/model.js'\nconst url = new URL('../../vendor/gtnh-planner/dist/highs.wasm', import.meta.url)\n"),
     ])
     assert.deepEqual(found, ['dist/catalog.mjs', 'dist/highs.wasm'])
   })
@@ -184,7 +184,10 @@ describe.skipIf(!available)('the packed brain', () => {
     // The Agent SDK is fetched on the host; the planner's upstream sources, build inputs and tests stay behind
     assert.deepEqual(paths.filter((p) => p.includes('@anthropic-ai') || p.includes('claude-agent-sdk')), [])
     assert.deepEqual(paths.filter((p) => p.startsWith('vendor/gtnh-planner/upstream/')), ['vendor/gtnh-planner/upstream/LICENSE'])
-    assert.deepEqual(paths.filter((p) => /(^|\/)tests?\//.test(p) || p.endsWith('.pot') || p.endsWith('.d.ts') || p.endsWith('.d.mts')), [])
+    assert.deepEqual(paths.filter((p) => /(^|\/)tests?\//.test(p) || p.endsWith('.pot') || p.endsWith('.d.ts') || p.endsWith('.d.mts')), [
+      // What the production tool's reference shows
+      'vendor/gtnh-planner/types/model.d.ts', 'vendor/gtnh-planner/types/plan-types.d.ts',
+    ])
     assert.deepEqual(
       paths.filter((p) => p.startsWith('node_modules/') && p.endsWith('package.json')),
       ['node_modules/@modelcontextprotocol/sdk/package.json', 'node_modules/gettext-parser/package.json', 'node_modules/i18next/package.json'],
