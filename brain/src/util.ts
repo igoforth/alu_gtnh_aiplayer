@@ -95,3 +95,27 @@ export function pushTo<K, V>(map: Map<K, V[]>, key: K, value: V): void {
   if (list) list.push(value)
   else map.set(key, [value])
 }
+
+/** Adds to the end of a list of which only the last max entries are kept. */
+export function keepLast<T>(list: T[], max: number, ...added: T[]): void {
+  list.push(...added)
+  if (list.length > max) list.splice(0, list.length - max)
+}
+
+/** Fields that may be undefined, as fields that are left out then. */
+export type Defined<T> = { [K in keyof T as undefined extends T[K] ? never : K]: T[K] } & { [K in keyof T as undefined extends T[K] ? K : never]?: Exclude<T[K], undefined> }
+
+/** The fields that have a value; those that are undefined are left out. */
+export function defined<T extends object>(fields: T): Defined<T> {
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Defined<T>
+}
+
+/** Waits for a promise, but no longer than ms: undefined when it took longer. */
+export async function atMost<T>(ms: number, promise: Promise<T>): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([promise, new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), ms)))])
+  } finally {
+    clearTimeout(timer)
+  }
+}

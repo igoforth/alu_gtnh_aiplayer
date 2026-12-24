@@ -21,20 +21,10 @@
 // There is only one of each shared thing: the body (bridge), memory, manuals, the feedback book, the design
 // workspace, and the daily token limit (both lines together).
 
-import type { BridgeApi } from '../bridge/api.ts'
 import { BridgeError } from '../bridge/protocol.ts'
 import type { BridgeEvent, TaskList } from '../bridge/protocol.ts'
-import type { DesignWorkspace } from '../design/index.ts'
 import type { LlmClient } from '../llm/index.ts'
-import type { PackData } from '../packdata/index.ts'
-import type { PlannerWorkspace } from '../planner/workspace.ts'
-import type { FirstPersonRenderer } from '../vision/renderer.ts'
-import type { MemoryLine } from '../store/memory.ts'
 import type { Doing, SquadStore } from '../store/squad.ts'
-import type { ActivityLog } from '../store/activity-log.ts'
-import type { ChatLog } from '../store/chat-log.ts'
-import type { FeedbackStore } from '../store/feedback.ts'
-import type { MethodAccess } from '../tools/methods.ts'
 import type { TodoAccess } from '../tools/todo.ts'
 import type { HistoryStore } from '../store/history.ts'
 import type { HelperRecord, HelperStore } from '../store/helpers.ts'
@@ -42,19 +32,16 @@ import { N_, _, t } from '../i18n/agent.ts'
 import { DEFAULT_LIMITS } from '../store/config.ts'
 import { clip, formatTask } from '../tools/format.ts'
 import { LINE_TOOLS, QuestProgressCache, SurroundingsCache, squadTools } from '../tools/index.ts'
-import type { LineName, ManualAccess, MemoryAccess, ReminderAccess, WatcherAccess } from '../tools/index.ts'
+import type { LineName } from '../tools/index.ts'
 import { Agent, DEFAULT_TIMING, newLineShared } from './agent.ts'
-import type { AgentSettings, AgentState, AgentStatus, AgentTiming, CompactNowResult, LinePeek, LineShared, PersistedAgentState, TurnAt } from './agent.ts'
-import type { ActiveWatcherSummary, PendingReminder } from './context.ts'
+import type { AgentDeps, AgentSettings, AgentState, AgentStatus, CompactNowResult, LineLinks, LineParts, LinePeek, LineShared, PersistedAgentState, TurnAt } from './agent.ts'
 import { clauses, describeEvent, fromBridgeEvent, sentences, stepsText } from './events.ts'
 import { Helpers } from './helpers.ts'
 import type { HelperOverview } from './helpers.ts'
 import type { AgentEvent, SaidEvent, WorkerNote } from './events.ts'
 import { describeRoutine } from './routine.ts'
-import type { RoutineLimits } from './routine.ts'
-import type { RunLogStore } from './run-log.ts'
 import { Squad } from './squad.ts'
-import { errorText, firstLine } from '../util.ts'
+import { atMost, defined, errorText, firstLine } from '../util.ts'
 
 /** The model a line uses. */
 export interface LineModel {
@@ -80,7 +67,7 @@ export interface LinkState {
   haltedAt?: number
 }
 
-export interface LinesDeps {
+export interface LinesDeps extends LineParts {
   /**
    * Settings for each line: things like the name and owners are the same, while the step limit and the compaction
    * threshold are separate.
@@ -104,20 +91,6 @@ export interface LinesDeps {
   awayIdle?(): boolean
   /** How long to wait at most for the body to come online (JOIN_SPAWN_WAIT_MS when absent; tests make it smaller). */
   joinSpawnWaitMs?: number
-  /** Keeps a copy of images from tool results for the panel's conversation log; nothing is saved when absent. */
-  pictures?: { save(bytes: Buffer, blocks?: unknown, mediaType?: 'image/png' | 'image/jpeg'): string }
-  bridge: BridgeApi
-  memory: MemoryAccess & { lines(): MemoryLine[] }
-  manuals: ManualAccess
-  packdata?: PackData
-  design?: DesignWorkspace
-  planner?: PlannerWorkspace
-  firstPerson?: Pick<FirstPersonRenderer, 'render'>
-  routineLimits?: Partial<RoutineLimits>
-  runLogs?: RunLogStore
-  feedback?: FeedbackStore
-  /** "Base methods": both lines use the same one. */
-  methods?: MethodAccess
   /**
    * The to-do list (TodoStore in store/todo.ts): both lines use the same one; this file has to know whenever the list
    * changes, whoever changed it.
@@ -126,20 +99,10 @@ export interface LinesDeps {
   /** What the bot shares with its squad (docs/SQUAD.md); not given for a bot in no squad. squadPollMs: tests make it shorter. */
   squad?: SquadStore
   squadPollMs?: number
-  versions?(): { brain: string; mod?: string }
-  reminders: ReminderAccess & { list(): PendingReminder[] }
-  watchers?: WatcherAccess & { listActive?(line: LineName): ActiveWatcherSummary[] }
   histories: Record<LineName, HistoryStore>
-  log: ActivityLog
-  /** Recent chat (with position and pointing); nothing is kept when absent, and recent_chat doesn't work. */
-  chatLog?: ChatLog
-  /** Tokens used so far today (input + output), both lines together. */
-  todayTokens(): number
   persist?: Partial<Record<LineName, { load(): PersistedAgentState | undefined; save(state: PersistedAgentState): void }>> & {
     links?: { load(): LinkState | undefined; save(state: LinkState): void }
   }
-  timing?: Partial<AgentTiming>
-  now?(): number
   /**
    * This start upgraded old data that had only one line: the old history went to the work line, which is told once
    * where that history came from.
@@ -316,9 +279,9 @@ export class Lines {
         store: deps.squad,
         botName: () => deps.settings('work').botName,
         doing: () => this.doing(),
-        log: (text, detail) => deps.log.add({ kind: 'info', text, ...(detail !== undefined && detail !== text ? { detail } : {}) }),
+        log: (text, detail) => deps.log.add({ kind: 'info', text, ...defined({ detail: detail === text ? undefined : detail }) }),
         now: () => this.now(),
-        ...(deps.squadPollMs !== undefined ? { pollMs: deps.squadPollMs } : {}),
+        ...defined({ pollMs: deps.squadPollMs }),
       })
     }
     const squad = this.squad
@@ -328,109 +291,62 @@ export class Lines {
       const own = squadTools(squad.store.role, line)
       return [...LINE_TOOLS[line].filter((t) => !own.some((o) => o.name === t.name)), ...own]
     }
-    const squadLink = () => (squad ? { squad: { role: squad.store.role, access: squad.access(), stateText: () => squad.stateText() } } : {})
     const caches = { questProgress: new QuestProgressCache(deps.bridge, () => this.now()), surroundings: new SurroundingsCache(() => this.now()) }
-    const common = {
-      shared: this.shared,
-      caches,
-      bridge: deps.bridge,
-      memory: deps.memory,
-      manuals: deps.manuals,
-      reminders: deps.reminders,
-      ...(deps.watchers ? { watchers: deps.watchers } : {}),
-      log: deps.log,
-      todayTokens: deps.todayTokens,
-      ...(deps.pictures ? { pictures: deps.pictures } : {}),
-      ...(deps.packdata ? { packdata: deps.packdata } : {}),
-      ...(deps.design ? { design: deps.design } : {}),
-      ...(deps.planner ? { planner: deps.planner } : {}),
-      ...(deps.firstPerson ? { firstPerson: deps.firstPerson } : {}),
-      ...(deps.routineLimits ? { routineLimits: deps.routineLimits } : {}),
-      ...(deps.runLogs ? { runLogs: deps.runLogs } : {}),
-      ...(deps.feedback ? { feedback: deps.feedback } : {}),
-      ...(deps.methods ? { methods: deps.methods } : {}),
-      ...(deps.todo ? { todo: deps.todo } : {}),
-      ...(deps.versions ? { versions: deps.versions } : {}),
-      ...(deps.chatLog ? { chatLog: deps.chatLog } : {}),
-      ...(deps.timing ? { timing: deps.timing } : {}),
-      ...(deps.now ? { now: deps.now } : {}),
-    }
-    const model = (line: LineName) => {
-      const m = deps.models[line]
-      return { llm: () => m.llm(), modelName: () => m.name?.(), canSeeImages: () => m.canSee?.() === true }
-    }
-    const persist = (line: LineName) => (deps.persist?.[line] ? { persist: deps.persist[line]! } : {})
     // The helpers' model: the one the owner chose for them, or else the talk line's (asked every time: after a switch
     // on the panel, the next one sent off uses the new model)
-    const own = (): LineModel | undefined => (deps.models.helper?.llm() !== undefined ? deps.models.helper : undefined)
+    const helperModel = (): LineModel => (deps.models.helper?.llm() !== undefined ? deps.models.helper : deps.models.talk)
     this.helpers = new Helpers({
+      ...deps,
+      caches,
       settings: () => deps.settings('talk'),
       maxSteps: () => deps.helperSteps?.() ?? DEFAULT_LIMITS.helperMaxSteps,
-      ...(deps.askWaitMs ? { askWaitMs: deps.askWaitMs } : {}),
       model: {
-        llm: () => (own() ?? deps.models.talk).llm(),
-        name: () => (own() ?? deps.models.talk).name?.(),
-        canSee: () => (own() ?? deps.models.talk).canSee?.() === true,
+        llm: () => helperModel().llm(),
+        name: () => helperModel().name?.(),
+        canSee: () => helperModel().canSee?.() === true,
       },
-      bridge: deps.bridge,
-      memory: deps.memory,
-      manuals: deps.manuals,
-      reminders: deps.reminders,
-      ...(deps.watchers ? { watchers: deps.watchers } : {}),
-      log: deps.log,
-      caches,
-      todayTokens: deps.todayTokens,
       workerStatus: (detail) => this.workerStatus(detail),
       nextProgramId: () => `p${this.shared.programSeq++}`,
       // The helper side has already logged what was handed back (relay), so the line it goes to doesn't log it again
       deliver: (ev) => (ev.line === 'work' ? this.work : this.talk).handleEvent(ev, { logged: true }),
       defaultPlayer: () => deps.settings('talk').owners[0] ?? this.shared.lastSpeaker,
-      ...(deps.helperStore ? { store: deps.helperStore } : {}),
-      ...(deps.pictures ? { pictures: deps.pictures } : {}),
-      ...(deps.packdata ? { packdata: deps.packdata } : {}),
-      ...(deps.design ? { design: deps.design } : {}),
-      ...(deps.planner ? { planner: deps.planner } : {}),
-      ...(deps.firstPerson ? { firstPerson: deps.firstPerson } : {}),
-      ...(deps.runLogs ? { runLogs: deps.runLogs } : {}),
-      ...(deps.feedback ? { feedback: deps.feedback } : {}),
-      ...(deps.methods ? { methods: deps.methods } : {}),
-      ...(deps.versions ? { versions: deps.versions } : {}),
-      ...(deps.chatLog ? { chatLog: deps.chatLog } : {}),
-      ...(deps.now ? { now: deps.now } : {}),
+      store: deps.helperStore,
     })
-    this.work = new Agent({
-      ...common,
-      ...model('work'),
-      ...persist('work'),
-      line: 'work',
-      settings: () => deps.settings('work'),
-      tools: tools('work'),
-      history: deps.histories.work,
+    const line = (name: LineName, links: LineLinks): AgentDeps => ({
+      ...deps,
+      line: name,
+      shared: this.shared,
+      caches,
+      settings: () => deps.settings(name),
+      llm: () => deps.models[name].llm(),
+      modelName: () => deps.models[name].name?.(),
+      canSeeImages: () => deps.models[name].canSee?.() === true,
+      tools: tools(name),
+      history: deps.histories[name],
+      persist: deps.persist?.[name],
       links: {
-        ...squadLink(),
-        toTalk: (kind, text, at, waiting) => this.toTalk(kind, text, at, waiting), outside: () => this.outside(), ended: (turn) => this.workEnded(turn.triggers),
-        todoCurrent: (ev) => ev === this.todoWake && !this.closed && !this.todoHalted && !this.links.waiting && this.talk.idle(),
-        helpers: this.helpers.access('work'),
-        helperLines: (now) => this.helpers.stateLines(now, 'work'),
+        ...(squad ? { squad: { role: squad.store.role, access: squad.access(), stateText: () => squad.stateText() } } : {}),
+        helpers: this.helpers.access(name),
+        ...links,
       },
     })
-    this.talk = new Agent({
-      ...common,
-      ...model('talk'),
-      ...persist('talk'),
-      line: 'talk',
-      settings: () => deps.settings('talk'),
-      tools: tools('talk'),
-      history: deps.histories.talk,
-      links: {
-        ...squadLink(),
+    this.work = new Agent(
+      line('work', {
+        toTalk: (kind, text, at, waiting) => this.toTalk(kind, text, at, waiting),
+        outside: () => this.outside(),
+        ended: (turn) => this.workEnded(turn.triggers),
+        todoCurrent: (ev) => ev === this.todoWake && !this.closed && !this.todoHalted && !this.links.waiting && this.talk.idle(),
+        helperLines: (now) => this.helpers.stateLines(now, 'work'),
+      }),
+    )
+    this.talk = new Agent(
+      line('talk', {
         tell: (text, said, saidBefore, at) => this.tell(text, said, saidBefore, at),
         workerStatus: (detail) => this.workerStatus(detail),
         stopWork: async (reason, said, at) => this.stopText(await this.stopWork(reason, 'talk', said, at)),
         workerLine: (now) => this.workerLine(now),
-        helpers: this.helpers.access('talk'),
-      },
-    })
+      }),
+    )
     // Old data: with only one line, "someone spoke" and "reminder due" were in that one queue too. They belong to the
     // talk line now.
     this.talk.adoptPending(this.work.takePending((ev) => lineOf(ev) === 'talk'))
@@ -442,7 +358,7 @@ export class Lines {
   }
 
   private now(): number {
-    return this.deps.now ? this.deps.now() : Date.now()
+    return this.deps.now?.() ?? Date.now()
   }
 
   // ── Public interface ──
@@ -487,8 +403,8 @@ export class Lines {
    * that should receive it.
    */
   handleEvent(ev: AgentEvent): void {
-    if (ev.type === 'chat') this.deps.chatLog?.add({ time: ev.time, kind: 'chat', who: ev.player, text: ev.message, ...(ev.speaker ? { speaker: ev.speaker } : {}) })
-    else if (ev.type === 'whisper') this.deps.chatLog?.add({ time: ev.time, kind: 'whisper', who: ev.from, text: ev.message, ...(ev.speaker ? { speaker: ev.speaker } : {}) })
+    if (ev.type === 'chat') this.deps.chatLog?.add({ time: ev.time, kind: 'chat', who: ev.player, text: ev.message, ...defined({ speaker: ev.speaker }) })
+    else if (ev.type === 'whisper') this.deps.chatLog?.add({ time: ev.time, kind: 'whisper', who: ev.from, text: ev.message, ...defined({ speaker: ev.speaker }) })
     else if (ev.type === 'panel_command') this.deps.chatLog?.add({ time: ev.time, kind: 'panel', who: 'owner (panel)', text: ev.text })
     // Something from outside: someone spoke, a reminder came due, a task ended, it died. The count of consecutive
     // exchanges between the two lines starts over
@@ -531,7 +447,7 @@ export class Lines {
     const said = this.deps.chatLog?.recent({ player: ev.player, limit: 1 }).lines[0]?.time
     const last = this.joinWoke.get(key)
     const wake = ev.isBot !== true && (last === undefined || ev.time - last >= JOIN_WAKE_GAP_MS)
-    const joined: AgentEvent = { ...ev, ...(left !== undefined ? { lastLeft: left } : {}), ...(said !== undefined ? { lastSaid: said } : {}), ...(wake ? { wake: true as const } : {}) }
+    const joined: AgentEvent = { ...ev, ...defined({ lastLeft: left, lastSaid: said }), ...(wake ? { wake: true as const } : {}) }
     if (!wake) {
       this.talk.handleEvent(joined)
       return
@@ -904,13 +820,11 @@ export class Lines {
     // A tool was running at the moment of the halt (say, a "start task" request had already gone out): wait for it to
     // return and cancel once more, so that a task it just started isn't missed
     if (halt.toolRunning && error === undefined) {
-      let giveUp: NodeJS.Timeout | undefined
-      await Promise.race([halt.settled, new Promise<void>((resolve) => (giveUp = setTimeout(resolve, HALT_SETTLE_MS)))])
-      clearTimeout(giveUp)
+      await atMost(HALT_SETTLE_MS, halt.settled)
       await cancelAll().catch(() => {})
     }
     if (this.links.waiting) this.saveLinks({ ...this.links, waiting: undefined })
-    const result: StopResult = { ...(halt.turn ? { turn: halt.turn } : {}), ...(halt.routine !== undefined ? { routine: halt.routine } : {}), tasks, dropped: halt.dropped, helpers, ...(error !== undefined ? { error } : {}) }
+    const result: StopResult = { tasks, dropped: halt.dropped, helpers, ...defined({ turn: halt.turn, routine: halt.routine, error }) }
     const canceled =
       error !== undefined
         ? _("could not cancel the body's tasks ({{error}})", { error })
@@ -1002,7 +916,7 @@ export class Lines {
   }
 
   private saveLinks(next: LinkState): void {
-    this.links = { ...(next.waiting ? { waiting: next.waiting } : {}), ...(next.lastReport ? { lastReport: next.lastReport } : {}), ...(next.haltedAt !== undefined ? { haltedAt: next.haltedAt } : {}) }
+    this.links = defined(next)
     try {
       this.deps.persist?.links?.save(this.links)
     } catch (e) {
