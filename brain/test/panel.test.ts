@@ -2370,7 +2370,8 @@ describe('panel: the two lines', () => {
     // now 17,883
     // 17,950 → 18,150: report and the prompt say what a plain report does under the talk line's choice for the job;
     // now 18,101
-    assert.ok(work.history.estimatedTokens > 12_000 && work.history.estimatedTokens < 18_150, `work ${work.history.estimatedTokens}`)
+    // 18,150 → 18,200: the table of manuals has a line for power; now 18,170
+    assert.ok(work.history.estimatedTokens > 12_000 && work.history.estimatedTokens < 18_200, `work ${work.history.estimatedTokens}`)
     // The work line's field in the overview has the same number
     assert.equal((await s.call('GET', '/api/overview')).json.histories.work.estimatedTokens, work.history.estimatedTokens)
     // The talk line was woken for one turn by what the work line left; the number its fake model reports is absurd
