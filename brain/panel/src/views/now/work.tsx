@@ -170,7 +170,7 @@ const ToolLines = ({ step }: { step: Step }) =>
       key={tool.key}
       name={tool.name}
       args={tool.argsDetail ?? tool.args}
-      short={tool.args}
+      short={tool.args ?? ''}
       result={tool.pending ? undefined : (tool.result ?? '')}
       isError={tool.isError}
       pending={tool.pending}

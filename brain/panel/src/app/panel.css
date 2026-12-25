@@ -58,10 +58,11 @@
   --font-sans: var(--sans);
   --font-mono: var(--mono);
 }
-/* A window with the game open beside it, one with the status area on top, a phone */
+/* A window with the game open beside it, one with the status area on top, a phone, a very narrow one: the later wins */
 @custom-variant mid (@media (max-width: 1100px));
 @custom-variant narrow (@media (max-width: 940px));
 @custom-variant phone (@media (max-width: 760px));
+@custom-variant tiny (@media (max-width: 359px));
 @custom-variant lang-en (:root:lang(en) &);
 
 :root {

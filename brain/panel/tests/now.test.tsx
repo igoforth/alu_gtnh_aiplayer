@@ -136,6 +136,16 @@ describe('the Now page in English', () => {
     assert.ok(texts('.feed-row').some((row) => /goto/.test(row)))
   })
 
+  it('a result whose call is not among the entries loaded: no arguments, and never the detail of the result in their place', async () => {
+    await show({ status: thinking(Date.now()) })
+    render(<NowPage sub={undefined} />)
+    await feed(
+      { kind: 'turn', text: 'Turn 12 started: Steve said: build a hut', agent: 'main', turn: 12 },
+      { kind: 'tool_result', text: 'Arrived', detail: 'all of what goto returned', agent: 'main', turn: 12, step: 2, who: 'goto' },
+    )
+    await waitFor(() => assert.equal(text('.now-card .now-tool'), 'goto→ Arrived'))
+  })
+
   it('a routine: its live counts, the step it waits on, and stopping it', async () => {
     await show({ status: routine(Date.now()) })
     render(<NowPage sub={undefined} />)

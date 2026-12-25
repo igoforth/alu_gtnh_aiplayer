@@ -69,9 +69,7 @@ export function StatusBar({ open, onToggle }: { open: boolean; onToggle: () => v
                 {env.name}
               </span>
             ) : null}
-            {summary.since !== undefined ? (
-              <Since since={summary.since} className="flex-none ml-auto text-sm text-muted tabular-nums max-[359px]:hidden" />
-            ) : null}
+            {summary.since !== undefined ? <Since since={summary.since} className="flex-none ml-auto text-sm text-muted tabular-nums tiny:hidden" /> : null}
           </span>
           <span className={`state text-md min-w-0 ${summary.tone}`}>
             <span className="overflow-hidden text-ellipsis">{summary.text}</span>

@@ -490,7 +490,7 @@ function HitList({ v, hits }: { v: GuideView; hits: SearchAnswer }) {
             ? _('Found 1 page.')
             : _('Found {{matched}} pages.', { matched: hits.matched })}
       </p>
-      <ul className="picks max-h-[calc(100vh_-_280px)]" aria-label={_('Pages found')}>
+      <ul className="picks max-h-[calc(100vh_-_280px)] phone:max-h-60" aria-label={_('Pages found')}>
         {hits.hits.map((hit) => (
           <li key={hit.path}>
             <a className="pick" href={guideHash(hit.path)} aria-current={hit.path === v.path ? 'true' : 'false'}>

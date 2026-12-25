@@ -128,7 +128,7 @@ export function App({ route, tone, onLogout }: { route: Route; tone: string; onL
             <button
               key={page}
               type="button"
-              className="flex items-center gap-2.25 border-0 bg-transparent text-left py-1.75 px-2 rounded-md text-muted text-base hover:bg-raised hover:text-text aria-[current=page]:bg-raised aria-[current=page]:text-text aria-[current=page]:font-semibold narrow:flex-[1_1_0] narrow:relative narrow:flex-col narrow:justify-center narrow:min-w-0 narrow:min-h-13.5 narrow:py-0 narrow:px-0.5 narrow:gap-0.5 narrow:rounded-none narrow:text-[11px] narrow:leading-[1.2] narrow:not-hover:aria-[current=page]:bg-transparent narrow:not-hover:aria-[current=page]:text-accent max-[359px]:px-0 max-[359px]:text-[9.5px] max-[359px]:tracking-[-0.02em]"
+              className="flex items-center gap-2.25 border-0 bg-transparent text-left py-1.75 px-2 rounded-md text-muted text-base hover:bg-raised hover:text-text aria-[current=page]:bg-raised aria-[current=page]:text-text aria-[current=page]:font-semibold narrow:flex-[1_1_0] narrow:relative narrow:flex-col narrow:justify-center narrow:min-w-0 narrow:min-h-13.5 narrow:py-0 narrow:px-0.5 narrow:gap-0.5 narrow:rounded-none narrow:text-[11px] narrow:leading-[1.2] narrow:not-hover:aria-[current=page]:bg-transparent narrow:not-hover:aria-[current=page]:text-accent tiny:px-0 tiny:text-[9.5px] tiny:tracking-[-0.02em]"
               data-page={page}
               aria-current={page === route.page ? 'page' : 'false'}
               onClick={() => {
