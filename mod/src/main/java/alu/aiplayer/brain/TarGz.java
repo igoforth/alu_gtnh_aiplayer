@@ -41,7 +41,7 @@ public final class TarGz {
                 // The real name of the next entry, too long for the header: GNU as text, pax as "len path=name\n".
                 if (size > MAX_NAME_BYTES) throw new IOException("tar name record is too large");
                 byte[] data = new byte[(int) size];
-                readFully(in, data, data.length);
+                readFully(in, data, 0, "a tar record");
                 skip(in, padding(size));
                 String found = type == 'L' ? text(data, 0, data.length) : paxPath(data);
                 if (found != null) longName = found;
@@ -63,13 +63,7 @@ public final class TarGz {
                 throw new IOException(entry + " is " + size + " bytes, more than the " + maxBytes + " allowed");
             }
             try (OutputStream out = new FileOutputStream(dest)) {
-                byte[] buf = new byte[65536];
-                for (long left = size; left > 0;) {
-                    int n = in.read(buf, 0, (int) Math.min(buf.length, left));
-                    if (n < 0) throw new EOFException("the archive ends inside " + entry);
-                    out.write(buf, 0, n);
-                    left -= n;
-                }
+                copy(in, out, size, entry);
             }
             return true;
         }
@@ -79,28 +73,29 @@ public final class TarGz {
     private static boolean readBlock(InputStream in, byte[] block) throws IOException {
         int first = in.read(block, 0, BLOCK);
         if (first < 0) return false;
-        int got = first;
-        while (got < BLOCK) {
-            int n = in.read(block, got, BLOCK - got);
-            if (n < 0) throw new EOFException("the archive ends inside a tar header");
-            got += n;
-        }
+        readFully(in, block, first, "a tar header");
         return true;
     }
 
-    private static void readFully(InputStream in, byte[] data, int length) throws IOException {
-        for (int got = 0; got < length;) {
-            int n = in.read(data, got, length - got);
-            if (n < 0) throw new EOFException("the archive ends inside a tar record");
+    private static void readFully(InputStream in, byte[] data, int from, String what) throws IOException {
+        for (int got = from; got < data.length;) {
+            int n = in.read(data, got, data.length - got);
+            if (n < 0) throw new EOFException("the archive ends inside " + what);
             got += n;
         }
     }
 
     private static void skip(InputStream in, long bytes) throws IOException {
+        copy(in, null, bytes, "an entry");
+    }
+
+    /** Moves on by that many bytes, which go to {@code out} unless it is null. */
+    private static void copy(InputStream in, OutputStream out, long bytes, String what) throws IOException {
         byte[] buf = new byte[65536];
         for (long left = bytes; left > 0;) {
             int n = in.read(buf, 0, (int) Math.min(buf.length, left));
-            if (n < 0) throw new EOFException("the archive ends inside an entry");
+            if (n < 0) throw new EOFException("the archive ends inside " + what);
+            if (out != null) out.write(buf, 0, n);
             left -= n;
         }
     }

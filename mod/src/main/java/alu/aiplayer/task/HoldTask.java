@@ -11,6 +11,7 @@ import com.google.gson.JsonObject;
 
 import alu.aiplayer.act.Machines;
 import alu.aiplayer.bot.Bot;
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.bot.ModClients;
 import alu.aiplayer.util.J;
 
@@ -61,18 +62,16 @@ public final class HoldTask extends Task {
         JsonObject t = J.object(params, "toward");
         toward = t == null ? null : new int[] { J.reqCoord(t, "x"), J.reqCoord(t, "z") };
         range = Math.max(0.1, Math.min(32, J.d(params, "range", 1.0)));
-        if (J.has(params, "y")) {
-            untilY = J.d(params, "y", 0);
-            if (untilY < -64 || untilY > 512) throw new IllegalArgumentException("y is a height of the feet, such as 74.5");
-        } else {
-            untilY = Double.NaN;
-        }
-        if (J.has(params, "above")) {
-            untilAbove = J.d(params, "above", 0);
-            if (untilAbove < 0 || untilAbove > 256) throw new IllegalArgumentException("above is a height above the ground, 0 (touching down) to 256");
-        } else {
-            untilAbove = Double.NaN;
-        }
+        untilY = limit("y", -64, 512, "y is a height of the feet, such as 74.5");
+        untilAbove = limit("above", 0, 256, "above is a height above the ground, 0 (touching down) to 256");
+    }
+
+    /** An optional number of the params; NaN when absent. */
+    private double limit(String key, double least, double most, String refusal) {
+        if (!J.has(params, key)) return Double.NaN;
+        double v = J.d(params, key, 0);
+        if (v < least || v > most) throw new IllegalArgumentException(refusal);
+        return v;
     }
 
     @Override
@@ -109,21 +108,11 @@ public final class HoldTask extends Task {
         highest = Math.max(highest, p.posY);
         if (held % every == 0) point(p);
         note = "y " + J.round(p.posY);
-        if (!Double.isNaN(untilY) && (fromY < untilY ? p.posY >= untilY : p.posY <= untilY)) {
-            stop("y");
-            return;
-        }
-        double above = Double.isNaN(untilAbove) || fromAbove < 0 ? -1 : Bot.aboveGround(p);
-        if (above >= 0 && (fromAbove < untilAbove ? above >= untilAbove : above <= untilAbove)) {
-            stop("above");
-            return;
-        }
-        if (toward != null && flat(p) <= range) {
-            stop("arrived");
-            return;
-        }
-        if (held >= ticks) {
-            stop("ticks");
+        String why = ended(p);
+        if (why != null) {
+            stopped = why;
+            point(p);
+            done();
             return;
         }
         bot.motion.jump = jump;
@@ -133,10 +122,13 @@ public final class HoldTask extends Task {
         progressDone = held;
     }
 
-    private void stop(String why) {
-        stopped = why;
-        point(bot.player());
-        done();
+    /** Which of its limits the hold has met; null while none. */
+    private String ended(EntityPlayerMP p) {
+        if (!Double.isNaN(untilY) && (fromY < untilY ? p.posY >= untilY : p.posY <= untilY)) return "y";
+        double above = Double.isNaN(untilAbove) || fromAbove < 0 ? -1 : Bot.aboveGround(p);
+        if (above >= 0 && (fromAbove < untilAbove ? above >= untilAbove : above <= untilAbove)) return "above";
+        if (toward != null && flat(p) <= range) return "arrived";
+        return held >= ticks ? "ticks" : null;
     }
 
     private double flat(EntityPlayerMP p) {
@@ -148,42 +140,43 @@ public final class HoldTask extends Task {
     private void point(EntityPlayerMP p) {
         if (tracked == held) return;
         tracked = held;
-        JsonObject o = J.pos(p.posX, p.posY, p.posZ);
-        o.addProperty("t", held);
+        track.add(Json.put(J.pos(p.posX, p.posY, p.posZ), "t", held, "above", aboveGround(p)));
+    }
+
+    /** Null when the ground is not known. */
+    private static Double aboveGround(EntityPlayerMP p) {
         double above = Bot.aboveGround(p);
-        if (above >= 0) o.addProperty("above", J.round(above));
-        track.add(o);
+        return above >= 0 ? J.round(above) : null;
     }
 
     @Override
     protected JsonObject summary() {
-        JsonObject o = new JsonObject();
-        if (bot == null || !bot.online() || every == 0) return o;
+        if (!online() || every == 0) return new JsonObject();
         EntityPlayerMP p = bot.player();
-        o.addProperty("held", held);
-        if (stopped != null) o.addProperty("stopped", stopped);
-        o.add("from", J.pos(fromX, fromY, fromZ));
-        o.add("pos", J.pos(p.posX, p.posY, p.posZ));
-        o.add("block", J.pos(bot.blockX(), bot.blockY(), bot.blockZ()));
-        o.addProperty("onGround", p.onGround);
-        double above = Bot.aboveGround(p);
-        if (above >= 0) o.addProperty("aboveGround", J.round(above));
-        o.add("motion", Bot.moved(p));
-        o.addProperty("lowest", J.round(lowest));
-        o.addProperty("highest", J.round(highest));
-        if (toward != null) o.addProperty("distance", J.round(flat(p)));
-        o.add("track", track);
         JsonArray tanks = new JsonArray();
         for (Map.Entry<String, FluidTank> e : ModClients.wornTanks(p)
             .entrySet()) {
             FluidTank t = e.getValue();
-            JsonObject j = Machines.tank(t.getFluid(), t.getCapacity());
             String key = e.getKey();
-            j.addProperty("slot", key.substring(0, key.indexOf('#')));
-            if (tanksBefore.containsKey(key)) j.addProperty("was", tanksBefore.get(key));
-            tanks.add(j);
+            tanks.add(
+                Json.put(
+                    Machines.tank(t.getFluid(), t.getCapacity()),
+                    "slot", key.substring(0, key.indexOf('#')),
+                    "was", tanksBefore.get(key)));
         }
-        if (tanks.size() > 0) o.add("tanks", tanks);
-        return o;
+        return Json.of(
+            "held", held,
+            "stopped", stopped,
+            "from", J.pos(fromX, fromY, fromZ),
+            "pos", J.pos(p.posX, p.posY, p.posZ),
+            "block", bot.block(),
+            "onGround", p.onGround,
+            "aboveGround", aboveGround(p),
+            "motion", Bot.moved(p),
+            "lowest", J.round(lowest),
+            "highest", J.round(highest),
+            "distance", toward == null ? null : J.round(flat(p)),
+            "track", track,
+            "tanks", Json.some(tanks));
     }
 }

@@ -4,14 +4,13 @@ import java.lang.reflect.Method;
 import java.util.List;
 
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
-import net.minecraft.item.ItemStack;
 
 import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
 
 import alu.aiplayer.bridge.RpcException;
+
+import org.apache.commons.lang3.StringUtils;
 
 /** GuiCartAssembler's assemble button, through the Cart Assembler's own handler of that click's packet. */
 final class StevesCartsClient implements ModClient {
@@ -34,19 +33,12 @@ final class StevesCartsClient implements ModClient {
     }
 
     @Override
-    public void controls(Container c, JsonArray out) {
-        try {
-            Object t = assembler(c);
-            if (t == null) return;
-            JsonObject o = new JsonObject();
-            o.addProperty("key", "assemble");
-            o.addProperty("kind", "button");
-            // The GUI writes "Modify cart" on the same button while a cart taken apart for changes is in it.
-            o.addProperty("label", (Boolean) disassembling.invoke(t) ? "Modify cart" : "Assemble cart");
-            out.add(o);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+    public void controls(Container c, JsonArray out) throws ReflectiveOperationException {
+        Object t = assembler(c);
+        if (t == null) return;
+        // The GUI writes "Modify cart" on the same button while a cart taken apart for changes is in it.
+        String label = (Boolean) disassembling.invoke(t) ? "Modify cart" : "Assemble cart";
+        out.add(Json.of("key", "assemble", "kind", "button", "label", label));
     }
 
     @Override
@@ -63,12 +55,7 @@ final class StevesCartsClient implements ModClient {
             // them; they are the mod's own sentences, already in the server's language.
             List<?> blocking = (List<?>) errors.invoke(t);
             if (!blocking.isEmpty()) {
-                StringBuilder why = new StringBuilder();
-                for (Object line : blocking) {
-                    if (why.length() > 0) why.append("; ");
-                    why.append(line);
-                }
-                throw new RpcException("invalid", "the cart assembler cannot start: " + why);
+                throw new RpcException("invalid", "the cart assembler cannot start: " + StringUtils.join(blocking, "; "));
             }
             // The GUI's click sends packet 0 with no data, and the mod's server handler passes it to the tile
             // entity of the player's open container. Starting takes the modules but checks no fuel: without
@@ -83,10 +70,4 @@ final class StevesCartsClient implements ModClient {
             throw new RpcException("invalid", "the cart assembler did not take that press: " + e);
         }
     }
-
-    @Override public void keys(JsonArray out) {}
-    @Override public boolean press(Bot bot, String key) { return false; }
-    @Override public void usedInAir(BotConnection conn, ItemStack held) {}
-    @Override public void tick(Bot bot, EntityPlayerMP p) {}
-    @Override public void worn(EntityPlayerMP p, List<Worn> out) {}
 }

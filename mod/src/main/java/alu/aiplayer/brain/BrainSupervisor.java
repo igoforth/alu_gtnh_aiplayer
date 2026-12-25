@@ -2,8 +2,7 @@ package alu.aiplayer.brain;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -14,14 +13,15 @@ import java.util.Set;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-import com.google.gson.GsonBuilder;
+import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
 
 import alu.aiplayer.util.AtomicFile;
+import alu.aiplayer.util.Daemon;
+import alu.aiplayer.util.J;
+import alu.aiplayer.util.JsonFile;
 
 /**
  * Keeps the brains running: the processes the mod starts itself, one for each bot it is the body of. This class
@@ -106,24 +106,13 @@ public final class BrainSupervisor {
         void kill();
     }
 
-    /** What one start of a brain is given. */
-    public static final class Spec {
-
-        public final String id;
-        public final boolean leader;
-        public final File dataDir;
-        public final File log;
-        /** The variables the supervisor sets for the brain; absolute paths, nothing secret. */
-        public final Map<String, String> environment;
-
-        Spec(String id, boolean leader, File dataDir, File log, Map<String, String> environment) {
-            this.id = id;
-            this.leader = leader;
-            this.dataDir = dataDir;
-            this.log = log;
-            this.environment = Collections.unmodifiableMap(environment);
-        }
-    }
+    /**
+     * What one start of a brain is given.
+     *
+     * @param environment the variables the supervisor sets for the brain; absolute paths, nothing secret
+     */
+    @Desugar
+    public record Spec(String id, boolean leader, File dataDir, File log, Map<String, String> environment) {}
 
     /** Starts brain processes. Called on the worker thread only. */
     public interface Launcher {
@@ -267,11 +256,7 @@ public final class BrainSupervisor {
 
     /** The worker of a real server: one daemon thread named {@code aiplayer-brains}. */
     public static Worker worker() {
-        final ScheduledThreadPoolExecutor pool = new ScheduledThreadPoolExecutor(1, r -> {
-            Thread t = new Thread(r, "aiplayer-brains");
-            t.setDaemon(true);
-            return t;
-        });
+        final ScheduledThreadPoolExecutor pool = new ScheduledThreadPoolExecutor(1, r -> Daemon.thread("aiplayer-brains", r));
         return new Worker() {
 
             @Override
@@ -306,26 +291,29 @@ public final class BrainSupervisor {
             resume = readState();
         }
         if (settings.devBrainDir != null) {
-            host.warn("==================================================================================");
-            host.warn("DEVELOPMENT: brains run from the working tree " + settings.devBrainDir);
-            host.warn("(-Daiplayer.dev.brainDir). Nothing in it is checked. Never use this on a real server.");
-            host.warn("==================================================================================");
+            banner(
+                "DEVELOPMENT: brains run from the working tree " + settings.devBrainDir,
+                "(-Daiplayer.dev.brainDir). Nothing in it is checked. Never use this on a real server.");
         }
         if (settings.noBrains) {
-            host.warn("==================================================================================");
-            host.warn("DEVELOPMENT: no brain is started (-Daiplayer.dev.noBrains=true).");
-            host.warn("==================================================================================");
+            banner("DEVELOPMENT: no brain is started (-Daiplayer.dev.noBrains=true).");
             return;
         }
         hook = new Thread(this::reap, "aiplayer-brains-exit");
         try {
-            Runtime.getRuntime()
-                .addShutdownHook(hook);
+            Runtime.getRuntime().addShutdownHook(hook);
         } catch (IllegalStateException e) {
             // The JVM is already going down; nothing will be started.
         }
-        submit(this::prepare);
+        work(this::prepare);
         if (resume) ensureLeader();
+    }
+
+    private void banner(String... lines) {
+        String rule = "==================================================================================";
+        host.warn(rule);
+        for (String line : lines) host.warn(line);
+        host.warn(rule);
     }
 
     /**
@@ -350,20 +338,17 @@ public final class BrainSupervisor {
             shuttingDown = true;
         }
         for (Running r : runningNow()) r.closeInput();
-        Thread t = new Thread(() -> {
+        Daemon.start("aiplayer-brains-stop", () -> {
             reap();
             if (hook != null) {
                 try {
-                    Runtime.getRuntime()
-                        .removeShutdownHook(hook);
+                    Runtime.getRuntime().removeShutdownHook(hook);
                 } catch (IllegalStateException ignored) {
                     // The JVM is exiting and runs the hook itself.
                 }
             }
             worker.shutdown();
-        }, "aiplayer-brains-stop");
-        t.setDaemon(true);
-        t.start();
+        });
     }
 
     /**
@@ -471,26 +456,15 @@ public final class BrainSupervisor {
         long now = settings.clock.millis();
         synchronized (lock) {
             for (Child c : children.values()) {
-                StringBuilder s = new StringBuilder(c.id).append(": ")
-                    .append(c.state.id);
+                String s = c.id + ": " + c.state.id;
                 // A brain may take minutes before it connects: the first time it downloads what it needs.
-                if (c.state == State.STARTING && c.running != null) s.append(" (not connected yet)");
-                if (c.running != null) s.append(" for ")
-                    .append((now - c.startedAt) / 1000)
-                    .append(" s");
-                if (c.starts > 1) s.append(", started ")
-                    .append(c.starts)
-                    .append(" times");
-                if (c.botName != null) s.append(", bot ")
-                    .append(c.botName);
-                if (c.panelPort >= 0) s.append(", panel ")
-                    .append(url(c.panelHost, c.panelPort));
-                if (c.error != null) s.append(" (")
-                    .append(c.error)
-                    .append(")");
-                s.append(", log ")
-                    .append(logFile(c.id));
-                lines.add(s.toString());
+                if (c.state == State.STARTING && c.running != null) s += " (not connected yet)";
+                if (c.running != null) s += " for " + (now - c.startedAt) / 1000 + " s";
+                if (c.starts > 1) s += ", started " + c.starts + " times";
+                if (c.botName != null) s += ", bot " + c.botName;
+                if (c.panelPort >= 0) s += ", panel " + url(c.panelHost, c.panelPort);
+                if (c.error != null) s += " (" + c.error + ")";
+                lines.add(s + ", log " + logFile(c.id));
             }
         }
         int stored = identities.size();
@@ -552,12 +526,12 @@ public final class BrainSupervisor {
      * Where the leader's panel is reached from this machine, unresolved, or null while its brain has not said. A
      * panel that listens on every address is reached on this machine's own.
      */
-    public java.net.InetSocketAddress panelAddress() {
+    public InetSocketAddress panelAddress() {
         synchronized (lock) {
             if (leader.panelPort < 0) return null;
             String host = leader.panelHost;
             boolean every = host.equals("0.0.0.0") || host.equals("::") || host.equals("[::]");
-            return java.net.InetSocketAddress.createUnresolved(every ? "127.0.0.1" : host, leader.panelPort);
+            return InetSocketAddress.createUnresolved(every ? "127.0.0.1" : host, leader.panelPort);
         }
     }
 
@@ -597,13 +571,18 @@ public final class BrainSupervisor {
      */
     public void reserve(String id) {
         synchronized (lock) {
-            if (identities.find(id) == null) throw new Refused("not_found", "There is no squad member with the id " + id + "; squad.list shows the ones there are.");
-            Child c = known(id);
+            Child c = stored(id);
             if (c.holdsSlot()) return;
             checkPlace();
             toRestore.remove(id);
             begin(c);
         }
+    }
+
+    /** Under the lock: the brain of that called-in bot; refused when there is none stored. */
+    private Child stored(String id) {
+        if (identities.find(id) != null) return known(id);
+        throw new Refused("not_found", "There is no squad member with the id " + id + "; squad.list shows the ones there are.");
     }
 
     /** Under the lock: throws unless one more called-in bot's brain can be started now. */
@@ -643,20 +622,14 @@ public final class BrainSupervisor {
         JsonObject o = new JsonObject();
         JsonArray list = new JsonArray();
         synchronized (lock) {
-            o.addProperty("max", maxSubordinates());
-            o.addProperty("running", held());
+            J.put(o, "max", maxSubordinates(), "running", held());
             for (Identities.Identity i : identities.list()) {
-                Child c = children.get(i.id);
-                JsonObject e = new JsonObject();
-                e.addProperty("id", i.id);
-                e.addProperty("name", i.name);
-                if (!i.job.isEmpty()) e.addProperty("job", i.job);
-                if (!i.style.isEmpty()) e.addProperty("style", i.style);
-                if (!i.skin.isEmpty()) e.addProperty("skin", i.skin);
-                e.addProperty("state", (c == null ? State.STOPPED : c.state).id);
-                e.addProperty("createdAt", i.createdAt);
-                if (i.lastStartedAt > 0) e.addProperty("lastStartedAt", i.lastStartedAt);
-                Boolean online = host.botOnline(c == null ? i.name : botName(c));
+                Child c = children.get(i.id());
+                JsonObject e = J.obj("id", i.id(), "name", i.name());
+                i.putTexts(e);
+                J.put(e, "state", (c == null ? State.STOPPED : c.state).id, "createdAt", i.createdAt());
+                if (i.lastStartedAt() > 0) e.addProperty("lastStartedAt", i.lastStartedAt());
+                Boolean online = host.botOnline(c == null ? i.name() : botName(c));
                 if (online != null) e.addProperty("botOnline", online);
                 if (c != null && c.error != null && (c.state == State.FAILED || c.state == State.RESTARTING)) {
                     e.addProperty("error", c.error);
@@ -675,9 +648,7 @@ public final class BrainSupervisor {
      */
     public JsonObject squadStart(String id, String job, String style, String skin) {
         synchronized (lock) {
-            if (!Identities.validId(id) || identities.find(id) == null) {
-                throw new Refused("not_found", "There is no squad member with the id " + id + "; squad.list shows the ones there are.");
-            }
+            stored(id);
             if (job != null || style != null || skin != null) {
                 identities.change(id, job, style, skin);
                 saveIdentity(id);
@@ -702,9 +673,9 @@ public final class BrainSupervisor {
             // Asked before anything is stored: a bot there is no place for is not created.
             checkPlace();
             Identities.Identity identity = identities.create(name, job, style, skin, settings.clock.millis());
-            saveIdentity(identity.id);
-            reserve(identity.id);
-            return brief(children.get(identity.id));
+            saveIdentity(identity.id());
+            reserve(identity.id());
+            return brief(children.get(identity.id()));
         }
     }
 
@@ -716,9 +687,7 @@ public final class BrainSupervisor {
         String bot;
         JsonObject answer;
         synchronized (lock) {
-            if (!Identities.validId(id) || identities.find(id) == null) {
-                throw new Refused("not_found", "There is no squad member with the id " + id + "; squad.list shows the ones there are.");
-            }
+            stored(id);
             if (shuttingDown) {
                 throw new Refused("denied", "The game server is stopping, and every brain with it.");
             }
@@ -733,18 +702,12 @@ public final class BrainSupervisor {
     }
 
     private JsonObject brief(Child c) {
-        JsonObject o = new JsonObject();
-        o.addProperty("id", c.id);
-        o.addProperty("name", botName(c));
-        o.addProperty("state", c.state.id);
-        return o;
+        return J.obj("id", c.id, "name", botName(c), "state", c.state.id);
     }
 
     /** Under the lock: how many places for called-in bots are taken. */
     private int held() {
-        int n = 0;
-        for (Child c : children.values()) if (c.holdsSlot()) n++;
-        return n;
+        return (int) children.values().stream().filter(Child::holdsSlot).count();
     }
 
     /** Under the lock: the brain with that id, also one that has not been started since the server started. */
@@ -761,17 +724,17 @@ public final class BrainSupervisor {
     private String botName(Child c) {
         if (c.botName != null) return c.botName;
         Identities.Identity i = identities.find(c.id);
-        return i == null ? c.id : i.name;
+        return i == null ? c.id : i.name();
     }
 
     private void saveIdentity(final String id) {
-        worker.run(guarded(() -> {
+        work(() -> {
             try {
                 identities.save(id);
             } catch (IOException e) {
                 host.warn("Cannot write the identity of " + id + ": " + e);
             }
-        }));
+        });
     }
 
     // ---- starting and ending ----------------------------------------------------------------------------------
@@ -821,7 +784,7 @@ public final class BrainSupervisor {
 
     /** Asks a process to stop now and ends it when it is still there after {@link #STOP_GRACE_MS}. */
     private void stop(final Child c, final Running r) {
-        worker.run(guarded(r::closeInput));
+        work(r::closeInput);
         worker.later(STOP_GRACE_MS, guarded(() -> {
             if (!r.alive()) return;
             host.warn(capital(c.label()) + " did not stop when asked; ending it");
@@ -831,92 +794,87 @@ public final class BrainSupervisor {
 
     private void prepare() {
         synchronized (lock) {
-            if (prepared || shuttingDown) return;
+            if (shuttingDown) return;
         }
         try {
-            launcher.prepare();
-            synchronized (lock) {
-                prepared = true;
-            }
+            makeReady();
         } catch (IOException e) {
             // Said again, with what follows from it, when a brain is to be started.
             host.warn("The brains cannot be made ready yet: " + e.getMessage());
         }
     }
 
+    /** On the worker: has the launcher put on disk what a brain is made of, unless that is done. */
+    private void makeReady() throws IOException {
+        synchronized (lock) {
+            if (prepared) return;
+        }
+        launcher.prepare();
+        synchronized (lock) {
+            prepared = true;
+        }
+    }
+
     /** On the worker: one start of one brain. */
     private void launch(final Child c, int attempt) {
         final Spec spec;
-        boolean prepare;
         synchronized (lock) {
             if (c.attempt != attempt || shuttingDown || !c.wanted || c.running != null) return;
-            prepare = !prepared;
             c.backoff.started();
         }
         String token = null;
         final Running running;
         try {
-            if (prepare) {
-                launcher.prepare();
-                synchronized (lock) {
-                    prepared = true;
-                }
-            }
+            makeReady();
             spec = spec(c);
             // The brains write to all of these themselves; nothing in them is ever checked or removed here.
             for (File dir : new File[] { spec.dataDir, new File(home, "shared"), new File(home, "packdata"),
                 new File(new File(home, "runtime"), "addons"), spec.log.getParentFile() }) {
-                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
+                AtomicFile.makeDir(dir);
             }
             if (!c.leader && identities.started(c.id, settings.clock.millis()) != null) identities.save(c.id);
             token = host.issueToken(c.leader, c.id);
             running = launcher.start(spec, token);
         } catch (IOException | RuntimeException e) {
             if (token != null) host.revokeToken(token);
-            boolean never = e instanceof BrainRuntime.Unavailable
-                && (((BrainRuntime.Unavailable) e).reason == BrainRuntime.Reason.NO_BRAIN
-                    || ((BrainRuntime.Unavailable) e).reason == BrainRuntime.Reason.UNSUPPORTED_PLATFORM);
+            boolean never = e instanceof BrainRuntime.Unavailable u
+                && (u.reason == BrainRuntime.Reason.NO_BRAIN || u.reason == BrainRuntime.Reason.UNSUPPORTED_PLATFORM);
             synchronized (lock) {
                 // What is on disk is not what it should be; with nothing running it may be put right again.
-                if (e instanceof BrainRuntime.Unavailable && runningCount() == 0) prepared = false;
+                if (e instanceof BrainRuntime.Unavailable && runningNow().isEmpty()) prepared = false;
                 ended(c, String.valueOf(e.getMessage()), never, "cannot start " + c.label() + ": " + e.getMessage());
             }
             return;
         }
         synchronized (lock) {
-            boolean stopAtOnce;
             c.running = running;
             c.token = token;
             c.startedAt = settings.clock.millis();
             c.starts++;
             c.backoff.started();
             // Someone stopped it, or the server began to stop, while it was being started.
-            stopAtOnce = !shuttingDown && !c.wanted;
-            if (stopAtOnce) {
+            if (!shuttingDown && !c.wanted) {
                 become(c, State.STOPPING, null);
                 stop(c, running);
-            } else if (c.state != State.STARTING) {
+            } else {
                 become(c, State.STARTING, null);
             }
         }
         host.info("Started " + c.label() + "; it writes to " + spec.log);
-        Thread watcher = new Thread(() -> {
-            int code;
+        Daemon.start("aiplayer-brain-" + c.id, () -> {
+            final int exit;
             try {
-                code = running.waitFor();
+                exit = running.waitFor();
             } catch (InterruptedException e) {
                 return;
             }
-            final int exit = code;
             try {
-                worker.run(guarded(() -> exited(c, running, exit)));
+                work(() -> exited(c, running, exit));
             } catch (RuntimeException e) {
                 // The worker has shut down with the server; only the token is left to take back.
                 exited(c, running, exit);
             }
-        }, "aiplayer-brain-" + c.id);
-        watcher.setDaemon(true);
-        watcher.start();
+        });
         boolean late;
         synchronized (lock) {
             late = shuttingDown;
@@ -944,11 +902,7 @@ public final class BrainSupervisor {
                 host.warn("Not starting " + id + " again: " + e.getMessage());
             }
         }
-        if (!ids.isEmpty()) {
-            synchronized (lock) {
-                saveState();
-            }
-        }
+        if (!ids.isEmpty()) saveState();
     }
 
     /** On the worker: a brain's process has ended. */
@@ -1032,18 +986,9 @@ public final class BrainSupervisor {
         if (c.state == state) return;
         c.state = state;
         if (c.leader) return;
-        JsonObject data = new JsonObject();
-        data.addProperty("id", c.id);
-        data.addProperty("name", botName(c));
-        data.addProperty("state", state.id);
+        JsonObject data = J.obj("id", c.id, "name", botName(c), "state", state.id);
         if (reason != null) data.addProperty("reason", reason);
         host.changed(data);
-    }
-
-    private int runningCount() {
-        int n = 0;
-        for (Child c : children.values()) if (c.running != null) n++;
-        return n;
     }
 
     // ---- what a brain is given --------------------------------------------------------------------------------
@@ -1076,7 +1021,7 @@ public final class BrainSupervisor {
         // A bot the leader called in takes whatever port is free; its panel is reached through the leader's.
         env.put("AIPLAYER_PANEL_PORT", c.leader ? Integer.toString(settings.panelPort) : "0");
         if (!c.leader) env.put("AIPLAYER_SEED_FROM", dataDir(LEADER).getPath());
-        return new Spec(c.id, c.leader, data, logFile(c.id), env);
+        return new Spec(c.id, c.leader, data, logFile(c.id), Collections.unmodifiableMap(env));
     }
 
     // ---- what is remembered across a server restart -----------------------------------------------------------
@@ -1088,13 +1033,12 @@ public final class BrainSupervisor {
     private boolean readState() {
         try {
             if (!stateFile.isFile()) return false;
-            JsonElement e = new JsonParser()
-                .parse(new String(Files.readAllBytes(stateFile.toPath()), StandardCharsets.UTF_8));
+            JsonElement e = JsonFile.read(stateFile);
             if (!e.isJsonObject()) return false;
             JsonObject o = e.getAsJsonObject();
-            JsonElement subs = o.get("subordinates");
-            if (subs != null && subs.isJsonArray()) {
-                for (JsonElement id : subs.getAsJsonArray()) {
+            JsonArray subs = J.array(o, "subordinates");
+            if (subs != null) {
+                for (JsonElement id : subs) {
                     if (!id.isJsonPrimitive()) continue;
                     if (identities.find(id.getAsString()) != null) toRestore.add(id.getAsString());
                     else host.warn(stateFile + " names " + id + ", which is not a stored bot; left out");
@@ -1110,31 +1054,25 @@ public final class BrainSupervisor {
 
     /** Under the lock: have the worker write down what is wanted now. */
     private void saveState() {
-        worker.run(guarded(() -> {
+        work(() -> {
             JsonObject o = new JsonObject();
             synchronized (lock) {
                 if (shuttingDown) return;
-                o.addProperty("leader", leader.wanted || leader.restartAsked);
-                JsonArray subs = new JsonArray();
                 Set<String> ids = new LinkedHashSet<>(toRestore);
                 for (Child c : children.values()) if (!c.leader && (c.wanted || c.restartAsked)) ids.add(c.id);
-                for (String id : ids) subs.add(new JsonPrimitive(id));
-                o.add("subordinates", subs);
+                J.put(o, "leader", leader.wanted || leader.restartAsked, "subordinates", J.strings(ids));
             }
-            String text = new GsonBuilder().setPrettyPrinting()
-                .create()
-                .toJson(o);
             try {
-                AtomicFile.write(stateFile, (text + "\n").getBytes(StandardCharsets.UTF_8), false);
+                JsonFile.write(stateFile, o);
             } catch (IOException e) {
                 host.warn("Cannot write " + stateFile + ": " + e);
             }
-        }));
+        });
     }
 
     // ---- small things -----------------------------------------------------------------------------------------
 
-    private void submit(Runnable task) {
+    private void work(Runnable task) {
         worker.run(guarded(task));
     }
 

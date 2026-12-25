@@ -1,6 +1,8 @@
 package alu.aiplayer.bot;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.util.TreeSet;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.network.INetHandler;
@@ -10,10 +12,14 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 
 import alu.aiplayer.AiPlayerMod;
 import alu.aiplayer.bridge.BridgeServer;
 import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.util.J;
+import alu.aiplayer.world.PlayerView;
+
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.network.FMLEmbeddedChannel;
 import cpw.mods.fml.common.network.NetworkRegistry;
@@ -48,43 +54,38 @@ public final class WaypointShare {
     public static final int NAME_MAX = 64;
     public static final int NOTE_MAX = 200;
 
-    private static final Object NETWORK;
-    private static final Class<?> SHARE;
-    private static final Class<?> MARK;
-    private static final Field SHARE_PLAYER, SHARE_JSON, SHARE_NOTE, MARK_JSON;
+    /** What of the mod is reached: its channel, its two messages and their fields. */
+    private static final class Mod {
+
+        final Object network = Class.forName(PACKAGE + "NetworkHandler")
+            .getField("network")
+            .get(null);
+        final Class<?> share = Class.forName(PACKAGE + "MessageShareWaypoint");
+        final Class<?> mark = Class.forName(PACKAGE + "MessageMarkWaypoint");
+        final Constructor<?> newShare = share.getConstructor();
+        final Field sharePlayer = field(share, "playerName");
+        final Field shareJson = field(share, "waypointJson");
+        final Field shareNote = field(share, "additionalInformation");
+        final Field markJson = field(mark, "waypointJson");
+
+        Mod() throws ReflectiveOperationException {}
+    }
+
+    /** Null without the mod. */
+    private static final Mod MOD = reach();
 
     private static volatile BridgeServer bridge;
     private static volatile BotManager bots;
 
-    static {
-        Object network = null;
-        Class<?> share = null, mark = null;
-        Field sharePlayer = null, shareJson = null, shareNote = null, markJson = null;
-        if (Loader.isModLoaded(MODID)) {
-            try {
-                network = Class.forName(PACKAGE + "NetworkHandler")
-                    .getField("network")
-                    .get(null);
-                share = Class.forName(PACKAGE + "MessageShareWaypoint");
-                mark = Class.forName(PACKAGE + "MessageMarkWaypoint");
-                sharePlayer = field(share, "playerName");
-                shareJson = field(share, "waypointJson");
-                shareNote = field(share, "additionalInformation");
-                markJson = field(mark, "waypointJson");
-                share.getConstructor();
-            } catch (Throwable t) {
-                AiPlayerMod.LOG
-                    .warn("Share Where I am is here but its messages cannot be reached; bots cannot share waypoints or hear shared ones", t);
-                network = null;
-            }
+    private static Mod reach() {
+        if (!Loader.isModLoaded(MODID)) return null;
+        try {
+            return new Mod();
+        } catch (Throwable t) {
+            AiPlayerMod.LOG
+                .warn("Share Where I am is here but its messages cannot be reached; bots cannot share waypoints or hear shared ones", t);
+            return null;
         }
-        NETWORK = network;
-        SHARE = share;
-        MARK = mark;
-        SHARE_PLAYER = sharePlayer;
-        SHARE_JSON = shareJson;
-        SHARE_NOTE = shareNote;
-        MARK_JSON = markJson;
     }
 
     private static Field field(Class<?> c, String name) throws NoSuchFieldException {
@@ -94,7 +95,7 @@ public final class WaypointShare {
     }
 
     public static boolean available() {
-        return NETWORK != null;
+        return MOD != null;
     }
 
     /**
@@ -110,48 +111,41 @@ public final class WaypointShare {
         note = clean(note, NOTE_MAX);
         if (name.isEmpty()) throw RpcException.badRequest("name is empty");
         if (y < 0 || y > 255) throw RpcException.badRequest("y must be 0 to 255");
-        JsonObject w = new JsonObject();
-        w.addProperty("id", name + "_" + x + "," + y + "," + z);
-        w.addProperty("name", name);
-        w.addProperty("icon", "waypoint-normal.png");
-        w.addProperty("x", dim == NETHER ? x * 8 : x);
-        w.addProperty("y", y);
-        w.addProperty("z", dim == NETHER ? z * 8 : z);
-        w.addProperty("r", color >> 16 & 0xFF);
-        w.addProperty("g", color >> 8 & 0xFF);
-        w.addProperty("b", color & 0xFF);
-        w.addProperty("enable", true);
-        w.addProperty("type", "Normal");
-        w.addProperty("origin", "JourneyMap");
+        int scale = dim == NETHER ? 8 : 1;
         JsonArray dims = new JsonArray();
-        dims.add(new com.google.gson.JsonPrimitive(dim));
-        w.add("dimensions", dims);
-        w.addProperty("primaryDimension", dim);
+        dims.add(new JsonPrimitive(dim));
+        JsonObject w = Json.of(
+            "id", name + "_" + x + "," + y + "," + z,
+            "name", name,
+            "icon", "waypoint-normal.png",
+            "x", x * scale,
+            "y", y,
+            "z", z * scale,
+            "r", color >> 16 & 0xFF,
+            "g", color >> 8 & 0xFF,
+            "b", color & 0xFF,
+            "enable", true,
+            "type", "Normal",
+            "origin", "JourneyMap",
+            "dimensions", dims,
+            "primaryDimension", dim);
         try {
-            Object message = SHARE.getConstructor()
-                .newInstance();
-            SHARE_PLAYER.set(message, bot.name);
-            SHARE_JSON.set(message, w.toString());
-            SHARE_NOTE.set(message, note);
-            ModClients.send(bot.conn(), NETWORK, message);
+            Object message = MOD.newShare.newInstance();
+            MOD.sharePlayer.set(message, bot.name);
+            MOD.shareJson.set(message, w.toString());
+            MOD.shareNote.set(message, note);
+            ModClients.send(bot.conn(), MOD.network, message);
         } catch (RpcException e) {
             throw e;
         } catch (Throwable t) {
             AiPlayerMod.LOG.warn("Sharing a waypoint for bot {} failed", bot.name, t);
             throw new RpcException("internal", "sharing the waypoint failed: " + t);
         }
-        JsonObject o = new JsonObject();
-        o.addProperty("name", name);
-        o.addProperty("x", x);
-        o.addProperty("y", y);
-        o.addProperty("z", z);
-        o.addProperty("dim", dim);
-        if (!note.isEmpty()) o.addProperty("note", note);
-        return o;
+        return Json.of("name", name, "x", x, "y", y, "z", z, "dim", dim, "note", note.isEmpty() ? null : note);
     }
 
     /** One line without control characters or formatting codes, at most max characters. */
-    private static String clean(String text, int max) {
+    static String clean(String text, int max) {
         if (text == null) return "";
         String s = text.replaceAll("[\\u0000-\\u001f\\u007f\\u00a7]+", " ")
             .trim();
@@ -202,8 +196,8 @@ public final class WaypointShare {
         BridgeServer to = bridge;
         BotManager all = bots;
         if (to == null || all == null || msg == null) return;
-        boolean share = SHARE.isInstance(msg);
-        if (!share && !MARK.isInstance(msg)) return;
+        boolean share = MOD.share.isInstance(msg);
+        if (!share && !MOD.mark.isInstance(msg)) return;
         // Who it is from is the connection it came in on, not the name the client wrote into it.
         INetHandler handler = ctx.channel()
             .attr(NetworkRegistry.NET_HANDLER)
@@ -211,23 +205,20 @@ public final class WaypointShare {
         if (!(handler instanceof NetHandlerPlayServer)) return;
         EntityPlayerMP player = ((NetHandlerPlayServer) handler).playerEntity;
         if (player == null) return;
-        JsonObject data = describe((String) (share ? SHARE_JSON : MARK_JSON).get(msg));
+        JsonObject data = describe((String) (share ? MOD.shareJson : MOD.markJson).get(msg));
         if (data == null) return;
         boolean isBot = all.isBot(player);
-        data.addProperty("kind", share ? "share" : "mark");
-        data.addProperty("player", player.getCommandSenderName());
-        data.addProperty(
-            "uuid",
-            player.getUniqueID()
-                .toString());
-        data.addProperty("isBot", isBot);
-        if (share) {
-            String note = clean((String) SHARE_NOTE.get(msg), NOTE_MAX);
-            if (!note.isEmpty()) data.addProperty("note", note);
-        }
+        String note = share ? clean((String) MOD.shareNote.get(msg), NOTE_MAX) : "";
+        Json.put(
+            data,
+            "kind", share ? "share" : "mark",
+            "player", player.getCommandSenderName(),
+            "uuid", player.getUniqueID().toString(),
+            "isBot", isBot,
+            "note", note.isEmpty() ? null : note);
         if (!isBot) {
             try {
-                data.add("speaker", alu.aiplayer.world.PlayerView.describe(player));
+                data.add("speaker", PlayerView.describe(player));
             } catch (RuntimeException | LinkageError e) {
                 AiPlayerMod.LOG.debug("Cannot describe where {} stands and looks", player.getCommandSenderName(), e);
             }
@@ -247,10 +238,10 @@ public final class WaypointShare {
         if (!parsed.isJsonObject()) return null;
         JsonObject w = parsed.getAsJsonObject();
         if (!isNumber(w, "x") || !isNumber(w, "y") || !isNumber(w, "z")) return null;
-        java.util.TreeSet<Integer> dims = new java.util.TreeSet<>();
-        if (w.has("dimensions") && w.get("dimensions")
-            .isJsonArray()) {
-            for (JsonElement e : w.getAsJsonArray("dimensions")) {
+        TreeSet<Integer> dims = new TreeSet<>();
+        JsonArray listed = J.array(w, "dimensions");
+        if (listed != null) {
+            for (JsonElement e : listed) {
                 if (e.isJsonPrimitive() && e.getAsJsonPrimitive()
                     .isNumber() && dims.size() < 16) dims.add(e.getAsInt());
             }
@@ -258,30 +249,16 @@ public final class WaypointShare {
         if (dims.isEmpty()) return null;
         int dim = isNumber(w, "primaryDimension") ? w.get("primaryDimension")
             .getAsInt() : dims.first();
-        int x = w.get("x")
-            .getAsInt();
-        int z = w.get("z")
-            .getAsInt();
-        JsonObject o = new JsonObject();
-        String name = w.has("name") && w.get("name")
-            .isJsonPrimitive() ? clean(
-                w.get("name")
-                    .getAsString(),
-                NAME_MAX) : "";
-        o.addProperty("name", name);
-        o.addProperty("x", dim == NETHER ? x / 8 : x);
-        o.addProperty(
-            "y",
-            w.get("y")
-                .getAsInt());
-        o.addProperty("z", dim == NETHER ? z / 8 : z);
-        o.addProperty("dim", dim);
-        if (dims.size() > 1) {
-            JsonArray list = new JsonArray();
-            for (int d : dims) list.add(new com.google.gson.JsonPrimitive(d));
-            o.add("dims", list);
-        }
-        return o;
+        int scale = dim == NETHER ? 8 : 1;
+        JsonArray several = new JsonArray();
+        if (dims.size() > 1) for (int d : dims) several.add(new JsonPrimitive(d));
+        return Json.of(
+            "name", clean(J.str(w, "name", ""), NAME_MAX),
+            "x", w.get("x").getAsInt() / scale,
+            "y", w.get("y").getAsInt(),
+            "z", w.get("z").getAsInt() / scale,
+            "dim", dim,
+            "dims", Json.some(several));
     }
 
     private static boolean isNumber(JsonObject o, String key) {

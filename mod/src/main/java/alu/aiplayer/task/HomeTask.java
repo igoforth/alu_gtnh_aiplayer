@@ -5,6 +5,7 @@ import java.util.List;
 import com.google.gson.JsonObject;
 
 import alu.aiplayer.bot.Bot;
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.util.J;
 
 /** Runs /home and waits for the teleport to land. */
@@ -61,10 +62,6 @@ public final class HomeTask extends Task {
 
     @Override
     protected JsonObject summary() {
-        if (bot == null || !bot.online()) return null;
-        JsonObject o = new JsonObject();
-        o.addProperty("dim", bot.player().dimension);
-        o.add("block", J.pos(bot.blockX(), bot.blockY(), bot.blockZ()));
-        return o;
+        return online() ? Json.of("dim", bot.player().dimension, "block", bot.block()) : null;
     }
 }

@@ -1,6 +1,8 @@
 package alu.aiplayer.bot;
 
+import java.util.AbstractMap;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -8,21 +10,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.inventory.Container;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonPrimitive;
 
+import alu.aiplayer.act.Inventories;
 import alu.aiplayer.bridge.RpcException;
 import alu.aiplayer.util.Names;
 import alu.aiplayer.world.Quests;
+
 import betterquesting.api.api.QuestingAPI;
 import betterquesting.api.properties.NativeProps;
 import betterquesting.api.questing.IQuest;
@@ -67,78 +71,35 @@ public final class BetterQuestingClient implements ModClient {
 
     static final String KEY = "key.betterquesting.quests";
 
-    // ---- ModClient: nothing of it reaches the server except the screen's buttons ----------------------------------
-
-    @Override
-    public void keys(JsonArray out) {}
-
-    @Override
-    public boolean press(Bot bot, String key) {
-        return false;
-    }
-
-    @Override
-    public void usedInAir(BotConnection conn, ItemStack held) {}
-
-    @Override
-    public void tick(Bot bot, EntityPlayerMP p) {}
-
-    @Override
-    public void worn(EntityPlayerMP p, List<Worn> out) {}
-
-    @Override
-    public void controls(Container c, JsonArray out) {}
-
-    @Override
-    public boolean pressControl(Bot bot, Container c, String key) {
-        return false;
-    }
-
+    /** Of what {@link ModClient} covers only the screen is here: nothing else of it reaches the server. */
     @Override
     public void clientScreens(JsonArray out) {
-        JsonObject o = new JsonObject();
-        o.addProperty("screen", "the quest book (BetterQuesting)");
-        JsonObject item = new JsonObject();
-        item.addProperty("id", "questbook:ItemQuestBook");
-        o.add("item", item);
-        o.addProperty("key", KEY);
-        o.addProperty("keyName", "Open Quests");
-        JsonArray instead = new JsonArray();
-        for (String m : new String[] { "quest.submit", "quest.check", "quest.choose", "quest.claim" }) instead.add(new JsonPrimitive(m));
-        o.add("instead", instead);
-        out.add(o);
+        out.add(
+            Json.of(
+                "screen", "the quest book (BetterQuesting)",
+                "item", Json.of("id", "questbook:ItemQuestBook"),
+                "key", KEY,
+                "keyName", "Open Quests",
+                "instead", Json.strings(Arrays.asList("quest.submit", "quest.check", "quest.choose", "quest.claim"))));
     }
 
     // ---- the buttons --------------------------------------------------------------------------------------------
 
     /** The quest screen's Detect/Submit button. */
     public JsonObject submit(Bot bot, String id) {
-        Map.Entry<UUID, IQuest> e = Quests.find(id);
-        IQuest q = e.getValue();
-        EntityPlayerMP p = idle(bot);
-        UUID who = QuestingAPI.getQuestingUUID(p);
-        if (!q.canSubmit(p)) return notPressed(e, who, "Detect/Submit", whyNoSubmit(q, who));
-        Seen before = new Seen(bot, q, who);
-        NBTTagCompound m = new NBTTagCompound();
-        m.setInteger("action", DETECT);
-        m.setTag("questIDs", NBTConverter.UuidValueType.QUEST.writeIds(Collections.singletonList(e.getKey())));
-        send(bot, QUEST_ACTION, m);
-        JsonObject o = after(bot, e, who, before, true);
-        if (!q.isUnlocked(who)) {
-            o.addProperty(
-                "note",
-                "the quest is locked: the quest book takes a submission only for an unlocked quest, so nothing was looked at; it needs "
-                    + missingRequirements(q, who));
-        }
-        return o;
+        Press press = new Press(bot, Quests.find(id));
+        if (!press.q.canSubmit(press.p)) return press.notPressed("Detect/Submit", press.whyNoSubmit());
+        press.action(DETECT);
+        String note = press.q.isUnlocked(press.who) ? null
+            : "the quest is locked: the quest book takes a submission only for an unlocked quest, so nothing was looked at; it needs "
+                + press.missingRequirements();
+        return Json.put(press.after(true), "note", note);
     }
 
     /** The box of a checkbox task; {@code task} is its place in the quest's tasks, from 0. */
     public JsonObject check(Bot bot, String id, int task) {
         Map.Entry<UUID, IQuest> e = Quests.find(id);
-        IQuest q = e.getValue();
-        List<DBEntry<ITask>> tasks = q.getTasks()
-            .getEntries();
+        List<DBEntry<ITask>> tasks = tasks(e.getValue());
         if (task < 0 || task >= tasks.size()) {
             throw RpcException.badRequest("the quest has " + tasks.size() + " task(s), numbered from 0; there is no task " + task);
         }
@@ -147,23 +108,17 @@ public final class BetterQuestingClient implements ModClient {
         if (!(t instanceof TaskCheckbox)) {
             throw RpcException.badRequest("task " + task + " is a " + Quests.kind(t.getUnlocalisedName()) + " task, not a checkbox");
         }
-        EntityPlayerMP p = idle(bot);
-        UUID who = QuestingAPI.getQuestingUUID(p);
-        if (t.isComplete(who)) return notPressed(e, who, "checkbox", "that checkbox is already ticked");
-        Seen before = new Seen(bot, q, who);
+        Press press = new Press(bot, e);
+        if (t.isComplete(press.who)) return press.notPressed("checkbox", "that checkbox is already ticked");
         NBTTagCompound m = NBTConverter.UuidValueType.QUEST.writeId(e.getKey());
         m.setInteger(
             "taskID",
             tasks.get(task)
                 .getID());
         send(bot, CHECKBOX, m);
-        JsonObject o = after(bot, e, who, before, true);
-        if (!q.isUnlocked(who) && !q.isComplete(who)) {
-            o.addProperty(
-                "note",
-                "the quest is locked: the tick is kept and counts once the quest unlocks; it needs " + missingRequirements(q, who));
-        }
-        return o;
+        String note = press.q.isUnlocked(press.who) || press.q.isComplete(press.who) ? null
+            : "the quest is locked: the tick is kept and counts once the quest unlocks; it needs " + press.missingRequirements();
+        return Json.put(press.after(true), "note", note);
     }
 
     /**
@@ -172,96 +127,92 @@ public final class BetterQuestingClient implements ModClient {
      */
     public JsonObject choose(Bot bot, String id, int reward, int choice) {
         Map.Entry<UUID, IQuest> e = Quests.find(id);
-        IQuest q = e.getValue();
-        RewardChoice r = choiceReward(q, reward);
+        RewardChoice r = choiceReward(e.getValue(), reward);
         if (choice < 0 || choice >= r.choices.size()) {
             throw RpcException.badRequest(
                 "reward " + reward + " has " + r.choices.size() + " item(s) to choose from, numbered from 0; there is no " + choice);
         }
-        EntityPlayerMP p = idle(bot);
-        UUID who = QuestingAPI.getQuestingUUID(p);
-        Seen before = new Seen(bot, q, who);
+        Press press = new Press(bot, e);
         NBTTagCompound m = NBTConverter.UuidValueType.QUEST.writeId(e.getKey());
         m.setInteger(
             "rewardID",
-            q.getRewards()
-                .getEntries()
-                .get(reward)
+            rewards(press.q).get(reward)
                 .getID());
         m.setInteger("selection", choice);
         send(bot, CHOICE, m);
-        JsonObject o = after(bot, e, who, before, false);
-        int now = r.getSelecton(who);
-        JsonObject chosen = new JsonObject();
-        chosen.addProperty("reward", reward);
-        chosen.addProperty("choice", now);
-        if (now >= 0 && now < r.choices.size()) chosen.add("item", stack(r.choices.get(now)));
-        o.add("chosen", chosen);
-        o.addProperty(
+        int now = r.getSelecton(press.who);
+        JsonObject item = now >= 0 && now < r.choices.size() ? stack(r.choices.get(now)) : null;
+        return Json.put(
+            press.after(false),
+            "chosen", Json.of("reward", reward, "choice", now, "item", item),
             "note",
             "the server keeps a choice in memory only, not in the save: if it restarts before the reward is claimed, the choice has to be made again");
-        return o;
     }
 
     /** The quest screen's Claim button. */
     public JsonObject claim(Bot bot, String id) {
-        Map.Entry<UUID, IQuest> e = Quests.find(id);
-        IQuest q = e.getValue();
-        EntityPlayerMP p = idle(bot);
-        UUID who = QuestingAPI.getQuestingUUID(p);
-        if (q.getRewards()
-            .size() == 0 || !q.canClaim(p)) {
-            JsonObject o = notPressed(e, who, "Claim", whyNoClaim(q, p, who));
-            JsonArray choices = unchosen(q, who);
-            if (choices.size() > 0) o.add("choices", choices);
-            return o;
+        Press press = new Press(bot, Quests.find(id));
+        if (rewards(press.q).isEmpty() || !press.q.canClaim(press.p)) {
+            return Json.put(press.notPressed("Claim", press.whyNoClaim()), "choices", Json.some(press.unchosen()));
         }
-        Seen before = new Seen(bot, q, who);
-        NBTTagCompound m = new NBTTagCompound();
-        m.setInteger("action", CLAIM);
-        m.setTag("questIDs", NBTConverter.UuidValueType.QUEST.writeIds(Collections.singletonList(e.getKey())));
-        send(bot, QUEST_ACTION, m);
-        JsonObject o = after(bot, e, who, before, false);
+        press.action(CLAIM);
+        JsonObject o = press.after(false);
         JsonArray also = new JsonArray();
         for (Map.Entry<UUID, IQuest> other : QuestDatabase.INSTANCE.entrySet()) {
-            if (other.getKey()
-                .equals(e.getKey()) || before.completed.contains(other.getKey())
+            UUID key = other.getKey();
+            if (key.equals(press.entry.getKey()) || press.completed.contains(key)
                 || !other.getValue()
-                    .isComplete(who))
+                    .isComplete(press.who))
                 continue;
-            JsonObject j = new JsonObject();
-            j.addProperty("id", Quests.shortId(other.getKey()));
-            j.addProperty("name", Quests.name(other.getKey(), other.getValue()));
-            also.add(j);
+            also.add(Json.of("id", Quests.shortId(key), "name", Quests.name(key, other.getValue())));
         }
-        if (also.size() > 0) o.add("alsoComplete", also);
-        return o;
+        return Json.put(o, "alsoComplete", Json.some(also));
     }
 
-    // ---- what a press changed -----------------------------------------------------------------------------------
+    private static List<DBEntry<ITask>> tasks(IQuest q) {
+        return q.getTasks()
+            .getEntries();
+    }
 
-    /** What can be seen of the bot and the quest before a press, to tell what it changed. */
-    private static final class Seen {
+    private static List<DBEntry<IReward>> rewards(IQuest q) {
+        return q.getRewards()
+            .getEntries();
+    }
+
+    // ---- one press ----------------------------------------------------------------------------------------------
+
+    /** A press of one of a quest's buttons, with what could be seen of the bot and the quest before it. */
+    private static final class Press {
+
+        final Bot bot;
+        final Map.Entry<UUID, IQuest> entry;
+        final IQuest q;
+        final EntityPlayerMP p;
+        final UUID who;
 
         final String state;
         final List<Boolean> complete = new ArrayList<>();
-        final List<String> progress = new ArrayList<>();
+        final List<JsonElement> progress = new ArrayList<>();
         final Map<String, Integer> carried;
         final int level, points;
         final Set<UUID> completed = new HashSet<>();
         final Set<Integer> itemsAround;
         final long heard;
 
-        Seen(Bot bot, IQuest q, UUID who) {
-            EntityPlayerMP p = bot.player();
+        /** Like the screens, the book is for a bot that is online and doing nothing else. */
+        Press(Bot bot, Map.Entry<UUID, IQuest> entry) {
+            if (!bot.tasks.idle()) throw new RpcException("busy", "a task is running; the quest book is for when the bot is idle");
+            this.bot = bot;
+            this.entry = entry;
+            q = entry.getValue();
+            p = bot.player();
+            who = QuestingAPI.getQuestingUUID(p);
             state = Quests.state(q, who);
-            for (DBEntry<ITask> t : q.getTasks()
-                .getEntries()) {
+            for (DBEntry<ITask> t : tasks(q)) {
                 complete.add(
                     t.getValue()
                         .isComplete(who));
-                JsonElement n = Quests.progress(t.getValue(), who);
-                progress.add(n == null ? null : n.toString());
+                progress.add(Quests.progress(t.getValue(), who));
             }
             carried = carried(p);
             level = p.experienceLevel;
@@ -273,197 +224,149 @@ public final class BetterQuestingClient implements ModClient {
             itemsAround = itemsAround(p).keySet();
             heard = bot.heardMark();
         }
-    }
 
-    private static JsonObject after(Bot bot, Map.Entry<UUID, IQuest> e, UUID who, Seen before, boolean tasks) {
-        EntityPlayerMP p = bot.player();
-        IQuest q = e.getValue();
-        JsonObject o = new JsonObject();
-        o.addProperty("pressed", true);
-        JsonObject quest = quest(e, who);
-        if (!quest.get("state")
-            .getAsString()
-            .equals(before.state)) quest.addProperty("was", before.state);
-        o.add("quest", quest);
-        if (tasks) {
+        /** Sends the message behind Detect/Submit and Claim. */
+        void action(int code) {
+            NBTTagCompound m = new NBTTagCompound();
+            m.setInteger("action", code);
+            m.setTag("questIDs", NBTConverter.UuidValueType.QUEST.writeIds(Collections.singletonList(entry.getKey())));
+            send(bot, QUEST_ACTION, m);
+        }
+
+        JsonObject quest() {
+            return Json.of(
+                "id", Quests.shortId(entry.getKey()),
+                "name", Quests.name(entry.getKey(), q),
+                "state", Quests.state(q, who));
+        }
+
+        JsonObject notPressed(String button, String why) {
+            return Json.of("pressed", false, "button", button, "why", why, "quest", quest(), "party", Quests.party(who));
+        }
+
+        JsonObject after(boolean tasks) {
+            EntityPlayerMP p = bot.player();
+            JsonObject o = Json.of("pressed", true, "quest", Json.put(quest(), "was", Quests.state(q, who).equals(state) ? null : state));
+            if (tasks) {
+                o.add("tasks", tasksNow());
+                // BetterQuesting marks the quest complete at its next check of the player (every 3 s), for an unlocked one.
+                boolean waiting = !q.isComplete(who) && q.isUnlocked(who) && Quests.tasksSatisfied(q, who);
+                Json.put(o, "tasksDone", Json.flag(waiting));
+            }
+            Map<String, Integer> now = carried(p);
+            JsonArray dropped = new JsonArray();
+            itemsAround(p).forEach((id, stack) -> {
+                if (!itemsAround.contains(id)) dropped.add(Names.describe(stack));
+            });
+            boolean learned = p.experienceLevel != level || p.experienceTotal != points;
+            return Json.put(
+                o,
+                "lost", Json.some(Carried.more(carried, now)),
+                "gained", Json.some(Carried.more(now, carried)),
+                "dropped", Json.some(dropped),
+                "xp", !learned ? null
+                    : Json.of("levelWas", level, "level", p.experienceLevel, "pointsWas", points, "points", p.experienceTotal),
+                "said", Json.some(Json.strings(bot.heardSince(heard))),
+                "party", Quests.party(who),
+                "freeSlots", Inventories.freeSlots(p));
+        }
+
+        private JsonArray tasksNow() {
             JsonArray list = new JsonArray();
-            List<DBEntry<ITask>> entries = q.getTasks()
-                .getEntries();
+            List<DBEntry<ITask>> entries = tasks(q);
             for (int i = 0; i < entries.size(); i++) {
                 ITask t = entries.get(i)
                     .getValue();
-                JsonObject j = new JsonObject();
-                j.addProperty("task", i);
-                j.addProperty("type", Quests.kind(t.getUnlocalisedName()));
-                boolean done = t.isComplete(who);
-                j.addProperty("complete", done);
-                if (i < before.complete.size() && before.complete.get(i) != done) j.addProperty("was", before.complete.get(i));
-                if (t.ignored(who)) j.addProperty("optional", true);
-                JsonElement n = Quests.progress(t, who);
-                if (n != null) {
-                    j.add("progress", n);
-                    String was = i < before.progress.size() ? before.progress.get(i) : null;
-                    if (was != null && !was.equals(n.toString())) j.add("progressWas", new com.google.gson.JsonParser().parse(was));
+                boolean done = t.isComplete(who), known = i < complete.size();
+                JsonElement now = Quests.progress(t, who), was = known ? progress.get(i) : null;
+                list.add(
+                    Json.of(
+                        "task", i,
+                        "type", Quests.kind(t.getUnlocalisedName()),
+                        "complete", done,
+                        "was", known && complete.get(i) != done ? complete.get(i) : null,
+                        "optional", Json.flag(t.ignored(who)),
+                        "progress", now,
+                        "progressWas", now == null || now.equals(was) ? null : was));
+            }
+            return list;
+        }
+
+        /** Why Detect/Submit is greyed out: what BetterQuesting's canSubmit looks at. */
+        String whyNoSubmit() {
+            NBTTagCompound entry = q.getCompletionInfo(who);
+            boolean repeatable = q.getProperty(NativeProps.REPEAT_TIME) >= 0;
+            if (entry != null && entry.getBoolean("claimed")) {
+                return "the quest is complete and its reward has been claimed" + (repeatable ? "; it can be done again once it resets" : "");
+            }
+            if (repeatable) return "all its tasks are done; the reward is waiting to be claimed";
+            return rewards(q).isEmpty() ? "the quest is complete" : "the quest is complete; its reward is waiting to be claimed";
+        }
+
+        /** Why Claim is greyed out: what BetterQuesting's canClaim looks at, in its order. */
+        String whyNoClaim() {
+            if (rewards(q).isEmpty()) return "the quest has no rewards";
+            if (q.getCompletionInfo(who) == null) {
+                if (q.isUnlocked(who) && Quests.tasksSatisfied(q, who)) {
+                    return "the quest is not complete yet: its tasks are all done, and the quest book marks it complete at its next check of the player (every 3 s)";
                 }
-                list.add(j);
+                return "the quest is not complete (" + state + ")" + ("locked".equals(state) ? "; it needs " + missingRequirements() : "");
             }
-            o.add("tasks", list);
-            // BetterQuesting marks the quest complete at its next check of the player (every 3 s), for an unlocked one.
-            if (!q.isComplete(who) && q.isUnlocked(who) && Quests.tasksSatisfied(q, who)) o.addProperty("tasksDone", true);
-        }
-        Map<String, Integer> now = carried(p);
-        JsonArray gained = new JsonArray(), lost = new JsonArray();
-        for (Map.Entry<String, Integer> c : now.entrySet()) {
-            int more = c.getValue() - (before.carried.containsKey(c.getKey()) ? before.carried.get(c.getKey()) : 0);
-            if (more > 0) gained.add(change(c.getKey(), more));
-        }
-        for (Map.Entry<String, Integer> c : before.carried.entrySet()) {
-            int fewer = c.getValue() - (now.containsKey(c.getKey()) ? now.get(c.getKey()) : 0);
-            if (fewer > 0) lost.add(change(c.getKey(), fewer));
-        }
-        if (lost.size() > 0) o.add("lost", lost);
-        if (gained.size() > 0) o.add("gained", gained);
-        JsonArray dropped = new JsonArray();
-        for (Map.Entry<Integer, ItemStack> d : itemsAround(p).entrySet()) {
-            if (!before.itemsAround.contains(d.getKey())) dropped.add(Names.describe(d.getValue()));
-        }
-        if (dropped.size() > 0) o.add("dropped", dropped);
-        if (p.experienceLevel != before.level || p.experienceTotal != before.points) {
-            JsonObject xp = new JsonObject();
-            xp.addProperty("levelWas", before.level);
-            xp.addProperty("level", p.experienceLevel);
-            xp.addProperty("pointsWas", before.points);
-            xp.addProperty("points", p.experienceTotal);
-            o.add("xp", xp);
-        }
-        JsonArray said = new JsonArray();
-        for (String line : bot.heardSince(before.heard)) said.add(new JsonPrimitive(line));
-        if (said.size() > 0) o.add("said", said);
-        JsonObject party = Quests.party(who);
-        if (party != null) o.add("party", party);
-        o.addProperty("freeSlots", alu.aiplayer.act.Inventories.freeSlots(p));
-        return o;
-    }
-
-    private static JsonObject quest(Map.Entry<UUID, IQuest> e, UUID who) {
-        JsonObject quest = new JsonObject();
-        quest.addProperty("id", Quests.shortId(e.getKey()));
-        quest.addProperty("name", Quests.name(e.getKey(), e.getValue()));
-        quest.addProperty("state", Quests.state(e.getValue(), who));
-        return quest;
-    }
-
-    private static JsonObject notPressed(Map.Entry<UUID, IQuest> e, UUID who, String button, String why) {
-        JsonObject o = new JsonObject();
-        o.addProperty("pressed", false);
-        o.addProperty("button", button);
-        o.addProperty("why", why);
-        o.add("quest", quest(e, who));
-        JsonObject party = Quests.party(who);
-        if (party != null) o.add("party", party);
-        return o;
-    }
-
-    /** Why Detect/Submit is greyed out: what BetterQuesting's canSubmit looks at. */
-    private static String whyNoSubmit(IQuest q, UUID who) {
-        NBTTagCompound entry = q.getCompletionInfo(who);
-        boolean repeatable = q.getProperty(NativeProps.REPEAT_TIME) >= 0;
-        if (entry != null && entry.getBoolean("claimed")) {
-            return "the quest is complete and its reward has been claimed" + (repeatable ? "; it can be done again once it resets" : "");
-        }
-        if (repeatable) return "all its tasks are done; the reward is waiting to be claimed";
-        return q.getRewards()
-            .size() > 0 ? "the quest is complete; its reward is waiting to be claimed" : "the quest is complete";
-    }
-
-    /** Why Claim is greyed out: what BetterQuesting's canClaim looks at, in its order. */
-    private static String whyNoClaim(IQuest q, EntityPlayerMP p, UUID who) {
-        if (q.getRewards()
-            .size() == 0) return "the quest has no rewards";
-        if (q.getCompletionInfo(who) == null) {
-            String st = Quests.state(q, who);
-            if (q.isUnlocked(who) && Quests.tasksSatisfied(q, who)) {
-                return "the quest is not complete yet: its tasks are all done, and the quest book marks it complete at its next check of the player (every 3 s)";
+            if (q.hasClaimed(who)) return "the reward has already been claimed";
+            if (q.canSubmit(p)) return "the quest is being done again (it repeats) and its tasks are not all done yet";
+            Map.Entry<UUID, IQuest> self = new AbstractMap.SimpleImmutableEntry<>(QuestDatabase.INSTANCE.lookupKey(q), q);
+            for (DBEntry<IReward> each : rewards(q)) {
+                IReward r = each.getValue();
+                if (r.canClaim(p, self)) continue;
+                if (r instanceof RewardChoice c && c.getSelecton(who) < 0) {
+                    return "a reward is one to pick from and nothing is picked yet (choices lists it): pick one first; a pick is kept in the server's memory only, so a restart forgets it";
+                }
+                return "its " + Quests.kind(r.getUnlocalisedName()) + " reward says it cannot be claimed now";
             }
-            return "the quest is not complete (" + st + ")" + ("locked".equals(st) ? "; it needs " + missingRequirements(q, who) : "");
+            return "the quest book does not let it be claimed now";
         }
-        if (q.hasClaimed(who)) return "the reward has already been claimed";
-        if (q.canSubmit(p)) return "the quest is being done again (it repeats) and its tasks are not all done yet";
-        Map.Entry<UUID, IQuest> self = new java.util.AbstractMap.SimpleImmutableEntry<>(QuestDatabase.INSTANCE.lookupKey(q), q);
-        List<DBEntry<IReward>> rewards = q.getRewards()
-            .getEntries();
-        for (int i = 0; i < rewards.size(); i++) {
-            IReward r = rewards.get(i)
-                .getValue();
-            if (r.canClaim(p, self)) continue;
-            if (r instanceof RewardChoice && ((RewardChoice) r).getSelecton(who) < 0) {
-                return "a reward is one to pick from and nothing is picked yet (choices lists it): pick one first; a pick is kept in the server's memory only, so a restart forgets it";
+
+        /** The choice rewards with nothing chosen: [{reward, items:[...]}]. */
+        JsonArray unchosen() {
+            JsonArray out = new JsonArray();
+            List<DBEntry<IReward>> rewards = rewards(q);
+            for (int i = 0; i < rewards.size(); i++) {
+                if (!(rewards.get(i)
+                    .getValue() instanceof RewardChoice c) || c.getSelecton(who) >= 0) continue;
+                JsonArray items = new JsonArray();
+                for (BigItemStack s : c.choices) items.add(stack(s));
+                out.add(Json.of("reward", i, "items", items));
             }
-            return "its " + Quests.kind(r.getUnlocalisedName()) + " reward says it cannot be claimed now";
+            return out;
         }
-        return "the quest book does not let it be claimed now";
-    }
 
-    /** The choice rewards with nothing chosen: [{reward, items:[...]}]. */
-    private static JsonArray unchosen(IQuest q, UUID who) {
-        JsonArray out = new JsonArray();
-        List<DBEntry<IReward>> rewards = q.getRewards()
-            .getEntries();
-        for (int i = 0; i < rewards.size(); i++) {
-            IReward r = rewards.get(i)
-                .getValue();
-            if (!(r instanceof RewardChoice) || ((RewardChoice) r).getSelecton(who) >= 0) continue;
-            JsonObject j = new JsonObject();
-            j.addProperty("reward", i);
-            JsonArray items = new JsonArray();
-            for (BigItemStack s : ((RewardChoice) r).choices) items.add(stack(s));
-            j.add("items", items);
-            out.add(j);
+        String missingRequirements() {
+            List<String> missing = new ArrayList<>();
+            for (UUID req : q.getRequirements()) {
+                IQuest r = QuestDatabase.INSTANCE.get(req);
+                if (r != null && r.isComplete(who)) continue;
+                missing.add(Quests.shortId(req) + (r == null ? "" : " \"" + Quests.name(req, r) + "\""));
+            }
+            return (missing.isEmpty() ? "its requirements (none missing?)" : String.join(", ", missing)) + " (requirement logic "
+                + q.getProperty(NativeProps.LOGIC_QUEST) + ")";
         }
-        return out;
-    }
-
-    private static String missingRequirements(IQuest q, UUID who) {
-        StringBuilder s = new StringBuilder();
-        for (UUID req : q.getRequirements()) {
-            IQuest r = QuestDatabase.INSTANCE.get(req);
-            if (r != null && r.isComplete(who)) continue;
-            if (s.length() > 0) s.append(", ");
-            s.append(Quests.shortId(req));
-            if (r != null) s.append(" \"")
-                .append(Quests.name(req, r))
-                .append('"');
-        }
-        String logic = q.getProperty(NativeProps.LOGIC_QUEST)
-            .toString();
-        return (s.length() == 0 ? "its requirements (none missing?)" : s) + " (requirement logic " + logic + ")";
     }
 
     private static RewardChoice choiceReward(IQuest q, int reward) {
-        List<DBEntry<IReward>> rewards = q.getRewards()
-            .getEntries();
+        List<DBEntry<IReward>> rewards = rewards(q);
         if (reward < 0 || reward >= rewards.size()) {
             throw RpcException.badRequest("the quest has " + rewards.size() + " reward(s), numbered from 0; there is no reward " + reward);
         }
         IReward r = rewards.get(reward)
             .getValue();
-        if (!(r instanceof RewardChoice)) {
+        if (!(r instanceof RewardChoice choice)) {
             throw RpcException.badRequest("reward " + reward + " is a " + Quests.kind(r.getUnlocalisedName()) + " reward, not a choice");
         }
-        return (RewardChoice) r;
+        return choice;
     }
 
     private static JsonObject stack(BigItemStack s) {
-        ItemStack base = s.getBaseStack();
-        JsonObject o = Names.describe(base);
-        o.addProperty("count", s.stackSize);
-        return o;
-    }
-
-    /** The bot is online and doing nothing else: like the screens, the book is for an idle bot. */
-    private static EntityPlayerMP idle(Bot bot) {
-        if (!bot.tasks.idle()) throw new RpcException("busy", "a task is running; the quest book is for when the bot is idle");
-        return bot.player();
+        return Json.put(Names.describe(s.getBaseStack()), "count", s.stackSize);
     }
 
     /** Sends one of the mod's messages as its client does: ID set, compressed and cut by PacketAssembly. */
@@ -476,23 +379,11 @@ public final class BetterQuestingClient implements ModClient {
 
     /** Everything in the player's inventory, armor included (a submission looks there too), by kind. */
     private static Map<String, Integer> carried(EntityPlayerMP p) {
-        Map<String, Integer> out = new LinkedHashMap<>();
-        for (int i = 0; i < p.inventory.getSizeInventory(); i++) {
-            ItemStack s = p.inventory.getStackInSlot(i);
-            if (s == null) continue;
-            out.merge(Names.itemId(s.getItem()) + "@" + Names.meta(s) + "|" + Names.displayName(s), s.stackSize, Integer::sum);
-        }
-        return out;
-    }
-
-    private static JsonObject change(String key, int count) {
-        JsonObject o = new JsonObject();
-        int at = key.indexOf('@'), bar = key.indexOf('|');
-        o.addProperty("id", key.substring(0, at));
-        o.addProperty("meta", Integer.parseInt(key.substring(at + 1, bar)));
-        o.addProperty("name", key.substring(bar + 1));
-        o.addProperty("count", count);
-        return o;
+        return Carried.count(
+            IntStream.range(0, p.inventory.getSizeInventory())
+                .mapToObj(p.inventory::getStackInSlot)
+                .collect(Collectors.toList()),
+            Names::meta);
     }
 
     /** Items lying within a few blocks of the player: a reward that does not fit is dropped at its feet. */

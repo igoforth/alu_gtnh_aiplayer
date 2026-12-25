@@ -7,6 +7,8 @@ import net.minecraft.world.World;
 
 import com.google.gson.JsonObject;
 
+import alu.aiplayer.util.J;
+
 /**
  * The server's own refusal of a player's hand on a block, asked before the bot reaches out. The game drops a click,
  * a dig or a placement against a block it protects without a word: no event goes out, nothing changes, the screen
@@ -38,16 +40,10 @@ public final class Protection {
         ChunkCoordinates spawn = w.getSpawnPoint();
         int range = server.getSpawnProtectionSize();
         if (w.provider.dimensionId == 0 && range > 0 && Math.max(Math.abs(x - spawn.posX), Math.abs(z - spawn.posZ)) <= range) {
-            o.addProperty("by", "spawn protection");
-            JsonObject at = new JsonObject();
-            at.addProperty("x", spawn.posX);
-            at.addProperty("z", spawn.posZ);
-            o.add("spawn", at);
-            o.addProperty("range", range);
-            o.addProperty("x1", spawn.posX - range);
-            o.addProperty("z1", spawn.posZ - range);
-            o.addProperty("x2", spawn.posX + range);
-            o.addProperty("z2", spawn.posZ + range);
+            J.put(o, "by", "spawn protection", "spawn", J.obj("x", spawn.posX, "z", spawn.posZ));
+            J.put(o,
+                "range", range, "x1", spawn.posX - range, "z1", spawn.posZ - range, "x2", spawn.posX + range,
+                "z2", spawn.posZ + range);
         } else {
             o.addProperty("by", "the server");
         }

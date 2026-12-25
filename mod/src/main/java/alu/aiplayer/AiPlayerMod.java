@@ -122,9 +122,9 @@ public class AiPlayerMod {
         if (pack == null) {
             LOG.info("The GTNH pack version is not known (NewHorizonsCoreMod is absent or its config names none)");
         } else {
-            LOG.info("GTNH pack version {} (from {})", pack.version, pack.source);
-            bridge.setPackVersion(pack.version);
-            brainSettings.packVersion = pack.version;
+            LOG.info("GTNH pack version {} (from {})", pack.version(), pack.source());
+            bridge.setPackVersion(pack.version());
+            brainSettings.packVersion = pack.version();
         }
         bridge.start();
         brains.start();

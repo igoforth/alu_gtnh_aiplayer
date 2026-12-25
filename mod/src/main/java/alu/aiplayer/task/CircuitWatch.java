@@ -1,10 +1,9 @@
 package alu.aiplayer.task;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
-import net.minecraft.inventory.IInventory;
-import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import net.minecraftforge.common.DimensionManager;
@@ -15,6 +14,7 @@ import com.google.gson.JsonObject;
 
 import alu.aiplayer.act.ItemFilter;
 import alu.aiplayer.act.Machines;
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.util.J;
 
 /**
@@ -53,18 +53,13 @@ public final class CircuitWatch {
     /** Another kind the batch uses up ({id, meta?}). */
     public void addUsedUp(ItemFilter f) {
         for (JsonObject o : usedUp) {
-            if (o.get("id")
-                .getAsString()
-                .equals(f.id) && J.i(o, "meta", -1) == f.meta) return;
+            if (J.str(o, "id", "").equals(f.id) && J.i(o, "meta", -1) == f.meta) return;
         }
-        JsonObject o = new JsonObject();
-        o.addProperty("id", f.id);
-        if (f.meta >= 0) o.addProperty("meta", f.meta);
-        usedUp.add(o);
+        usedUp.add(Json.of("id", f.id, "meta", f.meta >= 0 ? f.meta : null));
     }
 
     public boolean at(String bot, int dim, int[] p) {
-        return this.bot.equals(bot) && this.dim == dim && at[0] == p[0] && at[1] == p[1] && at[2] == p[2];
+        return this.bot.equals(bot) && this.dim == dim && Arrays.equals(at, p);
     }
 
     /**
@@ -91,9 +86,6 @@ public final class CircuitWatch {
     }
 
     private boolean holdsUsedUp(TileEntity where) {
-        int[] in = Machines.inputSlots(where);
-        if (in == null || !(where instanceof IInventory)) return false;
-        IInventory inv = (IInventory) where;
         List<ItemFilter> filters = new ArrayList<>();
         for (JsonObject o : usedUp) {
             try {
@@ -102,12 +94,7 @@ public final class CircuitWatch {
                 // An item that no longer exists cannot be in the slots either.
             }
         }
-        for (int i = 0; i < in[1]; i++) {
-            ItemStack s = inv.getStackInSlot(in[0] + i);
-            if (s == null || s.stackSize <= 0) continue;
-            for (ItemFilter f : filters) if (f.matches(s)) return true;
-        }
-        return false;
+        return Slots.holdAny(Slots.stacks(where, Machines.inputSlots(where)), filters);
     }
 
     static String text(int circuit) {
@@ -115,33 +102,31 @@ public final class CircuitWatch {
     }
 
     private JsonObject ended(boolean restored, int now, String why) {
-        JsonObject o = new JsonObject();
-        o.addProperty("bot", bot);
-        o.addProperty("task", task);
-        o.add("machine", J.pos(machine[0], machine[1], machine[2]));
-        if (at[0] != machine[0] || at[1] != machine[1] || at[2] != machine[2]) o.add("bus", J.pos(at[0], at[1], at[2]));
-        o.addProperty("dim", dim);
-        o.addProperty("set", set);
-        o.addProperty("was", was);
-        if (now >= 0) o.addProperty("now", now);
-        o.addProperty("restored", restored);
-        if (why != null) o.addProperty("reason", why);
-        return o;
+        return Json.of(
+            "bot", J.prim(bot),
+            "task", J.prim(task),
+            "machine", Json.pos(machine),
+            "bus", Arrays.equals(at, machine) ? null : Json.pos(at),
+            "dim", dim,
+            "set", set,
+            "was", was,
+            "now", now >= 0 ? now : null,
+            "restored", restored,
+            "reason", why);
     }
 
     public JsonObject save() {
-        JsonObject o = new JsonObject();
-        o.addProperty("bot", bot);
-        o.addProperty("task", task);
-        o.addProperty("dim", dim);
-        o.add("machine", J.pos(machine[0], machine[1], machine[2]));
-        o.add("at", J.pos(at[0], at[1], at[2]));
-        o.addProperty("set", set);
-        o.addProperty("was", was);
         JsonArray kinds = new JsonArray();
         for (JsonObject k : usedUp) kinds.add(k);
-        o.add("usedUp", kinds);
-        return o;
+        return Json.of(
+            "bot", J.prim(bot),
+            "task", J.prim(task),
+            "dim", dim,
+            "machine", Json.pos(machine),
+            "at", Json.pos(at),
+            "set", set,
+            "was", was,
+            "usedUp", kinds);
     }
 
     public static CircuitWatch load(JsonObject o) {

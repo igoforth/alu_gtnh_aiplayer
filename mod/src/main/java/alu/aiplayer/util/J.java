@@ -12,8 +12,31 @@ public final class J {
 
     private J() {}
 
-    public static JsonObject obj() {
-        return new JsonObject();
+    /** A new object of the given keys and values, in that order: {@code obj("id", id, "meta", meta)}. */
+    public static JsonObject obj(Object... pairs) {
+        return put(new JsonObject(), pairs);
+    }
+
+    /** Adds the given keys and values to {@code o}, in that order, and returns it. A null value is written as null. */
+    public static JsonObject put(JsonObject o, Object... pairs) {
+        for (int i = 0; i < pairs.length; i += 2) o.add((String) pairs[i], element(pairs[i + 1]));
+        return o;
+    }
+
+    private static JsonElement element(Object v) {
+        if (v == null) return JsonNull.INSTANCE;
+        if (v instanceof JsonElement) return (JsonElement) v;
+        if (v instanceof Number) return new JsonPrimitive((Number) v);
+        if (v instanceof Boolean) return new JsonPrimitive((Boolean) v);
+        if (v instanceof String) return new JsonPrimitive((String) v);
+        throw new IllegalArgumentException("not a JSON value: " + v.getClass());
+    }
+
+    /** An array of the texts, in order. */
+    public static JsonArray strings(Iterable<String> values) {
+        JsonArray a = new JsonArray();
+        for (String v : values) a.add(prim(v));
+        return a;
     }
 
     public static JsonArray arr() {
@@ -120,19 +143,11 @@ public final class J {
     }
 
     public static JsonObject pos(int x, int y, int z) {
-        JsonObject o = new JsonObject();
-        o.addProperty("x", x);
-        o.addProperty("y", y);
-        o.addProperty("z", z);
-        return o;
+        return obj("x", x, "y", y, "z", z);
     }
 
     public static JsonObject pos(double x, double y, double z) {
-        JsonObject o = new JsonObject();
-        o.addProperty("x", round(x));
-        o.addProperty("y", round(y));
-        o.addProperty("z", round(z));
-        return o;
+        return obj("x", round(x), "y", round(y), "z", round(z));
     }
 
     public static double round(double v) {

@@ -2,14 +2,16 @@ package alu.aiplayer.tunnel;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import com.google.common.io.ByteStreams;
 
 /**
  * The server's end of one player's tunnel: every stream the client opens becomes one connection to the panel, which
@@ -93,8 +95,7 @@ public final class PanelRelay {
     public static int probe(Target target, String player, boolean ownerOnly) {
         InetSocketAddress panel = target.panel();
         if (panel == null) return -1;
-        try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress(panel.getHostString(), panel.getPort()), CONNECT_MS);
+        try (Socket socket = connect(panel)) {
             socket.setSoTimeout(CONNECT_MS);
             byte[] first = "GET /api/session HTTP/1.1\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1);
             HttpHead head = HttpHead.parse(first, first.length);
@@ -102,19 +103,19 @@ public final class PanelRelay {
             sign(head, target.key(), player, ownerOnly);
             socket.getOutputStream()
                 .write(head.bytes());
-            InputStream in = socket.getInputStream();
             byte[] line = new byte[12];
-            int n = 0;
-            while (n < line.length) {
-                int r = in.read(line, n, line.length - n);
-                if (r < 0) return -1;
-                n += r;
-            }
+            ByteStreams.readFully(socket.getInputStream(), line);
             // "HTTP/1.1 200"
             return Integer.parseInt(new String(line, 9, 3, StandardCharsets.ISO_8859_1));
         } catch (IOException | RuntimeException e) {
             return -1;
         }
+    }
+
+    private static Socket connect(InetSocketAddress panel) throws IOException {
+        Socket socket = new Socket();
+        socket.connect(new InetSocketAddress(panel.getHostString(), panel.getPort()), CONNECT_MS);
+        return socket;
     }
 
     private static void sign(HttpHead head, String key, String player, boolean ownerOnly) {
@@ -177,11 +178,7 @@ public final class PanelRelay {
             // Headers of this kind are the mod's own word to the panel; a client's are not taken.
             request.removePrefix("x-aiplayer-");
             sign(request, target.key(), player, ownerOnly);
-            pipe = new Pipe(() -> {
-                Socket socket = new Socket();
-                socket.connect(new InetSocketAddress(panel.getHostString(), panel.getPort()), CONNECT_MS);
-                return socket;
-            }, Frames.SERVER_CHUNK, this);
+            pipe = new Pipe(() -> connect(panel), Frames.SERVER_CHUNK, this);
             pipe.start();
             pipe.write(request.bytes());
             body(all, end);
@@ -191,9 +188,7 @@ public final class PanelRelay {
             int take = (int) Math.min(bodyLeft, bytes.length - from);
             if (take <= 0) return;
             bodyLeft -= take;
-            byte[] part = new byte[take];
-            System.arraycopy(bytes, from, part, 0, take);
-            pipe.write(part);
+            pipe.write(Arrays.copyOfRange(bytes, from, from + take));
         }
 
         /** Answers the client here, without the panel, and ends the stream. */

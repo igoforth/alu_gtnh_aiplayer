@@ -28,7 +28,7 @@ public final class BrainApi {
             if (name.length() > 64 || host.length() > 255 || port < 0 || port > 65535) {
                 throw RpcException.badRequest("name, panel.host or panel.port is not what a brain would send");
             }
-            brains.ready(caller.identity, name, host, port);
+            brains.ready(caller.identity(), name, host, port);
             return new JsonObject();
         });
 

@@ -93,10 +93,7 @@ public final class PlanShare {
             AiPlayerMod.LOG.warn("Sharing a plan for bot {} failed", bot.name, t);
             throw new RpcException("internal", "sharing the plan failed: " + t);
         }
-        JsonObject o = new JsonObject();
-        o.addProperty("name", name);
-        o.addProperty("chars", data.length());
-        return o;
+        return Json.of("name", name, "chars", data.length());
     }
 
     /**
@@ -105,10 +102,6 @@ public final class PlanShare {
      */
     private static String clean(String text) {
         if (text == null) return "";
-        String s = text.replaceAll("[\\u0000-\\u001f\\u007f\\u00a7]+", " ")
-            .replace('"', '\'')
-            .replace('\\', '/')
-            .trim();
-        return s.length() > NAME_MAX ? s.substring(0, NAME_MAX) : s;
+        return WaypointShare.clean(text.replace('"', '\'').replace('\\', '/'), NAME_MAX);
     }
 }

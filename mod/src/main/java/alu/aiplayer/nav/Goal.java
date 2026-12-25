@@ -1,6 +1,12 @@
 package alu.aiplayer.nav;
 
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.MathHelper;
+
 import alu.aiplayer.act.DigFooting;
+import alu.aiplayer.act.Drawers;
+import alu.aiplayer.act.Placer;
 import alu.aiplayer.act.Reach;
 import alu.aiplayer.bot.Bot;
 
@@ -12,28 +18,24 @@ public abstract class Goal {
     public abstract boolean reached(int x, int y, int z);
 
     /** Runtime arrival may need the actual body, rather than its rounded feet cell. */
-    public boolean reached(net.minecraft.entity.player.EntityPlayerMP p) {
-        return reached(
-            net.minecraft.util.MathHelper.floor_double(p.posX),
-            net.minecraft.util.MathHelper.floor_double(p.posY + 0.01),
-            net.minecraft.util.MathHelper.floor_double(p.posZ));
+    public boolean reached(EntityPlayerMP p) {
+        int[] feet = Bot.feet(p);
+        return reached(feet[0], feet[1], feet[2]);
     }
 
     /** Pickup uses the player's collision query, not the map destination's symmetric height slack. */
-    public static Goal pickup(final net.minecraft.entity.player.EntityPlayerMP p,
-        final net.minecraft.util.AxisAlignedBB item) {
+    public static Goal pickup(final EntityPlayerMP p, final AxisAlignedBB item) {
         final double half = p.width / 2.0;
         return new Goal() {
 
             @Override
             public boolean reached(int x, int y, int z) {
-                return net.minecraft.util.AxisAlignedBB
-                    .getBoundingBox(x + 0.5 - half, y, z + 0.5 - half, x + 0.5 + half, y + p.height, z + 0.5 + half)
+                return AxisAlignedBB.getBoundingBox(x + 0.5 - half, y, z + 0.5 - half, x + 0.5 + half, y + p.height, z + 0.5 + half)
                     .expand(1, 0.5, 1).intersectsWith(item);
             }
 
             @Override
-            public boolean reached(net.minecraft.entity.player.EntityPlayerMP who) {
+            public boolean reached(EntityPlayerMP who) {
                 return who.boundingBox.expand(1, 0.5, 1).intersectsWith(item);
             }
 
@@ -85,19 +87,51 @@ public abstract class Goal {
 
     /** Within a horizontal range of a column, at whatever height the ground is. */
     public static Goal column(final int gx, final int gz, final int range) {
-        return new Goal() {
+        return near(gx, 0, gz, range, Integer.MAX_VALUE);
+    }
 
-            @Override
-            public boolean reached(int x, int y, int z) {
-                int dx = x - gx, dz = z - gz;
-                return dx * dx + dz * dz <= range * range;
-            }
+    /** Anywhere one block can be touched from; the kinds below narrow down where from. */
+    private static class Touch extends Goal {
 
-            @Override
-            public double heuristic(int x, int y, int z) {
-                return Math.max(0, Math.abs(x - gx) + Math.abs(z - gz) - range) * WALK;
-            }
-        };
+        final int bx, by, bz;
+
+        Touch(int bx, int by, int bz) {
+            this.bx = bx;
+            this.by = by;
+            this.bz = bz;
+        }
+
+        /** Whether the body may do it from where it is, reach aside. */
+        boolean suits(EntityPlayerMP p) {
+            return true;
+        }
+
+        /** Whether a feet cell is one to do it from, reach aside. */
+        boolean suits(int x, int y, int z) {
+            return true;
+        }
+
+        @Override
+        public boolean reached(EntityPlayerMP p) {
+            return suits(p) && Reach.canReach(p, bx, by, bz);
+        }
+
+        @Override
+        public boolean reached(int x, int y, int z) {
+            return suits(x, y, z) && Reach.canPlanReachFrom(x + 0.5, y, z + 0.5, bx, by, bz);
+        }
+
+        @Override
+        public double heuristic(int x, int y, int z) {
+            int dy = by - y;
+            // Reach extends about five blocks up from the feet and three down.
+            int vert = dy > 5 ? dy - 5 : (dy < -3 ? -3 - dy : 0);
+            return flat(x, z) * WALK + vert * 6.0;
+        }
+
+        int flat(int x, int z) {
+            return Math.max(0, Math.abs(x - bx) + Math.abs(z - bz) - 4);
+        }
     }
 
     /**
@@ -105,42 +139,22 @@ public abstract class Goal {
      * things that are used from the front only.
      */
     public static Goal reachFacing(final int bx, final int by, final int bz, final int side) {
-        return new Goal() {
+        return new Touch(bx, by, bz) {
 
             @Override
-            public boolean reached(net.minecraft.entity.player.EntityPlayerMP p) {
-                return alu.aiplayer.act.Drawers.inFront(p, bx, by, bz, side) && Reach.canReach(p, bx, by, bz);
+            boolean suits(EntityPlayerMP p) {
+                return Drawers.inFront(p, bx, by, bz, side);
             }
 
             @Override
-            public boolean reached(int x, int y, int z) {
-                boolean front;
-                switch (side) {
-                    case 2:
-                        front = z < bz;
-                        break;
-                    case 3:
-                        front = z > bz;
-                        break;
-                    case 4:
-                        front = x < bx;
-                        break;
-                    case 5:
-                        front = x > bx;
-                        break;
-                    default:
-                        front = true;
-                        break;
-                }
-                return front && Reach.canPlanReachFrom(x + 0.5, y, z + 0.5, bx, by, bz);
-            }
-
-            @Override
-            public double heuristic(int x, int y, int z) {
-                int flat = Math.max(0, Math.abs(x - bx) + Math.abs(z - bz) - 4);
-                int dy = by - y;
-                int vert = dy > 5 ? dy - 5 : (dy < -3 ? -3 - dy : 0);
-                return flat * WALK + vert * 6.0;
+            boolean suits(int x, int y, int z) {
+                return switch (side) {
+                    case 2 -> z < bz;
+                    case 3 -> z > bz;
+                    case 4 -> x < bx;
+                    case 5 -> x > bx;
+                    default -> true;
+                };
             }
         };
     }
@@ -150,27 +164,24 @@ public abstract class Goal {
      * higher. Building this way a bot cannot close a floor or a roof over its own head.
      */
     public static Goal reachFromAbove(final int bx, final int by, final int bz) {
-        return new Goal() {
+        return new Touch(bx, by, bz) {
 
             @Override
-            public boolean reached(net.minecraft.entity.player.EntityPlayerMP p) {
-                return p.posY >= by && !alu.aiplayer.act.Placer.bodyIntersects(p, bx, by, bz)
-                    && Reach.canReach(p, bx, by, bz);
+            boolean suits(EntityPlayerMP p) {
+                return p.posY >= by && !Placer.bodyIntersects(p, bx, by, bz);
             }
 
             @Override
-            public boolean reached(int x, int y, int z) {
-                if (y < by || (x == bx && z == bz && y == by)) return false;
-                return Reach.canPlanReachFrom(x + 0.5, y, z + 0.5, bx, by, bz);
+            boolean suits(int x, int y, int z) {
+                return y >= by && !(x == bx && z == bz && y == by);
             }
 
             @Override
             public double heuristic(int x, int y, int z) {
-                int flat = Math.max(0, Math.abs(x - bx) + Math.abs(z - bz) - 4);
                 int dy = by - y;
                 // Every block of height still to gain costs a jump at the least; saying so keeps the search from
                 // wandering the ground when the only way is up.
-                return flat * WALK + (dy > 0 ? dy * 9.0 : (dy < -3 ? (-3 - dy) * 2.0 : 0.0));
+                return flat(x, z) * WALK + (dy > 0 ? dy * 9.0 : (dy < -3 ? (-3 - dy) * 2.0 : 0.0));
             }
         };
     }
@@ -178,12 +189,11 @@ public abstract class Goal {
     /** Move off the block before digging. An adjacent feet cell is not enough if a shoulder is still
      * balancing on the target; test the living body and the remaining landing again on arrival. */
     public static Goal besideFooting(final Bot bot, final int bx, final int by, final int bz, final int maxDrop) {
-        final Goal reach = reach(bx, by, bz, false);
-        return new Goal() {
+        return new Touch(bx, by, bz) {
 
             @Override
             public boolean reached(int x, int y, int z) {
-                if (x == bx && z == bz || !reach.reached(x, y, z)) return false;
+                if (x == bx && z == bz || !super.reached(x, y, z)) return false;
                 // The route's start is the rounded body cell, even when only its shoulder rests on a block
                 // behind it. Do not accept that empty path instead of looking for actual ground on the far side.
                 return x != bot.blockX() || y != bot.blockY() || z != bot.blockZ()
@@ -191,15 +201,10 @@ public abstract class Goal {
             }
 
             @Override
-            public boolean reached(net.minecraft.entity.player.EntityPlayerMP p) {
-                return (p.onGround || p.isInWater()) && (net.minecraft.util.MathHelper.floor_double(p.posX) != bx
-                    || net.minecraft.util.MathHelper.floor_double(p.posZ) != bz) && reach.reached(p)
-                    && !DigFooting.unsafe(p, bx, by, bz, maxDrop);
-            }
-
-            @Override
-            public double heuristic(int x, int y, int z) {
-                return reach.heuristic(x, y, z);
+            public boolean reached(EntityPlayerMP p) {
+                return (p.onGround || p.isInWater())
+                    && (MathHelper.floor_double(p.posX) != bx || MathHelper.floor_double(p.posZ) != bz)
+                    && super.reached(p) && !DigFooting.unsafe(p, bx, by, bz, maxDrop);
             }
         };
     }
@@ -209,26 +214,17 @@ public abstract class Goal {
      * which placing a block there requires.
      */
     public static Goal reach(final int bx, final int by, final int bz, final boolean clear) {
-        return new Goal() {
+        if (!clear) return new Touch(bx, by, bz);
+        return new Touch(bx, by, bz) {
 
             @Override
-            public boolean reached(net.minecraft.entity.player.EntityPlayerMP p) {
-                return (!clear || !alu.aiplayer.act.Placer.bodyIntersects(p, bx, by, bz)) && Reach.canReach(p, bx, by, bz);
+            boolean suits(EntityPlayerMP p) {
+                return !Placer.bodyIntersects(p, bx, by, bz);
             }
 
             @Override
-            public boolean reached(int x, int y, int z) {
-                if (clear && x == bx && z == bz && (y == by || y + 1 == by)) return false;
-                return Reach.canPlanReachFrom(x + 0.5, y, z + 0.5, bx, by, bz);
-            }
-
-            @Override
-            public double heuristic(int x, int y, int z) {
-                int flat = Math.max(0, Math.abs(x - bx) + Math.abs(z - bz) - 4);
-                int dy = by - y;
-                // Reach extends about five blocks up from the feet and three down.
-                int vert = dy > 5 ? dy - 5 : (dy < -3 ? -3 - dy : 0);
-                return flat * WALK + vert * 6.0;
+            boolean suits(int x, int y, int z) {
+                return !(x == bx && z == bz && (y == by || y + 1 == by));
             }
         };
     }

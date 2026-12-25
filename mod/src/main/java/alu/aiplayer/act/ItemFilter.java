@@ -41,8 +41,7 @@ public final class ItemFilter {
     }
 
     public JsonObject toJson() {
-        JsonObject o = new JsonObject();
-        o.addProperty("id", id);
+        JsonObject o = J.obj("id", id);
         if (meta >= 0) o.addProperty("meta", meta);
         if (count >= 0) o.addProperty("count", count);
         return o;

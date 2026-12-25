@@ -11,6 +11,7 @@ import com.google.gson.JsonObject;
 
 import alu.aiplayer.AiPlayerMod;
 import alu.aiplayer.bot.Bot;
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.util.J;
 
 /** A bot's active task, the tasks waiting behind it, and the last few that ended. */
@@ -71,17 +72,14 @@ public final class TaskQueue {
         if (active != null && (id == null || id.equals(active.id))) {
             canceled.add(active.id);
             active.cancel();
-            end(active);
-            active = null;
+            endActive();
         }
         List<Task> keep = new ArrayList<>();
         for (Task t : queue) {
             if (id == null || id.equals(t.id)) {
                 canceled.add(t.id);
                 t.cancel();
-                t.finishedAt = System.currentTimeMillis();
-                remember(t);
-                listener.onTaskUpdate(bot, t);
+                ended(t);
             } else {
                 keep.add(t);
             }
@@ -95,9 +93,8 @@ public final class TaskQueue {
     /** Fails the running task and drops the queue, e.g. because the bot died. */
     public void interrupt(String message) {
         if (active != null) {
-            active.failExternally("interrupted", message);
-            end(active);
-            active = null;
+            active.fail("interrupted", message);
+            endActive();
         }
         if (!queue.isEmpty()) cancel(null);
         listener.onQueueChanged(bot);
@@ -106,11 +103,7 @@ public final class TaskQueue {
     /** Lets a running task release what it holds without ending it; used when the bot goes offline. */
     public void suspend() {
         if (active == null) return;
-        try {
-            active.cleanup();
-        } catch (Throwable t) {
-            AiPlayerMod.LOG.warn("Task cleanup failed", t);
-        }
+        release(active);
         // Back to the head of the queue: it starts afresh when the bot is online again.
         Task t = active;
         active = null;
@@ -126,48 +119,50 @@ public final class TaskQueue {
             active.startedAt = System.currentTimeMillis();
             active.startDim = bot.player().dimension;
             bot.beginTerrainLog();
-            try {
-                active.start(bot);
-            } catch (Throwable t) {
-                AiPlayerMod.LOG.error("Task {} failed to start", active.type, t);
-                active.failExternally("internal", String.valueOf(t));
-            }
+            attempt(() -> active.start(bot), "Task {} failed to start");
             // A task that failed while starting is announced once, as ended, further down.
             if (!active.finished()) listener.onTaskUpdate(bot, active);
         }
         if (!active.finished() && active.dimensionBound() && bot.player().dimension != active.startDim) {
-            active.failExternally("interrupted", "the bot was moved to another dimension");
+            active.fail("interrupted", "the bot was moved to another dimension");
         }
-        if (!active.finished()) {
-            try {
-                active.tick();
-            } catch (Throwable t) {
-                AiPlayerMod.LOG.error("Task {} crashed", active.type, t);
-                active.failExternally("internal", String.valueOf(t));
-            }
-        }
+        if (!active.finished()) attempt(active::tick, "Task {} crashed");
         if (active.finished()) {
-            end(active);
-            active = null;
+            endActive();
             listener.onQueueChanged(bot);
         }
     }
 
-    private void end(Task task) {
+    /** Runs a step of the active task, which fails when the step throws. */
+    private void attempt(Runnable step, String logged) {
+        try {
+            step.run();
+        } catch (Throwable t) {
+            AiPlayerMod.LOG.error(logged, active.type, t);
+            active.fail("internal", String.valueOf(t));
+        }
+    }
+
+    private static void release(Task task) {
         try {
             task.cleanup();
         } catch (Throwable t) {
             AiPlayerMod.LOG.warn("Task cleanup failed", t);
         }
-        bot.motion.clear();
-        task.finishedAt = System.currentTimeMillis();
-        remember(task);
-        listener.onTaskUpdate(bot, task);
     }
 
-    private void remember(Task task) {
+    private void endActive() {
+        release(active);
+        bot.motion.clear();
+        ended(active);
+        active = null;
+    }
+
+    private void ended(Task task) {
+        task.finishedAt = System.currentTimeMillis();
         recent.addFirst(task.info());
         while (recent.size() > RECENT) recent.removeLast();
+        listener.onTaskUpdate(bot, task);
     }
 
     public JsonElement activeInfo() {
@@ -181,13 +176,9 @@ public final class TaskQueue {
     }
 
     public JsonObject list() {
-        JsonObject o = new JsonObject();
-        o.add("active", activeInfo());
-        o.add("queue", queueInfo());
         JsonArray r = new JsonArray();
         for (JsonObject t : recent) r.add(t);
-        o.add("recent", r);
-        return o;
+        return Json.of("active", activeInfo(), "queue", queueInfo(), "recent", r);
     }
 
     /** Pending tasks in execution order, for the save file. */
@@ -199,12 +190,7 @@ public final class TaskQueue {
     }
 
     private static JsonObject saveOne(Task t) {
-        JsonObject o = new JsonObject();
-        o.addProperty("id", t.id);
-        o.addProperty("type", t.type);
-        o.add("params", t.params);
-        o.addProperty("createdAt", t.createdAt);
-        return o;
+        return Json.of("id", t.id, "type", t.type, "params", t.params, "createdAt", t.createdAt);
     }
 
     public void load(JsonArray saved) {

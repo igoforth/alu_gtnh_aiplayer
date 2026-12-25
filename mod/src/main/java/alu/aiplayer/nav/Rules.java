@@ -6,6 +6,7 @@ import java.util.Map;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
@@ -23,28 +24,20 @@ public final class Rules {
 
     /** Plain terrain: the configured list of natural blocks, plus foliage and snow. */
     public static boolean isNatural(Block b) {
-        Boolean known = NATURAL.get(b);
-        if (known != null) return known;
-        Material m = b.getMaterial();
-        boolean natural = m == Material.leaves || m == Material.vine
-            || m == Material.snow
-            || m == Material.craftedSnow
-            || AiPlayerMod.config().naturalBlocks.contains(Names.blockId(b));
-        NATURAL.put(b, natural);
-        return natural;
+        return NATURAL.computeIfAbsent(b, block -> {
+            Material m = block.getMaterial();
+            return m == Material.leaves || m == Material.vine
+                || m == Material.snow
+                || m == Material.craftedSnow
+                || AiPlayerMod.config().naturalBlocks.contains(Names.blockId(block));
+        });
     }
 
     /** No digging, including the bot's own old climbing blocks. */
     public static final NavWorld.BreakRule NO_BREAK = (w, x, y, z, block) -> false;
 
     /** Only natural terrain may be broken. This is the rule for simply walking somewhere. */
-    public static final NavWorld.BreakRule NATURAL_ONLY = new NavWorld.BreakRule() {
-
-        @Override
-        public boolean mayBreak(World w, int x, int y, int z, Block block) {
-            return isNatural(block);
-        }
-    };
+    public static final NavWorld.BreakRule NATURAL_ONLY = (w, x, y, z, block) -> isNatural(block);
 
     /** Natural terrain anywhere, and anything at all inside a box a task has been told to clear. */
     public static NavWorld.BreakRule within(final int x1, final int y1, final int z1, final int x2, final int y2,
@@ -66,26 +59,15 @@ public final class Rules {
     /** Natural terrain only, and nothing at all inside a box that a task is filling in. */
     public static NavWorld.BreakRule outside(final int x1, final int y1, final int z1, final int x2, final int y2,
         final int z2) {
-        return new NavWorld.BreakRule() {
-
-            @Override
-            public boolean mayBreak(World w, int x, int y, int z, Block block) {
-                if (x >= x1 && x <= x2 && y >= y1 && y <= y2 && z >= z1 && z <= z2) return false;
-                return isNatural(block);
-            }
-        };
+        NavWorld.BreakRule box = within(x1, y1, z1, x2, y2, z2);
+        return (w, x, y, z, block) -> !box.isJob(w, x, y, z, block) && isNatural(block);
     }
 
     private static final Map<Block, Boolean> FILLER = new IdentityHashMap<>();
 
     /** One of the configured throwaway blocks. */
     public static boolean isFiller(Block b) {
-        Boolean known = FILLER.get(b);
-        if (known == null) {
-            known = AiPlayerMod.config().fillerBlocks.contains(Names.blockId(b));
-            FILLER.put(b, known);
-        }
-        return known;
+        return FILLER.computeIfAbsent(b, block -> AiPlayerMod.config().fillerBlocks.contains(Names.blockId(block)));
     }
 
     /** How many items of the configured throwaway blocks the bot carries. */
@@ -94,7 +76,7 @@ public final class Rules {
         for (ItemStack s : p.inventory.mainInventory) {
             if (s == null) continue;
             Block b = Block.getBlockFromItem(s.getItem());
-            if (b != null && b != net.minecraft.init.Blocks.air && isFiller(b)) n += s.stackSize;
+            if (b != null && b != Blocks.air && isFiller(b)) n += s.stackSize;
         }
         return n;
     }

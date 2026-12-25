@@ -10,6 +10,7 @@ import net.minecraft.world.World;
 import com.google.gson.JsonObject;
 
 import alu.aiplayer.nav.Goal;
+import alu.aiplayer.util.Cells;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
 
@@ -63,8 +64,8 @@ public final class Sight {
 
     /** {x,y,z,side,block} of a ray's hit, for a task's result. */
     public static JsonObject json(World w, MovingObjectPosition mo) {
-        JsonObject o = J.pos(mo.blockX, mo.blockY, mo.blockZ);
-        o.addProperty("side", mo.sideHit >= 0 && mo.sideHit < 6 ? SIDES[mo.sideHit] : "?");
+        JsonObject o = J.put(J.pos(mo.blockX, mo.blockY, mo.blockZ),
+            "side", mo.sideHit >= 0 && mo.sideHit < 6 ? SIDES[mo.sideHit] : "?");
         Block b = w.getBlock(mo.blockX, mo.blockY, mo.blockZ);
         o.addProperty("block", Names.blockId(b) + "/" + w.getBlockMetadata(mo.blockX, mo.blockY, mo.blockZ));
         return o;
@@ -92,23 +93,15 @@ public final class Sight {
 
     /** A point on a face of a block, each 0..1 from its lowest corner; {@code u, v} run across the face. */
     private static double[] point(int face, float u, float v) {
-        switch (face) {
-            case 0:
-                return new double[] { u, 0, v };
-            case 1:
-                return new double[] { u, 1, v };
-            case 2:
-                return new double[] { u, v, 0 };
-            case 3:
-                return new double[] { u, v, 1 };
-            case 4:
-                return new double[] { 0, v, u };
-            default:
-                return new double[] { 1, v, u };
-        }
+        return switch (face) {
+            case 0 -> new double[] { u, 0, v };
+            case 1 -> new double[] { u, 1, v };
+            case 2 -> new double[] { u, v, 0 };
+            case 3 -> new double[] { u, v, 1 };
+            case 4 -> new double[] { 0, v, u };
+            default -> new double[] { 1, v, u };
+        };
     }
-
-    private static final int[][] OUT = { { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 }, { -1, 0, 0 }, { 1, 0, 0 } };
 
     /**
      * Whether eyes at (ex, ey, ez) see the point on the block's face: the face is turned to them, the point is within
@@ -121,7 +114,7 @@ public final class Sight {
         double px = x + at[0], py = y + at[1], pz = z + at[2];
         // The face turned to the eyes.
         double dx = ex - px, dy = ey - py, dz = ez - pz;
-        if (dx * OUT[face][0] + dy * OUT[face][1] + dz * OUT[face][2] <= 0.05) return false;
+        if (dx * Cells.SIDES[face][0] + dy * Cells.SIDES[face][1] + dz * Cells.SIDES[face][2] <= 0.05) return false;
         double d2 = (px - ex) * (px - ex) + (py - ey) * (py - ey) + (pz - ez) * (pz - ez);
         if (d2 > reach * reach) return false;
         // A little way into the block, so that the block itself is met.
@@ -196,7 +189,7 @@ public final class Sight {
             for (float[] uv : POINTS) {
                 double[] at = point(face, uv[0], uv[1]);
                 double dx = x + at[0] - ex, dy = y + at[1] - ey, dz = z + at[2] - ez;
-                if (dx * OUT[face][0] + dy * OUT[face][1] + dz * OUT[face][2] >= 0) break;
+                if (dx * Cells.SIDES[face][0] + dy * Cells.SIDES[face][1] + dz * Cells.SIDES[face][2] >= 0) break;
                 double scale = reach / Math.sqrt(dx * dx + dy * dy + dz * dz);
                 // The 1.7 ray tracer advances its start vector while traversing cells. Each ray needs its own eye.
                 Vec3 eye = Vec3.createVectorHelper(ex, ey, ez);

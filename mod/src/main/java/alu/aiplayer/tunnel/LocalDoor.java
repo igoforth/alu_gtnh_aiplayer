@@ -12,7 +12,6 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -69,13 +68,8 @@ public final class LocalDoor implements Closeable {
     @Override
     public void close() {
         closed = true;
-        try {
-            listener.close();
-        } catch (IOException e) {
-            // Closed is all it has to be.
-        }
-        List<Pipe> open = new ArrayList<>(streams.values());
-        for (Pipe p : open) p.close();
+        Pipe.shut(listener);
+        new ArrayList<>(streams.values()).forEach(Pipe::close);
     }
 
     private void accept() {
@@ -113,11 +107,7 @@ public final class LocalDoor implements Closeable {
             socket.setSoTimeout(0);
             open(socket, Arrays.copyOf(buffer, length));
         } catch (IOException | RuntimeException e) {
-            try {
-                socket.close();
-            } catch (IOException ignored) {
-                // Closed is all it has to be.
-            }
+            Pipe.shut(socket);
         }
     }
 

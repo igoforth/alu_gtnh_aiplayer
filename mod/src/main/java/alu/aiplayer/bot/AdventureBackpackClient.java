@@ -18,7 +18,6 @@ import net.minecraft.util.StatCollector;
 import net.minecraftforge.fluids.FluidTank;
 
 import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
 
 /**
  * Adventure Backpack's client parts. The mod keeps what a player wears on the back (a backpack, a copter pack, a
@@ -49,56 +48,53 @@ final class AdventureBackpackClient implements ModClient {
     /** What ItemCoalJetpack takes from the steam tank for one tick of thrust. */
     private static final int JETPACK_STEAM_PER_TICK = 13;
 
-    private final Object net;
-    private final Class<?> backpackItem, copterItem, jetpackItem, hoseItem, containerAdventure;
-    private final Class<?> backpackProperty;
-    private final Method wearable, wearingInventory, tanksArray, elevate;
-    private final Constructor<?> guiMessage, modeMessage, equipMessage, syncMessage, actionMessage, soundMessage,
-        cycleMessage;
-    private final Constructor<?> copterInventory, jetpackInventory, backpackInventory;
-    private final Method copterStatus, copterFuel, jetpackStatus, jetpackInUse, jetpackSteam, backpackType, nightVision;
-    private final Field source, chatSpam;
+    private final Object net = cls("init.ModNetwork").getField("net")
+        .get(null);
+    private final Class<?> backpackItem = cls("item.ItemAdventureBackpack");
+    private final Class<?> copterItem = cls("item.ItemCopterPack");
+    private final Class<?> jetpackItem = cls("item.ItemCoalJetpack");
+    private final Class<?> hoseItem = cls("item.ItemHose");
+    private final Class<?> containerAdventure = cls("inventory.ContainerAdventure");
+    private final Class<?> backpackProperty = cls("playerProperties.BackpackProperty");
+    private final Method wearable = backpackProperty.getMethod("getWearable");
+    private final Method wearingInventory = cls("util.Wearing").getMethod("getWearingWearableInv", EntityPlayer.class);
+    private final Method tanksArray = cls("inventory.IInventoryTanks").getMethod("getTanksArray");
+    private final Method elevate = copterItem.getDeclaredMethod("elevate", EntityPlayer.class, ItemStack.class);
+
+    private final Constructor<?> guiMessage = message("GUIPacket$GUImessage", byte.class, byte.class);
+    private final Constructor<?> modeMessage = message("WearableModePacket$Message", byte.class);
+    private final Constructor<?> equipMessage = message("EquipUnequipBackWearablePacket$Message", byte.class);
+    private final Constructor<?> syncMessage = message("SyncPropertiesPacket$Message");
+    private final Constructor<?> actionMessage = message("PlayerActionPacket$ActionMessage", byte.class);
+    private final Constructor<?> soundMessage = message("messages.EntitySoundPacket$Message", byte.class, Entity.class);
+    private final Constructor<?> cycleMessage = message("CycleToolPacket$CycleToolMessage", boolean.class, byte.class);
+
+    private final Constructor<?> copter = cls("inventory.InventoryCopterPack").getConstructor(ItemStack.class);
+    private final Constructor<?> jetpack = cls("inventory.InventoryCoalJetpack").getConstructor(ItemStack.class);
+    private final Constructor<?> backpack = cls("inventory.InventoryBackpack").getConstructor(ItemStack.class);
+    private final Method copterStatus = getter(copter, "getStatus");
+    private final Method copterFuel = getter(copter, "getFuelTank");
+    private final Method jetpackStatus = getter(jetpack, "getStatus");
+    private final Method jetpackInUse = getter(jetpack, "isInUse");
+    private final Method jetpackSteam = getter(jetpack, "getSteamTank");
+    private final Method backpackType = getter(backpack, "getType");
+    private final Method nightVision = cls("reference.BackpackTypes")
+        .getMethod("isNightVision", cls("reference.BackpackTypes"));
+    private final Field source = containerAdventure.getDeclaredField("source");
+    private final Field chatSpam = cls("config.ConfigHandler").getField("chatSpam");
 
     AdventureBackpackClient() throws ReflectiveOperationException {
-        net = cls("init.ModNetwork").getField("net")
-            .get(null);
-        backpackItem = cls("item.ItemAdventureBackpack");
-        copterItem = cls("item.ItemCopterPack");
-        jetpackItem = cls("item.ItemCoalJetpack");
-        hoseItem = cls("item.ItemHose");
-        containerAdventure = cls("inventory.ContainerAdventure");
-        backpackProperty = cls("playerProperties.BackpackProperty");
-        wearable = backpackProperty.getMethod("getWearable");
-        wearingInventory = cls("util.Wearing").getMethod("getWearingWearableInv", EntityPlayer.class);
-        tanksArray = cls("inventory.IInventoryTanks").getMethod("getTanksArray");
-        elevate = copterItem.getDeclaredMethod("elevate", EntityPlayer.class, ItemStack.class);
         elevate.setAccessible(true);
-        guiMessage = cls("network.GUIPacket$GUImessage").getConstructor(byte.class, byte.class);
-        modeMessage = cls("network.WearableModePacket$Message").getConstructor(byte.class);
-        equipMessage = cls("network.EquipUnequipBackWearablePacket$Message").getConstructor(byte.class);
-        syncMessage = cls("network.SyncPropertiesPacket$Message").getConstructor();
-        actionMessage = cls("network.PlayerActionPacket$ActionMessage").getConstructor(byte.class);
-        soundMessage = cls("network.messages.EntitySoundPacket$Message").getConstructor(byte.class, Entity.class);
-        cycleMessage = cls("network.CycleToolPacket$CycleToolMessage").getConstructor(boolean.class, byte.class);
-        copterInventory = cls("inventory.InventoryCopterPack").getConstructor(ItemStack.class);
-        jetpackInventory = cls("inventory.InventoryCoalJetpack").getConstructor(ItemStack.class);
-        backpackInventory = cls("inventory.InventoryBackpack").getConstructor(ItemStack.class);
-        copterStatus = copterInventory.getDeclaringClass()
-            .getMethod("getStatus");
-        copterFuel = copterInventory.getDeclaringClass()
-            .getMethod("getFuelTank");
-        jetpackStatus = jetpackInventory.getDeclaringClass()
-            .getMethod("getStatus");
-        jetpackInUse = jetpackInventory.getDeclaringClass()
-            .getMethod("isInUse");
-        jetpackSteam = jetpackInventory.getDeclaringClass()
-            .getMethod("getSteamTank");
-        backpackType = backpackInventory.getDeclaringClass()
-            .getMethod("getType");
-        nightVision = cls("reference.BackpackTypes").getMethod("isNightVision", cls("reference.BackpackTypes"));
-        source = containerAdventure.getDeclaredField("source");
         source.setAccessible(true);
-        chatSpam = cls("config.ConfigHandler").getField("chatSpam");
+    }
+
+    private static Method getter(Constructor<?> of, String name) throws ReflectiveOperationException {
+        return of.getDeclaringClass()
+            .getMethod(name);
+    }
+
+    private static Constructor<?> message(String name, Class<?>... fields) throws ReflectiveOperationException {
+        return cls("network." + name).getConstructor(fields);
     }
 
     private static Class<?> cls(String name) throws ClassNotFoundException {
@@ -157,13 +153,8 @@ final class AdventureBackpackClient implements ModClient {
 
     @Override
     public void keys(JsonArray out) {
-        for (String k : new String[] { OPEN, ACTION }) {
-            JsonObject o = new JsonObject();
-            o.addProperty("key", k);
-            o.addProperty("name", StatCollector.translateToLocal(k));
-            o.addProperty("category", StatCollector.translateToLocal("keys.adventureBackpack.category"));
-            out.add(o);
-        }
+        out.add(ModClient.key(OPEN, "keys.adventureBackpack.category"));
+        out.add(ModClient.key(ACTION, "keys.adventureBackpack.category"));
     }
 
     /** KeyInputEventHandler.onInput, and GuiWithTanks.keyTyped for the inventory key on the mod's own screen. */
@@ -172,7 +163,7 @@ final class AdventureBackpackClient implements ModClient {
         if (!OPEN.equals(key) && !ACTION.equals(key)) return false;
         EntityPlayerMP p = bot.player();
         try {
-            if (p.openContainer != p.inventoryContainer) {
+            if (bot.screenOpen()) {
                 // On a screen the game takes keys for the screen; on the mod's own screens its inventory key closes it.
                 if (OPEN.equals(key) && containerAdventure.isInstance(p.openContainer)) bot.conn()
                     .closeWindow();
@@ -195,17 +186,17 @@ final class AdventureBackpackClient implements ModClient {
             } else if (is(worn, backpackItem)) {
                 if (!sneaking) {
                     toggle(bot, CYCLING_ON_OFF, "disableCycling", "cycling", false);
-                } else if ((Boolean) nightVision.invoke(null, backpackType.invoke(open(backpackInventory, worn)))) {
+                } else if ((Boolean) nightVision.invoke(null, backpackType.invoke(open(backpack, worn)))) {
                     toggle(bot, NIGHTVISION_ON_OFF, "disableNVision", "nightvision", true);
                 }
             } else if (is(worn, copterItem)) {
-                byte was = (Byte) copterStatus.invoke(open(copterInventory, worn));
+                byte was = (Byte) copterStatus.invoke(open(copter, worn));
                 send(bot, modeMessage.newInstance(sneaking ? COPTER_ON_OFF : COPTER_TOGGLE));
-                byte now = (Byte) copterStatus.invoke(open(copterInventory, wearing(p)));
+                byte now = (Byte) copterStatus.invoke(open(copter, wearing(p)));
                 if (now != was) print(bot, "adventurebackpack:messages.copterpack." + (now == COPTER_OFF ? "off" : now == COPTER_HOVER ? "hover" : "normal"), true);
             } else if (is(worn, jetpackItem) && sneaking) {
                 send(bot, modeMessage.newInstance(JETPACK_ON_OFF));
-                boolean on = (Boolean) jetpackStatus.invoke(open(jetpackInventory, wearing(p)));
+                boolean on = (Boolean) jetpackStatus.invoke(open(jetpack, wearing(p)));
                 print(bot, "adventurebackpack:messages.jetpack." + (on ? "on" : "off"), true);
             }
             return true;
@@ -234,14 +225,9 @@ final class AdventureBackpackClient implements ModClient {
 
     /** onItemRightClick of the three wearables: in the client it asks the server for the item's screen. */
     @Override
-    public void usedInAir(BotConnection conn, ItemStack held) {
+    public void usedInAir(BotConnection conn, ItemStack held) throws ReflectiveOperationException {
         byte type = is(held, copterItem) ? COPTER_GUI : is(held, jetpackItem) ? JETPACK_GUI : is(held, backpackItem) ? BACKPACK_GUI : 0;
-        if (type == 0) return;
-        try {
-            ModClients.send(conn, net, guiMessage.newInstance(type, FROM_HOLDING));
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+        if (type != 0) ModClients.send(conn, net, guiMessage.newInstance(type, FROM_HOLDING));
     }
 
     // ---- every tick -----------------------------------------------------------------------------------------
@@ -253,27 +239,23 @@ final class AdventureBackpackClient implements ModClient {
      * mod's own server tick does the lifting.
      */
     @Override
-    public void tick(Bot bot, EntityPlayerMP p) {
+    public void tick(Bot bot, EntityPlayerMP p) throws ReflectiveOperationException {
         ItemStack worn = wearing(p);
         if (worn == null) return;
         boolean jump = bot.motion.jump;
-        try {
-            if (is(worn, copterItem)) {
-                if (!jump) return;
-                Object inv = open(copterInventory, worn);
-                if ((Byte) copterStatus.invoke(inv) != COPTER_OFF && ((FluidTank) copterFuel.invoke(inv)).getFluidAmount() > 0) {
-                    elevate.invoke(null, p, worn);
-                }
-            } else if (is(worn, jetpackItem)) {
-                Object inv = open(jetpackInventory, worn);
-                FluidTank steam = (FluidTank) jetpackSteam.invoke(inv);
-                boolean thrust = jump && (Boolean) jetpackStatus.invoke(inv) && steam.drain(JETPACK_STEAM_PER_TICK, false) != null;
-                if (thrust == (Boolean) jetpackInUse.invoke(inv)) return;
-                send(bot, actionMessage.newInstance(thrust ? JETPACK_IN_USE : JETPACK_NOT_IN_USE));
-                if (thrust) send(bot, soundMessage.newInstance(JETPACK_FIZZ, p));
+        if (is(worn, copterItem)) {
+            if (!jump) return;
+            Object inv = open(copter, worn);
+            if ((Byte) copterStatus.invoke(inv) != COPTER_OFF && ((FluidTank) copterFuel.invoke(inv)).getFluidAmount() > 0) {
+                elevate.invoke(null, p, worn);
             }
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
+        } else if (is(worn, jetpackItem)) {
+            Object inv = open(jetpack, worn);
+            FluidTank steam = (FluidTank) jetpackSteam.invoke(inv);
+            boolean thrust = jump && (Boolean) jetpackStatus.invoke(inv) && steam.drain(JETPACK_STEAM_PER_TICK, false) != null;
+            if (thrust == (Boolean) jetpackInUse.invoke(inv)) return;
+            send(bot, actionMessage.newInstance(thrust ? JETPACK_IN_USE : JETPACK_NOT_IN_USE));
+            if (thrust) send(bot, soundMessage.newInstance(JETPACK_FIZZ, p));
         }
     }
 
@@ -302,16 +284,13 @@ final class AdventureBackpackClient implements ModClient {
     public void controls(Container c, JsonArray out) {
         String button = button(c);
         if (button == null) return;
-        JsonObject o = new JsonObject();
-        o.addProperty("key", button);
-        o.addProperty("kind", "button");
         String kind = c.getClass()
             .getSimpleName()
             .replace("Container", "")
             .toLowerCase();
         String tip = "adventurebackpack:tooltips." + kind + "." + button + ("unequip".equals(button) && "backpack".equals(kind) ? ".key1" : "");
-        if (StatCollector.canTranslate(tip)) o.addProperty("label", StatCollector.translateToLocal(tip));
-        out.add(o);
+        String label = StatCollector.canTranslate(tip) ? StatCollector.translateToLocal(tip) : null;
+        out.add(Json.of("key", button, "kind", "button", "label", label));
     }
 
     /** "equip" on a screen opened from the hand, "unequip" on one opened from the back; null on other screens. */
@@ -335,8 +314,7 @@ final class AdventureBackpackClient implements ModClient {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
-        if (bot.player().openContainer != bot.player().inventoryContainer) bot.conn()
-            .closeWindow();
+        bot.closeScreen();
         return true;
     }
 }
