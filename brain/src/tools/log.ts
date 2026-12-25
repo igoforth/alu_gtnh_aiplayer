@@ -7,6 +7,7 @@ import { cutDetail } from '../store/activity-log.ts'
 import { DETAIL_MAX, LOG_KEEP_DAYS } from '../store/activity-log.ts'
 import type { ActivityEntry, ActivityKind, LogQuery } from '../store/activity-log.ts'
 import { arr, int, num, obj, str } from './schema.ts'
+import { clockText, momentOf, wallTime } from '../time-zone.ts'
 import { DEFAULT_RESULT_MAX_CHARS, fail } from './types.ts'
 import type { Tool, ToolResult } from './types.ts'
 
@@ -35,14 +36,14 @@ const DEFAULT_KINDS: readonly ActivityKind[] = Object.entries(KIND_GROUPS).flatM
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 
-/** Writes a time in the log as month-day hour:minute:second (local time). */
+/** Writes a time in the log as month-day hour:minute:second, on the clock the model reads (time-zone.ts). */
 export function logStamp(time: number): string {
-  const d = new Date(time)
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+  const d = wallTime(time)
+  return `${pad(d.month)}-${pad(d.day)} ${clockText(time, true)}`
 }
 
 /**
- * Reads a time the model wrote as a timestamp (local time): "2026-11-11 14:30", "11-11 14:30", "14:30" (today),
+ * Reads a time the model wrote as a timestamp (on the clock it reads): "2026-11-11 14:30", "11-11 14:30", "14:30" (today),
  * "2026-11-11"; seconds are allowed.
  * end: with only a date, take the last moment of that day; with only minutes, the last second of that minute. Returns
  * undefined when it can't be understood.
@@ -50,16 +51,16 @@ export function logStamp(time: number): string {
 export function parseLogTime(text: string, now: number, end: boolean): number | undefined {
   const m = /^(?:(?:(\d{4})-)?(\d{1,2})-(\d{1,2}))?(?:[ T]?(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(text.trim())
   if (!m || (m[2] === undefined && m[4] === undefined)) return undefined
-  const today = new Date(now)
-  const year = m[1] !== undefined ? Number(m[1]) : today.getFullYear()
-  const month = m[2] !== undefined ? Number(m[2]) - 1 : today.getMonth()
-  const date = m[3] !== undefined ? Number(m[3]) : today.getDate()
+  const today = wallTime(now)
+  const year = m[1] !== undefined ? Number(m[1]) : today.year
+  const month = m[2] !== undefined ? Number(m[2]) : today.month
+  const day = m[3] !== undefined ? Number(m[3]) : today.day
   const hasClock = m[4] !== undefined
   const hour = hasClock ? Number(m[4]) : end ? 23 : 0
   const minute = hasClock ? Number(m[5]) : end ? 59 : 0
   const second = m[6] !== undefined ? Number(m[6]) : end ? 59 : 0
-  if (month < 0 || month > 11 || date < 1 || date > 31 || hour > 23 || minute > 59 || second > 59) return undefined
-  const at = new Date(year, month, date, hour, minute, second, end ? 999 : 0).getTime()
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) return undefined
+  const at = momentOf({ year, month, day, hour, minute, second, ms: end ? 999 : 0 })
   return Number.isNaN(at) ? undefined : at
 }
 

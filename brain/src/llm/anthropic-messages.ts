@@ -19,6 +19,15 @@
 //                          prefix_mismatch_behavior: "drop_block" (after the prefix changes, the server drops
 //                          thinking
 //                          blocks that became invalid instead of answering 400).
+//   toolSearch             'auto' (default) | 'native' | 'call': how tools the model finds through the brain's tool
+//                          search reach it. native sends the deferred tools' definitions with defer_loading: true
+//                          and gives a search's result as tool_reference blocks, which the API expands, so a found
+//                          tool is called by its own name and the cached prefix (the loaded tools) never changes
+//                          (platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool, Claude 4.5 and
+//                          later). call sends neither: the search's result is text and a found tool is run through
+//                          use_tool. auto is native when the base URL is Anthropic's own and call for any other
+//                          address, since a compatible gateway cannot be assumed to take these fields. When the API
+//                          refuses them (an older model), the client goes on as call for the rest of the process.
 //
 // Images: those in tool results go directly into the content of tool_result (a text block followed by image blocks);
 // those in user messages are ordinary image blocks.
@@ -55,6 +64,9 @@ export const ANTHROPIC_DEFAULT_MAX_TOKENS = 4096
 
 const THINKING_MODES = ['default', 'adaptive', 'disabled'] as const
 const EFFORT_LEVELS = ['default', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+const TOOL_SEARCH_MODES = ['auto', 'native', 'call'] as const
+/** The API's words for refusing deferred definitions or references to them. */
+export const TOOL_SEARCH_REFUSED_RE = /defer_loading|tool_reference|tool reference/i
 
 const optionsShape = fields({
   authStyle: withDefault(oneOf('x-api-key', 'bearer'), 'x-api-key'),
@@ -64,11 +76,16 @@ const optionsShape = fields({
   thinking: withDefault(oneOf(...THINKING_MODES), 'default'),
   effort: withDefault(oneOf(...EFFORT_LEVELS), 'default'),
   dropMismatchedThinking: isTrue,
+  toolSearch: withDefault(oneOf(...TOOL_SEARCH_MODES), 'auto'),
 })
 
-function readOptions(config: ProviderConfig): ReturnType<typeof optionsShape> {
+const isAnthropicHost = (baseUrl: string): boolean => URL.parse(baseUrl)?.hostname.toLowerCase() === 'api.anthropic.com'
+
+/** nativeToolSearch: deferred tool definitions and references to them are sent to this API. */
+function readOptions(config: ProviderConfig): ReturnType<typeof optionsShape> & { nativeToolSearch: boolean } {
   const options = optionsShape(config.options)
-  return { ...options, cacheConversation: options.promptCaching && options.cacheConversation }
+  const { promptCaching, cacheConversation, toolSearch } = options
+  return { ...options, cacheConversation: promptCaching && cacheConversation, nativeToolSearch: toolSearch === 'native' || (toolSearch === 'auto' && isAnthropicHost(config.baseUrl)) }
 }
 
 function authHeaders(config: ProviderConfig): Record<string, string> {
@@ -116,14 +133,26 @@ const BLOCKS: WireFormat<Block> = {
   opaque: ({ data }) => asRecord(data),
 }
 
-export function buildAnthropicBody(config: ProviderConfig, req: GenerateRequest): Record<string, unknown> {
+export function buildAnthropicBody(config: ProviderConfig, req: GenerateRequest, opts: { nativeToolSearch?: boolean } = {}): Record<string, unknown> {
   const options = readOptions(config)
+  // Deferred definitions go out only with tools to find them by, and never once the API has refused them
+  const deferred = (opts.nativeToolSearch ?? options.nativeToolSearch) && req.tools.length > 0 ? (req.deferredTools ?? []) : []
+  /** The names a tool_reference may point at: the API answers 400 to one that is not defined in this request. */
+  const referable = new Set(deferred.map((t) => t.name))
 
   // normalizeMessages guarantees the format constraints (alternating roles, results right after their calls, results
   // before text, no empty blocks).
   // OpaqueParts such as thinking / redacted_thinking stay in place and are written back unchanged.
   const messages = normalizeMessages(req.messages, { keepOpaque: (p) => p.provider === ANTHROPIC_KIND })
-  const wire = messages.map((m) => ({ role: m.role, content: inFormat(BLOCKS, m.content) })).filter((m) => m.role === 'user' || m.content.length > 0)
+  const blocks: WireFormat<Block> = {
+    ...BLOCKS,
+    tool_result: (part) => {
+      const found = part.isError ? [] : (part.toolReferences ?? []).filter((name) => referable.has(name))
+      // A tool search's result: the API puts each referenced tool's definition here, in place of our text
+      return found.length > 0 ? { type: 'tool_result', tool_use_id: part.toolCallId, content: found.map((name) => ({ type: 'tool_reference', tool_name: name })) } : BLOCKS.tool_result?.(part)
+    },
+  }
+  const wire = messages.map((m) => ({ role: m.role, content: inFormat(blocks, m.content) })).filter((m) => m.role === 'user' || m.content.length > 0)
   // The API requires the first message to be user
   if (wire.length === 0 || wire[0]!.role !== 'user') {
     wire.unshift({ role: 'user', content: [{ type: 'text', text: '(continue)' }] })
@@ -151,7 +180,9 @@ export function buildAnthropicBody(config: ProviderConfig, req: GenerateRequest)
       description: t.description,
       input_schema: t.inputSchema,
     }))
+    // The mark goes on the last loaded tool: a deferred one cannot carry it, and is no part of the cached prefix
     if (options.promptCaching) tools[tools.length - 1]!.cache_control = cacheControl
+    for (const t of deferred) tools.push({ name: t.name, description: t.description, input_schema: t.inputSchema, defer_loading: true })
     body.tools = tools
   }
   const temperature = req.temperature ?? config.temperature
@@ -223,21 +254,39 @@ export function parseAnthropicResponse(json: unknown, config: ProviderConfig): G
   }
 }
 
+function isToolSearchRefusal(e: unknown): e is LlmError {
+  return e instanceof LlmError && e.kind === 'bad_request' && e.status === 400 && TOOL_SEARCH_REFUSED_RE.test(e.message)
+}
+
 function createAnthropicClient(config: ProviderConfig, deps: AdapterDeps): LlmClient {
   const options = readOptions(config)
+  /** The API refused deferred definitions: from then on a search's result goes as text. */
+  let refused = false
   return {
+    get loadsFoundTools() {
+      return options.nativeToolSearch && !refused
+    },
     async generate(req: GenerateRequest): Promise<GenerateResult> {
       let headers: Record<string, string> = { 'content-type': 'application/json', ...authHeaders(config) }
       if (options.cacheTtl === '1h') headers = mergeBetaHeader(headers, EXTENDED_CACHE_TTL_BETA)
       if (options.dropMismatchedThinking) headers = mergeBetaHeader(headers, THINKING_BINDING_BETA)
-      const send = async (request: GenerateRequest): Promise<GenerateResult> => {
-        const { json } = await postJson({
+      const post = (request: GenerateRequest) =>
+        postJson({
           fetch: deps.fetch,
           url: anthropicEndpoint(config.baseUrl),
           headers,
-          body: buildAnthropicBody(config, request),
+          body: buildAnthropicBody(config, request, { nativeToolSearch: options.nativeToolSearch && !refused }),
           timeoutMs: requestTimeoutMs(config.timeoutMs, request.minTimeoutMs),
           signal: request.signal,
+        })
+      const send = async (request: GenerateRequest): Promise<GenerateResult> => {
+        const { json } = await post(request).catch((e: unknown) => {
+          if (refused || !options.nativeToolSearch || (request.deferredTools ?? []).length === 0 || !isToolSearchRefusal(e)) throw e
+          // The model or the gateway does not take deferred definitions. The same request without them is whole:
+          // the search's result carries each found tool as text, and use_tool runs it.
+          refused = true
+          console.error(`[anthropic] ${config.model} refused deferred tool definitions (${e.message.slice(0, 200)}); tools found by search are run through use_tool from here on`)
+          return post(request)
         })
         return parseAnthropicResponse(json, config)
       }
@@ -290,6 +339,11 @@ export const anthropicMessages: Adapter = {
       THINKING_MODES,
     ),
     choice('effort', N_('Sets output_config.effort for adaptive thinking models. default leaves it unset'), EFFORT_LEVELS),
+    choice(
+      'toolSearch',
+      N_('How tools found by search are loaded. native uses the API\'s deferred tool definitions (Claude 4.5 and later); call runs them through use_tool; auto is native on api.anthropic.com and call elsewhere'),
+      TOOL_SEARCH_MODES,
+    ),
     toggle(
       'dropMismatchedThinking',
       N_('Send the thinking-binding-controls beta header and ask the server to drop thinking blocks whose prefix no longer matches when thinking is configured'),

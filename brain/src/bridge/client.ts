@@ -67,6 +67,8 @@ const readHello = record({
   role: oneOf('leader', 'member', 'tool'),
   managed: flag,
   identity: string,
+  worldId: string,
+  worldName: string,
 })
 const readFailure = fields({ code: withDefault(string, 'internal'), message: string })
 
@@ -295,6 +297,7 @@ export class BridgeClient {
     try {
       const hello: HelloResult | undefined = readHello(raw)
       if (!hello) throw new BridgeError('internal', 'hello response has no serverEpoch')
+      if (hello.worldId === undefined) delete hello.worldName
 
       // The body starts replaying right after this response (see the "Handshake" section of the protocol):
       // - same epoch: replays events with seq > lastSeq, and the position stays put;

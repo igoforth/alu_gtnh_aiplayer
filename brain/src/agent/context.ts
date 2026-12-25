@@ -10,7 +10,8 @@ import type { Manual } from '../store/manuals.ts'
 import { formatServerInfo, formatStatus } from '../tools/format.ts'
 import { eventLine } from './events.ts'
 import type { AgentEvent } from './events.ts'
-import { atMost, errorText, joined, localDateKey } from '../util.ts'
+import { clockText, dateText, offsetLabel, wallTime } from '../time-zone.ts'
+import { atMost, errorText, joined } from '../util.ts'
 
 export interface Snapshot {
   text: string
@@ -37,20 +38,14 @@ export interface ActiveWatcherSummary {
 
 const WEEKDAYS = [N_('Sunday'), N_('Monday'), N_('Tuesday'), N_('Wednesday'), N_('Thursday'), N_('Friday'), N_('Saturday')]
 
-const pad = (n: number): string => String(n).padStart(2, '0')
-
-/** The host clock's zone as an offset from UTC: "UTC", "UTC+02:00", "UTC-03:30". */
-function zoneLabel(d: Date): string {
-  const east = -d.getTimezoneOffset()
-  const abs = Math.abs(east)
-  return east === 0 ? 'UTC' : `UTC${east > 0 ? '+' : '-'}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
-}
-
-/** The host's local date and time with its zone, so the model can tell a person which clock it reads. */
+/**
+ * The date and time in the server's time zone (the host's while the owner set none), with the zone as an offset from
+ * UTC, so the model can tell a person which clock it reads.
+ */
 export function realTime(now: number): string {
-  const d = new Date(now)
-  const time = `${localDateKey(now)} ${pad(d.getHours())}:${pad(d.getMinutes())} ${zoneLabel(d)}`
-  return _('{{time}} ({{weekday}})', { time, weekday: t(WEEKDAYS[d.getDay()]!) })
+  const w = wallTime(now)
+  const time = `${dateText(now)} ${clockText(now, false)} ${offsetLabel(w.offsetMinutes)}`
+  return _('{{time}} ({{weekday}})', { time, weekday: t(WEEKDAYS[w.weekday]!) })
 }
 
 /**

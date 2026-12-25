@@ -42,7 +42,7 @@ public final class GotoPlayerTask extends MoveTask {
             return false;
         }
         gx = MathHelper.floor_double(target.posX);
-        gy = MathHelper.floor_double(target.posY + 0.01);
+        gy = alu.aiplayer.nav.NavWorld.feetCell(target.posY);
         gz = MathHelper.floor_double(target.posZ);
         walkTo(gx, gy, gz, range);
         return true;

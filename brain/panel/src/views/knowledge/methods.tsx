@@ -1,9 +1,10 @@
 'use client'
 
-// "Knowledge → Base methods": the records of how this base makes things (GET/PUT/DELETE /api/methods). The owner teaches
-// it here: which method a class of parts uses, what is taken ready-made instead of being made, which of two methods to
-// use when they cost the same, which recipe a thing uses, which methods come first when nothing more specific applies,
-// and what a machine is dedicated to. What it decided itself is here too, marked as set by itself. Each kind is listed
+// "Knowledge → Base methods": the records of how this base makes things, where things are and how its parts are arranged
+// (GET/PUT/DELETE /api/methods), kept per world. The owner teaches it here: which method a class of parts uses, what is
+// taken ready-made instead of being made, which of two methods to use when they cost the same, which recipe a thing
+// uses, which methods come first when nothing more specific applies, what a machine is dedicated to, the named
+// locations and the setups. What it decided itself is here too, marked as set by itself. Each kind is listed
 // apart; a kind the backend adds later is still listed (from the line the backend gives) even though this page does not
 // know it. A wrong entry (a method name it does not know, a recipe that does not make that thing) is rejected by the
 // backend, and its words are shown under the form as they are.
@@ -14,7 +15,7 @@ import { N_, _, t, useTranslation } from '@/i18n'
 import { api } from '@/lib/api'
 import { dateTime, when } from '@/lib/format'
 import { createStore } from '@/lib/store'
-import { Loading, messageOf, sessionLost } from './common'
+import { Loading, WorldNote, messageOf, sessionLost } from './common'
 
 interface Pos {
   x: number
@@ -57,6 +58,9 @@ interface MethodEntry {
   feed?: Pos
   collect?: Pos
   keep?: string
+  /** A location: the opposite corner when it is an area, and one line on what is there. */
+  to?: Pos
+  what?: string
 }
 
 interface MethodsAnswer {
@@ -175,6 +179,18 @@ const KINDS: Kind[] = [
     title: N_('Machine uses'),
     hint: N_('What a machine is dedicated to, where its input and output chests are, and what about it to leave alone.'),
   },
+  {
+    kind: 'location',
+    title: N_('Locations'),
+    hint: N_(
+      'A named spot in this world: its position and dimension, or two corners for an area, and one line on what is there. Recording one creates no home and no map waypoint.',
+    ),
+  },
+  {
+    kind: 'setup',
+    title: N_('Setups'),
+    hint: N_('How one part of the base is arranged and run: a short text naming the locations it involves, what feeds what, and the settings that matter.'),
+  },
 ]
 const KNOWN = new Set(KINDS.map((k) => k.kind))
 
@@ -250,6 +266,9 @@ const recipeRefOf = (m: MethodEntry): number | undefined => (typeof m.recipeNow 
 
 const posText = (p: Partial<Pos> | undefined): string => (p ? `(${p.x}, ${p.y}, ${p.z})` : '')
 
+/** Where a location is: its position, or its two corners when it is an area. */
+const spanText = (m: MethodEntry): string => (m.to ? _('{{from}} to {{to}}', { from: posText(m), to: posText(m.to) }) : posText(m))
+
 /** The words of an entry that the search looks in. */
 function textOf(m: MethodEntry): string {
   return [
@@ -270,6 +289,8 @@ function textOf(m: MethodEntry): string {
     m.recipe?.text,
     m.does,
     m.keep,
+    m.what,
+    m.to ? `${m.to.x},${m.to.y},${m.to.z}` : '',
     ...(m.ways ?? []),
     m.x !== undefined ? `${m.x},${m.y},${m.z}` : '',
   ]
@@ -293,6 +314,10 @@ function summaryOf(m: MethodEntry): string {
   if (m.kind === 'order') return (m.ways ?? []).join(' › ')
   if (m.kind === 'thing') return `${m.name} ← ${m.recipe?.wayName ?? ''} ${m.recipe?.text ?? ''}`
   if (m.kind === 'machine') return _('{{machine}} {{pos}}: {{does}}', { machine: m.name ?? _('Machine'), pos: posText(m), does: m.does })
+  if (m.kind === 'location') {
+    return _('{{name}} {{pos}}, dimension {{dim}}: {{what}}', { name: m.name, pos: spanText(m), dim: m.dim ?? 0, what: m.what })
+  }
+  if (m.kind === 'setup') return `${m.name}: ${m.text ?? ''}`
   return m.line ?? m.key
 }
 
@@ -487,6 +512,30 @@ function MachineView({ m }: { m: MethodEntry }) {
   )
 }
 
+/** A named spot: its position (two corners for an area), its dimension, and what is there. */
+function LocationView({ m }: { m: MethodEntry }) {
+  const { _ } = useTranslation()
+  return (
+    <div className="m-main">
+      <strong>{m.name}</strong>
+      <span className="mono muted">{` ${spanText(m)} ${_('dimension {{dim}}', { dim: m.dim ?? 0 })}`}</span>
+      <div className="m-does">{m.what}</div>
+    </div>
+  )
+}
+
+/** How one part of the base is arranged and run: its name and the text, with its line breaks. */
+function SetupView({ m }: { m: MethodEntry }) {
+  return (
+    <div className="m-main">
+      <strong>{m.name}</strong>
+      <div className="m-does" style={{ whiteSpace: 'pre-wrap' }}>
+        {m.text}
+      </div>
+    </div>
+  )
+}
+
 const VIEWS: Record<string, (props: { m: MethodEntry }) => ReactNode> = {
   part: PartView,
   ready: ReadyView,
@@ -494,6 +543,8 @@ const VIEWS: Record<string, (props: { m: MethodEntry }) => ReactNode> = {
   order: OrderView,
   thing: ThingView,
   machine: MachineView,
+  location: LocationView,
+  setup: SetupView,
 }
 
 function EntryView({ m, k, editing }: { m: MethodEntry; k: Kind; editing: boolean }) {
@@ -614,6 +665,8 @@ function startValues(kind: string, m: MethodEntry | null, picked: string | undef
     }
   }
   const pos = (p: Partial<Pos> | undefined) => (p ? `${p.x} ${p.y} ${p.z}` : '')
+  if (kind === 'location') return { name: m?.name ?? '', at: m ? pos(m) : '', to: pos(m?.to), dim: String(m?.dim ?? 0), what: m?.what ?? '', why }
+  if (kind === 'setup') return { name: m?.name ?? '', text: m?.text ?? '', why }
   return { at: m ? pos(m) : '', does: m?.does ?? '', feed: pos(m?.feed), collect: pos(m?.collect), keep: m?.keep ?? '', why }
 }
 
@@ -637,6 +690,15 @@ function payloadOf(kind: string, f: Values, noTools: boolean): Record<string, un
       ? { fluid: s('fluid'), recipe: Number(f.recipe) }
       : { id: s('id'), ...(f.meta !== '' ? { meta: Number(f.meta) } : {}), recipe: Number(f.recipe) }
   }
+  if (kind === 'location') {
+    const at = parsePos(f.at ?? '')
+    const to = parsePos(f.to ?? '')
+    if (!at || to === null) throw new Error(_('Write coordinates as three integers, for example -510 70 84'))
+    const dim = Number(s('dim') || 0)
+    if (!Number.isInteger(dim)) throw new Error(_('Write the dimension as a whole number: 0 is the overworld'))
+    return { location: s('name'), at, ...(to ? { to } : {}), dim, what: s('what') }
+  }
+  if (kind === 'setup') return { setup: s('name'), text: (f.text ?? '').trim() }
   const machine = parsePos(f.at ?? '')
   const feed = parsePos(f.feed ?? '')
   const collect = parsePos(f.collect ?? '')
@@ -783,6 +845,50 @@ function MethodForm({ kind, m, error, picked }: { kind: string; m: MethodEntry |
         </FieldOf>
       </>
     )
+  } else if (kind === 'location') {
+    fields = (
+      <>
+        <FieldOf label={_('Name')} htmlFor="mf-name" hint={_('What you and it call this spot. Another entry with the same name is replaced.')}>
+          {text('mf-name', 'name', { required: true, maxLength: 60, placeholder: _('Ore storage') })}
+        </FieldOf>
+        <FieldOf label={_('What is there')} htmlFor="mf-what" hint={_('One line.')}>
+          {text('mf-what', 'what', { required: true, maxLength: 300, placeholder: _('Chests of raw ores, sorted by metal') })}
+        </FieldOf>
+        <FieldOf label={_('Position (x y z)')} htmlFor="mf-at">
+          {text('mf-at', 'at', { required: true, placeholder: '-510 70 84' })}
+        </FieldOf>
+        <FieldOf label={_('Opposite corner (x y z)')} htmlFor="mf-to" hint={_('Optional: for an area, the corner across from the position.')}>
+          {text('mf-to', 'to', { placeholder: '-498 74 92' })}
+        </FieldOf>
+        <FieldOf label={_('Dimension')} htmlFor="mf-dim" hint={_('Its number: 0 is the overworld, -1 the Nether.')}>
+          <input id="mf-dim" type="number" step={1} required value={value('dim')} placeholder="0" onChange={set('dim')} />
+        </FieldOf>
+      </>
+    )
+  } else if (kind === 'setup') {
+    fields = (
+      <>
+        <FieldOf label={_('Name')} htmlFor="mf-name" hint={_('What you and it call this part of the base. Another entry with the same name is replaced.')}>
+          {text('mf-name', 'name', { required: true, maxLength: 60, placeholder: _('Ore processing line') })}
+        </FieldOf>
+        <FieldOf
+          label={_('How it is arranged and run')}
+          htmlFor="mf-text"
+          hint={_('The locations it involves, by name; what feeds what; the settings that matter. Up to 1500 characters.')}
+          wide
+        >
+          <textarea
+            id="mf-text"
+            rows={6}
+            required
+            maxLength={1500}
+            value={value('text')}
+            placeholder={_('Ores from “Ore storage” go into the macerator, its dust into the washer; the washer needs water from the tank behind it.')}
+            onChange={set('text')}
+          />
+        </FieldOf>
+      </>
+    )
   } else {
     fields = (
       <>
@@ -817,7 +923,7 @@ function MethodForm({ kind, m, error, picked }: { kind: string; m: MethodEntry |
     setBusy(true)
     try {
       const res = await api<{ entry?: { key?: string } }>('PUT', '/methods', payload)
-      // Its key changed (another prefix, material, position or thing): the new one is recorded, so the old one goes
+      // Its key changed (another prefix, material, position, thing or name): the new one is recorded, so the old one goes
       if (m && res.entry?.key && res.entry.key !== m.key) await api('DELETE', '/methods', { key: m.key })
       await load({ editing: null, error: '' })
     } catch (e) {
@@ -924,10 +1030,11 @@ function Methods({ v, data }: { v: MethodsView; data: MethodsAnswer }) {
     <>
       <p className="muted">
         {_(
-          'Records of how this base makes things: what you taught it and what it decided itself, {{n}} in all. It follows them when working out how much material a thing needs (what plates are made with, what is taken ready-made instead of being made, which recipe steel rods use, which machine is dedicated to what), and it also sees the relevant entry when looking up methods or machines. Entries added or changed here count as set by you, and the next use follows the new version.',
+          'Records of how this base makes things, where things are and how its parts are arranged: what you taught it and what it decided itself, {{n}} in all. It follows them when working out how much material a thing needs (what plates are made with, what is taken ready-made instead of being made, which recipe steel rods use, which machine is dedicated to what), and it also sees the relevant entry when looking up methods or machines; locations and setups are what it looks up to find a place or to run a part of the base. Entries added or changed here count as set by you, and the next use follows the new version.',
           { n: all.length },
         )}
       </p>
+      <WorldNote />
       {stale.length > 0 ? (
         <div className="notice warn" role="note">
           <strong>{stale.length === 1 ? _('1 entry no longer matches') : _('{{n}} entries no longer match', { n: stale.length })}</strong>

@@ -15,9 +15,12 @@ public abstract class Goal {
     public boolean reached(net.minecraft.entity.player.EntityPlayerMP p) {
         return reached(
             net.minecraft.util.MathHelper.floor_double(p.posX),
-            net.minecraft.util.MathHelper.floor_double(p.posY + 0.01),
+            NavWorld.feetCell(p.posY),
             net.minecraft.util.MathHelper.floor_double(p.posZ));
     }
+
+    /** How far from the middle of its last cell a walk may end. */
+    private static final double ARRIVAL = 0.3;
 
     /** Pickup uses the player's collision query, not the map destination's symmetric height slack. */
     public static Goal pickup(final net.minecraft.entity.player.EntityPlayerMP p,
@@ -27,9 +30,14 @@ public abstract class Goal {
 
             @Override
             public boolean reached(int x, int y, int z) {
+                // The cell the body is in counts as it stands there, which may be off the middle. Any other cell is
+                // one it walks to, and it ends a walk within ARRIVAL of the middle: in range from all of that.
+                if (x == net.minecraft.util.MathHelper.floor_double(p.posX)
+                    && y == NavWorld.feetCell(p.posY)
+                    && z == net.minecraft.util.MathHelper.floor_double(p.posZ)) return reached(p);
                 return net.minecraft.util.AxisAlignedBB
                     .getBoundingBox(x + 0.5 - half, y, z + 0.5 - half, x + 0.5 + half, y + p.height, z + 0.5 + half)
-                    .expand(1, 0.5, 1).intersectsWith(item);
+                    .expand(1 - ARRIVAL, 0.5, 1 - ARRIVAL).intersectsWith(item);
             }
 
             @Override
@@ -145,32 +153,27 @@ public abstract class Goal {
         };
     }
 
-    /**
-     * Somewhere to put a block from that is not below it: within reach, out of its cell, feet at its level or
-     * higher. Building this way a bot cannot close a floor or a roof over its own head.
-     */
-    public static Goal reachFromAbove(final int bx, final int by, final int bz) {
+    /** Any one of several goals: there once one of them is, and as far off as the nearest. */
+    public static Goal any(final java.util.List<Goal> goals) {
         return new Goal() {
 
             @Override
             public boolean reached(net.minecraft.entity.player.EntityPlayerMP p) {
-                return p.posY >= by && !alu.aiplayer.act.Placer.bodyIntersects(p, bx, by, bz)
-                    && Reach.canReach(p, bx, by, bz);
+                for (Goal g : goals) if (g.reached(p)) return true;
+                return false;
             }
 
             @Override
             public boolean reached(int x, int y, int z) {
-                if (y < by || (x == bx && z == bz && y == by)) return false;
-                return Reach.canPlanReachFrom(x + 0.5, y, z + 0.5, bx, by, bz);
+                for (Goal g : goals) if (g.reached(x, y, z)) return true;
+                return false;
             }
 
             @Override
             public double heuristic(int x, int y, int z) {
-                int flat = Math.max(0, Math.abs(x - bx) + Math.abs(z - bz) - 4);
-                int dy = by - y;
-                // Every block of height still to gain costs a jump at the least; saying so keeps the search from
-                // wandering the ground when the only way is up.
-                return flat * WALK + (dy > 0 ? dy * 9.0 : (dy < -3 ? (-3 - dy) * 2.0 : 0.0));
+                double least = Double.MAX_VALUE;
+                for (Goal g : goals) least = Math.min(least, g.heuristic(x, y, z));
+                return least;
             }
         };
     }

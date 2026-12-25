@@ -9,7 +9,7 @@ import type { FeedbackToolCall } from '../store/feedback.ts'
 import type { RunLogStore } from './run-log.ts'
 import { RunRecorder } from './run-log.ts'
 import { clip, compactJson } from '../tools/format.ts'
-import { LEGACY_TOOLS, QUERY_TOOLS, runTool } from '../tools/index.ts'
+import { LEGACY_TOOLS, QUERY_TOOLS, callAsRun, noSuchToolInProgram, runTool } from '../tools/index.ts'
 import type { ProgramToolResult, Tool, ToolContext, ToolHooks, ToolResult } from '../tools/index.ts'
 import { defined, errorText, firstLine } from '../util.ts'
 import type { BrainParts } from './parts.ts'
@@ -126,6 +126,13 @@ export async function callModel(llm: LlmClient, req: GenerateRequest, begun: Act
 
 // ── A tool call ──
 
+/** A call through use_tool is logged, judged and traced as the call it stands for, with the input as it is run. */
+export function callMeant(tools: readonly Tool[], made: ToolCallPart): ToolCallPart {
+  if (made.invalid) return made
+  const { name, input } = callAsRun(tools, made.name, made.input)
+  return { ...made, name, input }
+}
+
 /** The arguments of a call on one line; as the model wrote them when they were not JSON. */
 export const argumentsText = (call: ToolCallPart, max: number): string => compactJson(call.invalid ? call.invalid.raw : call.input, max)
 
@@ -181,6 +188,7 @@ export async function runToolCall(call: ToolCallPart, { log, where, tools, ctx, 
   }
   log.add(entry)
   const part: ToolResultPart = { type: 'tool_result', toolCallId: call.id, content: res.content, ...failed }
+  if (res.toolReferences && res.toolReferences.length > 0) part.toolReferences = res.toolReferences
   // Images go only to models that can see them; they stay with this turn only and are replaced by a placeholder
   // sentence when stored in the history
   if (ctx.canSeeImages?.() && images.length > 0) part.images = images.map(({ label, mediaType, data }) => ({ label, mediaType, data: data.toString('base64') }))
@@ -194,11 +202,14 @@ export async function runToolCall(call: ToolCallPart, { log, where, tools, ctx, 
  * summary entry plus the calls that failed, with every call in the program's own run record (run-log.ts).
  */
 export class ProgramRuns {
-  private readonly deps: { log: OwnLog; runLogs?: RunLogStore | undefined; now(): number; nextId(): string; tools: readonly Tool[]; toAct: string }
+  private readonly deps: { log: OwnLog; runLogs?: RunLogStore | undefined; now(): number; nextId(): string; tools: readonly Tool[]; reports?: boolean; toAct: string }
   private record: RunRecorder | undefined
   private calls = 0
 
-  /** toAct: how the caller of the program gets something done, for the reply to a program that tries to act. */
+  /**
+   * reports: a program may also report to the talk line as it goes, which changes nothing in the game.
+   * toAct: how the caller of the program gets something done, for the reply to a program that tries to act.
+   */
   constructor(deps: ProgramRuns['deps']) {
     this.deps = deps
   }
@@ -220,20 +231,20 @@ export class ProgramRuns {
     this.record?.end('stopped', ending)
   }
 
-  /** A tool called inside a program: only lookup tools are allowed, by the same path as when the model calls one. */
+  /** A tool called inside a program: only lookup tools are allowed (and report, where it has it), by the same path as when the model calls one. */
   async query(name: string, input: unknown, ctx: ToolContext): Promise<ProgramToolResult> {
     const { record, deps } = this
     const n = ++this.calls
     const since = deps.now()
     record?.waiting(name, input)
     let out: ProgramToolResult
-    if (QUERY_TOOLS.includes(name)) {
+    if (QUERY_TOOLS.includes(name) || (name === 'report' && deps.reports)) {
       const res = await runTool(deps.tools, ctx, name, input, defined({ maxResultChars: ctx.maxResultChars?.() }))
       out = { ok: res.isError !== true, text: res.content, ...defined({ data: res.data }) }
     } else {
       // Lists the current names; old names that were merged away can still be called, they just aren't mentioned
       const lookups = QUERY_TOOLS.filter((query) => !LEGACY_TOOLS.some((old) => old.name === query))
-      out = { ok: false, text: `${name} cannot be called from run_program: a program there can only look things up (${lookups.join(', ')}). ${deps.toAct}` }
+      out = { ok: false, text: noSuchToolInProgram(name) ?? `${name} cannot be called from run_program: a program there can only look things up (${lookups.join(', ')})${deps.reports ? ' and report to the talk line (report)' : ''}. ${deps.toAct}` }
     }
     record?.call({ n, tool: name, input, ok: out.ok, text: out.text, ms: deps.now() - since })
     return out

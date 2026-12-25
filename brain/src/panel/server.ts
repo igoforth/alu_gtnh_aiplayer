@@ -38,6 +38,9 @@ import type { BlockKind, Scene, VoxelGrid } from '../render/index.ts'
 import type { ActivityEntry, ActivityLog } from '../store/activity-log.ts'
 import { JOB_MAX_CHARS, isAccountName, isValidPlayerName, maskSecret, modelDisplayName, resolveModel, sanitizeModel, sanitizeProvider, spawnParams } from '../store/config.ts'
 import type { BotConfig, BotSkin, ConfigStore, ModelConfig, StoredProvider } from '../store/config.ts'
+import type { ServerSettingsStore } from '../store/server-settings.ts'
+import type { WorldSettingsStore } from '../store/world-settings.ts'
+import type { World } from '../store/world.ts'
 import { FEEDBACK_CATEGORIES } from '../store/feedback.ts'
 import type { FeedbackReport, FeedbackStore } from '../store/feedback.ts'
 import type { HistoryStore } from '../store/history.ts'
@@ -53,6 +56,7 @@ import { SkinPictures, lookUpSkin, skinPictureSource, skinTexture } from './skin
 import type { SkinLookup } from './skin.ts'
 import { BlueprintViews, pictureRequest } from './blueprint-view.ts'
 import { PanelFiles, contentSecurityPolicy } from './static.ts'
+import { sendKept } from './answer.ts'
 import { DoorClosed, SQUAD_KEY_HEADER, doorUrl, passOn, squadBoard } from './gateway.ts'
 import {
   LoginLimiter,
@@ -75,6 +79,7 @@ import type { MethodAccess } from '../tools/methods.ts'
 import { blueprintRead, guideBooks, guidePage, guideSearch, helperStop, helperView, historyCompact, itemTooltips, logPage, methodsDelete, methodsList, methodsPut, panelStatus, runList, runRecords, todoDelete, todoEdit, todoList } from './data-api.ts'
 import type { HistorySize } from './data-api.ts'
 import { fields, needed, oneOf, record, string, text, withDefault } from '../fields.ts'
+import { hostTimeZone, timeZoneNamed } from '../time-zone.ts'
 import { RecentMap, isRecord, stringsOf } from '../util.ts'
 
 export interface PanelDeps {
@@ -84,6 +89,18 @@ export interface PanelDeps {
    * needs no session: the mod has checked who the player is. Absent when the mod did not start this brain.
    */
   tunnelKey?: string
+  /**
+   * The owner's name and rules for the loaded world ("This world" on the Player page). When absent (tests, older
+   * assemblies) they are the config's bot.environment.
+   */
+  worldSettings?: WorldSettingsStore
+  /**
+   * What the owner set for the whole server ("This server" on the Player page): the time zone of the clock the bots
+   * read. When absent (tests) there is nowhere to keep it: the host's zone is in use and a change is not taken.
+   */
+  serverSettings?: ServerSettingsStore
+  /** The world the game server has loaded, as the body reported it; undefined from a body that reports none. */
+  world?(): World | undefined
   memory: MemoryStore
   usage: UsageStore
   log: ActivityLog
@@ -161,6 +178,8 @@ export interface PanelDeps {
      * compaction threshold. When absent it is estimated from the history's characters.
      */
     contextTokens?(line: LineName): number
+    /** The compaction threshold a line runs with (less than the configured one for a model with a small window). */
+    historyThreshold?(line: LineName): number
     /** Writes a line's history into a handoff note now (dryRun: writes without storing). */
     compactNow?(line: LineName, opts: { dryRun?: boolean }): Promise<CompactNowResult>
     /** Helpers the talk line sent off: those thinking and those finished recently (without the course). */
@@ -556,15 +575,17 @@ export class PanelServer {
     const catalog = /^\/locales\/panel\.(\w+)\.json$/.exec(pathname)
     if (catalog) {
       if (!isLanguage(catalog[1])) throw new HttpError(404, 'not_found', N_('No such page'))
-      this.send(res, 'application/json; charset=utf-8', JSON.stringify(panelCatalog(catalog[1])), { 'Cache-Control': 'no-cache' })
+      sendKept(req, res, { type: 'application/json; charset=utf-8', body: Buffer.from(JSON.stringify(panelCatalog(catalog[1]))), cache: 'no-cache' })
       return
     }
     // A file of the panel's static export; a page comes with the CSP that lets exactly its own inline scripts run
     if (!this.panelFiles.built()) throw new HttpError(503, 'panel_not_built', N_('The panel has not been built: run pnpm build:panel in brain/'))
     const file = found(this.panelFiles.resolve(pathname), N_('No such page'))
-    this.send(res, file.type, fs.readFileSync(file.file), {
-      'Cache-Control': file.immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
-      ...(file.policy ? { 'Content-Security-Policy': file.policy } : {}),
+    sendKept(req, res, {
+      type: file.type,
+      body: fs.readFileSync(file.file),
+      cache: file.immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+      ...(file.policy ? { headers: { 'Content-Security-Policy': file.policy } } : {}),
     })
   }
 
@@ -731,7 +752,7 @@ export class PanelServer {
     // The two endpoints that need no session. The server's name is given even without logging in, so the login page
     // already tells which server's panel this is (the rules aren't given)
     if (route === '/session' && method === 'GET') {
-      const server = this.deps.config.get().bot.environment?.name ?? ''
+      const server = this.environment().name
       this.json(res, 200, { authenticated: this.hasSession(req), ...(server ? { server } : {}) })
       return
     }
@@ -970,7 +991,8 @@ export class PanelServer {
         model: (line) => this.modelInUse(deps.config.lineSelection(line)),
         history: (line) => this.historySize(line),
         awayIdle: () => deps.config.get().bot.awayIdle,
-        environment: () => deps.config.get().bot.environment,
+        environment: () => this.environment(),
+        world: () => deps.world?.(),
         ...(deps.agent.helperOverview ? { helpers: () => this.helperStatus(8)! } : {}),
       },
       this.now(),
@@ -1091,7 +1113,7 @@ export class PanelServer {
       // The number compared with the threshold: roughly how large this line's context will be at its next model call
       // (see contextTokens in the agent)
       estimatedTokens: this.deps.agent.contextTokens?.(line) ?? historyTokens(h.summary, h.turns),
-      threshold: line === 'talk' ? limits.talkHistoryTokenThreshold : limits.historyTokenThreshold,
+      threshold: this.deps.agent.historyThreshold?.(line) ?? (line === 'talk' ? limits.talkHistoryTokenThreshold : limits.historyTokenThreshold),
       ...(h.summaryOf ? { summaryOf: h.summaryOf } : {}),
     }
   }
@@ -1345,13 +1367,41 @@ export class PanelServer {
 
   // ── AI player ──
 
+  /** The owner's name and rules for the loaded world, as stored (the name may be empty). */
+  private worldSettings(): { name: string; rules: string } {
+    return this.deps.worldSettings?.get() ?? this.deps.config.get().bot.environment
+  }
+
+  /** What is shown as "this world": the owner's name for it, or the save's name while the owner gave none. */
+  private environment(): { name: string; rules: string } {
+    const set = this.worldSettings()
+    return { name: set.name || (this.deps.world?.()?.name ?? ''), rules: set.rules }
+  }
+
+  /** The server's time zone as stored (empty: the host's), and the host's zone by name. */
+  private serverSettings(): { timezone: string; hostTimezone: string } {
+    return { timezone: this.deps.serverSettings?.get().timezone ?? '', hostTimezone: hostTimeZone() }
+  }
+
   private botInfo(): object {
-    const bot = this.deps.config.get().bot
-    return { bot, defaultPersona: defaultPersona(), squadRole: this.deps.squad?.role ?? null }
+    return {
+      bot: { ...this.deps.config.get().bot, environment: this.worldSettings() },
+      defaultPersona: defaultPersona(),
+      squadRole: this.deps.squad?.role ?? null,
+      world: this.deps.world?.() ?? null,
+      server: this.serverSettings(),
+    }
   }
 
   private async updateBot(body: Record<string, unknown>): Promise<unknown> {
     check(body, BOT_CHECKS)
+    // server.timezone: an IANA zone name, or empty for the host's zone
+    const timezone = isRecord(body.server) ? body.server.timezone : undefined
+    if (timezone !== undefined && (typeof timezone !== 'string' || (timezone.trim() !== '' && timeZoneNamed(timezone) === undefined))) {
+      throw bad(N_('{{zone}} is not a time zone. Give an IANA name such as America/Chicago or Asia/Kolkata, or leave it empty for the zone of the machine the brain runs on.'), {
+        zone: typeof timezone === 'string' ? timezone.trim() : JSON.stringify(timezone),
+      })
+    }
     const list = (v: unknown): string[] | undefined => {
       if (v === undefined) return undefined
       if (typeof v === 'string') return v.split(/[\s,，、]+/).filter((x) => x.length > 0)
@@ -1377,9 +1427,13 @@ export class PanelServer {
         c.bot.systemPrompt = LANGUAGES.some((lang) => submitted === defaultPersona(lang).trim()) ? '' : body.systemPrompt
       }
       if (typeof body.job === 'string') c.bot.job = body.job
-      for (const part of ['wake', 'limits', 'presence', 'environment'] as const) if (isRecord(body[part])) Object.assign(c.bot[part], body[part])
+      for (const part of ['wake', 'limits', 'presence', 'environment'] as const) if (isRecord(body[part]) && !(part === 'environment' && this.deps.worldSettings)) Object.assign(c.bot[part], body[part])
       if (isLanguage(body.language)) c.bot.language = body.language
     })
+    // "This world" is saved with the rest of the page, but kept with the world and not in the config
+    if (isRecord(body.environment)) this.deps.worldSettings?.set(body.environment)
+    // "This server" too: kept in the folder the squad shares, for every bot of the server
+    if (typeof timezone === 'string') this.deps.serverSettings?.set({ timezone })
     return { ...this.botInfo(), ...(game ? { game } : {}) }
   }
 
@@ -1734,7 +1788,7 @@ export class PanelServer {
    * The picture of the skin it wears (64×64 PNG), for the panel to draw its face. Fetched from textures.minecraft.net
    * once and kept (skin.ts). An address whose v is the picture's hash may stay in the browser; any other is asked again.
    */
-  private async skinPicture({ q, res }: Call): Promise<void> {
+  private async skinPicture({ q, req, res }: Call): Promise<void> {
     const skin = this.deps.config.get().bot.skin
     if (!skin) throw new HttpError(404, 'no_skin', N_('It wears the default skin; there is no skin picture'))
     const source = skinPictureSource(skin.value)
@@ -1745,7 +1799,8 @@ export class PanelServer {
       throw new HttpError(502, 'bad_answer', N_('Mojang did not answer with a skin picture: {{detail}}'), { detail: picture.detail })
     }
     const lasting = q.get('v') === source.hash
-    this.send(res, 'image/png', picture.png, lasting ? FOR_GOOD : { 'Cache-Control': 'private, no-cache' })
+    // Asked without the hash (the squad's faces, which know only the bot): the browser asks each time and is told it still has it
+    sendKept(req, res, { type: 'image/png', body: picture.png, cache: lasting ? 'private, max-age=604800, immutable' : 'private, no-cache', tag: source.hash })
   }
 
   /** One image of the item icon atlas, unchanged. */

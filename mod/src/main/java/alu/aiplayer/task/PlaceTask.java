@@ -11,6 +11,7 @@ import com.google.gson.JsonObject;
 
 import alu.aiplayer.act.ItemFilter;
 import alu.aiplayer.act.Orientation;
+import alu.aiplayer.act.Placer;
 import alu.aiplayer.util.J;
 
 /**
@@ -26,6 +27,9 @@ public final class PlaceTask extends AreaTask {
     private final List<Integer> wants = new ArrayList<>();
     /** Per item index, whether the item's variant was left to the bot and is still to be chosen. */
     private final List<Boolean> open = new ArrayList<>();
+    /** Per item index, the neighbour to click and the way to look as it clicks; -1 for any. */
+    private final List<Integer> againsts = new ArrayList<>();
+    private final List<Integer> looks = new ArrayList<>();
     private List<int[]> deferred = new ArrayList<>();
     private boolean progressSinceDeferral;
     private int[] current;
@@ -49,6 +53,12 @@ public final class PlaceTask extends AreaTask {
             if (J.has(o, "blockMeta") && (want < 0 || want > 15)) throw new IllegalArgumentException("blockMeta is 0 to 15");
             items.add(new ItemFilter(J.reqStr(o, "item"), meta, -1));
             wants.add(want);
+            againsts.add(choice(o, "against", Placer.AGAINST));
+            looks.add(choice(o, "look", Placer.LOOKS));
+            if (want >= 0 && (againsts.get(againsts.size() - 1) >= 0 || looks.get(looks.size() - 1) >= 0)) {
+                throw new IllegalArgumentException(
+                    "blockMeta makes the body choose the click and the look itself; give it, or against and look, not both");
+            }
             open.add(want >= 0 && meta < 0);
         }
         progressTotal = targets.size();
@@ -83,7 +93,7 @@ public final class PlaceTask extends AreaTask {
                 }
             }
             ItemFilter item = items.get(i);
-            Act a = placeCell(current[0], current[1], current[2], item, wants.get(i));
+            Act a = placeCell(current[0], current[1], current[2], item, wants.get(i), againsts.get(i), looks.get(i));
             if (a == Act.BUSY || a == Act.FAILED) return;
             if (a == Act.NEED_MATERIAL) {
                 JsonObject detail = new JsonObject();
@@ -111,8 +121,31 @@ public final class PlaceTask extends AreaTask {
                 return;
             }
         }
-        current = takeNearest(targets, true);
+        current = nextToPlace(targets, deferred, how);
     }
+
+    private final Placing how = new Placing() {
+
+        @Override
+        public ItemFilter item(int[] cell) {
+            return items.get(cell[3]);
+        }
+
+        @Override
+        public int want(int[] cell) {
+            return wants.get(cell[3]);
+        }
+
+        @Override
+        public int against(int[] cell) {
+            return againsts.get(cell[3]);
+        }
+
+        @Override
+        public int look(int[] cell) {
+            return looks.get(cell[3]);
+        }
+    };
 
     /**
      * A cell that must come out as a given meta and did not say which variant of the item to use: the one whose
@@ -136,18 +169,23 @@ public final class PlaceTask extends AreaTask {
             }
             java.util.Set<Integer> can = Orientation
                 .allOutcomes(Orientation.rule(b), Orientation.ways(w, cell[0], cell[1], cell[2], b, plainMeta));
-            skip(
-                cell[0],
-                cell[1],
-                cell[2],
-                "no variant of " + any.id
-                    + " can come out as /"
-                    + wants.get(i)
-                    + " in this cell ("
-                    + any.id
-                    + ":0 comes out as "
-                    + Orientation.metas(can)
-                    + ")");
+            String why = "no variant of " + any.id
+                + " can come out as /"
+                + wants.get(i)
+                + " in this cell ("
+                + any.id
+                + ":0 comes out as "
+                + Orientation.metas(can)
+                + ")";
+            if (Placer.lacksNeighbour(w, cell[0], cell[1], cell[2])) {
+                // A block that hangs on its neighbour comes out by what stands beside it, and a cell beside this
+                // one is still empty: another cell of this task may put the block there. Asked again after that.
+                open.set(i, true);
+                waitsFor(cell[0], cell[1], cell[2], why + " as things stand, and a block it could go against is missing beside it");
+                deferred.add(cell);
+            } else {
+                skip(cell[0], cell[1], cell[2], why);
+            }
             return false;
         }
         items.set(i, new ItemFilter(any.id, d, -1));

@@ -21,22 +21,24 @@ import type { HistoryStore, Turn } from '../store/history.ts'
 import type { SquadRole } from '../store/squad.ts'
 import type { SquadAccess } from '../tools/types.ts'
 import { speakInChat } from '../tools/chat.ts'
-import { SPEAKING_TOOLS, modelToolSpecs } from '../tools/index.ts'
+import { SPEAKING_TOOLS, lineToolSpecs } from '../tools/index.ts'
 import type { HelperAccess, LineName, Tool, ToolContext, WatcherAccess } from '../tools/index.ts'
 import { HARD_LIMIT_SHARE, compactHistory, contextTokens, estimateTokens, historyMessages, stripThinkingInTurns } from './compaction.ts'
 import type { CompactOptions, CompactResult, ContextGauge, TurnRange } from './compaction.ts'
+import { requestTokens, windowLimits } from './window.ts'
+import type { WindowLimits } from './window.ts'
 import { buildSnapshot, composeArrivals, composeTurnMessage, manualStatusLine, manualsInContext, savedPlansLine, talkClosing } from './context.ts'
 import type { ActiveWatcherSummary } from './context.ts'
 import { agoText, clauses, describeEvent, eventHeadline, eventLine, isHumanInput, modelCallsText, sentences } from './events.ts'
-import type { AgentEvent, SaidEvent, WorkerNote } from './events.ts'
+import type { AgentEvent, ReportsHeard, SaidEvent, WorkerNote } from './events.ts'
 import { toolParts } from './parts.ts'
 import type { BrainParts, Caches } from './parts.ts'
 import { RoutineRunner, describeRoutine } from './routine.ts'
 import type { RoutineLimits, RoutineView } from './routine.ts'
 import { Shown } from './shown.ts'
-import { LIVE_IMAGES_MAX, ProgramRuns, TRACE_CALLS_KEPT, callBrief, callModel, llmErrorText, runToolCall } from './steps.ts'
+import { LIVE_IMAGES_MAX, ProgramRuns, TRACE_CALLS_KEPT, callBrief, callMeant, callModel, llmErrorText, runToolCall } from './steps.ts'
 import type { OwnLog } from './steps.ts'
-import { DEFAULT_WAKE_TUNING, decideWake } from './wake.ts'
+import { DEFAULT_WAKE_TUNING, decideWake, isOwner } from './wake.ts'
 import type { WakeDecision, WakePolicy } from './wake.ts'
 import { atMost, defined, errorText, firstLine, keepLast } from '../util.ts'
 
@@ -58,6 +60,10 @@ export interface AgentSettings {
    */
   lineSteps?: { talk: number; work: number }
   wakeMode: 'mention' | 'all'
+  /**
+   * How long the talk line listens for a reply it asked to hear (say and whisper with listen), in seconds; 0: it does
+   * not listen. The config key is from when this was a fixed window after every exchange.
+   */
   conversationWindowSec: number
   maxSteps: number
   /** 0 means unlimited. */
@@ -69,6 +75,14 @@ export interface AgentSettings {
    */
   backgroundCompaction?: boolean
   toolResultMaxChars: number
+  /**
+   * How many tokens this line's model holds, when its settings say (a locally hosted model). The threshold and the
+   * size of a tool result above are the configured ones; what the line runs with is those held to the window
+   * (window.ts). Absent: the configured limits as they are.
+   */
+  contextWindow?: number
+  /** The output limit in this line's model settings: the room kept for the reply in a window. */
+  maxOutputTokens?: number
   /**
    * How many minutes a routine may run when it doesn't say; also the most it gets when it asks for a duration. The
    * owner sets it in the panel's settings; the default in routine.ts is used when absent.
@@ -172,6 +186,19 @@ export function newLineShared(programSeq = 1): LineShared {
   return { online: undefined, lastSpeaker: undefined, botMessages: [], commandsInFlight: 0, programSeq }
 }
 
+/** The talk line listening for one player's reply without its name. */
+interface Listen {
+  /** The name as the talk line gave it. */
+  player: string
+  since: number
+  until: number
+  /** The turn in which it was set; that turn ending doesn't spend it. */
+  turn: number | undefined
+}
+
+/** A listen past its time is kept this long, for the panel's "its listen had run out". */
+const LISTEN_KEPT_MS = 60 * 60_000
+
 /** Which step of the turn this is (recorded in the log entry for each exchange between the two lines). */
 export interface TurnAt {
   turn?: number
@@ -188,7 +215,7 @@ export interface LineLinks {
    * Hands the work line a job (or passes it a message). said is what people said in this turn, attached verbatim;
    * saidBefore: those words were already attached to an earlier message of this turn.
    */
-  tell?(text: string, said: SaidEvent[], saidBefore: boolean, at: TurnAt): string
+  tell?(text: string, said: SaidEvent[], saidBefore: boolean, at: TurnAt, reports?: ReportsHeard): string
   workerStatus?(detail: boolean): Promise<string>
   stopWork?(reason: string, said: SaidEvent[], at: TurnAt): Promise<string>
   /**
@@ -320,6 +347,11 @@ export interface LineParts extends BrainParts {
 export interface AgentDeps extends LineParts {
   /** Which line: talk or work. */
   line: LineName
+  /**
+   * What this line still has to be told about the server having loaded another world (agent/lines.ts). Whatever it
+   * returns is shown as background at the start of the turn that asked, and is not returned again.
+   */
+  takeWorldNote?(): string | undefined
   /** State shared by both lines. */
   shared: LineShared
   /** The interface to the other line. */
@@ -459,8 +491,7 @@ export const TEXT_NOT_SAID_NOTE = N_(
   '[System] The brain has been upgraded: from now on, the text you write is no longer said in the game chat; only your owner sees it, on the panel. To speak in the game, use say (everyone sees it) or whisper (only that person sees it). In the earlier turns in your history, the text you wrote was what was said in public chat.',
 )
 
-// The sentence for not_addressed states how long the conversation window is and how long ago that player last talked
-// with it, so notAddressedNote writes it
+// The sentence for not_addressed states whether a listen for that player had run out, so notAddressedNote writes it
 const NOT_WOKEN_NOTES: Partial<Record<WakeDecision['reason'], string>> = {
   not_owner: N_('Did not wake the model: the speaker is not on the owner list.'),
   other_bot: N_('Did not wake the model: another bot said this.'),
@@ -606,7 +637,13 @@ export class Agent {
   /** Those waiting for the running turn to wrap up (used when halting). */
   private turnWaiters: (() => void)[] = []
 
-  private lastExchange = new Map<string, number>()
+  /**
+   * Talk line: whose reply it is listening for without its name (lower-case name → the listen). It asks with say or
+   * whisper (listen); a listen ends when a turn that player's words woke has ended (one set in that very turn stays),
+   * or at until. In memory only: a restart ends them. Ones past their time stay until overwritten, so the panel can
+   * say that a listen had run out.
+   */
+  private listens = new Map<string, Listen>()
   private lastHurtWake = 0
   /** How many of our own requests that cancel tasks have not returned yet. */
   private cancelsInFlight = 0
@@ -619,8 +656,6 @@ export class Agent {
    */
   private tracked = new Map<string, string | undefined>()
   private endedSeen: string[] = []
-  /** It spoke in the game during this turn (say, whisper). */
-  private turnSpoke = false
   /**
    * Talk line: since when written text is no longer spoken in the game, and whether it has been told (the fields of
    * the same names in PersistedAgentState).
@@ -716,6 +751,7 @@ export class Agent {
       now: () => this.now(),
       nextId: () => `p${this.shared.programSeq++}`,
       tools: deps.tools,
+      reports: this.line === 'work',
       toAct: this.line === 'talk' ? "Acting is the worker line's: hand the job over with tell_worker." : 'To act, start the program with start_routine.',
     })
     // Routines move the body: only the work line has them
@@ -755,7 +791,7 @@ export class Agent {
           },
           // Asked every time: when the owner changes the size limit for a single tool result on the panel, tool
           // results and program return values inside routines follow
-          maxResultChars: () => this.deps.settings().toolResultMaxChars,
+          maxResultChars: () => this.limits().toolResultMaxChars,
         })
       : undefined
     const saved = deps.persist?.load()
@@ -871,7 +907,7 @@ export class Agent {
 
     const decision = decideWake(ev, this.wakePolicy(), {
       now,
-      lastExchange: this.lastExchange,
+      listening: this.listening(),
       lastHurtWake: this.lastHurtWake,
       canceledBySelf:
         ev.type === 'task_ended' && ev.task.state === 'canceled' && (this.cancelsInFlight > 0 || this.selfCanceled.includes(ev.task.id)),
@@ -898,11 +934,7 @@ export class Agent {
     // in
     if (isHumanInput(ev) || ev.type === 'told') {
       this.failureStreak = 0
-      const speaker = speakerIn(ev)
-      if (speaker !== undefined) {
-        this.lastExchange.set(speaker.toLowerCase(), now)
-        this.shared.lastSpeaker = speaker
-      }
+      this.shared.lastSpeaker = speakerIn(ev) ?? this.shared.lastSpeaker
       // Someone speaks during an API outage: no need to wait out the full backoff, but not earlier than
       // humanRetryGapMs after the last failure
       const earliest = this.lastFailureAt + this.timing.humanRetryGapMs
@@ -1357,10 +1389,15 @@ export class Agent {
     const workerLine = talk ? await links.workerLine?.(startedAt) : undefined
     const plansLine = await savedPlansLine(this.deps.planner?.store)
     const helperLines = talk ? undefined : links.helperLines?.(startedAt)
-    const stateText = [snapshot.text, workerLine, helperLines, links.squad?.stateText(), plansLine, manualLine].filter((part) => part !== undefined && part.length > 0).join('\n')
+    const stateText = [snapshot.text, talk ? this.listenLine(startedAt) : undefined, workerLine, helperLines, links.squad?.stateText(), plansLine, manualLine].filter((part) => part !== undefined && part.length > 0).join('\n')
     // Talk line: in the first turn after the upgrade, the background tells it that written text is no longer spoken
     // in the game (only once, see textNotSaidTold)
-    const shownBackground: AgentEvent[] = talk && !this.textNotSaidTold ? [this.notice(t(TEXT_NOT_SAID_NOTE), false), ...background] : background
+    const worldNote = this.deps.takeWorldNote?.()
+    const shownBackground: AgentEvent[] = [
+      ...(worldNote !== undefined ? [this.notice(worldNote, false)] : []),
+      ...(talk && !this.textNotSaidTold ? [this.notice(t(TEXT_NOT_SAID_NOTE), false)] : []),
+      ...background,
+    ]
     // Talk line: the last sentence of the message states who spoke to it in this turn, where, and who can see the
     // text it writes (closest to where it starts writing)
     // Once written, the system prompt stays fixed; what changes later is written at the start of the turn
@@ -1400,13 +1437,16 @@ export class Agent {
 
     // The tool list depends on the line and on this turn's model: tools that show images go only to models that can
     // see them; library functions aren't in the list but in the index after run_program's description
-    const toolSpecs = modelToolSpecs(this.deps.tools, { canSee, line: this.line })
+    // Only the loaded tools are in the list; the rest are found with find_tools (tools/roster.ts). Where the model API
+    // loads a found tool's definition itself, the deferred definitions go along for it to load from
+    const lineSpecs = lineToolSpecs(this.deps.tools, { canSee, line: this.line, foundBy: llm.loadsFoundTools ? 'reference' : 'call' })
+    const toolSpecs = lineSpecs.tools
+    const deferredTools = llm.loadsFoundTools ? lineSpecs.deferred : []
     // What still runs in the wrap-up step after the step limit: this line's tools for speaking in the game (say and
     // whisper for the talk line; none for the work line)
-    const speaking = toolSpecs.filter((t) => SPEAKING_TOOLS.includes(t.name)).map((t) => t.name)
+    const speaking = [...toolSpecs, ...lineSpecs.deferred].filter((t) => SPEAKING_TOOLS.includes(t.name)).map((t) => t.name)
     const ctx = this.toolContext(settings.botName, canSee, signal)
     let prior = this.priorMessages()
-    this.turnSpoke = false
     let finalText = ''
     /** The last text it wrote in this turn (when the wrap-up step has no text, this is what the talk line is told). */
     let lastText = ''
@@ -1511,7 +1551,17 @@ export class Agent {
         // in this step (all of them for the work line) isn't run, and the result says so. tool_choice isn't used to
         // block them: some upstreams accept only auto and answer 400 to the whole request for any other value, which
         // would leave this line stuck halfway
-        const request: GenerateRequest = { system, messages: [...prior, ...keepLatestImages(turnMessages, LIVE_IMAGES_MAX)], tools: toolSpecs, lasting: true, signal }
+        let request: GenerateRequest = { system, messages: [...prior, ...keepLatestImages(turnMessages, LIVE_IMAGES_MAX)], tools: toolSpecs, ...(deferredTools.length > 0 ? { deferredTools } : {}), lasting: true, signal }
+        // A model whose window is set: a server that drops what does not fit says nothing about it, so the request is
+        // measured here, and the history compacted once before a call that would not fit
+        const requestMax = this.limits(settings).requestMax
+        if (requestMax !== undefined && !compactedForContext && requestTokens(request, this.gauge) > requestMax && prior.length > 0) {
+          compactedForContext = true
+          this.log.add({ kind: 'info', turn: turnId, text: _("The next request would be about {{tokens}} tokens, more than fits the model's context window with room for its reply ({{max}}); compacting the history first.", { tokens: requestTokens(request, this.gauge), max: requestMax }) })
+          await this.forceCompact(this.compactor(llm, turnId), signal)
+          prior = this.priorMessages()
+          request = { ...request, messages: [...prior, ...keepLatestImages(turnMessages, LIVE_IMAGES_MAX)] }
+        }
         result = await this.callModel(llm, request, { purpose: 'turn', turn: turnId, step: steps + 1, ...(closing ? { final: true } : {}) })
       } catch (e) {
         returnUnanswered()
@@ -1570,7 +1620,8 @@ export class Agent {
       }
 
       const results: UserPart[] = []
-      for (const call of calls) {
+      for (const made of calls) {
+        const call = callMeant(this.deps.tools, made)
         const refused = signal.aborted ? (this.halting ? NOT_RUN_HALTED : NOT_RUN_SHUTDOWN) : closing && !speaking.includes(call.name) ? closingRefusal(speaking) : undefined
         this.toolRunning = refused === undefined
         const { res, part } = await runToolCall(call, { log: this.log, where: { turn: turnId, step: steps }, tools: this.deps.tools, ctx, cutOff: result.stopReason === 'max_tokens', pictures: this.deps.pictures }, refused).finally(() => {
@@ -1616,15 +1667,11 @@ export class Agent {
 
     saveTurn()
 
-    // It spoke in this turn: whoever was speaking to it needn't use its name for a while.
-    // The same holds when no one's words woke this turn (the work line finished and it came to tell people): extend
-    // the window for the last player who talked with it, so they can answer "OK, put it in the chest" without the
-    // name.
-    if (this.turnSpoke) {
-      const now = this.now()
-      for (const speaker of [...triggers.map(speakerIn), talk ? this.shared.lastSpeaker : undefined]) {
-        if (speaker !== undefined) this.lastExchange.set(speaker.toLowerCase(), now)
-      }
+    // A listen is spent once a turn that player's words woke has ended: they were heard. One it set in this very turn
+    // (it asked them something again) stays.
+    for (const ev of triggers) {
+      const name = speakerIn(ev)?.toLowerCase()
+      if (name !== undefined && this.listens.get(name)?.turn !== turnId) this.listens.delete(name)
     }
 
     // Whether the wrap-up step was made (there is none when today's usage hits its limit right after the step limit)
@@ -1856,8 +1903,21 @@ export class Agent {
     return contextTokens(h.summary, h.turns, this.gauge)
   }
 
-  private compactOptions(settings = this.deps.settings()): Pick<CompactOptions, 'threshold' | 'talk' | 'gauge' | 'textSaidBefore'> {
-    return { threshold: settings.historyTokenThreshold, talk: this.line === 'talk', gauge: this.gauge, textSaidBefore: this.textNotSaidSince }
+  /** The limits this line runs with: the configured ones, held to what its model's context window allows. */
+  private limits(settings: AgentSettings = this.deps.settings()): WindowLimits {
+    return windowLimits(settings.contextWindow, settings, settings.maxOutputTokens)
+  }
+
+  /** The compaction threshold this line runs with (tokens): the configured one, or less for a model with a small window. */
+  historyThreshold(): number {
+    return this.limits().historyTokenThreshold
+  }
+
+  private compactOptions(settings = this.deps.settings()): Pick<CompactOptions, 'threshold' | 'talk' | 'gauge' | 'textSaidBefore' | 'segmentChars' | 'outputTokens'> {
+    const { historyTokenThreshold: threshold, segmentChars, summaryOutputTokens: outputTokens } = this.limits(settings)
+    // With no window set the two stay unset, and compaction uses its own defaults
+    const sized = settings.contextWindow !== undefined ? { segmentChars, outputTokens } : {}
+    return { threshold, talk: this.line === 'talk', gauge: this.gauge, textSaidBefore: this.textNotSaidSince, ...sized }
   }
 
   /** Compacts the history as it is now, puts the outcome in its place and logs it. */
@@ -1880,7 +1940,7 @@ export class Agent {
   private async maybeCompact(llm: LlmClient, settings: AgentSettings, signal: AbortSignal, turnId: number): Promise<void> {
     if (this.stopped) return
     this.adoptBackground()
-    const threshold = settings.historyTokenThreshold
+    const threshold = this.limits(settings).historyTokenThreshold
     const hard = Math.round(threshold * HARD_LIMIT_SHARE)
     const job = this.bg
     if (job) {
@@ -2207,7 +2267,6 @@ export class Agent {
       aliases: s.aliases,
       owners: s.owners,
       mode: s.wakeMode,
-      conversationWindowMs: s.conversationWindowSec * 1000,
       ...DEFAULT_WAKE_TUNING,
     }
   }
@@ -2258,16 +2317,58 @@ export class Agent {
   private workerAccess(links: LineLinks): NonNullable<ToolContext['worker']> {
     const missing = 'There is no worker line on this brain.'
     return {
-      tell: (text) => {
+      tell: (text, reports) => {
         if (!links.tell) return missing
         const said = this.turnSaid.filter((ev) => !this.turnSaidSent.has(ev))
         const saidBefore = said.length === 0 && this.turnSaidSent.size > 0
         for (const ev of said) this.turnSaidSent.add(ev)
-        return links.tell(text, said, saidBefore, this.turnAt())
+        return links.tell(text, said, saidBefore, this.turnAt(), reports)
       },
       status: (detail) => (links.workerStatus ? links.workerStatus(detail) : Promise.resolve(missing)),
       stop: (reason) => (links.stopWork ? links.stopWork(reason, [...this.turnSaid], this.turnAt()) : Promise.resolve(missing)),
     }
+  }
+
+  /**
+   * say and whisper with listen: from now on these players' chat lines wake the talk line without its name. Returns
+   * what is in force, for the tool result: who it listens for and for how long, and who it cannot listen for and why.
+   */
+  private listenTo(players: readonly string[]): string {
+    const s = this.deps.settings()
+    if (s.wakeMode === 'all') return 'No listen was needed: every chat line of your owners wakes you already.'
+    const ms = Math.round(s.conversationWindowSec * 1000)
+    if (ms <= 0) return 'Not listening for a reply: your owner has turned listening off (the wait for a reply is set to 0). People reach you by your name.'
+    const now = this.now()
+    const heard = players.filter((p) => isOwner(p, s.owners))
+    const others = players.filter((p) => !isOwner(p, s.owners))
+    for (const [name, l] of this.listens) if (now - l.until > LISTEN_KEPT_MS) this.listens.delete(name)
+    for (const player of heard) this.listens.set(player.toLowerCase(), { player, since: now, until: now + ms, turn: this.turnNow?.id })
+    const s2 = Math.round(ms / 1000)
+    const span = s2 < 90 ? `${s2} second(s)` : `${Math.round(s2 / 60)} minutes`
+    return [
+      ...(heard.length > 0 ? [`Listening for a reply from ${heard.join(', ')}: their chat lines wake you without your name for the next ${span}, or until the turn their reply wakes has ended.`] : []),
+      ...(others.length > 0 ? [`Not listening for ${others.join(', ')}: not on your owner list, so what they say does not wake you.`] : []),
+    ].join(' ')
+  }
+
+  /**
+   * Whose chat lines wake the talk line without its name right now, and until when: the listens it asked for, and
+   * for as long as a turn is running, the players whose words that turn is about (what they add joins the turn, or
+   * starts the next one when it comes too late for that). The second kind ends with the turn.
+   */
+  private listening(): Map<string, number> {
+    const until = new Map([...this.listens].map(([name, l]) => [name, l.until]))
+    for (const speaker of this.turnSaid.map(speakerIn)) if (speaker !== undefined) until.set(speaker.toLowerCase(), Number.POSITIVE_INFINITY)
+    return until
+  }
+
+  /** The line in the talk line's "Current state" on whose reply it is listening for; undefined when for nobody. */
+  private listenLine(now: number): string | undefined {
+    if (this.deps.settings().wakeMode === 'all') return undefined
+    const active = [...this.listens.values()].filter((l) => now <= l.until)
+    if (active.length === 0) return undefined
+    const who = active.map((l) => _('{{player}} (for {{left}} more)', { player: l.player, left: agoText(Math.max(1000, l.until - now)) })).join(_(', '))
+    return _('Listening for a reply (their chat lines wake you without your name): {{who}}.', { who })
   }
 
   private toolContext(botName: string, canSee = false, signal?: AbortSignal): ToolContext {
@@ -2277,6 +2378,7 @@ export class Agent {
       ...toolParts(this.deps, {
         botName,
         canSee,
+        maxResultChars: () => this.limits().toolResultMaxChars,
         trace: () => {
           const { turn, instruction = '', calls = [], tasks } = this.turnTrace ?? {}
           return { ...defined({ turn }), instruction, recentTools: [...calls], tasks: [...(tasks?.values() ?? [])] }
@@ -2287,7 +2389,7 @@ export class Agent {
       line,
       programSlot: line,
       ...(line === 'talk'
-        ? { worker: this.workerAccess(links) }
+        ? { worker: this.workerAccess(links), listen: { listenTo: (players: readonly string[]) => this.listenTo(players) } }
         : { background: this.backgroundAccess(), talk: { report: (text: string, question: boolean) => links.toTalk!(question ? 'question' : 'report', text, this.turnAt()) } }),
       ...(this.routine ? { routines: this.routineAccess() } : {}),
       // Lookup tools called inside a program: available to both lines (only when there is a sandbox to run programs
@@ -2302,7 +2404,6 @@ export class Agent {
       },
       hooks: {
         spoke: (info) => {
-          this.turnSpoke = true
           this.log.add({
             kind: 'say',
             ...this.turnAt(),
@@ -2348,16 +2449,15 @@ export class Agent {
   }
 
   /**
-   * Chat that didn't use its name, from someone outside the conversation window: the reason the panel shows under
-   * that line. It states how long the window is and how long ago that player last talked with it (their words woke
-   * it, or it spoke in that turn; since this start): "the same person spoke again after a while without the name, and
-   * it ignored them" follows from the wake mode and is not a fault.
+   * Chat that didn't use its name, from someone whose reply the talk line isn't listening for: the reason the panel
+   * shows under that line. When a listen for that player ran out, it says for how long it listened and how long ago
+   * that ended: "it asked me something, I answered late without the name, and it ignored me" follows from the wake
+   * mode and is not a fault.
    */
   private notAddressedNote(player: string): string {
-    const span = agoText(this.deps.settings().conversationWindowSec * 1000)
-    const last = this.lastExchange.get(player.toLowerCase())
-    const ago = last !== undefined ? _('; {{player}} last talked with it {{ago}} ago', { player, ago: agoText(this.now() - last) }) : ''
-    return _('Did not wake the model: its name was not mentioned and the speaker is not within the conversation window (the window is {{span}}{{ago}}).', { span, ago })
+    const listen = this.listens.get(player.toLowerCase())
+    if (listen === undefined) return _('Did not wake the model: its name was not mentioned, and it was not listening for a reply from {{player}}.', { player })
+    return _('Did not wake the model: its name was not mentioned, and it was no longer listening for a reply from {{player}} (it listened for {{span}}, which ran out {{ago}} ago).', { player, span: agoText(listen.until - listen.since), ago: agoText(this.now() - listen.until) })
   }
 
   private logEvent(ev: AgentEvent, decision: WakeDecision): void {

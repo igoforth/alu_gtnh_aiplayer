@@ -21,6 +21,8 @@
 // There is only one of each shared thing: the body (bridge), memory, manuals, the feedback book, the design
 // workspace, and the daily token limit (both lines together).
 
+import { worldLabel } from '../store/world.ts'
+import type { WorldChange } from '../store/world.ts'
 import { BridgeError } from '../bridge/protocol.ts'
 import type { BridgeEvent, TaskList } from '../bridge/protocol.ts'
 import type { LlmClient } from '../llm/index.ts'
@@ -38,9 +40,10 @@ import type { AgentDeps, AgentSettings, AgentState, AgentStatus, CompactNowResul
 import { clauses, describeEvent, fromBridgeEvent, sentences, stepsText } from './events.ts'
 import { Helpers } from './helpers.ts'
 import type { HelperOverview } from './helpers.ts'
-import type { AgentEvent, SaidEvent, WorkerNote } from './events.ts'
+import type { AgentEvent, ReportsHeard, SaidEvent, WorkerNote } from './events.ts'
 import { describeRoutine } from './routine.ts'
 import { Squad } from './squad.ts'
+import type { ModelWindow } from './window.ts'
 import { atMost, defined, errorText, firstLine } from '../util.ts'
 
 /** The model a line uses. */
@@ -51,6 +54,8 @@ export interface LineModel {
   name?(): string | undefined
   /** Whether this model can see images. */
   canSee?(): boolean
+  /** How many tokens this model's context holds and its output limit, when its settings say (agent/window.ts). */
+  window?(): ModelWindow
 }
 
 /**
@@ -65,6 +70,12 @@ export interface LinkState {
    * something that came after the halt. Saved, so it survives a restart.
    */
   haltedAt?: number
+  /**
+   * The talk line asked, with tell_worker, to be woken by every report of the job in hand ('all'). Absent: only
+   * questions wake it. It lasts until the work line has stopped or is halted, or until a tell_worker says otherwise.
+   * Saved, since the job carries on after a restart.
+   */
+  reports?: 'all'
 }
 
 export interface LinesDeps extends LineParts {
@@ -108,6 +119,13 @@ export interface LinesDeps extends LineParts {
    * where that history came from.
    */
   migrated?: boolean
+  /**
+   * The last session was in another world than this one: each line named in it is told once, at the start of its
+   * next turn, and worldChangeTold is called when it has been (the caller keeps what is still to tell across
+   * restarts).
+   */
+  worldChange?: WorldChange
+  worldChangeTold?(line: LineName): void
 }
 
 /** The result of a full stop. */
@@ -169,6 +187,20 @@ const SELF_WAKE = 'When a task or routine it started ends, the worker is woken b
 const MIGRATION_NOTE = N_(
   'The brain has been upgraded: "talking to people" and "operating the body" are now two separate lines, and you are the work line. The history before this point was left from before the upgrade, when there was only one line, so it has records of you speaking to players directly with say and whisper. Now the talk line is the one that speaks to players: what you want people to know, send with report, or leave in the text at the end of a turn.',
 )
+
+/**
+ * What a line is told when the server has loaded another world than the one its last session was in. The same for both
+ * lines.
+ */
+export function worldChangeNote(change: WorldChange): string {
+  const vars = { world: worldLabel(change.world), from: worldLabel(change.from) }
+  const body = _("Your body is this world's: check where it is and what it carries before acting. Manuals hold in every world; coordinates in an older manual are from the world it was written in.")
+  const head = _('The game server has loaded a different world: you are now in "{{world}}", and your last session was in "{{from}}".', vars)
+  const rest = change.beenHere
+    ? _('You have been in "{{world}}" before. These are back as you left them: your memory, to-do list, reminders and conversations, the base methods with their locations and setups, and the owner\'s rules for this world. Places and machines you know from "{{from}}" are not here.', vars)
+    : _('You have not been in "{{world}}" before. These start empty here: your memory, to-do list, reminders and conversations, and the base methods with their locations and setups; the owner\'s rules for this world are theirs to write. Places and machines you know from "{{from}}" are not here, and what you kept for "{{from}}" is there again when that world is loaded.', vars)
+  return `${head} ${rest} ${body}`
+}
 
 /**
  * Which line this event goes to. both: major events of the body that both lines need to know. The work line handles
@@ -304,6 +336,7 @@ export class Lines {
         llm: () => helperModel().llm(),
         name: () => helperModel().name?.(),
         canSee: () => helperModel().canSee?.() === true,
+        window: () => helperModel().window?.() ?? {},
       },
       workerStatus: (detail) => this.workerStatus(detail),
       nextProgramId: () => `p${this.shared.programSeq++}`,
@@ -312,9 +345,16 @@ export class Lines {
       defaultPlayer: () => deps.settings('talk').owners[0] ?? this.shared.lastSpeaker,
       store: deps.helperStore,
     })
+    const untold = new Set<LineName>(deps.worldChange?.lines ?? [])
+    const takeWorldNote = (line: LineName) => (): string | undefined => {
+      if (!deps.worldChange || !untold.delete(line)) return undefined
+      deps.worldChangeTold?.(line)
+      return worldChangeNote(deps.worldChange)
+    }
     const line = (name: LineName, links: LineLinks): AgentDeps => ({
       ...deps,
       line: name,
+      takeWorldNote: takeWorldNote(name),
       shared: this.shared,
       caches,
       settings: () => deps.settings(name),
@@ -341,7 +381,7 @@ export class Lines {
     )
     this.talk = new Agent(
       line('talk', {
-        tell: (text, said, saidBefore, at) => this.tell(text, said, saidBefore, at),
+        tell: (text, said, saidBefore, at, reports) => this.tell(text, said, saidBefore, at, reports),
         workerStatus: (detail) => this.workerStatus(detail),
         stopWork: async (reason, said, at) => this.stopText(await this.stopWork(reason, 'talk', said, at)),
         workerLine: (now) => this.workerLine(now),
@@ -561,6 +601,11 @@ export class Lines {
     return this[line].contextTokens()
   }
 
+  /** The compaction threshold a line runs with: the configured one, or less for a model with a small window. */
+  historyThreshold(line: LineName): number {
+    return this[line].historyThreshold()
+  }
+
   /** Writes a line's history into a handoff note now (dryRun: writes without storing). */
   compactNow(line: LineName, opts: { dryRun?: boolean } = {}): Promise<CompactNowResult> {
     return this[line].compactNow(opts)
@@ -612,6 +657,8 @@ export class Lines {
       this.todoStalls++
       if (this.todoStalls === 2) this.deps.log.add({ agent: 'work', kind: 'info', text: _('The todo list has had the same open items for two turns in a row, with no task running. Reminders will slow down while it keeps working on them.') })
     } else this.todoStalls = 0
+    // The job is over once it has stopped: the talk line's "wake me for every report" was for that job
+    if (this.links.reports !== undefined && this.workStopped()) this.saveLinks({ ...this.links, reports: undefined })
     // After a halt: only a finished turn that was for something that came after the halt lifts it (a turn that was
     // wrapping up or writing a handoff note at the time of the halt doesn't count)
     const halted = this.links.haltedAt
@@ -746,9 +793,13 @@ export class Lines {
    * tell_worker: hands the work line a job, or passes it a message. What people said at the time is attached
    * verbatim.
    */
-  private tell(text: string, said: SaidEvent[], saidBefore: boolean, at: TurnAt): string {
+  private tell(text: string, said: SaidEvent[], saidBefore: boolean, at: TurnAt, reports?: ReportsHeard): string {
     const now = this.now()
-    const ev: AgentEvent = { type: 'told', time: now, text, said, ...(saidBefore ? { saidBefore: true } : {}) }
+    // Which reports wake the talk line: what this message says, or else what is in force (a job in hand keeps its
+    // choice; once the work line has stopped that is "questions" again)
+    if (reports !== undefined && (reports === 'all') !== (this.links.reports === 'all')) this.saveLinks({ ...this.links, reports: reports === 'all' ? 'all' : undefined })
+    const heard = this.reportsHeard()
+    const ev: AgentEvent = { type: 'told', time: now, text, said, ...(saidBefore ? { saidBefore: true } : {}), reports: heard }
     const spinning = this.spinning('talk')
     this.deps.log.add({
       kind: 'relay',
@@ -765,7 +816,11 @@ export class Lines {
     // judge)
     if (waiting) this.saveLinks({ ...this.links, waiting: undefined })
     this.work.handleEvent(ev, spinning ? { background: true } : {})
-    if (spinning) return `Delivered, but it does not wake the worker. ${SPINNING}`
+    const listening =
+      heard === 'all'
+        ? `You are listening to every report on this job${reports === undefined ? ' (as chosen earlier)' : ''}: each report call of the worker wakes you, as do its questions and what it leaves when it has stopped. That lasts until it has stopped, or a tell_worker says reports: "questions".`
+        : 'You are listening for questions only: its questions, and what it leaves when it has stopped, wake you; its plain reports reach you as background.'
+    if (spinning) return `Delivered, but it does not wake the worker. ${SPINNING} ${listening}`
     const when = before.model.outage
       ? `The worker's model interface is failing (${before.model.outage.lastError}); it takes this up when the interface works again.`
       : before.turn
@@ -779,7 +834,7 @@ export class Lines {
         : saidBefore
           ? 'What was said to you this turn went with your earlier tell_worker; it was not attached again.'
           : 'Nothing was attached: no one spoke to you this turn.'
-    return `Handed to the worker. ${when} ${quotes}${waiting ? ' It was waiting for an answer from you; this is what it gets.' : ''} ${SELF_WAKE} What it reports or asks, and what it leaves when it has stopped, come to you as events.`
+    return `Handed to the worker. ${when} ${quotes}${waiting ? ' It was waiting for an answer from you; this is what it gets.' : ''} ${SELF_WAKE} ${listening}`
   }
 
   /**
@@ -796,6 +851,8 @@ export class Lines {
     const botName = this.deps.settings('work').botName
     const note: Extract<AgentEvent, { type: 'halted' }> = { type: 'halted', time: this.now(), by, reason, said }
     const halt = this.work.halt(note)
+    // The job is over: so is listening to its every report
+    if (this.links.reports !== undefined) this.saveLinks({ ...this.links, reports: undefined })
     const helpers = by === 'panel' ? this.helpers.stopAll(_('Stopped along with everything else when your owner stopped it all from the panel')) : []
     // Halted: the to-do list doesn't get it going again until something new is handed to it (saved, so it survives a
     // restart)
@@ -892,8 +949,10 @@ export class Lines {
     const line = firstLine(text, 120)
     const progress = kind === 'progress'
     // Ordinary reports, like words left midway, are background only: they wait for no reply, and waking the talk line
-    // for one would only get "OK, carry on"
-    const quiet = progress || kind === 'report'
+    // for one would only get "OK, carry on". Unless the talk line asked for every report of this job: then it acts
+    // on each (tells a player, shares a place) while the work line carries on
+    const heard = kind === 'report' && this.reportsHeard() === 'all'
+    const quiet = progress || (kind === 'report' && !heard)
     // Trouble is reported by the program on its behalf (rate-limited anyway), and background-only messages wake
     // nobody: neither counts as back-and-forth between the two lines
     const spinning = kind !== 'trouble' && !quiet && this.spinning('work')
@@ -907,12 +966,18 @@ export class Lines {
       ...(kind === 'trouble' ? { isError: true } : {}),
     })
     this.saveLinks({ ...this.links, ...(kind === 'question' ? { waiting: { text, since: now } } : {}), lastReport: { type: kind, text, time: now } })
-    this.talk.handleEvent({ type: 'worker', time: now, kind, text, ...(progress && waiting !== undefined ? { waiting } : {}) }, spinning ? { background: true } : {})
+    this.talk.handleEvent({ type: 'worker', time: now, kind, text, ...(progress && waiting !== undefined ? { waiting } : {}), ...(heard ? { heard: true } : {}) }, spinning ? { background: true } : {})
     if (spinning) return `Sent, but it does not wake the talk line. ${SPINNING}`
-    if (kind === 'report') return 'Sent. It does not wake the talk line: it reads this the next time it is woken (someone speaks to it, you ask a question, you stop and leave a note). When you need an answer, send a question.'
+    if (heard) return 'Sent, and it wakes the talk line now: it is listening to every report on this job, and can act on this while you carry on. Nothing comes back unless it has something to tell you; when you need an answer, send a question.'
+    if (kind === 'report') return 'Sent. It does not wake the talk line, which is listening for questions only on this job: it reads this the next time it is woken (someone speaks to it, you ask a question, you stop and leave a note). When you need an answer, or it has to act on this now, send a question.'
     return kind === 'question'
       ? 'Sent to the talk line as a question. The answer comes back as a message from the talk line: at your next step if you are still working, or by waking you if your turn has ended. It can take a while when your owner has to be asked.'
       : 'Sent to the talk line.'
+  }
+
+  /** Which of the work line's reports wake the talk line right now. */
+  private reportsHeard(): ReportsHeard {
+    return this.links.reports === 'all' ? 'all' : 'questions'
   }
 
   private saveLinks(next: LinkState): void {
@@ -1027,6 +1092,7 @@ export class Lines {
       lines.push(`  ${_('Routine {{id}} ({{name}}) is running in the background: tool calls so far: {{calls}}, tasks started: {{tasks}}, started {{ago}}.', { id: routine.id, name: routine.name, calls: routine.calls, tasks: routine.actions, ago: ago(now, routine.startedAt) })}`)
     }
     for (const what of this.work.awaitingWhat()) lines.push(`  ${_('It is waiting for {{what}}, and is woken by itself when that ends.', { what })}`)
+    if (this.reportsHeard() === 'all') lines.push(`  ${_('You are listening to every report on this job: each of its report calls wakes you.')}`)
     if (this.links.waiting) lines.push(`  ${_('It is waiting for your answer (asked {{ago}}): {{text}}', { ago: ago(now, this.links.waiting.since), text: shown(this.links.waiting.text, 300) })}`)
     const report = this.links.lastReport
     if (report && !(this.links.waiting && report.type === 'question')) {
@@ -1080,6 +1146,7 @@ export class Lines {
     } else {
       out.push('Routine: none.')
     }
+    out.push(this.reportsHeard() === 'all' ? 'Reports: you are listening to every report on this job (each report call wakes you).' : 'Reports: you are listening for questions only (a plain report reaches you as background).')
     if (this.links.waiting) out.push(`It is waiting for your answer (asked ${agoEn(now, this.links.waiting.since)}): ${clip(this.links.waiting.text, detail ? 2000 : 400)}`)
     const report = this.links.lastReport
     if (report) out.push(`The last thing it sent you (${report.type}, ${agoEn(now, report.time)}): ${clip(report.text, detail ? 2000 : 400)}`)

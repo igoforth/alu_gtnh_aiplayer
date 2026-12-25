@@ -1,11 +1,9 @@
 package alu.aiplayer.bot;
 
 import java.lang.reflect.Method;
-import java.util.List;
 import java.util.Map;
 
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
@@ -83,10 +81,4 @@ final class TinkersClient implements ModClient {
             throw new RpcException("invalid", "the stencil table did not take that selection: " + e);
         }
     }
-
-    @Override public void keys(JsonArray out) {}
-    @Override public boolean press(Bot bot, String key) { return false; }
-    @Override public void usedInAir(BotConnection conn, ItemStack held) {}
-    @Override public void tick(Bot bot, EntityPlayerMP p) {}
-    @Override public void worn(EntityPlayerMP p, List<Worn> out) {}
 }

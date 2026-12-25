@@ -15,7 +15,8 @@ import com.google.gson.JsonElement;
  * What one mod's code in a player's game client does for that player: what its keys do, what its items do when
  * used in the air, what it does every tick, which of its buttons exist only in its drawing of a screen. A bot has no
  * client, so its body does these the way that mod's client code does them, sending the mod's own messages to the
- * server ({@link ModClients#send}). Each implementation names the client code it stands in for.
+ * server ({@link ModClients#send}). Each implementation names the client code it stands in for, and has only the
+ * parts its mod has.
  */
 interface ModClient {
 
@@ -34,34 +35,38 @@ interface ModClient {
     }
 
     /** Its keys that reach the server, as {key, name, category}: key is the game's own name for the binding. */
-    void keys(JsonArray out);
+    default void keys(JsonArray out) {}
 
     /**
      * Presses one of its keys, the bot's sneaking already set as the player holds Shift. False when the key is not
      * one of its own.
      */
-    boolean press(Bot bot, String key);
+    default boolean press(Bot bot, String key) {
+        return false;
+    }
 
     /** What its client does after the held item is used in the air (opens the item's screen, say). */
-    void usedInAir(BotConnection conn, ItemStack held);
+    default void usedInAir(BotConnection conn, ItemStack held) {}
 
     /**
      * Every tick of a bot, inside the player's own tick after the mods' handlers have run: what its client does each
      * tick (what holding jump does with a worn thing, for one).
      */
-    void tick(Bot bot, EntityPlayerMP p);
+    default void tick(Bot bot, EntityPlayerMP p) {}
 
     /** What the player wears that it keeps outside the armor slots. */
-    void worn(EntityPlayerMP p, List<Worn> out);
+    default void worn(EntityPlayerMP p, List<Worn> out) {}
 
     /**
      * Buttons of the open screen that only its client draws: {key, kind:"button", label}, or {key, kind:"switch",
      * value} for one that shows a state it flips.
      */
-    void controls(Container c, JsonArray out);
+    default void controls(Container c, JsonArray out) {}
 
     /** Presses such a button, as a click on it does. False when the screen has no such button of its own. */
-    boolean pressControl(Bot bot, Container c, String key);
+    default boolean pressControl(Bot bot, Container c, String key) {
+        return false;
+    }
 
     /**
      * Brings such a control that has a state ({kind:"switch", value}) to a value. False when the screen has no such

@@ -38,13 +38,12 @@ function makeWakePolicy(): WakePolicy {
     aliases: [],
     owners: [],
     mode: 'mention',
-    conversationWindowMs: 60_000,
     ...DEFAULT_WAKE_TUNING,
   }
 }
 
 function makeWakeState(): WakeState {
-  return { now: NOW, lastExchange: new Map(), lastHurtWake: 0, canceledBySelf: false, failureStreak: 0, botOnline: true }
+  return { now: NOW, listening: new Map(), lastHurtWake: 0, canceledBySelf: false, failureStreak: 0, botOnline: true }
 }
 
 describe('WatcherStore', () => {

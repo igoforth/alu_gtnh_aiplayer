@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { _, initI18n, t } from '@/i18n'
 import { api, authLost } from '@/lib/api'
+import { useShownBot } from '@/lib/bot'
 import { environmentOf, envTone, startPolling, stopPolling, usePanel } from '@/lib/data'
 import { clearLog, startLog } from '@/lib/logstore'
 import { startSquad, stopSquad } from '@/lib/squad'
@@ -23,6 +24,9 @@ function Shell() {
   const [session, setSession] = useState<Session>('asking')
   /** The server's name /api/session gives before login (empty when it has none). */
   const [loginServer, setLoginServer] = useState('')
+  // Another bot shown: the address changed without a hashchange, so the page is read from it again, and the pages
+  // are made anew, with nothing of the bot before in them
+  const bot = useShownBot()
   const route = useRoute()
   const s = usePanel()
 
@@ -65,7 +69,7 @@ function Shell() {
   return (
     <>
       {session === 'login' ? <Login env={env} onLoggedIn={showApp} /> : null}
-      {session === 'app' ? <App route={route} tone={env.tone} onLogout={showLogin} /> : null}
+      {session === 'app' ? <App key={bot ?? ''} route={route} tone={env.tone} onLogout={showLogin} /> : null}
       <Toast />
     </>
   )

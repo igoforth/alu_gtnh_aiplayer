@@ -7,6 +7,13 @@
 //   replayReasoning  false (default) | true: whether fields such as reasoning_content in responses are sent back in
 //   later requests
 //
+// Tools found by search: Chat Completions has no deferred tool definitions, so `tools` is the request's list as it
+// is (the loaded tools, find_tools and use_tool) and deferredTools are not sent. The list never changes during a
+// conversation: the prompt caches of OpenAI and DeepSeek match from the start of the prompt, where the tools are
+// (developers.openai.com/api/docs/guides/prompt-caching, api-docs.deepseek.com/guides/kv_cache), and llama.cpp, vLLM
+// and Ollama render the tools into the first system block of the chat template, so one added tool would have the
+// whole prompt evaluated again (30 to 60 s for 20,000 tokens on a local card). A found tool is run through use_tool.
+//
 // Images: this API lets only user messages carry images (the content of a tool message can only be text). So images
 // from tool results go into a user message right after them, each preceded by a sentence saying which tool result
 // above it belongs to; the tool message keeps a sentence saying the image is in the next message.

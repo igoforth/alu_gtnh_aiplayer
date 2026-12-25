@@ -43,12 +43,49 @@ export const CONTAINER_KINDS_ALL = 2000
  * them).
  */
 export const KINDS_PER_LINE = 30
+/** One container looked at by itself (radius 0) lists this many kinds a page. */
+export const KINDS_PER_PAGE = 60
+/** A query is at most this many words (the body's limit). */
+const QUERY_MOST_WORDS = 8
+
+/** The words of a query: a kind is listed when every one of them is found in it. */
+function queryWords(query: string | undefined): string[] {
+  return (query ?? '').toLowerCase().split(/\s+/).filter((w) => w.length > 0).slice(0, QUERY_MOST_WORDS)
+}
+
+/** The body looks for words in ids, the names the server has (English) and ore names: other scripts are matched here. */
+const bodyCanMatch = (words: readonly string[]): boolean => words.every((w) => /^[\x21-\x7e]+$/.test(w))
+
+/**
+ * Matches and pages a container's kinds here, as the body does for {match, kindsOffset}: for a body that does not
+ * know them, and for words it cannot match (a name in the bot's own language). Only over the kinds the body gave.
+ */
+function kindsHere(c: ContainerInfo, words: readonly string[], offset: number, limit: number): ContainerInfo {
+  const all = mergeItems(c.items ?? [])
+  const found = words.length === 0 ? all : all.filter((m) => {
+    const text = `${nameOf(m) ?? ''}\n${nameOf(m, { lang: 'zho' }) ?? ''}\n${m.name ?? ''}\n${itemKey(m)}`.toLowerCase()
+    return words.every((w) => text.includes(w))
+  })
+  const page = found.slice(offset, offset + limit)
+  const after = found.length - Math.min(found.length, offset) - page.length
+  // The stacks as the body gave them, of the kinds on this page: what each carries (durability, data) stays with it
+  const kept = new Set(page.map((m) => itemKey(m)))
+  const { moreKinds: _more, matched: _matched, ...rest } = c
+  return {
+    ...rest,
+    items: (c.items ?? []).filter((it) => kept.has(itemKey(it))),
+    kinds: c.kinds ?? all.length + (c.moreKinds ?? 0),
+    ...(words.length > 0 ? { matched: found.length } : {}),
+    // What the body itself left out comes after everything it gave; of those nothing is known to match
+    ...(after + (words.length === 0 ? (c.moreKinds ?? 0) : 0) > 0 ? { moreKinds: after + (words.length === 0 ? (c.moreKinds ?? 0) : 0) } : {}),
+  }
+}
 
 /** Containers the body didn't list completely (older bodies don't know kinds and give at most 60 per container). */
 const cutByServer = (c: ContainerInfo): boolean => (c.moreKinds ?? 0) > 0 && c.kind !== 'me_terminal' && c.kind !== 'me_network'
 /** An ME network with more kinds than the body can give at once (the body gives the most numerous ones). */
 const hugeNetwork = (c: ContainerInfo): boolean => (c.moreKinds ?? 0) > 0 && (c.kind === 'me_terminal' || c.kind === 'me_network')
-const HUGE_NETWORK_NOTE = `An ME network holding more than ${2000} kinds is listed only as far as that, most first: find_in_storage still finds any particular item in it.`
+const HUGE_NETWORK_NOTE = `An ME network holding more than ${2000} kinds is listed only as far as that, most first: find_in_containers still finds any particular item in it.`
 
 /**
  * Only one terminal per ME network keeps its items: in the order given (nearest first), the first with items keeps
@@ -100,23 +137,31 @@ function pages(total: number, size: number): number {
   return Math.max(1, Math.ceil(total / size))
 }
 
+/** Said under a page of several containers when some have more kinds than a line shows. */
+const MORE_KINDS_NOTE = 'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 goes through all of it a page at a time, and "query" lists only the kinds that match (in a program, r.data.containers has every kind).'
+
 /** Said under a whole container whose listing marks stacks with data. */
 export const DATA_SLOTS_NOTE = '<data: slot N> marks stacks that carry data of their own (a tool\'s parts and statistics, what a stick or cell holds): inspect_item with "at" this container and those slots reads it.'
 
 export const listContainers: Tool = {
   name: 'list_containers',
-  description: `Containers around you or around "at", nearest first, a page at a time: position, name, kind (chest, [drawers], [drawer controller], [machine], [ME terminal]), slots used and contents merged per item (the first ${KINDS_PER_LINE} kinds of each; radius 0 lists one container whole). Drawer and ME network counts are what is really stored. "AUTOMATED" marks a container with a hopper or pipe attached: part of your owner's automation.`,
+  description: `Containers around you or around "at", nearest first: position, name, kind (chest, drawers, machine), slots used and contents merged per item (the first ${KINDS_PER_LINE} kinds of each; radius 0: one container, ${KINDS_PER_PAGE} kinds a page). Drawer and ME network counts are what is really stored. "AUTOMATED" marks a container with a hopper or pipe attached: part of your owner's automation.`,
   inputSchema: obj({
-    radius: int(`Search radius in blocks (default 16, up to ${BASE_RADIUS}: a whole base). 0: only the container at "at", with everything in it.`, { min: 0, max: BASE_RADIUS }),
+    radius: int(`Search radius in blocks (default 16, up to ${BASE_RADIUS}: a whole base). 0: only the container at "at".`, { min: 0, max: BASE_RADIUS }),
     page: int(`Page (${CONTAINERS_PER_PAGE} containers per page, default 1).`, { min: 1 }),
+    query: str('Only kinds with these words in name, id, ore.'),
     at: AT,
   }),
-  async run(ctx, input: { radius?: number; page?: number; at?: At }): Promise<ToolResult | string> {
+  async run(ctx, input: { radius?: number; page?: number; query?: string; at?: At }): Promise<ToolResult | string> {
     const radius = input.radius ?? 16
     // radius 0 means "just this one container": it has to be said which one
     if (radius === 0 && !input.at) return fail('radius 0 looks at one container: give its position as "at".')
     const page = input.page ?? 1
-    const offset = (page - 1) * CONTAINERS_PER_PAGE
+    // One container by itself: the page is a page of its kinds
+    const one = radius === 0
+    const offset = one ? 0 : (page - 1) * CONTAINERS_PER_PAGE
+    const kindsOffset = one ? (page - 1) * KINDS_PER_PAGE : 0
+    const words = queryWords(input.query)
     // Farther than the body can see at once: look at each piece once, put them together sorted by distance, and page
     // here
     if (radius > CONTAINERS_MAX_RADIUS) {
@@ -124,43 +169,67 @@ export const listContainers: Tool = {
       if ('error' in wide) return fail(wide.error)
       const { containers, total, of, looked } = wide
       if (total === 0) return `No containers within ${radius} blocks of ${of} (${looked}).`
-      const paged = containers.slice(offset, offset + CONTAINERS_PER_PAGE)
-      if (paged.length === 0) return fail(`There is no page ${page}: ${containers.length} container(s) within ${radius} blocks, ${pages(containers.length, CONTAINERS_PER_PAGE)} page(s).`)
+      const read = containers.slice(offset, offset + CONTAINERS_PER_PAGE)
+      if (read.length === 0) return fail(`There is no page ${page}: ${containers.length} container(s) within ${radius} blocks, ${pages(containers.length, CONTAINERS_PER_PAGE)} page(s).`)
+      const paged = words.length > 0 ? read.map((c) => kindsHere(c, words, 0, CONTAINER_KINDS_ALL)) : read
       const lines = paged.map((c) => `- ${formatContainer(c, KINDS_PER_LINE)}`)
       const range = containers.length > paged.length ? `containers ${offset + 1}–${offset + paged.length} of ${containers.length} (page ${page} of ${pages(containers.length, CONTAINERS_PER_PAGE)}), nearest first` : `${containers.length} container(s)`
       const notes: string[] = []
       if (total > containers.length) notes.push(`Only ${containers.length} of the ${total} containers there were read (at most ${STOCK_MAX_CONTAINERS} at a time): give a smaller radius or "at" to see the others.`)
-      if (paged.some((c) => mergeItems(c.items ?? []).length > KINDS_PER_LINE || cutByServer(c))) notes.push('Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 lists everything in it (in a program, r.data.containers has every kind).')
+      if (paged.some((c) => mergeItems(c.items ?? []).length > KINDS_PER_LINE || cutByServer(c))) notes.push(MORE_KINDS_NOTE)
       if (paged.some(holdsCoverItems)) notes.push(COVER_NOTE)
-      if (paged.some(hugeNetwork)) notes.push(HUGE_NETWORK_NOTE)
+      if (read.some(hugeNetwork)) notes.push(HUGE_NETWORK_NOTE)
       return { content: [`Within ${radius} blocks of ${of} (${looked}): ${range}.`, ...lines, ...notes].join('\n'), data: { total, offset, containers: paged }, keepWhole: true }
     }
     const from = await lookFrom(ctx, input.at)
-    // Everything in each container is wanted: the data for programs is complete, and how many kinds per container the
-    // text lists is decided below
-    const res = await ctx.bridge.worldContainers(from.center, { radius, offset, limit: CONTAINERS_PER_PAGE, kinds: CONTAINER_KINDS_ALL })
+    // Several containers: every kind of each is wanted (the data for programs is complete, and how many the text
+    // lists is decided below). One by itself: a page of its kinds, which the body cuts and matches
+    const byBody = bodyCanMatch(words)
+    const paging = one && byBody
+    let res = await ctx.bridge.worldContainers(from.center, {
+      radius,
+      offset,
+      limit: CONTAINERS_PER_PAGE,
+      kinds: paging ? KINDS_PER_PAGE : CONTAINER_KINDS_ALL,
+      ...(paging && kindsOffset > 0 ? { kindsOffset } : {}),
+      ...(words.length > 0 && byBody ? { match: words.join(' ') } : {}),
+    })
+    // A body that pages and matches kinds says so in its answer. One that does not gave the first kinds only: ask it
+    // for all of them, and page and match here
+    const bodyPaged = typeof res.kindsOffset === 'number'
+    const bodyMatched = words.length === 0 || (byBody && res.match !== undefined)
+    if (paging && !(bodyPaged && bodyMatched)) res = await ctx.bridge.worldContainers(from.center, { radius, offset, limit: CONTAINERS_PER_PAGE, kinds: CONTAINER_KINDS_ALL })
+    const here = one ? !(paging && bodyPaged && bodyMatched) : !bodyMatched
     // Older bodies don't know offset / limit and give everything at once: cut a page here
     const all = res.containers ?? []
-    const paged = res.offset === undefined && all.length > CONTAINERS_PER_PAGE ? all.slice(offset, offset + CONTAINERS_PER_PAGE) : all
+    const read = res.offset === undefined && all.length > CONTAINERS_PER_PAGE ? all.slice(offset, offset + CONTAINERS_PER_PAGE) : all
     // How many containers there are in all is what the body says (when it doesn't say, it is those that came back)
     const total = res.total ?? (res.offset === undefined ? all.length : offset + all.length)
     if (total === 0) return radius === 0 ? `There is no container at ${from.of}.` : `No containers within ${radius} blocks of ${from.of}.${from.hint}`
-    if (paged.length === 0) return fail(`There is no page ${page}: ${total} container(s) within ${radius} blocks, ${pages(total, CONTAINERS_PER_PAGE)} page(s).`)
-    // Only one container (radius 0, or it is the only one in range): list everything in it. With several, only the
-    // first few kinds of each
-    const whole = radius === 0 || total === 1
-    const lines = paged.map((c) => `- ${formatContainer(c, whole ? Number.POSITIVE_INFINITY : KINDS_PER_LINE)}`)
+    if (read.length === 0) return fail(`There is no page ${page}: ${total} container(s) within ${radius} blocks, ${pages(total, CONTAINERS_PER_PAGE)} page(s).`)
+    const paged = here ? read.map((c) => kindsHere(c, words, kindsOffset, one ? KINDS_PER_PAGE : CONTAINER_KINDS_ALL)) : read
+    if (one && page > 1 && paged.every((c) => (c.items ?? []).length === 0)) {
+      const kinds = paged[0]?.matched ?? paged[0]?.kinds
+      return fail(`There is no page ${page} of its kinds${kinds !== undefined ? `: ${kinds} kind(s)${words.length > 0 ? ' match' : ''}, ${pages(kinds, KINDS_PER_PAGE)} page(s)` : ''}.`)
+    }
+    // Only one container (radius 0, or it is the only one in range): a full page of its kinds, with the stacks that
+    // carry data marked. With several, only the first few kinds of each
+    const whole = one || total === 1
+    const lines = paged.map((c) => `- ${formatContainer(c, whole ? KINDS_PER_PAGE : KINDS_PER_LINE, { dataSlots: whole })}`)
     const range = total > paged.length ? `containers ${offset + 1}–${offset + paged.length} of ${total} (page ${page} of ${pages(total, CONTAINERS_PER_PAGE)}), nearest first` : `${total} container(s)`
-    // Some weren't listed completely: say how to see everything, so that "N more kinds" doesn't become something it
+    // Some weren't listed completely: say how to see the rest, so that "N more kinds" doesn't become something it
     // can't see
     const notes: string[] = []
-    if (!whole && paged.some((c) => mergeItems(c.items ?? []).length > KINDS_PER_LINE || cutByServer(c))) {
-      notes.push('Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 lists everything in it (in a program, r.data.containers has every kind).')
-    }
+    const more = paged.some((c) => mergeItems(c.items ?? []).length > (whole ? KINDS_PER_PAGE : KINDS_PER_LINE) || (c.moreKinds ?? 0) > 0)
+    // An older body that cut its list gave all it can: there is nothing to page on to
+    const old = read.filter(cutByServer).length
+    const cut = here && old > 0
+    if (one && (more || page > 1) && !cut) notes.push(`Kinds ${kindsOffset + 1} on, ${KINDS_PER_PAGE} a page${paged.some((c) => c.kind === 'me_terminal' || c.kind === 'me_network') ? ', most numerous first' : ''}: "page" ${page + 1} goes on, and "query" lists only the kinds with those words in their name, id or ore name.`)
+    else if (whole && more && !cut) notes.push(`Only its first ${KINDS_PER_PAGE} kinds are shown: list_containers with "at" it and radius 0 goes through all of them a page at a time, and "query" lists only the kinds that match.`)
+    else if (!whole && more) notes.push(MORE_KINDS_NOTE)
     if (paged.some(holdsCoverItems)) notes.push(COVER_NOTE)
-    const old = paged.filter(cutByServer).length
-    if (whole && old > 0) notes.push('The game server did not list all of it (its mod is too old to list more than 60 kinds of a container). find_in_storage still finds a particular item in it.')
-    if (paged.some(hugeNetwork)) notes.push(HUGE_NETWORK_NOTE)
+    if (whole && cut) notes.push('The game server did not list all of it (its mod is too old to list more than 60 kinds of a container). find_in_containers still finds a particular item in it.')
+    if (here && read.some(hugeNetwork)) notes.push(HUGE_NETWORK_NOTE)
     if (whole && paged.some((c) => (c.items ?? []).some((it) => it.dataSlots?.length))) notes.push(DATA_SLOTS_NOTE)
     return { content: [`Within ${radius} blocks of ${from.of}: ${range}.`, ...lines, ...notes].join('\n'), data: { total, offset, containers: paged }, keepWhole: true }
   },
@@ -391,7 +460,7 @@ export const listStock: Tool = {
       ...(total > containers.length ? [`Only ${containers.length} of ${total} containers were read (at most ${STOCK_MAX_CONTAINERS} at a time): the totals are not complete. Use a smaller radius, or "at" where the storage is.`] : []),
       // Every container was asked for in full: those still incomplete can only come from an older body (which doesn't
       // know kinds and gives at most 60 per container)
-      ...(truncated > 0 ? [`The game server did not list everything in ${truncated} container(s) (its mod is too old to list more than 60 kinds of a container): what it left out is missing from these totals. find_in_storage still finds a particular item.`] : []),
+      ...(truncated > 0 ? [`The game server did not list everything in ${truncated} container(s) (its mod is too old to list more than 60 kinds of a container): what it left out is missing from these totals. find_in_containers still finds a particular item.`] : []),
     ]
     const filter = [word ? `containing "${i.contains!.trim()}"` : '', i.below !== undefined ? `with fewer than ${i.below}` : ''].filter(Boolean).join(' and ')
     if (list.length === 0) return { content: `${notes.join(' ')} None ${filter || 'at all'}.`, data: { items: [] } }

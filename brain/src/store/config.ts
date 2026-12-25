@@ -6,6 +6,7 @@ import path from 'node:path'
 import { ADAPTERS, isProviderKind } from '../llm/index.ts'
 import type { Adapter, ProviderConfig, ProviderKind } from '../llm/index.ts'
 import { FILE_MODE, readJson, writeJsonAtomic } from './files.ts'
+import { CONTEXT_WINDOW_MAX, CONTEXT_WINDOW_MIN } from './context-window.ts'
 import type { SquadRole } from './squad.ts'
 import { boolean, fields, isTrue, string, text, wholeFrom, withDefault } from '../fields.ts'
 import { defined, errorText, isRecord, stringsOf, trimmedText } from '../util.ts'
@@ -77,11 +78,16 @@ const readBridge = fields({
 export type BridgeConfig = ReturnType<typeof readBridge>
 
 const readWake = fields({
-  /** mention: triggers only when its name is mentioned or they just talked; all: every chat message triggers. */
+  /**
+   * mention: chat triggers only when its name is mentioned, or the talk line asked to hear that player's reply; all:
+   * every chat message triggers.
+   */
   mode: (raw): 'mention' | 'all' => (raw === 'all' ? 'all' : 'mention'),
   /**
-   * After a player talks with the bot, for how many seconds its name isn't needed. 5 minutes by default: 60 seconds
-   * proved too short in practice, since it ignored messages without its name that came a little over a minute later.
+   * How many seconds the talk line listens for a reply it asked to hear (say and whisper with listen); 0: it does not
+   * listen. The key is from when this was a fixed window after every exchange, and stays so stored configs keep working.
+   * 5 minutes by default: 60 seconds proved too short in practice, since it ignored answers without its name that came
+   * a little over a minute later.
    */
   conversationWindowSec: amount(300, 0, 3600),
 })
@@ -269,6 +275,8 @@ const readBot = fields({
 })
 export type BotConfig = ReturnType<typeof readBot>
 
+const readContextWindow = optionalAmount(CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX)
+
 const readModelSettings = fields({
   maxOutputTokens: optionalAmount(4096, 1, 1_000_000),
   temperature: (raw) => (typeof raw === 'number' && Number.isFinite(raw) ? Math.min(2, Math.max(0, raw)) : undefined),
@@ -280,6 +288,13 @@ const readModelSettings = fields({
    * really sent to it; when off (the default), only a text description is given.
    */
   vision: (raw): boolean | undefined => (raw === true ? true : undefined),
+  /**
+   * How many tokens this model's context holds, when that is less than the limits assume (a locally hosted model:
+   * what the server was started with, e.g. Ollama's num_ctx). With it set, the history threshold, the size of a tool
+   * result and the call that writes a handoff note are held to what fits (agent/window.ts). Absent: the configured
+   * limits are used as they are.
+   */
+  contextWindow: (raw) => (raw === 0 ? undefined : readContextWindow(raw)),
 })
 
 /** A model under a provider, and the settings that belong to the model. */
@@ -477,7 +492,8 @@ function isLegacyProvider(raw: unknown): boolean {
 /** A provider plus one of its models → the "one API, one model" config the model call layer wants. */
 export function resolveModel(provider: StoredProvider, model: ModelConfig): ProviderConfig {
   const { models: _models, options: shared, ...service } = provider
-  const { id: _id, label: _label, name, options, ...settings } = model
+  // contextWindow is for the limits of the line that uses the model, not for the client that calls it
+  const { id: _id, label: _label, contextWindow: _window, name, options, ...settings } = model
   return { ...service, model: name, ...settings, ...(shared || options ? { options: { ...shared, ...options } } : {}) }
 }
 

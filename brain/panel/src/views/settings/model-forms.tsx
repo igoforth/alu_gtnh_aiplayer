@@ -332,6 +332,7 @@ interface ModelValues {
   maxOut: string
   temp: string
   timeout: string
+  contextWindow: string
   extraBody: string
   options: OptionValues
   vision: boolean
@@ -349,6 +350,7 @@ export function ModelForm({ provider, model, isNew }: { provider: Provider; mode
     maxOut: model?.maxOutputTokens !== undefined ? String(model.maxOutputTokens) : '',
     temp: model?.temperature !== undefined ? String(model.temperature) : '',
     timeout: model?.timeoutMs ? String(Math.round(model.timeoutMs / 1000)) : '',
+    contextWindow: model?.contextWindow !== undefined ? String(model.contextWindow) : '',
     extraBody: model?.extraBody ? JSON.stringify(model.extraBody, null, 2) : '',
     options: initialOptions(adapter, 'model', m.options),
     vision: model?.vision === true,
@@ -362,6 +364,7 @@ export function ModelForm({ provider, model, isNew }: { provider: Provider; mode
     if (v.maxOut !== '') out.maxOutputTokens = Number(v.maxOut)
     if (v.temp !== '') out.temperature = Number(v.temp)
     if (v.timeout !== '') out.timeoutMs = Number(v.timeout) * 1000
+    if (v.contextWindow !== '') out.contextWindow = Number(v.contextWindow)
     if (adapter?.ignoresExtraBody !== true) {
       const eb = parseJsonField(v.extraBody, _('Extra request parameters'))
       if (eb) out.extraBody = eb
@@ -433,6 +436,23 @@ export function ModelForm({ provider, model, isNew }: { provider: Provider; mode
             value={v.timeout}
             onChange={(ev) => edit({ timeout: ev.currentTarget.value })}
             placeholder={_('Default 120')}
+          />
+        </Field>
+        <Field
+          label={_('Context window (tokens)')}
+          htmlFor="mf2-window"
+          hint={_(
+            'For a locally hosted model: the context length its server runs it with (Ollama num_ctx, llama.cpp -c, vLLM --max-model-len). The history is then compacted, and tool results cut, to fit it. Leave empty for a model with hundreds of thousands of tokens.',
+          )}
+        >
+          <input
+            id="mf2-window"
+            type="number"
+            min={16000}
+            step={1000}
+            value={v.contextWindow}
+            onChange={(ev) => edit({ contextWindow: ev.currentTarget.value })}
+            placeholder={_('Empty: large')}
           />
         </Field>
         <div>

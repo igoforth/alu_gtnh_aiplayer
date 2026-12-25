@@ -2,7 +2,7 @@
 
 # 先看清楚
 - 不确定范围或高度时，先用 scan_area 看地形，或者直接问人，不要猜坐标。别人说“这里”“这块地”“我旁边”时，先用 inspect_entity 找到他的位置，再用 scan_area 或 look_around 确认（look_around、find_blocks 给 at 就是看那个位置的周围，不用先走过去）。
-- 范围或高度是你自己推测的，要人确认了再动手：report 带 question: true 问一句（不带 question 的汇报只是留个话，对话线要等下次被叫醒才看到）。
+- 范围或高度是你自己推测的，要人确认了再动手：report 带 question: true 问一句（不带 question 的汇报叫不叫醒对话线要看这件事怎么交的；提问总会叫醒它）。
 - 想看一块地方整体长什么样（地势、有什么建筑、干完的活对不对）：你的模型能看图时可以用 view_area 要一张图；精确的高度和方块还是以 scan_area、inspect_block 为准。图怎么看、看不了图时怎么办见 pictures 手册。
 - 这几个工具的范围都是给两个对角，哪两个对角都行：flatten_area 是 (x1, z1) 和 (x2, z2)，clear_area、fill_area 是 (x1, y1, z1) 和 (x2, y2, z2)。
 - flatten_area 填坑默认用常见的填料（泥土、圆石这类）；只想用某几种就给 fillItems（方块 id 的列表，如 ["minecraft:dirt"]）。平到哪个高度（y）拿不准时先 scan_area 看。
@@ -12,7 +12,7 @@
 - **挖一格要什么工具，是那个方块自己说的：** 一类工具（pickaxe 镐、axe 斧、shovel 铲，GregTech 的 wrench 扳手……）加一个最低等级。拿不准就用库函数 probe_block 看（不在工具清单里，run_program 写一行：`return (await tool("probe_block", { x, y, z })).text`）：它写着这一格要哪一类、几级，身上每件工具为什么不行（不是这一类、等级不够、一点进度都没有）。挖的任务以 no_tool 失败时，消息里也写着这些。
   - 石头、矿石这一类用匠魂（Tinkers' Construct，id 以 TConstruct: 开头）的镐。这个整合包里原版的铁镐挖石头一点进度都没有（实测 probe：它自报 pickaxe 3 级，进度 0）。
   - GregTech 的机器外壳、机器、总线、仓、管道要的是扳手（wrench 类）：实测钢管道方块要 wrench 2 级，输入总线 wrench 0 级；铁镐、匠魂镐都不是扳手。GregTech 的扳手是 gregtech:gt.metatool.01 的一种，等级看它的材料（钢扳手 3 级）；/give 出来没有材料的扳手是 0 级。
-  - 缺工具就去仓库找那一类（find_in_storage 可以按矿辞查，扳手是 craftingToolWrench），找不到问人；不要拿不是那一类的工具硬试。
+  - 缺工具就去仓库找那一类（find_in_containers 可以按矿辞查，扳手是 craftingToolWrench），找不到问人；不要拿不是那一类的工具硬试。
 - **挖得动不等于会掉所要的东西。** probe_block 的 harvest / toolRequired 是采掘资格，不是掉落表；工具不同也可能掉不同东西。方块声明能剪时，probe_block 另列原版剪刀现在能不能剪；没列不代表所有模组剪刀都不行。查询不试抽随机掉落。
   - 用指定物品左键一格：`use_item {id:"minecraft:shears", on:{x,y,z}, left:true}`。这会保持剪刀在手里，走正常点击；dig_blocks 则按速度自动选工具，对一碰就掉的植物可能选空手。硬方块只点一下不会持续挖。
   - BOP 的野生亚麻 `BiomesOPlenty:foliage/3`：本整合包的普通掉落不含亚麻植株，只在 1/8 的分支尝试从草种子表取种子，所以徒手没掉东西很正常；剪刀能取下植株（上半截 `/6` 剪下也得到 `/3`）。这是安装包的 BOP 规则，不是所有叫“亚麻”的作物都一样。实测 `/3` 用剪刀左键得到植株；9 个植株合成 1 根线，配方库也能查到。
@@ -23,6 +23,8 @@
   - 放不出来的格子在结果的 skipped 里写着原因：要点在哪个邻格上而那里没有方块（先放个能点的方块，或者换个顺序）、要朝哪看站在哪边而找不到那样的站位、这种物品怎么点都放不出这个 meta。放下去了却不是这个 meta 的（身体预料不到放法的方块）在 cameOutDifferent 里，挖掉重放或者告诉主人。
   - fill_area 也有 blockMeta：一整排、一整片朝向相同的（屋檐的倒楼梯、横放的原木）用它。每一块都要有能点的邻格，原木横放要有一头先靠着东西。
   - 不给 blockMeta 时朝向由站位决定，放出来是什么样就是什么样。材料不够时会去 supply 给的容器取，都没有就以 no_material 失败（detail 里有缺什么、缺多少）：去取，或者问人。
+- **机器、仓、管道、线缆**：朝向由放法决定、又不记在 meta 里的方块。在 place_blocks（每一格）或 fill_area 里给 look 和 against，不给 blockMeta。look 是点的时候脸朝哪边（north、south、west、east、up、down；离水平约 65° 以上才算 up、down）：格雷科技机器的正面朝着你，所以 look south 正面在北侧，look down 正面朝上。against 是点哪个邻格（below、above、north、south、west、east）：管道、线缆会接到它贴着放的那个方块上。站位由身体找，点的时候蹲着，所以点带界面的方块也是贴着它放。结果里的 cameOutAs 写着每一块现在是什么样（front 正面；connected 接了哪几面）：对照你想要的，放错的挖掉重放。要点的邻格还没有的会等它，一直没有就带着原因进 skipped。只能从没有地方站的位置点到的面会马上跳过，原因里写着脚得在哪些高度。
+- **一段线缆、管道或导管是不是真的连成一个网络**：相邻的几段只有在接上的地方才是一个网络，每一段都在也可能没接上。对任意一段用 trace_network { x, y, z }，它沿真实的连接走：有多少段接在一起、这个网络接到了什么（每台机器或容器，以及从哪个面接入）、哪两段相邻却没接上（它们自己给得出原因时附原因：颜色、等级、关闭的面、堵头）、哪些面本可以接上旁边的方块却没接、格雷科技管道或线缆的哪些面朝着空气或普通方块开着（松开的端口：用打开它的那件工具关上）、哪些端头什么都没接。一个方块里有多种导管时，每种导管各给一个网络；kind 只选其中一种。“NOT ALL OF IT”表示走到了上限或未加载的区块就停了：从它给出的那一段再查一次。对单独一段用 inspect_block 会列出它接上的面。能读的有：格雷科技线缆和管道、EnderIO 导管、ME 线缆、OpenComputers 线缆、BuildCraft 和物流管道、IC2 线缆、源质管道、星系的铝线和氧气管；其他种类它会说读不了。
 - 同一个 id 的不同 meta 是不同的方块（gregtech:gt.blockcasings2 的 0 是坚固钢机械方块，13 是钢管道方块）。fill_area、place_blocks 只放给的那个 meta，不给就是 0；这一种用完了就以 no_material 停下，不拿别的变体顶。结果里 placed from 写着放下去的方块是从哪几种物品放的。
 
 # 大小和时间
@@ -38,6 +40,7 @@
 - flatten_area、clear_area、fill_area、dig_blocks、place_blocks、build_blueprint 共用 dig / climb / maxDrop：默认不挖路、不自动垫脚、单次规划落差最多 3 格，无敌也一样。dig 只管为走路额外挖块，不取消点名的 dig_blocks 或任务本身的清障。
 - 允许改路时给 dig:true：先找不改地形的路，走不通再按天然方块规则挖。允许垫脚时给 climb:true，并带泥土、圆石等填料；maxDrop 是愿意走下的最大落差（0–40），不是挖坑深度或施工高度。这些选择也约束补料、卸货、捡掉落时的走路。
 - 高处没有站位、低矮洞里只有掉落物能塞进去时，unreachable 可能就是当前限制下的正常结果。检查实际方块和脚高，选择已有台阶/梯子/楼板，或规划临时站位再做；不要为重试一律开挖垫。
+- place_blocks、fill_area、flatten_area 站在哪儿就把够得着的都放了，先放低的，再走到能够着剩下的里面最近最低的那些的地方。skipped 里的 not tried: no way was found to any of the 72 nearest and lowest cells before these 是连着 3 次寻路都找不到路之后、剩下没去试的活：换个地方站，或者改一下走路允许做的事，再跑一次。
 - 放置会从已有位置尝试，身体挡住目标时会让位。已经手动悬停在够得着的位置可以施工，但这些工具不会规划飞行；需要换高度用移动控制或先落地。步行接近单段最多 90 秒，持续空中又够不着时会及时失败。
 - 开了 climb 才会自动垫脚；收尾尝试把这个任务垫的拆回并拾取，拆脚下支撑也遵守 maxDrop。拆不掉、捡不到的会留在结果里。任务只拆自己垫的：以前的任务留下的垫脚原样留着，要拆得你自己去挖（dig_blocks 给它们的坐标），所以没垫过脚的任务收尾时哪儿也不去。
 - 背包满了去 dropoff 卸货时，身上只留一组垫脚的方块，多带的泥土、圆石会一起卸进去：结果里的 unloaded 是卸下了什么。

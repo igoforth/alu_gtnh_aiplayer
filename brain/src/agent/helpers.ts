@@ -22,7 +22,7 @@
 //   the start the talk line is told which ones hadn't finished (woken once).
 //   The whole course of a finished one is saved for the panel to show and for helper_status to look through.
 //
-// Calling the model, running tools and logging use the same set as the two lines: runTool, modelToolSpecs,
+// Calling the model, running tools and logging use the same set as the two lines: runTool, lineToolSpecs,
 // RunRecorder, modelCallText and the format of log entries.
 // The loop of a turn is its own: the one for the two lines (agent.ts) is entangled with history, compaction, halting,
 // the event queue and routines, none of which a helper needs.
@@ -33,7 +33,7 @@ import type { FeedbackToolCall } from '../store/feedback.ts'
 import type { HelperRecord, HelperState, HelperStep, HelperStore, HelperSummary } from '../store/helpers.ts'
 import { _, t } from '../i18n/agent.ts'
 import { clip } from '../tools/format.ts'
-import { HELPERS_MAX, HELPER_TOOLS, modelToolSpecs } from '../tools/index.ts'
+import { HELPERS_MAX, HELPER_TOOLS, lineToolSpecs } from '../tools/index.ts'
 import type { HelperAccess, LineName, ToolContext } from '../tools/index.ts'
 import { whenAborted } from './agent.ts'
 import type { AgentSettings } from './agent.ts'
@@ -43,8 +43,10 @@ import type { AgentEvent, HelperEnd } from './events.ts'
 import { toolParts } from './parts.ts'
 import type { BrainParts, Caches } from './parts.ts'
 import { buildHelperPrompt } from './prompt.ts'
-import { LIVE_IMAGES_MAX, ProgramRuns, TRACE_CALLS_KEPT, argumentsText, callBrief, callModel, llmErrorText, runToolCall } from './steps.ts'
+import { LIVE_IMAGES_MAX, ProgramRuns, TRACE_CALLS_KEPT, argumentsText, callBrief, callMeant, callModel, llmErrorText, runToolCall } from './steps.ts'
 import type { OwnLog } from './steps.ts'
+import { requestTokens, windowLimits } from './window.ts'
+import type { ModelWindow, WindowLimits } from './window.ts'
 import { atMost, defined, errorText, firstLine, keepLast } from '../util.ts'
 
 export { HELPERS_MAX }
@@ -61,7 +63,7 @@ export interface HelpersDeps extends BrainParts {
   /** How many steps each helper may take at most (helperMaxSteps in the settings). */
   maxSteps(): number
   /** The model helpers use. When the owner hasn't chosen one for them, the layer above provides the talk line's. */
-  model: { llm(): LlmClient | undefined; name(): string | undefined; canSee(): boolean }
+  model: { llm(): LlmClient | undefined; name(): string | undefined; canSee(): boolean; window(): ModelWindow }
   caches: Caches
   /** The text worker_status gives (agent/lines.ts). */
   workerStatus(detail: boolean): Promise<string>
@@ -144,10 +146,19 @@ const END_EN: Record<HelperEnd, string> = {
   interrupted: 'was cut off by a brain restart',
 }
 
+const FULL_NOTE = (): string =>
+  _('[System] Your context is nearly full. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the line that sent you as it is: what you have found and thought so far, and what you have not finished looking into.')
+
 const FINAL_NOTE = (steps: number): string =>
   _('[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the line that sent you as it is: what you have found and thought so far, and what you have not finished looking into.', { steps })
 
 export class Helpers {
+  /** The limits helpers run with: the configured ones, held to what their model's context window allows. */
+  private limits(): WindowLimits {
+    const { contextWindow, maxOutputTokens } = this.deps.model.window()
+    return windowLimits(contextWindow, this.deps.settings(), maxOutputTokens)
+  }
+
   private readonly deps: HelpersDeps
   private readonly running = new Map<string, Running>()
   private nextId: number
@@ -376,7 +387,9 @@ export class Helpers {
         methods: this.deps.methods?.list(),
       }),
     })
-    const tools = modelToolSpecs(HELPER_TOOLS, { canSee, line: 'helper' })
+    const lineSpecs = lineToolSpecs(HELPER_TOOLS, { canSee, line: 'helper', foundBy: llm.loadsFoundTools ? 'reference' : 'call' })
+    const tools = lineSpecs.tools
+    const deferredTools = llm.loadsFoundTools ? lineSpecs.deferred : []
     const ctx = this.toolContext(r, settings.botName, canSee)
     // Where the body is, who is online and what time it is at the moment of sending: useful for designing and for
     // finding things (what couldn't be obtained is stated in it)
@@ -399,14 +412,18 @@ export class Helpers {
         return this.finish(r, 'budget', lastText, sentences(_("Today's model usage reached its limit ({{limit}} tokens, the two lines and the helpers together); it stopped at step {{step}}.", { limit, step: rec.steps }), lastText ? _('Below is the last thing it wrote before that.') : ''))
       }
       // The limit is reached: one more chance, without tools, to write up what it has so far as its reply
-      const final = rec.steps >= rec.maxSteps
+      // A helper's history is not compacted: when the next request would no longer fit its model's context window, it
+      // writes up what it has, as at the step limit
+      const requestMax = this.limits().requestMax
+      const full = rec.steps > 0 && requestMax !== undefined && requestTokens({ system, tools, messages }) > requestMax
+      const final = rec.steps >= rec.maxSteps || full
       if (final) {
         const last = messages[messages.length - 1]
-        if (last && last.role === 'user') last.content.push({ type: 'text', text: FINAL_NOTE(rec.maxSteps) })
+        if (last && last.role === 'user') last.content.push({ type: 'text', text: full ? FULL_NOTE() : FINAL_NOTE(rec.maxSteps) })
       }
       let result: GenerateResult
       try {
-        result = await this.callModel(r, llm, { system, messages: keepLatestImages(messages, LIVE_IMAGES_MAX), tools, signal }, rec.steps + 1, final)
+        result = await this.callModel(r, llm, { system, messages: keepLatestImages(messages, LIVE_IMAGES_MAX), tools, ...(deferredTools.length > 0 ? { deferredTools } : {}), signal }, rec.steps + 1, final)
       } catch (e) {
         if (signal.aborted) return this.finish(r, 'stopped', lastText)
         const before = lastText ? _('Below is the last thing it wrote before that.') : ''
@@ -429,16 +446,18 @@ export class Helpers {
       const calls = result.message.content.filter((p) => p.type === 'tool_call')
       if (final) {
         const ignored = calls.length === 0 ? '' : calls.length === 1 ? _('It also wanted to call 1 tool in this step; that call was not run.') : _('It also wanted to call {{count}} tools in this step; they were not run.', { count: calls.length })
-        const limitNote =
-          text.length > 0
+        const limitNote = full
+          ? _("Its context was nearly full ({{steps}} steps in), so it wrote this without calling more tools.", { steps: rec.steps })
+          : text.length > 0
             ? _('It reached the {{max}}-step limit for each helper; this is what it wrote in the step at the limit, when it could no longer call tools.', { max: rec.maxSteps })
             : _('It reached the {{max}}-step limit for each helper; it wrote nothing in the step at the limit, so below is the last thing it wrote before that.', { max: rec.maxSteps })
-        return this.finish(r, 'limit', text.length > 0 ? text : lastText, sentences(limitNote, ignored))
+        return this.finish(r, full ? 'context' : 'limit', text.length > 0 ? text : lastText, sentences(limitNote, ignored))
       }
       if (calls.length === 0) return this.finish(r, 'done', text)
 
       const results: UserPart[] = []
-      for (const call of calls) {
+      for (const made of calls) {
+        const call = callMeant(HELPER_TOOLS, made)
         const started = performance.now()
         const refused = signal.aborted ? 'Not executed: you were stopped before this call ran.' : undefined
         const { res, part, pictures } = await runToolCall(call, { log: r.log, where: { step: rec.steps }, tools: HELPER_TOOLS, ctx, cutOff: result.stopReason === 'max_tokens', pictures: this.deps.pictures }, refused)
@@ -562,6 +581,7 @@ export class Helpers {
       ...toolParts(this.deps, {
         botName,
         canSee,
+        maxResultChars: () => this.limits().toolResultMaxChars,
         trace: () => ({
           instruction:
             sender(r.record) === 'work'

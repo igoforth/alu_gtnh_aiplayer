@@ -1,9 +1,11 @@
-// "Base methods": records of how this base makes things, taught by the owner or decided by the bot itself. They are
-// structured, saved to disk (methods.json), grow over time, and survive restarts and history compaction.
+// "Base methods": what a squad knows about its base in one world. Records of how this base makes things, taught by the
+// owner or decided by the bot itself, and where things are and how they are arranged. They are structured, saved to
+// disk (methods.json in the squad's folder of the loaded world, store/world.ts), grow over time, and survive restarts
+// and history compaction.
 // total_materials follows them when breaking down materials; the places it would look anyway (looking up how to make
 // something, looking at machines) include the relevant entry too.
 //
-// There are six kinds of entries:
+// There are eight kinds of entries:
 //   part     how a kind of part is made: by ore dictionary prefix (plate, stick, …, optionally limited to a material)
 //   → which method, from which stock (plate ← bending machine, from ingot).
 //   ready    treated as ready-made and not broken down further: an ore dictionary prefix (ingot), an ore dictionary
@@ -19,6 +21,13 @@
 //   order    which of several methods comes first when there is no more specific rule (there is only one such entry).
 //   machine  what a certain machine (by coordinates) is dedicated to, where its input and output containers are, and
 //   what about it must not be touched.
+//   location a named spot in this world: its position and dimension (or a box, for an area) and one line on what is
+//   there or what it is for. It is knowledge only: it makes no home and no map waypoint.
+//   setup    how one part of the base is arranged and run: short free text naming the locations it involves, what
+//   feeds what, the settings that matter.
+// A machine entry stays a kind of its own beside locations: it is keyed by the block's position and is shown by the
+// tools that look at that block, while a location is keyed by its name and may be an area. Looking for what is near a
+// position finds both.
 // Each entry has: who decided it (the owner said so / the bot decided itself), when, and why (one sentence).
 //
 // This file only stores and looks up by key; whether an entry is right (whether the method is known, whether the
@@ -27,17 +36,19 @@
 import path from 'node:path'
 import { flag, listOf, needed, number, oneOf, record, string, text, withDefault, words } from '../fields.ts'
 import { fileStamp, readNumbered, writeJsonAtomic } from './files.ts'
-import { isRecord, stringsOf, trimmedText } from '../util.ts'
+import { defined, isRecord, stringsOf, trimmedText } from '../util.ts'
 
 export type MethodBy = 'owner' | 'self'
 export const METHODS_MAX = 600
 export const METHOD_WHY_MAX_CHARS = 200
 export const METHOD_TEXT_MAX_CHARS = 300
+export const METHOD_NAME_MAX_CHARS = 60
+export const SETUP_TEXT_MAX_CHARS = 1500
 
 interface Common {
   /**
-   * The key of this entry: part:plate, part:plate:Steel, thing:<the thing's key>, order, machine:x,y,z. Writing the
-   * same key changes the entry.
+   * The key of this entry: part:plate, part:plate:Steel, thing:<the thing's key>, order, machine:x,y,z,
+   * location:<name>, setup:<name>. Writing the same key changes the entry.
    */
   key: string
   by: MethodBy
@@ -141,16 +152,38 @@ export interface MachineMethod extends Common, MethodPos {
   keep?: string
 }
 
-export type Method = PartMethod | ReadyMethod | SameMethod | ThingMethod | OrderMethod | MachineMethod
+/** A named spot in this world. */
+export interface LocationMethod extends Common, MethodPos {
+  kind: 'location'
+  name: string
+  dim: number
+  /** The opposite corner, when the location is an area and not one block. */
+  to?: MethodPos
+  /** What is there, or what it is for: one line. */
+  what: string
+}
+
+/** How one part of the base is arranged and run. */
+export interface SetupMethod extends Common {
+  kind: 'setup'
+  name: string
+  text: string
+}
+
+export type Method = PartMethod | ReadyMethod | SameMethod | ThingMethod | OrderMethod | MachineMethod | LocationMethod | SetupMethod
 
 export const partKey = (prefix: string, material?: string): string => (material ? `part:${prefix}:${material}` : `part:${prefix}`)
 export const thingKey = (thing: string): string => `thing:${thing}`
 export const ORDER_KEY = 'order'
 export const machineKey = (p: MethodPos): string => `machine:${p.x},${p.y},${p.z}`
 export const readyKey = (text: string, meta?: number): string => `ready:${text}${meta !== undefined ? `/${meta}` : ''}`
+/** Names are told apart without regard to case or surrounding space. */
+const nameKey = (name: string): string => name.trim().replace(/\s+/g, ' ').toLowerCase()
+export const locationKey = (name: string): string => `location:${nameKey(name)}`
+export const setupKey = (name: string): string => `setup:${nameKey(name)}`
 export const sameKey = (use: string, over: string): string => `same:${use}>${over}`
 
-const KIND_ORDER: Record<Method['kind'], number> = { part: 0, ready: 1, same: 2, order: 3, thing: 4, machine: 5 }
+const KIND_ORDER: Record<Method['kind'], number> = { part: 0, ready: 1, same: 2, order: 3, thing: 4, machine: 5, location: 6, setup: 7 }
 
 const readPos: (raw: unknown) => MethodPos | undefined = record({ x: needed(number), y: needed(number), z: needed(number) })
 const readPairs = listOf((p): [string, number] | undefined => (Array.isArray(p) && typeof p[0] === 'string' && typeof p[1] === 'number' ? [p[0], p[1]] : undefined))
@@ -189,6 +222,17 @@ const KINDS: { [K in Method['kind']]: (raw: unknown) => Omit<Extract<Method, { k
     collect: readPos,
     keep: words(METHOD_TEXT_MAX_CHARS),
   }),
+  location: record({
+    kind: needed(oneOf('location')),
+    name: needed(words(METHOD_NAME_MAX_CHARS)),
+    x: needed(number),
+    y: needed(number),
+    z: needed(number),
+    dim: needed(number),
+    to: readPos,
+    what: upTo(METHOD_TEXT_MAX_CHARS),
+  }),
+  setup: record({ kind: needed(oneOf('setup')), name: needed(words(METHOD_NAME_MAX_CHARS)), text: needed(words(SETUP_TEXT_MAX_CHARS)) }),
 }
 
 /**
@@ -199,7 +243,21 @@ function parse(raw: unknown): Method | undefined {
   const common = readCommon(raw)
   const kind = isRecord(raw) && typeof raw.kind === 'string' && Object.hasOwn(KINDS, raw.kind) ? (raw.kind as Method['kind']) : undefined
   const own = kind && KINDS[kind](raw)
-  return common && own ? ({ ...common, ...own, ...(kind === 'order' ? { key: ORDER_KEY } : {}) } as Method) : undefined
+  // These are kept under the key their content gives, whatever the file says
+  const key = own && (own.kind === 'order' ? ORDER_KEY : own.kind === 'location' ? locationKey(own.name) : own.kind === 'setup' ? setupKey(own.name) : undefined)
+  return common && own ? ({ ...common, ...own, ...defined({ key }) } as Method) : undefined
+}
+
+/**
+ * How far a position is from an entry that has a place, in blocks (0 inside an area); undefined for an entry without
+ * a place, or one known to be in another dimension. A machine recorded without a dimension counts as being in any.
+ */
+export function distanceTo(m: Method, p: MethodPos, dim?: number): number | undefined {
+  if (m.kind !== 'location' && m.kind !== 'machine') return undefined
+  if (dim !== undefined && m.dim !== undefined && m.dim !== dim) return undefined
+  const far = m.kind === 'location' && m.to ? m.to : m
+  const axis = (a: number, b: number, v: number): number => Math.max(Math.min(a, b) - v, 0, v - Math.max(a, b))
+  return Math.hypot(axis(m.x, far.x, p.x), axis(m.y, far.y, p.y), axis(m.z, far.z, p.z))
 }
 
 /** The file may be shared by the brains of a squad: it is read again whenever another process has written it. */
@@ -223,7 +281,7 @@ export class MethodStore {
 
   /**
    * All entries: kinds of parts, treated as ready-made, preferences for the same materials, the overall order,
-   * specific things, machines; within each kind, the ones recorded first come first.
+   * specific things, machines, locations, setups; within each kind, the ones recorded first come first.
    */
   list(): Method[] {
     this.refresh()

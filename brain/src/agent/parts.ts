@@ -13,7 +13,6 @@ import type { MethodAccess } from '../tools/methods.ts'
 import type { ManualAccess, MemoryAccess, QuestProgressCache, ReminderAccess, SurroundingsCache, ToolContext } from '../tools/index.ts'
 import type { FirstPersonRenderer } from '../vision/renderer.ts'
 import { defined } from '../util.ts'
-import type { AgentSettings } from './agent.ts'
 import type { PendingReminder } from './context.ts'
 import type { RunLogStore } from './run-log.ts'
 
@@ -63,6 +62,8 @@ export interface Caches {
 export interface ToolCaller {
   botName: string
   canSee: boolean
+  /** What a single tool result is cut to: the owner's limit, held to what the caller's model has room for (window.ts). */
+  maxResultChars(): number
   /** What it was doing, for a feedback book entry. */
   trace(): Pick<FeedbackContext, 'turn' | 'instruction' | 'recentTools' | 'tasks'>
   /**
@@ -73,14 +74,14 @@ export interface ToolCaller {
 }
 
 /** The part of a tool's context that is the same for whoever calls it. */
-export function toolParts(parts: BrainParts & { settings(): AgentSettings; caches: Caches }, caller: ToolCaller): Omit<ToolContext, 'hooks'> {
+export function toolParts(parts: BrainParts & { caches: Caches }, caller: ToolCaller): Omit<ToolContext, 'hooks'> {
   const { bridge, memory, manuals, reminders, log, packdata, design, planner, firstPerson, methods, chatLog, feedback, caches } = parts
   return {
     botName: caller.botName,
     ...caches,
     activityLog: log,
     canSeeImages: () => caller.canSee,
-    maxResultChars: () => parts.settings().toolResultMaxChars,
+    maxResultChars: () => caller.maxResultChars(),
     now: () => parts.now?.() ?? Date.now(),
     ...defined({ bridge, memory, manuals, reminders, packdata, design, planner, firstPerson, methods, chatLog }),
     ...(feedback && {

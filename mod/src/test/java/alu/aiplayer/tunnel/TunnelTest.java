@@ -203,6 +203,28 @@ class TunnelTest {
     }
 
     @Test
+    void aStreamWhoseFirstFrameComesAfterAHigherNumberedOnesIsStillOpened() throws Exception {
+        BlockingQueue<byte[]> back = new LinkedBlockingQueue<>();
+        PanelRelay alone = new PanelRelay("Steve", back::add, panel, false);
+        byte[] second = "GET /api/second HTTP/1.1\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1);
+        byte[] first = "GET /api/first HTTP/1.1\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1);
+        alone.frame(Frames.data(2, second, 0, second.length));
+        alone.frame(Frames.data(1, first, 0, first.length));
+        String a = relayed(), b = relayed();
+        assertTrue(a != null && b != null && (a + b).contains("/api/first") && (a + b).contains("/api/second"), a + b);
+        // Both are answered and closed, and what comes late for one that ended opens nothing.
+        int closed = 0;
+        while (closed < 2) {
+            byte[] frame = back.poll(5, TimeUnit.SECONDS);
+            assertTrue(frame != null, "a stream was left open");
+            if (Frames.type(frame) == Frames.CLOSE) closed++;
+        }
+        alone.frame(Frames.data(1, first, 0, first.length));
+        assertNull(panel.requests.poll(300, TimeUnit.MILLISECONDS));
+        alone.close();
+    }
+
+    @Test
     void nothingPastTheSaidLengthReachesThePanel() throws Exception {
         String second = "GET /api/second HTTP/1.1\r\nX-Aiplayer-Tunnel-Key: the-key\r\n\r\n";
         assertTrue(direct("POST /api/x HTTP/1.1\r\nContent-Length: 2\r\n\r\nok" + second).startsWith("HTTP/1.1 200 "));

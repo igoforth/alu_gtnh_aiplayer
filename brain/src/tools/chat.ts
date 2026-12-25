@@ -2,9 +2,9 @@ import { _ } from '../i18n/agent.ts'
 import { ChatChunker, flattenChatText, normalizeChatText, splitChatText } from './chat-chunk.ts'
 import { COMMANDS, COMMAND_MAX_CHARS, PLAYER_NAME_RE, SAY_LINE_CHARS, SAY_MAX_CHARS, WHISPER_ECHO_RE, WHISPER_FAILED_RE, WHISPER_MAX_CHARS } from './commands.ts'
 import type { BridgeApi } from '../bridge/api.ts'
-import { obj, str } from './schema.ts'
+import { arr, bool, obj, str } from './schema.ts'
 import { fail } from './types.ts'
-import type { Tool } from './types.ts'
+import type { Tool, ToolContext } from './types.ts'
 
 /**
  * Chat is a single line: line breaks are collapsed to spaces. A leading / is removed: if the body implements bot.chat
@@ -128,6 +128,29 @@ export function spokenTrouble(s: Spoken): string | undefined {
   return notes.length > 0 ? _('Not all of this was said: {{notes}}. What was not said can be said later.', { notes: notes.join(_('; ')) }) : undefined
 }
 
+/** How many players one say can listen for. */
+export const LISTEN_MAX_PLAYERS = 5
+
+const SAY_LISTEN =
+  'Listen for a reply: the players named here wake you with their next chat lines even without your name. Use it when this message asks them something or you expect them to continue. It is used up once you have taken a turn on their reply (listen again there if needed) and lapses after the wait your owner set.'
+export const WHISPER_LISTEN = "true: also listen for this player's reply in public chat, as say's listen does."
+
+/**
+ * The sentence a say or whisper with listen ends on: what the talk line is listening for now (agent.ts keeps the
+ * listens and writes the sentence). Names that can't be player names are left out and named.
+ */
+function listenNote(ctx: ToolContext, players: readonly string[]): string {
+  const names = [...new Set(players.map((p) => p.trim()).filter((p) => p.length > 0))]
+  if (names.length === 0) return ''
+  const bad = names.filter((p) => !PLAYER_NAME_RE.test(p))
+  const good = names.filter((p) => PLAYER_NAME_RE.test(p))
+  const notes = [
+    ...(good.length > 0 ? [ctx.listen ? ctx.listen.listenTo(good) : 'Not listening for a reply: this line does not take chat.'] : []),
+    ...(bad.length > 0 ? [`Not listening for ${bad.map((p) => `"${p}"`).join(', ')}: not a valid player name.`] : []),
+  ]
+  return ` ${notes.join(' ')}`
+}
+
 /**
  * The talk line speaks in public chat: everyone on the server sees it. Text it writes without calling a tool is only
  * for the owner on the panel, and nobody in the game sees it.
@@ -137,8 +160,8 @@ export function spokenTrouble(s: Spoken): string | undefined {
 export const say: Tool = {
   name: 'say',
   description: `Say something in public chat: everyone on the server sees it. (Text you write without a tool is seen only by your owner on the control panel.) A chat line holds at most ${SAY_LINE_CHARS} characters: longer text goes out as several lines, about one a second, at most ${SAY_MAX_CHARS} characters at a time. Markdown marks are removed.`,
-  inputSchema: obj({ text: str('What to say.') }, ['text']),
-  async run(ctx, input: { text: string }) {
+  inputSchema: obj({ text: str('What to say.'), listen: arr(SAY_LISTEN, str('Exact player name.'), { max: LISTEN_MAX_PLAYERS }) }, ['text']),
+  async run(ctx, input: { text: string; listen?: string[] }) {
     const spoken = await speakInChat(ctx.bridge, ctx.botName, input.text)
     if (spoken.outcome === 'empty') return fail('Nothing was said: the text is empty once markdown marks are removed.')
     if (spoken.outcome === 'unsent') {
@@ -157,15 +180,15 @@ export const say: Tool = {
       spoken.lines !== undefined && spoken.lines > 1 ? `Said in public chat, as ${spoken.lines} lines of at most ${SAY_LINE_CHARS} characters, going out about one a second.` : 'Said in public chat.',
       ...(spoken.cutChars > 0 ? [`The last ${spoken.cutChars} characters were cut off: one say holds at most ${SAY_MAX_CHARS}. Say the rest in another say.`] : []),
       ...(spoken.droppedLines > 0 ? [`The last ${spoken.droppedLines} line(s) were not sent: too many chat lines of yours were still waiting to go out.`] : []),
-    ].join(' ')
+    ].join(' ') + listenNote(ctx, input.listen ?? [])
   },
 }
 
 export const whisper: Tool = {
   name: 'whisper',
   description: `Send a private message to one player (only they see it). At most ${WHISPER_MAX_CHARS} characters.`,
-  inputSchema: obj({ player: str('Exact player name.'), message: str('What to tell them.') }, ['player', 'message']),
-  async run(ctx, input: { player: string; message: string }) {
+  inputSchema: obj({ player: str('Exact player name.'), message: str('What to tell them.'), listen: bool(WHISPER_LISTEN) }, ['player', 'message']),
+  async run(ctx, input: { player: string; message: string; listen?: boolean }) {
     if (!PLAYER_NAME_RE.test(input.player)) return fail(`"${input.player}" is not a valid player name`)
     const whole = chatLine(input.message)
     if (whole.length === 0) return fail('message is empty')
@@ -189,6 +212,6 @@ export const whisper: Tool = {
     ctx.hooks.spoke?.({ kind: 'whisper', to: input.player, text })
     const unusual = output.filter((line) => !WHISPER_ECHO_RE.test(line))
     const cut = whole.length > text.length ? ` Only the first ${text.length} of ${whole.length} characters were sent: a whisper holds at most ${WHISPER_MAX_CHARS}. Send the rest in another whisper.` : ''
-    return `${unusual.length > 0 ? `Whisper sent. The server replied: ${unusual.join(' | ')}` : 'Whisper sent.'}${cut}`
+    return `${unusual.length > 0 ? `Whisper sent. The server replied: ${unusual.join(' | ')}` : 'Whisper sent.'}${cut}${input.listen === true ? listenNote(ctx, [input.player]) : ''}`
   },
 }

@@ -1,0 +1,8 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "{{zone}} is not a time zone. Give an IANA name such as America/Chicago or Asia/Kolkata, or leave it empty for the zone of the machine the brain runs on."
+msgstr "{{zone}} 不是时区。请填 IANA 名称，比如 America/Chicago 或 Asia/Shanghai；留空就用大脑所在机器的时区。"

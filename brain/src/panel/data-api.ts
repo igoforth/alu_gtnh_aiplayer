@@ -145,6 +145,8 @@ export interface StatusDeps {
   awayIdle?(): boolean
   /** Which server this instance is connected to (the name the owner gave it and the rules they wrote). */
   environment?(): { name: string; rules: string }
+  /** The world the game server has loaded, as the body reported it. */
+  world?(): { id: string; name?: string } | undefined
   /**
    * Helpers the talk line sent off: those thinking and those finished recently, and the model they use. Absent for a
    * brain without helpers.
@@ -243,6 +245,7 @@ export async function panelStatus(deps: StatusDeps, now: number, t: Translate): 
   return {
     time: now,
     environment: deps.environment?.() ?? { name: '', rules: '' },
+    world: deps.world?.() ?? null,
     // Helpers the talk line sent off (absent for a brain without helpers)
     ...(helpers ? { helpers } : {}),
     agents: [
@@ -412,7 +415,7 @@ export function itemTooltips(tooltips: TooltipTable | undefined, params: URLSear
 
 const NO_METHODS = N_('This brain has no "base methods" store')
 /** How many entries there are of each kind, to start counting from. */
-const NO_ENTRIES = { part: 0, ready: 0, same: 0, order: 0, thing: 0, machine: 0 }
+const NO_ENTRIES = { part: 0, ready: 0, same: 0, order: 0, thing: 0, machine: 0, location: 0, setup: 0 }
 
 /** The local packdata needed to check an entry (recipe book, item table, fluid table). */
 export interface MethodsEnv {
@@ -422,8 +425,8 @@ export interface MethodsEnv {
 }
 
 /**
- * GET /api/methods: base methods, the records of how this base makes things (taught by the owner or decided by the
- * bot itself). All entries, each with line: one line for people to read (the same as it sees with base_methods, with
+ * GET /api/methods: base methods, what the squad has recorded about its base in the loaded world: how it makes things
+ * (taught by the owner or decided by the bot itself), its locations and its setups. All entries, each with line: one line for people to read (the same as it sees with base_methods, with
  * the recipes of specific items matched back to their current numbers). available is false without this store.
  */
 export function methodsList(methods: MethodAccess | undefined, env: MethodsEnv): unknown {
@@ -435,8 +438,8 @@ export function methodsList(methods: MethodAccess | undefined, env: MethodsEnv):
 /**
  * PUT /api/methods: records an entry or changes one (one with the same key is replaced). The body is the same as the
  * arguments of the set_base_method tool:
- * part + way (+ from, material), id / fluid + recipe, order, machine + does (+ feed, collect, keep), and why on top
- * of that.
+ * part + way (+ from, material), id / fluid + recipe, order, machine + does (+ feed, collect, keep), location + at +
+ * dim + what (+ to), setup + text, and why on top of that. A location written here needs its dim.
  * What is written on the panel counts as set by the owner (by is owner when absent). The checks are the same as the
  * tool's: whether the name of the method is known, and whether the recipe can make the thing.
  */

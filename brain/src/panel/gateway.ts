@@ -13,7 +13,7 @@ import { SQUAD_GONE_MS } from '../store/squad.ts'
 export const SQUAD_KEY_HEADER = 'x-aiplayer-squad-key'
 
 /** What of a browser's request reaches the member. Cookies, the Origin and the client's address stay behind. */
-const PASSED_ON = ['accept', 'accept-language', 'content-type', 'content-length', 'last-event-id', 'x-panel-lang'] as const
+const PASSED_ON = ['accept', 'accept-language', 'content-type', 'content-length', 'last-event-id', 'x-panel-lang', 'if-none-match'] as const
 /** What of the member's answer does not reach the browser: its cookies, and what belongs to the one connection. */
 const KEPT_BACK = new Set(['set-cookie', 'connection', 'keep-alive', 'transfer-encoding'])
 

@@ -9,7 +9,7 @@
 - **身体** `mod/…/act/MeNetworks.java`（新）：认出电缆上的终端部件（终端、合成终端、样板终端），不打开界面读它那个网络里存着的物品；界面打开以后读列表、点列表里的一项。AE2 只在这个类的内部类里出现，没装 AE2 时不加载。
 - **存取** `ContainerSession`：容器位置是带终端的电缆时，自己找终端在哪个面、点那个面开界面，走新的一段（phase 6）。取：够一组 Shift+左键，不足一组拿起一组、放下要的个数、其余放回列表。存：整组 Shift+左键自己的格子，部分数量用鼠标拆。`ContainerTrip` 到了以后不在终端正面就绕到正面（和抽屉一样）。
 - **查看** `world.containers` 列出终端（`kind:"me_terminal"`），`world.stock` 把网络算进去，`world.player` 的“指着什么”认得终端。同一个网络的几个终端只有离中心最近的带着内容，其余带 `sameNetworkAs`。
-- **大脑**：`list_containers` / `list_stock` / `find_in_storage` 认 `me_terminal`；切成几块查时按 `network` 再合一遍，一个网络不算两遍。`containers` 手册加了“ME 网络”一节。
+- **大脑**：`list_containers` / `list_stock` / `find_in_containers` 认 `me_terminal`；切成几块查时按 `network` 再合一遍，一个网络不算两遍。`containers` 手册加了“ME 网络”一节。
 - **编译依赖**：`mod/dependencies.gradle` 加了 AE2 `rv3-beta-1095-GTNH` 和 GTNHLib `0.11.54`（都是 `compileOnly`，GTNH 2.9.0 清单里的版本；AE2 的部件接口继承了 GTNHLib 的类型，编译时要它）。
 
 点列表里的一项，用的是 `ContainerMEMonitorable.setTargetStack` + `doMonitorableAction`：这就是服务器收到客户端 `PacketMonitorableAction` 时执行的两步，耗电、安全权限、一下给多少都由 AE2 自己算。没有直接往网络里注入或抽取。
