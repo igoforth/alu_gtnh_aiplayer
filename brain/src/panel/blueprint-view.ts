@@ -24,31 +24,30 @@ import type { BlueprintData, PlanBox } from '../tools/blueprint.ts'
 import { dataWithLocalNames, nameOf } from '../tools/format.ts'
 import { N_ } from '../i18n/index.ts'
 import { RecentMap } from '../util.ts'
-import { CAUSE_ONLY } from './data-api.ts'
-import type { Reject } from './data-api.ts'
+import { HttpError, accepted, bad } from './answers.ts'
 
 /**
  * How to view it (the four kinds of rough pictures): read from the URL. The layer number is y in the box (layers is
  * from which layer to which this box covers) and is converted to the layer number used when drawing.
  */
-export function pictureRequest(q: URLSearchParams, layers: [number, number], reject: Reject): { spec: ViewSpec; size: number; plain: boolean } {
+export function pictureRequest(q: URLSearchParams, layers: [number, number]): { spec: ViewSpec; size: number; plain: boolean } {
   const view = q.get('view') ?? 'iso'
   const from = q.get('from')
   let spec: ViewSpec
   if (view === 'iso') {
-    if (from !== null && !(CORNERS as readonly string[]).includes(from)) return reject(400, 'bad_request', N_('For the isometric view, from is one of the four corners: {{corners}}'), { corners: CORNERS })
+    if (from !== null && !(CORNERS as readonly string[]).includes(from)) throw bad(N_('For the isometric view, from is one of the four corners: {{corners}}'), { corners: CORNERS })
     spec = { view, from: (from as Corner | null) ?? 'southeast' }
   } else if (view === 'side') {
-    if (from !== null && !(SIDES as readonly string[]).includes(from)) return reject(400, 'bad_request', N_('For the side view, from is one of the four sides: {{sides}}'), { sides: SIDES })
+    if (from !== null && !(SIDES as readonly string[]).includes(from)) throw bad(N_('For the side view, from is one of the four sides: {{sides}}'), { sides: SIDES })
     spec = { view, from: (from as Side | null) ?? 'south' }
   } else if (view === 'layer') {
     const layer = Number(q.get('layer') ?? String(layers[0]))
-    if (!Number.isInteger(layer) || layer < layers[0] || layer > layers[1]) return reject(400, 'bad_request', N_("This picture's layers are {{from}} to {{to}}"), { from: layers[0], to: layers[1] })
+    if (!Number.isInteger(layer) || layer < layers[0] || layer > layers[1]) throw bad(N_("This picture's layers are {{from}} to {{to}}"), { from: layers[0], to: layers[1] })
     spec = { view, layer: layer - layers[0] }
   } else if (view === 'top') {
     spec = { view }
   } else {
-    return reject(400, 'bad_request', N_('view is one of iso, top, side, layer'))
+    throw bad(N_('view is one of iso, top, side, layer'))
   }
   const wanted = Number(q.get('size') ?? PICTURE_MAX_SIZE)
   const size = Number.isFinite(wanted) ? Math.max(64, Math.min(PICTURE_MAX_SIZE, Math.round(wanted))) : PICTURE_MAX_SIZE
@@ -75,7 +74,6 @@ export interface BlueprintViewDeps {
   localName(kind: BlockKind): string | undefined
   /** Data for the 3D preview (model in server.ts: with the texture atlas). */
   scene(grid: VoxelGrid, nameOf: (kind: BlockKind) => string | undefined): Scene
-  reject: Reject
   now(): number
 }
 
@@ -163,7 +161,7 @@ export class BlueprintViews {
   async picture(q: URLSearchParams): Promise<Buffer> {
     if (!q.has('v') && q.has('t')) return this.thumbnail(q)
     const got = await this.load(q, { version: q.get('v') ?? undefined })
-    const { spec, size, plain } = pictureRequest(q, [got.box.y1, got.box.y2], this.deps.reject)
+    const { spec, size, plain } = pictureRequest(q, [got.box.y1, got.box.y2])
     const key = JSON.stringify([got.head.name, got.version, got.box, spec, size, plain])
     let png = this.pictures.get(key)
     if (!png) {
@@ -174,12 +172,8 @@ export class BlueprintViews {
   }
 
   private draw({ grid, head }: Loaded, spec: ViewSpec, size: number, plain: boolean): Buffer {
-    try {
-      return renderView(grid, this.deps.looks(), spec, { maxSize: size, plain, title: /^[\x20-\x7e]+$/.test(head.name) ? `Blueprint "${head.name}"` : 'Blueprint' }).png
-    } catch (e) {
-      if (e instanceof GridError) return this.deps.reject(400, 'bad_request', CAUSE_ONLY, undefined, e)
-      throw e
-    }
+    const title = /^[\x20-\x7e]+$/.test(head.name) ? `Blueprint "${head.name}"` : 'Blueprint'
+    return accepted(GridError, 'bad_request', () => renderView(grid, this.deps.looks(), spec, { maxSize: size, plain, title }).png)
   }
 
   /**
@@ -189,16 +183,15 @@ export class BlueprintViews {
    * given directly, without asking the game and without expiring.
    */
   private async thumbnail(q: URLSearchParams): Promise<Buffer> {
-    const reject = this.deps.reject
     const name = this.planName(q)
     const stamp = q.get('t') ?? ''
     const m = /^(\d+)×(\d+)×(\d+)-(\d+)$/.exec(stamp)
-    if (!m) return reject(400, 'bad_request', N_('In a thumbnail address, t must be the "size-blocks" from the list, such as 11×12×12-496'))
+    if (!m) throw bad(N_('In a thumbnail address, t must be the "size-blocks" from the list, such as 11×12×12-496'))
     const [x, y, z] = [Number(m[1]), Number(m[2]), Number(m[3])]
     if (x * y * z > BLUEPRINT_READ_MAX_CELLS || Math.max(x, y, z) > PLAN_PICTURE_MAX_SIDE) {
-      return reject(400, 'too_large', N_('A large schematic ({{x}}×{{y}}×{{z}}, {{cells}} cells) gets no thumbnail in the list: click "View" to read it'), { x, y, z, cells: x * y * z })
+      throw new HttpError(400, 'too_large', N_('A large schematic ({{x}}×{{y}}×{{z}}, {{cells}} cells) gets no thumbnail in the list: click "View" to read it'), { x, y, z, cells: x * y * z })
     }
-    const { spec, size, plain } = pictureRequest(q, [0, Math.max(0, y - 1)], reject)
+    const { spec, size, plain } = pictureRequest(q, [0, Math.max(0, y - 1)])
     const how = JSON.stringify([spec, size, plain])
     const kept = this.thumbs.get(name)
     const drawn = kept?.stamp === stamp ? kept.pngs.get(how) : undefined
@@ -235,7 +228,7 @@ export class BlueprintViews {
   /** The blueprint name in the URL (without a path; .schematic is removed when present). */
   private planName(q: URLSearchParams): string {
     const name = (q.get('name') ?? '').trim().replace(/\.schematic$/i, '')
-    if (name.length === 0 || name.length > NAME_MAX_CHARS || name.includes('..') || /[/\\]/.test(name)) return this.deps.reject(400, 'bad_request', N_('The schematic name (without a path) is required'))
+    if (name.length === 0 || name.length > NAME_MAX_CHARS || name.includes('..') || /[/\\]/.test(name)) throw bad(N_('The schematic name (without a path) is required'))
     return name
   }
 
@@ -245,14 +238,13 @@ export class BlueprintViews {
    * minutes. Later requests wait for a read in progress instead of asking again.
    */
   private async load(q: URLSearchParams, opts: { fresh?: boolean; version?: string | undefined }): Promise<Loaded> {
-    const reject = this.deps.reject
     const name = this.planName(q)
     const asked: Partial<Record<keyof PlanBox, number>> = {}
     for (const k of ['x1', 'x2', 'y1', 'y2', 'z1', 'z2'] as const) {
       const text = q.get(k)
       if (text === null || text === '') continue
       const n = Number(text)
-      if (!Number.isInteger(n) || n < 0) return reject(400, 'bad_request', N_('{{name}} must be 0 or a positive whole number (a position in the schematic, counted from 0 at the lowest corner)'), { name: k })
+      if (!Number.isInteger(n) || n < 0) throw bad(N_('{{name}} must be 0 or a positive whole number (a position in the schematic, counted from 0 at the lowest corner)'), { name: k })
       asked[k] = n
     }
     const key = `${name}\n${JSON.stringify(asked)}`
@@ -279,19 +271,18 @@ export class BlueprintViews {
   }
 
   private async read(name: string, asked: Partial<Record<keyof PlanBox, number>>): Promise<Loaded> {
-    const reject = this.deps.reject
     const head = await readPlanHead(this.deps.bridge, name)
     const { size } = head
-    if (!(size.x > 0 && size.y > 0 && size.z > 0)) return reject(502, 'bad_answer', N_('The schematic {{name}} from the game side has no size'), { name })
+    if (!(size.x > 0 && size.y > 0 && size.z > 0)) throw new HttpError(502, 'bad_answer', N_('The schematic {{name}} from the game side has no size'), { name })
     // For each axis: from the given end (0 when absent) to the other given end (to the edge when absent, but at most
     // 256 blocks)
     const range = (axis: 'x' | 'y' | 'z'): [number, number] => {
       const max = size[axis] - 1
       const lo = asked[`${axis}1`] ?? 0
       const hi = Math.min(max, asked[`${axis}2`] ?? lo + PLAN_PICTURE_MAX_SIDE - 1)
-      if (lo > max) return reject(400, 'bad_request', N_('{{axis}}1 is {{low}}, but this schematic\'s {{axis}} runs from 0 to {{max}}'), { axis, low: lo, max })
-      if (hi < lo) return reject(400, 'bad_request', N_('{{axis}}2 ({{high}}) is less than {{axis}}1 ({{low}})'), { axis, high: hi, low: lo })
-      if (hi - lo + 1 > PLAN_PICTURE_MAX_SIDE) return reject(400, 'bad_request', N_('At most {{max}} cells per side can be viewed at once; {{axis}} {{low}} to {{high}} is {{cells}} cells'), { max: PLAN_PICTURE_MAX_SIDE, axis, low: lo, high: hi, cells: hi - lo + 1 })
+      if (lo > max) throw bad(N_('{{axis}}1 is {{low}}, but this schematic\'s {{axis}} runs from 0 to {{max}}'), { axis, low: lo, max })
+      if (hi < lo) throw bad(N_('{{axis}}2 ({{high}}) is less than {{axis}}1 ({{low}})'), { axis, high: hi, low: lo })
+      if (hi - lo + 1 > PLAN_PICTURE_MAX_SIDE) throw bad(N_('At most {{max}} cells per side can be viewed at once; {{axis}} {{low}} to {{high}} is {{cells}} cells'), { max: PLAN_PICTURE_MAX_SIDE, axis, low: lo, high: hi, cells: hi - lo + 1 })
       return [lo, hi]
     }
     const [x1, x2] = range('x')
@@ -302,7 +293,7 @@ export class BlueprintViews {
     try {
       cells = await readPlanCells(this.deps.bridge, name, box)
     } catch (e) {
-      if (e instanceof GridError) return reject(502, 'bad_answer', N_('The schematic data from the game side cannot be read: {{error}}'), undefined, e)
+      if (e instanceof GridError) throw new HttpError(502, 'bad_answer', N_('The schematic data from the game side cannot be read: {{error}}'), undefined, e)
       throw e
     }
     const hash = crypto.createHash('sha1')

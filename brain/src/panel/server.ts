@@ -3,8 +3,8 @@
 // (non-GET) has its Origin checked.
 // API keys can be written but never read: no endpoint returns a complete key.
 
-import { LANGUAGES, N_, TextError, defaultLanguage, isLanguage, languageOf, panelCatalog, translator } from '../i18n/index.ts'
-import type { Language, Translate, Vars } from '../i18n/index.ts'
+import { LANGUAGES, N_, defaultLanguage, isLanguage, languageOf, panelCatalog, translator } from '../i18n/index.ts'
+import type { Language, Translate } from '../i18n/index.ts'
 // Activity-log notes are stored, and the model reads them back (read_log), so they are written in the bot's language
 // with _(). Answers to the panel are N_() keys, translated into the request's language when they are sent.
 import { _ } from '../i18n/agent.ts'
@@ -68,12 +68,14 @@ import {
   sessionCookie,
   verifySessionValue,
 } from './auth.ts'
-import type { HelperStatus, MethodsEnv, PanelVars, Reject, TodoPanelAccess } from './data-api.ts'
+import { HttpError, accepted, available, bad, check, errorIn, found, given, messageIn, refusal } from './answers.ts'
+import type { Check, PanelVars, Refusals } from './answers.ts'
+import type { HelperStatus, MethodsEnv, TodoPanelAccess } from './data-api.ts'
 import type { MethodAccess } from '../tools/methods.ts'
-import { CAUSE_ONLY, blueprintRead, guideBooks, guidePage, guideSearch, helperStop, helperView, historyCompact, itemTooltips, logPage, methodsDelete, methodsList, methodsPut, panelStatus, runList, runRecords, todoDelete, todoEdit, todoList } from './data-api.ts'
+import { blueprintRead, guideBooks, guidePage, guideSearch, helperStop, helperView, historyCompact, itemTooltips, logPage, methodsDelete, methodsList, methodsPut, panelStatus, runList, runRecords, todoDelete, todoEdit, todoList } from './data-api.ts'
 import type { HistorySize } from './data-api.ts'
-import { fields, oneOf, string, withDefault } from '../fields.ts'
-import { RecentMap, errorText, isRecord, stringsOf } from '../util.ts'
+import { fields, needed, oneOf, record, string, text, withDefault } from '../fields.ts'
+import { RecentMap, isRecord, stringsOf } from '../util.ts'
 
 export interface PanelDeps {
   config: ConfigStore
@@ -227,56 +229,6 @@ const SECURITY_HEADERS: Record<string, string> = {
   'Content-Security-Policy': contentSecurityPolicy(),
 }
 
-/** An error for people to read: with an HTTP status code, and a message shown directly on the panel. */
-/**
- * `message` is an English key (marked with N_), translated into the request's language when it is sent. A list in
- * `vars` is joined with that language's separator; a `cause` (a lower layer's error) fills the key's {{error}}, a
- * TextError by its own key. CAUSE_ONLY as the message passes the cause on as the whole text.
- */
-class HttpError extends Error {
-  status: number
-  code: string
-  vars: PanelVars | undefined
-
-  constructor(status: number, code: string, message: string, vars?: PanelVars, cause?: unknown) {
-    super(message, cause === undefined ? undefined : { cause })
-    this.status = status
-    this.code = code
-    this.vars = vars
-  }
-}
-
-/** Endpoints in data-api.ts answer with this on an error. */
-const panelReject: Reject = (status, code, message, vars, cause) => {
-  throw new HttpError(status, code, message, vars, cause)
-}
-
-/** What was sent is not right. */
-const bad = (message: string, vars?: PanelVars): HttpError => new HttpError(400, 'bad_request', message, vars)
-
-/** The thing itself, or a 404 that says there is none. */
-function found<T>(thing: T | undefined | null, message: string): T {
-  if (thing === undefined || thing === null) throw new HttpError(404, 'not_found', message)
-  return thing
-}
-
-/** Runs a step whose refusals (errors of class `refusal`) are for people to read: they are passed on as they are. */
-function accepted<T>(refusal: abstract new (...args: never[]) => Error, code: string, step: () => T): T {
-  try {
-    return step()
-  } catch (e) {
-    throw e instanceof refusal ? new HttpError(400, code, CAUSE_ONLY, undefined, e) : e
-  }
-}
-
-/** By an error code of a lower layer: the status, code and message the panel answers with. */
-type Refusals = Readonly<Record<string, readonly [status: number, code: string, message: string]>>
-
-function refusal(table: Refusals, code: string, vars?: PanelVars): HttpError | undefined {
-  const answer = Object.hasOwn(table, code) ? table[code] : undefined
-  return answer && new HttpError(...answer, vars)
-}
-
 /** What the game server said instead of starting or stopping a member. */
 const SQUAD_REFUSALS: Refusals = {
   unknown_method: [501, 'old_body', N_("The mod on the game server is from before it ran squads itself: it cannot start or stop a member's brain")],
@@ -310,30 +262,37 @@ const textOf = withDefault(string, '')
 /** Whether it names an account whose skin to wear, or, as an empty string, the default skin. */
 const isSkinChoice = (v: unknown): v is string => typeof v === 'string' && (v.trim() === '' || isAccountName(v.trim()))
 
+/** Text of at most max characters. */
+const upTo = (max: number) => (v: unknown): boolean => typeof v === 'string' && v.length <= max
+
+/** What the leader's panel may set for a member it starts, within the body's limits. */
+const MEMBER_CHECKS: readonly Check[] = [
+  ['job', upTo(SQUAD_JOB_MAX_CHARS), BAD_JOB, { max: SQUAD_JOB_MAX_CHARS }],
+  ['style', upTo(SQUAD_STYLE_MAX_CHARS), N_('A speaking style is text of at most {{max}} characters'), { max: SQUAD_STYLE_MAX_CHARS }],
+  ['skin', isSkinChoice, BAD_SKIN],
+]
+const trimmed = (raw: unknown): string | undefined => string(raw)?.trim()
+const readMember = fields({ job: trimmed, style: trimmed, skin: trimmed })
+
+const BOT_CHECKS: readonly Check[] = [
+  ['name', (v) => typeof v === 'string' && isValidPlayerName(v.trim()), BAD_NAME],
+  // The name of the Minecraft account whose skin it wears; null or empty for the default skin
+  ['skin', (v) => v === null || isSkinChoice(v), BAD_SKIN],
+  ['systemPrompt', (v) => typeof v === 'string', N_('The persona prompt must be text')],
+  ['job', (v) => typeof v === 'string' && v.trim().length <= JOB_MAX_CHARS, BAD_JOB, { max: JOB_MAX_CHARS }],
+  ['language', isLanguage, N_('language must be one of: {{languages}}'), { languages: LANGUAGES }],
+]
+
+const readManual = record({ name: needed(string), summary: needed(string), body: needed(string) })
+const readNote = record({ key: needed(string), text: needed(string) })
+const readFeedbackStatus = record({ id: needed(string), status: needed(oneOf('new', 'seen', 'handled')) })
+
 /** The content of an uploaded file, as the base64 it came in. */
 function base64Of(raw: unknown, missing: string, malformed: string): string {
   const data = textOf(raw)
   if (data.length === 0) throw bad(missing)
   if (data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw bad(malformed)
   return data
-}
-
-/** A lower layer's error in one language: any error that carries its English key (TextError, ManualError) is translated. */
-function errorIn(t: Translate, e: unknown): string {
-  if (e instanceof TextError) return t(e.key, e.vars)
-  if (e instanceof Error && typeof (e as { key?: unknown }).key === 'string') {
-    const keyed = e as Error & { key: string; vars?: Vars }
-    return t(keyed.key, keyed.vars)
-  }
-  return errorText(e)
-}
-
-/** An HttpError's text in one language. */
-function messageIn(t: Translate, e: HttpError): string {
-  const vars: Vars = {}
-  for (const [name, value] of Object.entries(e.vars ?? {})) vars[name] = typeof value === 'object' ? value.join(t(N_(', '))) : value
-  if (e.cause !== undefined) vars.error = errorIn(t, e.cause)
-  return t(e.message, vars)
 }
 
 /** The answer while the login limiter holds a client back: how many seconds it waits. */
@@ -483,7 +442,6 @@ export class PanelServer {
       looks: () => this.blockLooks(),
       localName: (kind) => this.deps.design.nameOf(kind),
       scene: (grid, nameOf) => this.model(grid, nameOf),
-      reject: panelReject,
       now: () => this.now(),
     })
     this.panelFiles = new PanelFiles(deps.panelDir)
@@ -716,17 +674,8 @@ export class PanelServer {
 
   /** job, style and skin of a request, within the body's limits. */
   private squadCustomization(body: Record<string, unknown>): SquadCustomization {
-    const out: SquadCustomization = {}
-    const take = (key: 'job' | 'style' | 'skin', valid: (v: string) => boolean, refused: HttpError): void => {
-      const value = body[key]
-      if (value === undefined) return
-      if (typeof value !== 'string' || !valid(value)) throw refused
-      out[key] = value.trim()
-    }
-    take('job', (v) => v.length <= SQUAD_JOB_MAX_CHARS, bad(BAD_JOB, { max: SQUAD_JOB_MAX_CHARS }))
-    take('style', (v) => v.length <= SQUAD_STYLE_MAX_CHARS, bad(N_('A speaking style is text of at most {{max}} characters'), { max: SQUAD_STYLE_MAX_CHARS }))
-    take('skin', isSkinChoice, bad(BAD_SKIN))
-    return out
+    check(body, MEMBER_CHECKS)
+    return readMember(body)
   }
 
   /** Starts a member's brain: { id, job?, style?, skin? } for a stored one, { create: { name, job?, style?, skin? } } for a new one. */
@@ -767,8 +716,7 @@ export class PanelServer {
   }
 
   private productionPlanner(): PlannerWorkspace {
-    if (!this.deps.planner) throw new HttpError(503, 'unavailable', N_('This brain has no production planner'))
-    return this.deps.planner
+    return available(this.deps.planner, N_('This brain has no production planner'))
   }
 
   private async handleApi(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
@@ -903,33 +851,33 @@ export class PanelServer {
       'GET /status': ({ t }) => this.status(t),
       // Helpers the talk line sent off: the list (without the course), the whole course of one, stopping one
       'GET /helpers': ({ q }) => found(this.helperStatus(Math.min(60, Math.max(1, Number(q.get('limit') ?? 20) || 20))), N_('This brain has no helpers')),
-      'GET /helpers/view': ({ q }) => helperView(deps.agent, q, panelReject),
+      'GET /helpers/view': ({ q }) => helperView(deps.agent, q),
       'POST /helpers/stop': ({ body }) => {
-        const res = helperStop(deps.agent, body, panelReject)
+        const res = helperStop(deps.agent, body)
         if (res.stopped) this.note(_('Helper {{id}} was stopped on the panel; what it has thought so far goes back to the talk line.', { id: String(body.id).trim() }))
         return res
       },
       'GET /runs': ({ q }) => runList(deps.runs, q),
-      'GET /runs/records': ({ q }) => runRecords(deps.runs, q, panelReject),
-      'GET /blueprints/read': ({ q }) => blueprintRead(deps, q, panelReject),
+      'GET /runs/records': ({ q }) => runRecords(deps.runs, q),
+      'GET /blueprints/read': ({ q }) => blueprintRead(deps, q),
       'GET /blueprints/view': ({ q }) => this.blueprintViews.view(q),
       'GET /blueprints/model': ({ q }) => this.blueprintViews.model(q),
       // The URL carries a version (it changes when the content does), so this can safely be cached for a while;
       // thumbnails in the list don't carry one and are kept for less
       'GET /blueprints/picture': async ({ q, res }) => this.send(res, 'image/png', await this.blueprintViews.picture(q), { 'Cache-Control': `private, max-age=${q.has('v') ? 600 : 60}` }),
-      'GET /guide': ({ q }) => guideBooks(deps.guide, q, panelReject),
-      'GET /guide/search': ({ q }) => guideSearch(deps.guide, q, panelReject),
-      'GET /guide/page': ({ q }) => guidePage(deps.guide, q, panelReject),
+      'GET /guide': ({ q }) => guideBooks(deps.guide, q),
+      'GET /guide/search': ({ q }) => guideSearch(deps.guide, q),
+      'GET /guide/page': ({ q }) => guidePage(deps.guide, q),
       'GET /production': ({ q }) => this.productionPlanner().list({ offset: Number(q.get('offset') ?? 0), limit: Number(q.get('limit') ?? 25) }),
       'GET /production/record': ({ q }) =>
         this.productionPlanner().read(q.get('id') ?? '', { section: (q.get('section') ?? 'summary') as PlannerReadSection, offset: Number(q.get('offset') ?? 0), limit: Number(q.get('limit') ?? 25) }),
       'GET /production/export': (call) => this.productionExport(call),
       'GET /methods': () => methodsList(deps.methods, env()),
-      'PUT /methods': ({ body }) => methodsPut(deps.methods, body, env(), this.now(), panelReject),
-      'DELETE /methods': ({ body }) => methodsDelete(deps.methods, body, panelReject),
+      'PUT /methods': ({ body }) => methodsPut(deps.methods, body, env(), this.now()),
+      'DELETE /methods': ({ body }) => methodsDelete(deps.methods, body),
       'GET /todo': () => todoList(deps.todo, this.now()),
-      'POST /todo': ({ body }) => todoEdit(deps.todo, body, this.now(), panelReject),
-      'DELETE /todo': ({ body }) => todoDelete(deps.todo, body, this.now(), panelReject),
+      'POST /todo': ({ body }) => todoEdit(deps.todo, body, this.now()),
+      'DELETE /todo': ({ body }) => todoDelete(deps.todo, body, this.now()),
       'POST /command': ({ body }) => this.command(body),
       'GET /providers': ({ t }) => this.providers(t),
       'POST /providers': ({ body, t }) => this.createProvider(body, t),
@@ -1001,7 +949,7 @@ export class PanelServer {
       // The image itself (for <img> on the page). ImageStore checks the name, which can't leave the image directory
       'GET /images/file': ({ q, res }) => this.send(res, 'image/png', found(deps.design.images.png(q.get('name') ?? ''), N_('No such image'))),
       'POST /history/clear': ({ body }) => this.historyClear(body.line),
-      'POST /history/compact': ({ body }) => historyCompact(deps.agent, body, panelReject),
+      'POST /history/compact': ({ body }) => historyCompact(deps.agent, body),
       'DELETE /reminders': ({ body }) => ({ removed: typeof body.id === 'string' && deps.reminders.remove(body.id) }),
       'GET /watchers': () => ({ watchers: deps.watchers?.list() ?? [] }),
       'DELETE /watchers': ({ body }) => ({ removed: typeof body.id === 'string' && (deps.watchers?.remove(body.id) ?? false) }),
@@ -1403,20 +1351,7 @@ export class PanelServer {
   }
 
   private async updateBot(body: Record<string, unknown>): Promise<unknown> {
-    if (body.name !== undefined && (typeof body.name !== 'string' || !isValidPlayerName(body.name.trim()))) {
-      throw bad(BAD_NAME)
-    }
-    // skin: the name of the Minecraft account whose skin it wears; null or empty for the default skin
-    if (body.skin !== undefined && body.skin !== null && !isSkinChoice(body.skin)) throw bad(BAD_SKIN)
-    if (body.systemPrompt !== undefined && typeof body.systemPrompt !== 'string') {
-      throw bad(N_('The persona prompt must be text'))
-    }
-    if (body.job !== undefined && (typeof body.job !== 'string' || body.job.trim().length > JOB_MAX_CHARS)) {
-      throw bad(BAD_JOB, { max: JOB_MAX_CHARS })
-    }
-    if (body.language !== undefined && !isLanguage(body.language)) {
-      throw bad(N_('language must be one of: {{languages}}'), { languages: LANGUAGES })
-    }
+    check(body, BOT_CHECKS)
     const list = (v: unknown): string[] | undefined => {
       if (v === undefined) return undefined
       if (typeof v === 'string') return v.split(/[\s,，、]+/).filter((x) => x.length > 0)
@@ -1569,11 +1504,8 @@ export class PanelServer {
    * The name is checked in ManualStore (it can't leave the manuals directory).
    */
   private manualSave(body: Record<string, unknown>): unknown {
-    if (typeof body.name !== 'string' || typeof body.summary !== 'string' || typeof body.body !== 'string') {
-      throw bad(N_('name, summary and body are required'))
-    }
+    const input = given(readManual(body), N_('name, summary and body are required'))
     const previous = textOf(body.previousName).trim()
-    const input = { name: body.name, summary: body.summary, body: body.body }
     const saved = accepted(ManualError, 'bad_request', () => {
       const saved = this.deps.manuals.save(input)
       // Rename: delete the old one after the new name is saved (if the old one is a default manual it can't be
@@ -1594,8 +1526,7 @@ export class PanelServer {
    * themselves can't be deleted.
    */
   private manualDelete(body: Record<string, unknown>): unknown {
-    if (typeof body.name !== 'string') throw bad(N_('name is required'))
-    const name = body.name.trim()
+    const name = given(string(body.name), N_('name is required')).trim()
     const removed = accepted(ManualError, 'bad_request', () => this.deps.manuals.remove(name))
     const restoredDefault = removed && this.deps.manuals.defaults().some((m) => m.name === name)
     if (removed) this.note(restoredDefault ? _('Manual {{name}} was restored to the default on the panel.', { name }) : _('Manual {{name}} was deleted on the panel.', { name }))
@@ -1726,7 +1657,7 @@ export class PanelServer {
     const { draft } = record
     // How to view it: read the same way as for blueprint pictures (blueprint-view.ts); a draft's layers are 0 to
     // height - 1
-    const { spec, size, plain } = pictureRequest(q, [0, draft.size.y - 1], panelReject)
+    const { spec, size, plain } = pictureRequest(q, [0, draft.size.y - 1])
     const key = JSON.stringify([draft.name, record.savedAt, spec, size, plain])
     let png = this.draftPictures.get(key)
     if (!png) {
@@ -1767,8 +1698,7 @@ export class PanelServer {
     const machine = found(this.deps.structures?.get(id, meta), N_('There is no structure for this multiblock'))
     const tiers = StructureBook.tiersOf(machine)
     const tier = tierText === null || tierText === '' ? tiers[0]! : Number(tierText)
-    const row = StructureBook.rowOf(machine, tier)
-    if (!row) throw new HttpError(404, 'not_found', N_('This machine has no tier {{tier}}; it has: {{tiers}}'), { tier: String(tierText), tiers: tiers.map(String) })
+    const row = found(StructureBook.rowOf(machine, tier), N_('This machine has no tier {{tier}}; it has: {{tiers}}'), { tier: String(tierText), tiers: tiers.map(String) })
     const grid = accepted(GridError, 'bad_request', () => gridFromBlocks({ x: 0, y: 0, z: 0, sx: row.size[0], sy: row.size[1], sz: row.size[2], palette: row.palette, runs: Array.from(row.runs) }))
     return { id: machine.id, meta: machine.meta, name: machine.name, tier, tiers, sameAs: row.tiers, controller: row.controller, blocks: row.blocks, info: machine.info, structureInfo: machine.structureInfo, ...this.model(grid) }
   }
@@ -1830,8 +1760,7 @@ export class PanelServer {
   }
 
   private draftName(raw: unknown): string {
-    if (typeof raw !== 'string' || raw.length === 0) throw bad(N_('The draft name is required'))
-    return raw
+    return given(text(raw), N_('The draft name is required'))
   }
 
   private draftDelete(body: Record<string, unknown>): unknown {
@@ -1904,9 +1833,8 @@ export class PanelServer {
   }
 
   private feedbackStatus(body: Record<string, unknown>): unknown {
-    const status = oneOf('new', 'seen', 'handled')(body.status)
-    if (typeof body.id !== 'string' || !status) throw bad(N_('id and status (new, seen or handled) are required'))
-    return { report: this.feedbackEntry(this.deps.feedback.setStatus(body.id, status)), unread: this.deps.feedback.unread() }
+    const { id, status } = given(readFeedbackStatus(body), N_('id and status (new, seen or handled) are required'))
+    return { report: this.feedbackEntry(this.deps.feedback.setStatus(id, status)), unread: this.deps.feedback.unread() }
   }
 
   /**
@@ -2011,24 +1939,21 @@ export class PanelServer {
   }
 
   private memorySet(body: Record<string, unknown>): unknown {
-    if (typeof body.key !== 'string' || typeof body.text !== 'string') {
-      throw bad(N_('key and text are required'))
-    }
+    const { key, text } = given(readNote(body), N_('key and text are required'))
     try {
-      this.deps.memory.set(body.key, body.text, this.now())
+      this.deps.memory.set(key, text, this.now())
     } catch (e) {
-      throw new HttpError(400, 'bad_request', N_('Not saved: {{error}}'), undefined, e)
+      throw bad(N_('Not saved: {{error}}'), undefined, e)
     }
     // Rename: delete the old key after the new one is saved
-    if (typeof body.previousKey === 'string' && body.previousKey.trim() !== body.key.trim()) {
+    if (typeof body.previousKey === 'string' && body.previousKey.trim() !== key.trim()) {
       this.deps.memory.delete(body.previousKey)
     }
     return this.memoryList()
   }
 
   private memoryDelete(body: Record<string, unknown>): unknown {
-    if (typeof body.key !== 'string') throw bad(N_('key is required'))
-    this.deps.memory.delete(body.key)
+    this.deps.memory.delete(given(string(body.key), N_('key is required')))
     return this.memoryList()
   }
 }

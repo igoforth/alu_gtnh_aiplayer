@@ -5,6 +5,7 @@
 // Kept apart from server.ts so that the two sides collide less when changed in parallel: server.ts has only a few
 // lines of routes pointing here.
 
+import { countBy } from 'rambda'
 import type { AgentState, AgentStatus, CompactNowResult } from '../agent/agent.ts'
 import type { HelperOverview } from '../agent/helpers.ts'
 import type { HelperRecord } from '../store/helpers.ts'
@@ -17,29 +18,18 @@ import type { DesignWorkspace } from '../design/index.ts'
 import type { FluidTable, GuideBook, GuideEntry, ItemTable, ItemTooltip, RecipeBook, TooltipTable } from '../packdata/index.ts'
 import { buildMethod, methodLine, methodState } from '../tools/methods.ts'
 import type { MethodAccess, MethodInput } from '../tools/methods.ts'
+import type { Method } from '../store/methods.ts'
 import { blueprintData } from '../tools/blueprint.ts'
 import { dataWithLocalNames } from '../tools/format.ts'
 import type { ActivityLog, ActivityRun } from '../store/activity-log.ts'
-import { TodoRefused } from '../store/todo.ts'
 import type { TodoApplied, TodoBy, TodoEdit, TodoItem } from '../store/todo.ts'
 import { todoLine } from '../tools/todo.ts'
 import type { LineName } from '../tools/index.ts'
 import { defined, errorText } from '../util.ts'
 import { N_ } from '../i18n/index.ts'
 import type { Translate } from '../i18n/index.ts'
-
-/** Placeholders of a panel error. A list is joined with the request language's separator when the error is sent. */
-export type PanelVars = Record<string, string | number | boolean | readonly string[]>
-
-/**
- * How to answer on an error (server.ts passes one that throws its own HttpError).
- * `message` is an English key marked with N_, translated into the request's language when the answer is sent. A
- * `cause` (a lower layer's error) fills the key's {{error}}: a TextError by its own key, any other error as it reads.
- */
-export type Reject = (status: number, code: string, message: string, vars?: PanelVars, cause?: unknown) => never
-
-/** A message that is only its cause: the lower layer's error passed on as it is (see Reject). */
-export const CAUSE_ONLY = '{{error}}'
+import { boolean, everyOf, ifGiven, needed, oneOf, record, string, wholeFrom } from '../fields.ts'
+import { HttpError, accepted, available, bad, found, given } from './answers.ts'
 
 export const LOG_PAGE_DEFAULT = 300
 export const LOG_PAGE_MAX = 500
@@ -81,14 +71,14 @@ export function runList(runs: RunLogStore | undefined, params: URLSearchParams):
  * next is the after of the next page; while a run is still going its file grows, and reading on from next gives what
  * was added.
  */
-export function runRecords(runs: RunLogStore | undefined, params: URLSearchParams, reject: Reject): { file: string; total: number; next: number; records: unknown[] } {
-  if (!runs) return reject(404, 'not_found', N_('This brain keeps no program run records'))
+export function runRecords(store: RunLogStore | undefined, params: URLSearchParams): { file: string; total: number; next: number; records: unknown[] } {
+  const runs = found(store, N_('This brain keeps no program run records'))
   const id = params.get('id') ?? ''
   const file = params.get('file') ?? (/^[a-z]\d+$/.test(id) ? runs.find(id) : undefined)
-  if (!file) return reject(404, 'not_found', id ? N_('No run record has the id {{id}}') : N_('file (run.file in a log entry) or id (r3, p12) is required'), { id })
+  if (!file) throw new HttpError(404, 'not_found', id ? N_('No run record has the id {{id}}') : N_('file (run.file in a log entry) or id (r3, p12) is required'), { id })
   const after = whole(params.get('after'), 0, 0, Number.MAX_SAFE_INTEGER)
   const { records, total } = runs.read(file, after, whole(params.get('limit'), RUN_RECORDS_DEFAULT, 1, RUN_RECORDS_MAX))
-  if (total === 0) return reject(404, 'not_found', N_('No such run record (only the last 300 runs are kept)'))
+  if (total === 0) throw new HttpError(404, 'not_found', N_('No such run record (only the last 300 runs are kept)'))
   return { file, total, next: after + records.length, records }
 }
 
@@ -123,14 +113,13 @@ export interface HistorySize {
 export async function historyCompact(
   agent: { compactNow?(line: LineName, opts: { dryRun?: boolean }): Promise<CompactNowResult> },
   body: Record<string, unknown>,
-  reject: Reject,
 ): Promise<unknown> {
   const line = body.line
-  if (line !== 'talk' && line !== 'work') return reject(400, 'bad_request', N_('line must be talk or work'))
-  if (body.dryRun !== undefined && typeof body.dryRun !== 'boolean') return reject(400, 'bad_request', N_('dryRun must be true or false'))
-  if (!agent.compactNow) return reject(404, 'not_found', N_('This brain cannot compact history from the panel'))
+  if (line !== 'talk' && line !== 'work') throw bad(N_('line must be talk or work'))
+  if (body.dryRun !== undefined && typeof body.dryRun !== 'boolean') throw bad(N_('dryRun must be true or false'))
+  if (!agent.compactNow) throw new HttpError(404, 'not_found', N_('This brain cannot compact history from the panel'))
   const res = await agent.compactNow(line, { dryRun: body.dryRun === true })
-  if (!res.ok) return reject(res.reason === 'busy' ? 409 : 503, res.reason, res.message)
+  if (!res.ok) throw new HttpError(res.reason === 'busy' ? 409 : 503, res.reason, res.message)
   const { ok: _ok, ...rest } = res
   return { line, dryRun: body.dryRun === true, ...rest }
 }
@@ -279,22 +268,20 @@ export async function panelStatus(deps: StatusDeps, now: number, t: Translate): 
  * GET /api/helpers/view?id=h3: the complete record of a helper (its task, the text written and tools called at each
  * step, what it handed back); up to now for one still thinking.
  */
-export function helperView(agent: { helperView?(id: string): HelperRecord | undefined }, params: URLSearchParams, reject: Reject): HelperRecord {
+export function helperView(agent: { helperView?(id: string): HelperRecord | undefined }, params: URLSearchParams): HelperRecord {
   const id = (params.get('id') ?? '').trim()
-  if (!/^h\d+$/.test(id)) return reject(400, 'bad_request', N_('id must look like h3'))
-  const record = agent.helperView?.(id)
-  if (!record) return reject(404, 'not_found', N_('No helper {{id}} (only the last 60 finished ones are kept)'), { id })
-  return record
+  if (!/^h\d+$/.test(id)) throw bad(N_('id must look like h3'))
+  return found(agent.helperView?.(id), N_('No helper {{id}} (only the last 60 finished ones are kept)'), { id })
 }
 
 /**
  * POST /api/helpers/stop {id}: stops a helper that is thinking. What it has thought of so far is still handed back to
  * the talk line (noting that the owner stopped it on the panel).
  */
-export function helperStop(agent: { stopHelper?(id: string): boolean }, body: Record<string, unknown>, reject: Reject): { stopped: boolean } {
+export function helperStop(agent: { stopHelper?(id: string): boolean }, body: Record<string, unknown>): { stopped: boolean } {
   const id = typeof body.id === 'string' ? body.id.trim() : ''
-  if (!/^h\d+$/.test(id)) return reject(400, 'bad_request', N_('id must look like h3'))
-  if (!agent.stopHelper) return reject(404, 'not_found', N_('This brain has no helpers'))
+  if (!/^h\d+$/.test(id)) throw bad(N_('id must look like h3'))
+  if (!agent.stopHelper) throw new HttpError(404, 'not_found', N_('This brain has no helpers'))
   return { stopped: agent.stopHelper(id) }
 }
 
@@ -303,11 +290,11 @@ export function helperStop(agent: { stopHelper?(id: string): boolean }, body: Re
  * the library function read_blueprint.
  * By default only the size and material list; the blocks only with cells=1.
  */
-export async function blueprintRead(deps: { bridge: BridgeApi; design: DesignWorkspace }, params: URLSearchParams, reject: Reject): Promise<unknown> {
+export async function blueprintRead(deps: { bridge: BridgeApi; design: DesignWorkspace }, params: URLSearchParams): Promise<unknown> {
   const name = (params.get('name') ?? '').trim()
-  if (name.length === 0 || name.length > 80 || name.includes('..') || /[/\\]/.test(name)) return reject(400, 'bad_request', N_('The schematic name (without a path) is required'))
+  if (name.length === 0 || name.length > 80 || name.includes('..') || /[/\\]/.test(name)) throw bad(N_('The schematic name (without a path) is required'))
   const data = await blueprintData(deps, { name, draft: params.get('draft') === '1', cells: params.get('cells') === '1' })
-  if ('content' in data) return reject(404, 'not_found', data.content)
+  if ('content' in data) throw new HttpError(404, 'not_found', data.content)
   return dataWithLocalNames(data)
 }
 
@@ -337,12 +324,12 @@ function guidePageRef(guide: GuideBook, e: GuideEntry): GuidePageRef {
  * order (a parent first, siblings in the order of the book), each with its parent, from which the front end builds
  * the tree. available is false without this data.
  */
-export function guideBooks(guide: GuideBook | undefined, params: URLSearchParams, reject: Reject): unknown {
+export function guideBooks(guide: GuideBook | undefined, params: URLSearchParams): unknown {
   if (!guide) return { available: false, books: [] }
   const books = guide.books()
   const book = params.get('book')
   if (book === null) return { available: true, pages: guide.size, books }
-  if (guide.entries(book).length === 0) return reject(404, 'not_found', N_('The guide has no book {{book}}'), { book })
+  if (guide.entries(book).length === 0) throw new HttpError(404, 'not_found', N_('The guide has no book {{book}}'), { book })
   return { available: true, pages: guide.size, books, book, list: guide.entries(book).map((e) => guidePageRef(guide, e)) }
 }
 
@@ -353,10 +340,10 @@ const GUIDE_HITS_MAX = 100
  * GET /api/guide/search?q=…&book=…&limit=…: finds pages by words (title, text after tags are turned into words, names
  * of the items described; every word has to be there). Title matches come first.
  */
-export function guideSearch(guide: GuideBook | undefined, params: URLSearchParams, reject: Reject): unknown {
-  if (!guide) return reject(404, 'not_found', N_('This brain has no in-game guide data'))
+export function guideSearch(guideBook: GuideBook | undefined, params: URLSearchParams): unknown {
+  const guide = found(guideBook, N_('This brain has no in-game guide data'))
   const q = (params.get('q') ?? '').trim()
-  if (q.length === 0) return reject(400, 'bad_request', N_('What to look for: q'))
+  if (q.length === 0) throw bad(N_('What to look for: q'))
   const book = params.get('book') ?? undefined
   const hits = guide.search(q, book !== undefined ? { book } : {})
   const limit = whole(params.get('limit'), GUIDE_HITS_DEFAULT, 1, GUIDE_HITS_MAX)
@@ -369,11 +356,10 @@ export function guideSearch(guide: GuideBook | undefined, params: URLSearchParam
  * a sentence saying what the game shows there, and links between pages are book:path); sections says at which
  * character each section starts.
  */
-export function guidePage(guide: GuideBook | undefined, params: URLSearchParams, reject: Reject): unknown {
-  if (!guide) return reject(404, 'not_found', N_('This brain has no in-game guide data'))
+export function guidePage(guideBook: GuideBook | undefined, params: URLSearchParams): unknown {
+  const guide = found(guideBook, N_('This brain has no in-game guide data'))
   const ref = (params.get('path') ?? '').trim()
-  const entry = guide.get(ref)
-  if (!entry) return reject(404, 'not_found', ref.length > 0 ? N_('The guide has no page {{page}}') : N_('Which page to read: path (book:path)'), { page: ref })
+  const entry = found(guide.get(ref), ref.length > 0 ? N_('The guide has no page {{page}}') : N_('Which page to read: path (book:path)'), { page: ref })
   const english = ['1', 'true'].includes(params.get('english') ?? '') && entry.english !== undefined
   const page = english ? entry.english! : entry.page
   const rendered = guide.render(entry, english)
@@ -424,6 +410,10 @@ export function itemTooltips(tooltips: TooltipTable | undefined, params: URLSear
 
 // ── Base methods ──
 
+const NO_METHODS = N_('This brain has no "base methods" store')
+/** How many entries there are of each kind, to start counting from. */
+const NO_ENTRIES = { part: 0, ready: 0, same: 0, order: 0, thing: 0, machine: 0 }
+
 /** The local packdata needed to check an entry (recipe book, item table, fluid table). */
 export interface MethodsEnv {
   book?: RecipeBook | undefined
@@ -437,11 +427,9 @@ export interface MethodsEnv {
  * the recipes of specific items matched back to their current numbers). available is false without this store.
  */
 export function methodsList(methods: MethodAccess | undefined, env: MethodsEnv): unknown {
-  if (!methods) return { available: false, total: 0, counts: { part: 0, ready: 0, same: 0, order: 0, thing: 0, machine: 0 }, entries: [] }
+  if (!methods) return { available: false, total: 0, counts: NO_ENTRIES, entries: [] }
   const entries = methods.list()
-  const counts = { part: 0, ready: 0, same: 0, order: 0, thing: 0, machine: 0 }
-  for (const m of entries) counts[m.kind]++
-  return { available: true, total: entries.length, counts, entries: entries.map((m) => ({ ...m, ...methodState(m, env), line: methodLine(m, env) })) }
+  return { available: true, total: entries.length, counts: { ...NO_ENTRIES, ...countBy((m: Method) => m.kind)(entries) }, entries: entries.map((m) => ({ ...m, ...methodState(m, env), line: methodLine(m, env) })) }
 }
 
 /**
@@ -452,22 +440,18 @@ export function methodsList(methods: MethodAccess | undefined, env: MethodsEnv):
  * What is written on the panel counts as set by the owner (by is owner when absent). The checks are the same as the
  * tool's: whether the name of the method is known, and whether the recipe can make the thing.
  */
-export function methodsPut(methods: MethodAccess | undefined, body: Record<string, unknown>, env: MethodsEnv, now: number, reject: Reject): unknown {
-  if (!methods) return reject(503, 'unavailable', N_('This brain has no "base methods" store'))
+export function methodsPut(store: MethodAccess | undefined, body: Record<string, unknown>, env: MethodsEnv, now: number): unknown {
+  const methods = available(store, NO_METHODS)
   const built = buildMethod({ ...(body as MethodInput), by: body.by === 'self' ? 'self' : 'owner' }, { ...env, now })
-  if ('error' in built) return reject(400, 'bad_request', built.error)
+  if ('error' in built) throw bad(built.error)
   const replaced = methods.get(built.entry.key)
-  try {
-    methods.set(built.entry)
-  } catch (e) {
-    return reject(400, 'bad_request', CAUSE_ONLY, undefined, e)
-  }
+  accepted(Error, 'bad_request', () => methods.set(built.entry))
   return { entry: { ...built.entry, ...methodState(built.entry, env), line: methodLine(built.entry, env) }, replaced: replaced !== undefined }
 }
 
 /** DELETE /api/methods { key }: deletes an entry. */
-export function methodsDelete(methods: MethodAccess | undefined, body: Record<string, unknown>, reject: Reject): unknown {
-  if (!methods) return reject(503, 'unavailable', N_('This brain has no "base methods" store'))
+export function methodsDelete(store: MethodAccess | undefined, body: Record<string, unknown>): unknown {
+  const methods = available(store, NO_METHODS)
   return { removed: typeof body.key === 'string' && methods.remove(body.key) }
 }
 
@@ -479,9 +463,24 @@ export interface TodoPanelAccess {
   apply(edit: TodoEdit, by: TodoBy, now: number): TodoApplied
 }
 
-function todoCounts(items: readonly TodoItem[]): { open: number; waiting: number; done: number } {
-  return { open: items.filter((i) => i.state === 'open').length, waiting: items.filter((i) => i.state === 'waiting').length, done: items.filter((i) => i.state === 'done').length }
-}
+const NO_TODO = N_('This brain has no todo list')
+/** How many items there are in each state, to start counting from. */
+const NO_ITEMS = { open: 0, waiting: 0, done: 0 }
+
+const todoCounts = (items: TodoItem[]) => ({ ...NO_ITEMS, ...countBy((i: TodoItem) => i.state)(items) })
+
+/** What a POST may add and change; one entry that is not like this refuses all of it. */
+const todoAdds = everyOf(record({ text: needed(string), note: ifGiven(string) }))
+const todoChanges = everyOf(
+  record({
+    id: needed(wholeFrom(-Infinity)),
+    text: ifGiven(string),
+    note: ifGiven(string),
+    waitingFor: ifGiven(string),
+    state: ifGiven(oneOf('open', 'waiting', 'done')),
+    remove: ifGiven(boolean),
+  }),
+)
 
 /** Adds line to each item: the line the model sees in the list. */
 function todoView(items: readonly TodoItem[], now: number): unknown[] {
@@ -490,7 +489,7 @@ function todoView(items: readonly TodoItem[], now: number): unknown[] {
 
 /** GET /api/todo: the whole list (by number), and how many items are in each state. */
 export function todoList(todo: TodoPanelAccess | undefined, now: number): unknown {
-  if (!todo) return { available: false, counts: { open: 0, waiting: 0, done: 0 }, items: [] }
+  if (!todo) return { available: false, counts: NO_ITEMS, items: [] }
   const items = todo.list()
   return { available: true, counts: todoCounts(items), items: todoView(items, now) }
 }
@@ -501,41 +500,19 @@ export function todoList(todo: TodoPanelAccess | undefined, now: number): unknow
  * { add?: [{ text, note? }], change?: [{ id, text?, note?, state?, waitingFor?, remove? }] }. If anything is wrong
  * nothing is done at all, and the 400 says exactly what.
  */
-export function todoEdit(todo: TodoPanelAccess | undefined, body: Record<string, unknown>, now: number, reject: Reject): unknown {
-  if (!todo) return reject(503, 'unavailable', N_('This brain has no todo list'))
-  const add = body.add ?? []
-  const change = body.change ?? []
-  if (!Array.isArray(add) || !add.every((a) => typeof a === 'object' && a !== null && typeof (a as { text?: unknown }).text === 'string' && ['string', 'undefined'].includes(typeof (a as { note?: unknown }).note))) {
-    return reject(400, 'bad_request', 'add is a list of { text, note? } (strings).')
-  }
-  const states = ['open', 'waiting', 'done', undefined]
-  const okChange = (c: unknown): boolean => {
-    if (typeof c !== 'object' || c === null) return false
-    const r = c as Record<string, unknown>
-    return (
-      typeof r.id === 'number' &&
-      Number.isInteger(r.id) &&
-      ['text', 'note', 'waitingFor'].every((k) => r[k] === undefined || typeof r[k] === 'string') &&
-      states.includes(r.state as string | undefined) &&
-      (r.remove === undefined || typeof r.remove === 'boolean')
-    )
-  }
-  if (!Array.isArray(change) || !change.every(okChange)) {
-    return reject(400, 'bad_request', 'change is a list of { id, text?, note?, state?: "open" | "waiting" | "done", waitingFor?, remove? }.')
-  }
-  if (add.length === 0 && change.length === 0) return reject(400, 'bad_request', 'Nothing to do: give add or change.')
-  try {
-    const res = todo.apply({ add: add as TodoEdit['add'], change: change as TodoEdit['change'] }, 'owner', now)
-    return { ...res, counts: todoCounts(res.items), items: todoView(res.items, now) }
-  } catch (e) {
-    if (e instanceof TodoRefused) return reject(400, 'bad_request', e.problems.join(' '))
-    return reject(400, 'bad_request', CAUSE_ONLY, undefined, e)
-  }
+export function todoEdit(store: TodoPanelAccess | undefined, body: Record<string, unknown>, now: number): unknown {
+  const todo = available(store, NO_TODO)
+  const add = given(todoAdds(body.add ?? []), 'add is a list of { text, note? } (strings).')
+  const change = given(todoChanges(body.change ?? []), 'change is a list of { id, text?, note?, state?: "open" | "waiting" | "done", waitingFor?, remove? }.')
+  if (add.length === 0 && change.length === 0) throw bad('Nothing to do: give add or change.')
+  // What a TodoRefused says is its problems, one after the other
+  const res = accepted(Error, 'bad_request', () => todo.apply({ add, change }, 'owner', now))
+  return { ...res, counts: todoCounts(res.items), items: todoView(res.items, now) }
 }
 
 /** DELETE /api/todo { id }: deletes an item. */
-export function todoDelete(todo: TodoPanelAccess | undefined, body: Record<string, unknown>, now: number, reject: Reject): unknown {
-  if (!todo) return reject(503, 'unavailable', N_('This brain has no todo list'))
+export function todoDelete(store: TodoPanelAccess | undefined, body: Record<string, unknown>, now: number): unknown {
+  const todo = available(store, NO_TODO)
   if (typeof body.id !== 'number' || !todo.list().some((i) => i.id === body.id)) return { removed: false }
   todo.apply({ change: [{ id: body.id, remove: true }] }, 'owner', now)
   return { removed: true }

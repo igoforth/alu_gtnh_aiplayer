@@ -91,6 +91,14 @@ export const listOf =
   (raw: unknown): T[] =>
     Array.isArray(raw) ? raw.map(read).filter((item) => item !== undefined) : []
 
+/** Like listOf, but undefined when it is not an array, or one entry of it is not recognized. */
+export const everyOf =
+  <T>(read: (raw: unknown) => T | undefined) =>
+  (raw: unknown): T[] | undefined => {
+    const list = listOf(read)(raw)
+    return Array.isArray(raw) && list.length === raw.length ? list : undefined
+  }
+
 /** Like listOf, but a list with nothing in it counts as absent. */
 export const someOf =
   <T>(read: (raw: unknown) => T | undefined) =>
