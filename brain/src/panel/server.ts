@@ -72,8 +72,8 @@ import {
   sessionCookie,
   verifySessionValue,
 } from './auth.ts'
-import { HttpError, accepted, available, bad, check, errorIn, found, given, messageIn, refusal } from './answers.ts'
-import type { Check, PanelVars, Refusals } from './answers.ts'
+import { HttpError, accepted, available, bad, check, errorIn, found, given, messageIn, refusal } from './refusals.ts'
+import type { Check, PanelVars, Refusals } from './refusals.ts'
 import type { HelperStatus, MethodsEnv, TodoPanelAccess } from './data-api.ts'
 import type { MethodAccess } from '../tools/methods.ts'
 import { blueprintRead, guideBooks, guidePage, guideSearch, helperStop, helperView, historyCompact, itemTooltips, logPage, methodsDelete, methodsList, methodsPut, panelStatus, runList, runRecords, todoDelete, todoEdit, todoList } from './data-api.ts'

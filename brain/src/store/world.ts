@@ -18,7 +18,8 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { isRecord } from '../util.ts'
+import { entriesOf, fields, isTrue, needed, number, record, text, withDefault } from '../fields.ts'
+import { defined, trimmedText } from '../util.ts'
 import { FILE_MODE, ensureDir, readJson, writeJsonAtomic } from './files.ts'
 
 export interface World {
@@ -63,13 +64,14 @@ const WORLD_NAME_MAX = 120
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export const isWorldId = (v: unknown): v is string => typeof v === 'string' && ID.test(v)
+const worldId = (raw: unknown): string | undefined => (isWorldId(raw) ? raw : undefined)
+/** The world an adoption is, or was, for. */
+const readAdoption = record({ id: needed(worldId) })
 
 /** A world from what the body reported (the hello result, server.info, the environment); undefined when it gave none. */
 export function worldOf(id: unknown, name?: unknown): World | undefined {
-  const text = typeof id === 'string' ? id.trim().toLowerCase() : ''
-  if (!isWorldId(text)) return undefined
-  const label = typeof name === 'string' ? name.trim().slice(0, WORLD_NAME_MAX) : ''
-  return { id: text, ...(label ? { name: label } : {}) }
+  const known = trimmedText(id, Infinity).toLowerCase()
+  return isWorldId(known) ? defined({ id: known, name: trimmedText(name, WORLD_NAME_MAX) || undefined }) : undefined
 }
 
 /** The world the mod told the brain it started (AIPLAYER_WORLD_ID, AIPLAYER_WORLD_NAME). */
@@ -138,10 +140,7 @@ export interface Adoption {
 
 /** The world a directory's files from before worlds were adopted into; undefined while that has not happened. */
 export function adoptedWorld(base: string): string | undefined {
-  const file = path.join(base, WORLDS, ADOPTED)
-  if (!fs.existsSync(file)) return undefined
-  const raw = readJson(file)
-  return isRecord(raw) && isWorldId(raw.id) ? raw.id : undefined
+  return readAdoption(readJson(path.join(base, WORLDS, ADOPTED)))?.id
 }
 
 /**
@@ -167,8 +166,7 @@ export function adoptWorldData(base: string, world: World, entries: readonly str
       const already = adoptedWorld(base)
       if (already) return { id: already, moved: [] }
       const intentFile = path.join(worlds, ADOPTING)
-      const begun = readJson(intentFile)
-      const resumed = isRecord(begun) && isWorldId(begun.id) ? begun.id : undefined
+      const resumed = readAdoption(readJson(intentFile))?.id
       const id = resumed ?? world.id
       const present = entries.filter((name) => fs.existsSync(path.join(base, name)))
       if (!resumed) writeJsonAtomic(intentFile, { id, at: opts.now ?? Date.now() })
@@ -223,12 +221,24 @@ export interface WorldChange {
   lines: ('talk' | 'work')[]
 }
 
-interface RecordFile {
-  current?: string
-  worlds: Record<string, { name?: string; firstSeenAt: number; lastSeenAt: number }>
+const LINES = ['talk', 'work'] as const
+
+const readRecord = fields({
+  worlds: (raw: unknown) => {
+    const seen = entriesOf(record({ name: text, firstSeenAt: withDefault(number, 0), lastSeenAt: withDefault(number, 0) }))(raw)
+    return Object.fromEntries(seen.filter(([id]) => isWorldId(id)))
+  },
+  current: worldId,
   /** A change of world the lines have not been told about yet. */
-  untold?: { from: string; beenHere: boolean; lines: ('talk' | 'work')[] }
-}
+  untold: record({
+    from: needed(worldId),
+    beenHere: isTrue,
+    lines: needed((raw: unknown) => {
+      const lines = LINES.filter((line) => Array.isArray(raw) && raw.includes(line))
+      return lines.length > 0 ? lines : undefined
+    }),
+  }),
+})
 
 /**
  * A bot's own record of the worlds it has been in (world.json in its data directory, which is not of any one world):
@@ -236,32 +246,18 @@ interface RecordFile {
  */
 export class WorldRecord {
   private readonly file: string
-  private state: RecordFile = { worlds: {} }
+  private readonly state: ReturnType<typeof readRecord>
 
   constructor(dataDir: string) {
     this.file = path.join(dataDir, RECORD)
-    const raw = readJson(this.file)
-    if (!isRecord(raw)) return
-    if (isRecord(raw.worlds)) {
-      for (const [id, v] of Object.entries(raw.worlds)) {
-        if (!isWorldId(id) || !isRecord(v)) continue
-        this.state.worlds[id] = {
-          ...(typeof v.name === 'string' && v.name ? { name: v.name } : {}),
-          firstSeenAt: typeof v.firstSeenAt === 'number' ? v.firstSeenAt : 0,
-          lastSeenAt: typeof v.lastSeenAt === 'number' ? v.lastSeenAt : 0,
-        }
-      }
-    }
-    if (isWorldId(raw.current) && this.state.worlds[raw.current]) this.state.current = raw.current
-    if (isRecord(raw.untold) && isWorldId(raw.untold.from) && this.state.worlds[raw.untold.from]) {
-      const lines = Array.isArray(raw.untold.lines) ? (['talk', 'work'] as const).filter((line) => (raw.untold as { lines: unknown[] }).lines.includes(line)) : []
-      if (lines.length > 0) this.state.untold = { from: raw.untold.from, beenHere: raw.untold.beenHere === true, lines }
-    }
+    this.state = readRecord(readJson(this.file))
+    const { worlds, current, untold } = this.state
+    if (current && !worlds[current]) delete this.state.current
+    if (untold && !worlds[untold.from]) delete this.state.untold
   }
 
   private worldOf(id: string): World {
-    const name = this.state.worlds[id]?.name
-    return { id, ...(name ? { name } : {}) }
+    return defined({ id, name: this.state.worlds[id]?.name })
   }
 
   /** The world the last session was in. */
@@ -271,7 +267,7 @@ export class WorldRecord {
 
   known(): KnownWorld[] {
     return Object.entries(this.state.worlds)
-      .map(([id, v]) => ({ id, ...(v.name ? { name: v.name } : {}), firstSeenAt: v.firstSeenAt, lastSeenAt: v.lastSeenAt }))
+      .map(([id, seen]) => ({ id, ...seen }))
       .sort((a, b) => b.lastSeenAt - a.lastSeenAt)
   }
 
@@ -285,10 +281,9 @@ export class WorldRecord {
     if (previous !== undefined && previous !== world.id) {
       const from = this.state.untold?.from ?? previous
       if (from === world.id) delete this.state.untold
-      else this.state.untold = { from, beenHere: seen !== undefined, lines: ['talk', 'work'] }
+      else this.state.untold = { from, beenHere: seen !== undefined, lines: [...LINES] }
     }
-    const name = world.name ?? seen?.name
-    this.state.worlds[world.id] = { ...(name ? { name } : {}), firstSeenAt: seen?.firstSeenAt ?? now, lastSeenAt: now }
+    this.state.worlds[world.id] = defined({ name: world.name ?? seen?.name, firstSeenAt: seen?.firstSeenAt ?? now, lastSeenAt: now })
     this.state.current = world.id
     this.save()
   }
@@ -337,10 +332,10 @@ export function openWorld(opts: { dataDir: string; sharedDir: string; world: Wor
   const now = opts.now ?? Date.now()
   const world = opts.world ?? record.current()
   if (!world) return { world: undefined, botDir: opts.dataDir, sharedDir: opts.sharedDir, adoptedHere: false, record }
-  const log = opts.log !== undefined ? { log: opts.log } : {}
+  const settings = defined({ now, log: opts.log })
   const own = path.resolve(opts.dataDir) === path.resolve(opts.sharedDir)
-  const shared = own ? undefined : adoptWorldData(opts.sharedDir, world, SHARED_WORLD_ENTRIES, { now, ...log })
-  const adopted = adoptWorldData(opts.dataDir, world, BOT_WORLD_ENTRIES, { now, ...log })
+  const shared = own ? undefined : adoptWorldData(opts.sharedDir, world, SHARED_WORLD_ENTRIES, settings)
+  const adopted = adoptWorldData(opts.dataDir, world, BOT_WORLD_ENTRIES, settings)
   // The files this directory held belong to the world they were adopted into. When that is not the world loaded now
   // (the move was cut short and the server came back with another world), the last session was in that one
   if (adopted.moved.length > 0 && adopted.id !== world.id && record.current() === undefined) record.enter({ id: adopted.id }, now)

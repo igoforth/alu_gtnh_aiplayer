@@ -5,6 +5,7 @@
 import crypto from 'node:crypto'
 import type http from 'node:http'
 import zlib from 'node:zlib'
+import { RecentMap } from '../util.ts'
 
 export interface KeptAnswer {
   type: string
@@ -19,8 +20,8 @@ export interface KeptAnswer {
 /** Below this a gzipped answer saves nothing worth the work. */
 const GZIP_FROM_BYTES = 1024
 const GZIPPED_KEPT = 64
-/** Gzipped bodies by ETag, the most recently made last. */
-const gzipped = new Map<string, Buffer>()
+/** Gzipped bodies by ETag. */
+const gzipped = new RecentMap<string, Buffer>(GZIPPED_KEPT)
 
 const isText = (type: string): boolean => /^text\/|^application\/json|^image\/svg/.test(type)
 
@@ -38,7 +39,6 @@ function gzipOf(etag: string, body: Buffer): Buffer {
   if (known) return known
   const packed = zlib.gzipSync(body)
   gzipped.set(etag, packed)
-  if (gzipped.size > GZIPPED_KEPT) gzipped.delete(gzipped.keys().next().value!)
   return packed
 }
 

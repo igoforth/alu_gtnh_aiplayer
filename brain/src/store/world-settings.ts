@@ -11,10 +11,11 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { isRecord } from '../util.ts'
+import { fields, string } from '../fields.ts'
+import { trimmedText } from '../util.ts'
 import { ENVIRONMENT_NAME_MAX_CHARS, ENVIRONMENT_RULES_MAX_CHARS } from './config.ts'
 import type { ConfigStore } from './config.ts'
-import { readJson, writeJsonAtomic } from './files.ts'
+import { SharedJson } from './json-file.ts'
 
 export interface WorldSettings {
   name: string
@@ -23,16 +24,15 @@ export interface WorldSettings {
 
 const FILE = 'world-settings.json'
 
-const clean = (raw: unknown): WorldSettings => ({
-  name: (isRecord(raw) && typeof raw.name === 'string' ? raw.name : '').trim().slice(0, ENVIRONMENT_NAME_MAX_CHARS),
-  rules: (isRecord(raw) && typeof raw.rules === 'string' ? raw.rules : '').trim().slice(0, ENVIRONMENT_RULES_MAX_CHARS),
+const clean = fields({
+  name: (raw: unknown) => trimmedText(raw, ENVIRONMENT_NAME_MAX_CHARS),
+  rules: (raw: unknown) => trimmedText(raw, ENVIRONMENT_RULES_MAX_CHARS),
 })
 
 export class WorldSettingsStore {
-  private readonly file: string | undefined
+  /** undefined when the body reports no world. */
+  private readonly file: SharedJson<WorldSettings> | undefined
   private readonly config: ConfigStore
-  private value: WorldSettings = { name: '', rules: '' }
-  private stamp = ''
 
   /**
    * worldDir is the squad's folder of the loaded world; undefined when the body reports no world.
@@ -40,41 +40,26 @@ export class WorldSettingsStore {
    */
   constructor(opts: { worldDir: string | undefined; config: ConfigStore; adopt?: boolean }) {
     this.config = opts.config
-    this.file = opts.worldDir !== undefined ? path.join(opts.worldDir, FILE) : undefined
-    if (this.file !== undefined && opts.adopt && !fs.existsSync(this.file)) {
+    if (opts.worldDir === undefined) return
+    const file = path.join(opts.worldDir, FILE)
+    this.file = new SharedJson(file, clean)
+    if (opts.adopt && !fs.existsSync(file)) {
       const old = clean(opts.config.get().bot.environment)
-      if (old.name.length > 0 || old.rules.length > 0) writeJsonAtomic(this.file, old)
+      if (old.name || old.rules) this.file.set(old)
     }
-  }
-
-  private fileStamp(): string {
-    const s = this.file !== undefined ? fs.statSync(this.file, { throwIfNoEntry: false }) : undefined
-    return s ? `${s.ino} ${s.mtimeMs} ${s.size}` : ''
   }
 
   /** The owner's name and rules for the loaded world. */
   get(): WorldSettings {
-    if (this.file === undefined) return clean(this.config.get().bot.environment)
-    const stamp = this.fileStamp()
-    if (stamp !== this.stamp) {
-      this.stamp = stamp
-      this.value = clean(stamp === '' ? undefined : readJson(this.file))
-    }
-    return this.value
+    return this.file?.get() ?? clean(this.config.get().bot.environment)
   }
 
   /** Changes what is given and keeps the rest. */
   set(change: { name?: unknown; rules?: unknown }): WorldSettings {
     const now = this.get()
-    const next = clean({ name: typeof change.name === 'string' ? change.name : now.name, rules: typeof change.rules === 'string' ? change.rules : now.rules })
-    if (this.file === undefined) {
-      this.config.update((c) => void (c.bot.environment = next))
-      return next
-    }
-    if (next.name !== now.name || next.rules !== now.rules) {
-      writeJsonAtomic(this.file, next)
-      this.stamp = ''
-    }
-    return this.get()
+    const next = clean({ name: string(change.name) ?? now.name, rules: string(change.rules) ?? now.rules })
+    if (!this.file) this.config.update((c) => void (c.bot.environment = next))
+    else if (next.name !== now.name || next.rules !== now.rules) this.file.set(next)
+    return this.file?.get() ?? next
   }
 }

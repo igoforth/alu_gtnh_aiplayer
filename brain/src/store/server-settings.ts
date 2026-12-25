@@ -5,11 +5,10 @@
 // and every member read the same; a bot in no squad keeps it in its own data folder. Every brain reads the file again
 // whenever another has written it, so a change on one panel reaches all of them without a restart.
 
-import fs from 'node:fs'
 import path from 'node:path'
 import { timeZoneNamed } from '../time-zone.ts'
-import { isRecord } from '../util.ts'
-import { readJson, writeJsonAtomic } from './files.ts'
+import { fields } from '../fields.ts'
+import { SharedJson } from './json-file.ts'
 
 export interface ServerSettings {
   /** An IANA zone name ("America/Chicago"); empty for the host's zone. */
@@ -28,48 +27,26 @@ export class UnknownTimeZone extends Error {
 }
 
 /** What a file holds, with anything that is not a known zone read as none. */
-const clean = (raw: unknown): ServerSettings => ({
-  timezone: (isRecord(raw) && typeof raw.timezone === 'string' ? timeZoneNamed(raw.timezone) : undefined) ?? '',
-})
+const clean = fields({ timezone: (raw: unknown): string => (typeof raw === 'string' ? timeZoneNamed(raw) : undefined) ?? '' })
 
 export class ServerSettingsStore {
-  private readonly file: string
-  private value: ServerSettings = { timezone: '' }
-  private stamp = ''
+  private readonly file: SharedJson<ServerSettings>
 
   /** sharedDir is the squad's folder, or the bot's own data folder when it is in no squad. */
   constructor(sharedDir: string) {
-    this.file = path.join(sharedDir, FILE)
-  }
-
-  private fileStamp(): string {
-    const s = fs.statSync(this.file, { throwIfNoEntry: false })
-    return s ? `${s.ino} ${s.mtimeMs} ${s.size}` : ''
+    this.file = new SharedJson(path.join(sharedDir, FILE), clean)
   }
 
   get(): ServerSettings {
-    const stamp = this.fileStamp()
-    if (stamp !== this.stamp) {
-      this.stamp = stamp
-      this.value = clean(stamp === '' ? undefined : readJson(this.file))
-    }
-    return this.value
+    return this.file.get()
   }
 
   /** Changes what is given and keeps the rest. An empty zone means the host's; a name that is no zone throws UnknownTimeZone. */
   set(change: { timezone?: string }): ServerSettings {
-    const now = this.get()
-    let timezone = now.timezone
-    if (change.timezone !== undefined) {
-      const asked = change.timezone.trim()
-      const zone = asked === '' ? '' : timeZoneNamed(asked)
-      if (zone === undefined) throw new UnknownTimeZone(asked)
-      timezone = zone
-    }
-    if (timezone !== now.timezone) {
-      writeJsonAtomic(this.file, { timezone } satisfies ServerSettings)
-      this.stamp = ''
-    }
+    const asked = change.timezone?.trim() ?? this.get().timezone
+    const timezone = asked === '' ? '' : timeZoneNamed(asked)
+    if (timezone === undefined) throw new UnknownTimeZone(asked)
+    if (timezone !== this.get().timezone) this.file.set({ timezone } satisfies ServerSettings)
     return this.get()
   }
 }

@@ -33,8 +33,10 @@ export function fetchErrorText(e: unknown): string {
   return detail ? `${errorText(e)}: ${detail}` : errorText(e)
 }
 
-/** The value of a JSON text; undefined when it is not JSON (no JSON text means undefined). */
-export function parseJson(text: string): unknown {
+/** The value of a JSON text; undefined when it is not JSON (no JSON text means undefined), or there is no text. */
+export function parseJson(text: string | null | undefined): unknown {
+  // Most columns of a recipe are empty, and raising an error for each made reading one half as slow again
+  if (!text) return undefined
   try {
     return JSON.parse(text)
   } catch {

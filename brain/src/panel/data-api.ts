@@ -29,7 +29,7 @@ import { defined, errorText } from '../util.ts'
 import { N_ } from '../i18n/index.ts'
 import type { Translate } from '../i18n/index.ts'
 import { boolean, everyOf, ifGiven, needed, oneOf, record, string, wholeFrom } from '../fields.ts'
-import { HttpError, accepted, available, bad, found, given } from './answers.ts'
+import { HttpError, accepted, available, bad, found, given } from './refusals.ts'
 
 export const LOG_PAGE_DEFAULT = 300
 export const LOG_PAGE_MAX = 500

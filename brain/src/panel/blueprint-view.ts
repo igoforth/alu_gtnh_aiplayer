@@ -24,7 +24,7 @@ import type { BlueprintData, PlanBox } from '../tools/blueprint.ts'
 import { dataWithLocalNames, nameOf } from '../tools/format.ts'
 import { N_ } from '../i18n/index.ts'
 import { RecentMap } from '../util.ts'
-import { HttpError, accepted, bad } from './answers.ts'
+import { HttpError, accepted, bad } from './refusals.ts'
 
 /**
  * How to view it (the four kinds of rough pictures): read from the URL. The layer number is y in the box (layers is

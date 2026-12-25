@@ -2,10 +2,9 @@
 // are recorded here too.
 
 import path from 'node:path'
-import { needed, number, record, string, withDefault } from '../fields.ts'
+import { entriesOf, fields, needed, number, record, string, withDefault } from '../fields.ts'
 import { readJson, writeJsonAtomic } from './files.ts'
 import { dateText } from '../time-zone.ts'
-import { isRecord } from '../util.ts'
 
 export interface MemoryNote {
   key: string
@@ -22,23 +21,17 @@ export interface MemoryLine {
 export const MEMORY_KEY_MAX = 64
 export const MEMORY_TEXT_MAX = 1000
 
-const readNote = record({ text: needed(string), updatedAt: withDefault(number, 0) })
+const readFile = fields({ notes: entriesOf(record({ text: needed(string), updatedAt: withDefault(number, 0) })) })
 
 export class MemoryStore {
   private readonly file: string
   private readonly getMaxChars: () => number
-  private notes = new Map<string, Omit<MemoryNote, 'key'>>()
+  private readonly notes: Map<string, Omit<MemoryNote, 'key'>>
 
   constructor(dataDir: string, getMaxChars: () => number) {
     this.file = path.join(dataDir, 'memory.json')
     this.getMaxChars = getMaxChars
-    const raw = readJson(this.file)
-    if (isRecord(raw) && isRecord(raw.notes)) {
-      for (const [key, value] of Object.entries(raw.notes)) {
-        const note = readNote(value)
-        if (note) this.notes.set(key, note)
-      }
-    }
+    this.notes = new Map(readFile(readJson(this.file)).notes)
   }
 
   list(): MemoryNote[] {
