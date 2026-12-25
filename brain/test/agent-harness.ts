@@ -181,6 +181,11 @@ export class ScriptedLlm implements LlmClient {
     }
   }
 
+  /** Waits until the model was called this many times (or more: a later event may already have woken it again). */
+  asked(times: number, timeoutMs?: number): Promise<unknown> {
+    return waitFor(`model call ${times}`, () => this.requests.length >= times, timeoutMs)
+  }
+
   /** All text of the last user message in the n-th request (counted from 0). */
   lastUserText(n: number): string {
     const messages = this.requests[n]?.messages ?? []
@@ -538,6 +543,13 @@ export async function helperCalls(h: AgentHarness, name: string, input: unknown 
   llm.enqueue(reply('', [{ id: `chelper${before}`, name, input }]), reply('Looked up.'))
   await lineCalls(h, 'talk', 'ask', { question: said }, said)
   return llm.toolResult(before + 1, `chelper${before}`)
+}
+
+/** Waits until this model was called so many times and both lines are idle; it must not have been called more often. */
+export async function askedInAll(h: AgentHarness, llm: ScriptedLlm, times: number): Promise<void> {
+  await llm.asked(times)
+  await h.agent.whenIdle()
+  if (llm.requests.length !== times) throw new Error(`the model was called ${llm.requests.length} times instead of ${times}`)
 }
 
 /** Exchanges between the two lines (kind: relay in the activity log), optionally of one type only. */

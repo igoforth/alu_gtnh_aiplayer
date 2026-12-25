@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it as base } from 'vitest'
 import { BridgeError } from '../src/bridge/protocol.ts'
-import { assertToolPairs, chat, held, llmDown, makeAgent, relays, reply, says, sentToTalk, taskEnded, told, toolResultIn } from './agent-harness.ts'
+import { askedInAll, assertToolPairs, chat, held, llmDown, makeAgent, relays, reply, says, sentToTalk, taskEnded, told, toolResultIn } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { sleep, waitFor } from './helpers.ts'
 
@@ -109,8 +109,7 @@ describe("a turn of the agent's decisions", () => {
     h.whileCheckingStatus(() => h.agent.handleEvent({ ...chat('Steve', 'Wait, first tell me how much iron there is'), speaker: { dim: 0, block: { x: 12, y: 64, z: 3 }, facing: 'north' } }))
     h.talk.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), says('Coming'), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu how much dirt are you carrying'))
-    await waitFor('the turn ended', () => h.talk.requests.length === 3)
-    await h.agent.whenIdle()
+    await askedInAll(h, h.talk, 3)
 
     // The 2nd model request: the previous step's tool result is followed by that sentence, with where he stands
     const second = h.talk.requests[1]!.messages.at(-1)!
@@ -136,7 +135,7 @@ describe("a turn of the agent's decisions", () => {
     // The 2nd model call never returns (the brain is stopped right then)
     h.talk.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), held().script)
     h.agent.handleEvent(chat('Steve', 'Alu go to the storage'))
-    await waitFor('the second model call started', () => h.talk.requests.length === 2)
+    await h.talk.asked(2)
     assert.match(h.talk.lastUserText(1), /Steve says: Bring some coal too/)
     // Both sentences are already in the state on disk at this moment: even a killed process loses nothing
     assert.deepEqual(h.talkPersisted.state?.queue.map((e) => (e.type === 'chat' ? e.message : e.type)), ['Alu go to the storage', 'Bring some coal too'])
@@ -149,7 +148,7 @@ describe("a turn of the agent's decisions", () => {
     assert.deepEqual(h.talkPersisted.state?.queue.map((e) => (e.type === 'chat' ? e.message : e.type)), ['Alu go to the storage', 'Bring some coal too'])
 
     h.restart()
-    await waitFor('the restarted brain asked the model', () => h.talk.requests.length === 3)
+    await h.talk.asked(3)
     const text = h.talk.lastUserText(2)
     assert.match(text, /The brain has just restarted/)
     assert.match(text, /Steve says: Alu go to the storage/)
@@ -160,8 +159,7 @@ describe("a turn of the agent's decisions", () => {
     h.whileCheckingStatus(() => h.agent.handleEvent(chat('Steve', 'Bring some coal too')))
     h.talk.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), llmDown(), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu go to the storage'))
-    await waitFor('the model was asked again after the failure', () => h.talk.requests.length === 3)
-    await h.agent.whenIdle()
+    await askedInAll(h, h.talk, 3)
     const retry = h.talk.lastUserText(2)
     assert.match(retry, /The last turn broke off partway through on a model interface error/)
     assert.match(retry, /Steve says: Bring some coal too/)
@@ -218,7 +216,7 @@ describe("a turn of the agent's decisions", () => {
   it('The call on which the model API failed: its entry in the log is marked as failed, with the kind of error and the original message; the one cut off by the output limit says "cut off"', async ({ h }) => {
     h.llm.enqueue(reply('', [{ id: 'c1', name: 'get_status' }], { stopReason: 'max_tokens' }), llmDown('auth'))
     h.agent.handleEvent(told('Go to the storage'))
-    await waitFor('the second call failed', () => h.agent.state().model.outage?.failures === 1)
+    await waitFor('the second call failed', () => (h.agent.state().model.outage?.failures ?? 0) >= 1)
     const calls = h.log.recent(0, 100).filter((e) => e.kind === 'model_call' && e.agent === 'work')
     assert.deepEqual(
       calls.map((e) => [e.step, e.call!.state, e.call!.stop, e.call!.toolCalls ?? null, e.call!.errorKind ?? null, e.call!.error ?? null, e.isError === true]),
@@ -777,7 +775,7 @@ describe("the agent's limits and how it deals with failures", () => {
     h.talk.enqueue(llmDown(), llmDown(), says("I'm back, on my way."), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu go dig some dirt'))
 
-    await waitFor('outage visible', () => h.agent.statusOf('talk').outage?.failures === 2)
+    await waitFor('outage visible', () => (h.agent.statusOf('talk').outage?.failures ?? 0) >= 2)
     assert.equal(h.game.said.length, 1, 'announces the outage once, not once per failure')
     assert.match(h.game.said[0]!, /model interface/)
 
@@ -795,7 +793,7 @@ describe("the agent's limits and how it deals with failures", () => {
     const h = makeAgent({ timing: { retryDelaysMs: [30, 30, 30] } })
     h.llm.enqueue(llmDown(), llmDown(), reply('', [{ name: 'go_to', input: { x: 1, y: 64, z: 1 } }]), reply(''))
     h.agent.handleEvent(told('Go dig some dirt'))
-    await waitFor('outage visible', () => h.agent.status().outage?.failures === 2)
+    await waitFor('outage visible', () => (h.agent.status().outage?.failures ?? 0) >= 2)
     await h.agent.whenIdle()
 
     assert.equal(h.agent.status().outage, undefined)
@@ -811,7 +809,7 @@ describe("the agent's limits and how it deals with failures", () => {
     const h = makeAgent({ timing: { retryDelaysMs: [10_000], humanRetryGapMs: 10_000 } })
     h.llm.enqueue(llmDown())
     h.agent.handleEvent(told('Are you there'))
-    await waitFor('first failure', () => h.agent.status().outage?.failures === 1)
+    await waitFor('first failure', () => (h.agent.status().outage?.failures ?? 0) >= 1)
     h.agent.handleEvent(told('??'))
     h.agent.handleEvent(taskEnded('t1', 'done'))
     await sleep(80)
@@ -823,7 +821,7 @@ describe("the agent's limits and how it deals with failures", () => {
     const h = makeAgent({ timing: { retryDelaysMs: [10_000], nonRetryableDelayMs: 10_000, humanRetryGapMs: 10_000 } })
     h.llm.enqueue(llmDown('auth'), reply('Done'))
     h.agent.handleEvent(told('Are you there'))
-    await waitFor('auth failure', () => h.agent.status().outage?.failures === 1)
+    await waitFor('auth failure', () => (h.agent.status().outage?.failures ?? 0) >= 1)
     assert.match(h.agent.status().lastCall?.error ?? '', /auth failure/)
     h.agent.notifyConfigChanged()
     await h.agent.whenIdle()
@@ -1008,8 +1006,7 @@ describe('the step limit of a turn: one more step to wrap up', () => {
       reply(''),
     )
     h.agent.handleEvent(chat('Steve', 'Alu design a hut for me'))
-    await waitFor('the next turn ended', () => h.talk.requests.length === 5)
-    await h.agent.whenIdle()
+    await askedInAll(h, h.talk, 5)
     assert.match(h.talk.lastUserText(2), /\[System\] This turn has reached the 2-step limit per turn\./)
     assert.equal(h.talk.lastUserText(2).includes('Add a chimney too'), false)
     assert.match(h.talk.lastUserText(3), /^\[For you to handle\]\n\[[\d:]+\] Steve says: Add a chimney too\n/)
@@ -1027,13 +1024,12 @@ describe('the step limit of a turn: one more step to wrap up', () => {
       // The wrap-up step: while it is thinking the owner asks "what are you doing"
       async () => {
         h.agent.handleEvent(chat('Steve', 'Alu what are you doing'))
-        await waitFor('the talk line looked at the worker', () => h.talk.requests.length === 1)
+        await h.talk.asked(1)
         return reply("Flatten task t1 is started and I'm waiting for it; the row in the east hasn't been looked at yet.", [{ id: 'c_more', name: 'get_status' }])
       },
     )
     h.agent.handleEvent(told('Flatten this patch of ground'))
-    await waitFor('the talk line heard about the cut', () => h.talk.requests.length === 2)
-    await h.agent.whenIdle()
+    await askedInAll(h, h.talk, 2)
 
     assert.equal(h.llm.requests.length, 4)
     assert.deepEqual(h.llm.requests[3]!.tools.map((x) => x.name), h.llm.requests[0]!.tools.map((x) => x.name))
@@ -1066,7 +1062,7 @@ describe('the step limit of a turn: one more step to wrap up', () => {
       return reply('Checked the state twice, all normal', [{ name: 'get_status' }])
     })
     h.agent.handleEvent(told('See how things are with you now'))
-    await waitFor('the talk line was told', () => relays(h, 'trouble').length === 1)
+    await waitFor('the talk line was told', () => relays(h, 'trouble').length >= 1)
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 2)
     assert.match(turnEnd(h, 'work'), /^Turn \d+ ended \(2 model calls\): reached the 2-step limit per turn; no wrap-up$/)

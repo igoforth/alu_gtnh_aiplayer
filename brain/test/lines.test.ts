@@ -12,8 +12,9 @@ import { TEXT_NOT_SAID_NOTE } from '../src/agent/agent.ts'
 import { t as translated } from '../src/i18n/agent.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
-import type { GenerateRequest } from '../src/llm/index.ts'
-import { assertToolPairs, chat, held, lineCalls, llmDown, makeAgent, relays, reply, says, sentToTalk, taskEnded, told } from './agent-harness.ts'
+import type { AgentEvent } from '../src/agent/events.ts'
+import type { GenerateRequest, GenerateResult } from '../src/llm/index.ts'
+import { askedInAll, assertToolPairs, chat, held, lineCalls, llmDown, makeAgent, relays, reply, says, sentToTalk, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { sleep, tmpDir, waitFor } from './helpers.ts'
 
@@ -191,7 +192,7 @@ describe('the talk line speaks: the text it writes is only for the owner on the 
     // the panel doesn't keep it from speaking in the game (each has its own rate limit)
     h.talk.enqueue(llmDown())
     h.agent.handleEvent(chat('Steve', 'Alu are you there'))
-    await waitFor('said in the game', () => h.game.said.length === 1)
+    await waitFor('said in the game', () => h.game.said.length >= 1)
     await h.agent.whenIdle()
     assert.deepEqual(h.game.said, ["I can't reach my model interface right now. I'll rest a bit and carry on when it's back."])
     const said = h.log.recent(0, 200).filter((e) => e.kind === 'say')
@@ -312,7 +313,7 @@ describe('the talk line gives jobs to the work line', () => {
       reply(''),
     )
     h.agent.handleEvent(chat('Steve', 'Alu get some iron from the storage and put it into the chest'))
-    await waitFor('the worker got all three', () => relays(h, 'tell').length === 3)
+    await waitFor('the worker got all three', () => relays(h, 'tell').length >= 3)
     await h.agent.whenIdle()
     assert.deepEqual(relays(h, 'tell').map((e) => e.relay!.quotes), [1, 0, 1])
     const seen = h.llm.requests.map((_, n) => h.llm.lastUserText(n)).join('\n')
@@ -368,7 +369,7 @@ describe('the talk line gives jobs to the work line', () => {
     h.talk.enqueue(says('35 empty slots'))
     const asked = Date.now()
     h.agent.handleEvent(chat('Steve', 'Alu how many empty slots do you have left'))
-    await waitFor('the talk line answered', () => h.game.said.length === 1)
+    await waitFor('the talk line answered', () => h.game.said.length >= 1)
     // At the moment of the answer the work line is still thinking about the same step: it wasn't interrupted, and
     // nothing queues there. The sentence was said in the talk line's first model call
     assert.deepEqual(h.game.said, ['35 empty slots'])
@@ -432,7 +433,7 @@ describe('stopping', () => {
     // thinking about step 2
     h.llm.enqueue(reply('', [{ name: 'start_routine', input: { code: `await tool('go_to', { x: 50, z: 50 }); await tool('go_to', { x: 0, z: 0 }); return 'back'`, name: 'Walk back and forth' } }]), reply(''))
     h.agent.handleEvent(told('Walk there and back'))
-    await waitFor('the routine started its first task', () => h.game.callsOf('task.start').length === 1)
+    await waitFor('the routine started its first task', () => h.game.callsOf('task.start').length >= 1)
     await h.agent.whenIdle()
     const thinking = held()
     h.llm.enqueue(reply('', [{ id: 'look', name: 'get_status' }]), thinking.script)
@@ -582,7 +583,7 @@ describe('the work line reports and asks', () => {
       return undefined
     }
     h.agent.handleEvent(chat('Steve', 'Alu make a copter blade'))
-    await waitFor('the worker asked both questions', () => relays(h, 'question').length === 2)
+    await waitFor('the worker asked both questions', () => relays(h, 'question').length >= 2)
     await h.agent.whenIdle()
 
     const workSaw = h.llm.requests.map((_, n) => h.llm.lastUserText(n))
@@ -781,7 +782,7 @@ describe('what the work line leaves while still working', () => {
     // The routine is running
     h.llm.enqueue(reply('', [{ name: 'start_routine', input: { code: `await tool('go_to', { x: 50, z: 50 }); return 'there'`, name: 'Walk there' } }]), reply('Routine started, walking'))
     h.agent.handleEvent(told('Write a routine to walk there'))
-    await waitFor('the routine started its task', () => h.game.callsOf('task.start').length === 1)
+    await waitFor('the routine started its task', () => h.game.callsOf('task.start').length >= 1)
     await h.agent.whenIdle()
     assert.deepEqual(relays(h).map((e) => [e.relay!.type, e.relay!.waiting]), [['progress', 'its routine r1 (Walk there) is running in the background']])
     assert.equal(h.talk.requests.length, 0)
@@ -849,7 +850,7 @@ describe('the two lines wake each other', () => {
     h.talk.auto = (seen) => (/The work line has stopped[^\n]*Arrived, nothing on the way/.test(seen) && n < 10 ? reply('', [{ name: 'tell_worker', input: { text: `Go to the next point ${n + 1}` } }]) : undefined)
     h.agent.handleEvent(told('Go to the first point', []))
     for (let i = 1; i <= 10; i++) {
-      await waitFor(`task ${i} started`, () => h.game.callsOf('task.start').length === i)
+      await waitFor(`task ${i} started`, () => h.game.callsOf('task.start').length >= i)
       await h.agent.whenIdle()
       h.agent.handleEvent(taskEnded(`t${i}`, 'done', { type: 'goto' }))
     }
@@ -880,37 +881,35 @@ describe('the two lines wake each other', () => {
 
 describe('the conversation window', () => {
   it("After it spoke in the game (the work line is done and it says so), someone who has talked with it recently can go on without saying its name; only writing text (only on the panel) doesn't count", async () => {
-    const h = makeAgent({ settings: { conversationWindowSec: 0.25 } })
-    h.talk.enqueue(says('OK'), reply(''))
-    await h.settle(chat('Steve', 'Alu get some iron'))
-    // Past the conversation window: a message without its name doesn't wake it any more
-    await sleep(320)
-    h.agent.handleEvent(chat('Steve', 'Nice weather today'))
-    await sleep(30)
-    assert.equal(h.talk.requests.length, 2)
-
-    // The work line is done and the talk line says that it has the iron; Steve answers right after, without its name
-    h.talk.enqueue(says('Got the iron, where does it go?'), reply(''), reply(''))
-    await h.settle({ type: 'worker', time: Date.now(), kind: 'result', text: 'Got 3 iron ingots' })
-    assert.deepEqual(h.game.said, ['OK', 'Got the iron, where does it go?'])
-    await h.settle(chat('Steve', 'Into the chest'))
-    assert.equal(h.talk.requests.length, 5)
+    let clock = Date.now()
+    const h = makeAgent({ settings: { conversationWindowSec: 60 }, now: () => clock })
+    const saidBy = (who: string, text: string) => () => chat(who, text, clock)
+    const workDone = (text: string) => (): AgentEvent => ({ type: 'worker', time: clock, kind: 'result', text })
+    // later: past the conversation window. asked: the model calls of the talk line in all
+    const steps: { later?: boolean; event: () => AgentEvent; replies?: GenerateResult[]; asked: number }[] = [
+      { event: saidBy('Steve', 'Alu get some iron'), replies: [says('OK'), reply('')], asked: 2 },
+      // Without its name, past the window: it isn't woken any more
+      { later: true, event: saidBy('Steve', 'Nice weather today'), asked: 2 },
+      // The work line is done and the talk line says that it has the iron; Steve answers right after, without its name
+      { event: workDone('Got 3 iron ingots'), replies: [says('Got the iron, where does it go?'), reply('')], asked: 4 },
+      { event: saidBy('Steve', 'Into the chest'), replies: [reply('')], asked: 5 },
+      // Someone else joining in doesn't count: those who haven't talked with it still have to say its name
+      { later: true, event: workDone('Put away'), replies: [says('All put away'), reply('')], asked: 7 },
+      { event: saidBy('Bob', 'Where did it go'), asked: 7 },
+      // The work line finishes something else and the talk line only writes (which nobody in the game sees): Steve's
+      // message without its name doesn't wake it
+      { later: true, event: workDone('Put away again'), replies: [reply('Another chest filled')], asked: 8 },
+      { event: saidBy('Steve', 'Thanks'), asked: 8 },
+    ]
+    for (const [n, { later, event, replies = [], asked }] of steps.entries()) {
+      if (later) clock += 61_000
+      h.talk.enqueue(...replies)
+      await h.settle(event())
+      await sleep(30)
+      assert.equal(h.talk.requests.length, asked, `step ${n + 1}`)
+    }
+    assert.deepEqual(h.game.said, ['OK', 'Got the iron, where does it go?', 'All put away'])
     assert.match(todo(h.talk.lastUserText(4)), /Steve says: Into the chest/)
-    // Someone else joining in doesn't count: those who haven't talked with it still have to say its name
-    await sleep(320)
-    h.talk.enqueue(says('All put away'), reply(''))
-    await h.settle({ type: 'worker', time: Date.now(), kind: 'result', text: 'Put away' })
-    h.agent.handleEvent(chat('Bob', 'Where did it go'))
-    await sleep(30)
-    assert.equal(h.talk.requests.length, 7)
-    // The work line finishes something else and the talk line only writes (which nobody in the game sees): Steve's
-    // message without its name doesn't wake it
-    await sleep(320)
-    h.talk.enqueue(reply('Another chest filled'))
-    await h.settle({ type: 'worker', time: Date.now(), kind: 'result', text: 'Put away again' })
-    h.agent.handleEvent(chat('Steve', 'Thanks'))
-    await sleep(30)
-    assert.equal(h.talk.requests.length, 8)
   })
 
   it('Words past the conversation window and without its name don\'t wake it (when it is woken by "its name being said"): on the panel, below the sentence, it says how long the window is and how long ago he last talked with it', async () => {
@@ -948,7 +947,7 @@ describe('the owner asks "what are you doing"', () => {
 
     h.talk.enqueue(reply('', [{ id: 'ws', name: 'worker_status', input: { detail: true } }]), says('Hauling cobblestone, 3/8 so far'), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu and now?'))
-    await waitFor('the talk line answered', () => h.game.said.length === 2)
+    await waitFor('the talk line answered', () => h.game.said.length >= 2)
     // The line that is visible without calling a tool
     assert.match(h.talk.lastUserText(2), new RegExp(`Work line: busy\\. Turn ${turn} \\(started \\d+ s ago, because of: From the talk line: Move the cobblestone into the chest\\); 1 step thought through, now thinking about step 2\\.`))
     // The details
@@ -1133,8 +1132,7 @@ describe('someone joins', () => {
     // The chat log has what Steve said an hour ago
     h.chatLog.add({ time: t0 - 60 * 60_000, kind: 'chat', who: 'Steve', text: 'I am off' })
     join(h, 'Steve', t0)
-    await waitFor('the talk line was woken', () => h.talk.requests.length === 1)
-    await h.agent.whenIdle()
+    await askedInAll(h, h.talk, 1)
     assert.match(woken(h)[0]!, /^\[For you to handle\]\n\[[\d:]+\] Steve joined the server \(they last spoke in chat 60 minutes ago\)\n/)
     assert.match(h.talk.lastUserText(0), /\[Who is talking to you\] No one spoke to you this turn\./)
     assert.equal(h.llm.requests.length, 0)
@@ -1155,8 +1153,7 @@ describe('someone joins', () => {
     clock.now = t0 + JOIN_WAKE_GAP_MS
     leave(h, 'Steve', clock.now - 30_000)
     join(h, 'Steve', clock.now)
-    await waitFor('the talk line was woken again', () => h.talk.requests.length === 2)
-    await h.agent.whenIdle()
+    await askedInAll(h, h.talk, 2)
     const second = h.talk.lastUserText(1)
     assert.match(woken(h)[1]!, /\] Steve joined the server \(30 seconds since they last left the server; they last spoke in chat 70 minutes ago\)\n/)
     // The events in between are visible in the background
@@ -1164,7 +1161,7 @@ describe('someone joins', () => {
     assert.match(background, /Robo \(another bot\) joined the server[\s\S]*Steve left the server[\s\S]*Steve joined the server/)
     // Someone else joining isn't affected by Steve
     join(h, 'Alex', clock.now + 1000)
-    await waitFor('Alex woke it', () => h.talk.requests.length === 3)
+    await askedInAll(h, h.talk, 3)
   })
 
   it('The body went offline automatically and is brought up just because someone joined: the talk line is woken once it is online (so that it can speak when it wakes); when that takes too long it is woken anyway; when the owner took it offline by hand (not automatically) it is woken at once as usual', async () => {
@@ -1179,7 +1176,7 @@ describe('someone joins', () => {
     // presence brought it online
     h.away.value = false
     h.agent.handleEvent({ type: 'spawned', time: Date.now() })
-    await waitFor('the talk line was woken once the body was online', () => h.talk.requests.length === 1, 700)
+    await h.talk.asked(1, 700)
     assert.match(woken(h)[0]!, /\] Steve joined the server\n/)
     assert.match(h.talk.lastUserText(0), /\] You came online/)
     await h.agent.whenIdle()
@@ -1190,7 +1187,7 @@ describe('someone joins', () => {
     join(h, 'Alex', Date.now())
     await sleep(700)
     assert.equal(h.talk.requests.length, 1, 'still waiting for the body')
-    await waitFor('woken after waiting', () => h.talk.requests.length === 2, 3000)
+    await h.talk.asked(2, 3000)
     assert.match(woken(h)[1]!, /\] Alex joined the server\n/)
     await h.agent.whenIdle()
 
@@ -1198,7 +1195,8 @@ describe('someone joins', () => {
     // at once as well (the state says it isn't online)
     h.away.value = false
     join(h, 'Herobrine', Date.now())
-    await waitFor('woken at once', () => h.talk.requests.length === 3, 250)
+    await h.talk.asked(3, 250)
+    assert.equal(h.talk.requests.length, 3)
   })
 })
 
