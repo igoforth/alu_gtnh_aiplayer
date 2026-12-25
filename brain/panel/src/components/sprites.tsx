@@ -178,9 +178,22 @@ interface SkinFace {
 /** Loaded skin pictures by address: the bot's head is on the page many times over, all from the same picture. */
 const skinFaces = new Map<string, SkinFace>()
 const skinLoads = new Map<string, Promise<void>>()
-/** When a picture last failed to load; it is not asked for again until SKIN_RETRY_MS later. */
-const skinFailures = new Map<string, number>()
-const SKIN_RETRY_MS = 60_000
+/**
+ * Pictures that failed to load: when, and how many times in a row. One is asked for again after a wait that doubles
+ * from SKIN_RETRY_MS to SKIN_RETRY_MAX_MS: a bot that has just joined has its picture seconds later.
+ */
+const skinFailures = new Map<string, { at: number; times: number }>()
+const SKIN_RETRY_MS = 2000
+const SKIN_RETRY_MAX_MS = 60_000
+
+/** How long until a picture that failed is asked for again; 0 for one that has not failed. */
+function skinRetryIn(src: string): number {
+  const failure = skinFailures.get(src)
+  if (!failure) return 0
+  return Math.max(0, failure.at + Math.min(SKIN_RETRY_MAX_MS, SKIN_RETRY_MS * 2 ** (failure.times - 1)) - Date.now())
+}
+
+const skinFailed = (src: string): void => void skinFailures.set(src, { at: Date.now(), times: (skinFailures.get(src)?.times ?? 0) + 1 })
 
 /**
  * Whether the game draws an old 64×32 skin's hat layer. When no pixel of that skin's right half (x 32–64, y 0–32) is
@@ -204,21 +217,21 @@ function hatShows(image: HTMLImageElement): boolean {
 }
 
 function loadSkin(src: string): Promise<void> {
-  const failedAt = skinFailures.get(src)
-  if (failedAt !== undefined && Date.now() - failedAt < SKIN_RETRY_MS) return Promise.resolve()
+  if (skinRetryIn(src) > 0) return Promise.resolve()
   const loading = skinLoads.get(src)
   if (loading !== undefined) return loading
   const load = new Promise<void>((resolve) => {
     const image = new Image()
     image.onload = () => {
       // A skin is 64 wide and 64 high (32 for an old one)
-      if (image.naturalWidth === 64 && (image.naturalHeight === 64 || image.naturalHeight === 32))
+      if (image.naturalWidth === 64 && (image.naturalHeight === 64 || image.naturalHeight === 32)) {
         skinFaces.set(src, { image, hat: image.naturalHeight === 32 ? hatShows(image) : true })
-      else skinFailures.set(src, Date.now())
+        skinFailures.delete(src)
+      } else skinFailed(src)
       resolve()
     }
     image.onerror = () => {
-      skinFailures.set(src, Date.now())
+      skinFailed(src)
       resolve()
     }
     image.src = src
@@ -227,18 +240,27 @@ function loadSkin(src: string): Promise<void> {
   return load
 }
 
-/** The loaded skin picture at src; null while it loads, without one, or when it could not be loaded. */
+/**
+ * The loaded skin picture at src; null while it loads, without one, or when it could not be loaded. One that could not
+ * is asked for again for as long as a head shows it.
+ */
 function useSkinFace(src: string | null | undefined): SkinFace | null {
   const [, loaded] = useReducer((n: number) => n + 1, 0)
   const face = src ? skinFaces.get(src) : undefined
   useEffect(() => {
     if (!src || face) return
     let mounted = true
-    void loadSkin(src).then(() => {
-      if (mounted && skinFaces.has(src)) loaded()
-    })
+    let retry: ReturnType<typeof setTimeout> | undefined
+    const load = (): void =>
+      void loadSkin(src).then(() => {
+        if (!mounted) return
+        if (skinFaces.has(src)) loaded()
+        else retry = setTimeout(load, Math.max(skinRetryIn(src), 250))
+      })
+    load()
     return () => {
       mounted = false
+      clearTimeout(retry)
     }
   }, [src, face])
   return face ?? null
