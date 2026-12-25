@@ -18,6 +18,7 @@ other subcommands wrote.
 """
 import argparse
 import base64
+import collections
 import datetime
 import io
 import json
@@ -70,8 +71,14 @@ def write_rows(path, rows):
 
 
 def given(**fields):
-    """The fields that have something to say."""
-    return {key: value for key, value in fields.items() if value not in (None, "", [])}
+    """The fields there is something to say about, in this order."""
+    return {key: value for key, value in fields.items() if value is not None}
+
+
+def whole(raw, key, least=None):
+    """A field that must be a whole number, and at least so much; nothing otherwise."""
+    value = raw.get(key)
+    return value if isinstance(value, int) and (least is None or value >= least) else None
 
 
 def update_meta(out_dir, section, values):
@@ -216,18 +223,14 @@ def at_least_one(count):
 
 
 def item(raw):
-    out = {}
-    if isinstance(raw.get("id"), str):
-        out["id"] = raw["id"]
-    meta = raw.get("Damage")
-    if isinstance(meta, int) and 0 <= meta != WILDCARD_META:
-        out["meta"] = meta
-    out["count"] = at_least_one(raw.get("Count"))
-    if raw.get("OreDict"):
-        out["ore"] = raw["OreDict"]
-    if raw.get("tag"):
-        out["nbt"] = raw["tag"]
-    return out
+    meta = whole(raw, "Damage", 0)
+    return given(
+        id=raw["id"] if isinstance(raw.get("id"), str) else None,
+        meta=meta if meta != WILDCARD_META else None,
+        count=at_least_one(raw.get("Count")),
+        ore=raw.get("OreDict") or None,
+        nbt=raw.get("tag") or None,
+    )
 
 
 def items(raw, key):
@@ -240,65 +243,57 @@ def kind(type_id):
     return str(type_id or "unknown").rpartition(":")[2] or "unknown"
 
 
+def location(raw):
+    # Without a range anywhere in the dimension counts and the position means nothing.
+    reach = whole(raw, "range", 0)
+    return given(
+        name=plain_name(raw["name"]) if raw.get("name") else None,
+        dim=whole(raw, "dimension"),
+        **({"x": raw.get("posX", 0), "y": raw.get("posY", 0), "z": raw["posZ"], "range": reach} if reach is not None else {}),
+        biome=whole(raw, "biome", 0),
+        structure=raw.get("structure") or None,
+        invert=bool(raw.get("invert")) or None,
+    )
+
+
+ALLOWED_WAYS = {"allowCraft": "craft", "allowSmelt": "smelt", "allowAnvil": "anvil"}
+
+
 def task(raw):
-    out = {"type": kind(raw.get("taskID"))}
+    what = kind(raw.get("taskID"))
     wanted = items(raw, "requiredItems")
-    if wanted:
-        out["items"] = wanted
-        if raw.get("requireOnlyOneItem"):
-            out["anyOne"] = True
-        if raw.get("ignoreNBT"):
-            out["ignoreNBT"] = True
-    if "consume" in raw:
-        out["consume"] = bool(raw["consume"])
     fluids = [
         {"fluid": f.get("FluidName"), "mb": f.get("Amount")}
         for f in raw.get("requiredFluids") or []
         if isinstance(f, dict) and f.get("FluidName")
     ]
-    if fluids:
-        out["fluids"] = fluids
-    if "allowCraft" in raw or "allowSmelt" in raw or "allowAnvil" in raw:
-        out["allow"] = [way for key, way in (("allowCraft", "craft"), ("allowSmelt", "smelt"), ("allowAnvil", "anvil")) if raw.get(key)]
-    if isinstance(raw.get("target"), str) and raw["target"]:
-        # Hunting (kill that many) and meeting (be near that many) both name a creature.
-        out["target"] = raw["target"]
-        out["count"] = at_least_one(raw.get("required", raw.get("amount")))
-        if out["type"] != "hunt" and isinstance(raw.get("range"), int):
-            out["range"] = raw["range"]
-    if "posX" in raw and "posZ" in raw:
-        place = {}
-        if raw.get("name"):
-            place["name"] = plain_name(raw["name"])
-        if isinstance(raw.get("dimension"), int):
-            place["dim"] = raw["dimension"]
-        reach = raw.get("range")
-        if isinstance(reach, int) and reach >= 0:
-            # Without a range anywhere in the dimension counts and the position means nothing.
-            place.update(x=raw.get("posX", 0), y=raw.get("posY", 0), z=raw["posZ"], range=reach)
-        if isinstance(raw.get("biome"), int) and raw["biome"] >= 0:
-            place["biome"] = raw["biome"]
-        if raw.get("structure"):
-            place["structure"] = raw["structure"]
-        if raw.get("invert"):
-            place["invert"] = True
-        out["location"] = place
-    return out
+    # Hunting (kill that many) and meeting (be near that many) both name a creature.
+    target = raw["target"] if isinstance(raw.get("target"), str) and raw["target"] else None
+    return given(
+        type=what,
+        items=wanted or None,
+        anyOne=bool(wanted and raw.get("requireOnlyOneItem")) or None,
+        ignoreNBT=bool(wanted and raw.get("ignoreNBT")) or None,
+        consume=bool(raw["consume"]) if "consume" in raw else None,
+        fluids=fluids or None,
+        allow=[way for key, way in ALLOWED_WAYS.items() if raw.get(key)] if ALLOWED_WAYS.keys() & raw.keys() else None,
+        target=target,
+        count=at_least_one(raw.get("required", raw.get("amount"))) if target else None,
+        range=whole(raw, "range") if target and what != "hunt" else None,
+        location=location(raw) if "posX" in raw and "posZ" in raw else None,
+    )
 
 
 def reward(raw):
-    out = {"type": kind(raw.get("rewardID"))}
-    given = items(raw, "rewards") or items(raw, "choices")
-    if given:
-        out["items"] = given
-    if isinstance(raw.get("questID"), str):
-        target = uuid_from_base64(raw["questID"])
-        if target is not None:
-            out["quest"] = short_id(target)
-    if isinstance(raw.get("amount"), int):
-        out["amount"] = raw["amount"]
-        out["levels"] = bool(raw.get("isLevels"))
-    return out
+    target = uuid_from_base64(raw["questID"]) if isinstance(raw.get("questID"), str) else None
+    amount = whole(raw, "amount")
+    return given(
+        type=kind(raw.get("rewardID")),
+        items=items(raw, "rewards") or items(raw, "choices") or None,
+        quest=short_id(target) if target else None,
+        amount=amount,
+        levels=bool(raw.get("isLevels")) if amount is not None else None,
+    )
 
 
 def id_order(quest_id):
@@ -406,13 +401,7 @@ def cmd_quests(args):
         en, text_en = plain_name(p.get("name")), plain_text(p.get("desc"), link)
         name = plain_name(translation(kind_key, u, "name")) or en
         text = plain_text(translation(kind_key, u, "desc"), link) or text_en
-        out = {"name": name or str(u)}
-        if en and en != name:
-            out["en"] = en
-        out["desc"] = text
-        if text_en and text_en != text:
-            out["descEn"] = text_en
-        return out
+        return given(name=name or str(u), en=en if en and en != name else None, desc=text, descEn=text_en if text_en and text_en != text else None)
 
     requires = {i: [short_id(id_in(p)) for p in doc.get("preRequisites") or [] if isinstance(p, dict)] for i, (_, doc) in raw_quests.items()}
     depth = depths(requires)
@@ -429,19 +418,20 @@ def cmd_quests(args):
     quests = {}
     for quest_id, (u, doc) in raw_quests.items():
         p = props(doc)
-        q = {"id": quest_id, **names_of("quest", u, p), "lines": chapters_of.get(quest_id, []), "main": bool(p.get("isMain"))}
-        if p.get("visibility") and p["visibility"] != "NORMAL":
-            q["visibility"] = p["visibility"]
-        q["pre"] = requires[quest_id]
-        q["logic"] = p.get("questLogic") or "AND"
-        q["taskLogic"] = p.get("taskLogic") or "AND"
-        if isinstance(p.get("repeatTime"), int) and p["repeatTime"] >= 0:
-            q["repeat"] = p["repeatTime"]
-        if p.get("autoClaim"):
-            q["autoClaim"] = True
-        q["tasks"] = [task(t) for t in doc.get("tasks") or [] if isinstance(t, dict)]
-        q["rewards"] = [reward(r) for r in doc.get("rewards") or [] if isinstance(r, dict)]
-        quests[quest_id] = q
+        visibility = p.get("visibility") or "NORMAL"
+        quests[quest_id] = {
+            "id": quest_id,
+            **names_of("quest", u, p),
+            "lines": chapters_of.get(quest_id, []),
+            "main": bool(p.get("isMain")),
+            **given(visibility=visibility if visibility != "NORMAL" else None),
+            "pre": requires[quest_id],
+            "logic": p.get("questLogic") or "AND",
+            "taskLogic": p.get("taskLogic") or "AND",
+            **given(repeat=whole(p, "repeatTime", 0), autoClaim=bool(p.get("autoClaim")) or None),
+            "tasks": [task(t) for t in doc.get("tasks") or [] if isinstance(t, dict)],
+            "rewards": [reward(r) for r in doc.get("rewards") or [] if isinstance(r, dict)],
+        }
 
     # The book's order: chapter by chapter, each quest where it first appears; then the ones in no chapter.
     ordered = dict.fromkeys([i for entry in lines for i in entry["quests"]] + sorted(quests, key=id_order))
@@ -866,13 +856,13 @@ def guide_row(text):
     h1 = re.search(r"^#\s+(.+?)\s*$", body, re.M)
     position = str(nav.get("position", ""))
     row = given(
-        title=str(nav.get("title") or (h1.group(1) if h1 else "")),
-        parentAsWritten=str(nav.get("parent") or ""),
+        title=str(nav.get("title") or (h1.group(1) if h1 else "")) or None,
+        parentAsWritten=str(nav.get("parent") or "") or None,
         position=int(position) if position.lstrip("-").isdigit() else None,
         icon=guide_item(nav["icon"]) if nav.get("icon") else None,
-        items=[i for i in map(guide_item, as_list(meta.get("item_ids")) + as_list(meta.get("item_id"))) if i],
-        quests=[str(q) for q in as_list(meta.get("quest_ids"))],
-        categories=[str(c) for c in as_list(meta.get("categories"))],
+        items=[i for i in map(guide_item, as_list(meta.get("item_ids")) + as_list(meta.get("item_id"))) if i] or None,
+        quests=[str(q) for q in as_list(meta.get("quest_ids"))] or None,
+        categories=[str(c) for c in as_list(meta.get("categories"))] or None,
         **{key: str(meta[key]) for key in ("author", "date") if meta.get(key) and not isinstance(meta[key], (list, dict))},
     )
     row["text"] = body.strip("\n")
@@ -882,10 +872,10 @@ def guide_row(text):
 def cmd_guide(args):
     rows = {}
     sources = []
-    others = {}
+    others = collections.Counter()
     for source, pack in guide_packs(args):
         with pack:
-            sources.append({"file": source, **given(version=pack_version(pack))})
+            sources.append({"file": source, **given(version=pack_version(pack) or None)})
             for name in pack.namelist():
                 m = GUIDE_PAGE.match(name)
                 if m:
@@ -893,8 +883,7 @@ def cmd_guide(args):
                     rows[m.groups()] = {"book": book, "lang": lang, "path": path, **guide_row(pack.read(name).decode("utf-8-sig", "replace"))}
                 elif "/guidenh/" in name and not name.endswith("/"):
                     _, dot, extension = name.rsplit("/", 1)[-1].rpartition(".")
-                    kind = extension.lower() if dot else "other"
-                    others[kind] = others.get(kind, 0) + 1
+                    others[extension.lower() if dot else "other"] += 1
     if not rows:
         fail("no guide pages found (assets/<book>/guidenh/_<language>/*.md)")
     # A page names its parent from the top of the book, or from its own folder when it starts with a dot. Kept
@@ -921,8 +910,7 @@ def cmd_guide(args):
     write_rows(os.path.join(args.out, "guide.jsonl"), ordered)
     books = {}
     for r in ordered:
-        b = books.setdefault(r["book"], {})
-        b[r["lang"]] = b.get(r["lang"], 0) + 1
+        books.setdefault(r["book"], collections.Counter())[r["lang"]] += 1
     chars = sum(len(r["text"]) for r in ordered)
     update_meta(
         args.out,
