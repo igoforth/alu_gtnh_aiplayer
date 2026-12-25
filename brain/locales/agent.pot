@@ -147,8 +147,8 @@ msgstr ""
 msgid "(cut: the file is {{size}} bytes)"
 msgstr ""
 
-#: src/agent/helpers.ts:543
-#: src/agent/helpers.ts:544
+#: src/agent/helpers.ts:547
+#: src/agent/helpers.ts:548
 msgid "(left nothing written)"
 msgstr ""
 
@@ -326,7 +326,7 @@ msgstr ""
 msgid "1 step"
 msgstr ""
 
-#: src/agent/helpers.ts:286
+#: src/agent/helpers.ts:287
 msgid "1 step done, looking things up"
 msgstr ""
 
@@ -443,17 +443,17 @@ msgstr ""
 msgid "Base methods, no longer true:"
 msgstr ""
 
-#: src/agent/helpers.ts:526
+#: src/agent/helpers.ts:530
 msgid "Below is the last thing it wrote before it was stopped; it is not necessarily a conclusion."
 msgstr ""
 
-#: src/agent/helpers.ts:412
-#: src/agent/helpers.ts:429
+#: src/agent/helpers.ts:416
+#: src/agent/helpers.ts:433
 msgid "Below is the last thing it wrote before that."
 msgstr ""
 
-#: src/agent/helpers.ts:342
-#: src/agent/helpers.ts:434
+#: src/agent/helpers.ts:343
+#: src/agent/helpers.ts:438
 msgid "Below is the last thing it wrote before the error."
 msgstr ""
 
@@ -508,7 +508,7 @@ msgid "Connected to the game server (mod {{version}})."
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/agent/helpers.ts:398
+#: src/agent/helpers.ts:399
 msgid "Could not get it: {{error}}"
 msgstr ""
 
@@ -604,52 +604,52 @@ msgid "Handed to the keyboard: {{what}}. Whether the computer took it shows only
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{report}} {{title}}
-#: src/agent/helpers.ts:593
+#: src/agent/helpers.ts:597
 msgid "Helper {{id}} added an entry to the feedback book ({{report}}): {{title}}"
 msgstr ""
 
 #. Keep the placeholders: {{calls}} {{id}} {{spent}}
-#: src/agent/helpers.ts:520
+#: src/agent/helpers.ts:524
 msgid "Helper {{id}} did not finish: the brain is stopping ({{calls}}, {{spent}})"
 msgstr ""
 
 #. Keep the placeholders: {{calls}} {{ending}} {{id}} {{spent}}
-#: src/agent/helpers.ts:538
+#: src/agent/helpers.ts:542
 msgid "Helper {{id}} ended ({{calls}}, {{spent}}): {{ending}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{id}}
-#: src/agent/helpers.ts:340
+#: src/agent/helpers.ts:341
 msgid "Helper {{id}} hit an internal error: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{model}} {{task}}
-#: src/agent/helpers.ts:336
+#: src/agent/helpers.ts:337
 msgid "Helper {{id}} started ({{model}}): {{task}}"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{task}}
-#: src/agent/helpers.ts:336
+#: src/agent/helpers.ts:337
 msgid "Helper {{id}} started: {{task}}"
 msgstr ""
 
 #. Keep the placeholders: {{ending}} {{id}} {{text}}
-#: src/agent/helpers.ts:544
+#: src/agent/helpers.ts:548
 msgid "Helper {{id}} → talk line ({{ending}}): {{text}}"
 msgstr ""
 
 #. Keep the placeholders: {{ending}} {{id}} {{text}}
-#: src/agent/helpers.ts:543
+#: src/agent/helpers.ts:547
 msgid "Helper {{id}} → work line ({{ending}}): {{text}}"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{task}}
-#: src/agent/helpers.ts:589
+#: src/agent/helpers.ts:593
 msgid "Helper {{id}}'s task (written by the talk line): {{task}}"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{task}}
-#: src/agent/helpers.ts:588
+#: src/agent/helpers.ts:592
 msgid "Helper {{id}}'s task (written by the work line): {{task}}"
 msgstr ""
 
@@ -664,7 +664,7 @@ msgid "Helper {{id}}, which you sent out, {{ending}} ({{steps}}, {{spent}}). {{n
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/agent/helpers.ts:277
+#: src/agent/helpers.ts:278
 msgid "Helpers thinking (at most {{max}} at once; what each hands back wakes you):"
 msgstr ""
 
@@ -733,12 +733,12 @@ msgstr ""
 msgid "It added an entry to the feedback book ({{report}}): {{title}}"
 msgstr ""
 
-#: src/agent/helpers.ts:448
+#: src/agent/helpers.ts:452
 msgid "It also wanted to call 1 tool in this step; that call was not run."
 msgstr ""
 
 #. Keep the placeholders: {{count}}
-#: src/agent/helpers.ts:448
+#: src/agent/helpers.ts:452
 msgid "It also wanted to call {{count}} tools in this step; they were not run."
 msgstr ""
 
@@ -751,7 +751,7 @@ msgstr ""
 msgid "It could no longer be followed: {{reason}} Whether it ended is not known; computer_screen shows its screen. The temporary files {{files}} may still be there."
 msgstr ""
 
-#: src/agent/helpers.ts:181
+#: src/agent/helpers.ts:182
 msgid "It had not finished when the brain restarted; everything it had thought of is lost."
 msgstr ""
 
@@ -787,17 +787,17 @@ msgid "It left nothing written."
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{max}}
-#: src/agent/helpers.ts:430
+#: src/agent/helpers.ts:434
 msgid "It reached the {{max}}-step limit for each helper, and the model call meant to have it write what it hands back failed ({{error}})."
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/agent/helpers.ts:453
+#: src/agent/helpers.ts:457
 msgid "It reached the {{max}}-step limit for each helper; it wrote nothing in the last step, so below is what it wrote most recently."
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/agent/helpers.ts:452
+#: src/agent/helpers.ts:456
 msgid "It reached the {{max}}-step limit for each helper; this is what it wrote in its most recent step."
 msgstr ""
 
@@ -839,7 +839,7 @@ msgid "Its case, screen or keyboard."
 msgstr ""
 
 #. Keep the placeholders: {{steps}}
-#: src/agent/helpers.ts:450
+#: src/agent/helpers.ts:454
 msgid "Its context was nearly full ({{steps}} steps in), so it wrote this without calling more tools."
 msgstr ""
 
@@ -1198,7 +1198,7 @@ msgstr ""
 msgid "Seconds to wait (default 20); then it is left running."
 msgstr ""
 
-#: src/agent/helpers.ts:208
+#: src/agent/helpers.ts:209
 msgid "Send out a new one if you still need it."
 msgstr ""
 
@@ -1249,7 +1249,7 @@ msgstr ""
 msgid "Still running after {{seconds}} s; it was left running. ctrl+c with computer_screen interrupts it (ctrl+alt+c kills it). Its output so far is below; the shell writes in blocks, so the latest may be missing. The temporary files {{files}} stay until you rm them or the computer restarts."
 msgstr ""
 
-#: src/agent/helpers.ts:526
+#: src/agent/helpers.ts:530
 msgid "Stopped"
 msgstr ""
 
@@ -1257,11 +1257,11 @@ msgstr ""
 msgid "Stopped along with everything else when your owner stopped it all"
 msgstr ""
 
-#: src/agent/helpers.ts:642
+#: src/agent/helpers.ts:646
 msgid "Stopped by the talk line with helper_status"
 msgstr ""
 
-#: src/agent/helpers.ts:642
+#: src/agent/helpers.ts:646
 msgid "Stopped by the work line with helper_status"
 msgstr ""
 
@@ -1269,7 +1269,7 @@ msgstr ""
 msgid "Stopped by your owner"
 msgstr ""
 
-#: src/agent/helpers.ts:492
+#: src/agent/helpers.ts:496
 msgid "Stopped partway through thinking"
 msgstr ""
 
@@ -1376,11 +1376,11 @@ msgid "The brain is not connected to the game server right now (the bridge is do
 msgstr ""
 
 #: src/agent/agent.ts:1807
-#: src/agent/helpers.ts:498
+#: src/agent/helpers.ts:502
 msgid "The brain is stopping, so this call was aborted"
 msgstr ""
 
-#: src/agent/helpers.ts:518
+#: src/agent/helpers.ts:522
 msgid "The brain stopped or restarted before it finished."
 msgstr ""
 
@@ -1554,7 +1554,7 @@ msgid "The model endpoint applied {{count}} input transformations: {{summary}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{step}}
-#: src/agent/helpers.ts:434
+#: src/agent/helpers.ts:438
 msgid "The model interface failed ({{error}}); it stopped at step {{step}}."
 msgstr ""
 
@@ -1563,7 +1563,7 @@ msgid "The model interface is back; carrying on."
 msgstr ""
 
 #. Keep the placeholders: {{step}}
-#: src/agent/helpers.ts:432
+#: src/agent/helpers.ts:436
 msgid "The model interface said the context was too long (at step {{step}}); helpers do not compact their history, so it stopped here."
 msgstr ""
 
@@ -1603,7 +1603,7 @@ msgid "The picture in the tool result could not be saved (the owner will not see
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/agent/helpers.ts:342
+#: src/agent/helpers.ts:343
 msgid "The program hit an internal error: {{error}}."
 msgstr ""
 
@@ -1821,7 +1821,7 @@ msgid "Tidied up"
 msgstr ""
 
 #. Keep the placeholders: {{limit}} {{step}}
-#: src/agent/helpers.ts:412
+#: src/agent/helpers.ts:416
 msgid "Today's model usage reached its limit ({{limit}} tokens); it stopped at step {{step}}."
 msgstr ""
 
@@ -2218,6 +2218,13 @@ msgstr ""
 msgid "[For you to handle]"
 msgstr ""
 
+#. Keep the placeholders: {{name}} {{text}}
+#: src/agent/helpers.ts:405
+msgid ""
+"[Manual \"{{name}}\"]\n"
+"{{text}}"
+msgstr ""
+
 #. Keep the placeholders: {{n}} {{text}}
 #: src/agent/agent.ts:2175
 msgid ""
@@ -2252,7 +2259,7 @@ msgid "[System] Today's model usage has reached its limit; this turn ends here."
 msgstr ""
 
 #. Keep the placeholders: {{steps}}
-#: src/agent/helpers.ts:153
+#: src/agent/helpers.ts:154
 msgid "[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step. What you write next is handed back as is: what you have found and thought so far, and what you have not finished looking into."
 msgstr ""
 
@@ -2266,7 +2273,7 @@ msgstr ""
 msgid "[System] You have stopped, but {{count}} items on the todo list are not done and not marked as waiting: {{items}}"
 msgstr ""
 
-#: src/agent/helpers.ts:150
+#: src/agent/helpers.ts:151
 msgid "[System] Your context is nearly full. Tools cannot be called in this step. What you write next is handed back as is: what you have found and thought so far, and what you have not finished looking into."
 msgstr ""
 
@@ -2288,8 +2295,7 @@ msgid "[Who is talking to you]"
 msgstr ""
 
 #. Keep the placeholders: {{state}} {{task}}
-#: src/agent/helpers.ts:402
-#: src/agent/helpers.ts:403
+#: src/agent/helpers.ts:407
 msgid ""
 "[Your task]\n"
 "{{task}}\n"
@@ -2473,7 +2479,7 @@ msgstr ""
 msgid "its work is not finished yet"
 msgstr ""
 
-#: src/agent/helpers.ts:284
+#: src/agent/helpers.ts:285
 msgid "just sent out"
 msgstr ""
 
@@ -2796,7 +2802,7 @@ msgid "thinking"
 msgstr ""
 
 #. Keep the placeholders: {{step}}
-#: src/agent/helpers.ts:282
+#: src/agent/helpers.ts:283
 msgid "thinking about step {{step}}"
 msgstr ""
 
@@ -3014,7 +3020,7 @@ msgid "{{id}} ({{type}})"
 msgstr ""
 
 #. Keep the placeholders: {{doing}} {{id}} {{max}} {{spent}} {{task}}
-#: src/agent/helpers.ts:288
+#: src/agent/helpers.ts:289
 msgid "{{id}}: {{doing}} ({{max}}-step limit), {{spent}} so far: \"{{task}}\""
 msgstr ""
 
@@ -3215,7 +3221,7 @@ msgid "{{start}}… ({{length}} characters in all; this is only the start)"
 msgstr ""
 
 #. Keep the placeholders: {{steps}}
-#: src/agent/helpers.ts:287
+#: src/agent/helpers.ts:288
 msgid "{{steps}} steps done, looking things up"
 msgstr ""
 
@@ -3290,7 +3296,7 @@ msgid "{{who}}: stopped, {{counts}}"
 msgstr ""
 
 #. Keep the placeholders: {{step}} {{why}}
-#: src/agent/helpers.ts:526
+#: src/agent/helpers.ts:530
 msgid "{{why}} (at step {{step}})."
 msgstr ""
 

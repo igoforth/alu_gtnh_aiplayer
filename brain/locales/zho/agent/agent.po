@@ -806,6 +806,13 @@ msgid "[For you to handle]"
 msgstr "[需要你处理的事]"
 
 msgid ""
+"[Manual \"{{name}}\"]\n"
+"{{text}}"
+msgstr ""
+"[手册“{{name}}”]\n"
+"{{text}}"
+
+msgid ""
 "[Part {{n}}]\n"
 "{{text}}"
 msgstr ""

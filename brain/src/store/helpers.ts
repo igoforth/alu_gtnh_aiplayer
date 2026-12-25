@@ -71,6 +71,8 @@ export interface HelperRecord {
   from?: 'work'
   /** Sent by the talk line's ask, which waits for what it hands back. */
   asked?: true
+  /** The manuals whose text it was given with the task, by name. */
+  manuals?: string[]
   status: 'running' | HelperEnd
   startedAt: number
   endedAt?: number

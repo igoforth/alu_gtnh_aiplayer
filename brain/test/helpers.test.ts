@@ -163,6 +163,31 @@ describe('helpers: the talk line asks', () => {
 })
 
 describe('helpers: the work line sends one out', () => {
+  it('A helper is given the manuals its sender names: their text follows the task in its opening, each once; a name that is no manual is refused and nothing is sent', async ({ h }) => {
+    h.helper!.enqueue(reply('Done.'))
+    h.llm.enqueue(
+      reply('', [{ id: 'c1', name: 'start_helper', input: { task: TASK, manuals: ['crafting', 'nonesuch'] } }]),
+      reply('', [{ id: 'c2', name: 'start_helper', input: { task: TASK, manuals: ['crafting', 'programs', 'crafting'] } }]),
+      reply(''),
+      reply(''),
+    )
+    h.agent.handleEvent(told('Make 64 steel plates'))
+    await waitFor('the helper was asked', () => h.helper!.requests.length >= 1)
+    assert.match(h.llm.toolResult(1, 'c1').content, /^There is no manual named "nonesuch"\. The manuals are: .*\bcrafting\b/)
+    assert.match(h.llm.toolResult(2, 'c2').content, /^Helper h1 is thinking about it now/)
+    const opening = h.helper!.requests[0]!.messages[0]!.content[0]!
+    assert.ok(opening.type === 'text')
+    const text = opening.type === 'text' ? opening.text : ''
+    assert.ok(text.startsWith(`[Your task]\n${TASK}\n\n[Current state] (when you were sent out)\n`))
+    const crafting = text.indexOf('\n\n[Manual "crafting"]\n')
+    const programs = text.indexOf('\n\n[Manual "programs"]\n')
+    assert.ok(crafting > 0 && programs > crafting, 'both manuals, in the order named')
+    assert.equal(text.split('[Manual "crafting"]').length, 2, 'named twice, given once')
+    assert.ok(text.includes(h.manuals.get('programs')!.body.trim().split('\n')[0]!), "the manual's own text")
+    await h.agent.helpers.whenIdle()
+    assert.deepEqual(h.agent.helpers.view('h1')?.manuals, ['crafting', 'programs'])
+  })
+
   it('start_helper returns its number at once and the work line goes on; the helper thinks step by step with its own model, prompt and list, its opening carries the task, and what it hands back when done wakes the work line as an event in full, not the talk line, without going into the game chat', async ({ h }) => {
     const answer = `Conclusion: 64 steel plates take 96 steel ingots (the bending machine makes 2 plates from 3 ingots), the main storage has 64, so 32 are missing.\n${'detail;'.repeat(500)}`
     const first = held(reply('First a look at the inventory', [{ id: 'k1', name: 'get_status' }]))

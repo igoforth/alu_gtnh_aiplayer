@@ -33,6 +33,7 @@ import type { FeedbackToolCall } from '../store/feedback.ts'
 import type { HelperRecord, HelperState, HelperStep, HelperStore, HelperSummary } from '../store/helpers.ts'
 import { _, t } from '../i18n/agent.ts'
 import { clip } from '../tools/format.ts'
+import { manualText } from '../store/manuals.ts'
 import { HELPERS_MAX, HELPER_TOOLS, lineToolSpecs } from '../tools/index.ts'
 import type { HelperAccess, LineName, ToolContext } from '../tools/index.ts'
 import { whenAborted } from './agent.ts'
@@ -233,7 +234,7 @@ export class Helpers {
 
   /** The interface the talk line's tools need. */
   access(line: LineName): HelperAccess {
-    return { start: (task) => this.dispatch(task, line).text, ask: (question, signal) => this.ask(question, signal), status: (id, stop) => this.statusText(id, stop, line) }
+    return { start: (task, manuals) => this.dispatch(task, line, false, manuals).text, ask: (question, signal, manuals) => this.ask(question, signal, manuals), status: (id, stop) => this.statusText(id, stop, line) }
   }
 
   /** Stops one. why is a sentence for people to read (who stopped it). Returns false when it isn't thinking. */
@@ -296,7 +297,7 @@ export class Helpers {
    * Sends one off. asked: the talk line's ask waits for it, so it doesn't take one of the places of those thinking in
    * the background.
    */
-  private dispatch(task: string, line: LineName, asked = false): { text: string; running?: Running } {
+  private dispatch(task: string, line: LineName, asked = false, manuals: readonly string[] = []): { text: string; running?: Running } {
     if (this.closed) return { text: 'Not started: the brain is shutting down.' }
     const now = this.now()
     const background = [...this.running.values()].filter((r) => !r.waited)
@@ -308,7 +309,7 @@ export class Helpers {
     if (!llm) return { text: 'Not started: there is no model for helpers to think with.' }
     const id = `h${this.nextId++}`
     const model = this.deps.model.name()
-    const record: HelperRecord = { id, task, ...(line === 'work' ? { from: 'work' as const } : {}), ...(asked ? { asked: true as const } : {}), status: 'running', startedAt: now, steps: 0, maxSteps: this.deps.maxSteps(), ...(model ? { model } : {}), usage: { inputTokens: 0, outputTokens: 0 }, transcript: [] }
+    const record: HelperRecord = { id, task, ...(line === 'work' ? { from: 'work' as const } : {}), ...(asked ? { asked: true as const } : {}), ...(manuals.length > 0 ? { manuals: [...manuals] } : {}), status: 'running', startedAt: now, steps: 0, maxSteps: this.deps.maxSteps(), ...(model ? { model } : {}), usage: { inputTokens: 0, outputTokens: 0 }, transcript: [] }
     const log: OwnLog = {
       add: (entry) => this.deps.log.add({ ...entry, agent: 'helper', helper: id }),
       update: (entryId, patch, opts) => this.deps.log.update(entryId, patch, opts),
@@ -351,8 +352,8 @@ export class Helpers {
    * tool result. When the wait runs out or the turn is interrupted, the helper thinks on and hands back with an event
    * like any other.
    */
-  private async ask(question: string, signal?: AbortSignal): Promise<string> {
-    const sent = this.dispatch(question, 'talk', true)
+  private async ask(question: string, signal?: AbortSignal, manuals?: readonly string[]): Promise<string> {
+    const sent = this.dispatch(question, 'talk', true, manuals)
     const r = sent.running
     if (!r) return sent.text
     const waited = r.waited!
@@ -397,10 +398,13 @@ export class Helpers {
       (s) => s.text,
       (e: unknown) => _('Could not get it: {{error}}', { error: errorText(e) }),
     )
-    const opening =
-      sender(rec) === 'work'
-        ? _('[Your task]\n{{task}}\n\n[Current state] (when you were sent out)\n{{state}}', { task: rec.task, state: snapshot })
-        : _('[Your task]\n{{task}}\n\n[Current state] (when you were sent out)\n{{state}}', { task: rec.task, state: snapshot })
+    // The manuals its sender named come with the task, so its first step can already act on them; one deleted since
+    // is left out
+    const given = (rec.manuals ?? []).flatMap((name) => {
+      const manual = this.deps.manuals.get(name)
+      return manual ? [_('[Manual "{{name}}"]\n{{text}}', { name: manual.name, text: manualText(manual) })] : []
+    })
+    const opening = [_('[Your task]\n{{task}}\n\n[Current state] (when you were sent out)\n{{state}}', { task: rec.task, state: snapshot }), ...given].join('\n\n')
     const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: opening }] }]
     const signal = r.abort.signal
     let lastText = ''
