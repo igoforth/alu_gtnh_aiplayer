@@ -65,11 +65,18 @@ def download(url: str, dest: Path) -> str:
     return digest.hexdigest()
 
 
+def hash_stream(stream) -> str:
+    digest = hashlib.sha256()
+    while chunk := stream.read(CHUNK):
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
 def binary_sha256(archive: Path, member: str) -> str:
     """Hashes one member of the archive as a stream; nothing is unpacked to disk."""
     if archive.name.endswith(".zip"):
         with zipfile.ZipFile(archive) as z, z.open(member) as stream:
-            return hashlib.file_digest(stream, "sha256").hexdigest()
+            return hash_stream(stream)
     with tarfile.open(archive, "r:gz") as tar:
         info = tar.getmember(member)
         if not info.isreg():
@@ -77,7 +84,7 @@ def binary_sha256(archive: Path, member: str) -> str:
         stream = tar.extractfile(info)
         assert stream is not None
         with stream:
-            return hashlib.file_digest(stream, "sha256").hexdigest()
+            return hash_stream(stream)
 
 
 def generate() -> None:
