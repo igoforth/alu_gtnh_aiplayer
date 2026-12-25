@@ -6,7 +6,7 @@
 // the game) are three kinds of "working", written apart. Routines and body tasks hang under the line that has the body.
 
 import { useState } from 'react'
-import { ActButton, LINK, ProgressBar, Since, withLink } from '@/components/ui'
+import { ActButton, LINK, Choices, ProgressBar, Since, withLink } from '@/components/ui'
 import { FoodIcon, HeartIcon, PlayerHead } from '@/components/sprites'
 import { N_, useTranslation } from '@/i18n'
 import { act } from '@/lib/api'
@@ -212,11 +212,7 @@ export function ModelPicker({ agent, s }: { agent: AgentView; s: PanelState }) {
       }}
     >
       {current === '' ? <option value="">{choices.length === 0 ? _('No model set up yet') : _('No model chosen yet')}</option> : null}
-      {choices.map((c) => (
-        <option key={`${c.providerId}/${c.modelId}`} value={`${c.providerId}/${c.modelId}`}>
-          {`${c.providerLabel} / ${c.label}`}
-        </option>
-      ))}
+      <Choices of={choices.map((c) => [`${c.providerId}/${c.modelId}`, `${c.providerLabel} / ${c.label}`])} />
     </select>
   )
 }

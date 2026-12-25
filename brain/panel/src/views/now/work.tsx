@@ -16,20 +16,11 @@ import { taskName, taskState } from '@/lib/game'
 import { CLOSING_HINT, type Step, closingNow } from '@/lib/logmodel'
 import { useTimeline } from '@/lib/logstore'
 import { useItemNames } from '@/lib/names'
-import { STALE_TASK_MS, modelState, taskProgress, taskStaleMs } from '@/lib/status'
+import { RUN_STATES, STALE_TASK_MS, modelState, taskProgress, taskStaleMs } from '@/lib/status'
 import type { Outage } from '@/lib/types'
 import { own } from '@/lib/table'
 import { NowCard, NowRow, ToolLine, ToolWords } from './parts'
 import type { HelpersStatus, LastCall, LineHistory, NowAgent, NowOverview, RoutineView, TaskView } from './types'
-
-/** How a routine ended (keys: show them with t()). */
-const RUN_STATES: Record<string, string> = {
-  running: N_('Still running'),
-  done: N_('Finished'),
-  failed: N_('Stopped on an error'),
-  stopped: N_('Stopped'),
-  limit: N_('Stopped at the limit'),
-}
 
 /** The kinds of things the work line sends the talk line (keys: show them with t()). */
 const REPORT_TYPES: Record<string, string> = {

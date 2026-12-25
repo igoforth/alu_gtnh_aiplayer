@@ -13,18 +13,12 @@ import { api, errorText } from '@/lib/api'
 import { actions } from '@/lib/data'
 import { dotted, duration } from '@/lib/format'
 import { type RunItem, type RunState, type ToolCall, toolHistogram } from '@/lib/logmodel'
+import { RUN_STATES } from '@/lib/status'
 import { createStore } from '@/lib/store'
 import { own } from '@/lib/table'
 import { ArgsText, Fold, Time, useDetails } from './bits'
 import { type RunRecord, type RunRecords, type ViewContext, logViewer, recordsOf, routineRunning } from './state'
 
-const RUN_STATES: Readonly<Record<string, string>> = {
-  running: N_('Still running'),
-  done: N_('Finished'),
-  failed: N_('Stopped on an error'),
-  stopped: N_('Stopped'),
-  limit: N_('Stopped at the limit'),
-}
 const RUN_TONES: Readonly<Record<string, string>> = { running: 'running', done: 'ok', failed: 'bad', stopped: 'warn', limit: 'warn' }
 /** The ticking "Running for 12 s": the words before the duration. */
 const RUNNING_FOR = N_('Running for')

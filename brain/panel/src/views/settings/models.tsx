@@ -5,7 +5,7 @@
 // be switched at any time.
 
 import { useEffect, useState } from 'react'
-import { ActButton, Badge, Empty, Field, Kv } from '@/components/ui'
+import { ActButton, Badge, Empty, Field, Kv, Choices } from '@/components/ui'
 import { type Translate, useTranslation } from '@/i18n'
 import { api } from '@/lib/api'
 import { actions, usePanel } from '@/lib/data'
@@ -77,11 +77,7 @@ function ModelSelect({ line, label, hint, choices, value, empty, emptyModel }: M
         }}
       >
         {empty === undefined ? null : <option value="">{empty}</option>}
-        {choices.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.text}
-          </option>
-        ))}
+        <Choices of={choices.map((o) => [o.value, o.text])} />
       </select>
     </Field>
   )

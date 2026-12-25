@@ -4,8 +4,8 @@
 // sketches the brain draws, which are what it sees itself with view_draft. One thing is viewed at a time, in the box
 // under its own list; opening a draft closes a schematic's viewer and the other way round.
 
-import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { ActButton } from '@/components/ui'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { ActButton, Choices, phrase } from '@/components/ui'
 import { type Scene, Viewer3D } from '@/components/viewer3d'
 import { N_, useTranslation } from '@/i18n'
 import { apiUrl } from '@/lib/bot'
@@ -132,24 +132,6 @@ export function ViewerBox({ id, opened, children }: { id: string; opened: string
     <div id={id} ref={ref}>
       {children}
     </div>
-  )
-}
-
-/**
- * A translated phrase with elements in it: the text around each {{name}} goes in a muted span, and nodes[name] in its
- * place. Leave those placeholders out of the vars, so they reach here as written.
- */
-export function phrase(text: string, nodes: Record<string, ReactNode>): ReactNode[] {
-  return text.split(/\{\{(\w+)\}\}/).map((part, n) =>
-    n % 2 === 1 ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
-      <Fragment key={n}>{nodes[part]}</Fragment>
-    ) : part ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
-      <span key={n} className="muted">
-        {part}
-      </span>
-    ) : null,
   )
 }
 
@@ -334,11 +316,7 @@ export function ViewerCard({ v, onSettings, onClose, reopen }: ViewerProps) {
     controls = (
       <>
         <select aria-label={_('Which side to view from')} value={v.side} onChange={(e) => onSettings({ side: e.target.value as SideId })}>
-          {SIDE_IDS.map((key) => (
-            <option key={key} value={key}>
-              {t(SIDE_VIEWS[key])}
-            </option>
-          ))}
+          <Choices of={SIDE_IDS.map((key) => [key, t(SIDE_VIEWS[key])])} />
         </select>
         <span className="muted">{_('Farther parts are darker.')}</span>
       </>
@@ -418,11 +396,7 @@ export function ViewerCard({ v, onSettings, onClose, reopen }: ViewerProps) {
       {blueprint?.part && reopen ? <PartChooser data={blueprint} reopen={reopen} /> : null}
       <div className="row">
         <select aria-label={_('How to view')} value={v.view} onChange={(e) => changeView(e.target.value as ViewId)}>
-          {VIEW_IDS.map((key) => (
-            <option key={key} value={key}>
-              {t(VIEWS[key])}
-            </option>
-          ))}
+          <Choices of={VIEW_IDS.map((key) => [key, t(VIEWS[key])])} />
         </select>
         {controls}
       </div>

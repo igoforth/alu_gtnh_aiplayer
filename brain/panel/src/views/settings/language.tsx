@@ -4,16 +4,12 @@
 // bot's own (bot.language: what it reads and says), saved with the rest of the player's settings.
 
 import { Fields, FormCard } from '@/components/form'
-import { Field } from '@/components/ui'
+import { Choices, Field } from '@/components/ui'
 import { LANGUAGES, setLanguage, useTranslation } from '@/i18n'
 import { useBotForm } from './bot'
 import type { BotConfig } from './types'
 
-const languageOptions = LANGUAGES.map(([code, name]) => (
-  <option key={code} value={code}>
-    {name}
-  </option>
-))
+const languageOptions = <Choices of={LANGUAGES} />
 
 export function LanguageCard({ bot }: { bot: BotConfig }) {
   const { _, lang } = useTranslation()

@@ -3,7 +3,7 @@
 
 import { Fragment, type ReactNode } from 'react'
 import { type FieldList, type FieldSpec, Fields, type Form, FormField } from '@/components/form'
-import { Badge } from '@/components/ui'
+import { Badge, phrase } from '@/components/ui'
 import { N_, _, t, useTranslation } from '@/i18n'
 import type { Pos } from '@/lib/game'
 
@@ -95,24 +95,6 @@ const prefixLabel = (prefix: string | undefined): string => {
 /** Recipe page names for the form's examples, as the game has them in the viewer's language. */
 const WAYS = { plateBender: N_('Bending Machine'), lathe: N_('Lathe'), shaped: N_('Shaped Crafting'), assembler: N_('Assembler') }
 const wayExamples = (): string[] => [WAYS.plateBender, WAYS.lathe, WAYS.shaped].map((way) => t(way))
-
-/**
- * A translated phrase with elements in it: the text around each {{name}} goes in a muted span, and nodes[name] in its
- * place. Leave those placeholders out of the vars, so they reach here as written.
- */
-function phrase(text: string, nodes: Record<string, ReactNode>): ReactNode[] {
-  return text.split(/\{\{(\w+)\}\}/).map((part, n) =>
-    n % 2 === 1 ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in its order
-      <Fragment key={n}>{nodes[part]}</Fragment>
-    ) : part ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in its order
-      <span key={n} className="muted">
-        {part}
-      </span>
-    ) : null,
-  )
-}
 
 /** The form's values, all text; `noTools` is "yes" or empty. */
 export type Values = Record<string, string>
