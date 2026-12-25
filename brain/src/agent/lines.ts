@@ -56,7 +56,7 @@ import { describeRoutine } from './routine.ts'
 import type { RoutineLimits } from './routine.ts'
 import type { RunLogStore } from './run-log.ts'
 import { Squad } from './squad.ts'
-import { errorText, firstLine } from '../util.ts'
+import { errorText, firstLine, isRecord } from '../util.ts'
 
 /** The model a line uses. */
 export interface LineModel {
@@ -88,6 +88,20 @@ export interface LinkState {
    * Saved, since the job carries on after a restart.
    */
   reports?: 'all'
+}
+
+/** The state between the lines as it was saved; whatever in it isn't usable is left out. */
+export function parseLinkState(raw: unknown): LinkState {
+  if (!isRecord(raw)) return {}
+  const out: LinkState = {}
+  if (isRecord(raw.waiting) && typeof raw.waiting.text === 'string' && typeof raw.waiting.since === 'number') out.waiting = { text: raw.waiting.text, since: raw.waiting.since }
+  const r = raw.lastReport
+  if (isRecord(r) && typeof r.text === 'string' && typeof r.time === 'number' && (r.type === 'report' || r.type === 'question' || r.type === 'result' || r.type === 'progress' || r.type === 'trouble')) {
+    out.lastReport = { type: r.type, text: r.text, time: r.time }
+  }
+  if (typeof raw.haltedAt === 'number') out.haltedAt = raw.haltedAt
+  if (raw.reports === 'all') out.reports = 'all'
+  return out
 }
 
 export interface LinesDeps {
