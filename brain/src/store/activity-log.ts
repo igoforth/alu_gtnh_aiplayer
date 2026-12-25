@@ -6,7 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { appendLine, ensureDir } from './files.ts'
-import { isRecord, parseJsonLines, localDateKey } from '../util.ts'
+import { defined, isRecord, keepLast, localDateKey, parseJsonLines } from '../util.ts'
 import { LANGUAGES, N_, translator } from '../i18n/index.ts'
 import { t } from '../i18n/agent.ts'
 
@@ -302,8 +302,7 @@ export class ActivityLog {
     if (entry.detail !== undefined && entry.detail.length > DETAIL_MAX) {
       entry.detail = `${entry.detail.slice(0, DETAIL_MAX)}\n${t(CUT_NOTE, { length: entry.detail.length })}`
     }
-    this.entries.push(entry)
-    if (this.entries.length > this.memoryLimit) this.entries.splice(0, this.entries.length - this.memoryLimit)
+    keepLast(this.entries, this.memoryLimit, entry)
     this.publish(entry, true)
     return entry
   }
@@ -408,33 +407,34 @@ export class ActivityLog {
     if (query.since !== undefined && files.length > 0 && files[0]! < dayFile(query.since)) oldestTime = this.readFile(files[0]!)[0]?.time ?? oldestTime
     const words = (query.words ?? []).map((w) => w.toLowerCase()).filter((w) => w.length > 0)
     const kinds = query.kinds && query.kinds.length > 0 ? new Set<string>(query.kinds) : undefined
-    const matches = all.filter((e) => {
-      if (query.id !== undefined) return e.id === query.id
-      if (query.since !== undefined && e.time < query.since) return false
-      if (query.until !== undefined && e.time > query.until) return false
-      if (query.turnFrom !== undefined && (e.turn === undefined || e.turn < query.turnFrom)) return false
-      if (query.turnTo !== undefined && (e.turn === undefined || e.turn > query.turnTo)) return false
-      if (kinds && !kinds.has(e.kind)) return false
-      if (query.agent !== undefined && e.agent !== undefined && e.agent !== query.agent) return false
-      if (query.helper !== undefined && e.helper !== query.helper) return false
-      if (words.length > 0) {
-        const hay = `${e.who ?? ''}\n${e.text}\n${e.detail ?? ''}`.toLowerCase()
-        if (!words.every((w) => hay.includes(w))) return false
-      }
-      return true
-    })
-    const inWindow = matches.filter((e) => (query.afterId === undefined || e.id > query.afterId) && (query.beforeId === undefined || e.id < query.beforeId))
+    const { since = -Infinity, until = Infinity, turnFrom = -Infinity, turnTo = Infinity, afterId = -Infinity, beforeId = Infinity } = query
+    const anyTurn = query.turnFrom === undefined && query.turnTo === undefined
+    // Each has to hold; compared as "not outside", so an entry without a time is not left out
+    const conditions: readonly ((e: ActivityEntry) => boolean)[] = [
+      (e) => !(e.time < since || e.time > until),
+      (e) => anyTurn || (e.turn !== undefined && !(e.turn < turnFrom || e.turn > turnTo)),
+      (e) => !kinds || kinds.has(e.kind),
+      (e) => query.agent === undefined || e.agent === undefined || e.agent === query.agent,
+      (e) => query.helper === undefined || e.helper === query.helper,
+      (e) => {
+        const hay = words.length > 0 ? `${e.who ?? ''}\n${e.text}\n${e.detail ?? ''}`.toLowerCase() : ''
+        return words.every((w) => hay.includes(w))
+      },
+    ]
+    const matches = all.filter(query.id !== undefined ? (e) => e.id === query.id : (e) => conditions.every((holds) => holds(e)))
+    const inWindow = matches.filter((e) => e.id > afterId && e.id < beforeId)
     const limit = Math.max(1, query.limit)
     const entries = query.from === 'earliest' ? inWindow.slice(0, limit) : inWindow.slice(-limit)
-    const first = entries[0]?.id
-    const last = entries[entries.length - 1]?.id
-    return {
+    // With nothing on this page, it stands where the paging asked from
+    const first = entries[0]?.id ?? query.beforeId ?? -Infinity
+    const last = entries.at(-1)?.id ?? query.afterId ?? Infinity
+    return defined({
       entries,
       matched: matches.length,
-      earlier: first === undefined ? (query.beforeId !== undefined ? matches.filter((e) => e.id < query.beforeId!).length : 0) : matches.filter((e) => e.id < first).length,
-      later: last === undefined ? (query.afterId !== undefined ? matches.filter((e) => e.id > query.afterId!).length : 0) : matches.filter((e) => e.id > last).length,
-      ...(oldestTime !== undefined ? { oldestTime } : {}),
-    }
+      earlier: matches.filter((e) => e.id < first).length,
+      later: matches.filter((e) => e.id > last).length,
+      oldestTime,
+    })
   }
 
   /**

@@ -50,9 +50,7 @@ export class MemoryStore {
   }
 
   totalChars(): number {
-    let n = 0
-    for (const [key, v] of this.notes) n += key.length + v.text.length
-    return n
+    return this.notes.entries().reduce((sum, [key, note]) => sum + key.length + note.text.length, 0)
   }
 
   /**

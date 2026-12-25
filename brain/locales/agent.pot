@@ -358,7 +358,7 @@ msgid "A line break was added at the end: typing into cat cannot leave the last 
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/store/manuals.ts:197
+#: src/store/manuals.ts:193
 msgid "A manual name can only have letters, digits, Chinese characters, underscores and hyphens (no spaces, dots or slashes), at most {{max}} characters"
 msgstr ""
 
@@ -723,8 +723,8 @@ msgstr ""
 msgid "Instead of \"id\": a fluid, by name or internal name, e.g. \"molten steel\", \"molten.steel\"."
 msgstr ""
 
-#: src/store/manuals.ts:267
-#: src/store/manuals.ts:279
+#: src/store/manuals.ts:261
+#: src/store/manuals.ts:273
 msgid "Invalid manual name"
 msgstr ""
 
@@ -1511,7 +1511,7 @@ msgid "The last turn broke off partway through on a model interface error. Look 
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/store/manuals.ts:202
+#: src/store/manuals.ts:195
 msgid "The line saying when to read this manual can be at most {{max}} characters"
 msgstr ""
 
@@ -1658,12 +1658,12 @@ msgstr ""
 msgid "The temporary files {{files}} were left behind ({{why}}); /tmp is small, so rm them when you are at its keyboard and the shell is free."
 msgstr ""
 
-#: src/store/manuals.ts:203
+#: src/store/manuals.ts:196
 msgid "The text of the manual cannot be empty"
 msgstr ""
 
 #. Keep the placeholders: {{length}} {{max}}
-#: src/store/manuals.ts:205
+#: src/store/manuals.ts:197
 msgid "The text of the manual is {{length}} characters; it can be at most {{max}}. If it is too long, split it into several manuals"
 msgstr ""
 
@@ -1745,12 +1745,12 @@ msgid "There are no images. Your owner can upload some on the \"Schematics\" pag
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/store/manuals.ts:213
+#: src/store/manuals.ts:207
 msgid "There can be at most {{max}} manuals of your own"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/store/manuals.ts:210
+#: src/store/manuals.ts:204
 msgid "There is already a manual named \"{{name}}\" (names ignore case)"
 msgstr ""
 
@@ -2035,7 +2035,7 @@ msgstr ""
 msgid "Write <analysis> first, then the complete merged handoff note in <summary>."
 msgstr ""
 
-#: src/store/manuals.ts:201
+#: src/store/manuals.ts:194
 msgid "Write one line saying when to read this manual: it goes in the list of manuals the model sees"
 msgstr ""
 

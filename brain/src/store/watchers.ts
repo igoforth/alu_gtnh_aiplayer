@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { boolean, finite, ifGiven, needed, oneOf, record, string, text, wholeFrom, withDefault, words } from '../fields.ts'
-import { isRecord } from '../util.ts'
+import { defined, isRecord } from '../util.ts'
 import { readNumbered, writeJsonAtomic } from './files.ts'
 
 export type WatcherLine = 'talk' | 'work'
@@ -173,13 +173,8 @@ export class WatcherStore {
 
   /** All watchers: time watchers first (soonest dueAt), then predicate watchers (oldest createdAt). */
   list(): Watcher[] {
-    return [...this.items].sort((a, b) => {
-      const at = a.trigger.kind === 'time' ? 0 : 1
-      const bt = b.trigger.kind === 'time' ? 0 : 1
-      if (at !== bt) return at - bt
-      if (a.trigger.kind === 'time' && b.trigger.kind === 'time') return a.trigger.dueAt - b.trigger.dueAt
-      return a.createdAt - b.createdAt
-    })
+    const order = ({ trigger, createdAt }: Watcher): [number, number] => (trigger.kind === 'time' ? [0, trigger.dueAt] : [1, createdAt])
+    return this.items.toSorted((a, b) => order(a)[0] - order(b)[0] || order(a)[1] - order(b)[1])
   }
 
   /** Enabled time watchers formatted as Reminder objects for backwards compatibility. */
@@ -207,69 +202,55 @@ export class WatcherStore {
 
   add(input: AddWatcherInput): { watcher: Watcher; replacedId?: string } {
     const note = input.note.trim()
-    if (note.length === 0) throw new Error('watcher note must not be empty')
-    if (note.length > WATCHER_NOTE_MAX_CHARS) throw new Error(`watcher note is too long (max ${WATCHER_NOTE_MAX_CHARS} characters)`)
-
-    const label = input.label !== undefined ? input.label.trim() : undefined
-    if (label !== undefined && label.length === 0) throw new Error('watcher label must not be empty')
-    if (label !== undefined && label.length > WATCHER_LABEL_MAX_CHARS) throw new Error(`watcher label is too long (max ${WATCHER_LABEL_MAX_CHARS} characters)`)
-
-    const trigger = parseTrigger(input.trigger)
-    if (!trigger) throw new Error('invalid watcher trigger')
-
+    const label = input.label?.trim()
     const mode: WatcherMode = input.mode ?? 'once'
-    if (trigger.kind === 'time' && mode !== 'once') throw new Error('time watchers must use mode "once"')
+    const trigger = parseTrigger(input.trigger)
+    const confirmPolls = input.confirmPolls === undefined ? undefined : Math.round(input.confirmPolls)
+    const cooldownMs = input.cooldownMs === undefined ? undefined : Math.round(input.cooldownMs)
+    const rules: readonly (readonly [wrong: boolean, message: string])[] = [
+      [note.length === 0, 'watcher note must not be empty'],
+      [note.length > WATCHER_NOTE_MAX_CHARS, `watcher note is too long (max ${WATCHER_NOTE_MAX_CHARS} characters)`],
+      [label === '', 'watcher label must not be empty'],
+      [(label?.length ?? 0) > WATCHER_LABEL_MAX_CHARS, `watcher label is too long (max ${WATCHER_LABEL_MAX_CHARS} characters)`],
+      [!trigger, 'invalid watcher trigger'],
+      [trigger?.kind === 'time' && mode !== 'once', 'time watchers must use mode "once"'],
+      [confirmPolls !== undefined && (confirmPolls < 1 || confirmPolls > MAX_CONFIRM_POLLS), `confirmPolls must be between 1 and ${MAX_CONFIRM_POLLS}`],
+      [cooldownMs !== undefined && (!Number.isFinite(cooldownMs) || cooldownMs < 0), 'cooldownMs must be >= 0'],
+      [input.expiresAt !== undefined && finite(input.expiresAt) === undefined, 'expiresAt must be a finite timestamp'],
+    ]
+    const broken = rules.find(([wrong]) => wrong)
+    if (!trigger || broken) throw new Error(broken?.[1])
 
     const intervalMs =
       trigger.kind === 'time'
         ? DEFAULT_POLL_INTERVAL_MS
         : Math.min(MAX_POLL_INTERVAL_MS, Math.max(this.minIntervalMs, Math.round(input.intervalMs ?? DEFAULT_POLL_INTERVAL_MS)))
 
-    const confirmPolls = input.confirmPolls !== undefined ? Math.round(input.confirmPolls) : undefined
-    if (confirmPolls !== undefined && (confirmPolls < 1 || confirmPolls > MAX_CONFIRM_POLLS)) {
-      throw new Error(`confirmPolls must be between 1 and ${MAX_CONFIRM_POLLS}`)
-    }
-
-    const cooldownMs = input.cooldownMs !== undefined ? Math.round(input.cooldownMs) : undefined
-    if (cooldownMs !== undefined && (!Number.isFinite(cooldownMs) || cooldownMs < 0)) {
-      throw new Error('cooldownMs must be >= 0')
-    }
-
-    if (input.expiresAt !== undefined && finite(input.expiresAt) === undefined) {
-      throw new Error('expiresAt must be a finite timestamp')
-    }
-
-    let replacedId: string | undefined
-    if (label !== undefined) {
-      const idx = this.items.findIndex((w) => w.label === label)
-      if (idx >= 0) {
-        replacedId = this.items[idx]!.id
-        this.items.splice(idx, 1)
-      }
-    }
+    const at = label === undefined ? -1 : this.items.findIndex((w) => w.label === label)
+    const replacedId = at < 0 ? undefined : this.items.splice(at, 1)[0]!.id
 
     if (this.items.length >= MAX_WATCHERS) {
       throw new Error(`too many active watchers (max ${MAX_WATCHERS})`)
     }
 
     const prefix = trigger.kind === 'time' ? 'r' : 'w'
-    const watcher: Watcher = {
+    const watcher: Watcher = defined({
       id: `${prefix}${this.nextId++}`,
       line: input.line,
       note,
-      ...(label !== undefined ? { label } : {}),
+      label,
       mode,
       trigger,
       intervalMs,
-      ...(cooldownMs !== undefined ? { cooldownMs } : {}),
-      ...(confirmPolls !== undefined && confirmPolls > 1 ? { confirmPolls } : {}),
-      ...(input.expiresAt !== undefined ? { expiresAt: input.expiresAt } : {}),
+      cooldownMs,
+      confirmPolls: (confirmPolls ?? 1) > 1 ? confirmPolls : undefined,
+      expiresAt: input.expiresAt,
       enabled: true,
       createdAt: input.now ?? Date.now(),
-    }
+    })
     this.items.push(watcher)
     this.save()
-    return { watcher, ...(replacedId !== undefined ? { replacedId } : {}) }
+    return defined({ watcher, replacedId })
   }
 
   remove(id: string): boolean {

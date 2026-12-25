@@ -14,7 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { oneOf } from '../fields.ts'
 import { appendLine, FILE_MODE, fileStamp } from './files.ts'
-import { isRecord, parseJsonLines } from '../util.ts'
+import { defined, isRecord, parseJsonLines } from '../util.ts'
 
 export const FEEDBACK_CATEGORIES = ['missing_tool', 'tool_problem', 'data_or_manual', 'cannot_do', 'other'] as const
 /** Missing tool / problem with a tool / problem with the data or a manual / can't be done / other. */
@@ -238,27 +238,25 @@ export class FeedbackStore {
     // Remove secrets before cutting: the other way round, a secret that happened to be cut in half couldn't be
     // recognized any more
     const text = (v: string, max: number): string => clip(this.scrub(v.trim()), max)
-    const clean: FeedbackInput = {
+    const clean: FeedbackInput = defined({
       title: text(input.title.replace(/\s+/g, ' '), L.title),
       category: input.category,
       goal: text(input.goal, L.goal),
       problem: text(input.problem, L.problem),
-    }
-    if (input.wish !== undefined && input.wish.trim().length > 0) clean.wish = text(input.wish, L.wish)
-
+      wish: input.wish?.trim() ? text(input.wish, L.wish) : undefined,
+    })
     const key = mergeKey(clean)
-    for (const existing of this.reports.values()) {
-      if (existing.status !== 'handled' && now - existing.lastTime < L.mergeWindowMs && mergeKey(existing) === key) {
-        existing.count++
-        existing.lastTime = now
-        this.append({ t: 'again', id: existing.id, time: now })
-        return { report: existing, merged: true }
-      }
+    const existing = this.reports.values().find((r) => r.status !== 'handled' && now - r.lastTime < L.mergeWindowMs && mergeKey(r) === key)
+    if (existing) {
+      existing.count++
+      existing.lastTime = now
+      this.append({ t: 'again', id: existing.id, time: now })
+      return { report: existing, merged: true }
     }
     const recent = [...this.reports.values()].filter((r) => r.context.bot === context.bot && now - r.time < 24 * 60 * 60 * 1000).length
     if (recent >= L.perDay) return { full: true }
 
-    const attached: FeedbackContext = {
+    const attached: FeedbackContext = defined({
       bot: context.bot,
       brainVersion: context.brainVersion,
       instruction: text(context.instruction, L.instruction),
@@ -270,9 +268,9 @@ export class FeedbackStore {
         ...(c.isError ? { isError: true } : {}),
       })),
       tasks: context.tasks.slice(-L.tasks),
-    }
-    if (context.modVersion !== undefined) attached.modVersion = context.modVersion
-    if (context.turn !== undefined) attached.turn = context.turn
+      modVersion: context.modVersion,
+      turn: context.turn,
+    })
 
     const id = `f${this.nextNumber++}`
     const stored = { ...clean, time: now, context: attached }

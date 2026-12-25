@@ -7,7 +7,7 @@ import { withoutImages } from '../llm/index.ts'
 import type { Message } from '../llm/index.ts'
 import { flag, listOf, needed, number, record } from '../fields.ts'
 import { readJson, writeJsonAtomic } from './files.ts'
-import { isRecord } from '../util.ts'
+import { defined, isRecord } from '../util.ts'
 
 export interface Turn {
   id: number
@@ -141,11 +141,8 @@ export class HistoryStore {
   replace(summary: string, turns: Turn[], folded?: SummaryRange): void {
     const before = this.state.summaryOf
     const hadSummary = this.state.summary.trim().length > 0
-    let summaryOf: SummaryRange | undefined
-    if (summary.trim().length === 0) summaryOf = undefined
-    else if (!folded) summaryOf = before
-    else if (before) summaryOf = { from: before.from, to: folded.to, turns: before.turns + folded.turns, ...(before.unknownBefore ? { unknownBefore: true } : {}) }
-    else summaryOf = { ...folded, ...(hadSummary ? { unknownBefore: true } : {}) }
+    const merged = folded && defined({ from: before?.from ?? folded.from, to: folded.to, turns: (before?.turns ?? 0) + folded.turns, unknownBefore: before ? before.unknownBefore : hadSummary || folded.unknownBefore || undefined })
+    const summaryOf = summary.trim().length === 0 ? undefined : (merged ?? before)
     this.state = { summary, ...(summaryOf ? { summaryOf } : {}), turns, nextTurnId: this.state.nextTurnId }
     this.changes++
     this.save()

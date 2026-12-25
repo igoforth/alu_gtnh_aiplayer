@@ -11,6 +11,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { pick, pipe } from 'rambda'
 import { isRecord, trimmedText } from '../util.ts'
 import { JOB_MAX_CHARS, STYLE_MAX_CHARS, defaultConfig, isAccountName, isValidPlayerName, normalizeConfig } from './config.ts'
 import type { BotSkin, BrainConfig } from './config.ts'
@@ -53,12 +54,8 @@ export interface SeedOutcome {
 }
 
 function taken(raw: Record<string, unknown>, base?: Taken): Taken {
-  const has = (key: Field): boolean => typeof raw[key] === 'string' || raw[key] === null
-  return {
-    job: has('job') ? trimmedText(raw.job, JOB_MAX_CHARS) : (base?.job ?? ''),
-    style: has('style') ? trimmedText(raw.style, STYLE_MAX_CHARS) : (base?.style ?? ''),
-    skin: has('skin') ? trimmedText(raw.skin, 16) : (base?.skin ?? ''),
-  }
+  const read = (key: Field, max: number): string => (typeof raw[key] === 'string' || raw[key] === null ? trimmedText(raw[key], max) : (base?.[key] ?? ''))
+  return { job: read('job', JOB_MAX_CHARS), style: read('style', STYLE_MAX_CHARS), skin: read('skin', 16) }
 }
 
 /** identity.json of a data directory; undefined when there is none, or it names no one. */
@@ -143,8 +140,6 @@ export async function seedIdentity(opts: SeedOptions): Promise<SeedOutcome> {
 
 /** What a new member has from its leader. Its panel's password and its own state are not among it. */
 function inherit(config: BrainConfig, leader: BrainConfig): void {
-  const { providers, activeProviderId, activeModelId, talkProviderId, talkModelId, helperProviderId, helperModelId } = leader
-  Object.assign(config, { providers, activeProviderId, activeModelId, talkProviderId, talkModelId, helperProviderId, helperModelId })
-  const { owners, language, environment, limits, wake } = leader.bot
-  Object.assign(config.bot, { owners, language, environment, limits, wake })
+  Object.assign(config, pipe(leader, pick(['providers', 'activeProviderId', 'activeModelId', 'talkProviderId', 'talkModelId', 'helperProviderId', 'helperModelId'])))
+  Object.assign(config.bot, pipe(leader.bot, pick(['owners', 'language', 'environment', 'limits', 'wake'])))
 }

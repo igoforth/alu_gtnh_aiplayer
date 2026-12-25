@@ -9,7 +9,7 @@ import path from 'node:path'
 import type { PlayerView } from '../bridge/protocol.ts'
 import { oneOf } from '../fields.ts'
 import { JsonFile } from './json-file.ts'
-import { isRecord } from '../util.ts'
+import { isRecord, keepLast } from '../util.ts'
 
 export interface ChatLine {
   time: number
@@ -51,8 +51,7 @@ export class ChatLog {
   }
 
   add(line: ChatLine): void {
-    this.lines.push(line)
-    if (this.lines.length > CHAT_LOG_KEEP) this.lines.splice(0, this.lines.length - CHAT_LOG_KEEP)
+    keepLast(this.lines, CHAT_LOG_KEEP, line)
     this.file?.set([...this.lines])
   }
 

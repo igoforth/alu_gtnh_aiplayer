@@ -7,8 +7,8 @@ import { ADAPTERS, isProviderKind } from '../llm/index.ts'
 import type { Adapter, ProviderConfig, ProviderKind } from '../llm/index.ts'
 import { FILE_MODE, readJson, writeJsonAtomic } from './files.ts'
 import type { SquadRole } from './squad.ts'
-import { boolean, fields, isTrue, string, withDefault } from '../fields.ts'
-import { errorText, isRecord, stringsOf, trimmedText } from '../util.ts'
+import { boolean, fields, isTrue, string, text, wholeFrom, withDefault } from '../fields.ts'
+import { defined, errorText, isRecord, stringsOf, trimmedText } from '../util.ts'
 import { N_, TextError, defaultLanguage, isLanguage, translator } from '../i18n/index.ts'
 import type { Language } from '../i18n/index.ts'
 
@@ -432,12 +432,8 @@ export function sanitizeProvider(raw: unknown, opts: { lenient?: boolean } = {})
   const baseUrl = local ? '' : trimmedText(raw.baseUrl, Infinity)
   let host = local?.name ?? ''
   if (!local) {
-    let url: URL
-    try {
-      url = new URL(baseUrl)
-    } catch {
-      throw new TextError(N_('The service URL is not a valid URL'))
-    }
+    const url = URL.parse(baseUrl)
+    if (!url) throw new TextError(N_('The service URL is not a valid URL'))
     if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new TextError(N_('The service URL must start with http:// or https://'))
     host = url.host
   }
@@ -460,18 +456,17 @@ export function sanitizeProvider(raw: unknown, opts: { lenient?: boolean } = {})
     addModel({ id: 'm1', name: raw.model, maxOutputTokens: raw.maxOutputTokens, temperature: raw.temperature, timeoutMs: raw.timeoutMs, extraBody: raw.extraBody, options: raw.options })
   }
 
-  const out: StoredProvider = {
+  const providerKeys = providerOptionKeys(kind)
+  return defined({
     id,
     label: trimmedText(raw.label, 60) || models[0]?.name || host,
     kind,
     baseUrl,
     apiKey: local ? '' : trimmedText(raw.apiKey, Infinity),
     models,
-  }
-  const extraHeaders = stringMap(raw.extraHeaders)
-  const providerKeys = providerOptionKeys(kind)
-  const options = pickOptions(raw.options, (key) => providerKeys.has(key))
-  return { ...out, ...(extraHeaders ? { extraHeaders } : {}), ...(options ? { options } : {}) }
+    extraHeaders: stringMap(raw.extraHeaders),
+    options: pickOptions(raw.options, (key) => providerKeys.has(key)),
+  })
 }
 
 /** Whether this is a provider config in the old format (one model per provider). */
@@ -481,18 +476,9 @@ function isLegacyProvider(raw: unknown): boolean {
 
 /** A provider plus one of its models → the "one API, one model" config the model call layer wants. */
 export function resolveModel(provider: StoredProvider, model: ModelConfig): ProviderConfig {
-  const { id: _id, name, label: _label, options, ...settings } = model
-  return {
-    id: provider.id,
-    label: provider.label,
-    kind: provider.kind,
-    baseUrl: provider.baseUrl,
-    apiKey: provider.apiKey,
-    model: name,
-    ...settings,
-    ...(provider.extraHeaders ? { extraHeaders: provider.extraHeaders } : {}),
-    ...(provider.options || options ? { options: { ...provider.options, ...options } } : {}),
-  }
+  const { models: _models, options: shared, ...service } = provider
+  const { id: _id, label: _label, name, options, ...settings } = model
+  return { ...service, model: name, ...settings, ...(shared || options ? { options: { ...shared, ...options } } : {}) }
 }
 
 export function normalizeConfig(raw: unknown): BrainConfig {
@@ -551,23 +537,19 @@ export interface ConfigOverrides {
 }
 
 export function overridesFromEnv(env: NodeJS.ProcessEnv): ConfigOverrides {
-  const out: ConfigOverrides = {}
-  const port = (v: string | undefined): number | undefined => {
-    if (v === undefined || v.trim() === '') return undefined
-    const n = Number(v)
-    return Number.isInteger(n) && n >= 0 && n <= 65535 ? n : undefined
-  }
-  if (env.AIPLAYER_PANEL_HOST) out.panelHost = env.AIPLAYER_PANEL_HOST
-  const panelPort = port(env.AIPLAYER_PANEL_PORT)
-  if (panelPort !== undefined) out.panelPort = panelPort
-  if (env.AIPLAYER_BRIDGE_HOST) out.bridgeHost = env.AIPLAYER_BRIDGE_HOST
-  const bridgePort = port(env.AIPLAYER_BRIDGE_PORT)
-  if (bridgePort !== undefined) out.bridgePort = bridgePort
-  if (env.AIPLAYER_BRIDGE_TOKEN) out.bridgeToken = env.AIPLAYER_BRIDGE_TOKEN
-  if (env.AIPLAYER_BRIDGE_TOKEN_FILE) out.bridgeTokenFile = env.AIPLAYER_BRIDGE_TOKEN_FILE
-  if (env.AIPLAYER_PACKDATA) out.packdataDir = env.AIPLAYER_PACKDATA
-  if (env.AIPLAYER_SQUAD_DIR?.trim()) out.squad = { dir: env.AIPLAYER_SQUAD_DIR.trim(), role: env.AIPLAYER_SQUAD_ROLE === 'leader' ? 'leader' : 'member' }
-  return out
+  const port = (v: string | undefined) => (v?.trim() && Number(v) <= 65535 ? wholeFrom(0)(Number(v)) : undefined)
+  const squadDir = env.AIPLAYER_SQUAD_DIR?.trim()
+  const role: SquadRole = env.AIPLAYER_SQUAD_ROLE === 'leader' ? 'leader' : 'member'
+  return defined({
+    panelHost: text(env.AIPLAYER_PANEL_HOST),
+    panelPort: port(env.AIPLAYER_PANEL_PORT),
+    bridgeHost: text(env.AIPLAYER_BRIDGE_HOST),
+    bridgePort: port(env.AIPLAYER_BRIDGE_PORT),
+    bridgeToken: text(env.AIPLAYER_BRIDGE_TOKEN),
+    bridgeTokenFile: text(env.AIPLAYER_BRIDGE_TOKEN_FILE),
+    packdataDir: text(env.AIPLAYER_PACKDATA),
+    squad: squadDir ? { dir: squadDir, role } : undefined,
+  })
 }
 
 export class ConfigStore {
@@ -619,19 +601,11 @@ export class ConfigStore {
       const oldPersona = isRecord(raw.bot) && typeof raw.bot.systemPrompt === 'string' ? raw.bot.systemPrompt.trim() : ''
       if (oldPersona.length > 0 && kept) {
         this.config.bot.systemPrompt = ''
-        const text = translator('agent', this.config.bot.language)
-        const vars = { count: oldPersona.length, backup }
-        this.upgradeNotes.push(
+        const lost =
           oldPersona.length === 1
-            ? text(
-                N_('Config upgrade: the persona prompt edited on the panel was the whole core prompt from before the split into a talk line and a work line, and cannot serve as the talk line\'s "speaking style", so it was cleared and the default style is used. The original (1 character) is kept in bot.systemPrompt in {{backup}}; you can put the parts you want back into the speaking style on the panel.'),
-                vars,
-              )
-            : text(
-                N_('Config upgrade: the persona prompt edited on the panel was the whole core prompt from before the split into a talk line and a work line, and cannot serve as the talk line\'s "speaking style", so it was cleared and the default style is used. The original ({{count}} characters) is kept in bot.systemPrompt in {{backup}}; you can put the parts you want back into the speaking style on the panel.'),
-                vars,
-              ),
-        )
+            ? N_('Config upgrade: the persona prompt edited on the panel was the whole core prompt from before the split into a talk line and a work line, and cannot serve as the talk line\'s "speaking style", so it was cleared and the default style is used. The original (1 character) is kept in bot.systemPrompt in {{backup}}; you can put the parts you want back into the speaking style on the panel.')
+            : N_('Config upgrade: the persona prompt edited on the panel was the whole core prompt from before the split into a talk line and a work line, and cannot serve as the talk line\'s "speaking style", so it was cleared and the default style is used. The original ({{count}} characters) is kept in bot.systemPrompt in {{backup}}; you can put the parts you want back into the speaking style on the panel.')
+        this.upgradeNotes.push(translator('agent', this.config.bot.language)(lost, { count: oldPersona.length, backup }))
       }
     }
     this.passwordGenerated = this.config.panel.password.length === 0
