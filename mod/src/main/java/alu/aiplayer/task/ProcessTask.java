@@ -520,6 +520,7 @@ public final class ProcessTask extends Task {
                 ContainerTrip.Status st = trip.tick();
                 if (st == ContainerTrip.Status.WORKING) return;
                 if (st == ContainerTrip.Status.FAILED) {
+                    restoreCircuit();
                     fail(trip);
                     return;
                 }

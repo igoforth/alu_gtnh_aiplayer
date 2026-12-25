@@ -3,9 +3,12 @@ package alu.aiplayer.act;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockAnvil;
@@ -34,6 +37,10 @@ import net.minecraft.item.ItemSlab;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
+
+import com.github.bsideup.jabel.Desugar;
+
+import alu.aiplayer.util.Reflect;
 
 /**
  * Which way a block comes out when a player places it, and so where to stand and what to click to have it come out
@@ -218,25 +225,14 @@ public final class Orientation {
     // ---- ways to click --------------------------------------------------------------------------------------
 
     /** One click that places into the cell: a face of a neighbouring block, and the point on it. */
-    public static final class Way {
-
+    @Desugar
+    public record Way(
         /** The block clicked, and its face that looks at the cell (0 down .. 5 east). */
-        public final int sx, sy, sz, side;
+        int sx, int sy, int sz, int side,
         /** The point on it, each 0..1 from its lowest corner. */
-        public final float hx, hy, hz;
+        float hx, float hy, float hz,
         /** What onBlockPlaced gives for this click. */
-        public final int m0;
-
-        Way(int sx, int sy, int sz, int side, float hx, float hy, float hz, int m0) {
-            this.sx = sx;
-            this.sy = sy;
-            this.sz = sz;
-            this.side = side;
-            this.hx = hx;
-            this.hy = hy;
-            this.hz = hz;
-            this.m0 = m0;
-        }
+        int m0) {
 
         public double px() {
             return sx + hx;
@@ -253,26 +249,23 @@ public final class Orientation {
         /** Whether eyes at this point see the face clicked from its outer side. */
         public boolean faceTurnedTo(double ex, double ey, double ez) {
             final double e = 0.05;
-            switch (side) {
-                case 0:
-                    return ey < sy - e;
-                case 1:
-                    return ey > sy + 1 + e;
-                case 2:
-                    return ez < sz - e;
-                case 3:
-                    return ez > sz + 1 + e;
-                case 4:
-                    return ex < sx - e;
-                default:
-                    return ex > sx + 1 + e;
-            }
+            return switch (side) {
+                case 0 -> ey < sy - e;
+                case 1 -> ey > sy + 1 + e;
+                case 2 -> ez < sz - e;
+                case 3 -> ez > sz + 1 + e;
+                case 4 -> ex < sx - e;
+                default -> ex > sx + 1 + e;
+            };
         }
     }
 
-    // The neighbours of a cell, and the face of each that looks at the cell: as in Placer.
-    private static final int[][] NEIGHBOURS = { { 0, -1, 0, 1 }, { 0, 0, -1, 3 }, { 0, 0, 1, 2 }, { -1, 0, 0, 5 },
+    /** The neighbours of a cell in the order they are tried for placing against, and the face of each that looks at it. */
+    static final int[][] NEIGHBOURS = { { 0, -1, 0, 1 }, { 0, 0, -1, 3 }, { 0, 0, 1, 2 }, { -1, 0, 0, 5 },
         { 1, 0, 0, 4 }, { 0, 1, 0, 0 } };
+
+    private static final float[] WHOLE = { 0.5F };
+    private static final float[] HALVES = { 0.25F, 0.75F };
 
     private static final String[] FACE_OF_CELL = { "below", "north", "south", "west", "east", "above" };
 
@@ -285,28 +278,9 @@ public final class Orientation {
         List<Way> out = new ArrayList<>();
         for (int[] n : NEIGHBOURS) {
             int sx = x + n[0], sy = y + n[1], sz = z + n[2], side = n[3];
-            float[][] hits;
-            switch (side) {
-                case 0:
-                    hits = new float[][] { { 0.5F, 0.0F, 0.5F } };
-                    break;
-                case 1:
-                    hits = new float[][] { { 0.5F, 1.0F, 0.5F } };
-                    break;
-                case 2:
-                    hits = new float[][] { { 0.5F, 0.25F, 0.0F }, { 0.5F, 0.75F, 0.0F } };
-                    break;
-                case 3:
-                    hits = new float[][] { { 0.5F, 0.25F, 1.0F }, { 0.5F, 0.75F, 1.0F } };
-                    break;
-                case 4:
-                    hits = new float[][] { { 0.0F, 0.25F, 0.5F }, { 0.0F, 0.75F, 0.5F } };
-                    break;
-                default:
-                    hits = new float[][] { { 1.0F, 0.25F, 0.5F }, { 1.0F, 0.75F, 0.5F } };
-                    break;
-            }
-            for (float[] h : hits) {
+            for (float half : side < 2 ? WHOLE : HALVES) {
+                float[] h = ContainerSession.middleOf(side);
+                if (side >= 2) h[1] = half;
                 int m0;
                 try {
                     m0 = b.onBlockPlaced(w, x, y, z, side, h[0], h[1], h[2], placedMeta);
@@ -417,12 +391,8 @@ public final class Orientation {
 
     /** "/2, /6" */
     public static String metas(java.util.Collection<Integer> ms) {
-        StringBuilder sb = new StringBuilder();
-        for (Integer m : ms) {
-            if (sb.length() > 0) sb.append(", ");
-            sb.append('/').append(m);
-        }
-        return sb.length() == 0 ? "nothing it can foresee" : sb.toString();
+        if (ms.isEmpty()) return "nothing it can foresee";
+        return ms.stream().map(m -> "/" + m).collect(Collectors.joining(", "));
     }
 
     // ---- which item, and whether it can be done at all ------------------------------------------------------
@@ -445,6 +415,23 @@ public final class Orientation {
     }
 
     /**
+     * The item damages that may place a block as this meta, in the order to try them: what the block drops first,
+     * then the meta itself, then the rest.
+     */
+    public static Set<Integer> damagesFor(Block b, Item item, int meta) {
+        Set<Integer> order = new LinkedHashSet<>();
+        try {
+            order.add(b.damageDropped(meta));
+        } catch (Throwable t) {
+            // a block that cannot say
+        }
+        order.add(meta);
+        for (int d = 0; d < 16; d++) order.add(d);
+        order.removeIf(d -> d < 0 || (d > 0 && !item.getHasSubtypes()));
+        return order;
+    }
+
+    /**
      * The item damage to place {@code want} with, when the caller did not say: the variant whose clicks can give
      * that meta in this cell (what the block drops first, then the meta itself, then the rest). -1 when none can,
      * or when the block's placing code is one the body cannot foresee.
@@ -454,23 +441,9 @@ public final class Orientation {
         if (b == null) return -1;
         Rule r = rule(b);
         if (r == Rule.UNKNOWN) return -1;
-        List<Integer> order = new ArrayList<>();
-        try {
-            order.add(b.damageDropped(want));
-        } catch (Throwable t) {
-            // a block that cannot say
-        }
-        order.add(want);
-        for (int d = 0; d < 16; d++) if (!order.contains(d)) order.add(d);
-        for (int d : order) {
-            if (d < 0 || (d > 0 && !item.getHasSubtypes())) continue;
-            int pm;
-            try {
-                pm = placedMeta(item, d);
-            } catch (Throwable t) {
-                continue;
-            }
-            if (allOutcomes(r, ways(w, x, y, z, b, pm)).contains(want)) return d;
+        for (int d : damagesFor(b, item, want)) {
+            Integer pm = Reflect.or(null, () -> placedMeta(item, d));
+            if (pm != null && allOutcomes(r, ways(w, x, y, z, b, pm)).contains(want)) return d;
         }
         return -1;
     }

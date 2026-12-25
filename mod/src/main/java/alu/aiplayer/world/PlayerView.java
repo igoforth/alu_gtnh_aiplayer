@@ -1,7 +1,7 @@
 package alu.aiplayer.world;
 
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 import net.minecraft.block.Block;
@@ -12,11 +12,13 @@ import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 
+import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import alu.aiplayer.act.Drawers;
 import alu.aiplayer.act.Machines;
+import alu.aiplayer.nav.NavWorld;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
 
@@ -37,13 +39,11 @@ public final class PlayerView {
     private static final String[] SIDE = { "down", "up", "north", "south", "west", "east" };
 
     public static JsonObject describe(EntityPlayer p) {
-        JsonObject o = new JsonObject();
-        o.addProperty("dim", p.dimension);
-        o.add("pos", J.pos(p.posX, p.posY, p.posZ));
-        o.add("block", J.pos((int) Math.floor(p.posX), alu.aiplayer.nav.NavWorld.feetCell(p.posY), (int) Math.floor(p.posZ)));
-        o.addProperty("yaw", J.round(wrap(p.rotationYaw)));
-        o.addProperty("pitch", J.round(p.rotationPitch));
-        o.addProperty("facing", p.rotationPitch < -60 ? "up" : p.rotationPitch > 60 ? "down" : compass(p.rotationYaw));
+        JsonObject o = J.obj(
+            "dim", p.dimension, "pos", J.pos(p.posX, p.posY, p.posZ),
+            "block", J.pos((int) Math.floor(p.posX), NavWorld.feetCell(p.posY), (int) Math.floor(p.posZ)),
+            "yaw", J.round(wrap(p.rotationYaw)), "pitch", J.round(p.rotationPitch),
+            "facing", p.rotationPitch < -60 ? "up" : p.rotationPitch > 60 ? "down" : compass(p.rotationYaw));
 
         World w = p.worldObj;
         Vec3 eye = Vec3.createVectorHelper(p.posX, p.posY + p.getEyeHeight(), p.posZ);
@@ -75,10 +75,13 @@ public final class PlayerView {
         return o;
     }
 
+    @Desugar
+    private record Seen(TileEntity te, double dist, double rank) {}
+
     /** The containers in front of the player, the ones most squarely in view and nearest first. */
     private static JsonArray ahead(World w, Vec3 eye, Vec3 look) {
         int ex = (int) Math.floor(eye.xCoord), ey = (int) Math.floor(eye.yCoord), ez = (int) Math.floor(eye.zCoord);
-        final List<Object[]> seen = new ArrayList<>();
+        List<Seen> seen = new ArrayList<>();
         for (TileEntity te : WorldQueries
             .tileEntities(w, ex - AHEAD_RANGE, ez - AHEAD_RANGE, ex + AHEAD_RANGE, ez + AHEAD_RANGE)) {
             if (Math.abs(te.yCoord - ey) > AHEAD_RANGE) continue;
@@ -90,15 +93,15 @@ public final class PlayerView {
             // Roughly what fills the screen: within 50 degrees of where they look.
             if (cos < 0.64) continue;
             // Squarely ahead beats near: a chest two blocks off to the side is not "the one in front of me".
-            seen.add(new Object[] { te, dist, dist * (2.0 - cos) });
+            seen.add(new Seen(te, dist, dist * (2.0 - cos)));
         }
-        Collections.sort(seen, (a, b) -> Double.compare((Double) a[2], (Double) b[2]));
+        seen.sort(Comparator.comparingDouble(Seen::rank));
         JsonArray out = new JsonArray();
-        for (Object[] s : seen) {
+        for (Seen s : seen) {
             if (out.size() >= AHEAD_LIMIT) break;
-            TileEntity te = (TileEntity) s[0];
+            TileEntity te = s.te;
             JsonObject c = thing(w, te.xCoord, te.yCoord, te.zCoord);
-            c.addProperty("dist", J.round((Double) s[1]));
+            c.addProperty("dist", J.round(s.dist));
             JsonArray attached = WorldQueries.attached(w, te);
             if (attached.size() > 0) c.add("attached", attached);
             out.add(c);
@@ -110,8 +113,7 @@ public final class PlayerView {
         JsonObject o = J.pos(x, y, z);
         Block b = w.getBlock(x, y, z);
         TileEntity te = w.getTileEntity(x, y, z);
-        o.addProperty("id", Names.blockId(b));
-        o.addProperty("meta", w.getBlockMetadata(x, y, z));
+        J.put(o, "id", Names.blockId(b), "meta", w.getBlockMetadata(x, y, z));
         String machine = Machines.name(te);
         o.addProperty("name", machine != null ? machine : WorldQueries.blockName(b, w.getBlockMetadata(x, y, z)));
         if (Drawers.isController(te) || Drawers.isSlave(te)) o.addProperty("kind", "drawer_controller");

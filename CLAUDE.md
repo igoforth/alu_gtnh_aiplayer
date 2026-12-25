@@ -38,7 +38,7 @@ The body and the brain are two programs released as one file: the mod jar carrie
 | `manuals/` | The manuals Alu (小阿露) reads in-game. They determine how she does things, so they are product behavior, not developer docs |
 | `test/` | Vitest tests (`*.test.ts`, assertions with `node:assert/strict`), with a mock body and a mock model; `live-*.ts` and `mock-*.ts` are scripts run with `node` |
 
-`tools/` holds the maintainer's development, test-server, pinning (`pin-node`, `pin-almanac`) and migration scripts for Linux + systemd. Local paths and ports go in `tools/local.env`, which is not committed.
+`tools/` holds the maintainer's development, test-server and pinning (`pin-node`, `pin-almanac`) scripts for Linux + systemd. Local paths and ports go in `tools/local.env`, which is not committed.
 
 ## Rules
 
@@ -109,5 +109,5 @@ One PR does one thing. Describe the symptom, the cause, what you changed, how yo
 | [docs/PACKDATA.en.md](docs/PACKDATA.en.md) | Packdata format and how to export it |
 | [docs/SCRIPTS.en.md](docs/SCRIPTS.en.md) | The sandbox that programs written by the model run in |
 | [docs/INSTALL.en.md](docs/INSTALL.en.md) | The one-jar install for server admins: downloads and offline drop-ins, `aiplayer.json`, data layout, troubleshooting |
-| [docs/DEPLOY.en.md](docs/DEPLOY.en.md) | How a release is made, how we update our production server, `tools/migrate-managed`, the test instance |
+| [docs/DEPLOY.en.md](docs/DEPLOY.en.md) | How a release is made, how we update our production server, the test instance |
 | `docs/QA_*.md` | In-game test records and verified scope for each feature |

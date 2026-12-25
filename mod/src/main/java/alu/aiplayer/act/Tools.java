@@ -1,13 +1,27 @@
 package alu.aiplayer.act;
 
+import java.util.Set;
+import java.util.TreeSet;
+
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
+import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
 import net.minecraftforge.common.ForgeHooks;
+import net.minecraftforge.common.IShearable;
 
+import com.github.bsideup.jabel.Desugar;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import alu.aiplayer.AiPlayerMod;
+import alu.aiplayer.bot.Bot;
+import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
+import alu.aiplayer.util.Reflect;
 
 /** Picks what to hold to break a block, by asking the game how fast each carried tool would be. */
 public final class Tools {
@@ -18,20 +32,14 @@ public final class Tools {
     private static final double MIN_DURABILITY = 0.02;
     private static final int QUICK_BY_HAND = 40;
 
-    public static final class Choice {
-
+    @Desugar
+    public record Choice(
         /** Inventory slot of the tool to hold, or -1 for "no tool needed". */
-        public final int slot;
+        int slot,
         /** Fraction of the block broken per tick. */
-        public final float strength;
+        float strength,
         /** Whether breaking it this way yields drops. False means a tool is required that the bot lacks. */
-        public final boolean harvest;
-
-        Choice(int slot, float strength, boolean harvest) {
-            this.slot = slot;
-            this.strength = strength;
-            this.harvest = harvest;
-        }
+        boolean harvest) {
 
         /**
          * Whether to go ahead and break the block this way. Without the right tool that is only sensible for
@@ -66,7 +74,7 @@ public final class Tools {
                 // Any single item might be a modded tool; stackable things never dig better than a hand.
                 if (s == null || s.getMaxStackSize() != 1) continue;
                 // Hammers and the like take neighbouring blocks with them, beyond what a task was given.
-                if (alu.aiplayer.AiPlayerMod.config().excludedTools.contains(Names.itemId(s.getItem()))) continue;
+                if (AiPlayerMod.config().excludedTools.contains(Names.itemId(s.getItem()))) continue;
                 Double left = Names.durabilityLeft(s);
                 if (left != null && left < MIN_DURABILITY) continue;
                 inv.mainInventory[cur] = s;
@@ -105,8 +113,8 @@ public final class Tools {
      * ({@code getHarvestLevel(meta)}), and whether its material needs a tool at all. A block that names no kind of
      * tool leaves it to each tool to say whether it can harvest the block (vanilla tools go by the block's material).
      */
-    public static com.google.gson.JsonObject needs(Block block, int meta) {
-        com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+    public static JsonObject needs(Block block, int meta) {
+        JsonObject o = new JsonObject();
         String tool = null;
         int level = -1;
         try {
@@ -115,18 +123,8 @@ public final class Tools {
         } catch (Throwable t) {
             o.addProperty("unreadable", true);
         }
-        if (tool != null && !tool.isEmpty()) {
-            o.addProperty("tool", tool);
-            o.addProperty("level", level);
-        }
-        boolean anyTool;
-        try {
-            anyTool = !block.getMaterial()
-                .isToolNotRequired();
-        } catch (Throwable t) {
-            anyTool = true;
-        }
-        o.addProperty("toolRequired", anyTool);
+        if (tool != null && !tool.isEmpty()) J.put(o, "tool", tool, "level", level);
+        o.addProperty("toolRequired", Reflect.or(true, () -> !block.getMaterial().isToolNotRequired()));
         return o;
     }
 
@@ -134,14 +132,13 @@ public final class Tools {
      * Only asks the Forge capability whether vanilla shears can be used here. Never calls onSheared/getDrops to
      * preview drops: those can consume randomness, spawn items or change mod state. The answer is not a drop table.
      */
-    public static com.google.gson.JsonObject shearing(World w, int x, int y, int z) {
+    public static JsonObject shearing(World w, int x, int y, int z) {
         Block block = w.getBlock(x, y, z);
-        if (!(block instanceof net.minecraftforge.common.IShearable)) return null;
-        com.google.gson.JsonObject o = new com.google.gson.JsonObject();
-        o.addProperty("item", "minecraft:shears");
+        if (!(block instanceof IShearable)) return null;
+        JsonObject o = J.obj("item", "minecraft:shears");
         try {
-            o.addProperty("shearable", ((net.minecraftforge.common.IShearable) block)
-                .isShearable(new ItemStack(net.minecraft.init.Items.shears), w, x, y, z));
+            o.addProperty("shearable", ((IShearable) block)
+                .isShearable(new ItemStack(Items.shears), w, x, y, z));
         } catch (Throwable t) {
             o.addProperty("unreadable", true);
         }
@@ -150,7 +147,7 @@ public final class Tools {
 
     /** The same in words: "a wrench (tool class "wrench") of level 2 or higher". */
     public static String needsText(Block block, int meta) {
-        com.google.gson.JsonObject n = needs(block, meta);
+        JsonObject n = needs(block, meta);
         if (!n.get("toolRequired")
             .getAsBoolean()) return "no required tool; drops still depend on the block and the tool used";
         if (!n.has("tool")) {
@@ -169,19 +166,12 @@ public final class Tools {
     public static String carriedText(EntityPlayerMP p, World w, int x, int y, int z) {
         Block block = w.getBlock(x, y, z);
         int meta = w.getBlockMetadata(x, y, z);
-        String tool;
-        int need;
-        try {
-            tool = block.getHarvestTool(meta);
-            need = block.getHarvestLevel(meta);
-        } catch (Throwable t) {
-            tool = null;
-            need = -1;
-        }
-        boolean named = tool != null && !tool.isEmpty();
+        JsonObject needs = needs(block, meta);
+        boolean named = needs.has("tool") && !needs.has("unreadable");
+        int need = J.i(needs, "level", -1);
         StringBuilder sb = new StringBuilder();
-        for (com.google.gson.JsonElement e : explain(p, w, x, y, z)) {
-            com.google.gson.JsonObject c = e.getAsJsonObject();
+        for (JsonElement e : explain(p, w, x, y, z)) {
+            JsonObject c = e.getAsJsonObject();
             if (c.get("slot")
                 .getAsInt() < 0) continue;
             String what = c.get("item")
@@ -210,22 +200,17 @@ public final class Tools {
      * One carried item against the block's needs: its level in the block's tool class ({@code getHarvestLevel(stack,
      * class)}, -1 when it is not that kind of tool) and the kinds of tool it calls itself.
      */
-    private static void describeTool(com.google.gson.JsonObject o, ItemStack s, Block block, int meta) {
+    private static void describeTool(JsonObject o, ItemStack s, Block block, int meta) {
         if (s == null) return;
-        String tool = null;
-        try {
-            tool = block.getHarvestTool(meta);
-        } catch (Throwable t) {
-            // unreadable
-        }
+        String tool = Reflect.or(null, () -> block.getHarvestTool(meta));
         try {
             if (tool != null && !tool.isEmpty()) o.addProperty("level", s.getItem()
                 .getHarvestLevel(s, tool));
-            java.util.Set<String> classes = s.getItem()
+            Set<String> classes = s.getItem()
                 .getToolClasses(s);
             if (classes != null && !classes.isEmpty()) {
-                com.google.gson.JsonObject c = new com.google.gson.JsonObject();
-                for (String k : new java.util.TreeSet<>(classes)) c.addProperty(k, s.getItem()
+                JsonObject c = new JsonObject();
+                for (String k : new TreeSet<>(classes)) c.addProperty(k, s.getItem()
                     .getHarvestLevel(s, k));
                 o.add("classes", c);
             }
@@ -235,8 +220,8 @@ public final class Tools {
     }
 
     /** Every carried candidate with how it would do against the block; for diagnosis. */
-    public static com.google.gson.JsonArray explain(EntityPlayerMP p, World w, int x, int y, int z) {
-        com.google.gson.JsonArray out = new com.google.gson.JsonArray();
+    public static JsonArray explain(EntityPlayerMP p, World w, int x, int y, int z) {
+        JsonArray out = new JsonArray();
         Block block = w.getBlock(x, y, z);
         int meta = w.getBlockMetadata(x, y, z);
         InventoryPlayer inv = p.inventory;
@@ -247,15 +232,13 @@ public final class Tools {
                 ItemStack s = slot < 0 ? null : (slot == cur ? saved : inv.mainInventory[slot]);
                 if (slot >= 0 && (s == null || s.getMaxStackSize() != 1)) continue;
                 boolean excluded = s != null
-                    && alu.aiplayer.AiPlayerMod.config().excludedTools.contains(Names.itemId(s.getItem()));
+                    && AiPlayerMod.config().excludedTools.contains(Names.itemId(s.getItem()));
                 inv.mainInventory[cur] = s;
                 Choice c = evaluate(slot, block, meta, p, w, x, y, z);
-                com.google.gson.JsonObject o = new com.google.gson.JsonObject();
-                o.addProperty("slot", slot);
-                o.addProperty("item", s == null ? "hand" : Names.itemId(s.getItem()) + ":" + s.getItemDamage());
+                JsonObject o = new JsonObject();
+                J.put(o, "slot", slot, "item", s == null ? "hand" : Names.itemId(s.getItem()) + ":" + s.getItemDamage());
                 if (excluded) o.addProperty("excluded", true);
-                o.addProperty("harvest", c.harvest);
-                o.addProperty("strength", c.strength);
+                J.put(o, "harvest", c.harvest, "strength", c.strength);
                 describeTool(o, s, block, meta);
                 o.addProperty("ticks", c.ticks() == Integer.MAX_VALUE ? -1 : c.ticks());
                 out.add(o);
@@ -267,7 +250,7 @@ public final class Tools {
     }
 
     /** Holds the chosen tool, or puts tools away when none is needed so they are not worn for nothing. */
-    public static void hold(alu.aiplayer.bot.Bot bot, Choice choice) {
+    public static void hold(Bot bot, Choice choice) {
         EntityPlayerMP p = bot.player();
         if (choice.slot >= 0) {
             Inventories.hold(bot, choice.slot);

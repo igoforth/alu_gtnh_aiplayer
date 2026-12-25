@@ -476,10 +476,6 @@ Two kinds of obviously broken lines are like that in the game itself, not broken
 - An error in one item affects only that item. Tooltip capture as a whole has a 20-minute limit (in practice under 40 seconds); when time runs out it stops, and that run produces no `tooltips.jsonl`.
 - A batch of several hundred items is captured within the same game tick, and some mods defer work to the next tick (GuideNH works out "does the item under the mouse have a guide page" this way; left unhandled, a whole batch would get the first item's answer). The one known case is handled in the export; to catch new ones, every export ends by picking 300 items and re-capturing them at a player's pace (one item, wait a tick, next one), then comparing with the earlier capture. The number that differ is in `checked` in `tooltips.json` in the export directory (currently 0).
 
-### How to verify
-
-`tools/tooltip-check/stats.py`: file size, the most lines, the most frequent lines, and the numbers in the table above.
-
 ### How the brain uses it
 
 Read at startup (`brain/src/packdata/tooltips.ts`, a hundred-odd milliseconds; the log gets a line like "物品的提示文字：53854 个物品有……" (item tooltips: 53854 items have…)). If the file is missing it is treated as absent: `find_item` comes without tooltips, and searching by tooltip text (`tip`) says plainly that this data was not exported.

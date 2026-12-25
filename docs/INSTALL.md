@@ -246,7 +246,7 @@ AI 玩家的所有东西都在 `<服务器目录>/aiplayer/` 里，不在 `confi
 
 GTNH 整合包升级后，大脑会自己下载新版本的整合包资料，前提是现在这份是它自己下载的；你自己放的资料要你自己换。
 
-如果你用过更早的版本，那时大脑是用 `pnpm start` 单独启动的程序：仓库里的 `tools/migrate-managed` 会把它的数据目录复制到 `<服务器目录>/aiplayer/`，并打印每一步；不加 `--apply` 就什么都不改。见 [DEPLOY.md](DEPLOY.md)。
+如果你用过更早的版本，那时大脑是用 `pnpm start` 单独启动的程序：仓库 `v0.5.0` 标签里的 `tools/migrate-managed` 会把它的数据目录复制到 `<服务器目录>/aiplayer/`，并打印每一步；不加 `--apply` 就什么都不改。见 [DEPLOY.md](DEPLOY.md)。
 
 ## 出问题时
 

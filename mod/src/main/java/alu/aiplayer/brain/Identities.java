@@ -2,9 +2,8 @@ package alu.aiplayer.brain;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -12,12 +11,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import com.google.gson.GsonBuilder;
+import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
-import alu.aiplayer.util.AtomicFile;
+import alu.aiplayer.util.J;
+import alu.aiplayer.util.JsonFile;
 
 /**
  * The bots the leader can call in. Each is a directory {@code bots/<id>/} under the server's aiplayer directory:
@@ -43,45 +42,44 @@ public final class Identities {
     public static final int MAX_JOB_LENGTH = 600;
     public static final int MAX_STYLE_LENGTH = 2000;
 
-    /** One identity as it is at some moment; never changes. */
-    public static final class Identity {
+    /** The fields a brain takes over at its next start when they are changed. */
+    private static final String[] TEXTS = { "job", "style", "skin" };
 
-        public final String id;
-        public final String name;
-        /** Empty when not set, like {@link #style} and {@link #skin}. */
-        public final String job;
-        public final String style;
-        public final String skin;
-        public final long createdAt;
-        /** 0 when it has never been started. */
-        public final long lastStartedAt;
-        /** Changes the brain has not taken over yet, by field; empty when there are none. */
-        public final Map<String, String> pending;
+    /**
+     * One identity as it is at some moment; never changes.
+     *
+     * @param job           empty when not set, like {@code style} and {@code skin}
+     * @param lastStartedAt 0 when it has never been started
+     * @param pending       changes the brain has not taken over yet, by field; empty when there are none
+     */
+    @Desugar
+    public record Identity(String id, String name, String job, String style, String skin, long createdAt,
+        long lastStartedAt, Map<String, String> pending) {
 
-        Identity(String id, String name, String job, String style, String skin, long createdAt, long lastStartedAt,
-            Map<String, String> pending) {
-            this.id = id;
-            this.name = name;
-            this.job = job;
-            this.style = style;
-            this.skin = skin;
-            this.createdAt = createdAt;
-            this.lastStartedAt = lastStartedAt;
-            this.pending = Collections.unmodifiableMap(new LinkedHashMap<>(pending));
+        public Identity {
+            pending = Collections.unmodifiableMap(new LinkedHashMap<>(pending));
         }
 
-        JsonObject toJson() {
-            JsonObject o = new JsonObject();
-            o.addProperty("id", id);
-            o.addProperty("name", name);
+        /** The same bot with another name, start time and pending changes. */
+        private Identity with(String name, long lastStartedAt, Map<String, String> pending) {
+            return new Identity(id, name, job, style, skin, createdAt, lastStartedAt, pending);
+        }
+
+        /** Adds the texts that are set. */
+        void putTexts(JsonObject o) {
             if (!job.isEmpty()) o.addProperty("job", job);
             if (!style.isEmpty()) o.addProperty("style", style);
             if (!skin.isEmpty()) o.addProperty("skin", skin);
+        }
+
+        JsonObject toJson() {
+            JsonObject o = J.obj("id", id, "name", name);
+            putTexts(o);
             o.addProperty("createdAt", createdAt);
             if (lastStartedAt > 0) o.addProperty("lastStartedAt", lastStartedAt);
             if (!pending.isEmpty()) {
                 JsonObject p = new JsonObject();
-                for (Map.Entry<String, String> e : pending.entrySet()) p.addProperty(e.getKey(), e.getValue());
+                pending.forEach(p::addProperty);
                 o.add("pending", p);
             }
             return o;
@@ -152,14 +150,7 @@ public final class Identities {
     /** All of them, the oldest first. */
     public synchronized List<Identity> list() {
         List<Identity> all = new ArrayList<>(byId.values());
-        Collections.sort(all, new Comparator<Identity>() {
-
-            @Override
-            public int compare(Identity a, Identity b) {
-                int c = Long.compare(a.createdAt, b.createdAt);
-                return c != 0 ? c : a.id.compareTo(b.id);
-            }
-        });
+        all.sort(Comparator.comparingLong(Identity::createdAt).thenComparing(Identity::id));
         return all;
     }
 
@@ -178,16 +169,14 @@ public final class Identities {
             throw new IllegalArgumentException(
                 "A bot's name has 1 to 16 characters and no space, slash or format sign in it.");
         }
-        String j = checked("job", job);
-        String st = checked("style", style);
-        String sk = checked("skin", skin);
-        if (findByName(name) != null) {
-            Identity has = findByName(name);
+        String j = orEmpty(checked("job", job));
+        String st = orEmpty(checked("style", style));
+        String sk = orEmpty(checked("skin", skin));
+        Identity has = findByName(name);
+        if (has != null) {
             throw new Refused(
                 "denied",
-                "There is already a squad member named " + has.name
-                    + " (id "
-                    + has.id
+                "There is already a squad member named " + has.name + " (id " + has.id
                     + "); start that one, or choose another name for a new one.");
         }
         if (byId.size() >= MAX_STORED) {
@@ -199,17 +188,7 @@ public final class Identities {
                     + botsDir
                     + ").");
         }
-        Identity i = new Identity(
-            slug(name),
-            name,
-            j == null ? "" : j,
-            st == null ? "" : st,
-            sk == null ? "" : sk,
-            now,
-            0,
-            Collections.<String, String>emptyMap());
-        byId.put(i.id, i);
-        return i;
+        return put(new Identity(slug(name), name, j, st, sk, now, 0, Collections.emptyMap()));
     }
 
     /**
@@ -219,30 +198,21 @@ public final class Identities {
     public synchronized Identity change(String id, String job, String style, String skin) {
         Identity i = byId.get(id);
         if (i == null) return null;
-        String j = checked("job", job);
-        String st = checked("style", style);
-        String sk = checked("skin", skin);
+        String[] given = { checked("job", job), checked("style", style), checked("skin", skin) };
+        String[] texts = { i.job, i.style, i.skin };
         Map<String, String> pending = new LinkedHashMap<>(i.pending);
-        if (j != null) pending.put("job", j);
-        if (st != null) pending.put("style", st);
-        if (sk != null) pending.put("skin", sk);
-        return put(
-            new Identity(
-                i.id,
-                i.name,
-                j == null ? i.job : j,
-                st == null ? i.style : st,
-                sk == null ? i.skin : sk,
-                i.createdAt,
-                i.lastStartedAt,
-                pending));
+        for (int n = 0; n < TEXTS.length; n++) {
+            if (given[n] == null) continue;
+            texts[n] = given[n];
+            pending.put(TEXTS[n], given[n]);
+        }
+        return put(new Identity(i.id, i.name, texts[0], texts[1], texts[2], i.createdAt, i.lastStartedAt, pending));
     }
 
     /** Its brain is being started. */
     public synchronized Identity started(String id, long now) {
         Identity i = byId.get(id);
-        if (i == null) return null;
-        return put(new Identity(i.id, i.name, i.job, i.style, i.skin, i.createdAt, now, i.pending));
+        return i == null ? null : put(i.with(i.name, now, i.pending));
     }
 
     /**
@@ -255,16 +225,7 @@ public final class Identities {
         Identity other = findByName(name);
         String n = validName(name) && (other == null || other == i) ? name : i.name;
         if (n.equals(i.name) && i.pending.isEmpty()) return null;
-        return put(
-            new Identity(
-                i.id,
-                n,
-                i.job,
-                i.style,
-                i.skin,
-                i.createdAt,
-                i.lastStartedAt,
-                Collections.<String, String>emptyMap()));
+        return put(i.with(n, i.lastStartedAt, Collections.emptyMap()));
     }
 
     private Identity put(Identity i) {
@@ -300,7 +261,7 @@ public final class Identities {
         byId.clear();
         File[] dirs = botsDir.listFiles();
         if (dirs == null) return problems;
-        java.util.Arrays.sort(dirs);
+        Arrays.sort(dirs);
         for (File dir : dirs) {
             File file = new File(dir, "identity.json");
             if (!dir.isDirectory() || !file.isFile()) continue;
@@ -310,8 +271,7 @@ public final class Identities {
                 continue;
             }
             try {
-                JsonElement e = new JsonParser()
-                    .parse(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+                JsonElement e = JsonFile.read(file);
                 if (!e.isJsonObject()) throw new IllegalArgumentException("not a JSON object");
                 JsonObject o = e.getAsJsonObject();
                 String said = string(o, "id");
@@ -320,28 +280,19 @@ public final class Identities {
                 }
                 String name = string(o, "name");
                 if (!validName(name)) throw new IllegalArgumentException("it has no usable name");
-                if (findByName(name) != null) {
-                    throw new IllegalArgumentException("the name " + name + " is " + findByName(name).id + "'s already");
-                }
+                Identity other = findByName(name);
+                if (other != null) throw new IllegalArgumentException("the name " + name + " is " + other.id + "'s already");
                 Map<String, String> pending = new LinkedHashMap<>();
-                JsonElement p = o.get("pending");
-                if (p != null && p.isJsonObject()) {
-                    for (String field : new String[] { "job", "style", "skin" }) {
-                        String v = checked(field, string(p.getAsJsonObject(), field));
+                JsonObject p = J.object(o, "pending");
+                if (p != null) {
+                    for (String field : TEXTS) {
+                        String v = checked(field, string(p, field));
                         if (v != null) pending.put(field, v);
                     }
                 }
-                byId.put(
-                    id,
-                    new Identity(
-                        id,
-                        name,
-                        orEmpty(checked("job", string(o, "job"))),
-                        orEmpty(checked("style", string(o, "style"))),
-                        orEmpty(checked("skin", string(o, "skin"))),
-                        number(o, "createdAt"),
-                        number(o, "lastStartedAt"),
-                        pending));
+                String[] texts = new String[TEXTS.length];
+                for (int n = 0; n < TEXTS.length; n++) texts[n] = orEmpty(checked(TEXTS[n], string(o, TEXTS[n])));
+                put(new Identity(id, name, texts[0], texts[1], texts[2], number(o, "createdAt"), number(o, "lastStartedAt"), pending));
             } catch (IOException | RuntimeException e) {
                 problems.add(file + ": " + e.getMessage());
             }
@@ -353,11 +304,7 @@ public final class Identities {
     public void save(String id) throws IOException {
         Identity i = find(id);
         if (i == null) return;
-        String text = new GsonBuilder().setPrettyPrinting()
-            .disableHtmlEscaping()
-            .create()
-            .toJson(i.toJson());
-        AtomicFile.write(new File(dir(id), "identity.json"), (text + "\n").getBytes(StandardCharsets.UTF_8), false);
+        JsonFile.write(new File(dir(id), "identity.json"), i.toJson());
     }
 
     private static String string(JsonObject o, String key) {

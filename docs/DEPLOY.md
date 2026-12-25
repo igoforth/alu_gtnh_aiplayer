@@ -108,24 +108,7 @@ journalctl --user -u gtnh.service -f | grep -m1 'AI player panel'
 
 ## 三、迁移大脑原来单独运行的服务器
 
-在现在这种布局之前，大脑是一个独立的程序：每个 bot 一个进程、一个数据目录，由 systemd 单元启动，旁边放着整合包资料和小队共用的文件夹。`tools/migrate-managed` 把这些目录复制到 mod 现在存放它们的位置。
-
-```bash
-tools/migrate-managed --server "$SERVER" --leader /old/brain/data \
-    --member beta=/old/squad/beta --member gamma=/old/squad/gamma \
-    --shared /old/squad/shared --packdata /old/brain/packdata \
-    --panel-port 28765 --resume            # 打印它会做什么
-# … 同样的参数再加 --apply                # 真的去做
-```
-
-- 不加 `--apply` 时只检查和打印。它从不停止或启动任何东西：它把该由你执行的命令和回退的办法打印出来。
-- 它是复制（`cp -a`），旧目录原样留着。目标已经存在时，在复制任何东西之前就拒绝。
-- `--member <id>=<目录>` 给队员一个以后存放用的 id（`a-z 0-9 _ -`）；它的 `identity.json` 里的名字取自这个队员 `config.json` 里的 bot 名字。每个队员保留自己的记忆、设置和 `squad-id`。
-- `aiplayer.json` 里写入 `maxBots: 7` 和面板的地址、端口（来自 `--panel-host`/`--panel-port`，没给就取队长的 `config.json`），其他键都保留；写之前先在旁边存一份副本。旧的单元是用环境变量设端口的话，要把端口传进来。
-- `--resume` 会写 `squad-state.json`，让队长和队员随服务器一起启动。不加的话，队长等有玩家进服时启动，队员等被叫来时启动。
-- 面板口令还是队长原来的。复制过来的整合包资料算手动放的，不会被下载的替换。
-
-顺序：停掉旧的大脑并禁用它们的单元，停游戏，`--apply`，装上发布的 jar，启动游戏，然后在控制台执行 `aiplayer brain status`。回退：停游戏，换回旧 jar 和存下来的 `aiplayer.json`，把 `$SERVER/aiplayer` 挪走，启动游戏和旧的单元。
+在现在这种布局之前，大脑是一个独立的程序：每个 bot 一个进程、一个数据目录，由 systemd 单元启动，旁边放着整合包资料和小队共用的文件夹。把这些目录复制到 mod 现在存放它们的位置的脚本 `tools/migrate-managed`，在仓库里保留到 v0.5.0，用法见那个版本的 DEPLOY.md 第三节：检出标签 `v0.5.0`，在那里运行脚本，然后装上你要的版本。
 
 ## 四、第一次上线
 
