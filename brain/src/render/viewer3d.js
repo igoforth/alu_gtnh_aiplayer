@@ -194,6 +194,14 @@ function normalize(v) {
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
+/** What an eye sees, with x to its right and z pointing back at it; f is the cotangent of half its vertical field of view. */
+function viewMatrix(f, aspect, near, far, eye, x, z) {
+  const projection = new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0])
+  const y = cross(z, x)
+  const view = new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, eye), -dot(y, eye), -dot(z, eye), 1])
+  return multiply(projection, view)
+}
+
 /**
  * A camera orbiting target: angle is the horizontal rotation (0 is to the east, π/2 to the south), elevation how high
  * it is raised, distance how far away it is.
@@ -202,22 +210,18 @@ export function cameraMatrix(camera, aspect) {
   const near = 0.3
   const far = 4000
   const f = 1 / Math.tan(0.7 / 2)
-  const projection = new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0])
   const t = camera.target
   const flat = Math.cos(camera.elevation) * camera.distance
   const eye = [t[0] + flat * Math.cos(camera.angle), t[1] + Math.sin(camera.elevation) * camera.distance, t[2] + flat * Math.sin(camera.angle)]
   const z = normalize([eye[0] - t[0], eye[1] - t[1], eye[2] - t[2]])
   const x = normalize(cross([0, 1, 0], z))
-  const y = cross(z, x)
-  const view = new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, eye), -dot(y, eye), -dot(z, eye), 1])
-  return multiply(projection, view)
+  return viewMatrix(f, aspect, near, far, eye, x, z)
 }
 
 /** First-person view: coordinates relative to scene.origin, real server look vector, vertical FOV in degrees. */
 export function firstPersonMatrix(eye, look, aspect, fov = 70, yaw) {
   const near = 0.05, far = 128
   const f = 1 / Math.tan(fov * Math.PI / 360)
-  const projection = new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0])
   const z = normalize(look.map((v) => -v))
   // Minecraft yaw fixes screen-right even at a vertical look. Switching an arbitrary
   // world-up vector near the poles causes a sudden 180° roll. Old callers without yaw
@@ -228,9 +232,7 @@ export function firstPersonMatrix(eye, look, aspect, fov = 70, yaw) {
   let perpendicular = right.map((v, i) => v - along * z[i])
   if (Math.hypot(...perpendicular) < 1e-9) perpendicular = cross([0, 1, 0], z)
   const x = normalize(perpendicular)
-  const y = cross(z, x)
-  const view = new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, eye), -dot(y, eye), -dot(z, eye), 1])
-  return multiply(projection, view)
+  return viewMatrix(f, aspect, near, far, eye, x, z)
 }
 
 // ── Drawing ──

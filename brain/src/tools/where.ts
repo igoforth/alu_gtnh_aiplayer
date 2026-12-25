@@ -6,7 +6,7 @@
 
 import type { Center } from '../bridge/protocol.ts'
 import { formatPos } from './format.ts'
-import { obj } from './schema.ts'
+import { must, obj } from './schema.ts'
 import type { ToolContext } from './types.ts'
 
 export interface At {
@@ -19,11 +19,7 @@ export interface At {
 // descriptions for x, y and z.
 // When nothing was found around itself, the result has a separate reminder (ELSEWHERE_HINT), so nothing more is
 // needed here.
-export const AT = obj(
-  { x: { type: 'integer' }, y: { type: 'integer', minimum: 0, maximum: 255 }, z: { type: 'integer' } },
-  ['x', 'y', 'z'],
-  'Look around this place instead of yourself: where your owner stands, a chest or machine they mean.',
-)
+export const AT = obj({ x: must({ type: 'integer' }), y: must({ type: 'integer', minimum: 0, maximum: 255 }), z: must({ type: 'integer' }) }, 'Look around this place instead of yourself: where your owner stands, a chest or machine they mean.')
 
 export interface LookFrom {
   center: Center

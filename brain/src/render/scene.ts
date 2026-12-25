@@ -5,6 +5,7 @@
 // palette, and a sequence of "index, run length".
 
 import type { TextureAtlas } from '../packdata/textures.ts'
+import { encodeRuns } from '../design/runs.ts'
 import { countKinds } from './grid.ts'
 import type { VoxelGrid } from './grid.ts'
 import { isAir, kindKey } from './looks.ts'
@@ -23,19 +24,8 @@ export interface StoredBlocks {
   runs: number[]
 }
 
-function runsOf(cells: Uint16Array): number[] {
-  const runs: number[] = []
-  for (let i = 0; i < cells.length; ) {
-    let j = i + 1
-    while (j < cells.length && cells[j] === cells[i]) j++
-    runs.push(cells[i]!, j - i)
-    i = j
-  }
-  return runs
-}
-
 export function blocksOfGrid(grid: VoxelGrid): StoredBlocks {
-  return { x: grid.origin.x, y: grid.origin.y, z: grid.origin.z, sx: grid.size.x, sy: grid.size.y, sz: grid.size.z, palette: grid.kinds, runs: runsOf(grid.cells) }
+  return { x: grid.origin.x, y: grid.origin.y, z: grid.origin.z, sx: grid.size.x, sy: grid.size.y, sz: grid.size.z, palette: grid.kinds, runs: encodeRuns(grid.cells) }
 }
 
 export interface SceneKind {
@@ -105,7 +95,7 @@ export function sceneOf(grid: VoxelGrid, looks: BlockLooks, opts: SceneOptions =
     }
     return out
   })
-  const scene: Scene = { size: { ...grid.size }, origin: { ...grid.origin }, kinds, runs: runsOf(grid.cells) }
+  const scene: Scene = { size: { ...grid.size }, origin: { ...grid.origin }, kinds, runs: encodeRuns(grid.cells) }
   if (opts.textures && opts.atlasUrl !== undefined) {
     scene.atlas = { url: opts.atlasUrl, tile: opts.textures.tile, columns: opts.textures.columns, rows: opts.textures.rows }
   }

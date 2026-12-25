@@ -12,8 +12,9 @@
 import { BridgeError } from '../bridge/protocol.ts'
 import type { ClientOnlyScreen, Item, ScreenControl, ScreenSlot, ScreenState } from '../bridge/protocol.ts'
 import { compactJson, fluidName, itemKey, nameOf, tankText, wornText } from './format.ts'
+import { joined, parts } from './parts.ts'
 import { answered, refusal } from './refusals.ts'
-import { bool, int, num, obj, pos, str } from './schema.ts'
+import { bool, int, must, num, obj, pos, str } from './schema.ts'
 import { USE_SIDES } from './tasks.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
@@ -166,13 +167,12 @@ const ROLE_TAGS: Record<string, string> = {
  * stretch).
  */
 function roleSummary(slots: readonly ScreenSlot[], circuitControl: boolean): string | undefined {
-  const by = new Map<string, number[]>()
-  for (const s of slots) if (s.role) by.set(s.role, [...(by.get(s.role) ?? []), s.slot])
+  const by = Map.groupBy(slots.filter((s) => s.role), (s) => s.role!)
   if (by.size === 0) return undefined
   const span = (n: number[]): string => (n.length === 1 ? `slot ${n[0]}` : n.at(-1)! - n[0]! === n.length - 1 ? `slots ${n[0]}–${n.at(-1)}` : `slots ${n.join(', ')}`)
   const order = ['input', 'output', 'special', 'battery', 'circuit']
-  const parts = [...by.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([role, n]) => `${n.length} ${role} (${span(n)})`)
-  return `Of these, by what the machine uses them for: ${parts.join(', ')}.${circuitControl && !by.has('circuit') ? ' The programmed circuit is not one of them: it is a setting of its own (the [programmed circuit] control below), so it takes no input slot.' : ''}`
+  const uses = [...by].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([role, its]) => `${its.length} ${role} (${span(its.map((s) => s.slot))})`)
+  return `Of these, by what the machine uses them for: ${uses.join(', ')}.${circuitControl && !by.has('circuit') ? ' The programmed circuit is not one of them: it is a setting of its own (the [programmed circuit] control below), so it takes no input slot.' : ''}`
 }
 
 /** A thing's name and id (for the sentences on what a slot accepts). */
@@ -190,9 +190,7 @@ function kindName(t: { id: string; meta?: number; name?: string }): string {
 function layoutLine(slots: readonly ScreenSlot[]): string | undefined {
   const placed = slots.filter((s): s is ScreenSlot & { x: number; y: number } => typeof s.x === 'number' && typeof s.y === 'number')
   if (placed.length < 2) return undefined
-  const rows = new Map<number, (ScreenSlot & { x: number; y: number })[]>()
-  for (const s of placed) rows.set(s.y, [...(rows.get(s.y) ?? []), s])
-  const parts = [...rows.entries()]
+  const rows = [...Map.groupBy(placed, (s) => s.y)]
     .sort((a, b) => a[0] - b[0])
     .map(([y, row]) => {
       row.sort((a, b) => a.x - b.x)
@@ -205,7 +203,7 @@ function layoutLine(slots: readonly ScreenSlot[]): string | undefined {
       }
       return `y ${y}: ${runs.join(', ')}`
     })
-  return `Where the screen draws them (pixels from its top left; rows top to bottom, each left to right, slot numbers): ${parts.join('; ')}`
+  return `Where the screen draws them (pixels from its top left; rows top to bottom, each left to right, slot numbers): ${rows.join('; ')}`
 }
 
 /**
@@ -217,7 +215,6 @@ export function formatScreen(state: ScreenState): string {
   const slots = [...(state.slots ?? [])].sort((a, b) => a.slot - b.slot)
   const theirs = slots.filter((s) => s.own !== true)
   const mine = slots.filter((s) => s.own === true)
-  const lines: string[] = [`Screen "${state.screen ?? 'unknown'}" is open${typeof state.slotCount === 'number' ? ` (${state.slotCount} slots in all)` : ''}.`]
   // The slot's kind in the code (its class name) is written unchanged in front: it often says what the slot is for
   // (SlotPattern, SlotOnlyTake)
   const tag = (s: ScreenSlot): string =>
@@ -232,21 +229,23 @@ export function formatScreen(state: ScreenState): string {
             ? ` (takes only some things; of what you carry: ${s.takes.length > 0 ? s.takes.map(kindName).join(', ') : 'none'}${(s.accepts ?? []).length > 0 ? `; it takes e.g. ${s.accepts!.map(kindName).join(', ')}` : ''})`
             : '')
   const controls = state.controls ?? []
-  if (theirs.length === 0) lines.push(controls.length > 0 ? 'It has no slots of its own.' : 'It has no slots of its own, and lists no other controls (a screen whose buttons are not listed cannot be pressed from here).')
-  else {
-    lines.push(`Its slots (${theirs.length}):`)
-    const roles = roleSummary(theirs, controls.some((c) => c.kind === 'circuit'))
-    if (roles) lines.push(roles)
-    lines.push(...slotLines(theirs.slice(0, SLOTS_SHOWN), tag))
-    if (theirs.length > SLOTS_SHOWN) lines.push(`- … and ${theirs.length - SLOTS_SHOWN} more slots not shown`)
-    const layout = layoutLine(theirs.slice(0, SLOTS_SHOWN))
-    if (layout) lines.push(layout)
-  }
-  if (controls.length > 0) lines.push(...controlLines(controls))
-  lines.push(mine.length > 0 ? `Your own inventory (only the slots holding something):` : 'Your own inventory is empty.')
-  lines.push(...mine.map((s) => `- slot ${s.slot}: ${s.item ? stack(s.item) : 'empty'}`))
-  lines.push(state.cursor ? `On your cursor (picked up, not put down yet): ${stack(state.cursor)}. Clicking a slot puts it down; closing the screen sends it back to your inventory.` : 'Nothing on your cursor.')
-  return lines.join('\n')
+  return joined(
+    '\n',
+    `Screen "${state.screen ?? 'unknown'}" is open${typeof state.slotCount === 'number' ? ` (${state.slotCount} slots in all)` : ''}.`,
+    theirs.length > 0
+      ? parts(
+          `Its slots (${theirs.length}):`,
+          roleSummary(theirs, controls.some((c) => c.kind === 'circuit')),
+          slotLines(theirs.slice(0, SLOTS_SHOWN), tag),
+          theirs.length > SLOTS_SHOWN && `- … and ${theirs.length - SLOTS_SHOWN} more slots not shown`,
+          layoutLine(theirs.slice(0, SLOTS_SHOWN)),
+        )
+      : `It has no slots of its own${controls.length > 0 ? '' : ', and lists no other controls (a screen whose buttons are not listed cannot be pressed from here)'}.`,
+    controls.length > 0 && controlLines(controls),
+    mine.length > 0 ? 'Your own inventory (only the slots holding something):' : 'Your own inventory is empty.',
+    mine.map((s) => `- slot ${s.slot}: ${s.item ? stack(s.item) : 'empty'}`),
+    state.cursor ? `On your cursor (picked up, not put down yet): ${stack(state.cursor)}. Clicking a slot puts it down; closing the screen sends it back to your inventory.` : 'Nothing on your cursor.',
+  )
 }
 
 /**
@@ -309,9 +308,9 @@ export const openScreen: Tool = {
     'Open the screen of a block within your reach (any block with a screen, of any mod) or of an item you carry, and see its slots and its other controls. Which face is clicked, and whether sneaking, can change which screen opens (a cover on a machine\'s face has its own). Without arguments: the screen you already have open, as it is now. Works only while you have no task running, and does not walk. Details: screens manual.',
   inputSchema: obj({
     at: pos('The block to open.'),
-    item: obj({ id: str(), meta: int(undefined, { min: 0 }) }, ['id'], 'Held item to use: with "at", click that block; alone, use in air.'),
+    item: obj({ id: must(str()), meta: int(undefined, { min: 0 }) }, 'Held item to use: with "at", click that block; alone, use in air.'),
     side: str('With "at": the face to click; you must already stand in front of it.', { enum: USE_SIDES }),
-    hit: obj({ x: num(undefined, { min: 0, max: 1 }), y: num(undefined, { min: 0, max: 1 }), z: num(undefined, { min: 0, max: 1 }) }, ['x', 'y', 'z'], 'With "at": the point to click, each 0 to 1 from the block\'s lowest corner.'),
+    hit: obj({ x: must(num(undefined, { min: 0, max: 1 })), y: must(num(undefined, { min: 0, max: 1 })), z: must(num(undefined, { min: 0, max: 1 })) }, 'With "at": the point to click, each 0 to 1 from the block\'s lowest corner.'),
     sneak: bool('Use while sneaking.'),
   }),
   async run(ctx: ToolContext, i: { at?: { x: number; y: number; z: number }; item?: { id: string; meta?: number }; side?: string; hit?: { x: number; y: number; z: number }; sneak?: boolean }) {
@@ -329,14 +328,11 @@ export const clickSlot: Tool = {
   name: 'click_slot',
   description:
     'Click one slot of the open screen, exactly as a player would, and see the screen afterwards. Shift-click one of your own slots: the stack goes where the screen wants it (a machine\'s input, a furnace\'s fuel slot). Shift-click one of its slots: the stack comes to your inventory. Plain left click picks up or puts down a whole stack, right click half a stack or a single item.',
-  inputSchema: obj(
-    {
-      slot: int('The slot number, as open_screen lists it.', { min: 0 }),
-      right: bool('true: right click (pick up half, or put down one). Default: left click.'),
-      shift: bool('true: hold Shift (move the whole stack to the other side).'),
-    },
-    ['slot'],
-  ),
+  inputSchema: obj({
+    slot: must(int('The slot number, as open_screen lists it.', { min: 0 })),
+    right: bool('true: right click (pick up half, or put down one). Default: left click.'),
+    shift: bool('true: hold Shift (move the whole stack to the other side).'),
+  }),
   run: (ctx: ToolContext, i: { slot: number; right?: boolean; shift?: boolean }) =>
     act(() => ctx.bridge.screenClick(ctx.botName, { slot: i.slot, ...(i.right === true ? { button: 1 } : {}), ...(i.shift === true ? { shift: true } : {}) })),
 }
@@ -345,16 +341,13 @@ export const useControl: Tool = {
   name: 'use_control',
   description:
     'Work a control of the open screen that is not a slot, by the name open_screen lists it under (the screen\'s own). Without "value" it is pressed, as a player\'s click does: a switch flips, a panel opens or closes, a button acts, a fluid slot fills or empties the fluid container on your cursor. With "value" it is set: a switch (true/false), a number, a text, a choice. This changes the machine\'s settings, and they stay. Shows the screen afterwards.',
-  inputSchema: obj(
-    {
-      key: str('Its name as listed; the part before ":" alone works when unique.', { maxLength: 200 }),
-      panel: str('Its panel, when two controls share a name.', { maxLength: 200 }),
-      value: str('Set it to this instead of pressing.', { maxLength: 200 }),
-      right: bool('Press with a right click.'),
-      shift: bool('Press holding Shift.'),
-    },
-    ['key'],
-  ),
+  inputSchema: obj({
+    key: must(str('Its name as listed; the part before ":" alone works when unique.', { maxLength: 200 })),
+    panel: str('Its panel, when two controls share a name.', { maxLength: 200 }),
+    value: str('Set it to this instead of pressing.', { maxLength: 200 }),
+    right: bool('Press with a right click.'),
+    shift: bool('Press holding Shift.'),
+  }),
   async run(ctx: ToolContext, i: { key: string; panel?: string; value?: string; right?: boolean; shift?: boolean }) {
     const which = { key: i.key.trim(), ...(i.panel !== undefined && i.panel.trim().length > 0 ? { panel: i.panel.trim() } : {}) }
     return answered(async () => {

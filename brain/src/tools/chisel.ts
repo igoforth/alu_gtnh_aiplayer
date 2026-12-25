@@ -5,8 +5,10 @@
 // used. Nothing is ranked or recommended, and things the data doesn't have, such as durability, are stated as
 // missing.
 
+import { sum } from 'rambda'
 import { _, N_, t } from '../i18n/agent.ts'
 import type { CarvingBook, CarvingMatch, CarvingVariant } from '../packdata/index.ts'
+import { parts } from './parts.ts'
 import type { Namer } from './recipe-book.ts'
 
 /** How the way argument of find_recipes / find_uses refers to the chisel. */
@@ -25,33 +27,28 @@ export const CHISEL_COST = 'one block gives one block, nothing else is used up; 
 /** Writes a list of metas as ranges: 0–6, 8–15. */
 function metaRanges(metas: readonly number[]): string {
   const sorted = [...new Set(metas)].sort((a, b) => a - b)
-  const parts: string[] = []
+  const ranges: string[] = []
   for (let i = 0; i < sorted.length; ) {
     let j = i
     while (j + 1 < sorted.length && sorted[j + 1] === sorted[j]! + 1) j++
-    parts.push(j === i ? String(sorted[i]) : `${sorted[i]}–${sorted[j]}`)
+    ranges.push(j === i ? String(sorted[i]) : `${sorted[i]}–${sorted[j]}`)
     i = j + 1
   }
-  return parts.join(', ')
+  return ranges.join(', ')
 }
 
 /** Compresses a group of blocks into a few lines: the metas of the same id together, with their names. */
 export function variantLines(variants: readonly CarvingVariant[], nm: Namer, max = IDS_SHOWN): string[] {
-  const byId = new Map<string, CarvingVariant[]>()
-  for (const v of variants) {
-    const list = byId.get(v.id)
-    if (list) list.push(v)
-    else byId.set(v.id, [v])
-  }
-  const lines: string[] = []
-  const ids = [...byId.entries()]
-  for (const [id, list] of ids.slice(0, max)) {
-    const names = [...new Set(list.map((v) => nm.own(v.id, v.meta, v.name)))]
-    const named = names.length === 1 ? `"${names[0]}"` : `"${names[0]}", "${names[1]}"${names.length > 2 ? ` and ${names.length - 2} more name(s)` : ''}`
-    lines.push(`${id}/${metaRanges(list.map((v) => v.meta))} ${named}`)
-  }
-  if (ids.length > max) lines.push(`… and ${ids.length - max} more block id(s) with ${ids.slice(max).reduce((n, [, list]) => n + list.length, 0)} block(s)`)
-  return lines
+  const ids = [...Map.groupBy(variants, (v) => v.id)]
+  const left = ids.slice(max).map(([, list]) => list.length)
+  return parts(
+    ids.slice(0, max).map(([id, list]) => {
+      const names = [...new Set(list.map((v) => nm.own(v.id, v.meta, v.name)))]
+      const named = names.length === 1 ? `"${names[0]}"` : `"${names[0]}", "${names[1]}"${names.length > 2 ? ` and ${names.length - 2} more name(s)` : ''}`
+      return `${id}/${metaRanges(list.map((v) => v.meta))} ${named}`
+    }),
+    left.length > 0 && `… and ${left.length} more block id(s) with ${sum(left)} block(s)`,
+  )
 }
 
 const isSame = (v: CarvingVariant, item: { id: string; meta: number }): boolean => v.id === item.id && v.meta === item.meta
@@ -82,22 +79,21 @@ export function chiselData(matches: readonly CarvingMatch[], nm: Namer): Record<
  * label is like "Structural Concrete [chisel:nucrete/7]".
  */
 export function chiselSummary(matches: readonly CarvingMatch[], item: { id: string; meta: number }, label: string, nm: Namer, mode: 'made' | 'uses'): string[] {
-  const lines: string[] = []
-  for (const m of matches) {
+  if (matches.length === 0) return []
+  const lines = matches.flatMap((m) => {
     const g = m.group
     const others = g.variants.filter((v) => !isSame(v, item))
     if (mode === 'made') {
-      lines.push(_('Chisel — {{label}} is one of the {{count}} blocks of chisel group "{{group}}": a chisel turns any block of the group into any other block of the same group ({{cost}}).', { label, count: g.variants.length, group: g.group, cost: CHISEL_COST }))
-      lines.push(`   It can be chiselled from any of the other ${others.length}: ${variantLines(others, nm).join('; ')}.`)
-      if (g.ore !== undefined) lines.push(`   The group also takes anything under the ore name ${g.ore}: such a block can be chiselled into ${label} too.`)
-    } else if (m.member) {
-      lines.push(_('Chisel — {{label}} is one of the {{count}} blocks of chisel group "{{group}}": a chisel turns it into any of the other {{others}} ({{cost}}): {{variants}}.', { label, count: g.variants.length, group: g.group, others: others.length, cost: CHISEL_COST, variants: variantLines(others, nm).join('; ') }))
-    } else {
-      lines.push(_('Chisel — {{label}} carries the ore name {{ore}}, which chisel group "{{group}}" ({{count}} blocks) takes: a chisel turns it into any block of that group ({{cost}}): {{variants}}.', { label, ore: g.ore ?? '', group: g.group, count: g.variants.length, cost: CHISEL_COST, variants: variantLines(g.variants, nm).join('; ') }))
+      return parts(
+        _('Chisel — {{label}} is one of the {{count}} blocks of chisel group "{{group}}": a chisel turns any block of the group into any other block of the same group ({{cost}}).', { label, count: g.variants.length, group: g.group, cost: CHISEL_COST }),
+        `   It can be chiselled from any of the other ${others.length}: ${variantLines(others, nm).join('; ')}.`,
+        g.ore !== undefined && `   The group also takes anything under the ore name ${g.ore}: such a block can be chiselled into ${label} too.`,
+      )
     }
-  }
-  if (lines.length > 0) lines.push(`   ${chiselHow()} Every block of the group with its id and meta: way "${t(CHISEL_WAY)}"; in a program, data.chisel of this result, or data.chiselGroupsOf(id, meta).`)
-  return lines
+    if (m.member) return _('Chisel — {{label}} is one of the {{count}} blocks of chisel group "{{group}}": a chisel turns it into any of the other {{others}} ({{cost}}): {{variants}}.', { label, count: g.variants.length, group: g.group, others: others.length, cost: CHISEL_COST, variants: variantLines(others, nm).join('; ') })
+    return _('Chisel — {{label}} carries the ore name {{ore}}, which chisel group "{{group}}" ({{count}} blocks) takes: a chisel turns it into any block of that group ({{cost}}): {{variants}}.', { label, ore: g.ore ?? '', group: g.group, count: g.variants.length, cost: CHISEL_COST, variants: variantLines(g.variants, nm).join('; ') })
+  })
+  return [...lines, `   ${chiselHow()} Every block of the group with its id and meta: way "${t(CHISEL_WAY)}"; in a program, data.chisel of this result, or data.chiselGroupsOf(id, meta).`]
 }
 
 /** When way is "chisel": all blocks of each group, one per line. */

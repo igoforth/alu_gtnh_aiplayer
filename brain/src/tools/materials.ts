@@ -66,7 +66,7 @@ import {
 } from './recipe-book.ts'
 import type { Namer, Surroundings } from './recipe-book.ts'
 import { cube } from './reach.ts'
-import { arr, bool, int, obj, str } from './schema.ts'
+import { arr, bool, int, must, obj, str } from './schema.ts'
 import { DEFAULT_RESULT_MAX_CHARS, fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
@@ -388,7 +388,7 @@ export const totalMaterials: Tool = {
     recipes: arr('Recipe # numbers to use this time: each for the thing it makes, before anything the base\'s methods say.', int('recipe #', { min: 0 }), { max: RECIPES_MAX }),
     chisel: arr(
       'Things to make with a chisel from another block of the same chisel group (find_recipes shows the group): one block gives one block.',
-      obj({ id: str('The block wanted.'), meta: int('Its meta (default 0).', { min: 0 }), from: obj({ id: str('The block it is chiselled from.'), meta: int('Its meta (default 0).', { min: 0 }) }, ['id']) }, ['id', 'from']),
+      obj({ id: must(str('The block wanted.')), meta: int('Its meta (default 0).', { min: 0 }), from: must(obj({ id: must(str('The block it is chiselled from.')), meta: int('Its meta (default 0).', { min: 0 }) })) }),
       { max: CHISEL_MAX },
     ),
     stock: bool('false: do not look into storage; count everything from nothing.'),

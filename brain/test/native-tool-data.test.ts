@@ -4,7 +4,7 @@ import { setFallbackLanguage } from '../src/i18n/index.ts'
 import { runTool, schemaForModel } from '../src/tools/index.ts'
 import type { Tool, ToolContext } from '../src/tools/index.ts'
 import { useLocalNames } from '../src/tools/format.ts'
-import { int, obj } from '../src/tools/schema.ts'
+import { int, must, obj } from '../src/tools/schema.ts'
 
 it('the real tool dispatcher preserves an explicitly native JSON payload and English data', async () => {
   useLocalNames({
@@ -14,7 +14,7 @@ it('the real tool dispatcher preserves an explicitly native JSON payload and Eng
   const native = JSON.parse('{"schemaVersion":1,"recipes":{"r":{"inputs":[{"id":"minecraft:coal","name":"Coal","amount":1,"kind":"item"}]}},"metadata":{"future":"4","optional":null},"__proto__":{"testMarker":true}}')
   const tool: Tool = {
     name: 'native_payload_test', description: 'Return the supplied interchange data.', rawData: true,
-    inputSchema: obj({ project: { type: 'object', properties: {}, additionalProperties: true }, limit: int() }, ['project']),
+    inputSchema: obj({ project: must({ type: 'object', properties: {}, additionalProperties: true }), limit: int() }),
     async run(_ctx, input) { return { content: 'Preserved.', data: input } },
   }
   const result = await runTool([tool], {} as ToolContext, tool.name, { project: native, limit: '3', ignored: true })

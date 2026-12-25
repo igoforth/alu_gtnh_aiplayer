@@ -5,12 +5,14 @@
 // aren't in the list any more but still run when called). haul_items is a library function: not in the list, called
 // from routines, and the model calling it directly starts the task too.
 
+import { mapObject } from 'rambda'
 import type { TaskSpec } from '../bridge/protocol.ts'
 import { COMMANDS, COMMAND_MAX_CHARS, COMMAND_REPLY_WAIT_MS, DEFAULT_ALLOWED_COMMANDS, HOME_NAME_RE, PLAYER_NAME_RE, TEAM_ID_RE, WHISPER_COMMAND_RE, WHISPER_FAILED_RE } from './commands.ts'
 import { formatPos, formatTask } from './format.ts'
 import { botBlock } from './observe.ts'
+import { given } from './given.ts'
 import { answered, refusal } from './refusals.ts'
-import { arr, bool, int, num, obj, pos, str } from './schema.ts'
+import { arr, bool, int, must, num, obj, pos, str } from './schema.ts'
 import type { Schema } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
@@ -43,38 +45,33 @@ export const USE_SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
  * a cover on a side of a machine (slot extension) has a GUI of its own, and only this way can its contents be
  * reached.
  */
-const containerAt = obj(
-  { x: int(), y: int(), z: int(), side: str(undefined, { enum: USE_SIDES }), sneak: bool() },
-  ['x', 'y', 'z'],
-  'Position of the container. "side" (a face) and "sneak": that face is clicked, sneaking or not, and the screen that opens is used (a cover on a machine\'s face has its own).',
-)
+const containerAt = obj({ x: must(int()), y: must(int()), z: must(int()), side: str(undefined, { enum: USE_SIDES }), sneak: bool() }, 'Position of the container. "side" (a face) and "sneak": that face is clicked, sneaking or not, and the screen that opens is used (a cover on a machine\'s face has its own).')
 
 /**
  * Two opposite corners of a box. The explanation is in the tool's own description (BOX_WORDS) instead of a sentence
  * for each of the six coordinates.
  */
 export const boxProps = { x1: int(), y1: int(undefined, { min: 0, max: 255 }), z1: int(), x2: int(), y2: int(undefined, { min: 0, max: 255 }), z2: int() }
-export const boxRequired = ['x1', 'y1', 'z1', 'x2', 'y2', 'z2']
+const neededBox = mapObject(must)(boxProps)
 export const BOX_WORDS = 'The box: any two opposite corners (x1, y1, z1) and (x2, y2, z2).'
 
 /** An entry of an item list. How to write it is explained by the list parameter's description (EACH_ITEM). */
-const itemFilter = obj({ id: str(), meta: int(undefined, { min: 0 }), count: int(undefined, { min: 1 }) }, ['id'])
+const itemFilter = obj({ id: must(str()), meta: int(undefined, { min: 0 }), count: int(undefined, { min: 1 }) })
 export const EACH_ITEM = 'each {id, meta?, count?}; no meta: any meta, no count: all of it'
 
 /**
  * A carried bag as a container (written as {item:{id,meta?}} for container in the protocol's deposit / withdraw): the
  * GUI that opens when right-clicking with this carried item.
  */
-const bag = obj({ id: str(), meta: int(undefined, { min: 0 }) }, ['id'], 'Instead of "container": a bag you carry, as {id, meta?} of the bag item.')
+const bag = obj({ id: must(str()), meta: int(undefined, { min: 0 }) }, 'Instead of "container": a bag you carry, as {id, meta?} of the bag item.')
 
-/**
- * Only one of container and bag may be given; returns the container for the task's parameters, or an error sentence
- * for the model.
- */
-function containerOrBag(i: { container?: unknown; bag?: { id: string; meta?: number } }): { container: unknown } | { error: string } {
-  if ((i.container === undefined) === (i.bag === undefined)) return { error: 'give exactly one of "container" (a position) or "bag" (a bag you carry)' }
-  return { container: i.bag ? { item: i.bag.meta === undefined ? { id: i.bag.id } : { id: i.bag.id, meta: i.bag.meta } } : i.container }
-}
+type Stores = { container?: unknown; bag?: { id: string; meta?: number }; queue?: boolean }
+
+/** Only one of container and bag may be given. */
+const badContainer = (i: Stores): ToolResult | undefined =>
+  (i.container === undefined) === (i.bag === undefined) ? fail('give exactly one of "container" (a position) or "bag" (a bag you carry)') : undefined
+/** The container for the task's parameters. */
+const containerOf = (i: Stores): unknown => (i.bag ? { item: given(i.bag, 'id', 'meta') } : i.container)
 
 /**
  * supply / dropoff: a list of container coordinates. Storage blocks with a GUI, such as chests, and drawers (Storage
@@ -148,20 +145,26 @@ export async function startTask(
  */
 const META_WORDS = 'default 0; only blocks of that meta are placed'
 
+type Rect = TravelOptions & { x1: number; z1: number; x2: number; z2: number; queue?: boolean }
+type Box = Rect & { y1: number; y2: number }
+
 /** The failed result for a box too large for one task. */
-function tooLarge(b: { x1: number; y1: number; z1: number; x2: number; y2: number; z2: number }): ToolResult | undefined {
+function tooLarge(b: Box): ToolResult | undefined {
   const volume = (Math.abs(b.x2 - b.x1) + 1) * (Math.abs(b.y2 - b.y1) + 1) * (Math.abs(b.z2 - b.z1) + 1)
   return volume > BOX_MAX_VOLUME ? fail(`box volume is ${volume}; at most ${BOX_MAX_VOLUME} per task. Split it and queue the pieces.`) : undefined
 }
 
-const badPlayerName = (name: string): ToolResult | undefined => (PLAYER_NAME_RE.test(name) ? undefined : fail(`"${name}" is not a valid player name`))
+const badPlayer = ({ player }: { player: string }): ToolResult | undefined => (PLAYER_NAME_RE.test(player) ? undefined : fail(`"${player}" is not a valid player name`))
 const badHomeName = (name: string): ToolResult | undefined => (HOME_NAME_RE.test(name) ? undefined : fail('home names may only contain letters, digits, _ and -'))
 
-/** Starts a task whose parameters are the tool's own, queue aside. */
-function startWith(ctx: ToolContext, type: string, i: TravelOptions & { queue?: boolean }, more: Record<string, unknown> = {}): Promise<ToolResult | string> {
-  const { queue: q, ...params } = i
-  return startTask(ctx, { type, ...params, ...safeTravel(i), ...more }, q)
-}
+/** A tool that only starts a task: refuse says what is wrong with the input, params makes the task's parameters of it. */
+const starts =
+  <I extends { queue?: boolean }>(type: string, params: (i: I) => Record<string, unknown>, refuse: (i: I) => ToolResult | undefined = () => undefined): Tool['run'] =>
+  async (ctx, i: I) =>
+    refuse(i) ?? startTask(ctx, { type, ...params(i) }, i.queue)
+
+/** The tool's own input as the task's parameters, queue aside, with the ways of travelling written out. */
+const asGiven = ({ queue: _queue, ...params }: TravelOptions & { queue?: boolean }): Record<string, unknown> => ({ ...params, ...safeTravel(params) })
 
 // ── Moving ──
 
@@ -197,69 +200,50 @@ export const goTo: Tool = {
   name: 'go_to',
   description:
     'Walk to a position (task). x and z alone: the ground at that spot; y too when the height matters (feet). At most about 256 blocks a walk; farther: teleport near first (go_home).',
-  inputSchema: obj(
-    {
-      x: int(),
-      y: int(undefined, { min: 0, max: 255 }),
-      z: int(),
-      range: int('Stop when within this many blocks (default 1); with y, of that height too.', { min: 0, max: 32 }),
-      ...terrainTravel,
-      fly: bool('false: stay on foot.'),
-      takeBack: bool('With climb: on arrival, dig out reachable blocks you stacked.'),
-      queue,
-    },
-    ['x', 'z'],
-  ),
-  run: (ctx, i: TravelOptions & { x: number; y?: number; z: number; range?: number; fly?: boolean; takeBack?: boolean; queue?: boolean }) =>
-    startTask(
-      ctx,
-      {
-        type: 'goto',
-        x: i.x,
-        y: i.y,
-        z: i.z,
-        range: i.range,
-        yRange: i.y === undefined ? undefined : (i.range ?? 1),
-        ...safeTravel(i),
-        ...(i.fly === false ? { fly: false } : {}),
-        takeBack: i.takeBack === true ? true : undefined,
-      },
-      i.queue,
-    ),
+  inputSchema: obj({
+    x: must(int()),
+    y: int(undefined, { min: 0, max: 255 }),
+    z: must(int()),
+    range: int('Stop when within this many blocks (default 1); with y, of that height too.', { min: 0, max: 32 }),
+    ...terrainTravel,
+    fly: bool('false: stay on foot.'),
+    takeBack: bool('With climb: on arrival, dig out reachable blocks you stacked.'),
+    queue,
+  }),
+  run: starts('goto', (i: TravelOptions & { x: number; y?: number; z: number; range?: number; fly?: boolean; takeBack?: boolean; queue?: boolean }) => ({
+    x: i.x,
+    y: i.y,
+    z: i.z,
+    range: i.range,
+    yRange: i.y === undefined ? undefined : (i.range ?? 1),
+    ...safeTravel(i),
+    ...(i.fly === false ? { fly: false } : {}),
+    takeBack: i.takeBack === true ? true : undefined,
+  })),
 }
+
+type Walk = { player: string; dig?: boolean; climb?: boolean; queue?: boolean }
 
 export const goToPlayer: Tool = {
   name: 'go_to_player',
   description: 'Walk to a player and stop next to them (task). Fails with "stuck" if you cannot catch up within 5 minutes.',
-  inputSchema: obj(
-    { player: str('Player name.'), range: int('Stop when within this many blocks (default 2).', { min: 1, max: 32 }), dig: walkDig, climb, queue },
-    ['player'],
-  ),
-  async run(ctx, i: { player: string; range?: number; dig?: boolean; climb?: boolean; queue?: boolean }) {
-    return badPlayerName(i.player) ?? startTask(ctx, { type: 'goto_player', player: i.player, range: i.range, dig: i.dig === true, climb: i.climb === true }, i.queue)
-  },
+  inputSchema: obj({ player: must(str('Player name.')), range: int('Stop when within this many blocks (default 2).', { min: 1, max: 32 }), dig: walkDig, climb, queue }),
+  run: starts('goto_player', (i: Walk & { range?: number }) => ({ player: i.player, range: i.range, dig: i.dig === true, climb: i.climb === true }), badPlayer),
 }
 
 export const followPlayer: Tool = {
   name: 'follow_player',
   description: 'Keep following a player until you cancel it or start another task (task that never ends by itself).',
-  inputSchema: obj(
-    { player: str('Player name.'), distance: int('Distance to keep (default 3).', { min: 1, max: 32 }), dig: walkDig, climb, queue },
-    ['player'],
-  ),
-  async run(ctx, i: { player: string; distance?: number; dig?: boolean; climb?: boolean; queue?: boolean }) {
-    return badPlayerName(i.player) ?? startTask(ctx, { type: 'follow', player: i.player, distance: i.distance, dig: i.dig === true, climb: i.climb === true }, i.queue)
-  },
+  inputSchema: obj({ player: must(str('Player name.')), distance: int('Distance to keep (default 3).', { min: 1, max: 32 }), dig: walkDig, climb, queue }),
+  run: starts('follow', (i: Walk & { distance?: number }) => ({ player: i.player, distance: i.distance, dig: i.dig === true, climb: i.climb === true }), badPlayer),
 }
 
 export const goHome: Tool = {
   name: 'go_home',
   description:
     'Teleport to one of your homes with /home (task). The fastest way to travel far. Homes are set with run_command ("sethome <name>"). Fails with "invalid" if there is no home of that name.',
-  inputSchema: obj({ name: str('Home name.'), queue }, ['name']),
-  async run(ctx, i: { name: string; queue?: boolean }) {
-    return badHomeName(i.name) ?? startTask(ctx, { type: 'home', name: i.name }, i.queue)
-  },
+  inputSchema: obj({ name: must(str('Home name.')), queue }),
+  run: starts('home', (i: { name: string; queue?: boolean }) => ({ name: i.name }), (i) => badHomeName(i.name)),
 }
 
 /**
@@ -273,7 +257,7 @@ export const runCommand: Tool = {
   name: 'run_command',
   description:
     'Run one server command as yourself and get what the server replies. Which commands a bot may run is set by an allow list on the game server; you cannot read that list, and a command that is not on it is refused with a result that says so. Examples: "sethome base" saves where you stand as a home that go_home teleports to; "home list" lists your homes; "team join <team>" joins a ServerUtilities team whose owner invited you (being on their team lets you dig, build and open chests in their claim).',
-  inputSchema: obj({ command: str('The command line, without the leading "/", e.g. "sethome base".', { maxLength: COMMAND_MAX_CHARS + 1 }) }, ['command']),
+  inputSchema: obj({ command: must(str('The command line, without the leading "/", e.g. "sethome base".', { maxLength: COMMAND_MAX_CHARS + 1 })) }),
   async run(ctx, i: { command: string }): Promise<ToolResult> {
     const command = i.command.trim().replace(/^\/+\s*/, '')
     if (command.length === 0) return fail('The command is empty.')
@@ -309,13 +293,10 @@ export const setHome: Tool = {
   name: 'set_home',
   description:
     'Save your current position as a home (/sethome) so you can teleport back with go_home. Give a note saying what the place is; it is stored in your memory as "home:<name>".',
-  inputSchema: obj(
-    {
-      name: str('Home name: letters, digits, _ and - only.', { maxLength: 32 }),
-      note: str('What this place is, e.g. "main storage room".', { maxLength: 200 }),
-    },
-    ['name'],
-  ),
+  inputSchema: obj({
+    name: must(str('Home name: letters, digits, _ and - only.', { maxLength: 32 })),
+    note: str('What this place is, e.g. "main storage room".', { maxLength: 200 }),
+  }),
   async run(ctx, i: { name: string; note?: string }) {
     const badName = badHomeName(i.name)
     if (badName) return badName
@@ -338,7 +319,7 @@ export const joinTeam: Tool = {
   name: 'join_team',
   description:
     'Join a ServerUtilities team that has invited you (/team join). Being on your owner\'s team is what lets you dig, build and open chests inside their protected claim. The team owner must invite you first with "/team status <your name> invited".',
-  inputSchema: obj({ team: str('Team id, as the owner tells you.', { maxLength: 35 }) }, ['team']),
+  inputSchema: obj({ team: must(str('Team id, as the owner tells you.', { maxLength: 35 })) }),
   async run(ctx, i: { team: string }) {
     if (!TEAM_ID_RE.test(i.team)) return fail('team ids may only contain letters, digits, _ and -')
     const output = (await sendCommand(ctx, COMMANDS.joinTeam(i.team))).join(' | ')
@@ -367,41 +348,34 @@ export const listHomes: Tool = {
 export const flattenArea: Tool = {
   name: 'flatten_area',
   description: `Level a rectangle so the ground surface is at height y (task, at most ${FLATTEN_MAX_SIDE}×${FLATTEN_MAX_SIDE}): digs away what is above y, then fills the holes at y and below. The rectangle: any two opposite corners (x1, z1) and (x2, z2).`,
-  inputSchema: obj(
-    {
-      x1: int(),
-      z1: int(),
-      x2: int(),
-      z2: int(),
-      y: int('y of the top ground layer afterwards.', { min: 0, max: 255 }),
-      fill: bool('Fill holes at y and below (default true).'),
-      fillItems: arr('Block ids to fill with. Default: the usual fillers (dirt, cobblestone and the like).', str(), { min: 1, max: 16 }),
-      maxFillDepth: int('Deepest hole to fill, in layers (default 3); deeper ones are skipped and reported.', { min: 1, max: 64 }),
-      dropoff,
-      supply: supply('fill material'),
-      ...terrainTravel,
-      overflow,
-      queue,
-    },
-    ['x1', 'z1', 'x2', 'z2', 'y'],
-  ),
-  async run(ctx, i) {
+  inputSchema: obj({
+    x1: must(int()),
+    z1: must(int()),
+    x2: must(int()),
+    z2: must(int()),
+    y: must(int('y of the top ground layer afterwards.', { min: 0, max: 255 })),
+    fill: bool('Fill holes at y and below (default true).'),
+    fillItems: arr('Block ids to fill with. Default: the usual fillers (dirt, cobblestone and the like).', str(), { min: 1, max: 16 }),
+    maxFillDepth: int('Deepest hole to fill, in layers (default 3); deeper ones are skipped and reported.', { min: 1, max: 64 }),
+    dropoff,
+    supply: supply('fill material'),
+    ...terrainTravel,
+    overflow,
+    queue,
+  }),
+  run: starts('flatten', asGiven, (i: Rect) => {
     const width = Math.abs(i.x2 - i.x1) + 1
     const depth = Math.abs(i.z2 - i.z1) + 1
-    if (width > FLATTEN_MAX_SIDE || depth > FLATTEN_MAX_SIDE) {
-      return fail(`area is ${width}×${depth}; at most ${FLATTEN_MAX_SIDE}×${FLATTEN_MAX_SIDE} per task. Split it and queue the pieces.`)
-    }
-    return startWith(ctx, 'flatten', i)
-  },
+    const fits = width <= FLATTEN_MAX_SIDE && depth <= FLATTEN_MAX_SIDE
+    return fits ? undefined : fail(`area is ${width}×${depth}; at most ${FLATTEN_MAX_SIDE}×${FLATTEN_MAX_SIDE} per task. Split it and queue the pieces.`)
+  }),
 }
 
 export const clearArea: Tool = {
   name: 'clear_area',
   description: `Dig out every block in a box, from the top down (task, volume at most ${BOX_MAX_VOLUME}). Chests, drawers, machines, liquids and bedrock are left alone. ${BOX_WORDS}`,
-  inputSchema: obj({ ...boxProps, ...terrainTravel, dropoff, overflow, queue }, boxRequired),
-  async run(ctx, i) {
-    return tooLarge(i) ?? startWith(ctx, 'clear', i)
-  },
+  inputSchema: obj({ ...neededBox, ...terrainTravel, dropoff, overflow, queue }),
+  run: starts('clear', asGiven, tooLarge),
 }
 
 /** The neighbours a block can be placed against, by the body's names for them. */
@@ -410,78 +384,65 @@ const AGAINST = ['below', 'above', 'north', 'south', 'west', 'east']
 export const fillArea: Tool = {
   name: 'fill_area',
   description: `Place a block in every empty spot of a box, bottom up (task, volume at most ${BOX_MAX_VOLUME}). The blocks come from your inventory and "supply". ${BOX_WORDS}`,
-  inputSchema: obj(
-    {
-      ...boxProps,
-      item: str('Item id of the block to place.'),
-      meta: int(`Its meta (${META_WORDS}).`, { min: 0 }),
-      blockMeta: int('The meta every block must end up with, as in place_blocks.', { min: 0, max: 15 }),
-      against: str(),
-      look: str(),
-      shape: str('solid (default), hollow (only the six faces) or walls (only the four sides).', { enum: ['solid', 'hollow', 'walls'] }),
-      supply: supply('the block'),
-      ...terrainTravel,
-      queue,
-    },
-    [...boxRequired, 'item'],
-  ),
-  async run(ctx, i) {
+  inputSchema: obj({
+    ...neededBox,
+    item: must(str('Item id of the block to place.')),
+    meta: int(`Its meta (${META_WORDS}).`, { min: 0 }),
+    blockMeta: int('The meta every block must end up with, as in place_blocks.', { min: 0, max: 15 }),
+    against: str(),
+    look: str(),
+    shape: str('solid (default), hollow (only the six faces) or walls (only the four sides).', { enum: ['solid', 'hollow', 'walls'] }),
+    supply: supply('the block'),
+    ...terrainTravel,
+    queue,
+  }),
+  run: starts(
+    'fill',
     // Without a meta the body takes it as "any kind will do" and would mix several blocks of the same id; the default
     // 0 written in the description has to be really passed to it.
     // With blockMeta but no meta, the body chooses which item to use (one that can come out with that facing), as in
     // place_blocks
-    return tooLarge(i) ?? startWith(ctx, 'fill', i, i.meta === undefined && i.blockMeta !== undefined ? {} : { meta: i.meta ?? 0 })
-  },
+    (i: Box & { meta?: number; blockMeta?: number }) => ({ ...asGiven(i), ...(i.meta === undefined && i.blockMeta !== undefined ? {} : { meta: i.meta ?? 0 }) }),
+    tooLarge,
+  ),
 }
 
 export const digBlocks: Tool = {
   name: 'dig_blocks',
   description: `Dig specific blocks, nearest first (task, at most ${BLOCK_LIST_MAX}). A chest, drawer or machine listed here is dug as a player digs it: what is inside drops on the ground. clear_area does whole boxes.`,
-  inputSchema: obj({ blocks: arr('Positions to dig.', pos(), { min: 1, max: BLOCK_LIST_MAX }), ...terrainTravel, queue }, ['blocks']),
-  run: (ctx, i: TravelOptions & { blocks: unknown[]; queue?: boolean }) => startTask(ctx, { type: 'dig', blocks: i.blocks, ...safeTravel(i) }, i.queue),
+  inputSchema: obj({ blocks: must(arr('Positions to dig.', pos(), { min: 1, max: BLOCK_LIST_MAX })), ...terrainTravel, queue }),
+  run: starts('dig', (i: TravelOptions & { blocks: unknown[]; queue?: boolean }) => ({ blocks: i.blocks, ...safeTravel(i) })),
 }
 
 export const placeBlocks: Tool = {
   name: 'place_blocks',
   description: `Place specific blocks, lowest first (task, at most ${BLOCK_LIST_MAX}). Each needs an existing block next to it to attach to. fill_area does whole boxes.`,
-  inputSchema: obj(
-    {
-      blocks: arr(
-        `Each {x, y, z, item, meta?, blockMeta?, against?, look?}: item is the block's item id, meta its meta (${META_WORDS}). blockMeta: the meta it must end up with (how stairs, logs, slabs face). against: the neighbour clicked; look: the way you face (machines, pipes).`,
-        obj(
-          {
-            x: int(),
-            y: int(undefined, { min: 0, max: 255 }),
-            z: int(),
-            item: str(),
-            meta: int(undefined, { min: 0 }),
-            blockMeta: int(undefined, { min: 0, max: 15 }),
-            against: str(undefined, { enum: AGAINST }),
-            look: str(undefined, { enum: ['north', 'south', 'west', 'east', 'up', 'down'] }),
-          },
-          ['x', 'y', 'z', 'item'],
-        ),
-        { min: 1, max: BLOCK_LIST_MAX },
-      ),
-      supply: supply('blocks'),
-      ...terrainTravel,
-      queue,
-    },
-    ['blocks'],
-  ),
-  run: (ctx, i: TravelOptions & { blocks: { meta?: number; blockMeta?: number }[]; supply?: unknown[]; queue?: boolean }) =>
-    startTask(
-      ctx,
-      {
-        type: 'place',
-        // With blockMeta but no meta, the body chooses which item to place with (one that can come out with that
-        // facing; a spruce log lying sideways, /5, uses item log:1, for example); otherwise 0 by default
-        blocks: i.blocks.map((b) => (b.meta === undefined && b.blockMeta !== undefined ? b : { ...b, meta: b.meta ?? 0 })),
-        supply: i.supply,
-        ...safeTravel(i),
-      },
-      i.queue,
-    ),
+  inputSchema: obj({
+    blocks: must(arr(
+      `Each {x, y, z, item, meta?, blockMeta?, against?, look?}: item is the block's item id, meta its meta (${META_WORDS}). blockMeta: the meta it must end up with (how stairs, logs, slabs face). against: the neighbour clicked; look: the way you face (machines, pipes).`,
+      obj({
+        x: must(int()),
+        y: must(int(undefined, { min: 0, max: 255 })),
+        z: must(int()),
+        item: must(str()),
+        meta: int(undefined, { min: 0 }),
+        blockMeta: int(undefined, { min: 0, max: 15 }),
+        against: str(undefined, { enum: AGAINST }),
+        look: str(undefined, { enum: ['north', 'south', 'west', 'east', 'up', 'down'] }),
+      }),
+      { min: 1, max: BLOCK_LIST_MAX },
+    )),
+    supply: supply('blocks'),
+    ...terrainTravel,
+    queue,
+  }),
+  run: starts('place', (i: TravelOptions & { blocks: { meta?: number; blockMeta?: number }[]; supply?: unknown[]; queue?: boolean }) => ({
+    // With blockMeta but no meta, the body chooses which item to place with (one that can come out with that
+    // facing; a spruce log lying sideways, /5, uses item log:1, for example); otherwise 0 by default
+    blocks: i.blocks.map((b) => (b.meta === undefined && b.blockMeta !== undefined ? b : { ...b, meta: b.meta ?? 0 })),
+    supply: i.supply,
+    ...safeTravel(i),
+  })),
 }
 
 // ── Moving items ──
@@ -497,36 +458,31 @@ export const depositItems: Tool = {
     keep: arr('Item ids to keep in your inventory.', str(), { min: 1, max: 36 }),
     queue,
   }),
-  async run(ctx, i: { container?: unknown; bag?: { id: string; meta?: number }; items?: unknown[]; keep?: string[]; queue?: boolean }) {
-    const where = containerOrBag(i)
-    if ('error' in where) return fail(where.error)
+  run: starts(
+    'deposit',
+    (i: Stores & { items?: unknown[]; keep?: string[] }) => ({ container: containerOf(i), items: i.items, keep: i.keep, ...NO_DIG_ON_THE_WAY }),
     // The body's rule: putting things into a bag requires saying what (otherwise "everything except tools and food"
     // would empty the whole inventory into it)
-    if (i.bag && i.items === undefined) return fail('Putting things into a bag needs "items": list what goes in.')
-    return startTask(ctx, { type: 'deposit', container: where.container, items: i.items, keep: i.keep, ...NO_DIG_ON_THE_WAY }, i.queue)
-  },
+    (i) => badContainer(i) ?? (i.bag && i.items === undefined ? fail('Putting things into a bag needs "items": list what goes in.') : undefined),
+  ),
 }
 
 export const withdrawItems: Tool = {
   name: 'withdraw_items',
   description:
     'Walk to a container (a chest or similar, Storage Drawers, a machine, an ME terminal) and take items out (task); counts are exact. It ends as done even when there was not enough: "missing" in the result says what. Give "container" or "bag".',
-  inputSchema: obj(
-    {
-      container: containerAt,
-      bag,
-      items: arr(`What to take, ${EACH_ITEM}.`, itemFilter, { min: 1, max: 36 }),
-      fromInputs: bool('For a machine: true takes from its other slots (a mold or shape left there, unused inputs, fuel) instead of its products.'),
-      queue,
-    },
-    ['items'],
+  inputSchema: obj({
+    container: containerAt,
+    bag,
+    items: must(arr(`What to take, ${EACH_ITEM}.`, itemFilter, { min: 1, max: 36 })),
+    fromInputs: bool('For a machine: true takes from its other slots (a mold or shape left there, unused inputs, fuel) instead of its products.'),
+    queue,
+  }),
+  run: starts(
+    'withdraw',
+    (i: Stores & { items: unknown[]; fromInputs?: boolean }) => ({ container: containerOf(i), items: i.items, ...(i.fromInputs === true ? { fromInputs: true } : {}), ...NO_DIG_ON_THE_WAY }),
+    (i) => badContainer(i) ?? (i.fromInputs === true && i.bag ? fail('"fromInputs" is for a machine: give its position as "container", not a bag.') : undefined),
   ),
-  async run(ctx, i: { container?: unknown; bag?: { id: string; meta?: number }; items: unknown[]; fromInputs?: boolean; queue?: boolean }) {
-    const where = containerOrBag(i)
-    if ('error' in where) return fail(where.error)
-    if (i.fromInputs === true && i.bag) return fail('"fromInputs" is for a machine: give its position as "container", not a bag.')
-    return startTask(ctx, { type: 'withdraw', container: where.container, items: i.items, ...(i.fromInputs === true ? { fromInputs: true } : {}), ...NO_DIG_ON_THE_WAY }, i.queue)
-  },
 }
 
 export const haulItems: Tool = {
@@ -534,17 +490,13 @@ export const haulItems: Tool = {
   brief: '{from, to, items?}: a task, so in routines only: carry items between two containers -> task, state, result',
   description:
     'Carry items from one container to another (chests or similar, or Storage Drawers), in as many trips as it takes (task). Without "items": everything in the source. Your own inventory is not touched.',
-  inputSchema: obj(
-    {
-      from: pos('Source container (chest or drawers).'),
-      to: pos('Destination container (chest or drawers).'),
-      items: arr(`What to move, ${EACH_ITEM}. Omit for everything.`, itemFilter, { min: 1, max: 36 }),
-      queue,
-    },
-    ['from', 'to'],
-  ),
-  run: (ctx, i: { from: unknown; to: unknown; items?: unknown[]; queue?: boolean }) =>
-    startTask(ctx, { type: 'haul', from: i.from, to: i.to, items: i.items, ...NO_DIG_ON_THE_WAY }, i.queue),
+  inputSchema: obj({
+    from: must(pos('Source container (chest or drawers).')),
+    to: must(pos('Destination container (chest or drawers).')),
+    items: arr(`What to move, ${EACH_ITEM}. Omit for everything.`, itemFilter, { min: 1, max: 36 }),
+    queue,
+  }),
+  run: starts('haul', (i: { from: unknown; to: unknown; items?: unknown[]; queue?: boolean }) => ({ from: i.from, to: i.to, items: i.items, ...NO_DIG_ON_THE_WAY })),
 }
 
 export const collectItems: Tool = {
@@ -559,9 +511,9 @@ export const collectItems: Tool = {
     queue,
   }),
   async run(ctx, i: TravelOptions & { x?: number; y?: number; z?: number; radius?: number; queue?: boolean }) {
-    const given = [i.x, i.y, i.z].filter((v) => v !== undefined).length
-    if (given !== 0 && given !== 3) return fail('give all of x, y, z or none of them')
-    const { x, y, z } = given === 3 ? i : await botBlock(ctx)
+    const coordinates = [i.x, i.y, i.z].filter((v) => v !== undefined).length
+    if (coordinates !== 0 && coordinates !== 3) return fail('give all of x, y, z or none of them')
+    const { x, y, z } = coordinates === 3 ? i : await botBlock(ctx)
     return startTask(ctx, { type: 'collect', x, y, z, radius: i.radius, ...safeTravel(i) }, i.queue)
   },
 }
@@ -570,17 +522,12 @@ export const giveItems: Tool = {
   name: 'give_items',
   description:
     'Walk up to a player and toss items from your inventory to them (task). Fails with "unreachable" if the player is not around and "no_material" if you carry none of the items.',
-  inputSchema: obj(
-    {
-      player: str('Player name.'),
-      items: arr(`What to give, ${EACH_ITEM}.`, itemFilter, { min: 1, max: 36 }),
-      queue,
-    },
-    ['player', 'items'],
-  ),
-  async run(ctx, i: { player: string; items: unknown[]; queue?: boolean }) {
-    return badPlayerName(i.player) ?? startTask(ctx, { type: 'give', player: i.player, items: i.items, ...NO_DIG_ON_THE_WAY }, i.queue)
-  },
+  inputSchema: obj({
+    player: must(str('Player name.')),
+    items: must(arr(`What to give, ${EACH_ITEM}.`, itemFilter, { min: 1, max: 36 })),
+    queue,
+  }),
+  run: starts('give', (i: { player: string; items: unknown[]; queue?: boolean }) => ({ player: i.player, items: i.items, ...NO_DIG_ON_THE_WAY }), badPlayer),
 }
 
 
@@ -601,7 +548,7 @@ export const useItem: Tool = {
     approach: str('For on: walk (default, at most 60s) or current (no movement; needs reach and sight). No automatic flight or landing.', { enum: ['walk', 'current'] }),
     entity: ENTITY,
     side: str('Which face of the block to click (default: the one facing you). For a horizontal face you first walk in front of it.', { enum: USE_SIDES }),
-    hit: obj({ x: num(undefined, { min: 0, max: 1 }), y: num(undefined, { min: 0, max: 1 }), z: num(undefined, { min: 0, max: 1 }) }, ['x', 'y', 'z'], 'The point of the block to click, each 0 to 1 from its lowest corner (default: the middle of the face).'),
+    hit: obj({ x: must(num(undefined, { min: 0, max: 1 })), y: must(num(undefined, { min: 0, max: 1 })), z: must(num(undefined, { min: 0, max: 1 })) }, 'The point of the block to click, each 0 to 1 from its lowest corner (default: the middle of the face).'),
     times: int('How many clicks in a row (default 1), like holding the button down.', { min: 1, max: 64 }),
     every: int('Ticks between the clicks (default 4).', { min: 1, max: 40 }),
     sneak: bool('true: sneak while using it; some items then do something else.'),

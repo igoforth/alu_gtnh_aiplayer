@@ -2,7 +2,7 @@ import { _ } from '../i18n/agent.ts'
 import { flattenChatText, normalizeChatText, splitChatText } from './chat-chunk.ts'
 import { COMMANDS, COMMAND_MAX_CHARS, PLAYER_NAME_RE, SAY_LINE_CHARS, SAY_MAX_CHARS, WHISPER_ECHO_RE, WHISPER_FAILED_RE, WHISPER_MAX_CHARS } from './commands.ts'
 import type { BridgeApi } from '../bridge/api.ts'
-import { arr, bool, obj, str } from './schema.ts'
+import { arr, bool, must, obj, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext } from './types.ts'
 
@@ -137,7 +137,7 @@ function listenNote(ctx: ToolContext, players: readonly string[]): string {
 export const say: Tool = {
   name: 'say',
   description: `Say something in public chat: everyone on the server sees it. (Text you write without a tool is seen only by your owner on the control panel.) A chat line holds at most ${SAY_LINE_CHARS} characters: longer text goes out as several lines, about one a second, at most ${SAY_MAX_CHARS} characters at a time. Markdown marks are removed.`,
-  inputSchema: obj({ text: str('What to say.'), listen: arr(SAY_LISTEN, str('Exact player name.'), { max: LISTEN_MAX_PLAYERS }) }, ['text']),
+  inputSchema: obj({ text: must(str('What to say.')), listen: arr(SAY_LISTEN, str('Exact player name.'), { max: LISTEN_MAX_PLAYERS }) }),
   async run(ctx, input: { text: string; listen?: string[] }) {
     const spoken = await speakInChat(ctx.bridge, ctx.botName, input.text)
     if (spoken.outcome === 'empty') return fail('Nothing was said: the text is empty once markdown marks are removed.')
@@ -164,7 +164,7 @@ export const say: Tool = {
 export const whisper: Tool = {
   name: 'whisper',
   description: `Send a private message to one player (only they see it). At most ${WHISPER_MAX_CHARS} characters.`,
-  inputSchema: obj({ player: str('Exact player name.'), message: str('What to tell them.'), listen: bool(WHISPER_LISTEN) }, ['player', 'message']),
+  inputSchema: obj({ player: must(str('Exact player name.')), message: must(str('What to tell them.')), listen: bool(WHISPER_LISTEN) }),
   async run(ctx, input: { player: string; message: string; listen?: boolean }) {
     if (!PLAYER_NAME_RE.test(input.player)) return fail(`"${input.player}" is not a valid player name`)
     const whole = cleanChatText(input.message, Number.POSITIVE_INFINITY)

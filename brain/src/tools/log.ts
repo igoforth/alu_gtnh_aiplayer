@@ -6,6 +6,8 @@
 import { cutDetail } from '../store/activity-log.ts'
 import { DETAIL_MAX, LOG_KEEP_DAYS } from '../store/activity-log.ts'
 import type { ActivityEntry, ActivityKind, LogQuery } from '../store/activity-log.ts'
+import { defined } from './given.ts'
+import { joined } from './parts.ts'
 import { arr, int, num, obj, str } from './schema.ts'
 import { clockText, momentOf, wallTime } from '../time-zone.ts'
 import { DEFAULT_RESULT_MAX_CHARS, fail } from './types.ts'
@@ -146,55 +148,44 @@ export const readLog: Tool = {
       return { content: `${headOf(e)} ${e.text}\ndetail${range}:\n${piece}${more}${kept ? `\n${kept.trim()}` : ''}`, data }
     }
 
-    const query: LogQuery = { limit: i.limit ?? LOG_LIMIT_DEFAULT, from: i.before === undefined && (i.after !== undefined || i.turn !== undefined || i.from !== undefined || i.helper !== undefined) ? 'earliest' : 'latest' }
-    const scope: string[] = []
-    if (i.turn !== undefined) {
-      const to = i.turnTo ?? i.turn
-      if (to < i.turn) return fail(`turnTo (${to}) is before turn (${i.turn})`)
-      query.turnFrom = i.turn
-      query.turnTo = to
-      scope.push(to === i.turn ? `turn ${i.turn}` : `turns ${i.turn}–${to}`)
-    } else if (i.turnTo !== undefined) {
-      query.turnTo = i.turnTo
-      scope.push(`turns up to ${i.turnTo}`)
-    }
-    if (i.from !== undefined) {
-      const at = parseLogTime(i.from, now, false)
-      if (at === undefined) return fail(`from: "${i.from}" is not a time I can read. Write it like "2026-11-11 14:30", "11-11 14:30" or "14:30" (local time; now is ${logStamp(now)}).`)
-      query.since = at
-      scope.push(`from ${logStamp(at)}`)
-    }
-    if (i.to !== undefined) {
-      const at = parseLogTime(i.to, now, true)
-      if (at === undefined) return fail(`to: "${i.to}" is not a time I can read. Write it like "2026-11-11 14:30", "11-11 14:30" or "14:30" (local time; now is ${logStamp(now)}).`)
-      query.until = at
-      scope.push(`to ${logStamp(at)}`)
-    }
-    if (i.minutes !== undefined) {
-      query.since = Math.max(query.since ?? 0, now - i.minutes * 60_000)
-      scope.push(`the last ${i.minutes} minute(s)`)
-    }
+    const turnTo = i.turnTo ?? i.turn
+    if (i.turn !== undefined && turnTo !== undefined && turnTo < i.turn) return fail(`turnTo (${turnTo}) is before turn (${i.turn})`)
+    const from = i.from === undefined ? undefined : parseLogTime(i.from, now, false)
+    const until = i.to === undefined ? undefined : parseLogTime(i.to, now, true)
+    const unread = from === undefined && i.from !== undefined ? `from: "${i.from}"` : until === undefined && i.to !== undefined ? `to: "${i.to}"` : undefined
+    if (unread !== undefined) return fail(`${unread} is not a time I can read. Write it like "2026-11-11 14:30", "11-11 14:30" or "14:30" (local time; now is ${logStamp(now)}).`)
     const words = (i.query ?? '').split(/\s+/).filter((w) => w.length > 0)
-    if (words.length > 0) {
-      query.words = words
-      scope.push(`containing ${words.map((w) => `"${w}"`).join(' and ')}`)
-    }
     const groups = [...new Set(i.kinds ?? [])]
-    query.kinds = groups.length > 0 ? groups.flatMap((g) => KIND_GROUPS[g] ?? []) : DEFAULT_KINDS
-    if (groups.length > 0) scope.push(`kinds ${groups.join(', ')}`)
-    if (i.line !== undefined) {
-      query.agent = i.line
-      scope.push(`only the ${i.line === 'talk' ? 'talk line' : 'worker'}'s entries and what belongs to no line`)
+    const query: LogQuery = {
+      limit: i.limit ?? LOG_LIMIT_DEFAULT,
+      from: i.before === undefined && (i.after !== undefined || i.turn !== undefined || i.from !== undefined || i.helper !== undefined) ? 'earliest' : 'latest',
+      kinds: groups.length > 0 ? groups.flatMap((g) => KIND_GROUPS[g] ?? []) : DEFAULT_KINDS,
+      words,
+      ...defined({
+        turnFrom: i.turn,
+        turnTo,
+        since: i.minutes === undefined ? from : Math.max(from ?? 0, now - i.minutes * 60_000),
+        until,
+        agent: i.line,
+        helper: i.helper?.trim(),
+        afterId: i.after,
+        beforeId: i.before,
+      }),
     }
-    if (i.helper !== undefined) {
-      query.helper = i.helper.trim()
-      scope.push(`only helper ${query.helper}`)
-    }
-    if (i.after !== undefined) query.afterId = i.after
-    if (i.before !== undefined) query.beforeId = i.before
+    const what =
+      joined(
+        ', ',
+        turnTo !== undefined && (i.turn === undefined ? `turns up to ${turnTo}` : turnTo === i.turn ? `turn ${i.turn}` : `turns ${i.turn}–${turnTo}`),
+        from !== undefined && `from ${logStamp(from)}`,
+        until !== undefined && `to ${logStamp(until)}`,
+        i.minutes !== undefined && `the last ${i.minutes} minute(s)`,
+        words.length > 0 && `containing ${words.map((w) => `"${w}"`).join(' and ')}`,
+        groups.length > 0 && `kinds ${groups.join(', ')}`,
+        i.line !== undefined && `only the ${i.line === 'talk' ? 'talk line' : 'worker'}'s entries and what belongs to no line`,
+        i.helper !== undefined && `only helper ${query.helper}`,
+      ) || 'everything'
 
     const page = ctx.activityLog.search(query)
-    const what = scope.length > 0 ? scope.join(', ') : 'everything'
     const reach = page.oldestTime !== undefined ? `The log goes back to ${logStamp(page.oldestTime)}; now is ${logStamp(now)}.` : 'The log is empty.'
     if (page.entries.length === 0) {
       const none = page.matched > 0 ? `No more entries ${i.after !== undefined ? `after #${i.after}` : `before #${i.before}`}: ${page.matched} match in all` : 'No entries match'
@@ -220,11 +211,13 @@ export const readLog: Tool = {
     const earlier = page.earlier + (forward ? 0 : page.entries.length - shown)
     const later = page.later + (forward ? page.entries.length - shown : 0)
     const head = `Activity log, ${what}: ${page.matched} entr${page.matched === 1 ? 'y matches' : 'ies match'}; here ${listed.length === 1 ? `is #${first.id}` : `are #${first.id}–#${last.id} (${listed.length})`}, oldest first.`
-    const tail: string[] = []
-    if (earlier > 0) tail.push(`${earlier} earlier one(s) match: the same input with before: ${first.id}.`)
-    if (later > 0) tail.push(`${later} later one(s) match: the same input with after: ${last.id}.`)
-    if (listed.some((e) => e.text.length > TEXT_SHOWN || (e.detail?.length ?? 0) > DETAIL_SHOWN)) tail.push('id: <number> reads one entry whole.')
-    tail.push(reach)
-    return { content: [head, ...lines, tail.join(' ')].join('\n'), data: { entries: page.entries, matched: page.matched, earlier: page.earlier, later: page.later, shown: listed.length } }
+    const tail = joined(
+      ' ',
+      earlier > 0 && `${earlier} earlier one(s) match: the same input with before: ${first.id}.`,
+      later > 0 && `${later} later one(s) match: the same input with after: ${last.id}.`,
+      listed.some((e) => e.text.length > TEXT_SHOWN || (e.detail?.length ?? 0) > DETAIL_SHOWN) && 'id: <number> reads one entry whole.',
+      reach,
+    )
+    return { content: [head, ...lines, tail].join('\n'), data: { entries: page.entries, matched: page.matched, earlier: page.earlier, later: page.later, shown: listed.length } }
   },
 }

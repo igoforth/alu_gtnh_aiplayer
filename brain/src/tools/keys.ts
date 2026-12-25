@@ -8,7 +8,7 @@
 import type { KeyInfo, KeyPressResult } from '../bridge/protocol.ts'
 import { answered, refusal } from './refusals.ts'
 import { clientOnlyText, formatScreen } from './screen.ts'
-import { bool, num, obj, str } from './schema.ts'
+import { bool, must, num, obj, str } from './schema.ts'
 import { queue, startTask } from './tasks.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
@@ -74,22 +74,19 @@ export const holdKeys: Tool = {
   name: 'hold_keys',
   description:
     'Hold movement keys for a while (task): jump, sneak, forward toward a point. No path finding: you go straight ahead. Ends after "seconds", at height "y", "above" the ground, or within "range" of "toward". Flying (a pack, or "fly"): jump climbs, sneak sinks. Details: wear manual.',
-  inputSchema: obj(
-    {
-      seconds: num(`Up to ${HOLD_MAX_SECONDS}.`, { min: 0.05, max: HOLD_MAX_SECONDS }),
-      jump: bool(),
-      sneak: bool(),
-      sprint: bool(),
-      jumpAtEdge: bool('Jump where the floor ends.'),
-      fly: bool('Tap jump twice first: start (true) or end creative-style flight.'),
-      toward: obj({ x: num(), z: num() }, ['x', 'z'], 'Hold forward toward this column, or point (decimals).'),
-      range: num('Let go this close to "toward" (default 1).', { min: 0.05, max: 32 }),
-      y: num('Let go at this feet height.', { min: -64, max: 512 }),
-      above: num('Let go at this height above the ground (0: touching down).', { min: 0, max: 256 }),
-      queue,
-    },
-    ['seconds'],
-  ),
+  inputSchema: obj({
+    seconds: must(num(`Up to ${HOLD_MAX_SECONDS}.`, { min: 0.05, max: HOLD_MAX_SECONDS })),
+    jump: bool(),
+    sneak: bool(),
+    sprint: bool(),
+    jumpAtEdge: bool('Jump where the floor ends.'),
+    fly: bool('Tap jump twice first: start (true) or end creative-style flight.'),
+    toward: obj({ x: must(num()), z: must(num()) }, 'Hold forward toward this column, or point (decimals).'),
+    range: num('Let go this close to "toward" (default 1).', { min: 0.05, max: 32 }),
+    y: num('Let go at this feet height.', { min: -64, max: 512 }),
+    above: num('Let go at this height above the ground (0: touching down).', { min: 0, max: 256 }),
+    queue,
+  }),
   run: (ctx, i: { seconds: number; jump?: boolean; sneak?: boolean; sprint?: boolean; jumpAtEdge?: boolean; fly?: boolean; toward?: { x: number; z: number }; range?: number; y?: number; above?: number; queue?: boolean }) =>
     startTask(
       ctx,

@@ -16,7 +16,7 @@
 // searched for or not.
 
 import type { ToolSpec } from '../llm/index.ts'
-import { obj, repair, str } from './schema.ts'
+import { must, obj, repair, str } from './schema.ts'
 import type { ObjectSchema } from './schema.ts'
 import type { ToolLine } from './types.ts'
 
@@ -303,8 +303,8 @@ export function rosterIndex(names: readonly string[]): string {
 /** How the model reaches a found tool: through use_tool, or by its own name where the model API loads it. */
 export type FoundBy = 'call' | 'reference'
 
-const FIND_SCHEMA: ObjectSchema = obj({ query: str('Tool names ("flatten_area fill_area"), one group name ("terrain"), or words for what you want to do ("place blocks in a row").', { maxLength: QUERY_MAX_CHARS }) }, ['query'])
-const USE_SCHEMA: ObjectSchema = { ...obj({ name: str('The tool\'s name, as find_tools gives it.'), input: { type: 'object', properties: {}, additionalProperties: true, description: 'The tool\'s own input, shaped as its "input" schema in the find_tools result says.' } }, ['name']) }
+const FIND_SCHEMA: ObjectSchema = obj({ query: must(str('Tool names ("flatten_area fill_area"), one group name ("terrain"), or words for what you want to do ("place blocks in a row").', { maxLength: QUERY_MAX_CHARS })) })
+const USE_SCHEMA: ObjectSchema = { ...obj({ name: must(str('The tool\'s name, as find_tools gives it.')), input: { type: 'object', properties: {}, additionalProperties: true, description: 'The tool\'s own input, shaped as its "input" schema in the find_tools result says.' } }) }
 
 /** The schemas the two roster tools are checked against. */
 export const ROSTER_SCHEMAS = { [FIND_TOOLS]: FIND_SCHEMA, [USE_TOOL]: USE_SCHEMA } as const

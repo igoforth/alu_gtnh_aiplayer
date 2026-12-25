@@ -31,7 +31,7 @@ import { formatPos, itemKey, mergeStockPlaces, nameOf } from './format.ts'
 import { guideNote } from './guide.ts'
 import { cube } from './reach.ts'
 import { spread, whereItStands } from './recipe-book.ts'
-import { int, obj, pos, str } from './schema.ts'
+import { int, must, obj, pos, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
@@ -379,15 +379,12 @@ export const checkStructure: Tool = {
   brief: '{at, tier}: a standing multiblock against a tier -> facing, changes[], need[]',
   description:
     'Compare a multiblock machine that stands in the world with how one of its tiers is built: which positions hold what now and what they have to become, and how many of each block that takes against what you carry and what is in storage. Give the position of its controller and the tier you want (for an upgrade: the new tier). Buses and hatches standing where the projection shows a casing count as right.',
-  inputSchema: obj(
-    {
-      at: pos('Position of the controller block of the machine.'),
-      tier: int('The tier to compare with.', { min: 1 }),
-      id: str('Which machine it is (item id of the controller). Only needed when the body does not recognise the controller.'),
-      meta: int('With "id": the controller\'s meta.', { min: 0 }),
-    },
-    ['at', 'tier'],
-  ),
+  inputSchema: obj({
+    at: must(pos('Position of the controller block of the machine.')),
+    tier: must(int('The tier to compare with.', { min: 1 })),
+    id: str('Which machine it is (item id of the controller). Only needed when the body does not recognise the controller.'),
+    meta: int('With "id": the controller\'s meta.', { min: 0 }),
+  }),
   async run(ctx: ToolContext, i: { at: At; tier: number; id?: string; meta?: number }): Promise<ToolResult | string> {
     const book = ctx.packdata?.structures
     if (!book) return fail(NO_DATA)
@@ -409,28 +406,18 @@ export const checkStructure: Tool = {
     const known = new Map(machine.rows.flatMap((r) => r.palette).map((p) => [itemKey(p), p]))
     const worldName = (b: { id: string; meta: number }): string => nameOf(b, { block: true }) ?? known.get(itemKey(b))?.name ?? itemKey(b)
     // Group by "what is there now → what it has to become"
-    const groups = new Map<string, { from: StructureChange['from']; to: StructurePart; at: At[] }>()
-    for (const ch of c.changes) {
-      const key = `${ch.from ? itemKey(ch.from) : ''}>${itemKey(ch.to)}`
-      const g = groups.get(key)
-      if (g) g.at.push(ch)
-      else groups.set(key, { from: ch.from, to: ch.to, at: [ch] })
-    }
-    if (groups.size > 0) lines.push('To change:')
-    for (const g of [...groups.values()].sort((a, b) => b.at.length - a.at.length)) {
-      const was = g.from ? `${worldName(g.from)} [${itemKey(g.from)}]` : 'nothing (empty)'
-      const where = g.at.slice(0, EXAMPLES).map(formatPos).join(' ')
-      lines.push(`- ${g.at.length}× ${was} → ${partLabel(g.to)}, at ${where}${g.at.length > EXAMPLES ? ` … (${g.at.length - EXAMPLES} more)` : ''}`)
+    const groups = [...Map.groupBy(c.changes, (ch) => `${ch.from ? itemKey(ch.from) : ''}>${itemKey(ch.to)}`).values()].sort((a, b) => b.length - a.length)
+    if (groups.length > 0) lines.push('To change:')
+    for (const group of groups) {
+      const { from, to } = group[0]!
+      const was = from ? `${worldName(from)} [${itemKey(from)}]` : 'nothing (empty)'
+      const where = group.slice(0, EXAMPLES).map(formatPos).join(' ')
+      lines.push(`- ${group.length}× ${was} → ${partLabel(to)}, at ${where}${group.length > EXAMPLES ? ` … (${group.length - EXAMPLES} more)` : ''}`)
     }
     // Materials: how many are needed, how many are carried, how many are in storage, how many are missing
-    const need = new Map<string, StructurePart & { count: number }>()
-    for (const ch of c.changes) {
-      const n = need.get(itemKey(ch.to))
-      if (n) n.count++
-      else need.set(itemKey(ch.to), { ...ch.to, count: 1 })
-    }
-    const have = await unlessRefused(() => onHand(ctx, [...need.values()]))
-    const needs = [...need.values()].map((n) => {
+    const need = [...Map.groupBy(c.changes.map((ch) => ch.to), itemKey).values()].map((same) => ({ ...same[0]!, count: same.length }))
+    const have = await unlessRefused(() => onHand(ctx, need))
+    const needs = need.map((n) => {
       const h = have?.get(itemKey(n))
       return { id: n.id, meta: n.meta, name: partName(n), count: n.count, ...(h ? { carried: h.carried, stored: h.stored, short: Math.max(0, n.count - h.carried - h.stored) } : {}) }
     })
@@ -439,14 +426,8 @@ export const checkStructure: Tool = {
       for (const n of needs) {
         lines.push(`- ${n.count}× ${n.name} [${itemKey(n)}]${n.short === undefined ? '' : `: you carry ${n.carried}, storage has ${n.stored} — ${n.short > 0 ? `${n.short} SHORT` : 'enough'}`}`)
       }
-      const freed = new Map<string, { name: string; n: number }>()
-      for (const ch of c.changes) {
-        if (!ch.from) continue
-        const f = freed.get(itemKey(ch.from))
-        if (f) f.n++
-        else freed.set(itemKey(ch.from), { name: worldName(ch.from), n: 1 })
-      }
-      if (freed.size > 0) lines.push(`Taken out in exchange: ${[...freed.values()].map((f) => `${f.n}× ${f.name}`).join(', ')}.`)
+      const freed = Map.groupBy(c.changes.flatMap((ch) => ch.from ?? []), itemKey)
+      if (freed.size > 0) lines.push(`Taken out in exchange: ${[...freed.values()].map((same) => `${same.length}× ${worldName(same[0]!)}`).join(', ')}.`)
       lines.push('Every position is in the result data (data.changes: x, y, z, from, to; data.need: the blocks). How to get a missing block made: crafting manual; how to put them in place: multiblocks manual.')
     }
     return {
@@ -465,10 +446,7 @@ export const readBlocks: Tool = {
   name: 'read_blocks',
   brief: '{x1, y1, z1, x2, y2, z2}: every block of a box -> palette[], cells[]',
   description: 'Every block of a box of the world (two opposite corners, each side at most 64). In a program: data is { x, y, z, sx, sy, sz, palette: [{ id, meta, name }], cells } where the box starts at (x, y, z), cells[(dy * sz + dz) * sx + dx] is an index into palette, and palette[0] is air.',
-  inputSchema: obj(
-    { x1: int('x of one corner'), y1: int('y of one corner', { min: 0, max: 255 }), z1: int('z of one corner'), x2: int('x of the opposite corner'), y2: int('y of the opposite corner', { min: 0, max: 255 }), z2: int('z of the opposite corner') },
-    ['x1', 'y1', 'z1', 'x2', 'y2', 'z2'],
-  ),
+  inputSchema: obj({ x1: must(int('x of one corner')), y1: must(int('y of one corner', { min: 0, max: 255 })), z1: must(int('z of one corner')), x2: must(int('x of the opposite corner')), y2: must(int('y of the opposite corner', { min: 0, max: 255 })), z2: must(int('z of the opposite corner')) }),
   async run(ctx: ToolContext, i: { x1: number; y1: number; z1: number; x2: number; y2: number; z2: number }): Promise<ToolResult | string> {
     const sides = [Math.abs(i.x2 - i.x1) + 1, Math.abs(i.y2 - i.y1) + 1, Math.abs(i.z2 - i.z1) + 1]
     if (sides.some((n) => n > 64)) return fail(`The box is ${sides.join('×')} (x × y × z); each side can be at most 64. Read it in several pieces.`)

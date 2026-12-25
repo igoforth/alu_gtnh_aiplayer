@@ -24,7 +24,7 @@ import { guideNote, itemOfBlock } from './guide.ts'
 import { gameName } from '../packdata/names.ts'
 import { methodNoteForMachine } from './methods.ts'
 import { answered, refusal, unlessRefused } from './refusals.ts'
-import { arr, bool, int, obj, str } from './schema.ts'
+import { arr, bool, int, must, obj, str } from './schema.ts'
 import { DEFAULT_RESULT_MAX_CHARS, ToolFailure, fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 import { AT, lookFrom } from './where.ts'
@@ -112,16 +112,13 @@ export const traceNetwork: Tool = {
   name: 'trace_network',
   description:
     'Follows a cable, pipe or conduit from one block along its real joins (GregTech, EnderIO, ME, OpenComputers, BuildCraft, Logistics Pipes, IC2, essentia tubes, Galacticraft): how many pieces are one network, what it is joined to, and where two pieces sit side by side without being joined.',
-  inputSchema: obj(
-    {
-      x: int('x'),
-      y: int('y', { min: 0, max: 255 }),
-      z: int('z'),
-      kind: str('Only this kind of a block that holds several, e.g. "item conduit".', { maxLength: 60 }),
-      limit: int('Pieces to follow, default 1024.', { min: 1, max: 4096 }),
-    },
-    ['x', 'y', 'z'],
-  ),
+  inputSchema: obj({
+    x: must(int('x')),
+    y: must(int('y', { min: 0, max: 255 })),
+    z: must(int('z')),
+    kind: str('Only this kind of a block that holds several, e.g. "item conduit".', { maxLength: 60 }),
+    limit: int('Pieces to follow, default 1024.', { min: 1, max: 4096 }),
+  }),
   async run(ctx, input: BlockPos & { kind?: string; limit?: number }): Promise<ToolResult> {
     const at = { x: input.x, y: input.y, z: input.z }
     const kind = input.kind?.trim()
@@ -206,7 +203,7 @@ export const lookAround: Tool = {
 export const scanArea: Tool = {
   name: 'scan_area',
   description: `Surface heights of a rectangle (any two opposite corners, at most ${SCAN_MAX_SIDE}×${SCAN_MAX_SIDE} columns). Up to 24×24 you get the exact height of every column; larger areas give a histogram and a downsampled grid. It shows which y level to flatten or build at.`,
-  inputSchema: obj({ x1: int(), z1: int(), x2: int(), z2: int() }, ['x1', 'z1', 'x2', 'z2']),
+  inputSchema: obj({ x1: must(int()), z1: must(int()), x2: must(int()), z2: must(int()) }),
   async run(ctx, input: { x1: number; z1: number; x2: number; z2: number }) {
     const width = Math.abs(input.x2 - input.x1) + 1
     const depth = Math.abs(input.z2 - input.z1) + 1
@@ -330,16 +327,13 @@ export const inspectBlock: Tool = {
   name: 'inspect_block',
   description:
     'What block is at a position: id, meta, air/solid/liquid, hardness, whether it holds data or an inventory, what its tanks hold, the covers on its faces and what they hold. "detail": also what it reports to a scanner and its own saved data, whole (internal key names, raw values).',
-  inputSchema: obj(
-    {
-      x: int('x'),
-      y: int('y', { min: 0, max: 255 }),
-      z: int('z'),
-      detail: bool(),
-      path: str('One part of the saved data, in full, e.g. "gt.covers", "Inventory[3].tag".', { maxLength: 200 }),
-    },
-    ['x', 'y', 'z'],
-  ),
+  inputSchema: obj({
+    x: must(int('x')),
+    y: must(int('y', { min: 0, max: 255 })),
+    z: must(int('z')),
+    detail: bool(),
+    path: str('One part of the saved data, in full, e.g. "gt.covers", "Inventory[3].tag".', { maxLength: 200 }),
+  }),
   async run(ctx, input: BlockPos & { detail?: boolean; path?: string }): Promise<ToolResult> {
     const at = { x: input.x, y: input.y, z: input.z }
     const here = { bot: ctx.botName, ...at }
@@ -395,7 +389,7 @@ export const probeBlock: Tool = {
   brief: '{x, y, z}: can you dig it, with what, how long, what tool it needs -> canDig, digTicks, needs, candidates[]',
   description:
     'Check whether you could dig a block right now: which of your tools would be used, how long it takes, and whether it is within reach. Use it before a digging task when you are unsure your tools can break that kind of block.',
-  inputSchema: obj({ x: int('x'), y: int('y', { min: 0, max: 255 }), z: int('z') }, ['x', 'y', 'z']),
+  inputSchema: obj({ x: must(int('x')), y: must(int('y', { min: 0, max: 255 })), z: must(int('z')) }),
   async run(ctx, input: BlockPos): Promise<ToolResult | string> {
     const p = await ctx.bridge.botProbe(ctx.botName, input)
     const lines = [describeBlock(input, p)]
@@ -445,14 +439,11 @@ export const probeBlock: Tool = {
 export const findBlocks: Tool = {
   name: 'find_blocks',
   description: `Find the nearest blocks of the given ids around you, or around a place you give ("at") (radius at most ${FIND_MAX_RADIUS}). Returns positions from nearest to farthest.`,
-  inputSchema: obj(
-    {
-      ids: arr('Block ids, e.g. ["minecraft:chest", "minecraft:log"].', str('block id'), { min: 1, max: 16 }),
-      radius: int('Search radius in blocks (default 24).', { min: 1, max: FIND_MAX_RADIUS }),
-      at: AT,
-    },
-    ['ids'],
-  ),
+  inputSchema: obj({
+    ids: must(arr('Block ids, e.g. ["minecraft:chest", "minecraft:log"].', str('block id'), { min: 1, max: 16 })),
+    radius: int('Search radius in blocks (default 24).', { min: 1, max: FIND_MAX_RADIUS }),
+    at: AT,
+  }),
   async run(ctx, input: { ids: string[]; radius?: number; at?: At }) {
     const radius = input.radius ?? 24
     const from = await lookFrom(ctx, input.at)
@@ -485,7 +476,7 @@ export const inspectItem: Tool = {
   description:
     'The data single stacks carry (a tool\'s statistics, enchantments, what a data stick holds), in your inventory, the container "at", or a player\'s hand. Without "slots": which stacks have data. With "slots": the data.',
   inputSchema: obj({
-    at: obj({ x: { type: 'integer' }, y: { type: 'integer' }, z: { type: 'integer' } }, ['x', 'y', 'z']),
+    at: obj({ x: must({ type: 'integer' }), y: must({ type: 'integer' }), z: must({ type: 'integer' }) }),
     player: str(),
     slots: arr(undefined, { type: 'integer' }, { max: INSPECT_ITEM_MAX_SLOTS }),
     path: str('One part of the data.'),
@@ -555,7 +546,7 @@ export const inspectEntity: Tool = {
     'One player or creature right now: where it is, what it holds and the armor it wears. For a player also which way they face, the block their crosshair is on and the containers in front of them: what "this", "that chest", "in front of me" point at. Chat carries only where the speaker stood. "entity": a creature from list_entities; "detail" adds its saved data.',
   inputSchema: obj({
     player: str('Player name.'),
-    entity: obj({ uuid: str(), dim: int() }, ['uuid', 'dim']),
+    entity: obj({ uuid: must(str()), dim: must(int()) }),
     detail: bool(),
     path: str('One part of the saved data.', { maxLength: 200 }),
   }),
@@ -576,7 +567,7 @@ export const inspectEntity: Tool = {
 export const getPlayerPosition: Tool = {
   name: 'get_player_position',
   description: 'Former name of inspect_entity with "player".',
-  inputSchema: obj({ player: str('Player name.') }, ['player']),
+  inputSchema: obj({ player: must(str('Player name.')) }),
   run: (ctx, input: { player: string }) => playerView(ctx, input.player),
 }
 

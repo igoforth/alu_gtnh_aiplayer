@@ -25,8 +25,20 @@ export interface ObjectSchema {
 // without one (leave it out or give an empty string),
 // and how to write them is explained by the description of the parameter one level up ("each {id, meta?, count?}").
 
-export function obj(properties: Record<string, Schema>, required: string[] = [], description?: string): ObjectSchema {
-  const s: ObjectSchema = { type: 'object', properties, required, additionalProperties: false }
+/** A field of an object that has to be given. */
+interface Needed {
+  needed: Schema
+}
+export const must = (schema: Schema): Needed => ({ needed: schema })
+
+export function obj(fields: Record<string, Schema | Needed>, description?: string): ObjectSchema {
+  const isNeeded = (field: Schema | Needed): field is Needed => 'needed' in field
+  const s: ObjectSchema = {
+    type: 'object',
+    properties: Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, isNeeded(field) ? field.needed : field])),
+    required: Object.keys(fields).filter((name) => isNeeded(fields[name]!)),
+    additionalProperties: false,
+  }
   if (description !== undefined) s.description = description
   return s
 }
@@ -53,7 +65,7 @@ export const arr = (description: string | undefined, items: Schema, range: Range
 
 /** A block's position {x, y, z} (integers). */
 export function pos(description?: string): ObjectSchema {
-  return obj({ x: int(), y: int(), z: int() }, ['x', 'y', 'z'], description)
+  return obj({ x: must(int()), y: must(int()), z: must(int()) }, description)
 }
 
 // ── Repairing ──

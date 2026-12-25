@@ -6,7 +6,7 @@
 import { N_ } from '../i18n/agent.ts'
 import { ManualError, SELF_MANUAL_BODY_MAX_CHARS, manualText } from '../store/manuals.ts'
 import { answered } from './refusals.ts'
-import { obj, str } from './schema.ts'
+import { must, obj, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool } from './types.ts'
 
@@ -27,7 +27,7 @@ export const readManual: Tool = {
   name: 'read_manual',
   description:
     'One manual in full: how a kind of work is done here, which the tool descriptions leave out. Your current status says which manuals are still in this conversation word for word; the others were cut when older history was summarised.',
-  inputSchema: obj({ name: str('Name of the manual, as listed.', { maxLength: 60 }) }, ['name']),
+  inputSchema: obj({ name: must(str('Name of the manual, as listed.', { maxLength: 60 })) }),
   async run(ctx, i: { name: string }) {
     const manual = ctx.manuals.get(i.name)
     if (!manual) {
@@ -51,14 +51,11 @@ export function blockPositions(text: string): number {
 export const writeManual: Tool = {
   name: 'write_manual',
   description: `Save a manual of your own. A manual is general know-how: how a thing is operated or done, written so that it holds in any world, and shared with the squad. It joins the other manuals (listed with a line saying when to read it, read with read_manual; your owner can see, edit and delete it on the control panel); saving under the name of one of your own manuals replaces it. At most ${SELF_MANUAL_BODY_MAX_CHARS} characters. Before saving, sort what you have: a position or one particular chest, machine or room of this base is a location or setup (set_base_method); a note to yourself about current work is remember; the rest is the manual.`,
-  inputSchema: obj(
-    {
-      name: str(N_('A short name without spaces, e.g. "mold-sources".'), { maxLength: 40 }),
-      when: str('One line: when this manual should be read.', { maxLength: 150 }),
-      text: str('The manual itself: what to do, step by step, and what your owner said about it.', { maxLength: SELF_MANUAL_BODY_MAX_CHARS }),
-    },
-    ['name', 'when', 'text'],
-  ),
+  inputSchema: obj({
+    name: must(str(N_('A short name without spaces, e.g. "mold-sources".'), { maxLength: 40 })),
+    when: must(str('One line: when this manual should be read.', { maxLength: 150 })),
+    text: must(str('The manual itself: what to do, step by step, and what your owner said about it.', { maxLength: SELF_MANUAL_BODY_MAX_CHARS })),
+  }),
   async run(ctx, i: { name: string; when: string; text: string }) {
     return answered(async () => {
       const saved = ctx.manuals.saveOwn({ name: i.name, summary: i.when, body: i.text })

@@ -3,7 +3,8 @@
 import { given } from './given.ts'
 import type { AddWatcherInput, CompareOp, MachineWatchState, Watcher, WatcherLine, WatcherMode, WatcherPos, WatcherTrigger } from '../store/watchers.ts'
 import { errorText } from '../util.ts'
-import { bool, int, num, obj, str } from './schema.ts'
+import { joined } from './parts.ts'
+import { bool, int, must, num, obj, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool } from './types.ts'
 
@@ -39,11 +40,14 @@ function triggerSummary(t: WatcherTrigger, now: number): string {
 }
 
 function formatWatcher(w: Watcher, now: number): string {
-  const parts = [`${w.id}${w.label ? ` [${w.label}]` : ''} (${w.line}, ${w.mode}${w.enabled ? '' : ', disabled'})`]
-  parts.push(triggerSummary(w.trigger, now))
-  if (w.lastState) parts.push(`state=${w.lastState}`)
-  if (w.lastError) parts.push(`err=${w.lastError}`)
-  return `- ${parts.join(' · ')}: ${w.note}`
+  const about = joined(
+    ' · ',
+    `${w.id}${w.label ? ` [${w.label}]` : ''} (${w.line}, ${w.mode}${w.enabled ? '' : ', disabled'})`,
+    triggerSummary(w.trigger, now),
+    w.lastState && `state=${w.lastState}`,
+    w.lastError && `err=${w.lastError}`,
+  )
+  return `- ${about}: ${w.note}`
 }
 
 interface WatchInput {
@@ -76,6 +80,7 @@ interface WatchInput {
 }
 
 function buildTrigger(raw: NonNullable<WatchInput['trigger']>, now: number): WatcherTrigger | string {
+  const progress = raw.state === 'progress_gte' || raw.state === 'progress_lte'
   switch (raw.kind) {
     case 'time':
       if (raw.minutes === undefined || !Number.isFinite(raw.minutes) || raw.minutes < 0.1 || raw.minutes > 10080) {
@@ -85,15 +90,8 @@ function buildTrigger(raw: NonNullable<WatchInput['trigger']>, now: number): Wat
     case 'machine':
       if (!raw.at) return 'trigger.at is required for kind "machine".'
       if (!raw.state) return 'trigger.state is required for kind "machine".'
-      if ((raw.state === 'progress_gte' || raw.state === 'progress_lte') && raw.value === undefined) {
-        return `trigger.value (0..1) is required for state "${raw.state}".`
-      }
-      return {
-        kind: 'machine',
-        at: raw.at,
-        state: raw.state,
-        ...(raw.state === 'progress_gte' || raw.state === 'progress_lte' ? { value: raw.value! } : {}),
-      }
+      if (progress && raw.value === undefined) return `trigger.value (0..1) is required for state "${raw.state}".`
+      return { kind: 'machine', at: raw.at, state: raw.state, ...(progress ? given(raw, 'value') : {}) }
     case 'item_count':
       if (!raw.at) return 'trigger.at is required for kind "item_count".'
       if (!raw.op) return 'trigger.op is required for kind "item_count".'
@@ -116,40 +114,34 @@ export const watch: Tool = {
   name: 'watch',
   description:
     'Read-only background watchers; they persist across restarts and wake this line. add needs note and trigger, remove takes id or label. Trigger fields by kind: time minutes; machine at, state, value (0..1, for progress_*); item_count at, op, count, id+meta? or ore, radius?; fluid_level at, op, mb, fluid?; player_nearby at, radius, player?, present?. mode: once (default) | edge.',
-  inputSchema: obj(
-    {
-      action: str(undefined, { enum: ['add', 'list', 'remove'] }),
+  inputSchema: obj({
+    action: must(str(undefined, { enum: ['add', 'list', 'remove'] })),
+    id: str(),
+    label: str(),
+    note: str(),
+    mode: str(undefined, { enum: ['once', 'edge'] }),
+    intervalSec: num(),
+    cooldownSec: num(),
+    confirmPolls: int(),
+    expiresMinutes: num(),
+    trigger: obj({
+      kind: must(str(undefined, { enum: ['time', 'machine', 'item_count', 'fluid_level', 'player_nearby'] })),
+      minutes: num(),
+      at: obj({ x: must(int()), y: must(int()), z: must(int()), dim: int() }),
+      state: str(undefined, { enum: ['idle', 'busy', 'unformed', 'switched_off', 'progress_gte', 'progress_lte'] }),
+      value: num(),
+      op: str(undefined, { enum: ['gte', 'lte', 'gt', 'lt'] }),
       id: str(),
-      label: str(),
-      note: str(),
-      mode: str(undefined, { enum: ['once', 'edge'] }),
-      intervalSec: num(),
-      cooldownSec: num(),
-      confirmPolls: int(),
-      expiresMinutes: num(),
-      trigger: obj(
-        {
-          kind: str(undefined, { enum: ['time', 'machine', 'item_count', 'fluid_level', 'player_nearby'] }),
-          minutes: num(),
-          at: obj({ x: int(), y: int(), z: int(), dim: int() }, ['x', 'y', 'z']),
-          state: str(undefined, { enum: ['idle', 'busy', 'unformed', 'switched_off', 'progress_gte', 'progress_lte'] }),
-          value: num(),
-          op: str(undefined, { enum: ['gte', 'lte', 'gt', 'lt'] }),
-          id: str(),
-          meta: int(),
-          ore: str(),
-          count: int(),
-          radius: num(),
-          fluid: str(),
-          mb: int(),
-          player: str(),
-          present: bool(),
-        },
-        ['kind'],
-      ),
-    },
-    ['action'],
-  ),
+      meta: int(),
+      ore: str(),
+      count: int(),
+      radius: num(),
+      fluid: str(),
+      mb: int(),
+      player: str(),
+      present: bool(),
+    }),
+  }),
   async run(ctx, input: WatchInput) {
     if (!ctx.watchers) return fail('Watchers are not available on this brain.')
     const now = ctx.now()

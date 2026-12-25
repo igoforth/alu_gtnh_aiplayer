@@ -21,7 +21,7 @@ import type { AgentSettings } from '../src/agent/agent.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { FIND_TOOLS, LIBRARY_INDEX_HEAD, LINE_TOOLS, USE_TOOL, modelToolSpecs } from '../src/tools/index.ts'
 import type { LineName } from '../src/tools/index.ts'
-import { arr, bool, int, obj, pos, str, validate } from '../src/tools/schema.ts'
+import { arr, bool, int, must, obj, pos, str, validate } from '../src/tools/schema.ts'
 import { DEFAULT_MANUALS_DIR, chat, lineCalls, makeAgent, modelCalls, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { writeRecipeFixture } from './fixture-recipes.ts'
@@ -265,8 +265,8 @@ describe('the list of tools the model gets', () => {
     assert.equal(wrongKind.content.split('\n')[0], 'Invalid arguments for find_in_containers: items must be an array')
 
     const schema = obj({
-      where: obj({ at: pos(), sides: arr(undefined, str()), deep: bool() }, ['at']),
-      rows: arr(undefined, obj({ id: str(), count: int(), spots: arr(undefined, pos()) }, ['id'])),
+      where: obj({ at: must(pos()), sides: arr(undefined, str()), deep: bool() }),
+      rows: arr(undefined, obj({ id: must(str()), count: int(), spots: arr(undefined, pos()) })),
       note: str(),
       payload: { type: 'object', properties: {}, additionalProperties: true },
     })

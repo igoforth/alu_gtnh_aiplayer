@@ -8,7 +8,7 @@ import type { ProgramRun } from '../design/index.ts'
 import { errorText, firstLine } from '../util.ts'
 import { savedDraftLines, workspace } from './design.ts'
 import { compactJson } from './format.ts'
-import { int, obj, str } from './schema.ts'
+import { int, must, obj, str } from './schema.ts'
 import { DEFAULT_RESULT_MAX_CHARS, fail } from './types.ts'
 import type { Tool, ToolResult } from './types.ts'
 
@@ -97,13 +97,10 @@ export const runProgramTool: Tool = {
   name: 'run_program',
   description:
     'Run a JavaScript program you write, in a sandbox, and get its result in this turn: look many things up at once with await tool(name, input) (query tools only; it cannot start tasks), calculate, design blueprint drafts, read image pixels. The code is the body of an async function; "return" a value to see it. The "programs" manual has what a program can use; "design" has drawing drafts.',
-  inputSchema: obj(
-    {
-      code: str('The program: JavaScript statements (the body of an async function). No import or require.', { maxLength: PROGRAM_MAX_CHARS }),
-      timeout: int('Seconds it may compute before it is stopped (default 10).', { min: 1, max: PROGRAM_TIMEOUT_MAX_MS / 1000 }),
-    },
-    ['code'],
-  ),
+  inputSchema: obj({
+    code: must(str('The program: JavaScript statements (the body of an async function). No import or require.', { maxLength: PROGRAM_MAX_CHARS })),
+    timeout: int('Seconds it may compute before it is stopped (default 10).', { min: 1, max: PROGRAM_TIMEOUT_MAX_MS / 1000 }),
+  }),
   async run(ctx, i: { code: string; timeout?: number }): Promise<ToolResult | string> {
     const design = workspace(ctx)
     let run: ProgramRun
@@ -210,14 +207,11 @@ export const startRoutine: Tool = {
   name: 'start_routine',
   description:
     'Start a JavaScript program that runs in the background and acts: it calls your tools with await tool(name, input), and a tool that starts a task returns when the task has ended; await wait(seconds) pauses it. Many similar steps (moving every item of a list, a chain of crafts) fit in one routine instead of one tool call each: its calls cost no model call, and there is no limit on how many it makes. The library functions listed under run_program can be called here too. It returns at once; you are woken with its log when it finishes, fails or is stopped. Details: routines manual.',
-  inputSchema: obj(
-    {
-      code: str('The program: JavaScript statements (the body of an async function).', { maxLength: PROGRAM_MAX_CHARS }),
-      name: str('A few words saying what it does (shown to your owner).', { maxLength: 60 }),
-      minutes: int('Stop it if it has not finished after this many minutes. The default and the longest allowed are set by your owner; the result says how long it may run.', { min: 1, max: ROUTINE_MINUTES_SCHEMA_MAX }),
-    },
-    ['code'],
-  ),
+  inputSchema: obj({
+    code: must(str('The program: JavaScript statements (the body of an async function).', { maxLength: PROGRAM_MAX_CHARS })),
+    name: str('A few words saying what it does (shown to your owner).', { maxLength: 60 }),
+    minutes: int('Stop it if it has not finished after this many minutes. The default and the longest allowed are set by your owner; the result says how long it may run.', { min: 1, max: ROUTINE_MINUTES_SCHEMA_MAX }),
+  }),
   async run(ctx, i: { code: string; name?: string; minutes?: number }): Promise<ToolResult | string> {
     if (!ctx.routines) return fail('Routines are not set up on this brain.')
     const res = ctx.routines.start(i.code, { ...(i.name !== undefined ? { name: i.name } : {}), ...(i.minutes !== undefined ? { minutes: i.minutes } : {}) })

@@ -10,7 +10,7 @@ import { DRAFT_MAX_SIDE, blockCount, materialsOf } from '../design/index.ts'
 import { GridError, gridFromBlocks, isAir, kindKey, rangeWithin } from '../render/index.ts'
 import type { BlockKind, GridBox, VoxelGrid } from '../render/index.ts'
 import { compactJson, formatBlueprintCheck, formatBlueprintList, itemKey, nameOf } from './format.ts'
-import { arr, bool, int, obj, pos, str } from './schema.ts'
+import { arr, bool, int, must, obj, pos, str } from './schema.ts'
 import { dropoff, overflow, queue, startTask, supply, terrainTravel, safeTravel, type TravelOptions } from './tasks.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
@@ -20,10 +20,10 @@ import type { Tool, ToolContext, ToolResult } from './types.ts'
  * which blocks to deal with, and what may be dug away.
  */
 const placementProps = {
-  name: str('Blueprint name, as list_designs shows it.', { maxLength: 80 }),
-  x: int('World x, y, z where the lowest corner of the blueprint (its smallest x, y and z) goes.'),
-  y: int(undefined, { min: 0, max: 255 }),
-  z: int(),
+  name: must(str('Blueprint name, as list_designs shows it.', { maxLength: 80 })),
+  x: must(int('World x, y, z where the lowest corner of the blueprint (its smallest x, y and z) goes.')),
+  y: must(int(undefined, { min: 0, max: 255 })),
+  z: must(int()),
   x1: int('x1..x2, y1..y2 (layers), z1..z2: handle only this part, in world coordinates. Give both ends of a pair.'),
   x2: int(),
   y1: int(undefined, { min: 0, max: 255 }),
@@ -38,7 +38,6 @@ const placementProps = {
     { max: 64 },
   ),
 }
-const placementRequired = ['name', 'x', 'y', 'z']
 
 /**
  * When the model writes "no restriction" as an empty list, treat it as not given: for the body, only: [] means "deal
@@ -282,15 +281,12 @@ export const readBlueprint: Tool = {
   brief: '{name, draft?, from?, to?}: what a blueprint (or your draft) holds -> size, materials[{id, meta, name, count, byHand}], palette[], cells[]',
   description:
     'What a blueprint holds, whatever the world looks like: its size, every kind of block in it with its count (and which kinds a player has to place by hand), and its cells. "name" is a blueprint on the server, or with "draft": true one of your drafts. In a program: data is { name, source, size, blocks, materials, x, y, z, sx, sy, sz, palette, cells }, where cells[(dy * sz + dz) * sx + dx] is an index into palette (palette[0] is air) for the box that starts at (x, y, z) inside the blueprint. One read gives at most 262144 cells: a bigger blueprint comes without cells unless "from" and "to" pick a part.',
-  inputSchema: obj(
-    {
-      name: str('Blueprint name, as list_designs shows it.', { maxLength: 80 }),
-      draft: bool('true: read your draft of this name instead of the blueprint on the server.'),
-      from: pos('Cells of only this part: one corner inside the blueprint, counted from 0 at its lowest corner.'),
-      to: pos('The opposite corner (included).'),
-    },
-    ['name'],
-  ),
+  inputSchema: obj({
+    name: must(str('Blueprint name, as list_designs shows it.', { maxLength: 80 })),
+    draft: bool('true: read your draft of this name instead of the blueprint on the server.'),
+    from: pos('Cells of only this part: one corner inside the blueprint, counted from 0 at its lowest corner.'),
+    to: pos('The opposite corner (included).'),
+  }),
   async run(ctx, i: { name: string; draft?: boolean; from?: Corner; to?: Corner }): Promise<ToolResult> {
     const part = i.from !== undefined || i.to !== undefined
     const data = await blueprintData(ctx, i)
@@ -316,7 +312,7 @@ export const checkBlueprint: Tool = {
   brief: '{name, x, y, z, ...as build_blueprint}: the world against a blueprint, nothing changed -> done, toPlace, byHand, blocked, materials[]',
   description:
     'Compare the world with a blueprint set down at x, y, z, changing nothing: what is already in place, the materials needed and how many you carry, what a player must place by hand, and what is in the way. Run it before build_blueprint with the same arguments.',
-  inputSchema: obj(placementProps, placementRequired),
+  inputSchema: obj(placementProps),
   async run(ctx, i: BlueprintPlacement) {
     // Include bot: its dimension is used, and materials has how many it carries
     const placement = withoutEmptyLists(i)
@@ -331,17 +327,14 @@ export const buildBlueprint: Tool = {
   name: 'build_blueprint',
   description:
     'Build what a blueprint draws (task): digs out what "clear" allows, then places the blueprint blocks from the bottom up, taking them from your inventory and "supply". At most 64×64 columns per task (x1..z2 take a part). check_blueprint, a library function, takes the same arguments and shows beforehand what would be placed, dug and left. Details: blueprint manual.',
-  inputSchema: obj(
-    {
-      ...placementProps,
-      supply: supply('building blocks'),
-      ...terrainTravel,
-      dropoff,
-      overflow,
-      queue,
-    },
-    placementRequired,
-  ),
+  inputSchema: obj({
+    ...placementProps,
+    supply: supply('building blocks'),
+    ...terrainTravel,
+    dropoff,
+    overflow,
+    queue,
+  }),
   async run(ctx, i: BlueprintPlacement & TravelOptions & { supply?: unknown[]; dropoff?: unknown[]; overflow?: string; queue?: boolean }) {
     // Whether the range is complete and within 64×64 is for the body to judge (only it knows how large the blueprint
     // is), and its words go back to the model unchanged
