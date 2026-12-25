@@ -175,10 +175,13 @@ describe.skipIf(!available)('the packed brain', () => {
     // The Agent SDK is fetched on the host; the planner's upstream sources, build inputs and tests stay behind
     assert.deepEqual(paths.filter((p) => p.includes('@anthropic-ai') || p.includes('claude-agent-sdk')), [])
     assert.deepEqual(paths.filter((p) => p.startsWith('vendor/gtnh-planner/upstream/')), ['vendor/gtnh-planner/upstream/LICENSE'])
-    assert.deepEqual(paths.filter((p) => /(^|\/)tests?\//.test(p) || p.endsWith('.pot') || p.endsWith('.d.ts') || p.endsWith('.d.mts')), [])
+    // The planner's two contracts are read at run time, as the production tool's reference.
+    const contracts = ['vendor/gtnh-planner/types/model.d.ts', 'vendor/gtnh-planner/types/plan-types.d.ts']
+    assert.deepEqual(contracts.filter((p) => !paths.includes(p)), [])
+    assert.deepEqual(paths.filter((p) => /(^|\/)tests?\//.test(p) || p.endsWith('.pot') || (p.endsWith('.d.ts') && !contracts.includes(p)) || p.endsWith('.d.mts')), [])
     assert.deepEqual(
       paths.filter((p) => p.startsWith('node_modules/') && p.endsWith('package.json')),
-      ['node_modules/@modelcontextprotocol/sdk/package.json', 'node_modules/gettext-parser/package.json', 'node_modules/i18next/package.json'],
+      ['node_modules/@modelcontextprotocol/sdk/package.json', 'node_modules/gettext-parser/package.json', 'node_modules/i18next/package.json', 'node_modules/rambda/package.json'],
     )
     const mcp = JSON.parse(entries.find((e) => e.path === 'node_modules/@modelcontextprotocol/sdk/package.json')!.data.toString('utf8')) as { type: string; exports: Record<string, string> }
     assert.deepEqual([mcp.type, mcp.exports], ['module', { './server/mcp.js': './server/mcp.js', './types.js': './types.js' }])
