@@ -102,6 +102,17 @@ export function keepLast<T>(list: T[], max: number, ...added: T[]): void {
   if (list.length > max) list.splice(0, list.length - max)
 }
 
+/** The parts that are there, joined: a part left out by its condition (false, undefined) leaves no separator behind. */
+export function joined(separator: string, parts: readonly (string | false | undefined | readonly string[])[]): string {
+  return parts.flat().filter((part) => typeof part === 'string').join(separator)
+}
+
+/** Like map, but the list itself when no entry was replaced, so an unchanged list can be told by its identity. */
+export function replaced<T>(list: readonly T[], change: (item: T, index: number) => T): T[] {
+  const out = list.map(change)
+  return out.every((item, i) => item === list[i]) ? (list as T[]) : out
+}
+
 /** Fields that may be undefined, as fields that are left out then. */
 export type Defined<T> = { [K in keyof T as undefined extends T[K] ? never : K]: T[K] } & { [K in keyof T as undefined extends T[K] ? K : never]?: Exclude<T[K], undefined> }
 

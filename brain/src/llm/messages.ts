@@ -1,8 +1,8 @@
 // Tidying of the message list before a request, independent of the specific API.
 // Both providers require alternating roles, tool results right after their tool calls, and no empty content.
 
-import type { AssistantPart, ImageAttachment, Message, OpaquePart, ToolCallPart, ToolResultPart, UserPart } from './types.ts'
-import { errorText, isRecord } from '../util.ts'
+import type { AssistantPart, ImageAttachment, Message, OpaquePart, ToolCallPart, ToolResultPart, UserMessage, UserPart } from './types.ts'
+import { errorText, isRecord, replaced } from '../util.ts'
 
 export interface NormalizeOptions {
   /** Decides whether an OpaquePart is kept (usually "was it produced by my kind of adapter"). */
@@ -18,12 +18,15 @@ export function imagePlaceholder(image: ImageAttachment): string {
 
 /** How many images the messages carry in total. */
 export function countImages(messages: readonly Message[]): number {
-  let n = 0
-  for (const m of messages) {
-    if (m.role !== 'user') continue
-    for (const p of m.content) n += p.type === 'image' ? 1 : p.type === 'tool_result' ? (p.images?.length ?? 0) : 0
-  }
-  return n
+  return messages
+    .flatMap((m) => (m.role === 'user' ? m.content : []))
+    .reduce((n, p) => n + (p.type === 'image' ? 1 : p.type === 'tool_result' ? (p.images?.length ?? 0) : 0), 0)
+}
+
+/** A user message with its parts changed; the message itself when no part was. */
+export function withContent(message: UserMessage, change: (part: UserPart) => UserPart): UserMessage {
+  const content = replaced(message.content, change)
+  return content === message.content ? message : { role: 'user', content }
 }
 
 /** Whether an OpaquePart is an Anthropic signed thinking block (thinking / redacted_thinking). */
@@ -38,23 +41,14 @@ export function isAnthropicThinkingPart(part: OpaquePart): boolean {
  * Returns the original array when nothing was removed.
  */
 export function stripAnthropicThinking(messages: readonly Message[], fromIndex = 0): { messages: Message[]; stripped: number } {
-  const start = Math.max(0, fromIndex)
   let stripped = 0
-  let changed = false
-  const out = messages.map((m, i): Message => {
-    if (i < start || m.role !== 'assistant') return m
-    const content = m.content.filter((p) => {
-      if (p.type === 'opaque' && isAnthropicThinkingPart(p)) {
-        stripped++
-        return false
-      }
-      return true
-    })
-    if (content.length === m.content.length) return m
-    changed = true
-    return { role: 'assistant', content }
+  const out = replaced(messages, (m, i): Message => {
+    if (i < fromIndex || m.role !== 'assistant') return m
+    const content = m.content.filter((p) => p.type !== 'opaque' || !isAnthropicThinkingPart(p))
+    stripped += m.content.length - content.length
+    return content.length === m.content.length ? m : { role: 'assistant', content }
   })
-  return { messages: changed ? out : (messages as Message[]), stripped }
+  return { messages: out, stripped }
 }
 
 /**
@@ -69,30 +63,22 @@ export function stripAnthropicThinking(messages: readonly Message[], fromIndex =
 export function keepLatestImages(messages: readonly Message[], keep: number): Message[] {
   let drop = countImages(messages) - Math.max(0, keep)
   if (drop <= 0) return messages as Message[]
-  let firstChanged: number | undefined
-  const out = messages.map((m, index): Message => {
-    if (m.role !== 'user' || drop <= 0) return m
-    let changed = false
-    const content = m.content.map((p): UserPart => {
-      if (drop <= 0) return p
-      if (p.type === 'image') {
-        drop--
-        changed = true
-        return { type: 'text', text: imagePlaceholder(p.image) }
-      }
-      if (p.type !== 'tool_result' || !p.images || p.images.length === 0) return p
-      const gone = p.images.slice(0, drop)
-      const left = p.images.slice(gone.length)
-      drop -= gone.length
-      changed = true
-      const { images: _images, ...rest } = p
-      const text = [...gone.map(imagePlaceholder), p.content].filter((t) => t.length > 0).join('\n')
-      return left.length > 0 ? { ...rest, content: text, images: left } : { ...rest, content: text }
-    })
-    if (changed && firstChanged === undefined) firstChanged = index
-    return changed ? { role: 'user', content } : m
-  })
-  return firstChanged === undefined ? out : stripAnthropicThinking(out, firstChanged + 1).messages
+  const drawn = (p: UserPart): UserPart => {
+    if (drop <= 0) return p
+    if (p.type === 'image') {
+      drop--
+      return { type: 'text', text: imagePlaceholder(p.image) }
+    }
+    if (p.type !== 'tool_result' || !p.images || p.images.length === 0) return p
+    const { images, ...rest } = p
+    const gone = images.slice(0, drop)
+    const left = images.slice(gone.length)
+    drop -= gone.length
+    const content = [...gone.map(imagePlaceholder), p.content].filter((t) => t.length > 0).join('\n')
+    return { ...rest, content, ...(left.length > 0 ? { images: left } : {}) }
+  }
+  const out = replaced(messages, (m) => (m.role === 'user' ? withContent(m, drawn) : m))
+  return stripAnthropicThinking(out, out.findIndex((m, i) => m !== messages[i]) + 1).messages
 }
 
 /** Replaces every image with placeholder text. */
