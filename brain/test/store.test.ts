@@ -191,7 +191,7 @@ describe('the data directory', () => {
     }
   })
 
-  it("Defaults: the conversation window is 5 minutes (after talking, one can go on a minute or two later without the name again) and a turn calls the model at most 60 times (looking up recipes and finding materials takes many steps); values already in the configuration file aren't touched", ({ tmp }) => {
+  it("Defaults: how long it listens for a reply is 5 minutes (the key is still conversationWindowSec from when it was a fixed conversation window, so a value already in the configuration file now means that; 0: it does not listen) and a turn calls the model at most 60 times (looking up recipes and finding materials takes many steps); values already in the configuration file aren't touched", ({ tmp }) => {
     const chosen = (c: ConfigStore) => [c.get().bot.wake.conversationWindowSec, c.get().bot.limits.maxSteps]
     assert.deepEqual(chosen(new ConfigStore(tmp.dir)), [300, 60])
     // An earlier version had a default of 60 seconds and had written 60 into the config file: the owner didn't choose

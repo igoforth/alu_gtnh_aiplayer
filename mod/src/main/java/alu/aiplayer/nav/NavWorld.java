@@ -271,6 +271,164 @@ public final class NavWorld {
     }
 
     /** Nothing in the cell keeps the bot out of it: open, water, or something it climbs. */
+    /**
+     * Whether a body can stand in this cell to run at a jump or to make one: on a block under it or a slab in it,
+     * with room for the body, away from lava and fire, and on ground that moves a body as plain ground does (not
+     * ice, soul sand or slime, which change how fast it gets going and how far it slides).
+     */
+    public boolean plainFloor(int x, int y, int z) {
+        byte feet = cls(x, y, z);
+        int under;
+        if (feet == SLAB) {
+            if (!passable(x, y + 1, z) || !passable(x, y + 2, z)) return false;
+            under = y;
+        } else {
+            if (feet != OPEN || cls(x, y - 1, z) != SOLID || !passable(x, y + 1, z)) return false;
+            under = y - 1;
+        }
+        if (nearHazard(x, y, z)) return false;
+        net.minecraft.block.Block b = world.getBlock(x, under, z);
+        if (b.slipperiness != 0.6F || b == net.minecraft.init.Blocks.soul_sand) return false;
+        if (feet == SLAB) return true;
+        // A floor a little lower than a whole block (a path) is jumped from and onto at its own height.
+        return floorHeight(x, y, z) >= -0.1;
+    }
+
+    /**
+     * The cell a body's feet are in, from the height it stands at. A floor that is a little lower than a whole block
+     * (a path, soul sand) is a whole block to the planner, which puts the feet in the cell above it; so a
+     * body resting up to 0.15 under a whole number is in that cell above. On a slab or a carpet it is in the cell of
+     * the slab or carpet.
+     */
+    public static int feetCell(double y) {
+        return net.minecraft.util.MathHelper.floor_double(y + 0.15);
+    }
+
+    /**
+     * The floor a jump from this cell is run at over and left from, along the line of the jump: the floor of the
+     * cell and of up to two blocks behind it, each at its own height, as the boxes the game collides a body with.
+     * A cell behind counts while it is plain floor at the same height, one higher or one lower.
+     */
+    public Leaps.Ground ground(int x, int y, int z, Leaps.Offset o) {
+        double ux = o.dx / o.length, uz = o.dz / o.length;
+        List<double[]> stretches = new ArrayList<>();
+        boolean flat = stretchesOf(x, y, z, x, y, z, ux, uz, stretches);
+        int behind = 0;
+        int level = y;
+        back: for (int b = 1; b <= Leaps.FURTHEST_BACK; b++) {
+            List<double[]> more = new ArrayList<>();
+            int next = level;
+            for (int[] c : Leaps.behind(o, b)) {
+                int cy = Integer.MIN_VALUE;
+                for (int dy : new int[] { 0, 1, -1 }) {
+                    if (plainFloor(x + c[0], level + dy, z + c[1])) {
+                        cy = level + dy;
+                        break;
+                    }
+                }
+                if (cy == Integer.MIN_VALUE) break back;
+                boolean whole = stretchesOf(x + c[0], cy, z + c[1], x, y, z, ux, uz, more);
+                if (cy != y || !whole) flat = false;
+                next = cy;
+            }
+            stretches.addAll(more);
+            level = next;
+            behind = b;
+        }
+        if (flat) return Leaps.Ground.flat(o, behind);
+        return Leaps.Ground.of(behind, stretches.toArray(new double[0][]));
+    }
+
+    /**
+     * Adds the stretches of the line from (ox, oz)'s middle over which a body stands on the floor of the cell at
+     * (cx, cy, cz), heights counted from oy. Returns whether that floor is a whole block's top at oy.
+     */
+    private boolean stretchesOf(int cx, int cy, int cz, int ox, int oy, int oz, double ux, double uz, List<double[]> out) {
+        int fy = cls(cx, cy, cz) == SLAB ? cy : cy - 1;
+        List<AxisAlignedBB> boxes = boxesOf(cx, fy, cz);
+        if (boxes == null || boxes.isEmpty()) return false;
+        boolean whole = boxes.size() == 1;
+        for (AxisAlignedBB bb : boxes) {
+            double[] t = { -Double.MAX_VALUE, Double.MAX_VALUE };
+            if (!within(t, ox + 0.5, ux, bb.minX - 0.3, bb.maxX + 0.3) || !within(t, oz + 0.5, uz, bb.minZ - 0.3, bb.maxZ + 0.3)) continue;
+            out.add(new double[] { t[0], t[1], bb.maxY - oy });
+            if (bb.minX > cx + 0.01 || bb.maxX < cx + 0.99 || bb.minZ > cz + 0.01 || bb.maxZ < cz + 0.99 || Math.abs(bb.maxY - oy) > 0.001) whole = false;
+        }
+        return whole;
+    }
+
+    /** The boxes of the cells whose shape was asked for, each read from the world once. */
+    private final java.util.Map<Long, List<AxisAlignedBB>> boxes = new java.util.HashMap<>();
+    private static final List<AxisAlignedBB> THREW = new ArrayList<>();
+
+    private List<AxisAlignedBB> boxesOf(int x, int y, int z) {
+        long k = key(x, y, z);
+        List<AxisAlignedBB> b = boxes.get(k);
+        if (b == null) {
+            b = collisionBoxes(world, x, y, z, world.getBlock(x, y, z), player);
+            // The game hands out boxes from a pool it empties each tick: keep copies.
+            if (b == null) b = THREW;
+            else {
+                List<AxisAlignedBB> copy = new ArrayList<>(b.size());
+                for (AxisAlignedBB bb : b) copy.add(AxisAlignedBB.getBoundingBox(bb.minX, bb.minY, bb.minZ, bb.maxX, bb.maxY, bb.maxZ));
+                b = copy;
+            }
+            boxes.put(k, b);
+        }
+        return b == THREW ? null : b;
+    }
+
+    /** Narrows t to where start + u * t lies between low and high; false when it never does. */
+    private static boolean within(double[] t, double start, double u, double low, double high) {
+        if (Math.abs(u) < 1.0e-9) return start >= low && start <= high;
+        double a = (low - start) / u, b = (high - start) / u;
+        t[0] = Math.max(t[0], Math.min(a, b));
+        t[1] = Math.min(t[1], Math.max(a, b));
+        return t[0] <= t[1];
+    }
+
+    /**
+     * How far from the bottom of its cell a body stands on the top of this floor: half a block up on a slab, a little
+     * below on a floor lower than a whole block, 0 on a whole one.
+     */
+    public double floorHeight(int x, int y, int z) {
+        return heightOf(x, y, z, 0, 0);
+    }
+
+    /**
+     * The same for a body that comes over this floor along a direction: the height of what it comes over first, which
+     * on a stair whose low step is on that side is half a block under the stair's top.
+     */
+    public double floorHeightFrom(int x, int y, int z, double ux, double uz) {
+        return heightOf(x, y, z, ux, uz);
+    }
+
+    private double heightOf(int x, int y, int z, double ux, double uz) {
+        boolean slab = cls(x, y, z) == SLAB;
+        int fy = slab ? y : y - 1;
+        List<AxisAlignedBB> boxes = boxesOf(x, fy, z);
+        if (boxes == null || boxes.isEmpty()) return slab ? 0.5 : 0;
+        boolean alongX = Math.abs(ux) > Math.abs(uz);
+        double top = Double.NEGATIVE_INFINITY;
+        for (AxisAlignedBB bb : boxes) {
+            // Coming from a side, only what reaches the block's face on that side is come over first.
+            if (ux != 0 || uz != 0) {
+                boolean near = alongX ? (ux > 0 ? bb.minX <= x + 0.01 : bb.maxX >= x + 0.99)
+                    : (uz > 0 ? bb.minZ <= z + 0.01 : bb.maxZ >= z + 0.99);
+                if (!near) continue;
+            }
+            top = Math.max(top, bb.maxY);
+        }
+        double h = top - y;
+        if (slab) return h >= 0.4 && h <= 0.6 ? h : 0.5;
+        return h < 0 && h >= -0.6 && (h >= -0.15 || ux != 0 || uz != 0) ? h : 0;
+    }
+
+    /** The id of the block in a cell, for a sentence that names it. */
+    public String blockId(int x, int y, int z) {
+        return alu.aiplayer.util.Names.blockId(world.getBlock(x, y, z));
+    }
+
     public boolean passable(int x, int y, int z) {
         byte c = cls(x, y, z);
         return c == OPEN || c == WATER || c == CLIMB;

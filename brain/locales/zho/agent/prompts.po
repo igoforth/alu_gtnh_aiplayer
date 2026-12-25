@@ -106,6 +106,9 @@ msgstr "干活线来话：{{text}}"
 msgid "How each kind of job is done and how to use the tools and programs are written in the manuals, not here; read them with read_manual. For drawing drafts, see the design manual; for calling tools from a program, see the routines manual."
 msgstr "各类活具体怎么做、工具和程序怎么用写在手册里，这里没有；用 read_manual 读。画草稿看 design，程序里调工具看 routines。"
 
+msgid "How each kind of job is done and how to use the tools and programs are written in the manuals, not here; read them with read_manual. For drawing drafts, see the design manual; for what a program can use and how it calls tools, see the programs manual."
+msgstr "各类活具体怎么做、工具和程序怎么用写在手册里，这里没有；用 read_manual 读。画草稿看 design，程序里能用什么、怎么调工具看 programs。"
+
 msgid "How each kind of job is done is written in the manuals, and the work line reads them itself before it acts. When you need to answer questions about such things, or want to give the work line clearer instructions, you can read them with read_manual."
 msgstr "各类活具体怎么做写在手册里，干活线动手之前会自己看。你要回答这类问题、或者想把事交代得更清楚时，可以用 read_manual 读。"
 

@@ -1,0 +1,29 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Kept once for the whole game server: every world it loads has the same, and the bots of a squad all read the same."
+msgstr "整个游戏服务器只存一份：它加载哪个世界都一样，小队里的 bot 读到的也都是同一份。"
+
+msgid "Saved; it reads the new clock from the next turn"
+msgstr "已保存，下一轮起它看的就是新的时钟"
+
+msgid "The clock of {{zone}} shows {{time}} now."
+msgstr "{{zone}} 的时钟现在是 {{time}}。"
+
+msgid "The clock {{name}} reads: the real-world date and time it is told every turn, and the times in what it reads (what was said, the log, the to-do list). An IANA name such as America/Chicago or Asia/Kolkata; leave it empty for the zone of the machine the brain runs on ({{host}})."
+msgstr "{{name}} 看的时钟：每一轮告诉它的现实日期和时间，以及它读到的内容里的时间（别人说的话、日志、待办清单）。填 IANA 名称，比如 America/Chicago 或 Asia/Shanghai；留空就用大脑所在机器的时区（{{host}}）。"
+
+msgid "The host's clock shows {{time}} now."
+msgstr "主机的时钟现在是 {{time}}。"
+
+msgid "The host's zone ({{host}})"
+msgstr "主机的时区（{{host}}）"
+
+msgid "This browser knows no time zone named {{zone}}."
+msgstr "这个浏览器不认识名为 {{zone}} 的时区。"
+
+msgid "Time zone"
+msgstr "时区"

@@ -195,6 +195,7 @@ export const botData = (): BotData => ({
     language: 'eng',
   },
   defaultPersona: 'You are {{name}}.',
+  server: { timezone: '', hostTimezone: 'Etc/UTC' },
 })
 
 /** A two-line brain: the status names the lines, the overview carries each line's history. */

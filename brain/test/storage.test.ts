@@ -51,18 +51,34 @@ function paged(all: ContainerInfo[]) {
 /**
  * Answers world.containers like the body: only those within radius blocks (in each direction) around the center,
  * where radius 0 is the container on the center block itself;
- * at most kinds kinds per container (60 by default), with those not listed counted in moreKinds. A center of {bot} is
- * where it stands, (10,64,-4).
+ * at most kinds kinds per container (60 by default), from the kindsOffset-th on, and with match only the kinds in
+ * which every word of it is found (id, id/meta, name), with those after them counted in moreKinds; it gives
+ * kindsOffset and match back. A center of {bot} is where it stands, (10,64,-4).
+ * old: a body from before kindsOffset and match, which ignores both and gives neither back.
  */
-function body(all: ContainerInfo[]) {
+function body(all: ContainerInfo[], opts: { old?: boolean } = {}) {
   return (p: Record<string, unknown>) => {
     const at = typeof p.bot === 'string' ? { x: 10, y: 64, z: -4 } : { x: Number(p.x), y: Number(p.y), z: Number(p.z) }
     const radius = Number(p.radius ?? 12)
     const kinds = Number(p.kinds ?? 60)
     const near = all.filter((c) => Math.max(Math.abs(c.x - at.x), Math.abs(c.y - at.y), Math.abs(c.z - at.z)) <= radius)
     const offset = Number(p.offset ?? 0)
-    const listed = near.slice(offset, offset + Number(p.limit ?? 40)).map((c) => ((c.items ?? []).length > kinds ? { ...c, items: c.items!.slice(0, kinds), moreKinds: c.items!.length - kinds } : c))
-    return { containers: listed, total: near.length, offset }
+    const page = near.slice(offset, offset + Number(p.limit ?? 40))
+    if (opts.old) {
+      const listed = page.map((c) => ((c.items ?? []).length > kinds ? { ...c, items: c.items!.slice(0, kinds), moreKinds: c.items!.length - kinds } : c))
+      return { containers: listed, total: near.length, offset }
+    }
+    const words = typeof p.match === 'string' ? p.match.toLowerCase().split(/\s+/).filter(Boolean) : []
+    const kindsOffset = Number(p.kindsOffset ?? 0)
+    const listed = page.map((c) => {
+      const all = c.items ?? []
+      const found = all.filter((it) => words.every((w) => `${it.id} ${it.id}/${it.meta ?? 0} ${it.name ?? ''}`.toLowerCase().includes(w)))
+      const items = found.slice(kindsOffset, kindsOffset + kinds)
+      const after = found.length - Math.min(found.length, kindsOffset) - items.length
+      const paged = words.length > 0 || kindsOffset > 0
+      return { ...c, items, ...(paged ? { kinds: all.length } : {}), ...(words.length > 0 ? { matched: found.length } : {}), ...(after > 0 ? { moreKinds: after } : {}) }
+    })
+    return { containers: listed, total: near.length, offset, kindsOffset, ...(words.length > 0 ? { match: words.join(' ') } : {}) }
   }
 }
 
@@ -85,7 +101,7 @@ describe('list_containers: containers page by page', () => {
     assert.equal((await s.run('list_containers')).content, 'No containers within 16 blocks of you. If it is at some other place (where your owner is, or a position they named), look around that place: give "at".')
   })
 
-  it('A large chest with 102 kinds of things: when a page lists several containers each shows only its first 30 kinds and says how to see all; centered on it with radius 0 all 102 are listed; the data a program gets is always complete', async ({ s }) => {
+  it('A large chest with 102 kinds of things: when a page lists several containers each shows only its first 30 kinds and says how to see the rest; centered on it with radius 0 its kinds come 60 a page; a query lists only the kinds that match, and says so when none do', async ({ s }) => {
     const BIG = { x: 12, y: 64, z: -4 }
     const things = Array.from({ length: 102 }, (_, n) => ({ id: 'demo:thing', meta: n, name: `Thing ${n}`, count: 200 - n }))
     s.game.handlers['world.containers'] = body([{ ...BIG, id: 'IronChest:BlockIronChest', name: 'Compressed Chest', slots: 243, usedSlots: 102, items: things }, chest(14, [{ ...COAL, count: 5 }], { z: -4 })])
@@ -96,19 +112,48 @@ describe('list_containers: containers page by page', () => {
     const lines = around.content.split('\n')
     assert.equal(lines.length, 4)
     assert.match(lines[1]!, /^- \(12,64,-4\) Compressed Chest \[IronChest:BlockIronChest\] 102\/243 slots used: 200× demo:thing "Thing 0", .*, 171× demo:thing\/29 "Thing 29", … and 72 more kinds$/)
-    assert.equal(lines[3], 'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 lists everything in it (in a program, r.data.containers has every kind).')
+    assert.equal(lines[3], 'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 goes through all of it a page at a time, and "query" lists only the kinds that match (in a program, r.data.containers has every kind).')
     // The body was asked for everything in each container, so a program gets all of it
     assert.equal((around.data as { containers: ContainerInfo[] }).containers[0]!.items!.length, 102)
 
-    // Only this one: all 102 kinds
+    // Only this one: its first 60 kinds, how many come after, and how to go on
     const whole = await s.run('list_containers', { at: BIG, radius: 0 })
-    assert.deepEqual(s.game.callsOf('world.containers').at(-1), { ...BIG, dim: 0, radius: 0, offset: 0, limit: 20, kinds: 2000 })
+    assert.deepEqual(s.game.callsOf('world.containers').at(-1), { ...BIG, dim: 0, radius: 0, offset: 0, limit: 20, kinds: 60 })
     const text = whole.content.split('\n')
-    assert.equal(text.length, 2)
+    assert.equal(text.length, 3)
     assert.equal(text[0], 'Within 0 blocks of (12,64,-4): 1 container(s).')
-    assert.equal(text[1]!.split(': ')[1]!.split(', ').length, 102)
-    assert.match(text[1]!, /, 99× demo:thing\/101 "Thing 101"$/)
-    assert.doesNotMatch(whole.content, /more kinds/)
+    assert.equal(text[1]!.split(': ')[1]!.split(', ').length, 61)
+    assert.match(text[1]!, /, 141× demo:thing\/59 "Thing 59", … and 42 more kinds$/)
+    assert.equal(text[2], 'Kinds 1 on, 60 a page: "page" 2 goes on, and "query" lists only the kinds with those words in their name, id or ore name.')
+    // The second page is the rest; there is no third
+    const second = await s.run('list_containers', { at: BIG, radius: 0, page: 2 })
+    assert.deepEqual(s.game.callsOf('world.containers').at(-1), { ...BIG, dim: 0, radius: 0, offset: 0, limit: 20, kinds: 60, kindsOffset: 60 })
+    assert.match(second.content.split('\n')[1]!, /slots used: 140× demo:thing\/60 "Thing 60", .*, 99× demo:thing\/101 "Thing 101"$/)
+    assert.deepEqual(await s.run('list_containers', { at: BIG, radius: 0, page: 3 }), { content: 'There is no page 3 of its kinds: 102 kind(s), 2 page(s).', isError: true })
+
+    // A query: the body is asked for the kinds with every word, and the line says how many of how many
+    const found = await s.run('list_containers', { at: BIG, radius: 0, query: 'Thing 10' })
+    assert.deepEqual(s.game.callsOf('world.containers').at(-1), { ...BIG, dim: 0, radius: 0, offset: 0, limit: 20, kinds: 60, match: 'thing 10' })
+    assert.equal(found.content.split('\n')[1], '- (12,64,-4) Compressed Chest [IronChest:BlockIronChest] 102/243 slots used: 3 of its 102 kinds match: 190× demo:thing/10 "Thing 10", 100× demo:thing/100 "Thing 100", 99× demo:thing/101 "Thing 101"')
+    assert.equal(found.content.split('\n').length, 2)
+    const none = await s.run('list_containers', { at: BIG, radius: 0, query: 'ingot' })
+    assert.equal(none.content.split('\n')[1], '- (12,64,-4) Compressed Chest [IronChest:BlockIronChest] 102/243 slots used: none of its 102 kinds match')
+    // Around here with a query: each container lists what matches in it
+    const nearby = (await s.run('list_containers', { query: 'coal' })).content.split('\n')
+    assert.equal(nearby[1], '- (12,64,-4) Compressed Chest [IronChest:BlockIronChest] 102/243 slots used: none of its 102 kinds match')
+    assert.match(nearby[2]!, /slots used: 1 of its 1 kinds match: 5× minecraft:coal "Coal"$/)
+
+    // A body from before kinds were paged and matched: asked again for all of it, and paged and matched here
+    s.game.handlers['world.containers'] = body([{ ...BIG, id: 'IronChest:BlockIronChest', name: 'Compressed Chest', slots: 243, usedSlots: 102, items: things }], { old: true })
+    const before = s.game.callsOf('world.containers').length
+    const older = await s.run('list_containers', { at: BIG, radius: 0, page: 2, query: 'thing' })
+    assert.deepEqual(s.game.callsOf('world.containers').slice(before).map((p) => [p.kinds, p.kindsOffset, p.match]), [[60, 60, 'thing'], [2000, undefined, undefined]])
+    assert.match(older.content.split('\n')[1]!, /slots used: 102 of its 102 kinds match: 140× demo:thing\/60 "Thing 60", .*, 99× demo:thing\/101 "Thing 101"$/)
+    // The only container in range, looked at from a distance: its first 60 kinds, and how to see the rest
+    const alone = (await s.run('list_containers', { radius: 4 })).content.split('\n')
+    assert.match(alone[1]!, /, … and 42 more kinds$/)
+    assert.equal(alone[2], 'Only its first 60 kinds are shown: list_containers with "at" it and radius 0 goes through all of them a page at a time, and "query" lists only the kinds that match.')
+    s.game.handlers['world.containers'] = body([{ ...BIG, id: 'IronChest:BlockIronChest', name: 'Compressed Chest', slots: 243, usedSlots: 102, items: things }, chest(14, [{ ...COAL, count: 5 }], { z: -4 })])
 
     // The summary of the surroundings lists only three kinds per container and also says how to see a container in
     // full
@@ -132,14 +177,14 @@ describe('list_containers: containers page by page', () => {
       '- (5,64,0) Oak Drawers 1x2 [StorageDrawers:fullDrawers2] [drawers] 1/2 drawer slots used (managed by the drawer controller at (9,64,0)): 12800× minecraft:coal "Coal"',
       '- (9,64,0) Drawer Controller [StorageDrawers:controller] [drawer controller] 166/353 drawer slots used (manages 120 drawer block(s); the library function list_drawers lists what they hold, given this position)',
       '- (3,64,0) Chest [minecraft:chest] 1/27 slots used: 1× minecraft:coal "Coal", … and 7 more kinds',
-      'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 lists everything in it (in a program, r.data.containers has every kind).',
+      'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 goes through all of it a page at a time, and "query" lists only the kinds that match (in a program, r.data.containers has every kind).',
     ])
     // An old body doesn't know "how many kinds to list per container": even for just this one only what it gives is
     // available, which is stated
     s.game.handlers['world.containers'] = paged([chest(3, [{ ...COAL, count: 1 }], { moreKinds: 7 })])
     assert.deepEqual((await s.run('list_containers', { at: { x: 3, y: 64, z: 0 }, radius: 0 })).content.split('\n').slice(1), [
       '- (3,64,0) Chest [minecraft:chest] 1/27 slots used: 1× minecraft:coal "Coal", … and 7 more kinds',
-      'The game server did not list all of it (its mod is too old to list more than 60 kinds of a container). find_in_storage still finds a particular item in it.',
+      'The game server did not list all of it (its mod is too old to list more than 60 kinds of a container). find_in_containers still finds a particular item in it.',
     ])
   })
 })
@@ -217,7 +262,7 @@ describe('list_stock: a stretch of storage added up into one table', () => {
     // 50 kinds, each in a chest of its own, in amounts from 1 to 50
     s.game.handlers['world.containers'] = paged(Array.from({ length: 50 }, (_, n) => chest(n, [{ id: 'demo:thing', meta: n, name: `Thing ${n}`, count: n + 1 }], n === 0 ? { moreKinds: 3 } : {})))
     const few = (await s.run('list_stock', { below: 4 })).content.split('\n')
-    assert.match(few[0]!, /: 50 kind\(s\) of item\. The game server did not list everything in 1 container\(s\) \(its mod is too old to list more than 60 kinds of a container\): what it left out is missing from these totals\. find_in_storage still finds a particular item\. 3 item\(s\) with fewer than 4, most first:$/)
+    assert.match(few[0]!, /: 50 kind\(s\) of item\. The game server did not list everything in 1 container\(s\) \(its mod is too old to list more than 60 kinds of a container\): what it left out is missing from these totals\. find_in_containers still finds a particular item\. 3 item\(s\) with fewer than 4, most first:$/)
     assert.deepEqual(few.slice(1), ['- 3× Thing 2 [demo:thing/2]: (2,64,0) 3', '- 2× Thing 1 [demo:thing/1]: (1,64,0) 2', '- 1× Thing 0 [demo:thing]: (0,64,0) 1'])
     // Filtering works by name and by id
     assert.match((await s.run('list_stock', { contains: 'thing/49' })).content, /1 item\(s\) containing "thing\/49", most first:\n- 50× Thing 49 \[demo:thing\/49\]: \(49,64,0\) 50$/)
@@ -323,7 +368,7 @@ describe('display names: places with only an English name, or only an id', () =>
       containersLookedInto: 3,
       items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, total: 9, places: [{ x: 5, y: 64, z: 5, container: 'Compressed Chest', count: 8 }, { x: 6, y: 64, z: 5, container: 'Advanced Extruder', count: 1 }] }],
     })
-    assert.deepEqual((await s.run('find_in_storage', { items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305 }] })).content.split('\n').slice(1), [
+    assert.deepEqual((await s.run('find_in_containers', { items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305 }] })).content.split('\n').slice(1), [
       '- gregtech:gt.metaitem.01/11305 "Steel Ingot": 9 in total',
       '  - (5,64,5) Compressed Chest: 8',
       '  - (6,64,5) Advanced Extruder: 1',
@@ -560,16 +605,16 @@ describe('ME terminal (Applied Energistics): treated as a container holding the 
     await ok(s.run('list_containers', { radius: 100 }), /\n- \(90,64,-4\) ME Terminal .*: the same ME network as the terminal at \(12,64,-4\); its contents are listed there$/)
   })
 
-  it("find_in_storage: when something is in an ME network it says which terminal to take it from; split into blocks, the same network isn't counted twice", async ({ s }) => {
+  it("find_in_containers: when something is in an ME network it says which terminal to take it from; split into blocks, the same network isn't counted twice", async ({ s }) => {
     // Each part saw a terminal of this network (at different positions) and reported the whole network's numbers
     s.game.handlers['world.stock'] = (p) => ({
       items: [{ id: 'minecraft:coal', meta: 0, total: 70000, places: [{ x: Number(p.x ?? 10), y: 64, z: Number(p.z ?? -4), container: 'ME Terminal', kind: 'me_terminal', side: 'south', network: NET, count: 70000 }] }],
       containersLookedInto: 1,
     })
-    const near = await s.run('find_in_storage', { items: [{ id: 'minecraft:coal', meta: 0 }], radius: 32 })
+    const near = await s.run('find_in_containers', { items: [{ id: 'minecraft:coal', meta: 0 }], radius: 32 })
     assert.match(near.content, /\n- minecraft:coal[^\n]*: 70000 in total\n/)
     assert.match(near.content, /ME Terminal \[ME network, through this terminal\]: 70000/)
-    const wide = await s.run('find_in_storage', { items: [{ id: 'minecraft:coal', meta: 0 }], radius: 100 })
+    const wide = await s.run('find_in_containers', { items: [{ id: 'minecraft:coal', meta: 0 }], radius: 100 })
     assert.ok(s.game.callsOf('world.stock').length > 2, 'split into blocks')
     assert.match(wide.content, /: 70000 in total/)
     assert.equal((wide.data as { items: { total: number; places: unknown[] }[] }).items[0]!.total, 70000)
@@ -579,7 +624,7 @@ describe('ME terminal (Applied Energistics): treated as a container holding the 
   it('A network with more kinds than the body gives at once: it says that only this many are listed, and not that the body is too old', async ({ s }) => {
     s.game.handlers['world.containers'] = body([terminal(12, { kinds: 2300, items: STORED, moreKinds: 2298 })])
     const res = await s.run('list_stock', {})
-    assert.match(res.content, /An ME network holding more than 2000 kinds is counted only as far as that: find_in_storage still finds any particular item in it\./)
+    assert.match(res.content, /An ME network holding more than 2000 kinds is counted only as far as that: find_in_containers still finds any particular item in it\./)
     assert.doesNotMatch(res.content, /too old/)
   })
 })
@@ -608,21 +653,21 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     assert.equal(listed[2], '- (1,64,0) Ender Chest [EnderStorage:enderChest] 1/27 slots used (one inventory shared with the blocks linked to it, such as ender chests of the same colours or linked ender barrels: what it holds is counted once, at one of them): 30× minecraft:coal "Coal"')
   })
 
-  it('When find_in_storage looks far and in blocks, the same ender chest inventory reported once in several blocks counts only once', async ({ s }) => {
+  it('When find_in_containers looks far and in blocks, the same ender chest inventory reported once in several blocks counts only once', async ({ s }) => {
     // There is an ender chest of the same color in every part: the body reports it once per part
     s.game.handlers['world.stock'] = (p) => ({
       containersLookedInto: 1,
       items: [{ ...STEEL, total: 30, places: [{ x: Number(p.x), y: 64, z: Number(p.z), container: 'Ender Chest', shared: 'ender:global/1911', count: 30 }] }],
     })
-    const res = await s.run('find_in_storage', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 128 })
+    const res = await s.run('find_in_containers', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 128 })
     assert.ok(s.game.callsOf('world.stock').length > 1)
     assert.equal((res.data as StockResult).items![0]!.total, 30)
     assert.equal((res.data as StockResult).items![0]!.places!.length, 1)
   })
 
-  it('When find_in_storage looks in blocks, every block tells the body the whole area they cover together: a container a storage bus faces counts only once in other blocks too', async ({ s }) => {
+  it('When find_in_containers looks in blocks, every block tells the body the whole area they cover together: a container a storage bus faces counts only once in other blocks too', async ({ s }) => {
     s.game.handlers['world.stock'] = () => ({ containersLookedInto: 0, items: [{ ...STEEL, total: 0, places: [] }] })
-    await s.run('find_in_storage', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 128, at: { x: 0, y: 64, z: 0 } })
+    await s.run('find_in_containers', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 128, at: { x: 0, y: 64, z: 0 } })
     const calls = s.game.callsOf('world.stock') as { x: number; y: number; z: number; radius: number; areas?: { x1: number; y1: number; z1: number; x2: number; y2: number; z2: number }[] }[]
     assert.ok(calls.length > 1)
     const area = calls[0]!.areas
@@ -676,7 +721,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     assert.equal(merged.dropped, 80)
   })
 
-  it('find_in_storage in blocks: an ender chest reported once in the network and once in another block counts only once put together', async ({ s }) => {
+  it('find_in_containers in blocks: an ender chest reported once in the network and once in another block counts only once put together', async ({ s }) => {
     // The first part has the network's own 30 and the ender chest its bus faces (out of range, with readBy), and the
     // other part the same ender chest (within its range)
     s.game.handlers['world.stock'] = (p) => {
@@ -688,15 +733,15 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
           ? { containersLookedInto: 1, items: [{ ...STEEL, total: 100, places: [ender(40)] }] }
           : { containersLookedInto: 0, items: [{ ...STEEL, total: 0, places: [] }] }
     }
-    const res = await s.run('find_in_storage', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 128, at: { x: 0, y: 64, z: 0 } })
+    const res = await s.run('find_in_containers', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 128, at: { x: 0, y: 64, z: 0 } })
     const item = (res.data as StockResult).items![0]!
     assert.equal(item.total, 130)
     assert.deepEqual(item.places!.map((p) => p.count).sort((a, b) => a - b), [30, 100])
   })
 
-  it("find_in_storage: a network read through an interface: it says through which network's terminal it was read", async ({ s }) => {
+  it("find_in_containers: a network read through an interface: it says through which network's terminal it was read", async ({ s }) => {
     s.game.handlers['world.stock'] = () => ({ containersLookedInto: 1, items: [{ ...STEEL, total: 100, places: [{ x: 5, y: 64, z: 0, container: 'ME Terminal', kind: 'me_terminal', network: 'B', through: 'A', count: 100 }] }] })
-    await ok(s.run('find_in_storage', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 16 }), /\(5,64,0\) ME Terminal \[ME network B, through this terminal\]: 100/)
+    await ok(s.run('find_in_containers', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 16 }), /\(5,64,0\) ME Terminal \[ME network B, through this terminal\]: 100/)
   })
 
   it('list_stock: whichever one of a shared inventory has a hopper attached, the whole of it counts as automated, no matter which is listed first', async ({ s }) => {

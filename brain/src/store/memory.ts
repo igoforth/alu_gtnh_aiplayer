@@ -3,7 +3,8 @@
 
 import path from 'node:path'
 import { readJson, writeJsonAtomic } from './files.ts'
-import { isRecord, localDateKey } from '../util.ts'
+import { dateText } from '../time-zone.ts'
+import { isRecord } from '../util.ts'
 
 export interface MemoryNote {
   key: string
@@ -87,7 +88,7 @@ export class MemoryStore {
    * recorded).
    */
   lines(): MemoryLine[] {
-    return this.list().map((n) => ({ key: n.key, line: `- ${n.key}${n.updatedAt > 0 ? ` (${localDateKey(n.updatedAt)})` : ''}: ${n.text.replace(/\s*\n\s*/g, ' / ')}` }))
+    return this.list().map((n) => ({ key: n.key, line: `- ${n.key}${n.updatedAt > 0 ? ` (${dateText(n.updatedAt)})` : ''}: ${n.text.replace(/\s*\n\s*/g, ' / ')}` }))
   }
 
   private save(): void {

@@ -5,7 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { createClient } from '../src/llm/index.ts'
-import type { GenerateRequest, LlmClient, Message, ProviderConfig } from '../src/llm/index.ts'
+import type { GenerateRequest, LlmClient, Message, ProviderConfig, ToolSpec } from '../src/llm/index.ts'
 import { REPLAY_NOTE, childEnv, ownWords, classifyClaudeCodeError, promptContent, toolAnswer } from '../src/llm/claude-code.ts'
 import type { QueryFn } from '../src/llm/claude-code.ts'
 import { sanitizeProvider } from '../src/store/config.ts'
@@ -124,6 +124,35 @@ describe('Claude Code adapter', () => {
     })
     assert.deepEqual(q.closed, [true], 'the turn is over')
     assert.equal(q.calls[0]!.options.maxTurns, undefined)
+  })
+
+  it('serves exactly the tools of the request and no deferred definition, and a tool search\'s result goes to the waiting session as its text: the session lasts through a search', async () => {
+    const DEFERRED: ToolSpec[] = [{ name: 'dig_blocks', description: 'Dig', inputSchema: { type: 'object', properties: {} } }]
+    // What the session's tool server lists
+    const listed = fakeSession([[[init(), ...textTurn('hi')]]])
+    await listed.client.generate({ system: 'Be a bot.', tools: [SAY], deferredTools: DEFERRED, messages: [HELLO] })
+    const server = (listed.calls[0]!.options.mcpServers!.brain as unknown as { instance: McpServer }).instance
+    const [here, there] = InMemoryTransport.createLinkedPair()
+    await server.connect(there)
+    const mcp = new Client({ name: 'claude-code', version: '1' })
+    await mcp.connect(here)
+    assert.deepEqual((await mcp.listTools()).tools.map((tool) => [tool.name, tool._meta]), [['say', { 'anthropic/alwaysLoad': true }]])
+    assert.equal(listed.calls[0]!.options.env!.ENABLE_TOOL_SEARCH, 'false')
+
+    // The call that stands for the search here is `say`; its result carries references, which this adapter has no use for
+    const q = fakeSession([[[init(), ...toolTurn(['{"message":"hi"}'])], { ask: 'toolu_1' }, textTurn('done')]])
+    const { client } = q
+    assert.equal(client.loadsFoundTools, false)
+    const first = await client.generate({ system: 'Be a bot.', tools: [SAY], deferredTools: DEFERRED, messages: [HELLO] })
+    const found: Message = { role: 'user', content: [{ type: 'tool_result', toolCallId: 'toolu_1', content: 'Found 1 tool.\n\n## dig_blocks (terrain)', toolReferences: ['dig_blocks'] }] }
+    const second = await client.generate({ system: 'Be a bot.', tools: [SAY], deferredTools: DEFERRED, messages: [HELLO, first.message, found] })
+    assert.deepEqual(second.message.content, [{ type: 'text', text: 'done' }])
+    assert.equal(q.calls.length, 1, 'the same session: its tools did not change')
+    assert.deepEqual(q.answers, [{ content: [{ type: 'text', text: 'Found 1 tool.\n\n## dig_blocks (terrain)' }] }])
+
+    // A fresh session for the same conversation is told what was found: the result is in the transcript
+    const replay = promptContent([HELLO, first.message, found, { role: 'assistant', content: [{ type: 'text', text: 'done' }] }, { role: 'user', content: [{ type: 'text', text: 'go on' }] }]).content
+    assert.match(JSON.stringify(replay), /<tool_result tool=\\"mcp__brain__say\\" id=\\"toolu_1\\">\\nFound 1 tool\.\\n\\n## dig_blocks \(terrain\)\\n<\/tool_result>/)
   })
 
   it('starts a fresh session when the request is not the waiting conversation plus its results', async () => {

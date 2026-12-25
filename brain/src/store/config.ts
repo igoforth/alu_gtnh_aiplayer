@@ -6,6 +6,7 @@ import path from 'node:path'
 import { ADAPTERS, isProviderKind } from '../llm/index.ts'
 import type { Adapter, ProviderConfig, ProviderKind } from '../llm/index.ts'
 import { FILE_MODE, readJson, writeJsonAtomic } from './files.ts'
+import { CONTEXT_WINDOW_MAX, CONTEXT_WINDOW_MIN } from './context-window.ts'
 import type { SquadRole } from './squad.ts'
 import { errorText, isRecord } from '../util.ts'
 import { N_, TextError, defaultLanguage, isLanguage, translator } from '../i18n/index.ts'
@@ -34,9 +35,15 @@ export interface BridgeConfig {
 }
 
 export interface WakeConfig {
-  /** mention: triggers only when its name is mentioned or they just talked; all: every chat message triggers. */
+  /**
+   * mention: chat triggers only when its name is mentioned, or the talk line asked to hear that player's reply; all:
+   * every chat message triggers.
+   */
   mode: 'mention' | 'all'
-  /** After a player talks with the bot, for how many seconds its name isn't needed. */
+  /**
+   * How many seconds the talk line listens for a reply it asked to hear (say and whisper with listen); 0: it does not
+   * listen. The key is from when this was a fixed window after every exchange, and stays so stored configs keep working.
+   */
   conversationWindowSec: number
 }
 
@@ -176,6 +183,13 @@ export interface ModelConfig {
    * really sent to it; when off (the default), only a text description is given.
    */
   vision?: boolean
+  /**
+   * How many tokens this model's context holds, when that is less than the limits assume (a locally hosted model:
+   * what the server was started with, e.g. Ollama's num_ctx). With it set, the history threshold, the size of a tool
+   * result and the call that writes a handoff note are held to what fits (agent/window.ts). Absent: the configured
+   * limits are used as they are.
+   */
+  contextWindow?: number
 }
 
 /** A model service: API type, address, key, and the models under it. */
@@ -279,7 +293,7 @@ export const DEFAULT_LIMITS: LimitsConfig = {
 export const ROUTINE_MINUTES_LIMIT = 7 * 24 * 60
 
 /**
- * The conversation window is 5 minutes by default: 60 seconds proved too short in practice, since it ignored messages
+ * It listens for a reply for 5 minutes by default: 60 seconds proved too short in practice, since it ignored answers
  * without its name that came a little over a minute later.
  */
 export const DEFAULT_WAKE: WakeConfig = { mode: 'mention', conversationWindowSec: 300 }
@@ -448,6 +462,9 @@ export function sanitizeModel(raw: unknown, kind: ProviderKind): ModelConfig {
   const options = pickOptions(raw.options, (key) => !providerKeys.has(key))
   if (options) out.options = options
   if (raw.vision === true) out.vision = true
+  if (raw.contextWindow !== undefined && raw.contextWindow !== null && raw.contextWindow !== '' && raw.contextWindow !== 0) {
+    out.contextWindow = int(raw.contextWindow, CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX)
+  }
   return out
 }
 

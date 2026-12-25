@@ -119,9 +119,16 @@ public final class TaskQueue {
     }
 
     public void tick() {
+        // A task that ends without using its tick hands the tick to the one behind it. Each round takes a task out of
+        // the queue, which holds at most MAX_QUEUED.
+        while (runActive() && !queue.isEmpty()) {}
+    }
+
+    /** One task's share of a tick. Returns whether that task ended and left the tick unused. */
+    private boolean runActive() {
         if (active == null) {
             active = queue.pollFirst();
-            if (active == null) return;
+            if (active == null) return false;
             active.state = Task.State.RUNNING;
             active.startedAt = System.currentTimeMillis();
             active.startDim = bot.player().dimension;
@@ -146,11 +153,12 @@ public final class TaskQueue {
                 active.failExternally("internal", String.valueOf(t));
             }
         }
-        if (active.finished()) {
-            end(active);
-            active = null;
-            listener.onQueueChanged(bot);
-        }
+        if (!active.finished()) return false;
+        boolean unused = active.state == Task.State.DONE && active.leftTickUnused();
+        end(active);
+        active = null;
+        listener.onQueueChanged(bot);
+        return unused;
     }
 
     private void end(Task task) {

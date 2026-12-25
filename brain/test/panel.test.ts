@@ -25,6 +25,7 @@ import { NATIVE_PROJECT_EXAMPLE } from '../src/planner/model.ts'
 import { PlannerWorkspace } from '../src/planner/workspace.ts'
 import { ActivityLog } from '../src/store/activity-log.ts'
 import { ConfigStore, overridesFromEnv } from '../src/store/config.ts'
+import { ServerSettingsStore } from '../src/store/server-settings.ts'
 import { FeedbackStore } from '../src/store/feedback.ts'
 import { ManualStore } from '../src/store/manuals.ts'
 import { MemoryStore } from '../src/store/memory.ts'
@@ -101,6 +102,7 @@ async function setup({ env = {}, dir, packdata, lines, login = true, ...parts }:
     ...(lines ? { history: lines.history, talkHistory: lines.talkHistory } : {}),
     panelDir: PANEL_FIXTURE,
     config,
+    serverSettings: new ServerSettingsStore(tmp.dir),
     memory,
     log,
     manuals,
@@ -872,6 +874,10 @@ describe('panel: conversation, AI player, memory', () => {
     // Without the picture's hash (or with another one) the browser asks again; the brain still has it
     assert.deepEqual(await s.file('/api/bot/skin.png?v=old'), { ...lasting, cache: 'private, no-cache' })
     assert.deepEqual(asked, ['https://textures.minecraft.net/texture/a1'], 'fetched once, over https')
+    // That browser says which picture it has: the same one, so no bytes go out again
+    const kept = await globalThis.fetch(`${s.origin}/api/bot/skin.png`, { headers: { cookie: s.cookie(), 'if-none-match': 'W/"a1"' } })
+    assert.deepEqual([kept.status, kept.headers.get('etag'), kept.headers.get('cache-control')], [304, 'W/"a1"', 'private, no-cache'])
+    assert.equal((await globalThis.fetch(`${s.origin}/api/bot/skin.png`, { headers: { cookie: s.cookie(), 'if-none-match': 'W/"old"' } })).status, 200)
 
     const wear = (hash: string) => s.config.update((c) => void (c.bot.skin = { ...NOTCH, value: skinValue(hash) }))
     // Mojang answers something that is not a skin picture, or cannot be reached: a plain error, and nothing is kept
@@ -995,7 +1001,7 @@ describe('panel: conversation, AI player, memory', () => {
     const packdata = openPackData(book)
     useLocalNames(packdata.items)
     const s = await setup({ dir, packdata })
-    assert.deepEqual((await s.call('GET', '/api/methods')).json, { available: true, total: 0, counts: { part: 0, ready: 0, same: 0, order: 0, thing: 0, machine: 0 }, entries: [] })
+    assert.deepEqual((await s.call('GET', '/api/methods')).json, { available: true, total: 0, counts: { part: 0, ready: 0, same: 0, order: 0, thing: 0, machine: 0, location: 0, setup: 0 }, entries: [] })
     // Record four: a kind of part, the general order, an equally specific thing, a machine
     const plate = await s.ok('PUT', '/api/methods', { part: 'plate', way: '卷板机', from: 'ingot', why: 'one ingot per plate' })
     assert.deepEqual([plate.json.replaced, plate.json.entry.key, plate.json.entry.by, plate.json.entry.kind], [false, 'part:plate', 'owner', 'part'])
@@ -1008,7 +1014,7 @@ describe('panel: conversation, AI player, memory', () => {
     const rule = (await s.call('PUT', '/api/methods', { use: '有序合成', over: '压模机', noTools: true })).json.entry
     assert.deepEqual([rule.key, rule.kind, rule.use, rule.over, rule.noTools, rule.stale], ['same:有序合成>压模机', 'same', '有序合成', '压模机', true, false])
     const listed = (await s.call('GET', '/api/methods')).json
-    assert.deepEqual([listed.total, listed.counts], [6, { part: 1, ready: 1, same: 1, order: 1, thing: 1, machine: 1 }])
+    assert.deepEqual([listed.total, listed.counts], [6, { part: 1, ready: 1, same: 1, order: 1, thing: 1, machine: 1, location: 0, setup: 0 }])
     assert.deepEqual(listed.entries.map((m: { key: string }) => m.key), ['part:plate', 'ready:ingot', 'same:有序合成>压模机', 'order', 'thing:demo:pin/0', 'machine:16,64,-8'])
     // Each says whether it still matches (stale); a recipe for a specific thing has its current number (recipeNow)
     assert.deepEqual(listed.entries.map((m: { stale?: boolean }) => m.stale), [false, false, false, false, false, false])
@@ -1044,6 +1050,34 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual((await s.call('PUT', '/api/bot', { environment: { rules: '' } })).json.bot.environment, { name: 'Main server', rules: '' })
     const long = (await s.call('PUT', '/api/bot', { environment: { name: '服'.repeat(50), rules: '规'.repeat(5000) } })).json.bot.environment
     assert.deepEqual([long.name.length, long.rules.length], [40, 4000])
+  })
+
+  it("The server's time zone: /api/bot gives it with the host's zone, takes an IANA name or empty for the host's, and refuses anything else", async ({ anon: s }) => {
+    assert.equal((await s.call('PUT', '/api/bot', { server: { timezone: 'America/Chicago' } }, { cookie: '' })).status, 401)
+    await s.login()
+    const host = new Intl.DateTimeFormat('en-US').resolvedOptions().timeZone
+    assert.deepEqual((await s.call('GET', '/api/bot')).json.server, { timezone: '', hostTimezone: host })
+    const saved = await s.call('PUT', '/api/bot', { server: { timezone: ' america/chicago ' } })
+    assert.deepEqual({ status: saved.status, server: saved.json.server }, { status: 200, server: { timezone: 'America/Chicago', hostTimezone: host } })
+    // Kept in the folder the squad shares, where another brain's store reads it
+    assert.deepEqual(new ServerSettingsStore(s.tmp.dir).get(), { timezone: 'America/Chicago' })
+    assert.equal((await s.call('PUT', '/api/bot', { server: { timezone: 'Asia/Kolkata' } })).json.server.timezone, 'Asia/Kolkata')
+    for (const bad of ['Mars/Olympus', '+05:30', 'Chicago', 7, null]) {
+      const refused = await s.call('PUT', '/api/bot', { server: { timezone: bad }, environment: { name: 'Not saved' } })
+      assert.equal(refused.status, 400, String(bad))
+      assert.equal(refused.json.error.code, 'bad_request')
+    }
+    assert.equal(
+      (await s.call('PUT', '/api/bot', { server: { timezone: 'Mars/Olympus' } })).json.error.message,
+      'Mars/Olympus is not a time zone. Give an IANA name such as America/Chicago or Asia/Kolkata, or leave it empty for the zone of the machine the brain runs on.',
+    )
+    // A refusal saves nothing, of the zone or of the rest of the request
+    const after = (await s.call('GET', '/api/bot')).json
+    assert.deepEqual([after.server.timezone, after.bot.environment.name], ['Asia/Kolkata', ''])
+    // Another setting saved alone leaves the zone as it is; empty is the host's zone again
+    assert.equal((await s.call('PUT', '/api/bot', { environment: { name: 'Main' } })).json.server.timezone, 'Asia/Kolkata')
+    assert.equal((await s.call('PUT', '/api/bot', { server: { timezone: '' } })).json.server.timezone, '')
+    assert.deepEqual(new ServerSettingsStore(s.tmp.dir).get(), { timezone: '' })
   })
 
   it("Without a login one still sees which server's panel this is (the name, not the rules); without a name nothing is given", async ({ anon: s }) => {
@@ -1989,7 +2023,8 @@ describe('panel: the two lines', () => {
     const [talk, work] = st.agents
     // Talk line: its own model (the fast one), idle, one turn in its history; no routine or body keys
     assert.deepEqual([talk.model.state, talk.model.provider, talk.model.model, talk.model.providerId, talk.model.modelId, talk.turn, talk.pending], ['idle', 'Main', 'gpt-fast', main.id, fast, null, 0])
-    assert.deepEqual([talk.history.turns, talk.history.hasSummary, talk.history.threshold], [1, false, 120000])
+    // The threshold shown is the one the line runs with (the harness's own settings here)
+    assert.deepEqual([talk.history.turns, talk.history.hasSummary, talk.history.threshold], [1, false, lines.settings.historyTokenThreshold])
     for (const key of ['routine', 'lastRoutine', 'body', 'waitingAnswer', 'lastReport']) assert.equal(key in talk, false, key)
     // Work line: its own model, thinking about step 2, the reason for this turn; the answer it is waiting for and the
     // latest message; the task the body is doing
@@ -1999,7 +2034,7 @@ describe('panel: the two lines', () => {
     assert.deepEqual([work.routine, work.lastRoutine, work.body.online, work.body.task.id, work.body.task.progress], [null, null, true, 't7', { done: 3, total: 8 }])
     // The tasks it started itself that haven't ended: none at the moment (the t7 on the body isn't one of them)
     assert.deepEqual(work.ownTasks, [])
-    assert.deepEqual([work.history.turns, work.history.threshold], [0, 240000])
+    assert.deepEqual([work.history.turns, work.history.threshold], [0, lines.settings.historyTokenThreshold])
     // Log entries have the line they belong to; exchanges between the lines are kind: relay; turn numbers don't
     // repeat across lines
     const log = (await s.call('GET', '/api/log')).json.entries as { kind: string; agent?: string; turn?: number; relay?: { type: string; from: string; to: string }; text: string }[]
@@ -2028,13 +2063,11 @@ describe('panel: the two lines', () => {
     // Only one turn in the history (some two hundred tokens estimated by characters), but the whole request is over
     // thirty thousand: the tool list alone has over forty thousand characters
     assert.equal(work.history.turns, 1)
-    // About 38,600 in English with the common movement parameters and the check before starting; what is verified here is that
-    // the panel uses the value calibrated by the API and not the estimate by characters of the history text.
-    // Upper bound 40,000 → 40,300: get_player_position became inspect_entity (one tool for a player or a creature,
-    // with what they hold and wear), and the prompt says that chat lines carry only the speaker's position and
-    // dimension; 39,932 before, now 40,097
-    // 40,300 → 41,750: the three tools for OpenComputers computers and the line for their manual, now 41,662
-    assert.ok(work.history.estimatedTokens > 30_000 && work.history.estimatedTokens < 41_750, `work ${work.history.estimatedTokens}`)
+    // What is verified here is that the panel uses the value calibrated by the API and not the estimate by
+    // characters of the history text. The upper bound is a round one: how large the tool list, the prompts and the
+    // table of manuals may get is limited where each is measured (tool-list.test.ts, agent-manuals.test.ts). About
+    // 18,200 now
+    assert.ok(work.history.estimatedTokens > 12_000 && work.history.estimatedTokens < 25_000, `work ${work.history.estimatedTokens}`)
     // The work line's field in the overview has the same number
     assert.equal((await s.call('GET', '/api/overview')).json.histories.work.estimatedTokens, work.history.estimatedTokens)
     // The talk line was woken for one turn by what the work line left; the number its fake model reports is absurd

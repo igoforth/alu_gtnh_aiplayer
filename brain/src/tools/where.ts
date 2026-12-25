@@ -1,5 +1,5 @@
 // The center shared by the tools that "look around" (look_around, find_blocks, list_containers, list_stock,
-// find_in_storage, find_machines):
+// find_in_containers, find_machines):
 // itself by default; with at, that place. When the owner is talking about something at a certain place (their chests,
 // a drawer controller, some machine),
 // that place should be the center and not itself: standing fifty blocks away, it would see nothing around itself.

@@ -125,17 +125,57 @@ public final class Bot implements BotConnection.Listener {
         if (p.getHealth() <= 0.0F || p.isDead) return;
         motion.apply(p);
         step(scm, p);
+        // A client ends its flight when it touches the ground.
+        if (p == player() && p.onGround && p.capabilities.isFlying) fly(false);
         motion.clear();
+    }
+
+    /**
+     * Starts or ends the flight the game lets a player start by itself, as the second of two quick taps of jump does
+     * in a client: the client only tells the server, which allows flying to whoever may fly (creative mode, or
+     * something worn or carried that grants it). Returns whether the bot flies now.
+     */
+    public boolean fly(boolean flying) {
+        EntityPlayerMP p = player();
+        p.capabilities.isFlying = flying && p.capabilities.allowFlying;
+        return p.capabilities.isFlying;
+    }
+
+    /**
+     * Tells the game the body's fall, as a client's movement does, and for a landing, in the order a client's own
+     * simulation has it: what it lands on hears of the fall while the body still has the speed it came down with,
+     * and then of the body being in it, in the same tick. A block that throws a body back up (slime) works by those
+     * two calls together; the server's own move makes neither for a player.
+     */
+    private static void land(EntityPlayerMP p, double fromY, double falling) {
+        boolean landed = p.onGround && p.fallDistance > 0.0F && falling < 0;
+        if (!landed) {
+            p.handleFalling(p.posY - fromY, p.onGround);
+            return;
+        }
+        double rest = p.motionY;
+        p.motionY = falling;
+        p.handleFalling(p.posY - fromY, true);
+        p.motionY = rest;
+        net.minecraft.util.AxisAlignedBB box = p.boundingBox;
+        int y = net.minecraft.util.MathHelper.floor_double(box.minY + 0.001);
+        for (int x = net.minecraft.util.MathHelper.floor_double(box.minX + 0.001); x <= net.minecraft.util.MathHelper.floor_double(box.maxX - 0.001); x++) {
+            for (int z = net.minecraft.util.MathHelper.floor_double(box.minZ + 0.001); z <= net.minecraft.util.MathHelper.floor_double(box.maxZ - 0.001); z++) {
+                if (p.worldObj.blockExists(x, y, z)) p.worldObj.getBlock(x, y, z).onEntityCollidedWithBlock(p.worldObj, x, y, z, p);
+            }
+        }
+        // Thrown back up: the tick's pull of gravity comes after that, as it does in a client.
+        if (p.motionY > rest) p.motionY = (p.motionY - 0.08) * 0.98;
     }
 
     /** One tick of player physics, standing in for the movement packets a client would send. */
     private void step(ServerConfigurationManager scm, EntityPlayerMP p) {
         if (!conn.confirmTeleport()) {
-            double ox = p.posX, oy = p.posY, oz = p.posZ;
+            double ox = p.posX, oy = p.posY, oz = p.posZ, falling = p.motionY;
             p.onUpdateEntity();
             if (p != player() || p.isDead) return;
             if (hunger) p.addMovementStat(p.posX - ox, p.posY - oy, p.posZ - oz);
-            p.handleFalling(p.posY - oy, p.onGround);
+            land(p, oy, falling);
         }
         scm.updatePlayerPertinentChunks(p);
         // Chunks queued here would be serialized for a client that does not exist.
@@ -145,7 +185,8 @@ public final class Bot implements BotConnection.Listener {
     private void applySettings() {
         EntityPlayerMP p = player();
         p.stepHeight = 0.5F;
-        p.capabilities.disableDamage = invulnerable;
+        // The setting adds immunity; a bot in creative mode keeps the immunity of that mode with the setting off.
+        p.capabilities.disableDamage = invulnerable || p.theItemInWorldManager.isCreative();
         if (!hunger && (p.getFoodStats()
             .getFoodLevel() < 20
             || p.getFoodStats()
@@ -544,6 +585,8 @@ public final class Bot implements BotConnection.Listener {
         o.addProperty("yaw", J.round(MathHelper.wrapAngleTo180_float(p.rotationYaw)));
         o.addProperty("pitch", J.round(p.rotationPitch));
         o.addProperty("onGround", p.onGround);
+        if (p.capabilities.allowFlying) o.addProperty("canFly", true);
+        if (p.capabilities.isFlying) o.addProperty("flying", true);
         o.addProperty("sprinting", p.isSprinting());
         o.addProperty("inWater", p.isInWater());
         o.addProperty("health", J.round(p.getHealth()));
@@ -553,6 +596,19 @@ public final class Bot implements BotConnection.Listener {
             p.getFoodStats()
                 .getFoodLevel());
         o.addProperty("xpLevel", p.experienceLevel);
+        JsonArray effects = new JsonArray();
+        for (Object e : p.getActivePotionEffects()) {
+            net.minecraft.potion.PotionEffect effect = (net.minecraft.potion.PotionEffect) e;
+            JsonObject j = new JsonObject();
+            j.addProperty("name", net.minecraft.util.StatCollector.translateToLocal(effect.getEffectName()));
+            j.addProperty("level", effect.getAmplifier() + 1);
+            j.addProperty("seconds", effect.getDuration() / 20);
+            effects.add(j);
+        }
+        if (effects.size() > 0) o.add("effects", effects);
+        // How fast it walks against a player with nothing acting on them: effects, what it wears and what mods add
+        // all end up in this one number. A run is on top of it.
+        o.addProperty("walkSpeed", J.round(motion.pace(p)));
         o.addProperty("heldSlot", p.inventory.currentItem);
         ItemStack held = p.inventory.getCurrentItem();
         o.add("held", held == null ? JsonNull.INSTANCE : Names.describe(held));
@@ -604,9 +660,9 @@ public final class Bot implements BotConnection.Listener {
         return MathHelper.floor_double(player().posX);
     }
 
-    /** The cell the feet are in. The small offset keeps a bot standing exactly on a block top in the cell above. */
+    /** The cell the feet are in, by the rule the planner goes by. */
     public int blockY() {
-        return MathHelper.floor_double(player().posY + 0.01);
+        return alu.aiplayer.nav.NavWorld.feetCell(player().posY);
     }
 
     public int blockZ() {

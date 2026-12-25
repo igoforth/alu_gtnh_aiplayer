@@ -12,7 +12,8 @@
 import assert from 'node:assert/strict'
 import { describe, it as base } from 'vitest'
 import { BridgeError } from '../src/bridge/protocol.ts'
-import { useLocalNames } from '../src/tools/format.ts'
+import type { BotStatus } from '../src/bridge/protocol.ts'
+import { formatStatus, holdResultLines, moveResultLines, useLocalNames } from '../src/tools/format.ts'
 import { makeAgent, modelCalls, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
@@ -231,7 +232,8 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
       { bot: 'Alu', task: { type: 'hold', ticks: 50, toward: { x: 70, z: -70 }, range: 8 }, mode: 'append' },
       { bot: 'Alu', task: { type: 'hold', ticks: 400, sneak: true, above: 0 }, mode: 'replace' },
     ])
-    assert.equal(await fails(modelCalls(h, 'hold_keys', { seconds: 61, jump: true })), 'Invalid arguments for hold_keys: seconds must be <= 60')
+    // hold_keys is one it finds by searching, so the error comes with what the tool takes
+    await fails(modelCalls(h, 'hold_keys', { seconds: 61, jump: true }), /^Invalid arguments for hold_keys: seconds must be <= 60\nhold_keys's input schema: \{"type":"object","properties":\{"seconds":/)
     // The moment of landing: let go when the height above ground is 0 (numbers from that run)
     const before = h.llm.requests.length
     h.llm.enqueue({ message: { role: 'assistant', content: [] }, stopReason: 'end', usage: { inputTokens: 1, outputTokens: 1 }, model: 'scripted' })
@@ -240,6 +242,47 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
     const seen = JSON.stringify(h.llm.requests[before]!.messages.at(-1))
     assert.ok(seen.includes('held sneak for 1.7 s (34 ticks), let go because your height above the ground reached the one given'), seen)
     assert.ok(seen.includes('now at (33.48, 68, -9.3): on the ground, moving down 0.18 and 0.01 sideways (x -0.01, z 0) blocks per tick'), seen)
+  })
+
+  it('hold_keys with fly taps jump twice: it is passed to the hold task, and the result says what became of the flight, or that an older body knows none', async ({ h }) => {
+    await modelCalls(h, 'hold_keys', { seconds: 3, fly: true, jump: true, above: 10 })
+    await modelCalls(h, 'hold_keys', { seconds: 1, fly: false })
+    assert.deepEqual(h.game.callsOf('task.start'), [
+      { bot: 'Alu', task: { type: 'hold', ticks: 60, jump: true, fly: true, above: 10 }, mode: 'replace' },
+      { bot: 'Alu', task: { type: 'hold', ticks: 20, fly: false }, mode: 'replace' },
+    ])
+    const last = (result: Record<string, unknown>, fly?: boolean): string | undefined => holdResultLines({ ...RISE, ...result }, { fly })[2]
+    assert.equal(last({ canFly: true, flying: true }, true), 'flying: jump climbs, sneak sinks, with neither you stay at this height')
+    assert.equal(last({ canFly: false, flying: false }, true), 'not flying: the two taps of jump did nothing, because nothing you wear or carry lets you fly that way now')
+    assert.equal(last({ canFly: true, flying: false }, true), 'not flying now, though you may fly: a flight ends when you touch the ground')
+    assert.equal(last({ canFly: true, flying: false }, false), 'not flying')
+    assert.equal(last({ canFly: true, flying: true }), 'flying')
+    assert.equal(last({}, true), 'jump was not tapped twice: the body on the game server is older than that flight')
+    assert.ok(last({})!.startsWith('started at'))
+    assert.ok(formatStatus({ name: 'Alu', online: true, canFly: true } as BotStatus).includes('able to fly (hold_keys with fly: true starts it)'))
+    assert.ok(formatStatus({ name: 'Alu', online: true, canFly: true, flying: true, onGround: false, aboveGround: 4 } as BotStatus).includes('flying (hold_keys: jump climbs, sneak sinks, fly: false ends it)'))
+  })
+
+  it('hold_keys passes sprint and jumpAtEdge to the hold task and the result names them; go_to passes fly: false, which keeps a bot that may fly on foot, and nothing when it is not given', async ({ h }) => {
+    await modelCalls(h, 'hold_keys', { seconds: 2, toward: { x: 70, z: -70 }, sprint: true, jumpAtEdge: true })
+    await modelCalls(h, 'go_to', { x: 5, z: 6, fly: false })
+    await modelCalls(h, 'go_to', { x: 5, z: 6 })
+    assert.deepEqual(h.game.callsOf('task.start').map((c) => (c as { task: Record<string, unknown> }).task), [
+      { type: 'hold', ticks: 40, sprint: true, jumpAtEdge: true, toward: { x: 70, z: -70 } },
+      { type: 'goto', x: 5, z: 6, dig: false, climb: false, maxDrop: 3, fly: false },
+      { type: 'goto', x: 5, z: 6, dig: false, climb: false, maxDrop: 3 },
+    ])
+    assert.equal(holdResultLines(RISE, { sprint: true, jumpAtEdge: true, toward: { x: 70, z: -70 } })[0], 'held sprint + jump where the floor ends + forward toward (70, -70) for 2.8 s (56 ticks), let go because your height above the ground reached the one given')
+  })
+
+  it('A go_to that arrives within range but not on the block it was sent to says how far short and of what, from the body\'s figures or, for a body that gives none, from what was asked; on the block itself it says nothing more', () => {
+    const at = { block: { x: 336, y: 4, z: 849 } }
+    assert.deepEqual(moveResultLines({ ...at, target: { x: 338, z: 849 }, range: 2, distance: 2 }), ['at (336,4,849), 2 blocks short of (338, 849), within the range asked for (2)'])
+    assert.deepEqual(moveResultLines(at, { type: 'goto', x: 338, z: 849, range: 2 }), ['at (336,4,849), 2 blocks short of (338, 849), within the range asked for (2)'])
+    assert.deepEqual(moveResultLines({ block: { x: 337, y: 4, z: 848 } }, { type: 'goto', x: 338, z: 849, range: 1 }), ['at (337,4,848), 1.4 blocks short of (338, 849)'])
+    assert.deepEqual(moveResultLines({ block: { x: 338, y: 9, z: 849 }, dy: 5, target: { x: 338, y: 4, z: 849 }, range: 1, distance: 0 }), ['at (338,9,849), feet 5 above the height asked for'])
+    // Walking to a player has no block it was sent to
+    assert.deepEqual(moveResultLines(at), ['at (336,4,849)'])
   })
 
   it('The end of a hold task: when woken the work line sees what was pressed, for how long and why it was let go, where it is now, how high above the ground and how it is moving, some points on the way, and how much of the worn tank was used; get_status in the air gives the height above the ground and what is worn', async ({ h }) => {

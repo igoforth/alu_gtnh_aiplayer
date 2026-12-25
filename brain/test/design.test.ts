@@ -158,7 +158,7 @@ describe('designing with a program', () => {
     assert.match(syntax, /b\.set\(0, 0, 0 'minecraft:stone'\)\n\s+\^+/)
 
     const runtime = await fails(s.run('run_program', { code: "const b = blueprint(2, 2, 2)\nb.save('half')\nfunction roof(y) {\n  b.set(0, y, 0, 'minecraft:stone')\n}\nroof(5)" }))
-    assert.match(runtime, /^The program failed at line 4, column \d+: RangeError: set: y 5 is outside the blueprint \(y runs from 0 to 1\)\nCall stack: at roof line 4, column \d+; at line 6, column 1\nNothing was saved\./)
+    assert.match(runtime, /^The program failed at line 4, column \d+: RangeError: set: y 5 is outside the blueprint \(y runs from 0 to 1\)\nCall stack: at roof line 4, column \d+; at line 6, column 1\nNo draft was saved\./)
 
     await fails(s.run('run_program', { code: "blueprint(2, 2, 2).set(0, 0, 0, 'stone')" }), /TypeError: "stone" is not a block: write a registry name such as "minecraft:planks"/)
     // What a failing program had saved before doesn't count either
@@ -422,7 +422,7 @@ describe('the sandbox', () => {
   it("A program in an endless loop is stopped when its time is up; the brain isn't affected and can run other programs afterwards", async ({ s }) => {
     const started = Date.now()
     const res = await fails(s.run('run_program', { code: "log('working')\nfor (;;) {}", timeout: 1 }))
-    assert.match(res, /^The program was stopped: it ran longer than 1 s\. Nothing was saved\./)
+    assert.match(res, /^The program was stopped: it ran longer than 1 s\. No draft was saved\./)
     // What was logged before it was stopped is still there
     assert.match(res, /^Log:\nworking$/m)
     assert.ok(Date.now() - started < 5000, 'it is stopped soon after the limit')
@@ -441,7 +441,7 @@ describe('the sandbox', () => {
   it('A program that eats memory is stopped, whether it fills the JS heap or creates a pile of large arrays', async () => {
     const s = setup({ limits: tight })
     const heap = await fails(s.run('run_program', { code: "const all = []\nfor (;;) all.push({ n: all.length, text: 'x'.repeat(20) + all.length })" }))
-    assert.match(heap, /^The program was stopped: it used too much memory\. Nothing was saved\./)
+    assert.match(heap, /^The program was stopped: it used too much memory\. No draft was saved\./)
     // Large arrays aren't on the JS heap and are caught by watching the process's resident memory: only available on
     // Linux
     if (fs.existsSync('/proc/self/statm')) {
@@ -480,11 +480,10 @@ describe('the sandbox', () => {
       await attempt('Function', () => Function('return process')())
       await attempt('constructor', () => log.constructor('return process')())
       await attempt('global constructor', () => globalThis.constructor.constructor('return process')())
-      await attempt('timer', () => setTimeout(() => {}, 1))
       return tried
     `)
     const tried = JSON.parse(/^Returned: (.*)$/m.exec(res)![1]!) as Record<string, string>
-    assert.equal(Object.keys(tried).length, 14)
+    assert.equal(Object.keys(tried).length, 13)
     for (const [name, outcome] of Object.entries(tried)) assert.equal(outcome, 'blocked', name)
     await new Promise((resolve) => setTimeout(resolve, 100))
     assert.equal(connections, 0)

@@ -13,6 +13,16 @@ import { readBlueprintAnswer } from './mock-bridge.ts'
 import type { MockBlueprint } from './mock-bridge.ts'
 
 /**
+ * Every tool a request gives the model, by name: those in its list (without find_tools and use_tool themselves) and
+ * those named under their groups in find_tools' description, which it reaches by searching.
+ */
+export function reachable(tools: readonly { name: string; description: string }[]): string[] {
+  const index = tools.find((tool) => tool.name === 'find_tools')?.description.split('Tools by group:\n')[1] ?? ''
+  const found = index.split('\n').flatMap((line) => (line.split(': ')[1] ?? '').split(', ').filter((name) => name.length > 0))
+  return [...tools.map((tool) => tool.name).filter((name) => name !== 'find_tools' && name !== 'use_tool'), ...found]
+}
+
+/**
  * What the helpers clean up after a test goes through here, last made first. test/setup.ts connects it to Vitest; a
  * script run with plain node (eval-talk-channels.ts) has no tests, and there nothing is cleaned up.
  */

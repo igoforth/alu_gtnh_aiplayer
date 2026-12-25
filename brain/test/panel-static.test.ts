@@ -86,6 +86,42 @@ describe('serving the export', () => {
     assert.equal((await fetch(`${origin}/api/session`)).headers.get('content-security-policy'), contentSecurityPolicy())
   })
 
+  it('answers 304 to a browser that already has the page, and gzips text for one that takes it', async ({ out }) => {
+    const script = `console.log(${JSON.stringify('x'.repeat(4000))})`
+    fs.writeFileSync(path.join(out, '_next', 'static', 'chunks', 'big.js'), script)
+    const origin = await serve(out)
+
+    const page = await fetch(`${origin}/`)
+    const etag = page.headers.get('etag') ?? ''
+    assert.match(etag, /^W\/"[\w-]{22}"$/)
+    const again = await fetch(`${origin}/`, { headers: { 'if-none-match': etag } })
+    assert.equal(again.status, 304)
+    assert.equal(again.headers.get('etag'), etag)
+    assert.equal(again.headers.get('cache-control'), 'no-cache')
+    assert.equal(again.headers.get('content-security-policy'), contentSecurityPolicy([sha(BOOT), sha(FLIGHT)]))
+    assert.equal(await again.text(), '')
+    // Another build's page: sent whole
+    assert.equal((await fetch(`${origin}/`, { headers: { 'if-none-match': 'W/"another"' } })).status, 200)
+
+    // The language catalog is kept the same way
+    const catalog = await fetch(`${origin}/locales/panel.zho.json`)
+    assert.equal(catalog.status, 200)
+    assert.equal((await fetch(`${origin}/locales/panel.zho.json`, { headers: { 'if-none-match': catalog.headers.get('etag') ?? '' } })).status, 304)
+
+    // fetch asks for gzip and unpacks it; the length on the wire is the packed one
+    const packed = await fetch(`${origin}/_next/static/chunks/big.js`)
+    assert.equal(packed.headers.get('content-encoding'), 'gzip')
+    assert.equal(packed.headers.get('vary'), 'Accept-Encoding')
+    assert.ok(Number(packed.headers.get('content-length')) < script.length / 10)
+    assert.equal(await packed.text(), script)
+    const plain = await fetch(`${origin}/_next/static/chunks/big.js`, { headers: { 'accept-encoding': 'identity' } })
+    assert.equal(plain.headers.get('content-encoding'), null)
+    assert.equal(Number(plain.headers.get('content-length')), script.length)
+    assert.equal(plain.headers.get('etag'), packed.headers.get('etag'))
+    // Too small to be worth packing
+    assert.equal((await fetch(`${origin}/_next/static/chunks/b2.js`)).headers.get('content-encoding'), null)
+  })
+
   it('works the hashes out again when the page is rebuilt', async ({ out }) => {
     const origin = await serve(out)
     assert.equal((await fetch(`${origin}/`)).headers.get('content-security-policy'), contentSecurityPolicy([sha(BOOT), sha(FLIGHT)]))

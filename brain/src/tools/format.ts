@@ -420,10 +420,10 @@ export function taskLines(task: TaskInfo): { error?: string[]; result?: string[]
   } else if (task.type === 'place' || task.type === 'fill' || task.type === 'flatten' || task.type === 'dig' || task.type === 'clear') {
     // A place or fill that placed nothing also goes here: the reasons for skipping are whole sentences and would be
     // cut inside JSON
-    const placeLike = (task.type === 'place' || task.type === 'fill') && result !== undefined && (isRecord(result.skipped) || count(result.cameOutDifferent) > 0)
+    const placeLike = (task.type === 'place' || task.type === 'fill') && result !== undefined && (isRecord(result.skipped) || count(result.cameOutDifferent) > 0 || Array.isArray(result.cameOutAs))
     if (result && (Array.isArray(result.placedItems) || placeLike || hasTerrainLines(result))) out.result = areaResultLines(result)
   } else if (task.type === 'goto' || task.type === 'goto_player' || task.type === 'follow') {
-    if (result && isRecord(result.block)) out.result = moveResultLines(result)
+    if (result && isRecord(result.block)) out.result = moveResultLines(result, task.type === 'goto' ? task.params : undefined)
   } else if (task.type === 'use') {
     if (result && (typeof result.used === 'string' || Array.isArray(result.gained))) out.result = useResultLines(result, task.params)
   } else if (task.type === 'hold') {
@@ -446,11 +446,17 @@ export function formatStatus(status: BotStatus, opts: { itemLimit?: number } = {
   const flags: string[] = []
   if (status.inWater) flags.push('in water')
   if (status.onGround === false) flags.push(airText(status.aboveGround, status.motion))
+  if (status.flying === true) flags.push('flying (hold_keys: jump climbs, sneak sinks, fly: false ends it)')
+  else if (status.canFly === true) flags.push('able to fly (hold_keys with fly: true starts it)')
   lines.push(
     `${status.name}: online in ${dimName(status.dim)} at block ${formatPos(status.block ?? status.pos)}` +
       `, health ${status.health ?? '?'}/${status.maxHealth ?? '?'}, food ${status.food ?? '?'}` +
       (flags.length > 0 ? `, ${flags.join(', ')}` : ''),
   )
+  const effects = (status.effects ?? []).map((e) => `${e.name}${e.level > 1 ? ` ${e.level}` : ''} (${e.seconds} s left)`)
+  if (effects.length > 0 || typeof status.walkSpeed === 'number') {
+    lines.push(`${effects.length > 0 ? `Effects: ${effects.join(', ')}` : 'Effects: none'}${typeof status.walkSpeed === 'number' ? `; you walk at ${Math.round(status.walkSpeed * 100)}% of a player's usual speed` : ''}`)
+  }
   if (status.held) lines.push(`Holding: ${formatItem(mergeItems([status.held])[0]!)}`)
   // Tools get a line of their own and are all listed: what the model most needs to know before working is which tools
   // it has, and that must not be crowded out by a long string of odds and ends.
@@ -600,7 +606,7 @@ export function mergeStockPlaces(lists: readonly (readonly StockPlace[] | undefi
   return { places: [...places.values()], dropped }
 }
 
-export function formatContainer(c: ContainerInfo, itemLimit: number): string {
+export function formatContainer(c: ContainerInfo, itemLimit: number, opts: { dataSlots?: boolean } = {}): string {
   // Drawers (Storage Drawers) are marked: their "slots" are drawer compartments, the counts are real stock, and one
   // compartment can hold over ten thousand
   const drawers = c.kind === 'drawers' || c.kind === 'drawer_controller'
@@ -658,8 +664,14 @@ export function formatContainer(c: ContainerInfo, itemLimit: number): string {
   const merged = mergeItems(c.items ?? [])
   const hidden = Math.max(0, merged.length - itemLimit) + count(c.moreKinds)
   // One container listed whole: the stacks that carry data of their own are marked with their slots
-  const whole = itemLimit === Number.POSITIVE_INFINITY
+  const whole = opts.dataSlots ?? itemLimit === Number.POSITIVE_INFINITY
   const listed = merged.slice(0, itemLimit).map((m) => formatItem(m, { dataSlots: whole })).join(', ')
+  // Only the kinds a query found are here: say how many of how many, so that none found is not read as empty
+  if (typeof c.matched === 'number') {
+    const of = typeof c.kinds === 'number' ? ` of its ${c.kinds} kinds` : ' of its kinds'
+    if (c.matched === 0) return `${head}${note}: none${of} match${covers}`
+    return `${head}${note}: ${c.matched}${of} match: ${listed}${hidden > 0 ? `${listed ? ', ' : ''}… and ${hidden} more that match` : ''}${covers}`
+  }
   return `${head}${note}: ${merged.length === 0 && hidden === 0 ? 'empty' : `${listed}${hidden > 0 ? `${listed ? ', ' : ''}… and ${hidden} more kinds` : ''}`}${covers}`
 }
 
@@ -1057,10 +1069,19 @@ export function formatBlueprintCheck(c: BlueprintCheck, opts: { clearGiven: bool
     lines.push('Materials to place (taken from your inventory, then from the supply containers):')
     for (const l of capKinds(materials, BLUEPRINT_MATERIALS_SHOWN, materialText, (m) => count(m.need))) lines.push(`- ${l}`)
     if (materials.every((m) => typeof m.have === 'number')) {
-      const short = materials.reduce((n, m) => n + Math.max(0, count(m.need) - count(m.have)), 0)
+      // Kinds placed with one item (stairs that face different ways) share what is carried of it
+      const perItem = new Map<string, { need: number; have: number }>()
+      for (const m of materials) {
+        const key = isRecord(m.item) && typeof m.item.id === 'string' ? itemKey({ id: m.item.id, meta: typeof m.item.meta === 'number' ? m.item.meta : 0 }) : itemKey({ id: m.id, meta: m.meta ?? 0 })
+        const sum = perItem.get(key) ?? { need: 0, have: count(m.have) }
+        sum.need += count(m.need)
+        perItem.set(key, sum)
+      }
+      const lacking = [...perItem].filter(([, v]) => v.need > v.have)
+      const short = lacking.reduce((n, [, v]) => n + v.need - v.have, 0)
       lines.push(
         short > 0
-          ? `You are ${short} blocks short in total; they have to come from supply containers or the owner.`
+          ? `You are ${short} blocks short in total (${lacking.slice(0, 8).map(([k, v]) => `${v.need - v.have}× [${k}]`).join(', ')}${lacking.length > 8 ? ', …' : ''}); they have to come from supply containers or the owner.`
           : 'You carry enough of all of them.',
       )
     }
@@ -1133,6 +1154,8 @@ const BLUEPRINT_RESULT_KEYS = new Set([
   'skippedExamples',
   'cameOutDifferent',
   'cameOutExamples',
+  'cameOutAs',
+  'cameOutAsNotListed',
   'needsClimbingBlocks',
   ...TERRAIN_KEYS,
   'now',
@@ -1223,6 +1246,19 @@ function cameOutLines(result: Record<string, unknown>): string[] {
   return [`cameOutDifferent ${n} (placed, but not as the blockMeta asked): ${shown.join('; ')}${n > shown.length ? `; ${n - shown.length} more` : ''}`]
 }
 
+/** How the blocks placed against a chosen neighbour or with a chosen look turned out: what stands there now. */
+function cameOutAsLines(result: Record<string, unknown>): string[] {
+  const cells = Array.isArray(result.cameOutAs) ? result.cameOutAs.filter(isRecord) : []
+  if (cells.length === 0) return []
+  const shown = cells.map((c) => {
+    const front = typeof c.front === 'string' ? `, front ${c.front}` : ''
+    const joined = Array.isArray(c.connections) ? `, connected ${c.connections.length > 0 ? c.connections.join(' ') : 'nowhere'}` : ''
+    return `${pointText(c)} ${String(c.block)}${front}${joined}`
+  })
+  const more = count(result.cameOutAsNotListed)
+  return [`cameOutAs (what the blocks placed with against/look are now): ${shown.join('; ')}${more > 0 ? `; ${more} more not listed` : ''}`]
+}
+
 /**
  * The result of an area task: how much was dug and placed and so on stays compact JSON; which kinds were placed, what
  * was skipped (by reason), which came out facing the wrong way, scaffolding and what was dug on the way, and what was
@@ -1230,10 +1266,10 @@ function cameOutLines(result: Record<string, unknown>): string[] {
  * each get a line of their own (coordinates and reasons in whole sentences must not be cut).
  */
 export function areaResultLines(result: Record<string, unknown>): string[] {
-  const { placedItems, skipped, skippedExamples, cameOutDifferent, cameOutExamples, remainingDrops, collectionProblem, ...rest } = result
+  const { placedItems, skipped, skippedExamples, cameOutDifferent, cameOutExamples, cameOutAs, cameOutAsNotListed, remainingDrops, collectionProblem, ...rest } = result
   const from = placedFromText(placedItems)
   for (const key of TERRAIN_KEYS) delete rest[key]
-  return [compactJson(withLocalNames(trimTaskResult(rest)), 600), ...(from ? [from] : []), ...skippedLines(result), ...cameOutLines(result), ...terrainLines(result)]
+  return [compactJson(withLocalNames(trimTaskResult(rest)), 600), ...(from ? [from] : []), ...skippedLines(result), ...cameOutLines(result), ...cameOutAsLines(result), ...terrainLines(result)]
 }
 
 
@@ -1340,11 +1376,26 @@ export function terrainLines(result: Record<string, unknown>): string[] {
  * The result of a walking task: where it is, how many blocks off the wanted height, plus what was done to the terrain
  * on the way.
  */
-export function moveResultLines(result: Record<string, unknown>): string[] {
+/**
+ * How far across from the block column it was sent to a goto stopped. Arriving is being within range of it, so
+ * where the bot is is not where it was sent: said whenever the two differ. From the body's own figures, or for a
+ * body that gives none, from what the task was asked.
+ */
+function shortOfTarget(result: Record<string, unknown>, block: { x: number; z: number }, params: Record<string, unknown> | undefined): string {
+  const target = isRecord(result.target) ? result.target : params
+  if (!target || typeof target.x !== 'number' || typeof target.z !== 'number') return ''
+  const distance = typeof result.distance === 'number' ? result.distance : Math.round(Math.hypot(block.x - target.x, block.z - target.z) * 10) / 10
+  if (distance === 0) return ''
+  const range = typeof result.range === 'number' ? result.range : typeof params?.range === 'number' ? params.range : undefined
+  const within = range !== undefined && distance <= range ? `, within the range asked for (${range})` : ''
+  return `, ${distance} block${distance === 1 ? '' : 's'} short of (${target.x}, ${target.z})${within}`
+}
+
+export function moveResultLines(result: Record<string, unknown>, params?: Record<string, unknown>): string[] {
   const block = result.block as { x: number; y: number; z: number }
-  let head = `at ${formatPos(block)}`
+  let head = `at ${formatPos(block)}${shortOfTarget(result, block, params)}`
   if (typeof result.dy === 'number') head += result.dy === 0 ? ', feet at the height asked for' : `, feet ${Math.abs(result.dy)} ${result.dy > 0 ? 'above' : 'below'} the height asked for`
-  const known = new Set<string>(['block', 'dy', ...TERRAIN_KEYS])
+  const known = new Set<string>(['block', 'dy', 'target', 'range', 'distance', ...TERRAIN_KEYS])
   const rest = Object.fromEntries(Object.entries(result).filter(([k]) => !known.has(k)))
   return [head, ...terrainLines(result), ...(Object.keys(rest).length > 0 ? [`other: ${compactJson(rest, 300)}`] : [])]
 }
@@ -1678,6 +1729,23 @@ export function useResultLines(result: Record<string, unknown>, params?: Record<
 
 export const HOLD_TRACK_SHOWN = 12
 
+/**
+ * What became of the flight a player starts with two taps of jump, when the task tapped or the bot is in it. A body
+ * that does not know that flight says nothing of it.
+ */
+function flightLine(result: Record<string, unknown>, fly: unknown): string | undefined {
+  if (typeof result.flying !== 'boolean') {
+    return typeof fly === 'boolean' ? 'jump was not tapped twice: the body on the game server is older than that flight' : undefined
+  }
+  if (fly === true) {
+    if (result.flying) return 'flying: jump climbs, sneak sinks, with neither you stay at this height'
+    if (result.canFly !== true) return 'not flying: the two taps of jump did nothing, because nothing you wear or carry lets you fly that way now'
+    return 'not flying now, though you may fly: a flight ends when you touch the ground'
+  }
+  if (fly === false) return result.flying ? 'still flying' : 'not flying'
+  return result.flying ? 'flying' : undefined
+}
+
 /** Why the keys were released (stopped in a hold task's result). */
 const HOLD_STOPS: Record<string, string> = {
   ticks: 'the time was up',
@@ -1688,11 +1756,13 @@ const HOLD_STOPS: Record<string, string> = {
 
 /**
  * The result of a hold task: which keys were held, for how long, why they were released, where it is now, how high
- * above the ground, how it is moving, a few points on the way, and the tanks of what it wears.
+ * above the ground, how it is moving, what it is against (a block beside it, one above its head, the edge of the floor
+ * while sneaking), a few points on the way, and the tanks of what it wears.
  * What it did is decided by the world and by what it wears; only what is visible is reported here.
  */
 export function holdResultLines(result: Record<string, unknown>, params?: Record<string, unknown>): string[] {
-  const keys = ['jump', 'sneak'].filter((k) => params?.[k] === true)
+  const keys = ['jump', 'sneak', 'sprint'].filter((k) => params?.[k] === true)
+  if (params?.jumpAtEdge === true) keys.push('jump where the floor ends')
   const toward = isRecord(params?.toward) ? params.toward : undefined
   if (toward) keys.push(`forward toward (${String(toward.x)}, ${String(toward.z)})`)
   const held = typeof result.held === 'number' ? result.held : 0
@@ -1701,7 +1771,12 @@ export function holdResultLines(result: Record<string, unknown>, params?: Record
   const at = isRecord(result.pos) ? exactPos(result.pos as unknown as Vec3) : '(?)'
   const motion = isRecord(result.motion) ? (result.motion as unknown as Vec3) : undefined
   const above = typeof result.aboveGround === 'number' ? result.aboveGround : undefined
-  lines.push(`now at ${at}: ${result.onGround === true ? `on the ground${motion ? `, ${motionText(motion)}` : ''}` : airText(above, motion)}`)
+  const pushing = isRecord(result.pushing) ? `, pressed against ${String(result.pushing.id)} at ${formatPos(result.pushing as unknown as Vec3)}` : ''
+  const head = isRecord(result.headAgainst) ? `, head against ${String(result.headAgainst.id)} at ${formatPos(result.headAgainst as unknown as Vec3)}` : ''
+  const edge = result.atEdge === true ? ', stopped where the floor ends ahead (the game keeps a sneaking player from stepping off)' : ''
+  lines.push(`now at ${at}: ${result.onGround === true ? `on the ground${motion ? `, ${motionText(motion)}` : ''}` : airText(above, motion)}${pushing}${head}${edge}`)
+  const flight = flightLine(result, params?.fly)
+  if (flight) lines.push(flight)
   if (isRecord(result.from)) lines.push(`started at ${exactPos(result.from as unknown as Vec3)}; lowest y ${String(result.lowest)}, highest y ${String(result.highest)}`)
   const track = Array.isArray(result.track) ? result.track.filter(isRecord) : []
   if (track.length > 1) {

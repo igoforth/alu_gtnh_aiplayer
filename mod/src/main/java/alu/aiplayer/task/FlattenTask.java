@@ -203,8 +203,21 @@ public final class FlattenTask extends ClearTask {
                 return;
             }
         }
-        current = takeNearest(holes, true);
+        current = nextToPlace(holes, deferred, how);
     }
+
+    private final Placing how = new Placing() {
+
+        @Override
+        public ItemFilter item(int[] cell) {
+            return material();
+        }
+
+        @Override
+        public int want(int[] cell) {
+            return -1;
+        }
+    };
 
     private ItemFilter material() {
         EntityPlayerMP p = bot.player();

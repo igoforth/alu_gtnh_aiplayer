@@ -60,36 +60,28 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // Talk line → 3,100: chat lines carry only the speaker's position and dimension, and what a player points at,
     // holds and wears is asked with inspect_entity, which took the place of get_player_position (about 90 characters
     // more, 2,987 → 3,077); the work line's core went from 2,700 to 2,725 within its limit
-    const ceilings = { talk: 3100, work: 2750 } as const
+    // Both: the sentence on the tools that are found with find_tools (about 135 characters each); the tool lists
+    // are 14,000 (talk) and 50,000 (work) characters shorter for it. Talk 3,077 → 3,239 (ceiling 3,100 → 3,250), work 2,725 → 2,883
+    // (ceiling 2,750 → 2,900)
+    // Worlds: what is recorded where (base methods with locations and setups, manuals, memory), and on the talk line
+    // where the owner writes lasting rules. Talk 3,239 → 3,436 (ceiling 3,250 → 3,450), work 2,883 → 2,991 (ceiling 2,900 → 3,000)
+    // The talk line chooses what it listens to: when chat wakes it and when to add listen (about 175 characters), and
+    // that reports: "all" makes each report of a job wake it (about 80); the work line is told that the job's message
+    // says which reports are heard (about 75). Talk 3,436 → 3,693 (ceiling 3,450 → 3,700), work 2,991 → 3,061 (ceiling 3,000 → 3,075)
+    const ceilings = { talk: 3700, work: 3075 } as const
     for (const line of ['talk', 'work'] as const) assert.ok(corePrompt(line, 'Alu').length <= ceilings[line], `the ${line} core prompt is ${corePrompt(line, 'Alu').length} chars`)
-    // Each limit went up by 300: there is the "Base methods" section (three lines when empty, about 130 characters),
-    // and the talk line has two more facts (only writing without calling a tool ends the turn; what takes many steps
-    // to look up can be given to the work line, about 130 characters)
-    // Work line 3,600 → 3,700: the table of manuals has another line for wear (putting things on the back, refueling,
-    // pressing mod keys, flying, about 55 characters), now 3,640; the talk line has it too, 3,340
-    // After the general self-check the work line is now 3,848; no separate hint was added for each incident.
-    // 3,900 → 4,000: a sentence that production lines are planned from planner's numbers (about 50
-    // characters; the talk line has it too), now 3,952
-    // That sentence now says when to start from planner (30 characters more), now 3,985
-    // 4,000 → 4,200: the sentence on sending a helper off with start_helper (about 165 characters), now 4,152
-    // inspect_entity in place of get_player_position, and chat lines with only position and dimension: now 4,177
-    // 4,200 → 4,300: the table of manuals has another line for computers (OpenComputers computers and OpenOS, about
-    // 75 characters; the talk line has it too), now 4,253
-    assert.ok(work.length < 4300, `the work system prompt is ${work.length} chars`)
-    // Talk line 3,200 → 3,300: the facts "only the owner sees what you write, on the panel", "speak in the game with
-    // say and whisper" and "the work line doesn't see what you write either" were added (about 80 characters), now
-    // about 3,210
-    // 3,300 → 3,400: a sentence that helpers can be sent off to look things up or design drafts, and that what they
-    // hand back wakes it (about 70 characters)
-    // 3,400 → 3,700: a sentence on the & format codes that work in chat (to highlight important words, about 250
-    // characters)
-    // 3,700 → 3,800: the sentence on planner (about 60 characters), now 3,758
-    // 3,950 → 3,980: that sentence says when to start from planner (22 characters more), now 3,961
-    // 3,980 → 4,450: what the talk line reads itself and what goes to ask (about 445 characters), now 4,406
-    // 4,450 → 4,550: chat lines carry only the speaker's position and dimension, and inspect_entity (in place of
-    // get_player_position) tells what a player points at, holds and wears (about 90 characters), now 4,496
-    // 4,550 → 4,600: the line for the computers manual (about 75 characters), now 4,572
-    assert.ok(talk.length < 4600, `the talk system prompt is ${talk.length} chars`)
+    // The table of manuals has one limit of its own, here and nowhere else: a manual added to brain/manuals/ adds its
+    // line (name and "when to read it") to every prompt, and this is the number to raise for it. The limits on the
+    // whole prompts below, and those on a request's tokens in agent-history.test.ts and panel.test.ts, don't count it
+    // again. The work line's table with the owner's manual of this test: 1,376 characters for 19 shipped manuals
+    const table = (system: string): string => /^# 手册\n[\s\S]*?(?=\n# |(?![\s\S]))/m.exec(system)?.[0] ?? assert.fail('the prompt has a table of manuals')
+    assert.ok(table(work).length < 1450, `the work line's table of manuals is ${table(work).length} chars`)
+    assert.ok(table(talk).length <= table(work).length + 20, `the talk line's table of manuals is ${table(talk).length} chars`)
+    // The rest of each prompt (the core, the base methods' section, memory, the current state), without the table:
+    // work 3,365, talk 3,997
+    const rest = { work: work.length - table(work).length, talk: talk.length - table(talk).length }
+    assert.ok(rest.work < 3400, `the work system prompt without its table of manuals is ${rest.work} chars`)
+    assert.ok(rest.talk < 4050, `the talk system prompt without its table of manuals is ${rest.talk} chars`)
   })
 
   it("The talk line's prompt has two facts: only writing without calling a tool ends the turn; what takes many steps to look up can be given to the work line, with the steps per turn of each line taken from the settings. The work line's prompt has neither", async () => {
@@ -107,27 +99,27 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     assert.match(corePrompt('talk', 'Alu'), /Your step limit per turn is 20 \(at the limit you get one more step to wrap up, talking only\), and the work line's is 60\./)
   })
 
-  it("The owner wrote in the settings what this server is called and its rules: both lines' system prompts have this section every turn, with the original words and stating that these are this server's settings and not its memory; when the owner changes it, the next turn has the new one; with neither written there is no such section", async () => {
+  it("The owner wrote in the settings what this world is called and its rules: both lines' system prompts have this section every turn, with the original words and stating that these are the owner's for this world and not its memory; when the owner changes it, the next turn has the new one; with neither written there is no such section", async () => {
     const h = makeAgent({ settings: { environment: { name: 'Test server', rules: 'Use materials freely, no need to ask me about each one.\nLeave the row of chests at (100,64,200) alone.' } } })
     h.memory.set('note', 'Steel ingots are in the main storage')
     await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
-    const section = '# This server\nThe owner calls the server you are on now "Test server". This section holds the settings the owner wrote for this server, not something you remembered: another server would have different ones.\nThe rules the owner wrote for this place, in their own words:\nUse materials freely, no need to ask me about each one.\nLeave the row of chests at (100,64,200) alone.\n\n# Base methods\n'
+    const section = '# This world\nYou are in the world "Test server". What follows was written by the owner for this world on the control panel; it is theirs, not your memory, and other worlds have their own.\nThe owner\'s rules for this world, in their own words:\nUse materials freely, no need to ask me about each one.\nLeave the row of chests at (100,64,200) alone.\n\n# Base methods\n'
     for (const system of [h.llm.requests[0]!.system ?? '', h.talk.requests[0]!.system ?? '']) assert.ok(system.includes(section), system.slice(-600))
 
     // Moved to production: the owner wrote only the name and no rules
     h.settings.environment = { name: 'Main server', rules: '' }
     await hears(h, told('Go once more'))
     const moved = h.llm.requests.at(-1)!.system ?? ''
-    assert.ok(moved.includes('# This server\nThe owner calls the server you are on now "Main server". This section holds the settings the owner wrote for this server, not something you remembered: another server would have different ones.\n\n# Base methods\n'), moved.slice(-400))
+    assert.ok(moved.includes('# This world\nYou are in the world "Main server". The owner has written no rules for this world.\n\n# Base methods\n'), moved.slice(-400))
     assert.equal(moved.includes('Use materials freely'), false)
     // Only rules, no name
     h.settings.environment = { name: '', rules: 'Mine in the mining world.' }
     await hears(h, told('Go once more'))
-    assert.ok((h.llm.requests.at(-1)!.system ?? '').includes('# This server\nThis section holds the settings the owner wrote for this server, not something you remembered: another server would have different ones.\nThe rules the owner wrote for this place, in their own words:\nMine in the mining world.\n\n# Base methods\n'))
+    assert.ok((h.llm.requests.at(-1)!.system ?? '').includes('# This world\nWhat follows was written by the owner for this world on the control panel; it is theirs, not your memory, and other worlds have their own.\nThe owner\'s rules for this world, in their own words:\nMine in the mining world.\n\n# Base methods\n'))
     // Both empty: the section isn't there
     h.settings.environment = { name: ' ', rules: '' }
     await hears(h, told('Go once more'))
-    assert.equal((h.llm.requests.at(-1)!.system ?? '').includes('# This server'), false)
+    assert.equal((h.llm.requests.at(-1)!.system ?? '').includes('# This world'), false)
   })
 
   it("Both lines' prompts: the common part is the same; the talk line's begins with who sees what it writes and what to use for speaking in the game, the work line's says that it operates the body and how it reports; neither has the other's part", async ({ h }) => {
@@ -155,7 +147,9 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // Both lines are told the same fact (not an order): when a task or routine the work line started ends, it goes on
     // by itself; what it leaves while still working is only background, and only what it leaves once it has stopped
     // wakes the talk line
-    assert.match(talk, /When a task or routine the work line started ends, the work line is woken automatically to carry on; nobody needs to remind it\. Messages it leaves and progress reports while it is still working reach you only as background\. Only when it stops or asks a question does it show up under "For you to handle"\./)
+    assert.match(talk, /When a task or routine the work line started ends, the work line is woken automatically to carry on; nobody needs to remind it\. Messages it leaves while it is still working reach you only as background, and so do its plain reports, unless you handed the job over with reports: "all" \(tell_worker\): then each report wakes you, for a job where you act on what it finds as it goes\. When it stops or asks a question, that shows up under "For you to handle" either way\./)
+    // When public chat wakes it, and that listening for a reply is its own choice
+    assert.match(talk, /\n- Chat wakes you when it has your name in it\. When a say or whisper of yours asks a player something, or you expect them to continue, add listen to it: then their reply wakes you without your name\. A listen covers one reply: it ends with the turn that reply wakes, or when the wait your owner set runs out, so add it again each time you ask\. "Current state" shows who you are listening for\. Whispers from your owners and panel messages always wake you\.\n/)
     assert.match(work, /A message you leave while a task or routine you started is still running reaches the talk line only as background and does not wake it; only a message you leave once you have stopped \(no task of yours on the body and no routine running\) wakes it\./)
     assert.match(work, /# Work is done through tasks/)
     assert.equal(work.includes('# Speaking style'), false)

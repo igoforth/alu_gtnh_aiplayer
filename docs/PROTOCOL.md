@@ -48,6 +48,7 @@
   - 没带（全新客户端）：不补发。
 - `protocol` 现在是 2。从 2 起，ME 网络的个数只算网络自己的存储：存储总线对着的箱子、抽屉、桶和经接口读到的别的网络各算各的存放点（见 `world.stock`、`world.containers` 的 `own`、`readBy`）。新大脑连旧身体：没有 `own`，终端列的全算网络的，和以前一样可能重复算。旧大脑连新身体：终端的个数变小，存储总线对着的东西单独报出来，加起来就是真实总数。版本不一致时大脑只在日志里警告，照常连接。
 - `packVersion`，可以没有：服务器跑的 GTNH 整合包版本（`"2.9.3"`），取自整合包核心 mod（NewHorizonsCoreMod）的配置；没有这个 mod 或者它没写版本时不带（它的占位值 `2.9.x` 算没有）。新增字段，没有升版本号：旧身体不发，旧客户端忽略。托管的大脑同时从 `AIPLAYER_PACK_VERSION` 得到同一个值。字段名对照核心 mod 2.9.108 的类核对过；尚未进游戏测试。
+- `worldId` 和 `worldName`，可以没有：服务器载入的是哪个世界（存档）。`worldId` 是 mod 存在存档里的一个 UUID，在 `<世界存档>/aiplayer/world-id`：服务器第一次带着这个存档启动时生成，存档的文件夹改名、搬走或从备份恢复时它都跟着存档，另一个存档是另一个 id（文件里不是 UUID 时会重新写一个新的）。`worldName` 是存档文件夹的名字（`level-name`），只和 `worldId` 一起发。id 读不出也写不进时两项都不带。`server.info` 带同样的两项。新增字段，没有升版本号：旧身体都不发，旧客户端忽略。托管的大脑同时从 `AIPLAYER_WORLD_ID` 和 `AIPLAYER_WORLD_NAME` 得到同样的值。大脑把属于一个世界的东西放在以这个 id 命名的文件夹里（`docs/BRAIN_SPEC.md` 的“世界”一节）；没拿到 id 的大脑和以前一样，把所有文件直接放在数据目录里。2026-12-23 加入；尚未进游戏测试。
 - 托管模式（mod 自己启动大脑）用的，都可以没有：`role` 是 mod 按连接带来的口令认定的身份：mod 启动的大脑是 `"leader"` 或 `"member"`，用口令文件连上的（调试脚本、单独运行的大脑）是 `"tool"`；`managed:true` 表示这个客户端是 mod 启动的；`identity` 是它启动时用的那个已存身份。托管模式之前的身体这几项都不发，不认识它们的客户端直接忽略。
 
 ### 角色
@@ -78,13 +79,14 @@
 
 | 方法 | 参数 | 结果 |
 |---|---|---|
-| `server.info` | – | `{tick, tps, tickMs, worldTime, dayTime, isDay, raining, difficulty, players:[{name,uuid,dim,pos,isBot}], bots:[name]}` |
+| `server.info` | – | `{tick, tps, tickMs, worldTime, dayTime, isDay, raining, difficulty, players:[{name,uuid,dim,pos,isBot}], bots:[name], worldId?, worldName?}`（后两项同 `hello`） |
 | `world.player` | `{name}` | 一个在线玩家（真人或 bot）站在哪、朝哪看、指着什么：`{name, isBot}` 加上下面的 PlayerView。不在线返回 `not_found` |
-| `world.block` | `{dim?,x,y,z, detail?=false, path?}` | `{id,meta,name,air,solid,liquid,replaceable,hardness,tileEntity,inventory,covers?,tanks?,orientation?}`；区块没加载时只有 `{loaded:false}`。`covers`、`tanks` 见下面“覆盖板和流体罐”。**`detail:true` 把这个方块自己知道的全部给出来**，见下面“一个方块的全部数据” |
+| `world.block` | `{dim?,x,y,z, detail?=false, path?}` | `{id,meta,name,air,solid,liquid,replaceable,hardness,tileEntity,inventory,covers?,tanks?,orientation?,wiring?}`；区块没加载时只有 `{loaded:false}`。`covers`、`tanks` 见下面“覆盖板和流体罐”。**`detail:true` 把这个方块自己知道的全部给出来**，见下面“一个方块的全部数据” |
+| `world.wiring` | `{dim?,x,y,z, kind?, limit?=1024}`（limit 最多 4096） | 这个方块所在的网络（线缆、管道、导管），沿真实的连接走；见下文“线缆、管道和导管的网络” |
 | `world.blocks` | `{dim?,x1,y1,z1,x2,y2,z2}`，每边最多 64 格 | 一个范围里的全部方块，画图用，见下 |
 | `world.scan` | `{dim?,x1,z1,x2,z2}`，最多 64×64 列 | 见下 |
 | `world.find` | `{blocks:[id…], radius?(≤48), limit?(≤64)}` + 中心 | `{matches:[{x,y,z,id,meta,dist}], total}`，由近到远 |
-| `world.containers` | `{radius?(≤32), offset?=0, limit?=40(≤100), kinds?=60(≤2000), areas?}` + 中心 | `{containers:[Container…], total, offset}`，由近到远。**`total` 是范围里的总数，`containers` 只是从 `offset` 起的一页**，要看全就翻页。Container 见下 |
+| `world.containers` | `{radius?(≤32), offset?=0, limit?=40(≤100), kinds?=60(≤2000), kindsOffset?=0, match?, areas?}` + 中心 | `{containers:[Container…], total, offset, kindsOffset, match?}`，由近到远。**`total` 是范围里的总数，`containers` 只是从 `offset` 起的一页**，要看全就翻页。每个容器的种类从第 `kindsOffset` 种起列 `kinds` 种，所以一个容器的种类可以翻页，超过 2000 种也行。给了 `match`（用空格分开的词，最多 8 个）时只列每个词都能找到的种类：不分大小写，在物品的 id、`id/meta`、服务器上的名字（英文）或矿物词典名里找；这时每个容器带 `matched`（找到多少种）和 `kinds`（一共多少种），`moreKinds` 只在找到的里面数。回答里会带回 `kindsOffset` 和 `match` 的词：不认识它们的旧身体两个都忽略、也都不带回，调用方这时要全部种类，自己翻页和匹配。Container 见下 |
 | `world.stacks` | `{dim?,x,y,z}`（那个方块的物品栏）\| `{player}`（那个玩家手里拿的）\| `{bot}`（bot 自己的背包，格子号同 `bot.status`）；`slots?:[n…]`（≤16）、`path?` | 单组物品自己带的数据（它存档里的 tag，写法同 `world.block` 的 `saved`）：`{where:"container"\|"inventory"\|"held", slots, stacks:[…], dataCut?}`。不带 `slots`：只列带数据的那几组，每组 `{…Item, slot, dataChars}`，不带数据本身。带 `slots`：问到的每一格一项，`{slot, empty:true}` 或 `{…Item, slot, customName?, attackDamage?, enchantDamage?, data?}`（`customName`：有人给这一组起的名字；`attackDamage`：物品自己的加成，同提示框里写的，`enchantDamage`：附魔对普通目标加的伤害，为零或物品自己算伤害（如匠魂工具）时都不带；`data` 里、以及 `world.block` 的 `saved` 里，附魔 `{id,lvl}` 还带它的 `name`，如 "Sharpness V"；这一组没有数据就没有 `data`；`path` 只取其中一部分，找不到时带 `pathNotFound`）。整个回答共用一份额度（12 层、200 项、60,000 字符）。`player` 总是只给手里那一组。那里没有物品栏、没有这个玩家：`not_found` |
 | `world.drawers` | `{dim?,x,y,z, below?, offset?=0, limit?=200(≤500)}` | 一个抽屉管理器管着的全部抽屉（给的位置是普通抽屉时只有它自己），逐格列出，见下 |
 | `world.entities` | `{radius?(≤64), offset?=0, limit?=80(≤100)}` + 中心 | `{entities:[Entity…], total, offset, more}`。按距离、同距按 UUID 排；一页之外的数量在 `more`，不静默截断 |
@@ -178,6 +180,19 @@ Container：
 - 不带 `path` 时，里面每组物品自己带的数据（它的 `tag`：工具的部件和属性、附魔、数据棒里存的东西）不给：整体数据说的是这个方块，而一箱工具光这些就有几千字符。这时 `tag` 是一句说明，回答带 `stackDataOmitted:true`。带 `path` 时不因此省略；`world.stacks` 按格子读同样的数据。比这早的大脑看到的是 tag 位置上的那句话，仍然可以按 path 要。
 - 没有自己数据的方块（普通方块）只有原有字段，外加一句说明。
 - 这是读，不是动；怎么操作它仍然是界面和右键那一套。
+
+**线缆、管道和导管的网络**（`world.wiring`，以及 `world.block` 里的 `wiring`）。相邻的两段只有在接上的地方才是一个网络，这是各个模组按面记录的；身体只读它，不改任何东西。能读的有：格雷科技线缆和管道、EnderIO 导管（一个导管束里每种导管各算一段）、ME 线缆、OpenComputers 线缆、BuildCraft 管道、物流管道、IC2 线缆、神秘时代源质管道、星系的铝线和氧气管；模组没装，或者是身体不认识的版本，就不读。
+
+- 方块是网络的一段时，`world.block` 给出 `wiring:[{kind, name, joined:[面…], notes?:{面:文字}, parts?:{面:名字}, idle?}]`：`kind` 是网络的种类（只有同一种的段才会相接，如 `"GregTech cable"`、`"EnderIO item conduit"`），`joined` 是接上的面，`notes` 是关于某个连接的说明（EnderIO 导管对方块的模式、格雷科技流体管道被禁用的输入），`parts` 是这一段自己面上的设备（线缆上的 ME 终端），`idle` 表示网络现在没有给这一段供能或频道。
+- `world.wiring` 给出 `{x,y,z, piece}`；方块不是身体能读的一段时 `piece:false`，所在区块没加载时只有 `{x,y,z, loaded:false}`。否则有 `networks:[…]`，方块里每一段一个（`kind` 只保留种类或名字包含它的段，其余的列在 `notTraced`），每个是 `{kind, pieces, whole, names:[{name,count}], min, max, branches, idle?, ends?, notJoined?, open?, loose?, deadEnds?, notes?, beyond?, unloaded?}`：
+  - `ends`：网络接到的、不属于它自己的东西：方块是 `{x,y,z,name,face,note?}`（`face`：网络从那个方块的哪个面接入），那个位置的段自己面上的设备是 `{x,y,z,name,onFace}`。
+  - `notJoined`：`{a,b,side,reachedAnotherWay?,why?}`，同一种的两段相邻（`b` 在 `a` 的 `side` 面）却没接上。`reachedAnotherWay`：这次还是沿别的段走到了 `b`；没走到而且没走完整时不给。只沿着段走，所以经过设备（ME 控制器、中继器）相连的两段线路是两次走查。只有这两段自己给得出原因时才有 `why`（颜色、等级、关闭的面、堵头、只有一边接着）。
+  - `open`：`{x,y,z,side,next}`，一段的某个面没有接上旁边的方块，而这一段自己说可以接。只覆盖说得出这一点的模组（格雷科技、EnderIO、ME、OpenComputers）。
+  - `loose`：`{x,y,z,side,next?}`，一段的某个面设成了连接，那里却没有能接的方块：空气，或普通方块（`next`：它的名字）。只针对会保留人手设下的连接的段（格雷科技：用工具打开的管道或线缆端口，或旁边的方块被拆掉后留下的）；别的模组按旁边有什么来算连接，不会出现这种面。
+  - `deadEnds`：只接着另一段、别的什么都没接的段。`branches`：接着三段或更多段的段数。
+  - `whole:false`：走到 `limit` 段就停了（`beyond`：接下来本该走的段；`limit` 是整个结果里所有网络共用的额度），或者某一段有一面挨着没加载的区块（`unloaded`：这些位置，不论那一面接没接上）；那之后的端点和缺口不在结果里。
+  - 每个列表最多 24 项；`<列表>NotListed` 是其余的数量。
+- 比这旧的身体没有 `world.wiring`（`unknown_method`），`world.block` 里也没有 `wiring`；比这旧的大脑会忽略这个字段。
 
 **覆盖板和流体罐**（`world.block`、`world.containers` 的每个容器、`world.machines` 的每台机器都带，没有就不带这个字段）：
 
@@ -320,7 +335,10 @@ PlayerView（`world.player` 的结果，也是 `chat`、`whisper` 事件里的 `
   "name":"Alu","uuid":"…","online":true,"dim":0,
   "pos":{"x":10.5,"y":64.0,"z":-3.5},"block":{"x":10,"y":64,"z":-4},
   "yaw":90.0,"pitch":0.0,"onGround":true,"sprinting":false,"inWater":false,   // sprinting：正在疾跑（平直路段自动跑，见配置 sprint）
+  "canFly":true,"flying":true,   // canFly：游戏允许它开始创造模式的那种飞行（就是那个模式，或者穿戴、携带的东西给的）；flying：它正在这样飞。为 false 时不出现
   "health":20.0,"maxHealth":20.0,"food":20,"xpLevel":0,
+  "effects":[{"name":"Slowness","level":2,"seconds":45}],   // 现在身上的效果（药水，以及模组加在玩家身上的）；没有时不给
+  "walkSpeed":0.7,                 // 走路速度相对于没有任何影响的玩家的比例（1 就是一样快），总是给。旧一些的身体在等于 1 时不给，更旧的两项都不给
   "heldSlot":0,"held":Item|null,
   "inventory":[{"slot":0,"id":"…","meta":0,"count":1,"name":"…","durability":0.83}],  // slot 0–8 快捷栏，9–35 背包；durability 是剩余比例，仅工具有
   "armor":[Item|null ×4],
@@ -401,7 +419,7 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 
 还没有在游戏里实测：照 Share Where I am 2.1.11 和 JourneyMap 5.2.24 的源码写的。
 
-**设置**：`invulnerable`（默认开）不受伤害，怪物也不把它当目标；`hunger`（默认关）关着时饱食度不下降。
+**设置**：`invulnerable`（默认开）不受伤害，怪物也不把它当目标（关着时，创造模式下的机器人仍然不受伤害，和该模式下的任何玩家一样）；`hunger`（默认关）关着时饱食度不下降。
 进食用 `use` 任务（把食物拿在手里右键）；打开 `hunger` 后没人让它吃它就会饿死。
 
 **死亡**：和玩家一样。发 `bot.death`，当前任务以 `interrupted` 失败、队列清空；约 1.5 秒后自动重生（发 `bot.spawned`），位置和掉落物按服务器规则。死亡到重生之间 `bot.status` 的 `health` 是 0。
@@ -714,14 +732,14 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 
 | type | 参数 | 行为 |
 |---|---|---|
-| `goto` | `{x,z, y?, range?=1, yRange?, dig?=true, climb?=true, maxDrop?, takeBack?=false, dim?}` | 走到离目标水平 range 格以内。给了 `y`（脚的高度）时，脚和 `y` 的高度差不超过 `yRange`；不给 `yRange` 时是 2（range 大于 2 时至多 4）。不给 `y` 则以该处地面为准。`climb:false` 时不垫方块往上爬；`takeBack:true` 时到了以后把这次垫的、站着够得着的方块挖掉。见下“走路的结果” |
+| `goto` | `{x,z, y?, range?=1, yRange?, dig?=true, climb?=true, maxDrop?, fly?=true, takeBack?=false, dim?}` | 走到离目标水平 range 格以内。给了 `y`（脚的高度）时，脚和 `y` 的高度差不超过 `yRange`；不给 `yRange` 时是 2（range 大于 2 时至多 4）。不给 `y` 则以该处地面为准。`climb:false` 时不垫方块往上爬；`takeBack:true` 时到了以后把这次垫的、站着够得着的方块挖掉。见下“走路的结果” |
 | `goto_player` | `{player, range?=2, dig?=true, climb?=true}` | 走到某玩家身边；5 分钟追不上以 `stuck` 失败。`climb` 同 `goto`；`climb:false` 而垫块才走得到时以 `unreachable` 失败，消息和 `detail.climbingBlocksWouldTake` 同 `goto` |
 | `follow` | `{player, distance?=3, dig?=true, climb?=true}` | 一直跟着，直到被取消。对方离线、在别的维度或暂时走不到时原地等，`progress.note` 写着为什么（走不到时是 `cannot reach <名字> right now: ` 加原因；`climb:false` 而垫块才跟得上时原因同 `goto` 的那句） |
 | `home` | `{name}` | 执行 `/home name` 并等传送完成 |
 | `dig` | `{blocks:[{x,y,z}]}`，≤256 | 逐个挖掉，由近到远。点名的方块里装着东西（箱子、抽屉、机器）也照样挖，像玩家挖一样，里面的东西掉出来；区域类任务（`clear` `flatten` 和图纸的清障）碰到装着东西的方块是跳过的（`has contents`） |
-| `place` | `{blocks:[{x,y,z,item,meta?,blockMeta?}], supply?}`，≤256 | 逐个放置，由低到高，材料从背包拿。给了 `meta` 就只用这个 meta 的物品放（用完了去 `supply` 取这一种，取不到以 `no_material` 停下）；不给是这个 id 的哪种都行，背包里先找到哪种用哪种，可能混着放（`fill` 同）。`blockMeta`（0–15）是放下去以后那一格方块的 meta（`world.block` 读到的那个）：楼梯朝哪边升、原木横竖、台阶上半下半。给了就照它放，见下面“放成指定的 meta”；给了 `blockMeta` 不给 `meta` 时用哪种物品由身体挑（能放出这个 meta 的那种：云杉原木横放 `blockMeta` 5 用的是物品 `log` 1） |
+| `place` | `{blocks:[{x,y,z,item,meta?,blockMeta?,against?,look?}], supply?}`，≤256 | 逐个放置，由低到高，材料从背包拿。给了 `meta` 就只用这个 meta 的物品放（用完了去 `supply` 取这一种，取不到以 `no_material` 停下）；不给是这个 id 的哪种都行，背包里先找到哪种用哪种，可能混着放（`fill` 同）。`blockMeta`（0–15）是放下去以后那一格方块的 meta（`world.block` 读到的那个）：楼梯朝哪边升、原木横竖、台阶上半下半。给了就照它放，见下面“放成指定的 meta”；给了 `blockMeta` 不给 `meta` 时用哪种物品由身体挑（能放出这个 meta 的那种：云杉原木横放 `blockMeta` 5 用的是物品 `log` 1） |
 | `clear` | `{x1,y1,z1,x2,y2,z2, dropoff?, overflow?}`，体积 ≤ 32768 | 把盒子里所有方块挖掉，一层一层从上往下 |
-| `fill` | `{x1,y1,z1,x2,y2,z2, item, meta?, blockMeta?, shape?:"solid"\|"hollow"\|"walls", supply?}` | 在盒子里的空位放方块，由低到高。`hollow` 只放六个面，`walls` 只放四周。`blockMeta` 是每一块放下去以后的 meta，同 `place`（一整排朝向相同的楼梯、横放的原木）；给了它不给 `meta` 时用哪种物品由身体挑（在第一格判断），哪种都放不出这个 meta 时以 `invalid` 失败。实测：一排五格原木 `blockMeta 4`（东西向），西头有一块石头，五格都是 /4；不照 `blockMeta` 放的话五格都是竖着的 /0 |
+| `fill` | `{x1,y1,z1,x2,y2,z2, item, meta?, blockMeta?, against?, look?, shape?:"solid"\|"hollow"\|"walls", supply?}` | 在盒子里的空位放方块，由低到高。`hollow` 只放六个面，`walls` 只放四周。`blockMeta` 是每一块放下去以后的 meta，同 `place`（一整排朝向相同的楼梯、横放的原木）；给了它不给 `meta` 时用哪种物品由身体挑（在第一格判断），哪种都放不出这个 meta 时以 `invalid` 失败。实测：一排五格原木 `blockMeta 4`（东西向），西头有一块石头，五格都是 /4；不照 `blockMeta` 放的话五格都是竖着的 /0 |
 | `flatten` | `{x1,z1,x2,z2, y, fill?=true, fillItems?:[id], maxFillDepth?=3, dropoff?, supply?, overflow?}`，≤64×64 | 把区域整成地面顶层在 y 的平地：挖掉 y 以上的一切，再把 y 及以下的坑由低到高填上 |
 | `deposit` | `{container:{x,y,z, side?, sneak?}, items?:[ItemFilter], keep?:[id]}` | 走过去把物品放进箱子。`container` 里带 `side` / `sneak` 时，不是普通地右键它，而是点那个面（蹲着或不蹲）打开界面，打开的是什么界面就往什么界面里放（覆盖板里的格子就这样存取）；`withdraw` 同。不给 items 则放入除工具、食物和 keep 以外的全部 |
 | `withdraw` | `{container:{x,y,z, side?, sneak?}, items:[ItemFilter], fromInputs?=false}` | 走过去按请求数量取物。默认取已识别产物槽或普通仓储槽；`fromInputs:true`才明确取机器输入。不能因空限制槽拒绝圆石就把它认作输出；读原生槽声明、实际接受情况，角色不明则保守拒绝并说明可用screen选槽，不默默取走待加工输入。不可回填输出槽若原生最小整/半组超过所需数则不取，返回pickupLimited |
@@ -732,7 +750,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 | `craft` | `{id, meta?=0, count?=1, recipe?=0, table?:{x,y,z}}`，或 `{grid:[9 格], gives?:{id,meta?,count?}, rounds?=1, table?}` | 手工合成：用身上的材料按配方摆好、取成品。第一种写法按服务器自己知道的配方：`count` 是想要的个数，`recipe` 是 `recipe.find` 里的 `index`。第二种写法由调用方把摆法说出来，见下 |
 | `process` | `{machine:{x,y,z}, inputs:[{id,meta?,count}], circuit?, fluids?:[{id,meta?,count}], expect?:[{id,meta?,count}], bus?:{x,y,z}, wait?=180, leave?=false}` | 用一台 GT 机器加工一批：把原料放进去，等它做完，把产物取回来。`machine` 是单方块机器，或多方块机器的主机。`wait` 是最多等多少秒（5–3600）。其余见下 |
 | `use` | `{item?:{id,meta?}, on?:{x,y,z}, entity?:{uuid,dim}, approach?:"walk"\|"current", side?, hit?:{x,y,z}, times?=1(≤64), every?=4(1–40 tick), sneak?=false, left?=false}` | 右键一下，像玩家那样：手里拿着 `item`（不给就是空手，这时必须给 `on` 或 `entity`），对着空中（不给目标：吃、喝、穿戴、打开它自己的界面）、方块 `on` 或实体 `entity`（会先走过去）。可以指定点哪个面、点面上的哪一点、连点几下。见下 |
-| `hold` | `{ticks(1–1200), jump?, sneak?, toward?:{x,z}, range?=1, y?, above?}` | 按住几个键一段时间，像玩家那样：`jump` 跳（空格）、`sneak` 潜行（Shift）、`toward` 朝那一列方块的中心按住前进（边走边转向它）。不找路、不挖不放，前面有什么就撞上什么。按了会怎样由世界和身上穿的东西决定（穿着开着的直升机背包，按住跳是往上升、按住潜行是往下降）。到 `ticks`、脚到 `y`（从下往上升到它，或从上往下降到它）、离地高度到 `above`（同样两个方向；0 是落地）、或者离 `toward` 水平不到 `range` 格时松手结束。见下 |
+| `hold` | `{ticks(1–1200), jump?, sneak?, sprint?, jumpAtEdge?, fly?, toward?:{x,z}, range?=1, y?, above?}` | 按住几个键一段时间，像玩家那样：`jump` 跳（空格）、`sneak` 潜行（Shift）、`toward` 朝一个点按住前进（边走边转向它）：整数表示那一列方块，取它的中心；其他数就是那个点本身（比这旧的身体只接受整数）。不找路、不挖不放，前面有什么就撞上什么。按了会怎样由世界和身上穿的东西决定（穿着开着的直升机背包，按住跳是往上升、按住潜行是往下降）。给了 `toward` 时，`sprint` 按住疾跑键（和玩家一样的条件下才跑：向前、不饿、不在水里），`jumpAtEdge` 在身体还站得住的最后一 tick 按跳（下一步脚下就什么都没有了，不管边缘朝哪个方向），这样助跑和跳过缺口是一个任务。`fly`（true 或 false）先连按两下跳，像玩家开始或结束创造模式的那种飞行一样：只对可以飞的 bot 生效（`BotStatus` 的 `canFly`），不管是什么给的；不能飞时什么也不做。在地上时第一下是起跳，脚离地后飞行才开始。飞行中按住跳上升、按住潜行下降，每 tick 给速度加减 0.15 格，和客户端的做法一样；都不按就悬停，任务结束后也一样；碰到地面时飞行结束。不认识 `fly` 的旧身体会忽略它，结果里也没有 `flying`。到 `ticks`、脚到 `y`（从下往上升到它，或从上往下降到它）、离地高度到 `above`（同样两个方向；0 是落地）、或者离 `toward` 水平不到 `range` 格（最小 0.05）时松手结束。N tick 的任务，键正好按住 N tick：下一 tick 一开始、还没按任何键时结束，排在它后面的任务就在这同一 tick 开始，所以一个接一个的 hold 之间键不会松开（比这旧的身体要晚一 tick 才开始下一个任务，中间那一 tick 没有键按着）。`jumpAtEdge` 只看脚底下有什么；比这旧的身体把身旁的方块也当成地面，挨着方块时不跳。身体最后顶着身旁一个方块时，结果里有 `pushing:{x,y,z,id}`；头顶正上方有方块时（再升 0.05 就撞上）有 `headAgainst:{x,y,z,id}`；带着 `toward` 在地面上潜行、最后一 tick 因为前面地面到头而没有移动时有 `atEdge:true`（游戏不让潜行的玩家走下去）。见下 |
 | `wait` | `{ticks}` | 原地等待 |
 
 规则和边界：
@@ -741,6 +759,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
   没有合适工具时，一挖就碎的东西（雪、草）徒手挖，石头之类则以 `no_tool` 失败，消息写着方块要的工具类别和等级、身上每件工具为什么不行（不是这一类、等级不够、一点进度都没有），`detail.needs` 同 `bot.probe`。区域任务碰到这种方块跳过时，原因里也写着要的类别和等级。
   不动带数据的方块（箱子、机器）、液体、基岩和紧挨岩浆的方块，记入 `result.skipped`。
 - **放**：必须有相邻的方块可以依附，够得着，自己不能站在那一格。没处依附的记入 skipped。
+- **贴着指定的邻格、朝指定的方向放**（`place` 每一格的 `against` 和 `look`，`fill` 整个盒子的同名参数；不和 `blockMeta` 一起给）：给朝向由放法决定、又不记在 meta 里的方块用。`against` 是点哪个邻格：这一格的 `below`、`above`、`north`、`south`、`west`、`east`。`look` 是点的时候脸朝哪边：`north`、`south`、`west`、`east`，离水平 70° 以上是 `up` / `down`（离 65° 那条线不到 5°、或者离两个方向的分界不到 10° 的都不算，这样没站在格子正中也能放出要的）。身体找一个站位：够得着那个面上的一点、那个面朝着眼睛、从那里看过去是这个方向；走过去，蹲着点。要点的邻格还没有的先放一放，别的方块放下以后再试；最后放弃的带着原因进 `skipped`。走之前身体先看能点到的那些站位：没有一个有地面（脚下是整块方块、格子里是半砖、或者是水），bot 又没有可以垫脚的方块或者不许垫，就不去找路，这一格马上带着原因进 `skipped`，原因里写着脚得在哪些高度（`nothing to stand on for it: the click on the block above it can only be made with the feet at y 70 to 74, and no place within reach at those heights has a floor; …`）；任务里别的格子还走得到时先做它们，因为它们放下的方块可能就是那块地面。结果里有 `cameOutAs`：`[{x,y,z, block:"id/meta", front?, connections?}]`，最多列 32 个这样放的方块（`cameOutAsNotListed` 是没列的个数）：`front` 是格雷科技机器正面所在的面，`connections` 是格雷科技管道、线缆接上的面。没有这些字段的旧身体会忽略它们、照老样子放；它的结果里没有 `cameOutAs`，可以据此分辨。
 - **放成指定的 meta**（`place` 的 `blockMeta`、`blueprint` 里朝向由放法决定的方块）：游戏里决定的是方块自己的两段代码。先是 `onBlockPlaced`，看点的是哪个面、点在面上哪一点（原木顺着点的那个面的轴；台阶和楼梯点在侧面上半是倒的）——身体对任何方块都原样调它；再是 `onBlockPlacedBy`，看放的人：朝哪看（楼梯往远离人的方向升，熔炉、箱子正面朝人），活塞、发射器还看人站得多近多高——这一段身体认得原版的那些方块类，所以也认得继承它们的方块（各个 mod 的楼梯）。方块类自己另写了这一段的，身体预料不到：照平常的放法放，放完对照，不对就记在 `cameOutDifferent` 里（见结果）。
   - 玩家放的时候视线就是从眼睛到点的那一点的方向，所以身体先算出哪几种点法（点哪个邻格的哪个面、上半还是下半）能放出这个 meta，再走到一个站位：够得着、点的那个面朝着眼睛、从那里看过去的方向给这个 meta（离两个方向的分界至少 10 度）。站好以后转头、蹲着点。
   - 哪种点法都放不出来：记入 skipped，原因写着放出来会是哪几种（`no click gives /9 with minecraft:spruce_stairs:0: placed in this cell it comes out as /0, …, /7`）。能放出来、但要点的那个邻格没有方块：原因写着要点在哪（`to come out as /8 it has to be placed by clicking the upper half of the side of a block north, south, west or east of it; or the underside of the block above it; there is no such block there`），像没处依附一样，别的格放好以后再试一遍。找不到那样的站位：原因写着要朝哪看、站在哪边（`unreachable: found nowhere to stand that is in reach and gives /2 (looking south as it clicks, so standing north of the point it clicks)`）。那一格已经是同一种方块、meta 不对：不动它，记入 skipped。
@@ -765,12 +784,12 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
   往抽屉里放：已经装着同一种的那格优先，其次是还没指定物品的空格；都没有就算放不下。
 - **`blueprint`**：
   - 不给 `clear` 时一块都不挖；挡着的位置跳过，留在结果的 `blockedBy` 里。带数据的方块、液体、基岩在任何情况下都不挖。
-  - 一格只从“脚不低于它”的位置放，所以楼板和屋顶从同层或更高的站位铺，避免把自己封在底下；收尾可能换站位，最终位置以实际结果为准。
+  - 像玩家那样放，`place`、`fill`、`flatten` 也这样挑格子：站在哪儿，就把够得着、旁边有方块可点的格子都放了，先放低的，从下面、旁边、上面都可以。够得着的放完了，就做一次寻路，走到能放剩下的格子里最近最低的那些（一次最多 24 格）的地方。它可能把自己围在地板、墙或屋顶里面；收尾可能换站位，最终位置以实际结果为准。
   - 材料不够时去 `supply` 取（一次按接下来要用的顺序尽量多拿）；哪种都取不到的，先跳过继续放别的，最后以 `no_material` 失败，`error.detail.missing` 列出每种缺多少。没给 `supply` 也是这样。
   - 挖出来的东西背包满时送去 `dropoff`，建筑材料留在身上。
   - 结束时（成功或失败）结果里有 `now`：`{cells, done, toPlace, byHand, blocked, extra}`，以及各最多 8 项的 `materials`（还缺的）、`byHandBlocks`、`blockedBy`、`extraBlocks`。
     够不着又没有垫脚方块时带 `needsClimbingBlocks:true`。
-  - 同一层连着 3 格走不到时，这一层剩下的格子不再一格一格去试，记在 `skipped` 的 `"not tried: 3 cells of this layer in a row were unreachable"` 下（原来和真的走不到的一起记成 `unreachable`）：换个地方站（比如先走到屋顶上）再跑一次，它们多半够得着。
+  - （`place`、`fill`、`flatten` 也一样。）一次寻路对它的那些格子都找不到路时，这些格子按寻路给的原因记在 `skipped` 的 `unreachable` 下。连着 3 次这样、中间一格也没放上，剩下的格子不再去试，记在 `"not tried: no way was found to any of the 72 nearest and lowest cells before these"` 下：换个地方站（比如先走到屋顶上），或者允许垫方块，再跑一次。
   - 重新执行会接着做：已经对的格子不动。
 - **`craft`**：
   - 材料和工具必须已经在身上（先 `withdraw`）。普通耗材按整批轮数预检；实际携带物声明有合成返还时只预检一轮，不按矿辞名字猜可复用次数。每轮只摆一份、正常点击取一次成品，走游戏真实的消耗/返还逻辑，取回余料后重新检查下一轮。工具中途损坏或返回了不能再用的物品时以 `no_material` 停下，`error.detail.missing` 列下一轮差多少（格式同 `recipe.find` 的 `ingredients`），已经做出的保留、材料和耐久不恢复；开工前普通耗材不足时列整批差多少。
@@ -802,7 +821,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
   - **对着液体**（`on` 是水、岩浆这类）：没有哪一下点击能瞄准液体，客户端的准星看穿液体。玩家装水是看着水面右键：准星落在水后面、下面的实心方块上（或者够得着的地方什么都没有），点那个方块没起作用，桶或单元沿视线找到液体源方块装进去。身体照做：走到看得见那一格液体的地方（看的是液体本身：中间的液体源方块会挡住视线，流动的液体不挡），看着它看得见的那个面（不给 `side` 先试上面；那个面上先找一点，看着它时准星穿过液体、在 4.5 格内落在一个方块上，比如液体下面的底、后面的墙；没有这样的点才看一个只看得见的点），右键准星下的方块（没有就只对着空中用），没起作用再对着空中用一次。结果不带 `side`，带 `lookedAt`（看的是哪个面）、`liquid:{fluid, name, source}`（`source:false` 是流动的液体，桶和单元只装得了源方块）、`crosshair:{x,y,z,side,block}`（右键点到的是哪个方块）或 `crosshairNone:true`、`fluidContainer`（手里那件在游戏的流体登记里装这种液体是什么：`filledIs:{id,meta,name}`；它自己存流体的带 `holdsFluidItself`；都不是 `none:true`）。找不到看得见它的地方以 `out_of_reach` 失败，消息写着；它上面一格是同一种液体时还写着这一格在液面下面。液体点完以后可能流回来，看 `blockNow`。实测（正式服存档的副本，意见簿 f24 的两格水源）：空桶点 (-484,62,79) 装满一桶，那一格变成流动的水；空单元点 (-524,62,30) 8 下：那格水的西面埋在沙砾里，身体看着它的上面，第一下装成一个水单元，那一格水被取走、没有流回成源方块，后 7 下什么都没有；修以前同样两下都没有任何反应。准星为什么要落在方块上：IC2 的单元只在点到一个方块时装液体（它没有对着空中用的动作），点空中什么也不做。实测（测试服）：一格墙洞里的水源，上面是石头，站在 4 格外看它朝向自己那一面的中间，准星穿过水落在 4.5 格外的后墙，够不着，单元对着空中用、没装上；改成看那一面的下半部分，准星落在水下面的底上，装上了。拿水桶点坑底的上面，水倒进坑里。
   - **连点**：`times` 是右键几下，`every` 是两下之间隔几 tick——就是玩家按住右键。手里的东西中途用光了，后面几下照样点（手里是空的）。中途打开了界面就不再点。例：手里拿着一组东西对抽屉正面 `times:2`，第二下是“双击”，身上所有同类的都放进去。
   - 结果里多 `clicks`（实际点了几下）和 `side`（点的是哪个面）；空手时 `used` 是 `"an empty hand"`。
-  - **手里是方块时**（以及点完那一格变了时），结果里还有 `placeCell:{x,y,z, before, now, clicked?}`：手里的方块会进的那一格，点之前和现在是什么。游戏放进的是点的那个面外面的一格；点的方块自己一碰就让开（草、薄雪、藤蔓）时是它自己那一格（`clicked:true`）。拿着方块点了、那一格没变时，`notPlaced` 照游戏放方块前自己做的检查依次写明是哪一条没过：点的方块有界面、又没蹲着时点击给了它（它打开了界面，蹲着点才是对着它放）、那一格被什么占着、有什么站在那一格里、方块自己的规矩说它不能立在那里（梯子要贴着实心方块、火把要有地方挂）、服务器或别的 mod 拒绝了，都不是时照实说看不出原因。实测：意见簿 f16 那一下（拿着梯子点墙的西面），梯子其实放进了西边那一格，以前结果只写着“点的那一格还是混凝土”，模型以为放了个空。对着方块点的，还有 `blockBefore`、`blockNow`（`注册名/meta`）：点之前和现在那一格是什么，方块变了、没了都看得出。那一格有方块实体（机器、箱子）时还有 `dataChanged:[{key, was?, now?}]`：它自己存的数据（NBT，摊平成 `mFacing`、`gt.covers[0].d` 这样的路径）里点完以后变了的值，最多 30 个（多的数在 `dataChangedMore`）；点之前两 tick 里就在自己变的（进度、电量）不算，去掉了几个写在 `dataMovingLeftOut`。实测：扳手点输出总线上表面中间 `mFacing` 5 → 1。
+  - **手里是方块时**（以及点完那一格变了时），结果里还有 `placeCell:{x,y,z, before, now, clicked?}`：手里的方块会进的那一格，点之前和现在是什么。游戏放进的是点的那个面外面的一格；点的方块自己一碰就让开（草、薄雪、藤蔓）时是它自己那一格（`clicked:true`）。拿着方块点了、那一格没变时，`notPlaced` 照游戏放方块前自己做的检查依次写明是哪一条没过：点的方块有界面、又没蹲着时点击给了它（它打开了界面，蹲着点才是对着它放）、那一格被什么占着、机器人自己站在那一格里（服务端检查时不算放方块的人，会放行；拦下它的是玩家自己的游戏，身体同样拦下，点击仍然会给到点的那个方块）、有别的什么站在那一格里、方块自己的规矩说它不能立在那里（梯子要贴着实心方块、火把要有地方挂）、服务器或别的 mod 拒绝了，都不是时照实说看不出原因。实测：意见簿 f16 那一下（拿着梯子点墙的西面），梯子其实放进了西边那一格，以前结果只写着“点的那一格还是混凝土”，模型以为放了个空。对着方块点的，还有 `blockBefore`、`blockNow`（`注册名/meta`）：点之前和现在那一格是什么，方块变了、没了都看得出。那一格有方块实体（机器、箱子）时还有 `dataChanged:[{key, was?, now?}]`：它自己存的数据（NBT，摊平成 `mFacing`、`gt.covers[0].d` 这样的路径）里点完以后变了的值，最多 30 个（多的数在 `dataChangedMore`）；点之前两 tick 里就在自己变的（进度、电量）不算，去掉了几个写在 `dataMovingLeftOut`。实测：扳手点输出总线上表面中间 `mFacing` 5 → 1。
   - 实测：凿子左键结构混凝土，凿子界面输入格里放着 /3 时那一格变成 /3；输入格空着时是同组下一种（/7 → /8）。
   - **`left:true` 是左键**（要给 `on`）：按下马上松开，像玩家点一下。对按下有反应的东西照样反应（拿着凿子左键方块就是在原地凿成凿子里选好的样子；一碰就碎的方块会碎），要挖一会儿的方块不会被挖掉。空手左键可用快捷栏空格，或通过原生换格把手持物移到背包空格；均没有才是 `inventory_full`。结果始终带 `left`与实际 `clicks`。
 - **`process`**：
@@ -837,6 +856,12 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
   - process不自动代办单方块装液或额外按钮操作；已支持的流体格、按钮可通过screen.*按玩家方式另做，不是整台机器都不能用。
 - **门和电梯**：走路时会开门（原版木门、栅栏门、以及配置 `doorBlocks` 里的门，如木匠方块的卷帘门），走过去以后随手关上；铁门这类只能用红石开的不行。会走楼梯、爬梯子（见上）。
   会坐 OpenBlocks 电梯（站上去，相当于跳一下上楼、蹲一下下楼）。门打不开或电梯不动时换别的路。
+- **走直线**：路线是四个方向上一格接一格的格子，所以穿过空地时是一段阶梯形；bot 并不照着这样走。在平地上，它沿路线往前看最多 12 步，找出能沿直线走到的最远一步：所走的这条线下面有地面、旁边没有岩浆或火，身体宽度碰到的每一格都是空的；然后走过去，离终点两格之外时疾跑（配置 `sprint`）。它不会斜着穿过落差、水、门或墙角，但可以贴着它们的边缘走。搜索本身仍按阶梯形计算，所以选哪条路线不变。
+- **跳过缺口**：路线可以从一块地面跳过没有地面的格子，直着跳或斜着跳，落到更高、同高或更低的地面上（整块方块或台阶都算）。规划哪些跳跃，是按游戏自己的移动规则算出来的：身体先在跳跃的这条线上站稳，在还站得住的最后一刻起跳，起点允许前后差十分之一格；这样算下来落得到对面地面的跳跃都会规划，此外不再要求余量。直着跳：同一高度三格，高一格两格，低一格或更多四格，低很多时五格；没有往上超过一格的跳跃。只有在落下的那一 tick 开始之前身体已经在对面地面的上方，才算跳成，因为游戏先让身体下落再让它前移。走得比平常慢的身体（效果、穿戴的东西）按它自己的速度规划；不从冰、灵魂沙或粘液块上起跳、助跑或落地。落点更低算计划中的下落：受 `maxDrop` 限制，而且最多八格。除此之外缺口下面是什么不算：路线按每一步都做成来规划。起跳的地面和身体经过的每一格上方要有三格净空（余量很小的跳跃，或者往上跳的，要四格），落点更低时从落点往上也要是空的。缺口的格子里或紧挨着有岩浆或火时不跳，这和身体经过的任何格子一样。不能疾跑的身体（饱食度 6 或更低、失明）只会得到走着就能跳的那些。它先站到跳跃的这条线上并停稳（需要助跑时沿这条线最多退后两格，那里必须有地面），按这次跳跃的需要走或跑，在下一步就要离开地面的最后一刻起跳，在空中只在速度还不足以带它越过落点地面中间时才按住前进；落在那块地面的边沿上时，接着走到中间。已经沿着这条线带着速度冲向缺口时，不停下，直接从跑动中起跳。落到别处的跳跃算作被挡住的一步，里面写着身体是在哪里离开地面的（沿跳跃这条线多远、偏离多少、多快、走着还是跑着）和落在了哪里；行走从那里重新规划，可以把同一跳再试一次，同一跳第二次没跳到时行走以 `stuck` 结束，并写出是哪一跳。助跑和起跳点按地面实际的样子来算，用的是游戏拿来和身体碰撞的那些盒子：起跳的那一格和沿这条线往后最多两格，各按自己的高度（同高、高一格或低一格）。身体遇到往下半格的台阶接着走下去，往上半格的迈上去，高低差更大的都过不去；在站在地面上的最后一刻、到选定的起跳点之前起跳，起跳点是某一段地面结束的地方，先试行得通的最远的那个。低的一级朝着缺口的楼梯，身体来得及落到那一级上时从它的尽头起跳，来不及时（比如跑着）从上面那一级的尽头起跳。已经在跑的身体只有在平整的地面上才直接起跳；有台阶时先站到线上停稳，照算出来的那样起步。先越过低的一侧的地面（低的那级朝着跳来方向的楼梯）按那一侧的高度落地，比它的顶面低半格。比整格略低的地面（土径）按它自己的高度起跳和落地。服务器带 `-Daiplayer.dev.logJumps=true` 启动时，每一次这样的跳跃结束时都写进日志，跳到没跳到都写。这个动作在行走报告里叫 `jump across`。
+- **身体在哪一格，行走在哪里结束**：脚所在的格子是脚的高度加 0.15 后向下取整，所以站在比整格略低的地面（土径、灵魂沙）上的身体，和站在整格上一样，在那块地面上面的那一格；站在台阶或地毯上时在台阶或地毯那一格。`bot.status` 的 `block` 和所有“到了没有”的判断都按这个算。行走快结束时身体及时松开按键，滑到最后一格中间附近停下，站稳了才算到。服务器挪动了身体而不是行走自己要的（行走报告里有计数）时，手上的路线作废，从身体现在的位置重新规划。
+- **路走到哪里为止**：因为找不到路而以 `unreachable` 失败的行走，会写出路最接近目标的位置，以及那个位置之外、离目标更近、却没有路能到的最近一块地面，中间隔着几格空当、高或低多少：`no way to get there: the nearest a way gets is (x,y,z); the nearest floor past that and nearer the goal is (x,y,z), 4.0 blocks of open space away and 2 higher`。没有这样的地面时是 `no floor nearer the goal lies within 6 blocks of that`。紧挨着那个位置、高出两格或更多的地面不写；是梯子或藤蔓的，或者落差超过 `maxDrop` 的，会写出来并说明这一点。有看过却不跳的、落点离目标更近的跳跃时，接着写落点离目标最近的那一跳和不跳的原因：`the jump from (x,y,z) to (x,y,z) is not made: `，后面是 `it comes down 0.31 blocks short`、`it does not reach`、`<方块 id> at (x,y,z) is in the way of the body`，或 `it would land on <方块 id>, and jumps land only on plain ground with room over it`；跳不到的那一跳还会写出起跳点后面有多少格地面可以助跑，或身体现在不能跑。解释的是去写出来的那块地面的那一跳（看过的话），否则是落点离目标最近的那一跳。太远的失败会写出服务器的 `maxTravel`，并说明可以分段走过去，或者先传送到近处。
+- **落地**：身体按客户端自己移动时的顺序把下落告诉游戏：落到的方块先在身体还带着下落速度时得知这次下落，然后在同一 tick 得知身体在它里面。把身体弹回去的方块（比如粘液块）靠的就是这两步，所以机器人会像玩家一样弹起来。
+- **飞行**：对游戏允许像创造模式那样飞的 bot（`BotStatus` 的 `canFly`：就是那个模式，或者任何穿戴、携带的东西给的），路线可以穿过空中。一步飞行是沿六个方向之一直飞 1、2、4、8 或 16 格，经过的格要有三格净空；飞一格算 2.5 tick，走一格算 4.7，起飞和降落另加 14，所以大约七格以上的路段会飞，只有飞才到得了的地方也会飞。起飞和操控与客户端的做法一样（见 `hold` 任务的 `fly`）：瞄准这段飞行里能沿直线、身体周围留有余地到达的最远一步，在必须停下或转弯的点之前减速，在每段飞行的最后一格落地，路线从不在空中结束，在空中从不挖也不放方块。不能再飞时这一步受阻，路线会不带飞行重新规划。`goto`、`goto_player`、`follow` 的 `fly:false` 让这样的 bot 留在地面上，正在飞的话会结束飞行。步行报告里这种移动叫 `fly`。
 - **从高处下来**：直接协议旧调用省略maxDrop时，无敌最多40格、非无敌3格；大脑在支持该参数的入口明确给默认3，模型可显式选择。收尾拆脚下支撑也不能突破所选落差。
   数量按 bot 背包里实际增减的数目计。
 
@@ -849,12 +874,12 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
   这个任务垫过的每一块都在 `climbingBlocks:[{x,y,z,id,meta?,standing,takenDown?}]`（和走路的结果同一种写法；任务里每一趟路——去干活、去补给箱、去捡掉落物——垫的都算）：`standing` 是现在还在不在，`takenDown:true` 是这个任务自己把它拆了（`standing:false` 又没有 `takenDown` 的，是别的什么拿走了它）。以前留下、正好在这个任务自己要干活的格子里（要清掉的格子，或图纸要放方块的格子）因而被它挖掉的，在 `olderClimbingBlocksTakenDown:[{x,y,z,id,meta?}]`。拆了、掉落物却没回到身上的块数在 `climbingBlockDropsNotPickedUp`（拆之前和捡完以后身上垫脚方块的差；没有就不带）。`removed` 不算拆掉的自己的垫脚（原来算：意见簿 f25，放一根铁栏杆的图纸结果是 `removed 6`，这 6 块全是它自己的垫脚）。
   走路途中为了过去挖掉的方块（不是任务本身要挖的）在 `dugOnTheWay:[{x,y,z,id,meta?}]`。去 `dropoff` 卸下的东西在 `unloaded:[{id,meta,name,count}]`（卸货时只给自己留一组垫脚方块，多带的泥土、圆石会被卸掉）。
 - `give`：`{dropped}`；`deposit`：`{moved, freeSlots}`；`withdraw`：`{moved, missing?:[{id,meta?,count}],pickupLimited?}`（尚未实际获得，不只指箱子缺货；也可能空间或槽位限制）；`haul`：`{moved, trips}`；`collect`：`{pickedUpStacks, remaining?, disappearedTargets?}`。`remaining`完整列出仍在范围内的掉落物 `{entityId,id,meta,count,x,y,z,reason,capacity,itemCell?,aboveItemCell?}`；capacity是这一时刻该物品可装数量，不同堆共享槽位、不是各自预留。剩余全无容量为inventory_full，有容量但无路为unreachable，超时为stuck；不是全部捡完。目标消失且没有确认拾取或附近合并去向时带 `disappearedTargets`、以 `interrupted` 结束，不把消失算成捡到。
-- 移动类：`{block:{x,y,z}}`，`home` 另有 `dim`。**走路的结果**（`goto` `goto_player` `follow`）另外照实列出这一趟改了什么地形：`climbingBlocks:[{x,y,z,id,meta?,standing}]` 是垫下的方块（`standing` 是现在还在不在），`climbingBlocksStanding` 是还在的个数；`dugOnTheWay:[{x,y,z,id,meta?}]` 是为了过去挖掉的方块；各最多列 64 个，多的个数在 `climbingBlocksNotListed`、`dugOnTheWayNotListed`。什么都没改时没有这几项。`goto` 给了 `y` 时另有 `dy`：脚的高度减去 `y`（0 就是正好），`takeBack` 时有拆不到的另有 `notTakenBack`（个数；还剩哪些看 `climbingBlocks` 的 `standing`）。别的任务路上（去箱子、机器、液体边、捡东西……）垫了、挖了，结果里也带同样这几项（`climbingBlocks` 等、`dugOnTheWay` 等），加在那个任务自己的结果字段旁边；没有结果的失败任务也有 `result`，里面只有这几项。实测（测试服）：拿空单元去 30 格外的水边，路上挖了 10 泥土、4 沙砾，修以前结果里没有这些，挖了哪几格分不出来。
+- 移动类：`{block:{x,y,z}}`，`home` 另有 `dim`。`goto` 还带 `target:{x,y?,z}`（让它去的地方）、`range`、`distance`（脚停下的位置离目标那一列的水平距离，单位是格：到达指的是在 `range` 以内，所以 `block` 往往不是目标），给了 `y` 时还带 `dy`（脚比要求的高度高多少，低则为负）；不认识这些的旧身体只给 `block` 和 `dy`。**走路的结果**（`goto` `goto_player` `follow`）另外照实列出这一趟改了什么地形：`climbingBlocks:[{x,y,z,id,meta?,standing}]` 是垫下的方块（`standing` 是现在还在不在），`climbingBlocksStanding` 是还在的个数；`dugOnTheWay:[{x,y,z,id,meta?}]` 是为了过去挖掉的方块；各最多列 64 个，多的个数在 `climbingBlocksNotListed`、`dugOnTheWayNotListed`。什么都没改时没有这几项。`goto` 给了 `y` 时另有 `dy`：脚的高度减去 `y`（0 就是正好），`takeBack` 时有拆不到的另有 `notTakenBack`（个数；还剩哪些看 `climbingBlocks` 的 `standing`）。别的任务路上（去箱子、机器、液体边、捡东西……）垫了、挖了，结果里也带同样这几项（`climbingBlocks` 等、`dugOnTheWay` 等），加在那个任务自己的结果字段旁边；没有结果的失败任务也有 `result`，里面只有这几项。实测（测试服）：拿空单元去 30 格外的水边，路上挖了 10 泥土、4 沙砾，修以前结果里没有这些，挖了哪几格分不出来。
   `goto` 给了 `y` 的失败：
   - 目标范围里没有一格站得住（目标格里有走路不挖的东西、头顶那格有东西、或者脚下是空的而且 `climb:false`），一开始就以 `unreachable` 失败，不去找路：消息以 `nothing to stand on at the destination:` 开头，说明是哪一格是什么；`error.detail` 是 `{x,y,z, feet, head, below}`，后三个是那三格的 `{id, meta?}`（没加载是 `{loaded:false}`）。原来这种目标会被当成到了：站在低两格的地方报完成，或者垫土把楼梯口填上。
-  - `climb:false` 走不到、而允许垫方块就能到时，消息是 `no way there without stacking blocks to climb on; one that stacks N exists (climb: true allows stacking them)`，`error.detail.climbingBlocksWouldTake` 是 N；身上没有垫脚方块时消息里另说一句。
+  - `climb:false` 走不到、而允许垫方块就能到时，消息是 `no way to get there: <where the way on foot ends and why>; a way that stacks N blocks to climb on exists (climb: true allows it)`，`error.detail.climbingBlocksWouldTake` 是 N；身上没有垫脚方块时消息里另说一句。
   - **以 `stuck` 结束的走路**（任何任务都一样：走路的部分是共用的）会说出它知道的事实，写在消息里原因的后面，也写在 `goto`、`goto_player`、`give` 和走向容器的任务的 `error.detail` 里：`at:{x,y,z}` 是停下的位置；站在水里时有 `inWater:true` 和 `waterFlows`（那里的水是不是流动的水，流水会推着 bot 走）；`blocked:{x,y,z, move, why, by?:{x,y,z, block?}}` 是路线上最后没走成的那一步（它要到的格子、这一步是哪种走法、哪里不对，以及挡路的格子和它的 `id/meta`，走路说得出是哪一格时才有；只是超时的一步没有）；`blockedTimes` 是这趟路上有多少步被挡住；`serverMoves` 是走路期间服务器把 bot 传送走了几次（命令、别的 mod、插件；走路自己乘的电梯不算），不为 0 时还有 `lastServerMove:{from:{x,y,z}, to:{x,y,z}}`。bot 的移动是服务器按它按的键算出来的，没有客户端位置可供服务器纠正：身体到了它没走去的地方，要么是被传送了（这里计数），要么是被流水带走了（`waterFlows`）。原来消息只有 `kept getting blocked on the way`（意见簿 f12：一再停在水洞里的走路，分不清是不是服务器把 bot 拉了回去）。
-- `hold`：`{held, stopped, from, pos, block, onGround, aboveGround?, motion, lowest, highest, distance?, track, tanks?}`。`held` 是按了几个 tick；`stopped` 是为什么松手（`ticks` 时间到、`y` 到了那个高度、`above` 离地到了那个高度、`arrived` 到了 `toward` 的 `range` 以内）；`from`、`pos` 是开始和现在的位置（小数）；`aboveGround`、`motion` 同 `BotStatus`（松手那一刻还在动的，之后还会接着滑一段）；`lowest`、`highest` 是脚的最低、最高；`distance` 是现在离 `toward` 多远；`track` 是路上最多约 30 个点 `[{t, x,y,z, above?}]`（`t` 是第几个 tick）；`tanks` 是穿着的东西的罐 `[{slot, fluid?, name?, amount, capacity, was}]`（`was` 是开始时的量）。
+- `hold`：`{held, stopped, from, pos, block, onGround, canFly, flying, aboveGround?, motion, lowest, highest, distance?, track, tanks?}`。`held` 是按了几个 tick；`canFly`、`flying` 是现在游戏是否允许 bot 像创造模式那样飞、它是否正在这样飞（认识 `fly` 的身体总会给出这两项）；`stopped` 是为什么松手（`ticks` 时间到、`y` 到了那个高度、`above` 离地到了那个高度、`arrived` 到了 `toward` 的 `range` 以内）；`from`、`pos` 是开始和现在的位置（小数）；`aboveGround`、`motion` 同 `BotStatus`（松手那一刻还在动的，之后还会接着滑一段）；`lowest`、`highest` 是脚的最低、最高；`distance` 是现在离 `toward` 多远；`track` 是路上最多约 30 个点 `[{t, x,y,z, above?}]`（`t` 是第几个 tick）；`tanks` 是穿着的东西的罐 `[{slot, fluid?, name?, amount, capacity, was}]`（`was` 是开始时的量）。
 
 ### 托管的大脑
 

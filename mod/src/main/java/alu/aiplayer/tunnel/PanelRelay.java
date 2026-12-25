@@ -8,8 +8,11 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The server's end of one player's tunnel: every stream the client opens becomes one connection to the panel, which
@@ -30,13 +33,19 @@ public final class PanelRelay {
 
     /** As many as a browser opens to one address, and a few more for the log's stream. */
     static final int MOST_STREAMS = 16;
+    private static final int ENDED_KEPT = 4096;
     private static final int CONNECT_MS = 5000;
 
     private final String player;
     private final Frames.Sink sink;
     private final Target target;
     private final Map<Integer, Stream> streams = new HashMap<>();
-    private int newest;
+    /**
+     * The streams that ended lately, so that what still arrives for one of them does not open it again. A client
+     * sends its streams' first frames from several threads, so a higher number can come before a lower one: the
+     * order of the numbers says nothing about which stream is new.
+     */
+    private final Set<Integer> ended = new LinkedHashSet<>();
     private boolean closed;
     private volatile boolean ownerOnly;
 
@@ -61,9 +70,7 @@ public final class PanelRelay {
             if (closed) return;
             stream = streams.get(id);
             if (stream == null) {
-                // What is not newer than every stream so far is one that has ended.
-                if (Frames.type(frame) != Frames.DATA || id <= newest) return;
-                newest = id;
+                if (Frames.type(frame) != Frames.DATA || ended.contains(id)) return;
                 stream = new Stream(id);
                 if (streams.size() >= MOST_STREAMS) {
                     stream.refuse(503, "Service Unavailable", "Too many requests at once.");
@@ -212,6 +219,12 @@ public final class PanelRelay {
             }
             synchronized (streams) {
                 streams.remove(id);
+                ended.add(id);
+                if (ended.size() > ENDED_KEPT) {
+                    Iterator<Integer> oldest = ended.iterator();
+                    oldest.next();
+                    oldest.remove();
+                }
             }
             if (tell) sink.send(Frames.close(id));
             if (open != null) open.close();

@@ -12,7 +12,8 @@ import { blockColorName } from '../packdata/blocks.ts'
 import { gameName } from '../packdata/names.ts'
 import type { PackData } from '../packdata/index.ts'
 import { DEFAULT_SANDBOX_LIMITS, runProgram } from '../script/sandbox.ts'
-import type { SandboxHooks, SandboxLimits, SandboxOutcome } from '../script/sandbox.ts'
+import type { SandboxHooks, SandboxLimits, SandboxOutcome, StoreRequest } from '../script/sandbox.ts'
+import { ProgramStore, ProgramStoreError } from '../store/program-store.ts'
 import { DEFAULT_RESULT_MAX_CHARS } from '../tools/types.ts'
 import { DRAFT_MAX_CELLS, DRAFT_MAX_KINDS, DRAFT_MAX_SIDE, DraftError, blockCount, parseDraft } from './draft.ts'
 import type { DraftKind } from './draft.ts'
@@ -69,6 +70,8 @@ export class DesignWorkspace {
   private readonly now: () => number
   /** Slots with a program running (one program at a time per slot; each of the two lines has its own). */
   private readonly running = new Set<string>()
+  /** What programs keep from one run to the next (store.* in a program). */
+  readonly kept: ProgramStore
 
   constructor(opts: DesignOptions) {
     this.drafts = new DraftStore(path.join(opts.dataDir, 'drafts'))
@@ -76,6 +79,7 @@ export class DesignWorkspace {
     this.packdata = opts.packdata
     this.limits = { ...DEFAULT_SANDBOX_LIMITS, ...(opts.limits ?? {}) }
     this.now = opts.now ?? Date.now
+    this.kept = new ProgramStore(opts.dataDir, this.now)
   }
 
   /** A block's display name: from the item table if it is there, otherwise from the block color table. */
@@ -151,6 +155,20 @@ export class DesignWorkspace {
     return { files, remoteData }
   }
 
+  /** One store operation from a program: the text it gets back, or why it can't be done. */
+  private store(request: StoreRequest): { ok: true; text: string } | { ok: false; error: string } {
+    try {
+      if (request.op === 'get') return { ok: true, text: this.kept.get(request.key) ?? '' }
+      if (request.op === 'delete') return { ok: true, text: String(this.kept.delete(request.key)) }
+      if (request.op === 'keys') return { ok: true, text: JSON.stringify(this.kept.keys()) }
+      if (request.op === 'set') this.kept.set(request.key, request.value)
+      return { ok: true, text: '' }
+    } catch (e) {
+      if (e instanceof ProgramStoreError) return { ok: false, error: e.message }
+      throw e
+    }
+  }
+
   /**
    * Runs a program in the sandbox, checks the drafts it saved and writes them to disk. Whatever happened to the
    * program itself (an error, a timeout, running out of memory) is in outcome and isn't thrown; only when the
@@ -193,7 +211,7 @@ export class DesignWorkspace {
           },
         },
         { ...this.limits, timeoutMs },
-        opts.hooks,
+        { onStore: (request) => this.store(request), ...opts.hooks },
       )
       const saved: DraftSummary[] = []
       const rejected: ProgramRun['rejected'] = []

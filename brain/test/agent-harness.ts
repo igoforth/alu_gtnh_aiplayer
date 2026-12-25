@@ -152,6 +152,8 @@ export function says(text: string, calls: { name: string; input?: unknown; id?: 
 export class ScriptedLlm implements LlmClient {
   readonly requests: GenerateRequest[] = []
   readonly script: Scripted[] = []
+  /** Stands for a model API that loads deferred tool definitions itself: requests then carry deferredTools. */
+  loadsFoundTools = false
   /**
    * How to answer once the script is used up. seen is all text newly seen in this step (the text and tool results in
    * the last user message).
@@ -373,10 +375,15 @@ export interface MakeAgentOptions {
   packdata?: PackData
   /** This start is an upgrade from old data with a single line. */
   migrated?: boolean
+  /** The last session was in another world (both lines are told once). */
+  worldChange?: import('../src/store/world.ts').WorldChange | undefined
+  worldChangeTold?: ((line: LineName) => void) | undefined
   /** The brain's clock (the real one when absent). */
   now?: () => number
   /** The squad the bot is in (store/squad.ts). */
   squad?: SquadStore
+  /** What the helpers' model settings say about its context window (agent/window.ts). */
+  helperWindow?: { contextWindow?: number; maxOutputTokens?: number }
 }
 
 export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
@@ -423,7 +430,7 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
     models: {
       talk: { llm: () => (has('talk') ? talk : undefined), canSee: () => opts.vision === true },
       work: { llm: () => (has('work') ? llm : undefined), canSee: () => opts.vision === true },
-      ...(helper ? { helper: { llm: () => helper, name: () => "the helpers' model", canSee: () => opts.vision === true } } : {}),
+      ...(helper ? { helper: { llm: () => helper, name: () => "the helpers' model", canSee: () => opts.vision === true, window: () => opts.helperWindow ?? {} } } : {}),
     },
     helperSteps: () => helperSteps.value,
     ...(opts.askWaitMs !== undefined ? { askWaitMs: () => opts.askWaitMs! } : {}),
@@ -461,6 +468,7 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
     ...(opts.routineLimits ? { routineLimits: opts.routineLimits } : {}),
     ...(opts.packdata ? { packdata: opts.packdata } : {}),
     ...(opts.migrated ? { migrated: true } : {}),
+    ...(opts.worldChange ? { worldChange: opts.worldChange, ...(opts.worldChangeTold ? { worldChangeTold: opts.worldChangeTold } : {}) } : {}),
     ...(opts.now ? { now: opts.now } : {}),
     ...(opts.squad ? { squad: opts.squad, squadPollMs: 10 } : {}),
   })
@@ -508,7 +516,7 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
         return status(p)
       }
     },
-    restart: (overrides = {}) => makeAgent({ ...opts, migrated: false, ...overrides, dir: tmp.dir, persisted, talkPersisted, links, game, llm, talk, ...(helper ? { helper } : {}) }),
+    restart: (overrides = {}) => makeAgent({ ...opts, migrated: false, worldChange: undefined, ...overrides, dir: tmp.dir, persisted, talkPersisted, links, game, llm, talk, ...(helper ? { helper } : {}) }),
   }
   return harness
 }

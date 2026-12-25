@@ -1,7 +1,8 @@
 // How tool parameter schemas are written and checked. Supports only the small part of JSON Schema that the tool
 // definitions actually use.
-// The check is lenient in two ways along the way: numbers written as strings ("64") and booleans written as strings
-// ("true").
+// Before the check the input is repaired (repair): a value written as a string where the schema takes no string is
+// read as what it stands for: a number ("64"), a boolean ("true"), or an object or array written as JSON text
+// ("[{\"id\":\"minecraft:dirt\"}]"). Models do this mostly when they call a tool without its schema in front of them.
 
 export type Schema =
   | { type: 'string'; description?: string; enum?: string[]; minLength?: number; maxLength?: number }
@@ -67,6 +68,61 @@ export function pos(description?: string): ObjectSchema {
   return obj({ x: int(), y: int(), z: int() }, ['x', 'y', 'z'], description)
 }
 
+// ── Repairing ──
+
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+/**
+ * The input as the schema means it, where a value was written as a string in a place that takes no string: JSON text
+ * of an object or an array where one is expected, a number where a number is, "true"/"false" where a boolean is.
+ * A string in a place that takes a string is never touched, and a string that does not stand for the expected kind
+ * stays as it is for the check to report. Objects and arrays are gone through by their own schemas.
+ */
+export function repair(schema: Schema, value: unknown): unknown {
+  switch (schema.type) {
+    case 'string':
+      return value
+    case 'number':
+    case 'integer':
+      return typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : value
+    case 'boolean':
+      return value === 'true' ? true : value === 'false' ? false : value
+    case 'array': {
+      if (typeof value === 'string') {
+        const read = parsed(value)
+        if (!Array.isArray(read)) return value
+        value = read
+      }
+      return Array.isArray(value) ? value.map((item) => repair(schema.items, item)) : value
+    }
+    case 'object': {
+      if (typeof value === 'string') {
+        const read = parsed(value)
+        if (!isRecord(read)) return value
+        value = read
+      }
+      if (!isRecord(value)) return value
+      // fromEntries creates own data properties (including a literal __proto__ key), not prototype assignments.
+      const out: Record<string, unknown> = Object.fromEntries(Object.entries(value))
+      for (const [key, sub] of Object.entries(schema.properties)) {
+        if (!Object.hasOwn(out, key) || out[key] === undefined || out[key] === null) continue
+        Object.defineProperty(out, key, { value: repair(sub, out[key]), enumerable: true, configurable: true, writable: true })
+      }
+      return out
+    }
+  }
+}
+
 // ── Checking ──
 
 export type ValidationResult = { ok: true; value: unknown } | { ok: false; errors: string[] }
@@ -89,7 +145,6 @@ function check(schema: Schema, value: unknown, path: string, errors: string[]): 
     }
     case 'number':
     case 'integer': {
-      if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) value = Number(value)
       if (typeof value !== 'number' || !Number.isFinite(value)) {
         errors.push(`${where} must be a number`)
         return value
@@ -103,8 +158,6 @@ function check(schema: Schema, value: unknown, path: string, errors: string[]): 
       return value
     }
     case 'boolean': {
-      if (value === 'true') return true
-      if (value === 'false') return false
       if (typeof value !== 'boolean') errors.push(`${where} must be true or false`)
       return value
     }
@@ -148,9 +201,9 @@ function check(schema: Schema, value: unknown, path: string, errors: string[]): 
   }
 }
 
-/** Checks the arguments and returns them tidied up (extra fields removed, numeric strings turned into numbers). */
+/** Checks the arguments and returns them repaired and tidied up (extra fields removed). */
 export function validate(schema: Schema, input: unknown): ValidationResult {
   const errors: string[] = []
-  const value = check(schema, input ?? {}, '', errors)
+  const value = check(schema, repair(schema, input ?? {}), '', errors)
   return errors.length > 0 ? { ok: false, errors: errors.slice(0, 8) } : { ok: true, value }
 }

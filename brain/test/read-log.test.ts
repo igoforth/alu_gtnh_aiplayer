@@ -7,7 +7,7 @@ import type { LineName } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
 import { FakeGame, chat, makeAgent, reply, taskEnded, told } from './agent-harness.ts'
 import type { GenerateRequest } from '../src/llm/index.ts'
-import { tmpDir } from './helpers.ts'
+import { reachable, tmpDir } from './helpers.ts'
 import { hears, toolContext } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
@@ -205,7 +205,7 @@ describe('read_log: both lines can call it, and the original is found again afte
     const h = makeAgent()
     h.talk.enqueue(reply('', [{ name: 'read_log', input: { kinds: ['heard'] } }]), reply('Found it'))
     await hears(h, chat('Steve', 'Alu do you remember what I said yesterday'))
-    assert.deepEqual(['read_log', 'run_program'].map((name) => h.talk.requests[0]!.tools.some((tool) => tool.name === name)), [true, false])
+    assert.deepEqual(['read_log', 'run_program'].map((name) => reachable(h.talk.requests[0]!.tools).includes(name)), [true, false])
     const result = h.talk.requests.at(-1)!.messages.at(-1)!.content[0]!
     assert.ok(result.type === 'tool_result' && !result.isError)
     assert.match(result.type === 'tool_result' ? result.content : '', /^Activity log, kinds heard: 1 entry matches; here is #\d+, oldest first\.\n#\d+ \[[\d-]+ [\d:]+\] talk · chat Steve: Alu do you remember what I said yesterday\n/)

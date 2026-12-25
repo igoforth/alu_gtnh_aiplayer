@@ -88,8 +88,8 @@ export function methodsSection(methods: readonly Method[], opts: { readOnly?: bo
   const lines = [
     _('# Base methods'),
     opts.readOnly
-      ? _('A record of how this base makes things: what the owner taught, and what she decided herself. total_materials follows this record when breaking an item down into its materials; base_methods shows all of it. You can only read it here; put anything that should be recorded or changed into the text you hand back.')
-      : _('A record of how this base makes things: what the owner taught, and what you decided yourself. total_materials follows this record when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry.'),
+      ? _("The squad's shared record of this base in this world: how it makes things (what the owner taught, and what she decided herself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it. You can only read it here; put anything that should be recorded or changed into the text you hand back.")
+      : _("The squad's shared record of this base in this world: how it makes things (what the owner taught, and what you decided yourself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry."),
   ]
   const parts = methods.filter((m): m is Extract<Method, { kind: 'part' }> => m.kind === 'part')
   const order = methods.find((m): m is Extract<Method, { kind: 'order' }> => m.kind === 'order')
@@ -119,30 +119,35 @@ export function methodsSection(methods: readonly Method[], opts: { readOnly?: bo
     )
   }
   if (order) lines.push(_('When nothing more specific is recorded, the ways in order of preference: {{ways}}{{credit}}', { ways: order.ways.join(' > '), credit: credit(order) }))
-  const thingsText = things === 1 ? _('the recipe chosen for 1 specific item') : _('the recipes chosen for {{n}} specific items', { n: things })
-  const machinesText = machines === 1 ? _('what 1 machine is for') : _('what {{n}} machines are for', { n: machines })
-  if (things > 0 && machines > 0) lines.push(_('Also recorded: {{things}} and {{machines}}. base_methods has the details.', { things: thingsText, machines: machinesText }))
-  else if (things > 0) lines.push(_('Also recorded: {{things}}. base_methods has the details.', { things: thingsText }))
-  else if (machines > 0) lines.push(_('Also recorded: {{machines}}. base_methods has the details.', { machines: machinesText }))
+  const locations = methods.filter((m) => m.kind === 'location').length
+  const setups = methods.filter((m) => m.kind === 'setup').length
+  const also = [
+    ...(things > 0 ? [things === 1 ? _('the recipe chosen for 1 specific item') : _('the recipes chosen for {{n}} specific items', { n: things })] : []),
+    ...(machines > 0 ? [machines === 1 ? _('what 1 machine is for') : _('what {{n}} machines are for', { n: machines })] : []),
+    ...(locations > 0 ? [locations === 1 ? _('1 location') : _('{{n}} locations', { n: locations })] : []),
+    ...(setups > 0 ? [setups === 1 ? _('1 setup') : _('{{n}} setups', { n: setups })] : []),
+  ]
+  if (also.length > 0) lines.push(_('Also recorded: {{things}}. base_methods has the details.', { things: also.join(_(', ')) }))
   return lines.join('\n')
 }
 
 /**
- * The "this server" section: which server this instance is connected to and the rules the owner wrote for it. It is a
- * setting of this instance, not part of its memory: something like "this is the test server, use materials freely" is
+ * The "this world" section: what the owner calls the world the server has loaded (or the save's name while they gave
+ * none) and the rules the owner wrote for it. Each world has its own (store/world-settings.ts). It is the owner's
+ * setting, not part of its memory: something like "this is the test server, use materials freely" is
  * written here, another server has its own, and it doesn't move along with the memory. The same for both lines.
  */
 export function environmentSection(environment: { name: string; rules: string }): string | undefined {
   const name = environment.name.trim()
   const rules = environment.rules.trim()
   if (name.length === 0 && rules.length === 0) return undefined
-  const lines = [
-    _('# This server'),
-    name.length > 0
-      ? _('The owner calls the server you are on now "{{name}}". This section holds the settings the owner wrote for this server, not something you remembered: another server would have different ones.', { name })
-      : _('This section holds the settings the owner wrote for this server, not something you remembered: another server would have different ones.'),
-  ]
-  if (rules.length > 0) lines.push(`${_('The rules the owner wrote for this place, in their own words:')}\n${rules}`)
+  const lines = [_('# This world')]
+  if (rules.length === 0) lines.push(_('You are in the world "{{name}}". The owner has written no rules for this world.', { name }))
+  else {
+    const theirs = _('What follows was written by the owner for this world on the control panel; it is theirs, not your memory, and other worlds have their own.')
+    lines.push(name.length > 0 ? `${_('You are in the world "{{name}}".', { name })} ${theirs}` : theirs)
+    lines.push(`${_("The owner's rules for this world, in their own words:")}\n${rules}`)
+  }
   return lines.join('\n')
 }
 
@@ -176,11 +181,11 @@ export function manualSection(manuals: readonly ManualListing[], line: ToolLine 
     line === 'talk'
       ? _('How each kind of job is done is written in the manuals, and the work line reads them itself before it acts. When you need to answer questions about such things, or want to give the work line clearer instructions, you can read them with read_manual.')
       : line === 'helper'
-        ? _('How each kind of job is done and how to use the tools and programs are written in the manuals, not here; read them with read_manual. For drawing drafts, see the design manual; for calling tools from a program, see the routines manual.')
+        ? _('How each kind of job is done and how to use the tools and programs are written in the manuals, not here; read them with read_manual. For drawing drafts, see the design manual; for what a program can use and how it calls tools, see the programs manual.')
         : _('How each kind of job is done is written in the manuals, not here. Before you do one of the kinds of things below, if you have not read the matching manual in this conversation yet, read it with read_manual first, then act; "Current state" says which manuals\' text is still in this conversation, and you don\'t need to read those again.')
   const lines = [_('# Manuals'), head, ...manuals.map(manualEntry)]
   if (manuals.some((m) => m.source === 'user' && !m.self)) {
-    lines.push(_("Manuals written by the owner cover what is particular to this server and this base; where they differ from other manuals, the owner's manuals win."))
+    lines.push(_("Manuals written by the owner say how the owner wants things done; where they differ from other manuals, the owner's manuals win."))
   }
   return lines.join('\n')
 }

@@ -15,7 +15,7 @@ import { HelperStore } from '../src/store/helpers.ts'
 import { HELPER_TOOLS, TALK_TOOLS, WORK_TOOLS } from '../src/tools/index.ts'
 import { askedInAll, chat, held, lineCalls, llmDown, makeAgent, reply, told } from './agent-harness.ts'
 import type { AgentHarness, MakeAgentOptions, ScriptedLlm } from './agent-harness.ts'
-import { tmpDir, waitFor } from './helpers.ts'
+import { reachable, tmpDir, waitFor } from './helpers.ts'
 
 const it = base.extend('h', () => setup())
 
@@ -275,8 +275,8 @@ describe('helpers: the work line sends one out', () => {
 describe('helpers: look up, change nothing', () => {
   // A model that can't see images: no view_area or view_image (as with the two lines)
   const OFFERED = [
-    'worker_status', 'get_status', 'look_around', 'scan_area', 'inspect_block', 'inspect_item', 'find_blocks', 'list_containers', 'inspect_entity',
-    'list_designs', 'run_program', 'view_draft', 'find_item', 'find_recipes', 'find_in_storage', 'find_machines', 'find_quests', 'get_quest',
+    'worker_status', 'get_status', 'look_around', 'scan_area', 'inspect_block', 'trace_network', 'inspect_item', 'find_blocks', 'list_containers', 'inspect_entity',
+    'list_designs', 'run_program', 'view_draft', 'find_item', 'find_recipes', 'find_in_containers', 'find_machines', 'find_quests', 'get_quest',
     'read_guide', 'task_status', 'base_methods', 'list_manuals', 'read_manual', 'report_problem',
     // The two computer tools that read (a screen, a file); what they would type they refuse for a helper (computers.test.ts)
     'computer_edit', 'computer_screen',
@@ -289,7 +289,8 @@ describe('helpers: look up, change nothing', () => {
     h.helper!.enqueue(reply('Nothing to look up.'))
     h.agent.helpers.access('talk').start('Just take a look')
     await h.helper!.asked(1)
-    const names = h.helper!.requests[0]!.tools.map((tool) => tool.name)
+    // In its list or found by searching (find_tools names them)
+    const names = reachable(h.helper!.requests[0]!.tools)
     assert.deepEqual([...names].sort(), [...OFFERED].sort())
     for (const name of ['say', 'whisper', 'tell_worker', 'stop_work', 'ask', 'start_helper', 'helper_status', 'remember', 'forget', 'set_reminder', 'set_base_method', 'todo', 'write_manual', 'publish_draft', 'delete_draft', 'go_to', 'start_routine', 'run_command']) {
       assert.equal(names.includes(name), false, name)

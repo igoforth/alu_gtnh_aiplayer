@@ -125,18 +125,18 @@ describe('prompts in English', () => {
       '# In-game guide\nThis modpack comes with an in-game guide (the book players open with G in the game, 7 pages)',
       '# Your name\nYour in-game name is Alu. Other names people may use for you: Lulu, Al.',
       '# Owners\nOnly these players can direct you: Steve, Alex.',
-      '# This server\nThe owner calls the server you are on now "Test server". This section holds the settings the owner wrote for this server',
-      '\nThe rules the owner wrote for this place, in their own words:\nUse any materials you like.\n',
+      '# This world\nYou are in the world "Test server". What follows was written by the owner for this world on the control panel',
+      "\nThe owner's rules for this world, in their own words:\nUse any materials you like.\n",
       [
         '# Base methods',
-        'A record of how this base makes things: what the owner taught, and what you decided yourself. total_materials follows this record when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry.',
+        "The squad's shared record of this base in this world: how it makes things (what the owner taught, and what you decided yourself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry.",
         'How each kind of part is made (2 entries, by ore dictionary prefix):',
         '- plate ← Bending Machine, from ingot (set by the owner: one ingot per plate)',
         '- stick (Steel only) ← Extruder (set by you)',
         'Treated as ready-made, not broken down further: ingot (this whole kind) (set by the owner: stop at ingots); Stone (minecraft:stone) (set by you)',
         'When two ways use the same materials (tools don\'t count as materials): use Crafting Table, not Assembler, but only when the Crafting Table recipe needs no tools (set by the owner: the assembler needs power)',
         'When nothing more specific is recorded, the ways in order of preference: Crafting Table > Assembler (set by the owner: crafting by hand uses no power)',
-        'Also recorded: the recipe chosen for 1 specific item and what 1 machine is for. base_methods has the details.',
+        'Also recorded: the recipe chosen for 1 specific item, what 1 machine is for. base_methods has the details.',
       ].join('\n'),
       '# Your memory\n(Nothing remembered yet)',
     ]) {
@@ -147,7 +147,7 @@ describe('prompts in English', () => {
     assert.match(alone, /\n# Owners\nNo owner list is set: any player on the server can ask you for help\./)
     assert.match(alone, /open with G in the game, 1 page\)/)
     assert.match(alone, /\n# Base methods\n.*\n\(Nothing recorded yet\.\)\n/)
-    assert.equal(alone.includes('# This server'), false)
+    assert.equal(alone.includes('# This world'), false)
     assert.equal(CJK.test(alone), false)
   })
 
@@ -156,8 +156,8 @@ describe('prompts in English', () => {
     const system = buildHelperPrompt({ botName: 'Alu', steps: 40, memory: [], manuals: [{ name: 'design', summary: 'Read before drawing a schematic.', source: 'default' }], methods: [METHODS[0]!] })
     assert.match(system, /^You are the part of Alu's mind that she sent out to think about one thing\. Alu is a player/)
     assert.match(system, /Your step limit is 40 \(each model call is one step\)\./)
-    assert.match(system, /For drawing drafts, see the design manual; for calling tools from a program, see the routines manual\./)
-    assert.match(system, /what she decided herself\. .*You can only read it here; put anything that should be recorded or changed into the text you hand back\./)
+    assert.match(system, /For drawing drafts, see the design manual; for what a program can use and how it calls tools, see the programs manual\./)
+    assert.match(system, /what she decided herself\), .*You can only read it here; put anything that should be recorded or changed into the text you hand back\./)
     assert.match(system, /- plate ← Bending Machine, from ingot \(set by the owner: one ingot per plate\)/)
     assert.match(system, /# Her memory \(read-only: this is the same one both lines see every turn\)\n\(Nothing remembered yet\)$/)
     assert.equal(CJK.test(system), false)

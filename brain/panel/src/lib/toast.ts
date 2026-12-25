@@ -1,6 +1,6 @@
 // The one-line notice at the bottom of the page: an action's result, or why it failed.
 
-import { createStore } from './store'
+import { aboutBot, createStore } from './store'
 
 export interface ToastState {
   message: string
@@ -9,7 +9,7 @@ export interface ToastState {
   seq: number
 }
 
-export const toastStore = createStore<ToastState | null>(null)
+export const toastStore = createStore<ToastState | null>(null, 'shared')
 
 let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -24,3 +24,6 @@ export function hideToast(): void {
   clearTimeout(timer)
   toastStore.set(null)
 }
+
+// What it says was about the bot shown before
+aboutBot(hideToast)

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
+import { buildAnthropicBody } from '../src/llm/anthropic-messages.ts'
 import { createClient } from '../src/llm/index.ts'
+import type { Message, ToolSpec } from '../src/llm/index.ts'
 import { anthropicConfig, assistant, has, thinking, toolCall, toolResult, user } from './helpers.ts'
 import type { MockReply } from './mock-llm.ts'
 import { GO_TO, SAY, fails, mockLlm, request } from './llm-harness.ts'
@@ -254,6 +256,87 @@ describe('the Anthropic-compatible adapter', () => {
     llm.enqueue({ status: 400, errorType: 'invalid_request_error', errorMessage: 'malformed tool input' })
     await fails(client().generate(request([user('go'), assistant(thinking('t', 's'), 'a'), user('next')])), { kind: 'bad_request' })
     assert.equal(llm.requests.length, 2)
+  })
+
+  describe('tools found by search (toolSearch)', () => {
+    const DEFERRED: ToolSpec[] = [
+      { name: 'dig_blocks', description: 'Dig', inputSchema: { type: 'object', properties: { blocks: { type: 'array' } } } },
+      { name: 'fill_area', description: 'Fill', inputSchema: { type: 'object', properties: {} } },
+    ]
+    const SEARCHED: Message[] = [
+      user('dig there'),
+      { role: 'assistant', content: [{ type: 'tool_call', id: 'tu_f', name: 'say', input: { message: 'looking' } }] },
+      { role: 'user', content: [{ type: 'tool_result', toolCallId: 'tu_f', content: 'Found 1 tool.\n\n## dig_blocks (terrain)…', toolReferences: ['dig_blocks'] }] },
+    ]
+
+    it('native: every deferred definition is sent with defer_loading after the loaded tools, the cache marker stays on the last loaded tool, and a search result goes as tool_reference blocks', async () => {
+      llm.enqueue({ text: 'ok' })
+      const c = client({ options: { toolSearch: 'native' } })
+      assert.equal(c.loadsFoundTools, true)
+      await c.generate(request(SEARCHED, { deferredTools: DEFERRED }))
+      const body = llm.requests[0]!.body
+      assert.deepEqual(body.tools, [
+        { name: 'say', description: 'Say something', input_schema: SAY.inputSchema },
+        { name: 'go_to', description: 'Walk', input_schema: GO_TO.inputSchema, cache_control: { type: 'ephemeral' } },
+        { name: 'dig_blocks', description: 'Dig', input_schema: DEFERRED[0]!.inputSchema, defer_loading: true },
+        { name: 'fill_area', description: 'Fill', input_schema: DEFERRED[1]!.inputSchema, defer_loading: true },
+      ])
+      assert.deepEqual(body.messages[2], { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu_f', content: [{ type: 'tool_reference', tool_name: 'dig_blocks' }] }] })
+    })
+
+    it('native: the loaded part of the request is the same before and after a search, so the cached prefix (tools, then system) still matches', () => {
+      const config = anthropicConfig('https://api.anthropic.com')
+      const before = buildAnthropicBody(config, request([user('dig there')], { deferredTools: DEFERRED }))
+      const after = buildAnthropicBody(config, request(SEARCHED, { deferredTools: DEFERRED }))
+      assert.deepEqual([after.tools, after.system], [before.tools, before.system])
+      assert.deepEqual((after.messages as unknown[])[0], (before.messages as unknown[])[0])
+    })
+
+    it('native: a reference to a name that is not among the deferred definitions is not sent (the API answers 400 to one); that result goes as its text, and so does a failed search', () => {
+      const config = anthropicConfig('https://api.anthropic.com')
+      const result = (part: object) => {
+        const messages: Message[] = [SEARCHED[0]!, SEARCHED[1]!, { role: 'user', content: [{ type: 'tool_result', toolCallId: 'tu_f', content: 'as text', ...part }] }]
+        return ((buildAnthropicBody(config, request(messages, { deferredTools: DEFERRED })).messages as { content: object[] }[])[2]!.content[0] as { content: unknown }).content
+      }
+      assert.deepEqual(result({ toolReferences: ['gone_tool', 'fill_area'] }), [{ type: 'tool_reference', tool_name: 'fill_area' }])
+      assert.equal(result({ toolReferences: ['gone_tool'] }), 'as text')
+      assert.equal(result({ toolReferences: ['say'] }), 'as text')
+      assert.equal(result({ toolReferences: ['dig_blocks'], isError: true }), 'as text')
+      // Without deferred definitions in the request nothing is a reference
+      const plain = buildAnthropicBody(config, request(SEARCHED)).messages as { content: { content: unknown }[] }[]
+      assert.equal(plain[2]!.content[0]!.content, 'Found 1 tool.\n\n## dig_blocks (terrain)…')
+    })
+
+    it("auto is native for Anthropic's own address and call for any other; call sends no deferred definition and gives the search result as its text", async () => {
+      assert.equal(createClient(anthropicConfig('https://api.anthropic.com'), { retry: false }).loadsFoundTools, true)
+      assert.equal(createClient(anthropicConfig('https://api.anthropic.com/v1/messages'), { retry: false }).loadsFoundTools, true)
+      assert.equal(createClient(anthropicConfig('https://api.deepseek.com/anthropic'), { retry: false }).loadsFoundTools, false)
+      assert.equal(createClient(anthropicConfig('https://api.anthropic.com', { options: { toolSearch: 'call' } }), { retry: false }).loadsFoundTools, false)
+      assert.equal(client().loadsFoundTools, false)
+      llm.enqueue({ text: 'ok' })
+      await client().generate(request(SEARCHED, { deferredTools: DEFERRED }))
+      const body = llm.requests[0]!.body
+      assert.deepEqual(body.tools.map((tool: { name: string; defer_loading?: boolean }) => [tool.name, tool.defer_loading]), [['say', undefined], ['go_to', undefined]])
+      assert.equal(body.messages[2].content[0].content, 'Found 1 tool.\n\n## dig_blocks (terrain)…')
+    })
+
+    it('native refused by the API (an older model): the same request goes again without deferred definitions, and the client says from then on that found tools are not loaded', async () => {
+      llm.enqueue({ status: 400, errorType: 'invalid_request_error', errorMessage: 'tools.2.defer_loading: Extra inputs are not permitted' }, { text: 'ok' }, { text: 'again' })
+      const c = client({ options: { toolSearch: 'native' } })
+      const result = await c.generate(request(SEARCHED, { deferredTools: DEFERRED }))
+      assert.deepEqual(result.message.content, [{ type: 'text', text: 'ok' }])
+      assert.equal(c.loadsFoundTools, false)
+      assert.equal(llm.requests[1]!.body.tools.length, 2)
+      assert.equal(llm.requests[1]!.body.messages[2].content[0].content, 'Found 1 tool.\n\n## dig_blocks (terrain)…')
+      await c.generate(request(SEARCHED, { deferredTools: DEFERRED }))
+      assert.equal(llm.requests.length, 3)
+      assert.equal(llm.requests[2]!.body.tools.length, 2)
+      // Any other 400 is not taken for that refusal
+      llm.enqueue({ status: 400, errorType: 'invalid_request_error', errorMessage: 'max_tokens: must be positive' })
+      const other = client({ options: { toolSearch: 'native' } })
+      await fails(other.generate(request(SEARCHED, { deferredTools: DEFERRED })), { kind: 'bad_request' })
+      assert.equal(other.loadsFoundTools, true)
+    })
   })
 
   const answers: [string, MockReply, Parameters<typeof fails>[1]][] = [

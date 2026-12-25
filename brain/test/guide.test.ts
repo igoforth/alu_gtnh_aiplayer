@@ -15,7 +15,7 @@ import type { ToolContext } from '../src/tools/types.ts'
 import { FakeGame, chat, helperCalls, lineCalls, makeAgent, modelCalls, reply, told } from './agent-harness.ts'
 import { EBF, VF, buildGuidePackdata, pythonMissing } from './fixture-guide.ts'
 import { writeStructureFixture } from './fixture-structures.ts'
-import { openPackData, tmpDir } from './helpers.ts'
+import { openPackData, reachable, tmpDir } from './helpers.ts'
 import { hears, ok, toolContext } from './tool-harness.ts'
 
 const it = base.extend('f', () => setup())
@@ -432,8 +432,8 @@ describe.skipIf(skip)('the in-game guide: the work line and helpers', () => {
     assert.deepEqual([work.isError, helper.isError], [false, false])
     assert.equal(work.content, helper.content)
     assert.match(work.content, /^2 guide page\(s\) about Vacuum Freezer /)
-    for (const llm of [h.llm, h.helper!]) assert.ok(llm.requests[0]!.tools.some((tool) => tool.name === 'read_guide'))
-    assert.equal(h.talk.requests[0]!.tools.some((tool) => tool.name === 'read_guide'), false)
+    for (const llm of [h.llm, h.helper!]) assert.ok(reachable(llm.requests[0]!.tools).includes('read_guide'))
+    assert.equal(reachable(h.talk.requests[0]!.tools).includes('read_guide'), false)
     const talk = await lineCalls(h, 'talk', 'read_guide', { id: VF.id, meta: VF.meta }, 'Alu how does the freezer work')
     assert.deepEqual([talk.isError, talk.content], [true, `Not done: "read_guide" is a helper's tool, not the talk line's. Put what you want to know to ask in plain words: a helper looks it up with read_guide and its answer comes back as that call's result.`])
     // Called in a program written by a helper: it gets the whole page, without the limit for a single result
