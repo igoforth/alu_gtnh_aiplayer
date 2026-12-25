@@ -1,5 +1,11 @@
 package alu.aiplayer.util;
 
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.TreeSet;
+
+import net.minecraft.enchantment.Enchantment;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTBase;
@@ -46,12 +52,8 @@ public final class Nbt {
             if (rest.startsWith("[")) {
                 int end = rest.indexOf(']');
                 if (end < 0 || !(here instanceof NBTTagList)) return null;
-                int i;
-                try {
-                    i = Integer.parseInt(rest.substring(1, end));
-                } catch (NumberFormatException e) {
-                    return null;
-                }
+                String index = rest.substring(1, end);
+                int i = Reflect.or(-1, () -> Integer.parseInt(index));
                 NBTTagList list = (NBTTagList) here;
                 if (i < 0 || i >= list.tagCount()) return null;
                 here = element(list, i);
@@ -59,8 +61,7 @@ public final class Nbt {
                 if (rest.startsWith(".")) rest = rest.substring(1);
                 continue;
             }
-            if (!(here instanceof NBTTagCompound)) return null;
-            NBTTagCompound c = (NBTTagCompound) here;
+            if (!(here instanceof NBTTagCompound c)) return null;
             // Keys may hold dots themselves ("gt.covers"): the longest key that fits wins.
             String key = null;
             for (Object k : c.func_150296_c()) {
@@ -90,15 +91,14 @@ public final class Nbt {
 
     private static JsonElement json(NBTBase tag, Limits l, int depth) {
         if (tag == null) return new JsonPrimitive("(nothing)");
-        if (tag instanceof NBTTagCompound) {
-            NBTTagCompound c = (NBTTagCompound) tag;
+        if (tag instanceof NBTTagCompound c) {
             JsonObject o = new JsonObject();
             // An item stack is saved under a number that means nothing outside this server: say which item it is.
             ItemStack stack = asStack(c);
             if (stack != null) {
-                o.addProperty("item", String.valueOf(Item.itemRegistry.getNameForObject(stack.getItem())));
-                o.addProperty("meta", stack.getItemDamage());
-                o.addProperty("count", stack.stackSize);
+                J.put(o,
+                    "item", String.valueOf(Item.itemRegistry.getNameForObject(stack.getItem())), "meta", stack.getItemDamage(),
+                    "count", stack.stackSize);
                 try {
                     o.addProperty("name", Names.displayName(stack));
                 } catch (Throwable ignored) {}
@@ -115,7 +115,7 @@ public final class Nbt {
                 l.cut = true;
                 return o;
             }
-            for (Object k : new java.util.TreeSet<Object>(c.func_150296_c())) {
+            for (Object k : new TreeSet<Object>(c.func_150296_c())) {
                 String key = (String) k;
                 if (stack != null && (key.equals("id") || key.equals("Count") || key.equals("Damage"))) continue;
                 if (l.used > l.chars) {
@@ -177,36 +177,37 @@ public final class Nbt {
             l.used += v.length * 6;
             return a;
         }
-        if (tag instanceof NBTBase.NBTPrimitive) {
-            NBTBase.NBTPrimitive p = (NBTBase.NBTPrimitive) tag;
+        if (tag instanceof NBTBase.NBTPrimitive p) {
             l.used += 8;
-            byte id = tag.getId();
-            if (id == 5 || id == 6) return new JsonPrimitive(p.func_150286_g());
-            return new JsonPrimitive(p.func_150291_c());
+            return new JsonPrimitive(number(p));
         }
         l.used += 10;
         return new JsonPrimitive(tag.toString());
+    }
+
+    private static Number number(NBTBase.NBTPrimitive p) {
+        if (p.getId() == 5 || p.getId() == 6) return p.func_150286_g();
+        return p.func_150291_c();
     }
 
     /**
      * Every value of a tree under its path ({@code mFacing}, {@code gt.covers[2].data}), as text: to tell what changed
      * between two moments. Arrays too long to write out are written as their length and a hash, so that a change shows.
      */
-    public static java.util.Map<String, String> flatten(NBTBase root) {
-        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+    public static Map<String, String> flatten(NBTBase root) {
+        Map<String, String> out = new LinkedHashMap<>();
         flatten(root, "", out, 0);
         return out;
     }
 
-    private static void flatten(NBTBase tag, String path, java.util.Map<String, String> out, int depth) {
+    private static void flatten(NBTBase tag, String path, Map<String, String> out, int depth) {
         if (tag == null || out.size() >= 4000) return;
-        if (tag instanceof NBTTagCompound) {
-            NBTTagCompound c = (NBTTagCompound) tag;
+        if (tag instanceof NBTTagCompound c) {
             if (depth >= 10) {
                 out.put(path, "(" + c.func_150296_c().size() + " keys, " + c.hashCode() + ")");
                 return;
             }
-            for (Object k : new java.util.TreeSet<Object>(c.func_150296_c())) {
+            for (Object k : new TreeSet<Object>(c.func_150296_c())) {
                 String key = (String) k;
                 flatten(c.getTag(key), path.isEmpty() ? key : path + "." + key, out, depth + 1);
             }
@@ -226,18 +227,16 @@ public final class Nbt {
         }
         if (tag instanceof NBTTagByteArray) {
             byte[] v = ((NBTTagByteArray) tag).func_150292_c();
-            out.put(path, v.length <= 16 ? java.util.Arrays.toString(v) : "(" + v.length + " bytes, " + java.util.Arrays.hashCode(v) + ")");
+            out.put(path, v.length <= 16 ? Arrays.toString(v) : "(" + v.length + " bytes, " + Arrays.hashCode(v) + ")");
             return;
         }
         if (tag instanceof NBTTagIntArray) {
             int[] v = ((NBTTagIntArray) tag).func_150302_c();
-            out.put(path, v.length <= 16 ? java.util.Arrays.toString(v) : "(" + v.length + " numbers, " + java.util.Arrays.hashCode(v) + ")");
+            out.put(path, v.length <= 16 ? Arrays.toString(v) : "(" + v.length + " numbers, " + Arrays.hashCode(v) + ")");
             return;
         }
-        if (tag instanceof NBTBase.NBTPrimitive) {
-            NBTBase.NBTPrimitive v = (NBTBase.NBTPrimitive) tag;
-            byte id = tag.getId();
-            out.put(path, id == 5 || id == 6 ? String.valueOf(v.func_150286_g()) : String.valueOf(v.func_150291_c()));
+        if (tag instanceof NBTBase.NBTPrimitive v) {
+            out.put(path, String.valueOf(number(v)));
             return;
         }
         out.put(path, tag.toString());
@@ -252,7 +251,7 @@ public final class Nbt {
             .size() != 2 || !c.hasKey("id", 99) || !c.hasKey("lvl", 99)) return null;
         int id = c.getShort("id"), lvl = c.getShort("lvl");
         try {
-            net.minecraft.enchantment.Enchantment[] all = net.minecraft.enchantment.Enchantment.enchantmentsList;
+            Enchantment[] all = Enchantment.enchantmentsList;
             if (id < 0 || id >= all.length || all[id] == null) return null;
             return all[id].getTranslatedName(lvl);
         } catch (Throwable t) {
@@ -266,11 +265,7 @@ public final class Nbt {
         byte idType = c.getTag("id")
             .getId();
         if (idType != 2 && idType != 3) return null;
-        try {
-            ItemStack s = ItemStack.loadItemStackFromNBT(c);
-            return s == null || s.getItem() == null ? null : s;
-        } catch (Throwable t) {
-            return null;
-        }
+        ItemStack s = Reflect.or(null, () -> ItemStack.loadItemStackFromNBT(c));
+        return s == null || s.getItem() == null ? null : s;
     }
 }

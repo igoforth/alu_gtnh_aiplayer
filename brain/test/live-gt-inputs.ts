@@ -4,12 +4,11 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { BridgeClient } from '../src/bridge/client.ts'
-import { BridgeApi } from '../src/bridge/api.ts'
 import type { Item, TaskInfo } from '../src/bridge/protocol.ts'
 import { RecipeBook } from '../src/packdata/recipes.ts'
 import { ALL_TOOLS, runTool, type ToolContext } from '../src/tools/index.ts'
-import { BRAIN_ROOT, REPO_ROOT, TESTSERVER_BRIDGE_PORT, TOKEN_FILE, openRcon, until } from './live-brain.ts'
+import { observe } from './live-script.ts'
+import { BRAIN_ROOT, REPO_ROOT, TESTSERVER_BRIDGE_PORT, openRcon, until } from './live-brain.ts'
 import { RESERVED_PORTS } from './ports.ts'
 
 const ts = path.join(REPO_ROOT, 'testserver')
@@ -26,8 +25,8 @@ const stack = (meta: number, count: number, id = gt): Item => ({ id, meta, count
 const raw = (n: number) => stack(2896,n), sulfur = (n: number) => stack(2022,n), mold = (n: number) => stack(32359,n)
 const dir = path.join(BRAIN_ROOT, 'packdata'), recipes = RecipeBook.load(dir)?.book
 assert.ok(recipes, 'needs this pack’s exported recipe book')
-const client = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: TESTSERVER_BRIDGE_PORT }), token: () => fs.readFileSync(TOKEN_FILE, 'utf8').trim(), clientName: 'live-gt-inputs' })
-const game = new BridgeApi(client), rc = await openRcon()
+const { observer: client, game } = observe('live-gt-inputs')
+const rc = await openRcon()
 let started: TaskInfo | undefined
 const ctx = { botName: bot, bridge: game, packdata: { dir, recipes }, hooks: { taskStarted: (t: TaskInfo) => { started = t } }, now: Date.now } as ToolContext
 const failures: string[] = [], wanted = process.argv[2]
@@ -89,7 +88,6 @@ async function checkState(input: Item[], bag: Item[], out: Item[] = [], special:
   console.log(JSON.stringify(seen))
   assert.deepEqual(seen,{ input: stock(input), special: stock(special), battery:{}, output:{}, bag:stock(bag), chest:stock(out) })
 }
-client.start()
 try {
   await until('bridge', () => client.isConnected(), 12000)
   if (!(await game.botList()).bots?.some(b => b.name === bot && b.online)) await game.botSpawn({name:bot, ...machine})

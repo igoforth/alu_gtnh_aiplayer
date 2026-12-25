@@ -5,21 +5,20 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { BridgeClient } from '../src/bridge/client.ts'
-import { BridgeApi } from '../src/bridge/api.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import { ManualStore } from '../src/store/manuals.ts'
 import { MemoryStore } from '../src/store/memory.ts'
 import { ALL_TOOLS, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/index.ts'
-import { BRAIN_ROOT, TESTSERVER_BRIDGE_PORT, TOKEN_FILE, assertPrivateTestserver, openRcon, sleep, until } from './live-brain.ts'
+import { observe } from './live-script.ts'
+import { BRAIN_ROOT, assertPrivateTestserver, openRcon, sleep, until } from './live-brain.ts'
 
 assertPrivateTestserver()
 const dir = process.argv[2] ?? fs.mkdtempSync(path.join(os.tmpdir(), 'process-receipts-'))
 fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
 console.log('Evidence:', dir)
-const client = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: TESTSERVER_BRIDGE_PORT }), token: () => fs.readFileSync(TOKEN_FILE, 'utf8').trim(), clientName: 'receipt-acceptance' })
-const bridge = new BridgeApi(client), bot = 'ReceiptTest', machine = { x: 10, y: 190, z: 7 }, chest = { ...machine, x: 9 }
+const { observer: client, game: bridge } = observe('receipt-acceptance')
+const bot = 'ReceiptTest', machine = { x: 10, y: 190, z: 7 }, chest = { ...machine, x: 9 }
 const rcon = await openRcon(), send = rcon.send
 const packdata = loadPackData(path.join(BRAIN_ROOT, 'packdata'))
 let started = ''
@@ -52,7 +51,6 @@ const failures: Error[] = []
 async function check(fn: () => Promise<void>) { try { await fn() } catch (e) { console.error(e); failures.push(e as Error) } }
 let spawned = false, switchSpawned = false
 const operator = 'ReceiptSwitch'
-client.start()
 try {
   await until('bridge', () => client.isConnected(), 10000)
   assert.ok(!(await bridge.botList()).bots?.some(b => b.name === bot && b.online), `${bot} already in use`)

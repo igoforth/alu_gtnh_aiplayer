@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { truncateOldToolResults } from '../src/agent/compaction.ts'
 import { manualsInContext } from '../src/agent/context.ts'
 import { commonPrompt, corePrompt, defaultPersona } from '../src/agent/prompt.ts'
@@ -8,6 +8,9 @@ import { setFallbackLanguage } from '../src/i18n/index.ts'
 import type { Message } from '../src/llm/index.ts'
 import { ManualStore, manualText } from '../src/store/manuals.ts'
 import { DEFAULT_MANUALS_DIR, chat, makeAgent, reply, told } from './agent-harness.ts'
+import { hears } from './tool-harness.ts'
+
+const it = base.extend('h', () => makeAgent())
 
 /** The line for the model that says "which manuals' contents are still in this conversation". */
 function manualLine(userText: string): string {
@@ -15,13 +18,9 @@ function manualLine(userText: string): string {
 }
 
 describe('manuals: the prompt lists only a table, and they are read when needed', () => {
-  it("Both lines' system prompts have the table of manuals (the default ones and the owner's, each with a sentence on when to read it), and the details of each kind of job aren't in the prompt; the work line's says to read before acting, the talk line's only that it can read them too", async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it("Both lines' system prompts have the table of manuals (the default ones and the owner's, each with a sentence on when to read it), and the details of each kind of job aren't in the prompt; the work line's says to read before acting, the talk line's only that it can read them too", async ({ h }) => {
     h.manuals.save({ name: 'base-layout', summary: 'When you need to find the storage, machines or crafting tables in the base.', body: 'The storage is around (100,64,200).' })
-    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
-    h.agent.handleEvent(told('Go to the storage'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
     const work = h.llm.requests[0]!.system ?? ''
     const talk = h.talk.requests[0]!.system ?? ''
     for (const system of [work, talk]) {
@@ -39,16 +38,12 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     assert.equal(talk.includes('read it with read_manual first, then act'), false)
   })
 
-  it('How long the Chinese system prompts may get: the core of each line, and the whole prompt with the table of manuals', async (t) => {
+  it('How long the Chinese system prompts may get: the core of each line, and the whole prompt with the table of manuals', async () => {
     // The limits below are in Chinese characters
     setFallbackLanguage('zho')
-    t.onTestFinished(() => setFallbackLanguage('eng'))
     const h = makeAgent()
-    t.onTestFinished(h.cleanup)
     h.manuals.save({ name: '基地布局', summary: '要在基地里找仓库、机器、工作台时看。', body: '仓库在 (100,64,200) 一带。' })
-    h.agent.handleEvent(chat('Steve', 'Alu 在吗'))
-    h.agent.handleEvent(told('去仓库'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu 在吗'), told('去仓库'))
     const work = h.llm.requests[0]!.system ?? ''
     const talk = h.talk.requests[0]!.system ?? ''
     assert.match(work, /先用 read_manual 看完再动手/)
@@ -89,12 +84,9 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     assert.ok(rest.talk < 4050, `the talk system prompt without its table of manuals is ${rest.talk} chars`)
   })
 
-  it("The talk line's prompt has two facts: only writing without calling a tool ends the turn; what takes many steps to look up can be given to the work line, with the steps per turn of each line taken from the settings. The work line's prompt has neither", async (t) => {
+  it("The talk line's prompt has two facts: only writing without calling a tool ends the turn; what takes many steps to look up can be given to the work line, with the steps per turn of each line taken from the settings. The work line's prompt has neither", async () => {
     const h = makeAgent({ settings: { lineSteps: { talk: 12, work: 80 } } })
-    t.onTestFinished(h.cleanup)
-    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
-    h.agent.handleEvent(told('Go to the storage'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
     const talk = h.talk.requests[0]!.system ?? ''
     const facts =
       "- If a step only writes text and calls no tool, the turn ends there. If you said \"I'll check\" but called no tool in that step and handed nothing to the work line, nobody will follow up afterwards."
@@ -107,41 +99,31 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     assert.match(corePrompt('talk', 'Alu'), /Your step limit per turn is 20 \(at the limit you get one more step to wrap up, talking only\), and the work line's is 60\./)
   })
 
-  it("The owner wrote in the settings what this world is called and its rules: both lines' system prompts have this section every turn, with the original words and stating that these are the owner's for this world and not its memory; when the owner changes it, the next turn has the new one; with neither written there is no such section", async (t) => {
+  it("The owner wrote in the settings what this world is called and its rules: both lines' system prompts have this section every turn, with the original words and stating that these are the owner's for this world and not its memory; when the owner changes it, the next turn has the new one; with neither written there is no such section", async () => {
     const h = makeAgent({ settings: { environment: { name: 'Test server', rules: 'Use materials freely, no need to ask me about each one.\nLeave the row of chests at (100,64,200) alone.' } } })
-    t.onTestFinished(h.cleanup)
     h.memory.set('note', 'Steel ingots are in the main storage')
-    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
-    h.agent.handleEvent(told('Go to the storage'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
     const section = '# This world\nYou are in the world "Test server". What follows was written by the owner for this world on the control panel; it is theirs, not your memory, and other worlds have their own.\nThe owner\'s rules for this world, in their own words:\nUse materials freely, no need to ask me about each one.\nLeave the row of chests at (100,64,200) alone.\n\n# Base methods\n'
     for (const system of [h.llm.requests[0]!.system ?? '', h.talk.requests[0]!.system ?? '']) assert.ok(system.includes(section), system.slice(-600))
 
     // Moved to production: the owner wrote only the name and no rules
     h.settings.environment = { name: 'Main server', rules: '' }
-    h.agent.handleEvent(told('Go once more'))
-    await h.agent.whenIdle()
+    await hears(h, told('Go once more'))
     const moved = h.llm.requests.at(-1)!.system ?? ''
     assert.ok(moved.includes('# This world\nYou are in the world "Main server". The owner has written no rules for this world.\n\n# Base methods\n'), moved.slice(-400))
     assert.equal(moved.includes('Use materials freely'), false)
     // Only rules, no name
     h.settings.environment = { name: '', rules: 'Mine in the mining world.' }
-    h.agent.handleEvent(told('Go once more'))
-    await h.agent.whenIdle()
+    await hears(h, told('Go once more'))
     assert.ok((h.llm.requests.at(-1)!.system ?? '').includes('# This world\nWhat follows was written by the owner for this world on the control panel; it is theirs, not your memory, and other worlds have their own.\nThe owner\'s rules for this world, in their own words:\nMine in the mining world.\n\n# Base methods\n'))
     // Both empty: the section isn't there
     h.settings.environment = { name: ' ', rules: '' }
-    h.agent.handleEvent(told('Go once more'))
-    await h.agent.whenIdle()
+    await hears(h, told('Go once more'))
     assert.equal((h.llm.requests.at(-1)!.system ?? '').includes('# This world'), false)
   })
 
-  it("Both lines' prompts: the common part is the same; the talk line's begins with who sees what it writes and what to use for speaking in the game, the work line's says that it operates the body and how it reports; neither has the other's part", async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
-    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
-    h.agent.handleEvent(told('Go to the storage'))
-    await h.agent.whenIdle()
+  it("Both lines' prompts: the common part is the same; the talk line's begins with who sees what it writes and what to use for speaking in the game, the work line's says that it operates the body and how it reports; neither has the other's part", async ({ h }) => {
+    await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
     const work = h.llm.requests[0]!.system ?? ''
     const talk = h.talk.requests[0]!.system ?? ''
     const common = commonPrompt('Alu')
@@ -177,12 +159,9 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     assert.equal(/queue: true/.test(talk), false)
   })
 
-  it("What the owner changes on the panel is the talk line's speaking style: it becomes his version with everything else as before; the work line's prompt doesn't have it", async (t) => {
+  it("What the owner changes on the panel is the talk line's speaking style: it becomes his version with everything else as before; the work line's prompt doesn't have it", async () => {
     const h = makeAgent({ settings: { persona: '- Speak only like a pirate, and call yourself {{name}}.' } })
-    t.onTestFinished(h.cleanup)
-    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
-    h.agent.handleEvent(told('Go to the storage'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
     const talk = h.talk.requests[0]!.system ?? ''
     assert.match(talk, /# Speaking style\n- Speak only like a pirate, and call yourself Alu\.\n\n# Remembering/)
     assert.equal(talk.includes(defaultPersona().split('\n')[0]!), false, 'the default style is not mixed in')
@@ -191,55 +170,43 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     assert.equal((h.llm.requests[0]!.system ?? '').includes('pirate'), false)
   })
 
-  it('A manual that was read: the "Current state" of every later turn says that its text is still in the conversation; once the owner changes that manual it no longer counts as read', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('A manual that was read: the "Current state" of every later turn says that its text is still in the conversation; once the owner changes that manual it no longer counts as read', async ({ h }) => {
     h.llm.enqueue(reply('', [{ name: 'read_manual', input: { name: 'blueprint' } }]), reply(''))
-    h.agent.handleEvent(told('Build a house by the blueprint'))
-    await h.agent.whenIdle()
+    await hears(h, told('Build a house by the blueprint'))
     assert.equal(manualLine(h.llm.lastUserText(0)), "Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job.")
     // The tool result is the whole manual
     assert.match(h.llm.lastUserText(1), /^Manual "blueprint": /)
 
-    h.agent.handleEvent(told('Put it at 100 64 200'))
-    await h.agent.whenIdle()
+    await hears(h, told('Put it at 100 64 200'))
     assert.equal(manualLine(h.llm.lastUserText(2)), 'Manuals: the text of blueprint is still in this conversation, so no need to read it again; read_manual the others before you use them.')
 
     // The owner changed this manual on the panel: the copy the model has is the old one
     h.manuals.save({ name: 'blueprint', summary: 'Before building a house (the rules of our server).', body: 'Always ask me first, no clearing on your own.' })
-    h.agent.handleEvent(told('Go ahead'))
-    await h.agent.whenIdle()
+    await hears(h, told('Go ahead'))
     assert.equal(manualLine(h.llm.lastUserText(3)), "Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job.")
   })
 
-  it('The talk line can read manuals too; it doesn\'t act, so its state doesn\'t have the sentence "read before you start", and only mentions the ones it read that are still there', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('The talk line can read manuals too; it doesn\'t act, so its state doesn\'t have the sentence "read before you start", and only mentions the ones it read that are still there', async ({ h }) => {
     h.talk.enqueue(reply('', [{ name: 'read_manual', input: { name: 'crafting' } }]), reply('Look up the recipe first, then the stock'))
-    h.agent.handleEvent(chat('Steve', 'Alu how do you usually make things'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu how do you usually make things'))
     assert.equal(manualLine(h.talk.lastUserText(0)), '')
     assert.match(h.talk.lastUserText(1), /^Manual "crafting": /)
-    h.agent.handleEvent(chat('Steve', 'Alu in more detail'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu in more detail'))
     assert.equal(manualLine(h.talk.lastUserText(2)), 'Manuals: the text of crafting is still in this conversation.')
     // Each line has a context of its own: the talk line having read it doesn't mean the work line has
-    h.agent.handleEvent(told('Make a blade'))
-    await h.agent.whenIdle()
+    await hears(h, told('Make a blade'))
     assert.equal(manualLine(h.llm.lastUserText(0)), "Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job.")
   })
 
-  it("Once history compaction has folded an earlier manual's text into the handoff note, it no longer counts as read, while the one read most recently is still there", async (t) => {
+  it("Once history compaction has folded an earlier manual's text into the handoff note, it no longer counts as read, while the one read most recently is still there", async () => {
     // The history limit is lowered so that two large manuals don't fit; in auto mode the first step isn't saved on
     // its own any more, and the handoff note is written right away
     const h = makeAgent({ settings: { historyTokenThreshold: 3000, backgroundCompaction: false } })
-    t.onTestFinished(h.cleanup)
     h.manuals.save({ name: 'base-layout', summary: 'When you need to find something in the base.', body: `The storage is in the east. ${'Rows and rows of chests. '.repeat(210)}` })
     h.manuals.save({ name: 'machine-list', summary: 'When you need to know which machines the base has.', body: `The lathe is on the second floor. ${'One machine after another. '.repeat(210)}` })
     h.llm.auto = (_seen, req) => (req.tools.length === 0 ? reply('<summary>The base-layout manual was read before.</summary>') : reply(''))
     const say = async (text: string) => {
-      h.agent.handleEvent(told(text))
-      await h.agent.whenIdle()
+      await hears(h, told(text))
     }
     h.llm.enqueue(reply('', [{ name: 'read_manual', input: { name: 'base-layout' } }]), reply(''))
     await say('Alu where is the storage')
@@ -288,45 +255,38 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
 describe('quest book: whose progress is looked at by default', () => {
   const lines = () => ({ lines: [{ name: 'Tier 0 - Stone Age', quests: 52, complete: 1, available: 2 }], quests: 3814 })
 
-  it('With an owner list it is that of the first person on it, even when someone else on the list said this', async (t) => {
+  it('With an owner list it is that of the first person on it, even when someone else on the list said this', async () => {
     const h = makeAgent({ helper: true, settings: { owners: ['Steve', 'Alex'] } })
-    t.onTestFinished(h.cleanup)
     h.game.handlers['quest.lines'] = lines
     // The talk line asks, and the helper that looks it up goes by the same rule
     h.helper!.enqueue(reply('', [{ name: 'list_quest_lines' }]), reply('One quest of 52 done.'))
     h.talk.enqueue(reply('', [{ name: 'ask', input: { question: 'How far along is the quest book?' } }]), reply(''))
-    h.agent.handleEvent(chat('Alex', 'Alu how far along is the quest book'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Alex', 'Alu how far along is the quest book'))
     assert.deepEqual(h.game.callsOf('quest.lines'), [{ player: 'Steve' }])
     h.llm.enqueue(reply('', [{ name: 'list_quest_lines' }]), reply(''))
-    h.agent.handleEvent(told('See how far along the quest book is', [chat('Alex', 'Alu how far along is the quest book')]))
-    await h.agent.whenIdle()
+    await hears(h, told('See how far along the quest book is', [chat('Alex', 'Alu how far along is the quest book')]))
     assert.deepEqual(h.game.callsOf('quest.lines')[1], { player: 'Steve' })
   })
 
-  it('Without an owner list it is that of the player who just spoke with it (the same person for the work line and for a helper the talk line asks); a command on the panel has no player, so none is given', async (t) => {
+  it('Without an owner list it is that of the player who just spoke with it (the same person for the work line and for a helper the talk line asks); a command on the panel has no player, so none is given', async () => {
     const h = makeAgent({ helper: true })
-    t.onTestFinished(h.cleanup)
     h.game.handlers['quest.lines'] = lines
     const asks = (): void => {
       h.helper!.enqueue(reply('', [{ name: 'list_quest_lines' }]), reply('One quest of 52 done.'))
       h.talk.enqueue(reply('', [{ name: 'ask', input: { question: 'How far along is the quest book?' } }]), reply(''))
     }
     asks()
-    h.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: 'Look at the quest book' })
-    await h.agent.whenIdle()
+    await hears(h, { type: 'panel_command', time: Date.now(), text: 'Look at the quest book' })
     assert.deepEqual(h.game.callsOf('quest.lines'), [{}])
 
     asks()
-    h.agent.handleEvent(chat('Alex', 'Alu how far along is my quest book'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Alex', 'Alu how far along is my quest book'))
     assert.deepEqual(h.game.callsOf('quest.lines')[1], { player: 'Alex' })
 
     // The work line didn't hear Alex directly, but "whoever just spoke with it" concerns the same player, so it looks
     // up Alex's progress too
     h.llm.enqueue(reply('', [{ name: 'list_quest_lines' }]), reply(''))
-    h.agent.handleEvent(told('See how far along the quest book is', []))
-    await h.agent.whenIdle()
+    await hears(h, told('See how far along the quest book is', []))
     assert.deepEqual(h.game.callsOf('quest.lines')[2], { player: 'Alex' })
   })
 })

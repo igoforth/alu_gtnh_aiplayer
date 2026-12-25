@@ -110,24 +110,7 @@ journalctl --user -u gtnh.service -f | grep -m1 'AI player panel'
 
 ## 3. Moving a server whose brains ran separately
 
-Before this layout the brain was a program of its own: one process and data directory for each bot, started by a systemd unit, with the pack data and the squad's shared folder beside them. `tools/migrate-managed` copies those directories to where the mod keeps them now.
-
-```bash
-tools/migrate-managed --server "$SERVER" --leader /old/brain/data \
-    --member beta=/old/squad/beta --member gamma=/old/squad/gamma \
-    --shared /old/squad/shared --packdata /old/brain/packdata \
-    --panel-port 28765 --resume            # prints what it would do
-# … the same again with --apply           # does it
-```
-
-- Without `--apply` it only checks and prints. It never stops or starts anything: it prints the commands that are yours to run, and the way back.
-- It copies (`cp -a`); the old directories stay as they are. A target that exists is refused before anything is copied.
-- `--member <id>=<dir>` gives a member the id it is stored under (`a-z 0-9 _ -`); its `identity.json` gets the bot's name from that member's `config.json`. Each member keeps its own memory, settings and `squad-id`.
-- `aiplayer.json` gets `maxBots: 7` and the panel's host and port (from `--panel-host`/`--panel-port`, else from the leader's `config.json`), and keeps every other key; a copy is saved beside it first. Pass the port when the old unit set it in its environment.
-- `--resume` writes `squad-state.json`, so that the leader and the members start with the server. Without it the leader starts when a player joins, and the members when they are called in.
-- The panel password stays the leader's. Pack data that was copied counts as placed by hand and is not replaced by a download.
-
-The order: stop the old brains and disable their units, stop the game, `--apply`, install the release jar, start the game, then `aiplayer brain status` at the console. To go back: stop the game, put the old jar and the saved `aiplayer.json` back, move `$SERVER/aiplayer` away, start the game and the old units.
+Before this layout the brain was a program of its own: one process and data directory for each bot, started by a systemd unit, with the pack data and the squad's shared folder beside them. The script that copies those directories to where the mod keeps them now, `tools/migrate-managed`, is in the repository up to v0.5.0, and section 3 of that version's DEPLOY.en.md describes it: check out the tag `v0.5.0`, run the script from there, then install the release you want.
 
 ## 4. First time online
 

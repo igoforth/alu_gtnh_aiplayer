@@ -17,22 +17,21 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def _local_env(key):
-    """A value from the environment, else from tools/local.env (plain KEY=value lines)."""
-    if os.environ.get(key):
-        return os.environ[key]
-    try:
-        with open(os.path.join(ROOT, "tools", "local.env"), encoding="utf-8") as fh:
+def local_env(key):
+    """A value from the environment, else from tools/local.env (not in git; plain KEY=value lines, of which the last
+    one for a key counts, as in the shell scripts that source the file)."""
+    found = os.environ.get(key)
+    path = os.path.join(ROOT, "tools", "local.env")
+    if not found and os.path.isfile(path):
+        with open(path, encoding="utf-8") as fh:
             for line in fh:
-                name, _, value = line.strip().partition("=")
-                if name == key and value:
-                    return value.strip().strip('"')
-    except OSError:
-        pass
-    return None
+                name, _, value = line.partition("=")
+                if name.strip() == key:
+                    found = value.strip().strip("'\"")
+    return found or None
 
 
-PORT = int(os.environ.get("AIPLAYER_BRIDGE_PORT") or _local_env("AIPLAYER_TEST_BRIDGE_PORT") or "25591")
+PORT = int(os.environ.get("AIPLAYER_BRIDGE_PORT") or local_env("AIPLAYER_TEST_BRIDGE_PORT") or "25591")
 TOKEN_FILE = os.environ.get(
     "AIPLAYER_BRIDGE_TOKEN_FILE", os.path.join(ROOT, "testserver", "config", "aiplayer", "bridge-token.txt")
 )

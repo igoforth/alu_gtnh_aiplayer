@@ -19,12 +19,11 @@ A second bot stands in the Nether so that the far end of the quantum bridge stay
 """
 import argparse
 import json
-import os
 import sys
 import time
 
-from bridge import Bridge, ROOT, _local_env
-from rcon import run
+from bridge import Bridge
+from livetest import TOKEN_FILE, Body, Report, at, pos, server_settings, summary, test_port
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--out", required=True)
@@ -49,7 +48,7 @@ TERM_B = (69, Y, 58)
 # chest, and the interface of network C (no terminal), whose own bus faces CHEST_C.
 CHEST_1, CHEST_2, SKY_CHEST, IFACE_C, CHEST_C = (70, Y, 57), (70, Y, 56), (71, Y, 57), (72, Y, 57), (73, Y, 55)
 COAL, EMERALD, GLOWSTONE = "minecraft:coal", "minecraft:emerald", "minecraft:glowstone_dust"
-WANTED_2 = [{"id": COAL, "meta": 0}, {"id": EMERALD, "meta": 0}, {"id": GLOWSTONE, "meta": 0}]
+WANTED_2 = (COAL, EMERALD, GLOWSTONE)
 # East of x=100 (tools/make-storage-world.py): one arena per way a bus reaches items.
 ME_CHEST, QUARTZ_CHEST, TERM_D, TERM_M = (103, Y, 60), (105, Y, 60), (104, Y, 63), (103, Y, 59)
 GT_BUS, TERM_G = (111, Y, 59), (111, Y, 60)
@@ -59,7 +58,7 @@ TERM_F, TERM_H, ENDER_F, ENDER_H = (136, Y, 66), (138, Y, 66), (136, Y, 70), (13
 TERM_MA, TERM_MB = (105, Y, 66), (109, Y, 66)
 QUARTZ, FLINT, BLAZE, PEARL, SLIME = "minecraft:quartz", "minecraft:flint", "minecraft:blaze_rod", "minecraft:ender_pearl", "minecraft:slime_ball"
 BRICK, CLAY = "minecraft:brick", "minecraft:clay_ball"
-WANTED_3 = [{"id": k, "meta": 0} for k in (QUARTZ, FLINT, BLAZE, PEARL, SLIME, BRICK, CLAY)]
+WANTED_3 = (QUARTZ, FLINT, BLAZE, PEARL, SLIME, BRICK, CLAY)
 # Buses that read nothing, an interface without a channel, and a network reaching the Nether through a quantum bridge.
 TERM_W = (121, Y, 61)                          # W's insert-only bus faces R's interface
 TERM_FB, FB_BUS = (114, Y, 66), (115, Y, 66)   # FB's fluid storage bus faces a GregTech bus of 20 sugar
@@ -70,96 +69,103 @@ NETHER_BOT = "StoreQB"
 TERM_K, IFACE_K, TERM_V = (128, Y, 66), (129, Y, 66), (130, Y, 66)  # V's bus faces K's interface, set to keep lapis
 WHEAT, LAPIS = "minecraft:wheat", "minecraft:dye"
 SUGAR, BONE, FEATHER, STRING = "minecraft:sugar", "minecraft:bone", "minecraft:feather", "minecraft:string"
-WANTED_4 = [{"id": k, "meta": 0} for k in (BLAZE, SUGAR, BONE, FEATHER, STRING)]
-
+WANTED_4 = (BLAZE, SUGAR, BONE, FEATHER, STRING)
 
 STONE, IRON, GOLD, REDSTONE, DIAMOND = "minecraft:cobblestone", "minecraft:iron_ingot", "minecraft:gold_ingot", "minecraft:redstone", "minecraft:diamond"
-WANTED = [{"id": STONE, "meta": 0}, {"id": IRON, "meta": 0}, {"id": GOLD, "meta": 0}, {"id": REDSTONE, "meta": 0}, {"id": DIAMOND, "meta": 0}]
+WANTED = (STONE, IRON, GOLD, REDSTONE, DIAMOND)
 
 # Always the test instance's bridge and token, whatever AIPLAYER_BRIDGE_PORT or AIPLAYER_BRIDGE_TOKEN_FILE say; and
 # only the port the test instance itself was given, so that a wrong setting cannot reach another server.
-bridge_port = int(_local_env("AIPLAYER_TEST_BRIDGE_PORT") or "25591")
-with open(os.path.join(ROOT, "testserver", "config", "aiplayer", "aiplayer.json"), encoding="utf-8") as fh:
-    if json.load(fh).get("bridgePort") != bridge_port:
-        sys.exit(f"bridge port {bridge_port} is not the test instance's (testserver/config/aiplayer/aiplayer.json)")
-b = Bridge(port=bridge_port, token_file=os.path.join(ROOT, "testserver", "config", "aiplayer", "bridge-token.txt"))
-password = open(os.path.join(ROOT, "testserver/.rcon-password")).read().strip()
-port = int(_local_env("AIPLAYER_TEST_RCON_PORT") or "25576")
-report = {"steps": []}
-failures = []
+bridge_port = test_port("BRIDGE", 25591)
+if server_settings()[1].get("bridgePort") != bridge_port:
+    sys.exit(f"bridge port {bridge_port} is not the test instance's (testserver/config/aiplayer/aiplayer.json)")
+b = Bridge(port=bridge_port, token_file=TOKEN_FILE)
+body = Body(BOT, b, test_port("RCON", 25576), tries=4)
+report = Report(a.out, detail_chars=900)
+rc, ask, check, keep = body.rc, body.ask, report.check, report.keep
 
 
-def rc(cmd):
-    for attempt in range(4):
-        try:
-            return run("127.0.0.1", port, password, cmd)
-        except (ConnectionError, OSError):
-            if attempt == 3:
-                raise
-            time.sleep(0.5)
-
-
-def call(method, **params):
-    return b.call(method, params)
-
-
-def task(spec, seconds=90):
-    call("task.start", bot=BOT, task=spec)
-    try:
-        return b.wait_task(BOT, seconds)
-    except TimeoutError:
-        active = call("task.list", bot=BOT)["active"]
-        call("task.cancel", bot=BOT)
-        return {"state": "timeout", "active": active}
-
-
-def pos(p):
-    return {"x": p[0], "y": p[1], "z": p[2]}
-
-
-def summary(t):
-    if not t:
-        return None
-    return {k: t.get(k) for k in ("type", "state", "result", "error") if t.get(k) is not None}
-
-
-def check(name, ok, detail):
-    report["steps"].append({"name": name, "ok": bool(ok), "detail": detail})
-    print(("ok   " if ok else "FAIL ") + name + ("" if ok else "  " + json.dumps(detail, ensure_ascii=False)[:900]), flush=True)
-    if not ok:
-        failures.append(name)
-
-
-def step(name, spec, seconds=90):
+def step(name, spec):
     """A task that has to work for the arena to be what the checks assume."""
-    t = task(spec, seconds)
-    report.setdefault("setup", []).append({"name": name, "task": summary(t)})
+    t = summary(body.task(spec, 90))
+    report.data.setdefault("setup", []).append({"name": name, "task": t})
     if not t or t.get("state") != "done":
-        print(f"SETUP {name}: {json.dumps(summary(t), ensure_ascii=False)}", flush=True)
-    return t
+        print(f"SETUP {name}: {json.dumps(t, ensure_ascii=False)}", flush=True)
+
+
+def deposit(target, *items):
+    return {"type": "deposit", "container": pos(target), "items": [{"id": k, "meta": 0, "count": n} for k, n in items]}
 
 
 def give(*gives):
     rc("clear " + BOT)
-    for item, count, meta, *tag in gives:
-        rc(f"give {BOT} {item} {count} {meta}" + (f" {tag[0]}" if tag else ""))
+    for item, count, *tag in gives:
+        rc(" ".join([f"give {BOT} {item} {count} 0", *tag]))
     time.sleep(0.4)
 
 
-def stock(center, radius, areas=None, wanted=None):
-    params = {"x": center[0], "y": center[1], "z": center[2], "radius": radius, "items": wanted or WANTED}
-    if areas is not None:
-        params["areas"] = areas
-    res = call("world.stock", **params)
-    return {it["id"]: it for it in res["items"]}
+def stand(x, z, seconds=2.0):
+    rc(f"tp {BOT} {x} {Y} {z}")
+    time.sleep(seconds)
+
+
+def fill(*rows):
+    """Puts single items where they belong: (name, where the bot stands, the container, item, count)."""
+    for name, place, target, item, count in rows:
+        stand(*place, seconds=1.5)
+        step(name, deposit(target, (item, count)))
+
+
+def stock(center, radius, wanted=WANTED, **more):
+    """{item: its total and the places it is counted at}."""
+    items = [{"id": k, "meta": 4 if k == LAPIS else 0} for k in wanted]
+    return {it["id"]: it for it in ask("world.stock", **pos(center), radius=radius, items=items, **more)["items"]}
 
 
 def places(item, kind=None):
     return [p for p in item.get("places", []) if kind is None or p.get("kind") == kind]
 
 
-def at(p, place):
-    return (place["x"], place["y"], place["z"]) == p
+def in_networks(item):
+    return places(item, "me_terminal")
+
+
+def counts(found):
+    return [p["count"] for p in found]
+
+
+def once(item, total, p=None, **fields):
+    """Whether all of it is counted at one single place: at p, with these fields."""
+    found = places(item)
+    return (item["total"] == total and len(found) == 1 and (p is None or at(found, p) is not None)
+            and all(found[0].get(k) == v for k, v in fields.items()))
+
+
+def nowhere(item):
+    return item["total"] == 0 and not places(item)
+
+
+def split(item, at_places, networks=(), **fields):
+    """Whether it is counted at these places ({position: count}, with these fields) and in networks, and adds up to that."""
+    return (item["total"] == sum(at_places.values()) + sum(networks) and counts(in_networks(item)) == list(networks)
+            and all(any(p["count"] == n and at([p], where) and all(p.get(k) == v for k, v in fields.items()) for p in places(item))
+                    for where, n in at_places.items()))
+
+
+def shared(item):
+    """The key of the inventory (an ender chest's) its first place stands for."""
+    return places(item)[0].get("shared")
+
+
+def check_items(answer, *rows):
+    """One check for each (item, what the check is called, what must hold for the answer's part about it)."""
+    for item, name, holds in rows:
+        check(name, holds(answer[item]), answer[item])
+
+
+def whole(total, p):
+    """All of it is counted at one place."""
+    return lambda item: once(item, total, p)
 
 
 def box(c, r):
@@ -167,53 +173,55 @@ def box(c, r):
 
 
 def containers(center, radius=8):
-    return call("world.containers", x=center[0], y=center[1], z=center[2], radius=radius, kinds=2000, limit=100)["containers"]
+    return body.containers(center, radius, limit=100)
 
 
-def found_at(found, p):
-    for c in found:
-        if (c["x"], c["y"], c["z"]) == p:
-            return c
-    return None
+def terminal(p):
+    """The terminal at p, asked about alone."""
+    return at(containers(p, 0), p)
 
 
-def items_of(c):
-    out = {}
-    for it in (c or {}).get("items", []):
-        out.setdefault(it["id"], []).append(it)
-    return out
+def entries(c, item):
+    return [i for i in (c or {}).get("items", []) if i["id"] == item]
+
+
+def shown(c, item):
+    return sum(i["count"] for i in entries(c, item))
+
+
+def own(c, item):
+    """What of it the network's own storage holds, not what its buses see."""
+    return sum(i.get("own", i["count"]) for i in entries(c, item))
+
+
+def lit(c):
+    return c and c.get("online") is True
+
+
+def network(c):
+    return (c or {}).get("network")
 
 
 try:
     # ---- the arena is in the save (tools/make-storage-world.py); what a player puts in is put in here --------------
-    try:
-        online = call("bot.status", bot=BOT).get("online")
-    except RuntimeError:
-        online = False
-    if not online:
-        call("bot.spawn", name=BOT, x=62.5, y=Y, z=62.5)
-    call("task.cancel", bot=BOT)
-    rc(f"tp {BOT} 62.5 {Y} 62.5")
-    time.sleep(2.0)
-    report["blocks"] = {k: call("world.block", **pos(p)).get("id") for k, p in (
+    body.ensure_online(x=62.5, y=Y, z=62.5)
+    body.call("task.cancel")
+    stand(62.5, 62.5)
+    keep("blocks", {k: ask("world.block", **pos(p)).get("id") for k, p in (
         ("cable_a", TERM_A), ("gt_chest", GT_CHEST), ("barrel", BARREL), ("ender_1", ENDER_1), ("ender_2", ENDER_2),
         ("drawer", DRAWER), ("controller", CONTROLLER), ("slave", SLAVE), ("interface_b", IFACE_B), ("cable_b", TERM_B),
-        ("chest_1", CHEST_1), ("chest_2", CHEST_2), ("sky_chest", SKY_CHEST), ("interface_c", IFACE_C), ("chest_c", CHEST_C))}
-    a_seen = found_at(containers(TERM_A), TERM_A)
-    report["terminal_a_at_start"] = a_seen
-    check("the arena loaded: A's terminal is lit", a_seen and a_seen.get("kind") == "me_terminal" and a_seen.get("online") is True, a_seen)
+        ("chest_1", CHEST_1), ("chest_2", CHEST_2), ("sky_chest", SKY_CHEST), ("interface_c", IFACE_C), ("chest_c", CHEST_C))})
+    a_seen = keep("terminal_a_at_start", at(containers(TERM_A), TERM_A))
+    check("the arena loaded: A's terminal is lit", a_seen and a_seen.get("kind") == "me_terminal" and lit(a_seen), a_seen)
 
     # The buses have priority -1: what goes into a network goes to its own cell first.
-    give((STONE, 10, 0), (IRON, 20, 0, '{display:{Name:"Marked"}}'), (DIAMOND, 30, 0), (GOLD, 40, 0))
-    step("10 cobblestone and 20 named iron into A", {"type": "deposit", "container": pos(TERM_A), "items": [{"id": STONE, "meta": 0, "count": 10}, {"id": IRON, "meta": 0, "count": 20}]})
-    step("30 diamonds into B", {"type": "deposit", "container": pos(TERM_B), "items": [{"id": DIAMOND, "meta": 0, "count": 30}]})
-    rc(f"tp {BOT} 95.5 {Y} 62.5")
-    time.sleep(1.5)
-    step("40 gold into the far twin of the ender chest", {"type": "deposit", "container": pos(ENDER_2), "items": [{"id": GOLD, "meta": 0, "count": 40}]})
-    rc(f"tp {BOT} 62.5 {Y} 62.5")
-    time.sleep(2.0)
-    give((QUARTZ, 20, 0), (BLAZE, 25, 0), (PEARL, 16, 0), (SLIME, 40, 0), (BRICK, 12, 0), (CLAY, 7, 0))
-    for name, stand, target, item, n in (
+    give((STONE, 10), (IRON, 20, '{display:{Name:"Marked"}}'), (DIAMOND, 30), (GOLD, 40))
+    step("10 cobblestone and 20 named iron into A", deposit(TERM_A, (STONE, 10), (IRON, 20)))
+    step("30 diamonds into B", deposit(TERM_B, (DIAMOND, 30)))
+    fill(("40 gold into the far twin of the ender chest", (95.5, 62.5), ENDER_2, GOLD, 40))
+    stand(62.5, 62.5)
+    give((QUARTZ, 20), (BLAZE, 25), (PEARL, 16), (SLIME, 40), (BRICK, 12), (CLAY, 7))
+    fill(
         ("20 quartz into D (they go to the ME chest's cell)", (106.5, 63.5), TERM_D, QUARTZ, 20),
         ("25 blaze rods into R", (124.5, 62.5), TERM_R, BLAZE, 25),
         ("16 ender pearls into LA (they go round to LC's drive)", (129.5, 62.5), TERM_LA, PEARL, 16),
@@ -221,280 +229,191 @@ try:
         # Each network's bus has priority -1, so what goes in stays in that network's own drive.
         ("12 bricks into MA", (105.5, 64.5), TERM_MA, BRICK, 12),
         ("7 clay balls into MB", (109.5, 64.5), TERM_MB, CLAY, 7),
-    ):
-        rc(f"tp {BOT} {stand[0]} {Y} {stand[1]}")
-        time.sleep(1.5)
-        step(name, {"type": "deposit", "container": pos(target), "items": [{"id": item, "meta": 0, "count": n}]})
+    )
     # The Nether end of the quantum bridge is only loaded while someone stands there.
-    try:
-        there = call("bot.status", bot=NETHER_BOT).get("online")
-    except RuntimeError:
-        there = False
-    if not there:
-        call("bot.spawn", name=NETHER_BOT, x=2.5, y=100, z=3.5, dim=-1)
+    Body(NETHER_BOT, b, body.rcon_port).ensure_online(x=2.5, y=100, z=3.5, dim=-1)
     time.sleep(3.0)
-    give((BONE, 9, 0), (FEATHER, 40, 0), (WHEAT, 11, 0))
-    for name, stand, target, item, n in (
+    give((BONE, 9), (FEATHER, 40), (WHEAT, 11))
+    fill(
         ("9 bones into X", (100.5, 73.5), TERM_X, BONE, 9),
         ("11 wheat into K", (128.5, 64.5), TERM_K, WHEAT, 11),
         ("40 feathers into the ender chest whose twins X2 reads in the Nether", (121.5, 71.5), ENDER_Q, FEATHER, 40),
-    ):
-        rc(f"tp {BOT} {stand[0]} {Y} {stand[1]}")
-        time.sleep(1.5)
-        step(name, {"type": "deposit", "container": pos(target), "items": [{"id": item, "meta": 0, "count": n}]})
-    rc(f"tp {BOT} 62.5 {Y} 62.5")
-    time.sleep(2.0)
-    report["inventory_left"] = call("bot.status", bot=BOT).get("inventory", [])
+    )
+    stand(62.5, 62.5)
+    keep("inventory_left", body.call("bot.status").get("inventory", []))
 
     # ---- everything in range: each item counted once ----------------------------------------------------------------
-    wide = stock(CABLES[2], 16)
-    report["stock_wide"] = wide
-    s = wide[STONE]
-    check("cobblestone: 310 in all, 300 at the super chest (bulk storage), 10 in A's network",
-          s["total"] == 310 and any(at(GT_CHEST, p) and p["count"] == 300 and p.get("kind") == "deep_storage" for p in places(s))
-          and [p["count"] for p in places(s, "me_terminal")] == [10], s)
-    s = wide[IRON]
-    check("iron: 120 in all, 100 in the barrel, the 20 named ones in A's network (what the bus sees is taken off once, not from each NBT variant)",
-          s["total"] == 120 and any(at(BARREL, p) and p["count"] == 100 for p in places(s)) and [p["count"] for p in places(s, "me_terminal")] == [20], s)
-    s = wide[GOLD]
-    check("gold: 40, counted at the ender chest the bus faces; not again in the network",
-          s["total"] == 40 and len(places(s)) == 1 and at(ENDER_1, places(s)[0]) and places(s)[0].get("shared", "").startswith("ender:"), s)
-    s = wide[REDSTONE]
-    check("redstone: 50, counted at the drawer; not at the controller or its slave, not in the network",
-          s["total"] == 50 and len(places(s)) == 1 and at(DRAWER, places(s)[0]), s)
-    s = wide[DIAMOND]
-    check("diamonds: 30, counted in network B only (A sees them through B's interface)",
-          s["total"] == 30 and len(places(s)) == 1 and at(TERM_B, places(s)[0]), s)
+    check_items(
+        keep("stock_wide", stock(CABLES[2], 16)),
+        (STONE, "cobblestone: 310 in all, 300 at the super chest (bulk storage), 10 in A's network",
+         lambda s: split(s, {GT_CHEST: 300}, [10], kind="deep_storage")),
+        (IRON, "iron: 120 in all, 100 in the barrel, the 20 named ones in A's network (what the bus sees is taken off once, not from each NBT variant)",
+         lambda s: split(s, {BARREL: 100}, [20])),
+        (GOLD, "gold: 40, counted at the ender chest the bus faces; not again in the network",
+         lambda s: once(s, 40, ENDER_1) and (shared(s) or "").startswith("ender:")),
+        (REDSTONE, "redstone: 50, counted at the drawer; not at the controller or its slave, not in the network", whole(50, DRAWER)),
+        (DIAMOND, "diamonds: 30, counted in network B only (A sees them through B's interface)", whole(30, TERM_B)),
+    )
 
-    found = containers(CABLES[2])
-    report["containers"] = found
-    gt, barrel, slave, term = found_at(found, GT_CHEST), found_at(found, BARREL), found_at(found, SLAVE), found_at(found, TERM_A)
-    check("the super chest is listed as bulk storage holding its real 300", gt and gt.get("kind") == "deep_storage" and sum(i["count"] for i in items_of(gt).get(STONE, [])) == 300, gt)
-    check("the barrel is listed as bulk storage holding 100", barrel and barrel.get("kind") == "deep_storage" and sum(i["count"] for i in items_of(barrel).get(IRON, [])) == 100, barrel)
+    found = keep("containers", containers(CABLES[2]))
+    gt, barrel, slave, term = (at(found, p) for p in (GT_CHEST, BARREL, SLAVE, TERM_A))
+    check("the super chest is listed as bulk storage holding its real 300", gt and gt.get("kind") == "deep_storage" and shown(gt, STONE) == 300, gt)
+    check("the barrel is listed as bulk storage holding 100", barrel and barrel.get("kind") == "deep_storage" and shown(barrel, IRON) == 100, barrel)
     check("the controller slave is listed as a drawer controller holding nothing of its own", slave and slave.get("kind") == "drawer_controller" and not slave.get("items") and slave.get("slaveOf") == pos(CONTROLLER), slave)
-    t = items_of(term)
-    total = {k: sum(i["count"] for i in v) for k, v in t.items()}
-    own = {k: sum(i.get("own", i["count"]) for i in t.get(k, [])) for k in (STONE, IRON, GOLD, REDSTONE, DIAMOND)}
-    report["terminal_a"] = {"count": total, "own": own}
+    seen = keep("terminal_a", {"count": {k: shown(term, k) for k in WANTED}, "own": {k: own(term, k) for k in WANTED}})
     check("A's terminal: its own is exactly what A's own cell holds (10 cobblestone, 20 iron, nothing else)",
-          own == {STONE: 10, IRON: 20, GOLD: 0, REDSTONE: 0, DIAMOND: 0}, {"count": total, "own": own})
-    a_id = term.get("network") if term else None
-    marked = {name: (found_at(found, p_) or {}).get("readBy") for name, p_ in (("gt_chest", GT_CHEST), ("barrel", BARREL), ("drawer", DRAWER))}
+          seen["own"] == {STONE: 10, IRON: 20, GOLD: 0, REDSTONE: 0, DIAMOND: 0}, seen)
+    a_id = network(term)
+    marked = {name: (at(found, p) or {}).get("readBy") for name, p in (("gt_chest", GT_CHEST), ("barrel", BARREL), ("drawer", DRAWER))}
     check("the blocks A's buses reach are marked read by A (the super chest, the barrel, the drawer behind the controller)",
           all(m == [a_id] for m in marked.values()), marked)
-    only_a = containers(TERM_A, 0)
-    report["containers_radius_0"] = only_a
-    check("radius 0 at A's terminal lists that terminal alone, not what its buses reach",
-          [(c["x"], c["y"], c["z"]) for c in only_a] == [TERM_A], only_a)
-    check("A's buses show it everything in those blocks", total.get(STONE) == 310 and total.get(IRON) == 120 and total.get(GOLD) == 40 and total.get(REDSTONE) == 50 and total.get(DIAMOND) == 30, total)
+    only_a = keep("containers_radius_0", containers(TERM_A, 0))
+    check("radius 0 at A's terminal lists that terminal alone, not what its buses reach", len(only_a) == 1 and at(only_a, TERM_A), only_a)
+    check("A's buses show it everything in those blocks",
+          seen["count"] == {STONE: 310, IRON: 120, GOLD: 40, REDSTONE: 50, DIAMOND: 30}, seen["count"])
 
     # ---- a narrow range that leaves the ender chest, the drawer and network B out --------------------------------------
     near = (62, Y, 61)
-    narrow = stock(near, 2)
-    report["stock_narrow"] = narrow
-    s = narrow[GOLD]
-    check("narrow: the ender chest is out of range, but A's bus reaches it: its 40 gold are listed at it, by its key, read by A",
-          s["total"] == 40 and len(places(s)) == 1 and places(s)[0].get("shared") and places(s)[0].get("readBy") == [a_id], s)
-    shared_key = places(s)[0].get("shared") if places(s) else None
-    s = narrow[REDSTONE]
-    check("narrow: the drawer is out of range: its 50 redstone are listed at the drawer, read by A",
-          s["total"] == 50 and len(places(s)) == 1 and at(DRAWER, places(s)[0]) and places(s)[0].get("readBy") == [a_id], s)
-    s = narrow[DIAMOND]
-    dp = places(s, "me_terminal")
-    check("narrow: network B's terminal is out of range: its 30 diamonds are listed as B's, through A's terminal",
-          s["total"] == 30 and len(dp) == 1 and dp[0]["count"] == 30 and at(TERM_A, dp[0]) and dp[0].get("through") == a_id
-          and dp[0].get("network") not in (None, a_id), s)
-    s = narrow[STONE]
-    check("narrow: the super chest is in range: 300 there, 10 in the network", s["total"] == 310 and [p["count"] for p in places(s, "me_terminal")] == [10], s)
-
-    covered = stock(near, 2, areas=[box(near, 2), box(DRAWER, 0)])
-    report["stock_narrow_areas"] = covered
-    s = covered[REDSTONE]
-    check("narrow with the drawer in areas: the network no longer counts the redstone (another answer counts it at the drawer)",
-          s["total"] == 0 and not places(s, "me_terminal"), s)
-    s = covered[GOLD]
-    check("narrow with areas that leave both ender chests out: the gold is still listed at the ender chest A reads",
-          s["total"] == 40 and len(places(s)) == 1 and places(s)[0].get("shared") == shared_key, s)
-
-    far = stock(ENDER_2, 4)
-    report["stock_far_twin"] = far
-    s = far[GOLD]
-    check("the far twin, asked on its own: 40 gold, under the same shared key the network marked",
-          s["total"] == 40 and len(places(s)) == 1 and at(ENDER_2, places(s)[0]) and places(s)[0].get("shared") == shared_key, s)
+    narrow = keep("stock_narrow", stock(near, 2))
+    shared_key = shared(narrow[GOLD]) if places(narrow[GOLD]) else None
+    check_items(
+        narrow,
+        (GOLD, "narrow: the ender chest is out of range, but A's bus reaches it: its 40 gold are listed at it, by its key, read by A",
+         lambda s: once(s, 40, readBy=[a_id]) and shared_key),
+        (REDSTONE, "narrow: the drawer is out of range: its 50 redstone are listed at the drawer, read by A",
+         lambda s: once(s, 50, DRAWER, readBy=[a_id])),
+        (DIAMOND, "narrow: network B's terminal is out of range: its 30 diamonds are listed as B's, through A's terminal",
+         lambda s: split(s, {}, [30]) and at(in_networks(s), TERM_A) and in_networks(s)[0].get("through") == a_id
+         and in_networks(s)[0].get("network") not in (None, a_id)),
+        (STONE, "narrow: the super chest is in range: 300 there, 10 in the network",
+         lambda s: s["total"] == 310 and counts(in_networks(s)) == [10]),
+    )
+    check_items(
+        keep("stock_narrow_areas", stock(near, 2, areas=[box(near, 2), box(DRAWER, 0)])),
+        (REDSTONE, "narrow with the drawer in areas: the network no longer counts the redstone (another answer counts it at the drawer)",
+         lambda s: split(s, {})),
+        (GOLD, "narrow with areas that leave both ender chests out: the gold is still listed at the ender chest A reads",
+         lambda s: once(s, 40, shared=shared_key)),
+    )
+    check_items(
+        keep("stock_far_twin", stock(ENDER_2, 4)),
+        (GOLD, "the far twin, asked on its own: 40 gold, under the same shared key the network marked",
+         lambda s: once(s, 40, ENDER_2, shared=shared_key)),
+    )
 
     # ---- a double chest, an AE block that is only a chest, a network with no terminal --------------------------------
-    wide2 = stock(CABLES[2], 16, wanted=WANTED_2)
-    report["stock_wide_2"] = wide2
-    s = wide2[COAL]
-    check("coal: 100, at the two halves of the double chest (64 and 36); not in a network",
-          s["total"] == 100 and sorted(p["count"] for p in places(s)) == [36, 64] and not places(s, "me_terminal"), s)
-    s = wide2[EMERALD]
-    check("emeralds: 25, at the sky stone chest (an AE block that only keeps items); not in a network",
-          s["total"] == 25 and len(places(s)) == 1 and at(SKY_CHEST, places(s)[0]), s)
-    s = wide2[GLOWSTONE]
-    check("glowstone: 15, at the chest network C's bus faces; not in B, which sees it through C's interface, nor in A",
-          s["total"] == 15 and len(places(s)) == 1 and at(CHEST_C, places(s)[0]), s)
-    half = stock(TERM_B, 1, wanted=WANTED_2)
-    report["stock_half_chest"] = half
-    s = half[COAL]
-    check("a range with one half of the double chest: 64 there, the other 36 listed at the other half, read by B",
-          s["total"] == 100 and not places(s, "me_terminal") and any(at(CHEST_1, p) and p["count"] == 64 for p in places(s))
-          and any(at(CHEST_2, p) and p["count"] == 36 and p.get("readBy") for p in places(s)), s)
-    no_c = half[GLOWSTONE]
-    check("a range without C's chest: the 15 glowstone listed at that chest, read by C (which B reads through C's interface)",
-          no_c["total"] == 15 and len(places(no_c)) == 1 and at(CHEST_C, places(no_c)[0])
-          and len(places(no_c)[0].get("readBy") or []) == 1, no_c)
+    check_items(
+        keep("stock_wide_2", stock(CABLES[2], 16, WANTED_2)),
+        (COAL, "coal: 100, at the two halves of the double chest (64 and 36); not in a network",
+         lambda s: s["total"] == 100 and sorted(counts(places(s))) == [36, 64] and not in_networks(s)),
+        (EMERALD, "emeralds: 25, at the sky stone chest (an AE block that only keeps items); not in a network", whole(25, SKY_CHEST)),
+        (GLOWSTONE, "glowstone: 15, at the chest network C's bus faces; not in B, which sees it through C's interface, nor in A", whole(15, CHEST_C)),
+    )
+    check_items(
+        keep("stock_half_chest", stock(TERM_B, 1, WANTED_2)),
+        (COAL, "a range with one half of the double chest: 64 there, the other 36 listed at the other half, read by B",
+         lambda s: split(s, {CHEST_1: 64, CHEST_2: 36}) and any(at([p], CHEST_2) and p["count"] == 36 and p.get("readBy") for p in places(s))),
+        (GLOWSTONE, "a range without C's chest: the 15 glowstone listed at that chest, read by C (which B reads through C's interface)",
+         lambda s: once(s, 15, CHEST_C) and len(places(s)[0].get("readBy") or []) == 1),
+    )
 
     # ---- east of x=100 ---------------------------------------------------------------------------------------------
-    rc(f"tp {BOT} 120.5 {Y} 64.5")
-    time.sleep(2.0)
-    wide3 = stock((120, Y, 64), 24, wanted=WANTED_3)
-    report["stock_wide_3"] = wide3
-    s = wide3[QUARTZ]
-    check("quartz: 70, 50 at the chest D's bus faces and 20 in D (in its ME chest); not again in M, whose bus reads the ME chest",
-          s["total"] == 70 and any(at(QUARTZ_CHEST, p) and p["count"] == 50 for p in places(s))
-          and [p["count"] for p in places(s, "me_terminal")] == [20] and at(TERM_D, places(s, "me_terminal")[0]), s)
-    s = wide3[FLINT]
-    check("flint: 30, at the GregTech output bus; not again in G, whose bus faces it",
-          s["total"] == 30 and len(places(s)) == 1 and at(GT_BUS, places(s)[0]), s)
-    g = found_at(containers(TERM_G, 2), TERM_G)
-    report["terminal_g"] = g
-    gf = items_of(g).get(FLINT, [])
-    gbus = found_at(containers(TERM_G, 2), GT_BUS)
-    report["gt_bus"] = gbus
+    stand(120.5, 64.5)
+    wide3 = keep("stock_wide_3", stock((120, Y, 64), 24, WANTED_3))
+    found = containers(TERM_G, 2)
+    g, gbus = keep("terminal_g", at(found, TERM_G)), keep("gt_bus", at(found, GT_BUS))
     check("G's terminal shows the 30 flint its bus sees, none of it its own; the GT bus is listed, read by G",
-          sum(i["count"] for i in gf) == 30 and sum(i.get("own", i["count"]) for i in gf) == 0
-          and gbus and gbus.get("readBy") == [g.get("network")], {"terminal": g, "bus": gbus})
-    alone = found_at(containers((111, Y, 58), 1), GT_BUS)
-    alone_s = stock((111, Y, 58), 1, wanted=WANTED_3)[FLINT]
-    report["gt_bus_alone"] = {"containers": alone, "stock": alone_s}
+          shown(g, FLINT) == 30 and own(g, FLINT) == 0 and gbus and gbus.get("readBy") == [network(g)], {"terminal": g, "bus": gbus})
+    alone = keep("gt_bus_alone", {"containers": at(containers((111, Y, 58), 1), GT_BUS), "stock": stock((111, Y, 58), 1, WANTED_3)[FLINT]})
     check("the GT bus asked about with G's terminal out of range: still marked read by G, in both queries",
-          alone and alone.get("readBy") == [g.get("network")] and len(places(alone_s)) == 1
-          and places(alone_s)[0].get("readBy") == [g.get("network")], report["gt_bus_alone"])
-    s = wide3[BLAZE]
-    check("blaze rods: 25, in R only (P sees them through Q and Q through R)",
-          s["total"] == 25 and len(places(s)) == 1 and at(TERM_R, places(s)[0]), s)
-    s = wide3[PEARL]
-    check("ender pearls: 16, counted once in a loop of three networks (LA reads LB, LB reads LC, LC reads LA)",
-          s["total"] == 16 and [p["count"] for p in places(s, "me_terminal")] == [16], s)
-    s = wide3[SLIME]
-    check("slime balls: 40, at one of the orange ender chests; not in F or H",
-          s["total"] == 40 and len(places(s)) == 1 and places(s)[0].get("shared"), s)
+          all(len(found) == 1 and found[0].get("readBy") == [network(g)]
+              for found in ([c for c in [alone["containers"]] if c], places(alone["stock"]))), alone)
+    check_items(
+        wide3,
+        (QUARTZ, "quartz: 70, 50 at the chest D's bus faces and 20 in D (in its ME chest); not again in M, whose bus reads the ME chest",
+         lambda s: split(s, {QUARTZ_CHEST: 50}, [20]) and at(in_networks(s), TERM_D)),
+        (FLINT, "flint: 30, at the GregTech output bus; not again in G, whose bus faces it", whole(30, GT_BUS)),
+        (BLAZE, "blaze rods: 25, in R only (P sees them through Q and Q through R)", whole(25, TERM_R)),
+        (PEARL, "ender pearls: 16, counted once in a loop of three networks (LA reads LB, LB reads LC, LC reads LA)",
+         lambda s: split(s, {}, [16])),
+        (SLIME, "slime balls: 40, at one of the orange ender chests; not in F or H", lambda s: once(s, 40) and shared(s)),
+        # Two networks that read each other.
+        (BRICK, "bricks: 12, counted once, in MA (MB reads them through MA's interface)", whole(12, TERM_MA)),
+        (CLAY, "clay balls: 7, counted once, in MB (MA reads them through MB's interface)", whole(7, TERM_MB)),
+    )
 
-    near_m = stock((104, Y, 60), 1, wanted=WANTED_3)[QUARTZ]
-    report["stock_without_d"] = near_m
-    mp = places(near_m, "me_terminal")
+    s = keep("stock_without_d", stock((104, Y, 60), 1, WANTED_3)[QUARTZ])
+    mp = in_networks(s)
     check("without D's terminal: 50 at the chest (read by D), and D's 20 as D's network through M's terminal",
-          near_m["total"] == 70 and [p["count"] for p in mp] == [20] and at(TERM_M, mp[0]) and mp[0].get("through")
-          and any(at(QUARTZ_CHEST, p) and p["count"] == 50 and p.get("readBy") == [mp[0]["network"]] for p in places(near_m)), near_m)
+          counts(mp) == [20] and at(mp, TERM_M) and mp[0].get("through") and split(s, {QUARTZ_CHEST: 50}, [20], readBy=[mp[0]["network"]]), s)
 
-    only_p = stock(TERM_P, 1, wanted=WANTED_3)[BLAZE]
-    only_r = stock(TERM_R, 1, wanted=WANTED_3)[BLAZE]
-    report["stock_only_p"], report["stock_only_r"] = only_p, only_r
-    pp, rp = places(only_p, "me_terminal"), places(only_r, "me_terminal")
+    only_p, only_r = (keep(key, stock(p, 1, WANTED_3)[BLAZE]) for key, p in (("stock_only_p", TERM_P), ("stock_only_r", TERM_R)))
+    pp, rp = in_networks(only_p), in_networks(only_r)
     check("P alone: R's 25 blaze rods listed as R's network, through P's terminal (P reads Q, Q reads R)",
-          [p["count"] for p in pp] == [25] and at(TERM_P, pp[0]) and pp[0].get("through") and len(rp) == 1
+          counts(pp) == [25] and at(pp, TERM_P) and pp[0].get("through") and len(rp) == 1
           and pp[0].get("network") == rp[0]["network"], {"p": only_p, "r": only_r})
 
-    both = stock((137, Y, 66), 1, wanted=WANTED_3)[SLIME]
-    report["stock_f_and_h"] = both
+    both = keep("stock_f_and_h", stock((137, Y, 66), 1, WANTED_3)[SLIME])
     check("F and H without their ender chests: the 40 slime balls listed once, at an orange ender chest, read by both",
-          both["total"] == 40 and len(places(both)) == 1 and places(both)[0].get("shared")
-          and len(places(both)[0].get("readBy") or []) == 2, both)
+          once(both, 40) and shared(both) and len(places(both)[0].get("readBy") or []) == 2, both)
 
     # ---- two networks that read each other -----------------------------------------------------------------------------
-    s = wide3[BRICK]
-    check("bricks: 12, counted once, in MA (MB reads them through MA's interface)",
-          s["total"] == 12 and len(places(s)) == 1 and at(TERM_MA, places(s)[0]), s)
-    s = wide3[CLAY]
-    check("clay balls: 7, counted once, in MB (MA reads them through MB's interface)",
-          s["total"] == 7 and len(places(s)) == 1 and at(TERM_MB, places(s)[0]), s)
-    mutual = containers((107, Y, 66), 3)
-    report["containers_mutual"] = mutual
-    seen = {}
-    for name, p in (("ma", TERM_MA), ("mb", TERM_MB)):
-        t = items_of(found_at(mutual, p))
-        seen[name] = {k: (sum(i["count"] for i in t.get(k, [])), sum(i.get("own", i["count"]) for i in t.get(k, []))) for k in (BRICK, CLAY)}
-    report["terminals_mutual"] = seen
+    mutual = keep("containers_mutual", containers((107, Y, 66), 3))
+    seen = keep("terminals_mutual", {
+        name: {k: (shown(at(mutual, p), k), own(at(mutual, p), k)) for k in (BRICK, CLAY)} for name, p in (("ma", TERM_MA), ("mb", TERM_MB))})
     check("both terminals list both items; each has only its own as own",
           seen == {"ma": {BRICK: (12, 12), CLAY: (7, 0)}, "mb": {BRICK: (12, 0), CLAY: (7, 7)}}, seen)
-    only_ma = stock(TERM_MA, 1, wanted=WANTED_3)
-    report["stock_only_ma"] = only_ma
-    mp = places(only_ma[CLAY], "me_terminal")
-    bp = places(only_ma[BRICK], "me_terminal")
+    only_ma = keep("stock_only_ma", stock(TERM_MA, 1, WANTED_3))
+    mp, bp = in_networks(only_ma[CLAY]), in_networks(only_ma[BRICK])
     check("MA alone: its 12 bricks as its own, and MB's 7 clay balls as MB's network through MA's terminal",
-          only_ma[BRICK]["total"] == 12 and only_ma[CLAY]["total"] == 7 and len(mp) == 1 and at(TERM_MA, mp[0])
+          only_ma[BRICK]["total"] == 12 and only_ma[CLAY]["total"] == 7 and len(mp) == 1 and at(mp, TERM_MA)
           and mp[0].get("through") and len(bp) == 1 and not bp[0].get("through") and mp[0]["network"] != bp[0]["network"], only_ma)
 
     # ---- buses that read nothing -----------------------------------------------------------------------------------
-    w = found_at(containers(TERM_W, 0), TERM_W)
-    only_w = stock(TERM_W, 0, wanted=WANTED_4)[BLAZE]
-    report["insert_only"] = {"terminal": w, "stock": only_w}
+    w, only_w = terminal(TERM_W), stock(TERM_W, 0, WANTED_4)[BLAZE]
     check("W, whose only bus is insert-only and faces R's interface: its terminal is lit and lists nothing, and no blaze rods are counted through it",
-          w and w.get("online") is True and not items_of(w).get(BLAZE) and only_w["total"] == 0 and not places(only_w), report["insert_only"])
-    fb_all = containers(TERM_FB, 2)
-    fb, fb_bus = found_at(fb_all, TERM_FB), found_at(fb_all, FB_BUS)
-    sugar = stock(FB_BUS, 0, wanted=WANTED_4)[SUGAR]
-    report["fluid_bus"] = {"terminal": fb, "gt_bus": fb_bus, "stock": sugar}
+          lit(w) and not entries(w, BLAZE) and nowhere(only_w), keep("insert_only", {"terminal": w, "stock": only_w}))
+    found = containers(TERM_FB, 2)
+    fb, fb_bus, sugar = at(found, TERM_FB), at(found, FB_BUS), stock(FB_BUS, 0, WANTED_4)[SUGAR]
     check("the GregTech bus faced only by FB's fluid storage bus: 20 sugar there, read by no network, in both queries",
-          fb and fb.get("online") is True and fb_bus and not fb_bus.get("readBy") and sugar["total"] == 20
-          and len(places(sugar)) == 1 and at(FB_BUS, places(sugar)[0]) and not places(sugar)[0].get("readBy"), report["fluid_bus"])
+          lit(fb) and fb_bus and not fb_bus.get("readBy") and once(sugar, 20, FB_BUS) and not places(sugar)[0].get("readBy"),
+          keep("fluid_bus", {"terminal": fb, "gt_bus": fb_bus, "stock": sugar}))
 
     # ---- an interface without a channel ----------------------------------------------------------------------------
-    x = found_at(containers(TERM_X, 0), TERM_X)
-    z = found_at(containers(TERM_Z, 0), TERM_Z)
-    only_z = stock(TERM_Z, 0, wanted=WANTED_4)[BONE]
-    report["no_channel"] = {"x": x, "z": z, "stock_z": only_z}
-    check("X's terminal lists its 9 bones (X works)", sum(i["count"] for i in items_of(x).get(BONE, [])) == 9, x)
+    x, z, only_z = terminal(TERM_X), terminal(TERM_Z), stock(TERM_Z, 0, WANTED_4)[BONE]
+    check("X's terminal lists its 9 bones (X works)", shown(x, BONE) == 9, x)
     check("Z's terminal, whose bus faces X's interface that has no channel, lists no bones; none counted through Z",
-          z and z.get("online") is True and not items_of(z).get(BONE) and only_z["total"] == 0 and not places(only_z), report["no_channel"])
-    z2 = found_at(containers(TERM_Z2, 0), TERM_Z2)
-    only_z2 = stock(TERM_Z2, 0, wanted=WANTED_4)[BONE]
-    report["no_channel_part"] = {"z2": z2, "stock_z2": only_z2}
+          lit(z) and not entries(z, BONE) and nowhere(only_z), keep("no_channel", {"x": x, "z": z, "stock_z": only_z}))
+    z2, only_z2 = terminal(TERM_Z2), stock(TERM_Z2, 0, WANTED_4)[BONE]
     check("Z2's terminal, whose bus faces an interface part of X without a channel (on a cable that has power), lists no bones; none counted through Z2",
-          z2 and z2.get("online") is True and not items_of(z2).get(BONE) and only_z2["total"] == 0 and not places(only_z2), report["no_channel_part"])
+          lit(z2) and not entries(z2, BONE) and nowhere(only_z2), keep("no_channel_part", {"z2": z2, "stock_z2": only_z2}))
 
     # ---- ender chests in the Nether, reached through a quantum bridge ------------------------------------------------
-    x2 = found_at(containers(TERM_X2, 0), TERM_X2)
-    x2_id = (x2 or {}).get("network")
-    near = stock(TERM_X2, 2, wanted=WANTED_4)[FEATHER]
-    far = stock(TERM_X2, 1, wanted=WANTED_4)[FEATHER]
-    alone = stock(ENDER_Q, 0, wanted=WANTED_4)[FEATHER]
-    report["quantum_bridge"] = {"terminal": x2, "near": near, "far": far, "alone": alone}
+    x2 = terminal(TERM_X2)
+    read_by_x2 = [network(x2)]
+    near, far, alone = (stock(p, radius, WANTED_4)[FEATHER] for p, radius in ((TERM_X2, 2), (TERM_X2, 1), (ENDER_Q, 0)))
+    keep("quantum_bridge", {"terminal": x2, "near": near, "far": far, "alone": alone})
     # AE2 itself shows 80: each of the two buses reports the same 40.
     check("X2's terminal shows the feathers its two buses see in the Nether (the bridge is up: AE2 shows 80), none of them its own",
-          sum(i["count"] for i in items_of(x2).get(FEATHER, [])) == 80 and sum(i.get("own", i["count"]) for i in items_of(x2).get(FEATHER, [])) == 0, x2)
+          shown(x2, FEATHER) == 80 and own(x2, FEATHER) == 0, x2)
     check("X2 and the overworld twin in range: 40 feathers, once, at the ender chest, read by X2; not again for the two Nether twins",
-          near["total"] == 40 and len(places(near)) == 1 and places(near)[0].get("shared") and places(near)[0].get("readBy") == [x2_id], near)
+          once(near, 40, readBy=read_by_x2) and shared(near), near)
     check("X2 with the overworld twin out of range: the 40 feathers once, at the Nether twins' shared inventory, read by X2",
-          far["total"] == 40 and len(places(far)) == 1 and places(far)[0].get("shared") and places(far)[0].get("dim") == -1
-          and places(far)[0].get("readBy") == [x2_id] and places(far)[0]["count"] == 40, far)
+          once(far, 40, readBy=read_by_x2, dim=-1, count=40) and shared(far), far)
     check("the overworld twin asked about alone has the same shared key, so the brain merges the two answers into one place",
-          alone["total"] == 40 and len(places(alone)) == 1 and len(places(far)) == 1
-          and places(alone)[0].get("shared") == places(far)[0].get("shared"), {"alone": alone, "far": far})
-    string = stock(TERM_X2, 1, wanted=WANTED_4)[STRING]
-    report["quantum_bridge_chest"] = string
-    sp = places(string)
+          len(places(far)) == 1 and once(alone, 40, shared=shared(far)), {"alone": alone, "far": far})
+    string = keep("quantum_bridge_chest", stock(TERM_X2, 1, WANTED_4)[STRING])
     check("an ordinary chest X2 reads in the Nether: its 15 string as that chest, in dimension -1, read by X2; not in X2's own storage",
-          string["total"] == 15 and len(sp) == 1 and (sp[0]["x"], sp[0]["y"], sp[0]["z"]) == (4, 100, -1) and sp[0].get("dim") == -1
-          and sp[0].get("readBy") == [x2_id] and sp[0].get("kind") != "me_terminal", string)
+          once(string, 15, (4, 100, -1), dim=-1, readBy=read_by_x2) and not in_networks(string), string)
 
     # ---- an interface set to keep something: a bus on it sees its buffer, not its network ------------------------
-    wanted_k = [{"id": WHEAT, "meta": 0}, {"id": LAPIS, "meta": 4}]
-    v = found_at(containers(TERM_V, 0), TERM_V)
-    near_v = stock(TERM_V, 1, wanted=wanted_k)
-    report["configured_interface"] = {"v": v, "stock": near_v}
-    vi = items_of(v)
+    v, near_v = terminal(TERM_V), stock(TERM_V, 1, (WHEAT, LAPIS))
+    keep("configured_interface", {"v": v, "stock": near_v})
     check("V's terminal, whose bus faces K's interface set to keep 16 lapis: AE2 shows the 16 lapis, not K's wheat",
-          sum(i["count"] for i in vi.get(LAPIS, [])) == 16 and not vi.get(WHEAT), v)
-    lp = places(near_v[LAPIS])
+          shown(v, LAPIS) == 16 and not entries(v, WHEAT), v)
     check("near V: no wheat counted through V; the 16 lapis once, at K's interface, read by V",
-          near_v[WHEAT]["total"] == 0 and near_v[LAPIS]["total"] == 16 and len(lp) == 1 and at(IFACE_K, lp[0])
-          and lp[0].get("readBy") == [(v or {}).get("network")], near_v)
+          near_v[WHEAT]["total"] == 0 and once(near_v[LAPIS], 16, IFACE_K, readBy=[network(v)]), near_v)
 finally:
-    report["failures"] = failures
-    with open(a.out, "w", encoding="utf-8") as fh:
-        json.dump(report, fh, ensure_ascii=False, indent=1)
-    print(f"{len(report['steps']) - len(failures)} of {len(report['steps'])} checks passed; report in {a.out}", flush=True)
+    report.write()
 
-sys.exit(1 if failures else 0)
+sys.exit(1 if report.failures else 0)

@@ -4,6 +4,8 @@ import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.world.World;
 
+import com.google.gson.JsonObject;
+
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Motion;
 import alu.aiplayer.util.Names;
@@ -43,7 +45,7 @@ public final class Digger {
     public String failMessage;
     public String failBlock;
     /** With no_tool: what the block asks of a tool ({@link Tools#needs}). */
-    public com.google.gson.JsonObject failNeeds;
+    public JsonObject failNeeds;
 
     public Digger(Bot bot, int maxDrop) {
         this.bot = bot;

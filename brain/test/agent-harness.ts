@@ -25,6 +25,7 @@ import type { PackData } from '../src/packdata/index.ts'
 import { BridgeApi } from '../src/bridge/api.ts'
 import type { Requester } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
+import type { BridgeErrorCode } from '../src/bridge/protocol.ts'
 import { LlmError } from '../src/llm/index.ts'
 import type { AssistantPart, GenerateRequest, GenerateResult, LlmClient, Message } from '../src/llm/index.ts'
 import type { SquadStore } from '../src/store/squad.ts'
@@ -39,7 +40,7 @@ import { MemoryStore } from '../src/store/memory.ts'
 import { MethodStore } from '../src/store/methods.ts'
 import { TodoStore } from '../src/store/todo.ts'
 import type { LineName } from '../src/tools/index.ts'
-import { tmpDir, waitFor } from './helpers.ts'
+import { sleep, testEnd, tmpDir, waitFor } from './helpers.ts'
 
 type Json = Record<string, unknown>
 
@@ -92,6 +93,23 @@ export class FakeGame implements Requester {
 
   callsOf(method: string): Json[] {
     return this.calls.filter((c) => c.method === method).map((c) => c.params)
+  }
+
+  /** Has the body refuse a method with this error. */
+  refuse(method: string, code: BridgeErrorCode, message: string): void {
+    this.handlers[method] = () => {
+      throw new BridgeError(code, message)
+    }
+  }
+
+  /** The tasks given to the body, without how they were queued. */
+  get tasks(): Json[] {
+    return this.callsOf('task.start').map((p) => p.task as Json)
+  }
+
+  /** Has task.list tell of these ended tasks only, newest first. */
+  ended(...recent: Json[]): void {
+    this.handlers['task.list'] = () => ({ active: null, queue: [], recent })
   }
 
   /** What the bot has said in public chat. */
@@ -165,12 +183,63 @@ export class ScriptedLlm implements LlmClient {
     }
   }
 
+  /** Waits until the model was called this many times (or more: a later event may already have woken it again). */
+  asked(times: number, timeoutMs?: number): Promise<unknown> {
+    return waitFor(`model call ${times}`, () => this.requests.length >= times, timeoutMs)
+  }
+
+  /** Nothing asks the model again: after a moment it still was called exactly this many times. */
+  async staysAt(times: number, afterMs = 30, why = ''): Promise<void> {
+    await sleep(afterMs)
+    if (this.requests.length !== times) throw new Error(`the model was called ${this.requests.length} times instead of ${times}${why && `: ${why}`}`)
+  }
+
   /** All text of the last user message in the n-th request (counted from 0). */
   lastUserText(n: number): string {
     const messages = this.requests[n]?.messages ?? []
     const last = messages[messages.length - 1]
     if (!last || last.role !== 'user') return ''
     return last.content.map((p) => (p.type === 'text' ? p.text : p.type === 'image' ? `[image: ${p.image.label}]` : p.content)).join('\n')
+  }
+
+  /** The result of a tool call as the n-th request ends with it (without callId, the first one there). */
+  toolResult(n: number, callId?: string): { content: string; isError: boolean } {
+    return toolResultIn(this.requests[n]?.messages ?? [], callId)
+  }
+}
+
+/** The result of a tool call in the last of these messages (without callId, the first one there). */
+export function toolResultIn(messages: readonly Message[], callId?: string): { content: string; isError: boolean } {
+  const part = messages.at(-1)?.content.find((p) => p.type === 'tool_result' && (callId === undefined || p.toolCallId === callId))
+  if (part?.type !== 'tool_result') throw new Error(`no result for ${callId ?? 'any tool call'}`)
+  return { content: part.content, isError: part.isError === true }
+}
+
+/**
+ * A model call that is "thinking": it doesn't return before the test lets it go (answer), and it fails with aborted
+ * when it is interrupted, like the real model client. asked resolves once the model was asked. Without its own result
+ * answer gives then.
+ */
+export function held(then: GenerateResult = reply('')): { script: (req: GenerateRequest) => Promise<GenerateResult>; asked: Promise<void>; started(): boolean; aborted(): boolean; answer(r?: GenerateResult): void } {
+  const asked = Promise.withResolvers<void>()
+  const answer = Promise.withResolvers<GenerateResult>()
+  let state: 'waiting' | 'started' | 'aborted' = 'waiting'
+  return {
+    script: (req) => {
+      state = 'started'
+      asked.resolve()
+      const abort = (): void => {
+        state = 'aborted'
+        answer.reject(new LlmError('aborted', 'stopped'))
+      }
+      if (req.signal?.aborted) abort()
+      req.signal?.addEventListener('abort', abort, { once: true })
+      return answer.promise
+    },
+    asked: asked.promise,
+    started: () => state !== 'waiting',
+    aborted: () => state === 'aborted',
+    answer: (r = then) => answer.resolve(r),
   }
 }
 
@@ -241,12 +310,20 @@ export interface AgentHarness {
   links: { state: LinkState | undefined }
   usedTokens: { value: number }
   dir: string
+  /** Hands over these events and waits until both lines are idle again. */
+  settle(...events: AgentEvent[]): Promise<void>
+  /** settle, and then everything the work line's model was shown last. */
+  workSees(...events: AgentEvent[]): Promise<string>
+  /**
+   * What happens while the model's own get_status of the next turn runs (the first bot.status of a turn is the state
+   * snapshot it starts with). Asked for once.
+   */
+  whileCheckingStatus(act: () => unknown): void
   /**
    * Builds another agent from the same data on disk, the same fake game and the same fake models (simulating a
    * process restart).
    */
   restart(overrides?: MakeAgentOptions): AgentHarness
-  cleanup(): void
 }
 
 export interface MakeAgentOptions {
@@ -310,7 +387,7 @@ export interface MakeAgentOptions {
 }
 
 export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
-  const tmp = opts.dir ? { dir: opts.dir, cleanup: () => {} } : tmpDir()
+  const tmp = opts.dir ? { dir: opts.dir } : tmpDir()
   const settings: AgentSettings = { ...BASE_SETTINGS, ...(opts.settings ?? {}) }
   const talkSettings: AgentSettings = { ...settings, ...(opts.talkSettings ?? {}) }
   const game = opts.game ?? new FakeGame()
@@ -396,6 +473,7 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
     ...(opts.squad ? { squad: opts.squad, squadPollMs: 10 } : {}),
   })
   agent.start()
+  testEnd.register(() => agent.stop())
   const harness: AgentHarness = {
     agent,
     game,
@@ -422,8 +500,23 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
     links,
     usedTokens,
     dir: tmp.dir,
+    settle: (...events) => {
+      for (const event of events) agent.handleEvent(event)
+      return agent.whenIdle()
+    },
+    workSees: async (...events) => {
+      await harness.settle(...events)
+      return llm.lastUserText(llm.requests.length - 1)
+    },
+    whileCheckingStatus: (act) => {
+      const status = game.handlers['bot.status']!
+      let asked = 0
+      game.handlers['bot.status'] = async (p) => {
+        if (++asked === 2) await act()
+        return status(p)
+      }
+    },
     restart: (overrides = {}) => makeAgent({ ...opts, migrated: false, worldChange: undefined, ...overrides, dir: tmp.dir, persisted, talkPersisted, links, game, llm, talk, ...(helper ? { helper } : {}) }),
-    cleanup: tmp.cleanup,
   }
   return harness
 }
@@ -448,10 +541,8 @@ export async function lineCalls(h: AgentHarness, line: LineName, name: string, i
   llm.enqueue(reply('', [{ id: `c${line}${before}`, name, input }]), reply(''))
   h.agent.handleEvent(line === 'talk' ? chat('Steve', said) : told(said))
   await waitFor(`the ${line} model saw the result of ${name}`, () => llm.requests.length >= before + 2)
-  const messages = llm.requests[before + 1]!.messages
-  const part = messages[messages.length - 1]!.content.find((p) => p.type === 'tool_result' && p.toolCallId === `c${line}${before}`)
   await h.agent.whenIdle()
-  return part && part.type === 'tool_result' ? { content: part.content, isError: part.isError === true } : { content: '', isError: true }
+  return llm.toolResult(before + 1, `c${line}${before}`)
 }
 
 /**
@@ -465,9 +556,14 @@ export async function helperCalls(h: AgentHarness, name: string, input: unknown 
   const before = llm.requests.length
   llm.enqueue(reply('', [{ id: `chelper${before}`, name, input }]), reply('Looked up.'))
   await lineCalls(h, 'talk', 'ask', { question: said }, said)
-  const messages = llm.requests[before + 1]?.messages ?? []
-  const part = messages[messages.length - 1]?.content.find((p) => p.type === 'tool_result' && p.toolCallId === `chelper${before}`)
-  return part && part.type === 'tool_result' ? { content: part.content, isError: part.isError === true } : { content: '', isError: true }
+  return llm.toolResult(before + 1, `chelper${before}`)
+}
+
+/** Waits until this model was called so many times and both lines are idle; it must not have been called more often. */
+export async function askedInAll(h: AgentHarness, llm: ScriptedLlm, times: number): Promise<void> {
+  await llm.asked(times)
+  await h.agent.whenIdle()
+  if (llm.requests.length !== times) throw new Error(`the model was called ${llm.requests.length} times instead of ${times}`)
 }
 
 /** Exchanges between the two lines (kind: relay in the activity log), optionally of one type only. */

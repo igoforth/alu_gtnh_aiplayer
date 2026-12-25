@@ -126,9 +126,8 @@ describe('skin pictures', () => {
     assert.equal(notSkinPicture(Buffer.alloc(0)), 'not a PNG')
   })
 
-  it("Fetched once and kept: two requests ask only once, and simultaneous ones wait for the same; redirects aren't followed; it is stored on disk and read from there at the next start", async (t) => {
+  it("Fetched once and kept: two requests ask only once, and simultaneous ones wait for the same; redirects aren't followed; it is stored on disk and read from there at the next start", async () => {
     const tmp = tmpDir()
-    t.onTestFinished(() => tmp.cleanup())
     const png = skinPng()
     const f = pictureFetch(() => new Response(png, { headers: { 'content-type': 'image/png' } }))
     const pictures = new SkinPictures({ fetch: f.fetch, dir: tmp.dir })
@@ -151,9 +150,8 @@ describe('skin pictures', () => {
     assert.deepEqual(fs.readFileSync(path.join(tmp.dir, `${HASH}.png`)), png)
   })
 
-  it(`Only the latest ${SKIN_PICTURES_KEPT} are kept on disk`, async (t) => {
+  it(`Only the latest ${SKIN_PICTURES_KEPT} are kept on disk`, async () => {
     const tmp = tmpDir()
-    t.onTestFinished(() => tmp.cleanup())
     const pictures = new SkinPictures({ fetch: pictureFetch(() => new Response(skinPng())).fetch, dir: tmp.dir })
     const hashes = Array.from({ length: SKIN_PICTURES_KEPT + 2 }, (_, i) => `a${i}`)
     for (const [i, hash] of hashes.entries()) {
@@ -177,12 +175,8 @@ describe('skin pictures', () => {
     ]
     for (const [answer, reason, detail] of cases) {
       const tmp = tmpDir()
-      try {
-        assert.deepEqual(await new SkinPictures({ fetch: pictureFetch(answer).fetch, dir: tmp.dir }).get(SOURCE), { ok: false, reason, detail }, detail)
-        assert.deepEqual(fs.readdirSync(tmp.dir), [], detail)
-      } finally {
-        tmp.cleanup()
-      }
+      assert.deepEqual(await new SkinPictures({ fetch: pictureFetch(answer).fetch, dir: tmp.dir }).get(SOURCE), { ok: false, reason, detail }, detail)
+      assert.deepEqual(fs.readdirSync(tmp.dir), [], detail)
     }
   })
 

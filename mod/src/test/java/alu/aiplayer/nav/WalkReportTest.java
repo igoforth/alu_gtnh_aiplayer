@@ -1,5 +1,8 @@
 package alu.aiplayer.nav;
 
+import static alu.aiplayer.Checks.number;
+import static alu.aiplayer.Checks.text;
+import static alu.aiplayer.Checks.yes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -34,10 +37,10 @@ class WalkReportTest {
             r.sentence(184, 63, -644, false, false));
         JsonObject b = r.toJson(184, 63, -644, false, false)
             .getAsJsonObject("blocked");
-        assertEquals("step up", b.get("move").getAsString());
-        assertEquals(185, b.get("x").getAsInt());
-        assertEquals(65, b.getAsJsonObject("by").get("y").getAsInt());
-        assertEquals("minecraft:stone/0", b.getAsJsonObject("by").get("block").getAsString());
+        assertEquals("step up", text(b, "move"));
+        assertEquals(185, number(b, "x"));
+        assertEquals(65, number(b.getAsJsonObject("by"), "y"));
+        assertEquals("minecraft:stone/0", text(b.getAsJsonObject("by"), "block"));
     }
 
     @Test
@@ -46,8 +49,8 @@ class WalkReportTest {
         r.blocked("walk", 220, 60, -626, "not completed within 50 ticks", null, "minecraft:water/3");
         JsonObject o = r.toJson(221, 60, -626, true, true);
         assertFalse(o.getAsJsonObject("blocked").has("by"));
-        assertTrue(o.get("inWater").getAsBoolean());
-        assertTrue(o.get("waterFlows").getAsBoolean());
+        assertTrue(yes(o, "inWater"));
+        assertTrue(yes(o, "waterFlows"));
         assertEquals(
             "stopped at (221,60,-626) in flowing water, which pushes the bot; last blocked step: walk to"
                 + " (220,60,-626), not completed within 50 ticks; steps blocked on this walk: 1; the server did not"
@@ -61,7 +64,7 @@ class WalkReportTest {
         assertEquals(
             "stopped at (0,62,0) in water; the server did not move the bot during this walk",
             r.sentence(0, 62, 0, true, false));
-        assertFalse(r.toJson(0, 62, 0, true, false).get("waterFlows").getAsBoolean());
+        assertFalse(yes(r.toJson(0, 62, 0, true, false), "waterFlows"));
     }
 
     @Test
@@ -76,7 +79,7 @@ class WalkReportTest {
             r.sentence(218, 60, -626, false, false));
         JsonObject m = r.toJson(218, 60, -626, false, false)
             .getAsJsonObject("lastServerMove");
-        assertEquals(230, m.getAsJsonObject("from").get("x").getAsInt());
-        assertEquals(-626, m.getAsJsonObject("to").get("z").getAsInt());
+        assertEquals(230, number(m.getAsJsonObject("from"), "x"));
+        assertEquals(-626, number(m.getAsJsonObject("to"), "z"));
     }
 }

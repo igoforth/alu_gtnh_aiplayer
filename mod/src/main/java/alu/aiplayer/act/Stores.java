@@ -36,13 +36,12 @@ public final class Stores {
             if (Drawers.is(te)) {
                 // A drawer's hopper-facing slots show one stack; what it really holds is asked of the drawer.
                 for (Drawers.Slot d : Drawers.slots(te)) {
-                    if (d.prototype != null && d.count > 0) out.add(new MeNetworks.Stored(d.prototype, d.count));
+                    if (d.prototype() != null && d.count() > 0) out.add(new MeNetworks.Stored(d.prototype(), d.count()));
                 }
             } else if (DeepStorage.is(te)) {
                 // A barrel's slots show only the stack in its output slot; it says itself how much it holds.
-                for (DeepStorage.Held h : DeepStorage.contents(te)) out.add(new MeNetworks.Stored(h.item, h.count));
-            } else if (te instanceof IInventory) {
-                IInventory inv = (IInventory) te;
+                for (DeepStorage.Held h : DeepStorage.contents(te)) out.add(new MeNetworks.Stored(h.item(), h.count()));
+            } else if (te instanceof IInventory inv) {
                 for (int i = 0; i < inv.getSizeInventory(); i++) {
                     ItemStack s = inv.getStackInSlot(i);
                     if (s == null || s.getItem() == null || s.stackSize <= 0) continue;

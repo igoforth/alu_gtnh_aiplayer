@@ -2,20 +2,15 @@
 // model service: two wire formats, with and without an answer.
 
 import assert from 'node:assert/strict'
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
+import { beforeEach, describe, it } from 'vitest'
 import { listRemoteModels } from '../src/llm/index.ts'
 import { anthropicConfig, freePort, openaiConfig } from './helpers.ts'
-import { MockLlm } from './mock-llm.ts'
+import { mockLlm } from './llm-harness.ts'
 
 describe('fetching the list of models', () => {
-  const llm = new MockLlm()
-  beforeAll(async () => {
-    await llm.start()
-  })
-  afterAll(() => llm.stop())
+  const llm = mockLlm()
   beforeEach(() => {
     llm.modelList = [{ id: 'zeta-large' }, { id: 'alpha-mini', displayName: 'Alpha Mini' }, { id: 'zeta-large' }]
-    llm.modelListRequests.length = 0
   })
 
   it('OpenAI-compatible: GET {address}/models with the key; the model names come back sorted by name without repeats', async () => {

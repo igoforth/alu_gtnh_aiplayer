@@ -1,10 +1,12 @@
-import { test } from 'vitest'
+import { test as base } from 'vitest'
 import assert from 'node:assert/strict'
 import { readFile, readdir, symlink, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { PlannerStore, plannerJson } from '../src/planner/store.ts'
 import type { PlannerRecordInput } from '../src/planner/store.ts'
-import { tmpDir } from './helpers.ts'
+import { has, tmpDir } from './helpers.ts'
+
+const test = base.extend('dir', () => tmpDir('planner-store-').dir).extend('store', ({ dir }) => new PlannerStore(dir))
 
 /** Static artifacts, not a fake solver. Numeric engine behavior is exercised by production.test.ts. */
 function artifact(index = 0): PlannerRecordInput {
@@ -21,10 +23,7 @@ function artifact(index = 0): PlannerRecordInput {
   }
 }
 
-test('saved analyses survive restart, keep native tail fields, and are independent snapshots', async (t) => {
-  const { dir, cleanup } = tmpDir('planner-store-')
-  t.onTestFinished(cleanup)
-  const store = new PlannerStore(dir)
+test('saved analyses survive restart, keep native tail fields, and are independent snapshots', async ({ dir, store }) => {
   const input = artifact()
   const first = await store.save(input)
   const bytes = await readFile(path.join(dir, `${first.id}.json`), 'utf8')
@@ -42,10 +41,7 @@ test('saved analyses survive restart, keep native tail fields, and are independe
   assert.equal((await restarted.get(second.id)).parentId, first.id)
 })
 
-test('listing concurrent saved alternatives pages through every record after restart', async (t) => {
-  const { dir, cleanup } = tmpDir('planner-pages-')
-  t.onTestFinished(cleanup)
-  const store = new PlannerStore(dir)
+test('listing concurrent saved alternatives pages through every record after restart', async ({ dir, store }) => {
   const saved = await Promise.all(Array.from({ length: 13 }, (_, i) => store.save(artifact(i))))
   await writeFile(path.join(dir, '.interrupted-write.tmp'), '{partial')
   const restarted = new PlannerStore(dir)
@@ -66,9 +62,8 @@ test('listing concurrent saved alternatives pages through every record after res
   assert.equal(files.filter((name) => name.endsWith('.tmp')).length, 1)
 })
 
-test('IDs never open caller-selected paths or symlink targets', async (t) => {
-  const { dir, cleanup } = tmpDir('planner-paths-')
-  t.onTestFinished(cleanup)
+test('IDs never open caller-selected paths or symlink targets', async () => {
+  const { dir } = tmpDir('planner-paths-')
   const store = new PlannerStore(path.join(dir, 'records'))
   const saved = await store.save(artifact())
   for (const id of ['../secret', '/etc/passwd', saved.id + '.json', saved.id + '/x', '.', 'pp_' + 'A'.repeat(32)]) {
@@ -84,10 +79,7 @@ test('IDs never open caller-selected paths or symlink targets', async (t) => {
   assert.equal(await readFile(secret, 'utf8'), 'private content must not be opened')
 })
 
-test('bad numeric data, broken records and nonexistent parents produce explicit errors, not partial successes', async (t) => {
-  const { dir, cleanup } = tmpDir('planner-invalid-')
-  t.onTestFinished(cleanup)
-  const store = new PlannerStore(dir)
+test('bad numeric data, broken records and nonexistent parents produce explicit errors, not partial successes', async ({ dir, store }) => {
   await assert.rejects(store.save({ ...artifact(), report: { rate: NaN } }), { code: 'invalid_json' })
   assert.equal((await store.list()).total, 0)
   await assert.rejects(store.save({ ...artifact(), parentId: 'pp_' + 'b'.repeat(32) }), { code: 'not_found' })
@@ -103,10 +95,7 @@ test('bad numeric data, broken records and nonexistent parents produce explicit 
   assert.throws(() => plannerJson({ message: 'never truncate this' }, 8), { code: 'too_large' })
 })
 
-test('listing large analyses returns only compact directory metadata while export retains every report entry', async (t) => {
-  const { dir, cleanup } = tmpDir('planner-compact-directory-')
-  t.onTestFinished(cleanup)
-  const store = new PlannerStore(dir)
+test('listing large analyses returns only compact directory metadata while export retains every report entry', async ({ dir, store }) => {
   const name = 'Large factory '.repeat(50)
   const nodes = Array.from({ length: 600 }, (_, i) => ({ id: `machine-${i}`, notes: `node-detail-${i}` }))
   const explanation = {
@@ -130,19 +119,12 @@ test('listing large analyses returns only compact directory metadata while expor
   assert.equal(page.total, 2)
   assert.equal(page.items.length, 1)
   const entry = page.items[0]
-  assert.equal(entry.id, saved.id)
-  assert.equal(entry.status, 'unmet')
-  assert.equal(entry.totalEuT, 12800)
-  assert.equal(entry.averageEuT, 9600)
-  assert.equal(entry.buildPeakEuT, 12800)
-  assert.equal(entry.averageSteamMbPerSecond, 800)
-  assert.equal(entry.buildPeakSteamMbPerSecond, 1600)
+  has(entry, { id: saved.id, status: 'unmet', totalEuT: 12800, averageEuT: 9600, buildPeakEuT: 12800, averageSteamMbPerSecond: 800, buildPeakSteamMbPerSecond: 1600 })
   assert.deepEqual(entry.counts, {
     goals: 100, unmetGoals: 50, machines: 600, shortfalls: 37, forcedFlows: 350,
     externalInputs: 400, externalOutputs: 125, issues: 500, errors: 100, warnings: 400, assumptions: 4,
   })
-  assert.equal(entry.namePreview, name.slice(0, 120))
-  assert.equal(entry.namePreviewTruncated, true)
+  has(entry, { namePreview: name.slice(0, 120), namePreviewTruncated: true })
   assert.ok(!('project' in entry) && !('preparedProject' in entry) && !('report' in entry) && !('explanation' in entry) && !('provenance' in entry))
   assert.ok(Buffer.byteLength(JSON.stringify(page)) < 1200, 'Directory pages should contain bounded labels and counts, not hundreds of report rows.')
   assert.doesNotMatch(JSON.stringify(page), /node-detail|issue-detail|external-input-detail|shortfall-detail/)
@@ -154,27 +136,18 @@ test('listing large analyses returns only compact directory metadata while expor
   assert.equal(await readFile(path.join(dir, `${saved.id}.json`), 'utf8'), before)
 })
 
-test('directory failure messages are labeled previews and the full error remains readable', async (t) => {
-  const { dir, cleanup } = tmpDir('planner-error-preview-')
-  t.onTestFinished(cleanup)
-  const store = new PlannerStore(dir)
+test('directory failure messages are labeled previews and the full error remains readable', async ({ store }) => {
   const message = 'engine failure detail '.repeat(100)
   const saved = await store.save({ ...artifact(), outcome: 'failed', explanation: { status: 'failed' },
     report: null, error: { code: 'timeout', message } })
   const entry = (await store.list()).items[0]
-  assert.equal(entry.status, 'failed')
-  assert.equal(entry.errorCode, 'timeout')
-  assert.equal(entry.errorCodeTruncated, false)
-  assert.equal(entry.errorMessagePreview, message.slice(0, 240))
-  assert.equal(entry.errorMessagePreviewTruncated, true)
+  has(entry, { status: 'failed', errorCode: 'timeout', errorCodeTruncated: false, errorMessagePreview: message.slice(0, 240), errorMessagePreviewTruncated: true })
   assert.equal((await store.get(saved.id)).error?.message, message)
 })
 
-test('a bot brings its own analyses into the folder a squad shares', async (t) => {
+test('a bot brings its own analyses into the folder a squad shares', async () => {
   const own = tmpDir('planner-own-')
   const shared = tmpDir('planner-shared-')
-  t.onTestFinished(own.cleanup)
-  t.onTestFinished(shared.cleanup)
   const mine = new PlannerStore(path.join(own.dir, 'production-plans'))
   const squad = new PlannerStore(path.join(shared.dir, 'production-plans'))
   const first = await mine.save(artifact())
@@ -191,10 +164,7 @@ test('a bot brings its own analyses into the folder a squad shares', async (t) =
   assert.equal(await squad.adopt(path.join(own.dir, 'missing')), 0)
 })
 
-test('summaries read each record once, newest first, drop removed records and skip an unreadable one', async (t) => {
-  const { dir, cleanup } = tmpDir('planner-store-')
-  t.onTestFinished(cleanup)
-  const store = new PlannerStore(dir)
+test('summaries read each record once, newest first, drop removed records and skip an unreadable one', async ({ dir, store }) => {
   assert.deepEqual(await store.summaries(), [])
   const first = await store.save(artifact(0))
   const second = await store.save(artifact(1))

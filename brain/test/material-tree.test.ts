@@ -11,17 +11,17 @@
 // dust at 3 per mixer round = 2 rounds; …).
 
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
-import { describe, it } from 'vitest'
-import { loadPackData } from '../src/packdata/index.ts'
+import { describe, it as base } from 'vitest'
 import type { Recipe, RecipeSlot } from '../src/packdata/index.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { MaterialTree, isRecycling } from '../src/tools/material-tree.ts'
 import type { Choose, TreeResult, TreeThing } from '../src/tools/material-tree.ts'
 import { namer, slotName } from '../src/tools/recipe-book.ts'
 import { HANDLERS, ITEMS, P, R, RECIPES } from './fixture-plan.ts'
-import { tmpDir } from './helpers.ts'
+import { openPackData, tmpDir } from './helpers.ts'
+import { writePackdata } from './tool-harness.ts'
+
+const it = base.extend('s', () => setup())
 
 const SHAPED = 'codechicken.nei.recipe.ShapedRecipeHandler'
 const SHAPELESS = 'codechicken.nei.recipe.ShapelessRecipeHandler'
@@ -90,17 +90,15 @@ const MORE_RECIPES = [
   { h: 'gt.recipe.fluidextractor', in: [item(P.sheet, 1)], out: [], fout: [{ f: 'molten.tin', name: '熔融锡', mb: 144 }], eut: 32, ticks: 40 },
 ]
 
-function setup(t: { onTestFinished(fn: () => void): void }) {
+function setup() {
   const tmp = tmpDir()
-  t.onTestFinished(tmp.cleanup)
-  const lines = (rows: unknown[]) => `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`
-  fs.writeFileSync(path.join(tmp.dir, 'items.jsonl'), lines([...ITEMS, ...MORE_ITEMS]))
-  fs.writeFileSync(path.join(tmp.dir, 'handlers.json'), JSON.stringify([...HANDLERS, { key: 'gt.recipe.fluidextractor', name: '流体提取机', mod: 'GregTech', machines: [], read: 'gregtech' }]))
-  fs.writeFileSync(path.join(tmp.dir, 'recipes.jsonl'), lines([...RECIPES, ...MORE_RECIPES]))
-  const packdata = loadPackData(tmp.dir)
-  t.onTestFinished(() => packdata.recipes?.close())
+  writePackdata(tmp.dir, {
+    items: [...ITEMS, ...MORE_ITEMS],
+    handlers: [...HANDLERS, { key: 'gt.recipe.fluidextractor', name: '流体提取机', mod: 'GregTech', machines: [], read: 'gregtech' }],
+    recipes: [...RECIPES, ...MORE_RECIPES],
+  })
+  const packdata = openPackData(tmp.dir)
   useLocalNames(packdata.items)
-  t.onTestFinished(() => useLocalNames(undefined))
   const book = packdata.recipes!
   const items = packdata.items
   const nm = namer(items)
@@ -133,8 +131,7 @@ const firstListed: Choose = (_thing, options, asked) => {
 }
 
 describe('walking the whole recipe tree (the core)', () => {
-  it('a slot that takes any of several fluids: one line for the group in its ratio, or the fluid that has a recipe chosen', (t) => {
-    const s = setup(t)
+  it('a slot that takes any of several fluids: one line for the group in its ratio, or the fluid that has a recipe chosen', ({ s }) => {
     const boards = { [`${X.panel.id}/0`]: M.panel, [`${X.board.id}/0`]: M.board }
     // 3 panels: 3 × 144 of solder for them, 6 × 72 for their boards
     const open = new MaterialTree(s.book, s.items, s.byTable(boards)).run({ slot: s.slot(X.panel) }, 3)
@@ -148,8 +145,7 @@ describe('walking the whole recipe tree (the core)', () => {
     assert.deepEqual([melted.fluid!.f, melted.needed, melted.rounds], ['molten.tin', 1728, 12])
   })
 
-  it('Everything takes the recipe listed first in the book: the tree of copter blades goes to the end: 4 shafts, 36 steel ingots, ingots smelted from steel dust; the recipe for steel dust needs steel ingots again, so steel dust counts as a raw material, with a record of which recipe led back', (t) => {
-    const s = setup(t)
+  it('Everything takes the recipe listed first in the book: the tree of copter blades goes to the end: 4 shafts, 36 steel ingots, ingots smelted from steel dust; the recipe for steel dust needs steel ingots again, so steel dust counts as a raw material, with a record of which recipe led back', ({ s }) => {
     assert.deepEqual(s.walk(P.blades, 1, firstListed), {
       made: [`#${R.smeltSteel} 工业高炉 × 36 → 36 Steel Ingot (needs 36, level 2)`, `#${R.shaft} 压模机 × 4 → 4 Shaft (Refined Iron) (needs 4, level 1)`, `#${R.blades} 有序合成 × 1 → 1 Copter Blades (needs 1, level 0)`],
       raw: ['3 Steel Screw', '1 Steel Gear', `36 Steel Dust (#${R.grindIngot} needs Steel Ingot again)`],
@@ -169,8 +165,7 @@ describe('walking the whole recipe tree (the core)', () => {
     assert.deepEqual(s.walk(X.nugget, 10, anyFirst).made.at(-1), `#${M.nuggetRecycle} 电弧炉回收 × 5 → 10 Steel Nugget (needs 10, level 0)`)
   })
 
-  it("By a table worked out beforehand (which recipe for which thing): 3 blades: 12 shafts and 108 steel ingots, the extruder shape (shaft) is made only once, a round of the mixer gives 3 dark steel dust so 4 take 2 rounds, and the oxygen the furnace needs is 4000 mB in all; what the table doesn't have counts as a raw material", (t) => {
-    const s = setup(t)
+  it("By a table worked out beforehand (which recipe for which thing): 3 blades: 12 shafts and 108 steel ingots, the extruder shape (shaft) is made only once, a round of the mixer gives 3 dark steel dust so 4 take 2 rounds, and the oxygen the furnace needs is 4000 mB in all; what the table doesn't have counts as a raw material", ({ s }) => {
     const table = {
       'adventurebackpack:backpackComponent/6': R.blades,
       'IC2:itemRecipePart/12': R.shaft,
@@ -196,8 +191,7 @@ describe('walking the whole recipe tree (the core)', () => {
     })
   })
 
-  it('The same product of the same recipe reached through two differently written slots: merged into one line with the amounts added up (the lock needs 1 steel sheet, the latch\'s slot "steel pin or steel sheet" needs 2, so 3 sheets are pressed in all); the recipe that takes a lock itself as an ingredient doesn\'t count as a way to make a lock', (t) => {
-    const s = setup(t)
+  it('The same product of the same recipe reached through two differently written slots: merged into one line with the amounts added up (the lock needs 1 steel sheet, the latch\'s slot "steel pin or steel sheet" needs 2, so 3 sheets are pressed in all); the recipe that takes a lock itself as an ingredient doesn\'t count as a way to make a lock', ({ s }) => {
     assert.deepEqual(s.walk(X.lock, 1, firstListed), {
       // 3 steel sheets take 3 steel ingots; by "the first in the list" the ingots are smelted from steel dust, and
       // steel dust comes back to steel ingots
@@ -208,8 +202,7 @@ describe('walking the whole recipe tree (the core)', () => {
     })
   })
 
-  it('The extruder shape (rod) first only stays in the extruder (not used up) and is then used up in the extruder shape (shaft): when it is used up, whether to make it is asked again; if so it is 2 (the 1 that stays in the machine + the 1 used up), 8 steel plates', (t) => {
-    const s = setup(t)
+  it('The extruder shape (rod) first only stays in the extruder (not used up) and is then used up in the extruder shape (shaft): when it is used up, whether to make it is asked again; if so it is 2 (the 1 that stays in the machine + the 1 used up), 8 steel plates', ({ s }) => {
     const table = s.byTable({ 'demo:crank/0': M.crank, 'ore:stickSteel': R.rodExtrude, 'miscutils:MU-metaitem.01/32040': R.shaftShape, 'gregtech:gt.metaitem.01/32351': M.rodShape })
     // Things that only sit in the machine and aren't consumed aren't made; only what is used up is made by the table
     const consumedOnly: Choose = (thing, options, asked) => (asked.kept ? {} : table(thing, options, asked))
@@ -223,8 +216,7 @@ describe('walking the whole recipe tree (the core)', () => {
     assert.deepEqual([res.raw, res.kept], [['4 Dark Steel Plate', '1 Steel Ingot', '8 Steel Plate'], ['any craftingToolHardHammer (e.g. Hammer)']])
   })
 
-  it('Fluids: when the table records the recipe that gives one, it is worked out through that recipe, with rounds rounded up by mB (5 steel pins take 180 mB and a round melts 144, so 2 steel ingots are melted); if steel ingots are recorded as cast from molten steel, that leads back, and steel ingots count as a raw material', (t) => {
-    const s = setup(t)
+  it('Fluids: when the table records the recipe that gives one, it is worked out through that recipe, with rounds rounded up by mB (5 steel pins take 180 mB and a round melts 144, so 2 steel ingots are melted); if steel ingots are recorded as cast from molten steel, that leads back, and steel ingots count as a raw material', ({ s }) => {
     const pour = { 'demo:pin/0': R.pinCast, 'fluid:molten.steel': M.meltIngot }
     assert.deepEqual(s.walk(P.pin, 5, s.byTable(pour)), {
       made: [`#${M.meltIngot} 流体提取机 × 2 → 288 熔融钢 (needs 180, level 1)`, `#${R.pinCast} 流体固化器 × 5 → 5 Steel Pin (needs 5, level 0)`],
@@ -237,8 +229,7 @@ describe('walking the whole recipe tree (the core)', () => {
     assert.deepEqual(s.walk(P.pin, 5, s.byTable({ ...pour, 'ore:ingotSteel': M.castIngot })).raw, [`2 Steel Ingot (#${M.castIngot} needs 熔融钢 again)`])
   })
 
-  it("With stock given: what is there is used first and only what is missing is worked out further: with 5 shafts only 7 are pressed, and with an extruder shape (shaft) ready the whole part below it (dark steel plate, ingot, dust) isn't made; the target itself isn't deducted; it can be worked out again with other stock", (t) => {
-    const s = setup(t)
+  it("With stock given: what is there is used first and only what is missing is worked out further: with 5 shafts only 7 are pressed, and with an extruder shape (shaft) ready the whole part below it (dark steel plate, ingot, dust) isn't made; the target itself isn't deducted; it can be worked out again with other stock", ({ s }) => {
     const table = s.byTable({
       'adventurebackpack:backpackComponent/6': R.blades,
       'IC2:itemRecipePart/12': R.shaft,
@@ -264,8 +255,7 @@ describe('walking the whole recipe tree (the core)', () => {
     assert.deepEqual(zero.raw, ['9 Steel Screw', '3 Steel Gear', '108 Steel Ingot', '1 Extruder Shape (Rod)', '2 Magnetic Steel Dust', '2 Coal Dust', '2 Obsidian Dust'])
   })
 
-  it("A recipe in the table doesn't make the thing (the recipe book was exported again and the numbers no longer match): the thing counts as a raw material, together with the recipe that doesn't fit", (t) => {
-    const s = setup(t)
+  it("A recipe in the table doesn't make the thing (the recipe book was exported again and the numbers no longer match): the thing counts as a raw material, together with the recipe that doesn't fit", ({ s }) => {
     // The recorded choice for shafts is the one that bends steel plates in the bending machine
     assert.deepEqual(s.walk(P.blades, 1, s.byTable({ 'adventurebackpack:backpackComponent/6': R.blades, 'IC2:itemRecipePart/12': R.bendSteel })), {
       made: [`#${R.blades} 有序合成 × 1 → 1 Copter Blades (needs 1, level 0)`],

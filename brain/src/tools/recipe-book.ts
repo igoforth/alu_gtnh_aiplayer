@@ -11,7 +11,7 @@
 // table.
 
 import { BridgeError } from '../bridge/protocol.ts'
-import type { AttachedBlock, BlockPos, ContainerInfo, FindMatch, InventoryItem, MachineInfo } from '../bridge/protocol.ts'
+import type { AttachedBlock, BlockPos, ContainerInfo, FindMatch, InventoryItem, MachineHatch, MachineInfo } from '../bridge/protocol.ts'
 import { ANY_META, CIRCUIT_ID } from '../packdata/index.ts'
 import { VENDING_HANDLER, isCertain, isProduct } from '../packdata/recipes.ts'
 import type { CarvingBook, FluidInfo, FluidTable, GuideBook, PackData, Recipe, RecipeBook, RecipeFluid, RecipeHandler, RecipeSlot, RecipeStack } from '../packdata/index.ts'
@@ -22,6 +22,7 @@ import { t } from '../i18n/agent.ts'
 import { CHISEL_WAY, chiselData, chiselDetail, chiselMatches, chiselSummary, isChiselWay } from './chisel.ts'
 import { formatPos, itemKey, nameOf } from './format.ts'
 import { guideNote } from './guide.ts'
+import { answered, unlessRefused } from './refusals.ts'
 import { fail } from './types.ts'
 import type { ToolContext, ToolResult } from './types.ts'
 import { gtFluidUnitNote } from './unit-notes.ts'
@@ -53,23 +54,8 @@ const TABLES_REACH = TABLES_QUERY_STEP + TABLES_RADIUS
 export const CRAFTING_TABLES = ['minecraft:crafting_table', 'TConstruct:CraftingStation', 'TConstruct:CraftingSlab', 'Natura:Natura.workbench']
 
 // GregTech's voltage tiers: a machine of this tier can run recipes that use no more than this per tick
-const TIERS: readonly [string, number][] = [
-  ['ULV', 8],
-  ['LV', 32],
-  ['MV', 128],
-  ['HV', 512],
-  ['EV', 2048],
-  ['IV', 8192],
-  ['LuV', 32768],
-  ['ZPM', 131072],
-  ['UV', 524288],
-  ['UHV', 2097152],
-  ['UEV', 8388608],
-  ['UIV', 33554432],
-  ['UMV', 134217728],
-  ['UXV', 536870912],
-  ['MAX', 2147483647],
-]
+// (each four times the one below, the last at the largest number the game can hold)
+const TIERS = ['ULV', 'LV', 'MV', 'HV', 'EV', 'IV', 'LuV', 'ZPM', 'UV', 'UHV', 'UEV', 'UIV', 'UMV', 'UXV', 'MAX'].map((name, n) => [name, Math.min(8 * 4 ** n, 2147483647)] as const)
 
 /** The lowest tier of machine that a recipe using this much power per tick needs. */
 export function tierOf(eut: number): string {
@@ -104,6 +90,16 @@ export interface Namer {
   fluidHas(f: RecipeFluid, text: string): boolean
   item(id: string, meta: number): PackItemInfo | undefined
   interchangeable(id: string, meta: number): { ore: string; others: PackItemInfo[] } | undefined
+}
+
+/** An item as the body and programs take it: without a meta when any will do. */
+export function itemRef(id: string, meta: number): { id: string; meta?: number } {
+  return meta === ANY_META ? { id } : { id, meta }
+}
+
+/** What fills an ingredient slot, as data. */
+export function slotRef(slot: RecipeSlot): Record<string, unknown> {
+  return slot.kind === 'item' ? { ...itemRef(slot.id, slot.meta) } : slot.kind === 'ore' ? { ore: slot.ore } : { any: slot.any.map(([id, meta]) => itemKey({ id, meta })) }
 }
 
 function idText(id: string, meta: number): string {
@@ -371,23 +367,31 @@ export function spread(me: Spot, step: number, n: 2 | 3 = 2): Spot[] {
   return offsets.flatMap((dx) => offsets.map((dz) => ({ ...me, x: me.x + dx, z: me.z + dz })))
 }
 
-const distance = (a: Spot, b: { x: number; y: number; z: number }): number => Math.round(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) * 10) / 10
+type Point = { x: number; y: number; z: number }
+
+/** A position as the key of a map or a set. */
+export const spotKey = (p: Point): string => `${p.x},${p.y},${p.z}`
+
+const byDistance = (a: { dist?: number }, b: { dist?: number }): number => (a.dist ?? 0) - (b.dist ?? 0)
+
+/** The buses and hatches of a multiblock machine. */
+export const machineParts = (m: MachineInfo): MachineHatch[] => [...(m.inputBuses ?? []), ...(m.outputBuses ?? []), ...(m.inputHatches ?? []), ...(m.outputHatches ?? [])]
+
+const distance = (a: Spot, b: Point): number => Math.round(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) * 10) / 10
 
 /** Crafting tables around it (within TABLES_REACH blocks each way), nearest first. */
 export async function findTables(ctx: ToolContext, me: Spot, limit = 4): Promise<FindMatch[]> {
   const found = await Promise.all(spread(me, TABLES_QUERY_STEP).map((at) => ctx.bridge.worldFind(at, { blocks: CRAFTING_TABLES, radius: TABLES_RADIUS, limit })))
   const tables = new Map<string, FindMatch>()
-  for (const t of found.flatMap((f) => f.matches ?? [])) tables.set(`${t.x},${t.y},${t.z}`, { ...t, dist: distance(me, t) })
-  return [...tables.values()].sort((a, b) => (a.dist ?? 0) - (b.dist ?? 0))
+  for (const t of found.flatMap((f) => f.matches ?? [])) tables.set(spotKey(t), { ...t, dist: distance(me, t) })
+  return [...tables.values()].sort(byDistance)
 }
 
 export async function lookAround(ctx: ToolContext): Promise<Surroundings> {
-  const cached = ctx.surroundings?.get()
-  if (cached) return cached
-  let around: Surroundings
-  try {
+  const nothing = (error: string): Surroundings => ({ machines: [], machinesTotal: 0, tables: [], error })
+  return ctx.surroundings?.get() ?? answered(async () => {
     const me = await whereItStands(ctx)
-    if (!me) return { machines: [], machinesTotal: 0, tables: [], error: `offline: ${ctx.botName} is not in the game world` }
+    if (!me) return nothing(`offline: ${ctx.botName} is not in the game world`)
     const [sets, tables] = await Promise.all([
       Promise.all(spread(me, MACHINES_QUERY_STEP).map((at) => ctx.bridge.worldMachines(at, { radius: MACHINES_QUERY_RADIUS, limit: 60 }))),
       findTables(ctx, me),
@@ -397,17 +401,18 @@ export async function lookAround(ctx: ToolContext): Promise<Surroundings> {
     for (const set of sets) {
       const got = set.machines ?? []
       missed += Math.max(0, (set.total ?? 0) - got.length)
-      for (const m of got) machines.set(`${m.x},${m.y},${m.z}`, { ...m, dist: distance(me, m) })
+      for (const m of got) machines.set(spotKey(m), { ...m, dist: distance(me, m) })
     }
-    const sorted = [...machines.values()].sort((a, b) => (a.dist ?? 0) - (b.dist ?? 0))
-    around = { machines: sorted, machinesTotal: sorted.length + missed, tables }
-    // Don't remember a look that failed: try again next time
+    const around: Surroundings = { machines: [...machines.values()].sort(byDistance), machinesTotal: machines.size + missed, tables }
+    // Only a look that worked is remembered: a failed one is tried again next time
     ctx.surroundings?.set(around)
-  } catch (e) {
-    if (!(e instanceof BridgeError)) throw e
-    around = { machines: [], machinesTotal: 0, tables: [], error: `${e.code}: ${e.message}` }
-  }
-  return around
+    return around
+  }, (e) => (e instanceof BridgeError ? nothing(`${e.code}: ${e.message}`) : undefined))
+}
+
+/** The sentence for when not every machine in range was looked at. */
+export function uncheckedNote(around: Surroundings): string[] {
+  return around.machinesTotal > around.machines.length ? [`(Only ${around.machines.length} of about ${around.machinesTotal} machines within ${MACHINES_REACH} blocks were checked.)`] : []
 }
 
 // ── Machines the body doesn't know: recognized by the recipe book ──
@@ -477,16 +482,16 @@ export function otherMachines(containers: readonly ContainerInfo[], known: reado
   const catalog = catalogOf(book, items)
   const taken = new Set<string>()
   for (const m of known) {
-    taken.add(`${m.x},${m.y},${m.z}`)
-    for (const h of [...(m.inputBuses ?? []), ...(m.outputBuses ?? []), ...(m.inputHatches ?? []), ...(m.outputHatches ?? [])]) taken.add(`${h.x},${h.y},${h.z}`)
+    taken.add(spotKey(m))
+    for (const h of machineParts(m)) taken.add(spotKey(h))
   }
   const out: OtherMachine[] = []
   for (const c of containers) {
-    if (taken.has(`${c.x},${c.y},${c.z}`) || c.kind === 'drawers' || c.kind === 'drawer_controller' || c.kind === 'deep_storage') continue
+    if (taken.has(spotKey(c)) || c.kind === 'drawers' || c.kind === 'drawer_controller' || c.kind === 'deep_storage') continue
     const found = asOtherMachine(c, catalog)
     if (found) out.push(from ? { ...found, dist: distance(from, found) } : found)
   }
-  return out.sort((a, b) => (a.dist ?? 0) - (b.dist ?? 0))
+  return out.sort(byDistance)
 }
 
 const CONTAINERS_QUERY_RADIUS = 32
@@ -509,7 +514,7 @@ export async function scanContainers(ctx: ToolContext, me: Spot): Promise<{ cont
       const got: ContainerInfo[] = res.containers ?? []
       const total = res.total ?? offset + got.length
       // Neighboring queries overlap at their edges: a container counts once
-      for (const c of got) if (!seen.has(`${c.x},${c.y},${c.z}`)) seen.set(`${c.x},${c.y},${c.z}`, c)
+      for (const c of got) if (!seen.has(spotKey(c))) seen.set(spotKey(c), c)
       if (got.length === 0 || res.offset === undefined || offset + got.length >= total) break
       offset += got.length
       if (seen.size >= CONTAINERS_SCAN_MAX) cut = true
@@ -527,16 +532,12 @@ export async function findOthers(ctx: ToolContext, around: Surroundings): Promis
   if (around.others) return around.others
   const book = ctx.packdata?.recipes
   if (!book || around.error) return []
-  try {
+  const found = await unlessRefused(async () => {
     const me = await whereItStands(ctx)
-    if (!me) return []
-    const { containers } = await scanContainers(ctx, me)
-    around.others = otherMachines(containers, around.machines, book, ctx.packdata?.items, me)
-  } catch (e) {
-    if (!(e instanceof BridgeError)) throw e
-    return []
-  }
-  return around.others
+    return me && otherMachines((await scanContainers(ctx, me)).containers, around.machines, book, ctx.packdata?.items, me)
+  })
+  if (found) around.others = found
+  return found ?? []
 }
 
 export function otherText(m: OtherMachine): string {
@@ -645,15 +646,16 @@ export function availability(h: RecipeHandler, recipes: readonly Recipe[], aroun
     // A hand tool recipe (such as plates hammered by hand): say truthfully that it needs tools; whether to use it is
     // the model's decision
     const tools = craftable.every((r) => r.in.some(isTool))
-    const hand = tools ? 'uses hand tools (may wear out or be consumed)' : ''
-    if (craftable.some(fitsPocketGrid)) return { rank: tools ? 1 : 0, text: ['CAN CRAFT NOW in your own 2x2 grid (no table needed)', hand].filter(Boolean).join('; ') }
-    if (around.error) return { rank: tools ? 1 : 0, text: ['by hand at a crafting table', hand].filter(Boolean).join('; ') }
+    const say = (rank: number, text: string): Availability => ({ rank, text: tools ? `${text}; uses hand tools (may wear out or be consumed)` : text })
+    const rank = tools ? 1 : 0
+    if (craftable.some(fitsPocketGrid)) return say(rank, 'CAN CRAFT NOW in your own 2x2 grid (no table needed)')
+    if (around.error) return say(rank, 'by hand at a crafting table')
     const table = around.tables[0]
-    if (!table) return { rank: 3, text: [`needs a crafting table: none within ${TABLES_REACH} blocks`, hand].filter(Boolean).join('; ') }
+    if (!table) return say(3, `needs a crafting table: none within ${TABLES_REACH} blocks`)
     // No coordinates: when crafting, craft_item finds the one nearest to it at that moment (looking up a recipe and
     // crafting often don't happen in the same place)
     const far = typeof table.dist === 'number' ? `, the nearest ${Math.max(1, Math.round(table.dist))} block(s) from here` : ''
-    return { rank: tools ? 1 : 0, text: [`CAN CRAFT NOW (needs a crafting table${far}; craft_item walks to the nearest one by itself)`, hand].filter(Boolean).join('; ') }
+    return say(rank, `CAN CRAFT NOW (needs a crafting table${far}; craft_item walks to the nearest one by itself)`)
   }
   // When nearby machines can't be looked at: machine methods still come before hand tool recipes
   if (around.error) return { rank: 0, text: 'machine recipe' }
@@ -771,14 +773,26 @@ export const FAKE_FACT = `${FAKE_TAG}: the game marks these recipes as shown in 
 
 // ── Finding items ──
 
-function requireBook(ctx: ToolContext): { items: ItemTable | undefined; recipes: RecipeBook; packdata: PackData } {
-  const packdata = ctx.packdata
-  if (!packdata?.recipes) throw new Error('recipe book not loaded')
-  return { items: packdata.items, recipes: packdata.recipes, packdata }
-}
-
 /** How a fluid is written for the model: name plus registry name (recipe lookups accept both). */
 export const fluidLabel = (f: FluidInfo): string => `${gameName(f)} [fluid ${f.fluid}]`
+
+/** A thing's recipes together with those of the other forms it goes by: each once, in the recipe book's order. */
+function mergedRefs(own: readonly number[], others: readonly (readonly number[])[]): number[] {
+  return others.length === 0 ? [...own] : [...new Set([...own, ...others.flat()])].sort((a, b) => a - b)
+}
+
+/** The fluid with this registry name, otherwise those with exactly this name. */
+export function fluidsNamed(fluids: FluidTable | undefined, text: string): readonly FluidInfo[] {
+  const direct = fluids?.get(text)
+  return direct ? [direct] : (fluids?.search(text).exact ?? [])
+}
+
+/** The one fluid this text names, or why it is none. */
+export function fluidNamed(fluids: FluidTable | undefined, text: string): FluidInfo | { error: string } {
+  const found = fluidsNamed(fluids, text)
+  if (found.length === 1) return found[0]!
+  return { error: found.length === 0 ? `No fluid is named "${text}": give its internal name (find_item shows it in brackets).` : `${found.length} fluids are named "${text}": ${found.map(fluidLabel).join(', ')}. Give the internal name in the brackets.` }
+}
 
 /**
  * Recipes that make (or use) this fluid: GregTech's pages have it in fout / fin; other pages draw fluids as "fluid
@@ -786,8 +800,9 @@ export const fluidLabel = (f: FluidInfo): string => `${gameName(f)} [fluid ${f.f
  */
 export function fluidRefs(recipes: RecipeBook, fluids: FluidTable | undefined, fluid: string, which: 'makes' | 'uses'): number[] {
   const display = fluids?.displayItems(fluid) ?? []
-  const lists = which === 'makes' ? [recipes.makesFluid(fluid), ...display.map((d) => recipes.makesOf(d.id, d.meta))] : [recipes.usesFluid(fluid), ...display.map((d) => recipes.usesOf(d.id, d.meta))]
-  return lists.length === 1 ? [...lists[0]!] : [...new Set(lists.flat())].sort((a, b) => a - b)
+  return which === 'makes'
+    ? mergedRefs(recipes.makesFluid(fluid), display.map((d) => recipes.makesOf(d.id, d.meta)))
+    : mergedRefs(recipes.usesFluid(fluid), display.map((d) => recipes.usesOf(d.id, d.meta)))
 }
 
 /** At most this many fluids are listed by find_item at a time. */
@@ -1010,11 +1025,7 @@ type Asked = { kind: 'item'; id: string; meta: number; info?: PackItemInfo; labe
 
 /** The programmed circuit number this recipe sets (undefined when there is none). */
 function circuitNumber(r: Recipe): number | undefined {
-  for (const s of r.in) {
-    const c = circuitOf(s)
-    if (c !== undefined) return c
-  }
-  return undefined
+  return r.in.map(circuitOf).find((c) => c !== undefined)
 }
 
 /** Several fluids listed in one sentence, each with how many recipes it has (to choose from). */
@@ -1104,36 +1115,85 @@ function pageOf<T>(list: readonly T[], page: number | undefined, size: number): 
   return { shown: list.slice((p - 1) * size, p * size), page: p, pages, first: (p - 1) * size + 1 }
 }
 
+/** Which of the recipes a page has. */
+function rangeText(paged: NonNullable<ReturnType<typeof pageOf>>, total: number): string {
+  return total > paged.shown.length ? `recipes ${paged.first}–${paged.first + paged.shown.length - 1} of ${total} (page ${paged.page} of ${paged.pages})` : `${total} recipe(s)`
+}
+
 async function carriedNow(ctx: ToolContext, items: ItemTable | undefined): Promise<Carried | undefined> {
-  try {
-    const status = await ctx.bridge.botStatus(ctx.botName)
-    return status.online === false ? undefined : carried(status.inventory ?? [], items)
-  } catch (e) {
-    if (e instanceof BridgeError) return undefined
-    throw e
-  }
+  const status = await unlessRefused(() => ctx.bridge.botStatus(ctx.botName))
+  return !status || status.online === false ? undefined : carried(status.inventory ?? [], items)
 }
 
 async function overclockNote(ctx: ToolContext, r: Recipe, input: RecipeQuery): Promise<string> {
   if (!input.machine && !input.tier) return ''
   if (!r.handler.key.startsWith('gt.recipe.') || !r.eut || !r.ticks || r.fake) return ' [overclock unavailable: not a GT base recipe with known EU/t and ticks, or an NEI display-only recipe]'
-  try {
-    const oc = await ctx.bridge.recipeOverclock({ bot: ctx.botName, recipeKey: r.handler.key, eut: r.eut, ticks: r.ticks, ...(input.machine ? { machine: input.machine } : { tier: input.tier! }) })
+  const { eut, ticks } = r
+  return answered(async () => {
+    const oc = await ctx.bridge.recipeOverclock({ bot: ctx.botName, recipeKey: r.handler.key, eut, ticks, ...(input.machine ? { machine: input.machine } : { tier: input.tier! }) })
     if (oc.unavailable) return ` [overclock unavailable: ${oc.unavailable}]`
     if (oc.ticks === undefined || oc.eut === undefined) return ' [overclock unavailable: game returned no calculation]'
     return ` [NEI prediction: ${oc.ticks} ticks (${oc.ticks / 20} s), ${oc.eut} EU/t; ${oc.scope}; source: ${oc.source}]`
-  } catch (e) {
-    if (e instanceof BridgeError) return ` [overclock unavailable: ${e.message}]`
-    throw e
-  }
+  }, (e) => (e instanceof BridgeError ? ` [overclock unavailable: ${e.message}]` : undefined))
 }
 
+/** What a lookup starts from: the local tables and the thing asked about. */
+interface Lookup {
+  items: ItemTable | undefined
+  recipes: RecipeBook
+  packdata: PackData
+  nm: Namer
+  asked: Asked
+  /** The item asked about; empty for a fluid. */
+  target: { id: string; meta: number }
+  /**
+   * Chisel: a member of a group can be carved from (or into) another one of the group. That isn't a recipe and the
+   * recipe book doesn't have it, so it is truthfully listed separately.
+   */
+  carve: ReturnType<typeof chiselMatches>
+}
+
+function lookUp(ctx: ToolContext, input: RecipeQuery, which: 'made' | 'uses'): Lookup | ToolResult {
+  const packdata = ctx.packdata
+  if (!packdata?.recipes) throw new Error('recipe book not loaded')
+  const { items, recipes } = packdata
+  const nm = namer(items, packdata.fluids)
+  const asked = resolveAsked(packdata, recipes, input, nm)
+  if ('content' in asked) return asked
+  const target = asked.kind === 'item' ? asked : { id: '', meta: 0 }
+  const carve = asked.kind === 'item' ? chiselMatches(packdata.carving, { id: asked.id, meta: asked.meta, ores: asked.info?.ores ?? [] }, which) : []
+  return { items, recipes, packdata, nm, asked, target, carve }
+}
+
+/** Whether the recipes themselves are asked for (filtered, or by page) and not the summary of the ways. */
+const wantsRecipes = (input: RecipeQuery): boolean => input.way !== undefined || Boolean(input.contains?.trim()) || input.circuit !== undefined || input.page !== undefined
+
+/** The list a map keeps under a key, a new one when it has none. */
+function listIn<K, V>(map: Map<K, V[]>, key: K): V[] {
+  const list = map.get(key) ?? []
+  if (list.length === 0) map.set(key, list)
+  return list
+}
+
+/** The filters of a lookup as its result repeats them. containing: what "contains" looks through. */
+function scopeText(ways: readonly { handler: RecipeHandler }[], chosen: readonly { handler: RecipeHandler }[], input: RecipeQuery, containing: string): string {
+  return `${chosen.length === ways.length ? '' : ` by ${chosen.map((w) => `"${wayLabel(w.handler, ways)}"`).join(', ')}`}${input.contains?.trim() ? ` ${containing} "${input.contains.trim()}"` : ''}${input.circuit !== undefined ? ` with programmed circuit ${input.circuit}` : ''}`
+}
+
+const noPage = (page: number | undefined, count: number, scope: string): ToolResult => fail(`There is no page ${page}: ${count} recipe(s)${scope}, ${Math.ceil(count / RECIPES_PER_PAGE)} page(s).`)
+
+/** A way with its key when its name alone doesn't tell it from the others. */
+const wayTitle = (h: RecipeHandler, all: readonly { handler: RecipeHandler }[]): string => (wayLabel(h, all) === h.name ? h.name : `${h.name} (way "${h.key}")`)
+
+/** What a chisel makes of it, as entries of a list. */
+const chiselEntries = (q: Lookup): string[] => chiselSummary(q.carve, q.target, q.asked.label, q.nm, 'uses').map((line) => (line.startsWith(' ') ? line : `- ${line}`))
+
 export async function findRecipesLocal(ctx: ToolContext, input: RecipeQuery): Promise<ToolResult | string> {
-  const result = await findRecipesInBook(ctx, input)
-  if (typeof result !== 'string' && result.isError) return result
-  const { items, recipes, packdata } = requireBook(ctx)
-  const asked = resolveAsked(packdata, recipes, input, namer(items, packdata.fluids))
-  if ('content' in asked || asked.kind !== 'item') return result
+  const q = lookUp(ctx, input, 'made')
+  if ('content' in q) return q
+  const { recipes, asked } = q
+  const result = await findRecipesInBook(ctx, input, q)
+  if ((typeof result !== 'string' && result.isError) || asked.kind !== 'item') return result
   const vending = recipes.makesOf(asked.id, asked.meta).some((ref) => recipes.handlerOfRecipe(ref)?.key === VENDING_HANDLER)
   const way = input.way?.toLowerCase()
   const h = recipes.handler(VENDING_HANDLER)
@@ -1142,7 +1202,7 @@ export async function findRecipesLocal(ctx: ToolContext, input: RecipeQuery): Pr
 }
 
 async function withTradeRules(ctx: ToolContext, result: ToolResult | string, products: { id: string; meta: number }[]): Promise<ToolResult> {
-  const base = typeof result === 'string' ? { content: result } : result
+  const base: ToolResult = typeof result === 'string' ? { content: result } : result
   const notes: string[] = []
   const rules: unknown[] = []
   const seen = new Set<string>()
@@ -1163,30 +1223,16 @@ async function withTradeRules(ctx: ToolContext, result: ToolResult | string, pro
   return { ...base, content: [base.content, ...notes].join('\n'), data: { ...(base.data as Record<string, unknown> | undefined), tradeRules: rules }, keepWhole: true }
 }
 
-async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery): Promise<ToolResult | string> {
-  const { items, recipes, packdata } = requireBook(ctx)
-  const nm = namer(items, packdata.fluids)
-  const asked = resolveAsked(packdata, recipes, input, nm)
-  if ('content' in asked) return asked
+async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery, q: Lookup): Promise<ToolResult | string> {
+  const { items, recipes, packdata, nm, asked, target, carve } = q
   const label = asked.label
-  // The things that apply when asking about an item; with a fluid there is no chisel and no "other id of the same
-  // thing"
-  const target = asked.kind === 'item' ? asked : { id: '', meta: 0 }
-  // Chisel: when it is a member of a group, it can be carved from another one of the group. That isn't a recipe and
-  // the recipe book doesn't have it, so it is truthfully listed separately
-  const carve = asked.kind === 'item' ? chiselMatches(packdata.carving, { id: asked.id, meta: asked.meta, ores: asked.info?.ores ?? [] }, 'made') : []
   const carveData = carve.length > 0 ? { data: { item: { id: target.id, meta: target.meta, name: nm.name(target.id, target.meta) }, chisel: chiselData(carve, nm) } } : {}
   if (input.way !== undefined && isChiselWay(input.way) && carve.length > 0) return { content: chiselDetail(carve, target, label, nm), ...carveData, keepWhole: true }
   // Other ids under the same material part's ore dictionary name are the same thing: recipes that make them count too
   // (the blast furnace's dark steel ingot is EnderIO's id)
   const same = asked.kind === 'item' ? nm.interchangeable(asked.id, asked.meta) : undefined
   const twins = (same?.others ?? []).filter((o) => recipes.makesOf(o.id, o.meta).length > 0)
-  const refs =
-    asked.kind === 'fluid'
-      ? fluidRefs(recipes, packdata.fluids, asked.fluid.fluid, 'makes')
-      : twins.length === 0
-        ? recipes.makesOf(target.id, target.meta)
-        : [...new Set([...recipes.makesOf(target.id, target.meta), ...twins.flatMap((o) => recipes.makesOf(o.id, o.meta))])].sort((a, b) => a - b)
+  const refs = asked.kind === 'fluid' ? fluidRefs(recipes, packdata.fluids, asked.fluid.fluid, 'makes') : mergedRefs(recipes.makesOf(target.id, target.meta), twins.map((o) => recipes.makesOf(o.id, o.meta)))
   if (refs.length === 0) {
     if (carve.length > 0) {
       return { content: [`No recipe in the recipe book makes ${label}. It is made another way:`, ...chiselSummary(carve, target, label, nm, 'made')].join('\n'), ...carveData, keepWhole: true }
@@ -1201,27 +1247,25 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery): Promise<
   const wanted = asked.kind === 'item' ? { target: { id: target.id, meta: target.meta, same: twins } } : {}
   const twinNote = `${asked.note}${twins.length > 0 ? ` Recipes that make ${twins.map((o) => nm.label(o.id, o.meta)).join(', ')} are included: under the ore name ${same!.ore} it is the same thing (GregTech machines and "any ${same!.ore}" recipes take either).` : ''}`
   // Group by way, removing exact duplicates
-  const ways: Way[] = []
+  const byHandler = new Map<RecipeHandler, Recipe[]>()
   const seen = new Set<string>()
   let duplicates = 0
   for (const ref of refs) {
     const recipe = recipes.get(ref)
     if (!recipe) continue
     const sig = signature(recipe)
-    if (seen.has(sig)) {
-      duplicates++
-      continue
+    if (seen.has(sig)) duplicates++
+    else {
+      seen.add(sig)
+      listIn(byHandler, recipe.handler).push(recipe)
     }
-    seen.add(sig)
-    let way = ways.find((w) => w.handler === recipe.handler)
-    if (!way) ways.push((way = { handler: recipe.handler, recipes: [] }))
-    way.recipes.push(recipe)
   }
+  const ways: Way[] = [...byHandler].map(([handler, list]) => ({ handler, recipes: list }))
   const total = ways.reduce((n, w) => n + w.recipes.length, 0)
   const merged = duplicates > 0 ? ` (${duplicates} exact duplicate(s) in the book are merged)` : ''
 
   const contains = input.contains?.trim().toLowerCase()
-  if (input.way !== undefined || contains || input.circuit !== undefined || input.page !== undefined || input.machine || input.tier) {
+  if (wantsRecipes(input) || input.machine || input.tier) {
     // The recipes themselves: filtered by way, by "an ingredient contains X" and by programmed circuit number, in
     // pages
     let chosen = ways
@@ -1233,15 +1277,14 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery): Promise<
     const inWays = list.length
     if (contains) list = list.filter((r) => r.in.some((s) => slotMatches(s, contains, nm)) || r.fin.some((f) => nm.fluidHas(f, contains)))
     if (input.circuit !== undefined) list = list.filter((r) => circuitNumber(r) === input.circuit)
-    const scope = `${chosen.length === ways.length ? '' : ` by ${chosen.map((w) => `"${wayLabel(w.handler, ways)}"`).join(', ')}`}${contains ? ` with an ingredient containing "${input.contains!.trim()}"` : ''}${input.circuit !== undefined ? ` with programmed circuit ${input.circuit}` : ''}`
+    const scope = scopeText(ways, chosen, input, 'with an ingredient containing')
     if (list.length === 0) return `No recipe for ${label}${scope} (${inWays} recipe(s) before the "contains"${input.circuit !== undefined ? ' and "circuit"' : ''} filter; ${total} in all). Try another word: part of an ingredient's Chinese or English name, id or ore name.`
     const paged = pageOf(list, input.page, RECIPES_PER_PAGE)
-    if (!paged) return fail(`There is no page ${input.page}: ${list.length} recipe(s)${scope}, ${Math.ceil(list.length / RECIPES_PER_PAGE)} page(s).`)
+    if (!paged) return noPage(input.page, list.length, scope)
     const have = await carriedNow(ctx, items)
     const lines = await Promise.all(paged.shown.map(async (r) => `${chosen.length > 1 ? `[${r.handler.name}] ` : ''}${recipeLine(r, nm, { ...wanted, ...(have ? { have } : {}) })}${await overclockNote(ctx, r, input)}`))
-    const range = list.length > paged.shown.length ? `recipes ${paged.first}–${paged.first + paged.shown.length - 1} of ${list.length} (page ${paged.page} of ${paged.pages})` : `${list.length} recipe(s)`
     return {
-      content: [`${label}${scope}: ${range}${merged}.${twinNote}`, ...lines, ...(paged.shown.some((r) => r.fake) ? [FAKE_FACT] : []), paged.shown.every((r) => r.handler.key === VENDING_HANDLER) ? 'These are vending exchanges, not craft_item/process_items recipes.' : 'Use a recipe by its # number: craft_item (hand crafting) or process_items (machine).'].join('\n'),
+      content: [`${label}${scope}: ${rangeText(paged, list.length)}${merged}.${twinNote}`, ...lines, ...(paged.shown.some((r) => r.fake) ? [FAKE_FACT] : []), paged.shown.every((r) => r.handler.key === VENDING_HANDLER) ? 'These are vending exchanges, not craft_item/process_items recipes.' : 'Use a recipe by its # number: craft_item (hand crafting) or process_items (machine).'].join('\n'),
       keepWhole: true,
     }
   }
@@ -1251,17 +1294,15 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery): Promise<
   // When there are methods with other mods' machines or furnaces, see whether such machines are around (the body
   // doesn't know them, so the containers are scanned and recognized by the recipe book)
   if (ways.some((w) => isMachineWay(w.handler))) await findOthers(ctx, around)
-  const judged = ways
-    .map((w, order) => ({ ...w, order, avail: availability(w.handler, w.recipes, around) }))
-    // No ranking by "which is better": in the recipe book's order
-    .sort((a, b) => a.order - b.order)
+  // No ranking by "which is better": in the recipe book's order
+  const judged = ways.map((w) => ({ ...w, avail: availability(w.handler, w.recipes, around) }))
   const lines: string[] = [`${label} can be made ${ways.length} way(s), ${total} recipe(s) in all${merged}${carve.length > 0 ? ', and with a chisel (last entry)' : ''}.${twinNote} Listed by way of making, in the recipe book's order; what stands in your base for each way is stated, nothing is ranked or recommended:`]
   if (around.error) lines.push(`(Which machines and crafting tables are around you could not be checked: ${around.error}.)`)
-  else if (around.machinesTotal > around.machines.length) lines.push(`(Only ${around.machines.length} of about ${around.machinesTotal} machines within ${MACHINES_REACH} blocks were checked.)`)
+  else lines.push(...uncheckedNote(around))
   let anyFake = false
   judged.slice(0, WAYS_SHOWN).forEach((w, n) => {
     const count = w.recipes.length
-    lines.push(`${n + 1}. ${w.handler.name}${wayLabel(w.handler, ways) === w.handler.name ? '' : ` (way "${w.handler.key}")`} — ${count} recipe(s); ${w.avail.text}`)
+    lines.push(`${n + 1}. ${wayTitle(w.handler, ways)} — ${count} recipe(s); ${w.avail.text}`)
     const shown = count <= WAY_RECIPES_SHOWN ? w.recipes : w.recipes.slice(0, 2)
     // When there are machines for this way nearby, check recipe by recipe whether they can do it (the same blast
     // furnace may be hot enough for one and not for another)
@@ -1296,7 +1337,7 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery): Promise<
  */
 export function recipeData(r: Recipe, nm: Namer): Record<string, unknown> {
   const slot = (s: RecipeSlot): Record<string, unknown> => ({
-    ...(s.kind === 'item' ? { id: s.id, ...(s.meta === ANY_META ? {} : { meta: s.meta }) } : s.kind === 'ore' ? { ore: s.ore } : { any: s.any.map(([id, meta]) => itemKey({ id, meta })) }),
+    ...slotRef(s),
     name: slotName(s, nm, false),
     count: s.n,
   })
@@ -1313,7 +1354,7 @@ export function recipeData(r: Recipe, nm: Namer): Record<string, unknown> {
     ...(r.handler.key === VENDING_HANDLER ? { inputSemantics: 'NEI requirements, including retained items; see tradeRules inputs/nonConsumedItems for consumption' } : {}),
     in: mergedSlots(r.in).map(slot),
     out: r.out.map((o) => ({
-      ...(o.alt ? { any: o.alt.map(([id, meta]) => itemKey({ id, meta })) } : { id: o.id, ...(o.meta === ANY_META ? {} : { meta: o.meta }) }),
+      ...(o.alt ? { any: o.alt.map(([id, meta]) => itemKey({ id, meta })) } : itemRef(o.id, o.meta)),
       name: productName(o, nm),
       count: o.n,
       ...(o.chance !== undefined ? { chance: o.chance } : {}),
@@ -1334,18 +1375,15 @@ export function recipeData(r: Recipe, nm: Namer): Record<string, unknown> {
  * contains / page, recipes has the recipes of this page.
  */
 export async function findUsesLocal(ctx: ToolContext, input: RecipeQuery): Promise<ToolResult | string> {
-  const { items, recipes, packdata } = requireBook(ctx)
-  const nm = namer(items, packdata.fluids)
-  const asked = resolveAsked(packdata, recipes, input, nm)
-  if ('content' in asked || asked.kind !== 'item') return findIngredientUses(ctx, input)
-  const performed = recipes.performedBy(asked.id, asked.meta)
-  if (performed.length === 0) return findIngredientUses(ctx, input)
+  const q = lookUp(ctx, input, 'uses')
+  if ('content' in q) return q
+  const { recipes, nm, asked } = q
+  const base = findIngredientUses(input, q)
+  const performed = asked.kind === 'item' ? recipes.performedBy(asked.id, asked.meta) : []
   const chosen = input.way ? pickWays(performed, input.way) : performed
   const detail = input.way !== undefined || input.page !== undefined || input.contains !== undefined || input.circuit !== undefined
-  if (detail && chosen.length === 0) return findIngredientUses(ctx, input)
+  if (performed.length === 0 || (detail && chosen.length === 0)) return base
   // Preserve the ingredient-use fields; machine/catalyst recipes live in their own additive section.
-  const baseResult = await findIngredientUses(ctx, input)
-  const base = typeof baseResult === 'string' ? { content: baseResult } : baseResult
   const { isError: ingredientFailed, ...ingredientResult } = base
   const lines = ['As a machine / NEI recipe catalyst (not consumed as an ingredient):']
   const ways = performed.map((w) => ({ way: w.handler.key, name: w.handler.name, recipes: w.refs.length }))
@@ -1369,14 +1407,14 @@ export async function findUsesLocal(ctx: ToolContext, input: RecipeQuery): Promi
       lines.push(machineError)
     } else {
       page = paged.page; pages = paged.pages
-      shown = paged.shown.flatMap((ref) => { const r = recipes.get(ref); return r ? [r] : [] })
+      shown = paged.shown.flatMap((ref) => recipes.get(ref) ?? [])
       lines.push(`${total} recipe(s); page ${page} of ${pages}.`, ...shown.map((r) => `[${r.handler.name}] ${recipeLine(r, nm)}`))
     }
   } else {
     lines.push(...ways.map((w) => `- ${w.name}: ${w.recipes} recipe(s); way "${w.way}".`), 'Give way, contains (product or ingredient), and page to inspect these machine recipes separately from ingredient uses.')
   }
   const machineHasResults = machineError === undefined && total > 0
-  let result: ToolResult = {
+  const result: ToolResult = {
     ...ingredientResult,
     ...(ingredientFailed && !machineHasResults ? { isError: true } : {}),
     content: [ingredientFailed ? `Ingredient-use section: ${base.content}` : base.content, ...lines].join('\n'),
@@ -1388,51 +1426,35 @@ export async function findUsesLocal(ctx: ToolContext, input: RecipeQuery): Promi
     keepWhole: true,
   }
   const products = shown.filter((r) => r.handler.key === VENDING_HANDLER).flatMap((r) => r.out)
-  if (products.length > 0) result = await withTradeRules(ctx, result, products)
-  return result
+  return products.length > 0 ? withTradeRules(ctx, result, products) : result
 }
 
-async function findIngredientUses(ctx: ToolContext, input: RecipeQuery): Promise<ToolResult | string> {
-  const { items, recipes, packdata } = requireBook(ctx)
-  const nm = namer(items, packdata.fluids)
-  const asked = resolveAsked(packdata, recipes, input, nm)
-  if ('content' in asked) return asked
+function findIngredientUses(input: RecipeQuery, q: Lookup): ToolResult {
+  const { recipes, packdata, nm, asked, target, carve } = q
   const label = asked.label
-  const target = asked.kind === 'item' ? asked : { id: '', meta: 0 }
-  let refs: number[]
-  if (asked.kind === 'fluid') {
-    refs = fluidRefs(recipes, packdata.fluids, asked.fluid.fluid, 'uses')
-  } else {
-    // Machine recipes that name "another id of the same thing" also count as using it
-    const same = nm.interchangeable(asked.id, asked.meta)
-    const own = recipes.usesOf(asked.id, asked.meta, asked.info?.ores ?? [])
-    refs = same ? [...new Set([...own, ...same.others.flatMap((o) => recipes.usesOf(o.id, o.meta))])].sort((a, b) => a - b) : own
-  }
+  // Machine recipes that name "another id of the same thing" also count as using it
+  const refs = asked.kind === 'fluid'
+    ? fluidRefs(recipes, packdata.fluids, asked.fluid.fluid, 'uses')
+    : mergedRefs(recipes.usesOf(asked.id, asked.meta, asked.info?.ores ?? []), (nm.interchangeable(asked.id, asked.meta)?.others ?? []).map((o) => recipes.usesOf(o.id, o.meta)))
   // Which thing data is about: items in item, fluids in fluid
   const item = asked.kind === 'item' ? { item: { id: asked.id, meta: asked.meta, name: nm.name(asked.id, asked.meta) } } : { fluid: { ...asked.fluid, name: gameName(asked.fluid) } }
-  // Chisel: when it is in a group (or has an ore dictionary name some group accepts), it can be carved into the
-  // group's other blocks. Not a recipe, so it is truthfully listed separately
-  const carve = asked.kind === 'item' ? chiselMatches(packdata.carving, { id: asked.id, meta: asked.meta, ores: asked.info?.ores ?? [] }, 'uses') : []
   const carveData = carve.length > 0 ? { chisel: chiselData(carve, nm) } : {}
   if (input.way !== undefined && isChiselWay(input.way) && carve.length > 0) return { content: chiselDetail(carve, target, label, nm), data: { ...item, total: refs.length, ...carveData }, keepWhole: true }
   if (refs.length === 0) {
-    if (carve.length > 0) return { content: [`Nothing in the recipe book uses ${label} as an ingredient. It has another use:`, ...chiselSummary(carve, target, label, nm, 'uses').map((line) => (line.startsWith(' ') ? line : `- ${line}`))].join('\n'), data: { ...item, total: 0, ways: [], ...carveData }, keepWhole: true }
+    if (carve.length > 0) return { content: [`Nothing in the recipe book uses ${label} as an ingredient. It has another use:`, ...chiselEntries(q)].join('\n'), data: { ...item, total: 0, ways: [], ...carveData }, keepWhole: true }
     return { content: `Nothing in the recipe book uses ${label} as an ingredient.${asked.note}`, data: { ...item, total: 0, ways: [] } }
   }
   // There can be over ten thousand recipes that use it: grouping looks only at which page each belongs to and doesn't
   // read the recipes
   const groups = new Map<RecipeHandler, number[]>()
   for (const ref of refs) {
-    const h = recipes.handlerOfRecipe(ref)
-    if (!h) continue
-    const list = groups.get(h)
-    if (list) list.push(ref)
-    else groups.set(h, [ref])
+    const handler = recipes.handlerOfRecipe(ref)
+    if (handler) listIn(groups, handler).push(ref)
   }
-  const ways = [...groups.entries()].map(([handler, list]) => ({ handler, refs: list })).sort((a, b) => b.refs.length - a.refs.length)
+  const ways = [...groups].map(([handler, list]) => ({ handler, refs: list })).sort((a, b) => b.refs.length - a.refs.length)
 
   const contains = input.contains?.trim().toLowerCase()
-  if (input.way !== undefined || contains || input.circuit !== undefined || input.page !== undefined) {
+  if (wantsRecipes(input)) {
     let chosen = ways
     if (input.way !== undefined && input.way.trim().length > 0) {
       chosen = pickWays(ways, input.way)
@@ -1440,41 +1462,27 @@ async function findIngredientUses(ctx: ToolContext, input: RecipeQuery): Promise
     }
     let list = chosen.flatMap((w) => w.refs)
     const inWays = list.length
-    const scope = `${chosen.length === ways.length ? '' : ` by ${chosen.map((w) => `"${wayLabel(w.handler, ways)}"`).join(', ')}`}${contains ? ` whose product or other ingredient contains "${input.contains!.trim()}"` : ''}${input.circuit !== undefined ? ` with programmed circuit ${input.circuit}` : ''}`
-    let loaded: Map<number, Recipe> | undefined
+    const scope = scopeText(ways, chosen, input, 'whose product or other ingredient contains')
     if (contains || input.circuit !== undefined) {
       // Filtering needs their content: this step reads all candidates (even for over ten thousand that is a hundred
       // or two milliseconds)
-      loaded = new Map()
       list = list.filter((ref) => {
         const r = recipes.get(ref)
-        if (!r) return false
-        const hit =
+        return r !== undefined &&
+          (input.circuit === undefined || circuitNumber(r) === input.circuit) &&
           (!contains ||
             r.out.some((o) => slotMatches(productSlot(o), contains, nm)) ||
             r.in.some((s) => slotMatches(s, contains, nm)) ||
-            [...r.fin, ...r.fout].some((f) => nm.fluidHas(f, contains))) &&
-          (input.circuit === undefined || circuitNumber(r) === input.circuit)
-        if (hit) loaded!.set(ref, r)
-        return hit
+            [...r.fin, ...r.fout].some((f) => nm.fluidHas(f, contains)))
       })
     }
     if (list.length === 0) return { content: `No recipe uses ${label}${scope} (${inWays} before the "contains"${input.circuit !== undefined ? ' and "circuit"' : ''} filter; ${refs.length} in all).`, data: { ...item, total: 0, page: 1, pages: 1, recipes: [] } }
     const paged = pageOf(list, input.page, RECIPES_PER_PAGE)
-    if (!paged) return fail(`There is no page ${input.page}: ${list.length} recipe(s)${scope}, ${Math.ceil(list.length / RECIPES_PER_PAGE)} page(s).`)
-    const lines: string[] = []
-    const shown: Record<string, unknown>[] = []
-    let usesFake = false
-    for (const ref of paged.shown) {
-      const r = loaded?.get(ref) ?? recipes.get(ref)
-      if (!r) continue
-      lines.push(`${chosen.length > 1 ? `[${r.handler.name}] ` : ''}${recipeLine(r, nm)}`)
-      shown.push(recipeData(r, nm))
-      if (r.fake) usesFake = true
-    }
-    if (usesFake) lines.push(FAKE_FACT)
-    const range = list.length > paged.shown.length ? `recipes ${paged.first}–${paged.first + paged.shown.length - 1} of ${list.length} (page ${paged.page} of ${paged.pages})` : `${list.length} recipe(s)`
-    return { content: [`Recipes that use ${label}${scope}: ${range}.${asked.note}`, ...lines].join('\n'), data: { ...item, total: list.length, page: paged.page, pages: paged.pages, recipes: shown }, keepWhole: true }
+    if (!paged) return noPage(input.page, list.length, scope)
+    const shown = paged.shown.flatMap((ref) => recipes.get(ref) ?? [])
+    const lines = shown.map((r) => `${chosen.length > 1 ? `[${r.handler.name}] ` : ''}${recipeLine(r, nm)}`)
+    if (shown.some((r) => r.fake)) lines.push(FAKE_FACT)
+    return { content: [`Recipes that use ${label}${scope}: ${rangeText(paged, list.length)}.${asked.note}`, ...lines].join('\n'), data: { ...item, total: list.length, page: paged.page, pages: paged.pages, recipes: shown.map((r) => recipeData(r, nm)) }, keepWhole: true }
   }
 
   const lines: string[] = [`${label} is an ingredient of ${refs.length} recipe(s), in ${ways.length} way(s) (the same recipe can be listed more than once in the book):${asked.note}`]
@@ -1489,11 +1497,11 @@ async function findIngredientUses(ctx: ToolContext, input: RecipeQuery): Promise
       if (name && !examples.includes(name)) examples.push(name)
       if (examples.length >= 3) break
     }
-    lines.push(`- ${w.handler.name}${wayLabel(w.handler, ways) === w.handler.name ? '' : ` (way "${w.handler.key}")`}: ${w.refs.length} recipe(s)${examples.length > 0 ? `, e.g. makes ${examples.join(', ')}` : ''}`)
+    lines.push(`- ${wayTitle(w.handler, ways)}: ${w.refs.length} recipe(s)${examples.length > 0 ? `, e.g. makes ${examples.join(', ')}` : ''}`)
   }
   if (ways.length > USE_WAYS_SHOWN) lines.push(`- … and ${ways.length - USE_WAYS_SHOWN} more way(s) with ${ways.slice(USE_WAYS_SHOWN).reduce((n, w) => n + w.refs.length, 0)} recipe(s): ${ways.slice(USE_WAYS_SHOWN).map((w) => `"${wayLabel(w.handler, ways)}"`).join(', ')}`)
   lines.push('See the recipes with "way" (one of the names above), narrowed with "contains" (a word of the product or of another ingredient) and "circuit" (the programmed circuit number), page by page.')
-  if (carve.length > 0) lines.push('Besides the recipes:', ...chiselSummary(carve, target, label, nm, 'uses').map((line) => (line.startsWith(' ') ? line : `- ${line}`)))
+  if (carve.length > 0) lines.push('Besides the recipes:', ...chiselEntries(q))
   return { content: lines.join('\n'), data: { ...item, total: refs.length, ways: ways.map((w) => ({ way: wayLabel(w.handler, ways), name: w.handler.name, recipes: w.refs.length })), ...carveData }, keepWhole: true }
 }
 
@@ -1503,11 +1511,14 @@ export type GridCell = null | { id: string; meta?: number } | { ore: string }
 
 function cellOf(slot: RecipeSlot, have: Carried | undefined): GridCell {
   if (slot.kind === 'ore') return { ore: slot.ore }
-  if (slot.kind === 'item') return slot.meta === ANY_META ? { id: slot.id } : { id: slot.id, meta: slot.meta }
   // Several will do and there is no ore dictionary name: use whichever is carried, or write the first one when none
   // is (the task will report what is missing)
-  const pick = slot.any.find(([id, meta]) => (have?.of(id, meta) ?? 0) > 0) ?? slot.any[0]!
-  return pick[1] === ANY_META ? { id: pick[0] } : { id: pick[0], meta: pick[1] }
+  return slot.kind === 'item' ? itemRef(slot.id, slot.meta) : itemRef(...pickOf(slot, have)!)
+}
+
+/** Of the items that fit a slot, one that is carried; the first one listed when none is. */
+function pickOf(slot: Exclude<RecipeSlot, { kind: 'item' }>, have: Carried | undefined): readonly [string, number] | undefined {
+  return slot.any.find(([id, meta]) => (have?.of(id, meta) ?? 0) > 0) ?? slot.any[0]
 }
 
 /**
@@ -1585,18 +1596,15 @@ export function processPlan(recipe: Recipe, rounds: number, have?: Carried, item
       // material part's ore dictionary name: put that in (the machine takes them for the same thing)
       const ore = have && slot.meta !== ANY_META && have.of(slot.id, slot.meta) < count ? unifiedOre(items?.get(slot.id, slot.meta)) : undefined
       const twin = ore ? have!.underOre(ore).find((x) => x.count >= count && !(x.id === slot.id && x.meta === slot.meta)) : undefined
-      if (twin) plan.inputs.push({ id: twin.id, meta: twin.meta, count, ...stays })
-      else plan.inputs.push({ id: slot.id, ...(slot.meta === ANY_META ? {} : { meta: slot.meta }), count, ...stays })
+      plan.inputs.push({ ...(twin ? { id: twin.id, meta: twin.meta } : itemRef(slot.id, slot.meta)), count, ...stays })
       continue
     }
     // Several will do (an ore dictionary name or a group of items): put in whichever is carried, or write the first
     // one listed when none is
-    const pick = slot.any.find(([id, meta]) => (have?.of(id, meta) ?? 0) > 0) ?? slot.any[0]
-    if (pick) plan.inputs.push({ id: pick[0], ...(pick[1] === ANY_META ? {} : { meta: pick[1] }), count, ...stays })
+    const pick = pickOf(slot, have)
+    if (pick) plan.inputs.push({ ...itemRef(...pick), count, ...stays })
   }
-  for (const o of recipe.out) {
-    // Those that only come with a chance, or where one of several comes out, don't count as "must be taken back"
-    if (isCertain(o)) plan.expect.push({ id: o.id, ...(o.meta === ANY_META ? {} : { meta: o.meta }), count: o.n * rounds })
-  }
+  // Those that only come with a chance, or where one of several comes out, don't count as "must be taken back"
+  plan.expect = recipe.out.filter(isCertain).map((o) => ({ ...itemRef(o.id, o.meta), count: o.n * rounds }))
   return plan
 }

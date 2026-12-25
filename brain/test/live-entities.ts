@@ -6,23 +6,20 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { BridgeApi } from '../src/bridge/api.ts'
-import { BridgeClient } from '../src/bridge/client.ts'
-import { TESTSERVER_BRIDGE_PORT, TOKEN_FILE, lastTurnText, openRcon, say, sleep, startBrain, until } from './live-brain.ts'
+import { lastTurnText, openRcon, say, sleep, startBrain, until } from './live-brain.ts'
+import { arg, observe, useModel } from './live-script.ts'
 import { MockLlm, talkRelay } from './mock-llm.ts'
 
 const BOT = 'Alu'
 const X = 1000, Y = 180, Z = 1000
-const logFile = process.argv.includes('--log') ? process.argv[process.argv.indexOf('--log') + 1]! : '/tmp/aip/entities2-live.log'
+const logFile = arg('--log') ?? '/tmp/aip/entities2-live.log'
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aiplayer-live-entities-'))
 fs.chmodSync(dataDir, 0o700)
 const log = (text: string) => { say(text); fs.appendFileSync(logFile, `${new Date().toISOString()} ${text}\n`) }
 
 async function main() {
   fs.writeFileSync(logFile, `f30 entities live; brain data ${dataDir}\n`)
-  const observer = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: TESTSERVER_BRIDGE_PORT }), token: () => fs.readFileSync(TOKEN_FILE, 'utf8').trim(), clientName: 'live-entities-driver' })
-  observer.start()
-  const game = new BridgeApi(observer)
+  const { observer, game } = observe('live-entities-driver')
   const rcon = await openRcon()
   const work = new MockLlm(), talk = new MockLlm()
   let brain: Awaited<ReturnType<typeof startBrain>> | undefined
@@ -121,10 +118,8 @@ return 'ENTITY_LIVE_OK '+JSON.stringify({start:start.pos,listed:sheep.pos,clicke
     await work.start(Number(process.env.LIVE_LLM_PORT ?? 25640))
     await talk.start(Number(process.env.LIVE_LLM_PORT ?? 25640) + 1)
     brain = await startBrain(dataDir, undefined, Number(process.env.LIVE_PANEL_PORT ?? 28784))
-    const provider = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: 'entity-script', baseUrl: work.anthropicBaseUrl, apiKey: 'fake-entities-only', model: 'scripted' })
-    await brain.call('POST', '/models/use', { providerId: provider.provider.id, modelId: provider.provider.models[0].id, line: 'work' })
-    const relay = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: 'entity-relay', baseUrl: talk.anthropicBaseUrl, apiKey: 'fake-entities-only', model: 'relay' })
-    await brain.call('POST', '/models/use', { providerId: relay.provider.id, modelId: relay.provider.models[0].id, line: 'talk' })
+    await useModel(brain, 'work', work, 'entity-script', 'scripted')
+    await useModel(brain, 'talk', talk, 'entity-relay', 'relay')
     await until('brain connected', async () => (await brain!.call('GET', '/overview')).bridge.state === 'connected', 10000)
     sampling = true
     sampler = (async () => {

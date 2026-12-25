@@ -31,37 +31,25 @@ export function obj(properties: Record<string, Schema>, required: string[] = [],
   return s
 }
 
-export function int(description?: string, range: { min?: number; max?: number } = {}): Schema {
-  const s: Schema = description ? { type: 'integer', description } : { type: 'integer' }
-  if (range.min !== undefined) s.minimum = range.min
-  if (range.max !== undefined) s.maximum = range.max
-  return s
+/** Sets the fields of a schema that have a value, in this order. */
+function schema(type: Schema['type'], description: string | undefined, fields: Record<string, unknown> = {}): Schema {
+  return Object.fromEntries(Object.entries({ type, description: description || undefined, ...fields }).filter(([, v]) => v !== undefined)) as unknown as Schema
 }
 
-export function num(description?: string, range: { min?: number; max?: number } = {}): Schema {
-  const s: Schema = description ? { type: 'number', description } : { type: 'number' }
-  if (range.min !== undefined) s.minimum = range.min
-  if (range.max !== undefined) s.maximum = range.max
-  return s
+interface Range {
+  min?: number
+  max?: number
 }
 
-export function str(description?: string, opts: { enum?: string[]; maxLength?: number } = {}): Schema {
-  const s: Schema = description ? { type: 'string', description, minLength: 1 } : { type: 'string', minLength: 1 }
-  if (opts.enum) s.enum = opts.enum
-  if (opts.maxLength !== undefined) s.maxLength = opts.maxLength
-  return s
-}
+export const int = (description?: string, range: Range = {}): Schema => schema('integer', description, { minimum: range.min, maximum: range.max })
 
-export function bool(description?: string): Schema {
-  return description ? { type: 'boolean', description } : { type: 'boolean' }
-}
+export const num = (description?: string, range: Range = {}): Schema => schema('number', description, { minimum: range.min, maximum: range.max })
 
-export function arr(description: string | undefined, items: Schema, range: { min?: number; max?: number } = {}): Schema {
-  const s: Schema = description ? { type: 'array', description, items } : { type: 'array', items }
-  if (range.min !== undefined) s.minItems = range.min
-  if (range.max !== undefined) s.maxItems = range.max
-  return s
-}
+export const str = (description?: string, opts: { enum?: string[]; maxLength?: number } = {}): Schema => schema('string', description, { minLength: 1, enum: opts.enum, maxLength: opts.maxLength })
+
+export const bool = (description?: string): Schema => schema('boolean', description)
+
+export const arr = (description: string | undefined, items: Schema, range: Range = {}): Schema => schema('array', description, { items, minItems: range.min, maxItems: range.max })
 
 /** A block's position {x, y, z} (integers). */
 export function pos(description?: string): ObjectSchema {

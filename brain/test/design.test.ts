@@ -8,15 +8,11 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
-import { describe, it } from 'vitest'
-import { BridgeApi } from '../src/bridge/api.ts'
-import { BridgeError } from '../src/bridge/protocol.ts'
+import { describe, it as base, onTestFinished } from 'vitest'
 import { DesignWorkspace, DraftError, decodePng, parseDraft } from '../src/design/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import type { PackData } from '../src/packdata/index.ts'
 import { sandboxSpawn } from '../src/script/sandbox.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { ALL_TOOLS, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
@@ -24,12 +20,12 @@ import { pythonMissing } from './fixture-pack.ts'
 import { encodePng, tmpDir } from './helpers.ts'
 import { readSchematic } from './mock-bridge.ts'
 import type { MockBlueprint } from './mock-bridge.ts'
+import { fails, NOW, ok, toolContext, writePackdata } from './tool-harness.ts'
 
-const NOW = 1_800_000_000_000
+const it = base.extend('s', () => setup())
 
-function setup(t: { onTestFinished(fn: () => void): void }, opts: { packdata?: PackData; limits?: ConstructorParameters<typeof DesignWorkspace>[0]['limits'] } = {}) {
+function setup(opts: { packdata?: PackData; limits?: ConstructorParameters<typeof DesignWorkspace>[0]['limits'] } = {}) {
   const tmp = tmpDir()
-  t.onTestFinished(tmp.cleanup)
   const game = new FakeGame()
   const design = new DesignWorkspace({ dataDir: tmp.dir, now: () => NOW, ...(opts.packdata ? { packdata: opts.packdata } : {}), ...(opts.limits ? { limits: opts.limits } : {}) })
   /** Blueprints the body received: as the mod reads them (with the reader in the mock bridge). */
@@ -39,23 +35,12 @@ function setup(t: { onTestFinished(fn: () => void): void }, opts: { packdata?: P
     published.set(blueprint.name, blueprint)
     return { name: blueprint.name, size: blueprint.size, blocks: blueprint.cells.reduce((n, c) => n + (c === 0 ? 0 : 1), 0) }
   }
-  const ctx: ToolContext = {
-    botName: 'Alu',
-    bridge: new BridgeApi(game),
-    memory: new MemoryStore(tmp.dir, () => 300),
-    manuals: new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals')),
-    design,
-    ...(opts.packdata ? { packdata: opts.packdata } : {}),
-    reminders: { add: (dueAt) => ({ id: 'r1', dueAt }) },
-    hooks: {},
-    now: () => NOW,
-  }
+  const ctx: ToolContext = toolContext(game, tmp.dir, { design, ...(opts.packdata ? { packdata: opts.packdata } : {}) })
   const run = (name: string, input: unknown = {}): Promise<ToolResult> => runTool(ALL_TOOLS, ctx, name, input, { maxResultChars: 30_000 })
   /** Runs a program; when it fails, the test fails with its error. */
   const program = async (code: string): Promise<string> => {
-    const res = await run('run_program', { code })
-    assert.equal(res.isError, undefined, res.content)
-    return res.content
+    const res = await ok(run('run_program', { code }))
+    return res
   }
   return { tmp, game, design, published, run, program }
 }
@@ -116,8 +101,7 @@ describe('PNG decoding', () => {
 })
 
 describe('designing with a program', () => {
-  it('A program draws a small shed: it is saved as a draft, and the result has the size, the materials and a preview layer by layer', async (t) => {
-    const s = setup(t)
+  it('A program draws a small shed: it is saved as a draft, and the result has the size, the materials and a preview layer by layer', async ({ s }) => {
     const res = await s.program(
       [
         "const b = blueprint(3, 2, 3)",
@@ -151,8 +135,7 @@ describe('designing with a program', () => {
     assert.match((await s.run('list_designs', { kind: 'drafts' })).content, /^1 draft\(s\), newest first:\n- hut: 3×2×3 \(x east-west × y up × z north-south\), 16 block\(s\) of 2 kind\(s\), saved 0 min ago$/)
   })
 
-  it('What solid boxes, hollow boxes, four walls and lines draw', async (t) => {
-    const s = setup(t)
+  it('What solid boxes, hollow boxes, four walls and lines draw', async ({ s }) => {
     await s.program(`
       blueprint(3, 3, 3).box(0, 0, 0, 2, 2, 2, 'minecraft:stone').save('box')
       blueprint(3, 2, 3).walls(2, 1, 2, 0, 0, 0, 'minecraft:stone').save('walls')
@@ -169,25 +152,20 @@ describe('designing with a program', () => {
     assert.deepEqual(await view('line', 'z'), { 'z=0': ['...A', '..A.', '.A..', 'A...'] })
   })
 
-  it('Mistakes in the program: syntax errors and runtime errors both say which line, and nothing is saved', async (t) => {
-    const s = setup(t)
-    const syntax = await s.run('run_program', { code: "const b = blueprint(2, 2, 2)\nb.set(0, 0, 0 'minecraft:stone')\nb.save('x')" })
-    assert.equal(syntax.isError, true)
-    assert.match(syntax.content, /^The program failed at line 2: SyntaxError: /)
-    assert.match(syntax.content, /b\.set\(0, 0, 0 'minecraft:stone'\)\n\s+\^+/)
+  it('Mistakes in the program: syntax errors and runtime errors both say which line, and nothing is saved', async ({ s }) => {
+    const syntax = await fails(s.run('run_program', { code: "const b = blueprint(2, 2, 2)\nb.set(0, 0, 0 'minecraft:stone')\nb.save('x')" }))
+    assert.match(syntax, /^The program failed at line 2: SyntaxError: /)
+    assert.match(syntax, /b\.set\(0, 0, 0 'minecraft:stone'\)\n\s+\^+/)
 
-    const runtime = await s.run('run_program', { code: "const b = blueprint(2, 2, 2)\nb.save('half')\nfunction roof(y) {\n  b.set(0, y, 0, 'minecraft:stone')\n}\nroof(5)" })
-    assert.equal(runtime.isError, true)
-    assert.match(runtime.content, /^The program failed at line 4, column \d+: RangeError: set: y 5 is outside the blueprint \(y runs from 0 to 1\)\nCall stack: at roof line 4, column \d+; at line 6, column 1\nNo draft was saved\./)
+    const runtime = await fails(s.run('run_program', { code: "const b = blueprint(2, 2, 2)\nb.save('half')\nfunction roof(y) {\n  b.set(0, y, 0, 'minecraft:stone')\n}\nroof(5)" }))
+    assert.match(runtime, /^The program failed at line 4, column \d+: RangeError: set: y 5 is outside the blueprint \(y runs from 0 to 1\)\nCall stack: at roof line 4, column \d+; at line 6, column 1\nNo draft was saved\./)
 
-    const badBlock = await s.run('run_program', { code: "blueprint(2, 2, 2).set(0, 0, 0, 'stone')" })
-    assert.match(badBlock.content, /TypeError: "stone" is not a block: write a registry name such as "minecraft:planks"/)
+    await fails(s.run('run_program', { code: "blueprint(2, 2, 2).set(0, 0, 0, 'stone')" }), /TypeError: "stone" is not a block: write a registry name such as "minecraft:planks"/)
     // What a failing program had saved before doesn't count either
     assert.match((await s.run('list_designs', { kind: 'drafts' })).content, /^There are no drafts\./)
   })
 
-  it('Pixel art: it reads a picture the owner uploaded, a block of the closest color for each pixel, with transparent places left empty', async (t) => {
-    const s = setup(t)
+  it('Pixel art: it reads a picture the owner uploaded, a block of the closest color for each pixel, with transparent places left empty', async ({ s }) => {
     // The colors are exactly the average colors of red wool, blue wool, white stained clay and black wool; the top
     // right corner is transparent
     s.design.images.save(
@@ -219,8 +197,7 @@ describe('designing with a program', () => {
     assert.deepEqual(slices(res), { 'z=0': ['AC.', 'BDA'] })
   })
 
-  it("When img.resize shrinks, each pixel takes the average color of the piece it covers; transparent pixels don't take part", async (t) => {
-    const s = setup(t)
+  it("When img.resize shrinks, each pixel takes the average color of the piece it covers; transparent pixels don't take part", async ({ s }) => {
     const a = [200, 0, 0, 255]
     const b = [100, 40, 0, 255]
     const clear = [9, 9, 9, 0]
@@ -237,20 +214,17 @@ describe('designing with a program', () => {
     assert.match(res, /^Returned: \[2,1,\[150,20,0,255\],\[0,0,255,64\]\]$/m)
   })
 
-  it('With local packdata: colors come from the table in blocks.jsonl, the materials have display names from the item table, and programs can look up items', async (t) => {
+  it('With local packdata: colors come from the table in blocks.jsonl, the materials have display names from the item table, and programs can look up items', async () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
-    const lines = (rows: object[]) => rows.map((r) => `${JSON.stringify(r)}\n`).join('')
-    fs.writeFileSync(
-      path.join(tmp.dir, 'blocks.jsonl'),
-      lines([
+    writePackdata(tmp.dir, {
+      blocks: [
         { id: 'minecraft:planks', meta: 0, name: '橡木木板', color: [157, 128, 79] },
         { id: 'chisel:marble', meta: 3, color: [230, 230, 228] },
-      ]),
-    )
-    fs.writeFileSync(path.join(tmp.dir, 'items.jsonl'), lines([{ id: 'chisel:marble', meta: 3, name: '大理石砖', en: 'Marble Bricks', ores: ['blockMarble'] }]))
+      ],
+      items: [{ id: 'chisel:marble', meta: 3, name: '大理石砖', en: 'Marble Bricks', ores: ['blockMarble'] }],
+    })
     const said: string[] = []
-    const s = setup(t, { packdata: loadPackData(tmp.dir, (m) => said.push(m)) })
+    const s = setup({ packdata: loadPackData(tmp.dir, (m) => said.push(m)) })
     assert.match(said.join('\n'), /Block color table: 2 blocks/)
     const res = await s.program(`
       const b = blueprint(2, 1, 1)
@@ -262,52 +236,43 @@ describe('designing with a program', () => {
     assert.match(res, /^- 1× chisel:marble\/3 "Marble Bricks"$/m)
     assert.match(res, /^- 1× minecraft:planks "橡木木板"$/m)
     // There is no quest book data here: looking it up gives an explanation instead of an empty result
-    const quests = await s.run('run_program', { code: 'return data.quests().length' })
-    assert.match(quests.content, /Error: the quests data is not loaded on this brain; data\.available\(\) says what is/)
+    await fails(s.run('run_program', { code: 'return data.quests().length' }), /Error: the quests data is not loaded on this brain; data\.available\(\) says what is/)
   })
 
-  it('Without an item table and a table of block colors: the built-in 16 colors of wool and 16 of stained clay are used', async (t) => {
-    const s = setup(t)
+  it('Without an item table and a table of block colors: the built-in 16 colors of wool and 16 of stained clay are used', async ({ s }) => {
     const res = await s.program('return [palette().length, palette()[14], data.available()]')
     assert.match(res, /^Returned: \[32,\{"id":"minecraft:wool","meta":14,"name":"Red Wool","color":\[151,52,49\]\},\[\]\]$/m)
   })
 
-  it("A large draft isn't poured out all at once: it says what wasn't drawn and how to ask for it; which layers and from which side can be given", async (t) => {
-    const s = setup(t)
+  it("A large draft isn't poured out all at once: it says what wasn't drawn and how to ask for it; which layers and from which side can be given", async ({ s }) => {
     await s.program(`
       const b = blueprint(40, 12, 30)
       for (let y = 0; y < 12; y++) b.fill(0, y, 0, 39, y, 29, y % 2 ? 'minecraft:stone' : 'minecraft:planks/' + (y % 4))
       b.set(0, 11, 0, 'minecraft:glass')
       b.save('tower')
     `)
-    const whole = await s.run('view_draft', { name: 'tower', along: 'y' })
-    assert.equal(whole.isError, undefined, whole.content)
-    assert.ok(whole.content.length < 6000, `the drawing stays within what one tool result may hold (${whole.content.length} characters)`)
-    assert.match(whole.content, /^Draft "tower": 40×12×30 \(x east-west × y up × z north-south\), 14400 block\(s\) of 4 kind\(s\)\./)
-    assert.match(whole.content, /^Not drawn: y (\d+) to 11\. Ask again with y1 and y2 to see them\.$/m)
-    const firstMissing = Number(/^Not drawn: y (\d+) to 11/m.exec(whole.content)![1])
-    assert.deepEqual(Object.keys(slices(whole.content)), Array.from({ length: firstMissing }, (_, y) => `y=${y}`))
+    const whole = await ok(s.run('view_draft', { name: 'tower', along: 'y' }))
+    assert.ok(whole.length < 6000, `the drawing stays within what one tool result may hold (${whole.length} characters)`)
+    assert.match(whole, /^Draft "tower": 40×12×30 \(x east-west × y up × z north-south\), 14400 block\(s\) of 4 kind\(s\)\./)
+    assert.match(whole, /^Not drawn: y (\d+) to 11\. Ask again with y1 and y2 to see them\.$/m)
+    const firstMissing = Number(/^Not drawn: y (\d+) to 11/m.exec(whole)![1])
+    assert.deepEqual(Object.keys(slices(whole)), Array.from({ length: firstMissing }, (_, y) => `y=${y}`))
 
     // Only the northwest corner of the top layer
-    const corner = await s.run('view_draft', { name: 'tower', along: 'y', y1: 11, x2: 3, z2: 1 })
-    assert.match(corner.content, /Rows run north to south \(z 0 to 1\), columns west to east \(x 0 to 3\)\./)
-    const top = slices(corner.content)['y=11']!
+    const corner = await ok(s.run('view_draft', { name: 'tower', along: 'y', y1: 11, x2: 3, z2: 1 }), /Rows run north to south \(z 0 to 1\), columns west to east \(x 0 to 3\)\./)
+    const top = slices(corner)['y=11']!
     assert.equal(top[0]!.length, 4)
     assert.notEqual(top[0]![0], top[0]![1], 'the glass block in the corner shows as its own letter')
     assert.equal(top[1], top[0]![1]!.repeat(4))
     // Seen from the west: each slice is north-south × height
-    const side = await s.run('view_draft', { name: 'tower', along: 'x', x1: 0, x2: 0 })
-    assert.match(side.content, /Upright slices seen from the west.*Rows run from the top down \(y 11 to 0\), columns north to south \(z 0 to 29\)\./)
-    assert.deepEqual(slices(side.content)['x=0']!.map((row) => row.length), Array(12).fill(30))
+    const side = await ok(s.run('view_draft', { name: 'tower', along: 'x', x1: 0, x2: 0 }), /Upright slices seen from the west.*Rows run from the top down \(y 11 to 0\), columns north to south \(z 0 to 29\)\./)
+    assert.deepEqual(slices(side)['x=0']!.map((row) => row.length), Array(12).fill(30))
 
-    const outside = await s.run('view_draft', { name: 'tower', y1: 40 })
-    assert.equal(outside.isError, true)
-    assert.match(outside.content, /y 40 to 11 is outside|y1 \(40\) is above y2 \(11\)/)
+    await fails(s.run('view_draft', { name: 'tower', y1: 40 }), /y 40 to 11 is outside|y1 \(40\) is above y2 \(11\)/)
     assert.equal((await s.run('view_draft', { name: 'nope' })).isError, true)
   })
 
-  it('view_draft can get back the program that made a draft (to change and run again); delete_draft deletes a draft', async (t) => {
-    const s = setup(t)
+  it('view_draft can get back the program that made a draft (to change and run again); delete_draft deletes a draft', async ({ s }) => {
     const code = "const b = blueprint(1, 1, 1)\nb.set(0, 0, 0, 'minecraft:wool/4')\nb.save('dot')"
     await s.program(code)
     const res = await s.run('view_draft', { name: 'dot', program: true })
@@ -317,8 +282,7 @@ describe('designing with a program', () => {
     assert.match((await s.run('list_designs', { kind: 'drafts' })).content, /^There are no drafts\./)
   })
 
-  it('The two examples in the manual run as they are: the hut and the pixel art each save a draft', async (t) => {
-    const s = setup(t)
+  it('The two examples in the manual run as they are: the hut and the pixel art each save a draft', async ({ s }) => {
     s.design.images.save('cat', png(Array.from({ length: 6 }, (_, y) => Array.from({ length: 8 }, (_, x) => [x * 30, y * 40, 200, x === 0 ? 0 : 255]))))
     const manual = fs.readFileSync(path.join(DEFAULT_MANUALS_DIR, 'design.md'), 'utf8')
     const examples = [...manual.matchAll(/```js\n([\s\S]*?)```/g)].map((m) => m[1]!)
@@ -333,17 +297,15 @@ describe('designing with a program', () => {
 })
 
 describe('publishing a draft', () => {
-  it('publish_draft turns a draft into a .schematic and sends it to the game: read the way the body does, every position is the same as in the draft', async (t) => {
-    const s = setup(t)
+  it('publish_draft turns a draft into a .schematic and sends it to the game: read the way the body does, every position is the same as in the draft', async ({ s }) => {
     await s.program(`
       const b = blueprint(4, 3, 2)
       b.fill(0, 0, 0, 3, 0, 1, 'minecraft:planks/2')
       b.set(0, 1, 0, 'minecraft:wool/14').set(3, 2, 1, 'minecraft:wool').set(1, 1, 1, 'chisel:cobblestone/15')
       b.save('corner')
     `)
-    const res = await s.run('publish_draft', { name: 'corner', as: 'corner-v2' })
-    assert.equal(res.isError, undefined, res.content)
-    assert.match(res.content, /^Published draft "corner" as blueprint "corner-v2" on the server \(4×3×2, 11 blocks\)\. build_blueprint builds it, given name "corner-v2" and the x, y, z where its lowest corner goes; check_blueprint \(a library function, same arguments\) shows beforehand/)
+    const res = await ok(s.run('publish_draft', { name: 'corner', as: 'corner-v2' }))
+    assert.match(res, /^Published draft "corner" as blueprint "corner-v2" on the server \(4×3×2, 11 blocks\)\. build_blueprint builds it, given name "corner-v2" and the x, y, z where its lowest corner goes; check_blueprint \(a library function, same arguments\) shows beforehand/)
     assert.deepEqual(s.game.calls.map((c) => [c.method, c.params.name]), [['blueprint.put', 'corner-v2']])
 
     const got = s.published.get('corner-v2')!
@@ -367,15 +329,13 @@ describe('publishing a draft', () => {
     assert.match((await s.run('list_designs', { kind: 'drafts' })).content, /^1 draft\(s\)/)
   })
 
-  it('A draft with three hundred kinds of blocks (numeric ids beyond a byte) can be published and read back unchanged too', async (t) => {
-    const s = setup(t)
+  it('A draft with three hundred kinds of blocks (numeric ids beyond a byte) can be published and read back unchanged too', async ({ s }) => {
     await s.program(`
       const b = blueprint(20, 1, 15)
       for (let i = 0; i < 300; i++) b.set(i % 20, 0, Math.floor(i / 20), 'somemod:block_' + i + '/' + (i % 16))
       b.save('many')
     `)
-    const res = await s.run('publish_draft', { name: 'many' })
-    assert.equal(res.isError, undefined, res.content)
+    await ok(s.run('publish_draft', { name: 'many' }))
     const got = s.published.get('many')!
     for (const i of [0, 1, 254, 255, 256, 257, 299]) {
       const kind = got.kinds[got.cells[(i % 20) + Math.floor(i / 20) * 20]!]!
@@ -383,8 +343,7 @@ describe('publishing a draft', () => {
     }
   })
 
-  it.skipIf(pythonMissing())('The reference blueprint made by tools/make-test-schematic.py (which the real mod can read) reads out exactly the same', async (t) => {
-    const s = setup(t)
+  it.skipIf(pythonMissing())('The reference blueprint made by tools/make-test-schematic.py (which the real mod can read) reads out exactly the same', async ({ s }) => {
     const reference = path.join(s.tmp.dir, 'reference.schematic')
     const made = spawnSync('python3', [path.resolve(import.meta.dirname, '../../tools/make-test-schematic.py'), reference], { encoding: 'utf8' })
     assert.equal(made.status, 0, made.stderr)
@@ -410,15 +369,10 @@ describe('publishing a draft', () => {
     assert.deepEqual(cells(got), cells(want))
   })
 
-  it("When the game doesn't accept the blueprint, its own words are told to the model; the draft isn't lost", async (t) => {
-    const s = setup(t)
+  it("When the game doesn't accept the blueprint, its own words are told to the model; the draft isn't lost", async ({ s }) => {
     await s.program("blueprint(1, 1, 1).set(0, 0, 0, 'minecraft:stone').save('dot')")
-    s.game.handlers['blueprint.put'] = () => {
-      throw new BridgeError('bad_request', 'the plan is 300 high; the world is 256')
-    }
-    const res = await s.run('publish_draft', { name: 'dot' })
-    assert.equal(res.isError, true)
-    assert.equal(res.content, 'The game server did not accept the blueprint: the plan is 300 high; the world is 256. The draft is still there.')
+    s.game.refuse('blueprint.put', 'bad_request', 'the plan is 300 high; the world is 256')
+    assert.equal(await fails(s.run('publish_draft', { name: 'dot' })), 'The game server did not accept the blueprint: the plan is 300 high; the world is 256. The draft is still there.')
     assert.equal(s.design.drafts.list().length, 1)
     assert.equal((await s.run('publish_draft', { name: 'ghost' })).isError, true)
   })
@@ -445,8 +399,7 @@ describe("drafts handed in by a program aren't trusted", () => {
 })
 
 describe('a program tampers with the draft it hands back', () => {
-  it("The draft's name is changed to one with a path: the brain doesn't store it and tells the model why; nothing appears outside the data directory", async (t) => {
-    const s = setup(t)
+  it("The draft's name is changed to one with a path: the brain doesn't store it and tells the model why; nothing appears outside the data directory", async ({ s }) => {
     // The program and the API are in the same context, so it can change things the API uses internally: here it turns
     // "the saved draft" into a forged one
     const res = await s.program(`
@@ -466,53 +419,46 @@ describe('the sandbox', () => {
   // Tests lower the limits, otherwise those that run out of memory would take several seconds
   const tight = { heapMb: 64, rssMb: 300 }
 
-  it("A program in an endless loop is stopped when its time is up; the brain isn't affected and can run other programs afterwards", async (t) => {
-    const s = setup(t)
+  it("A program in an endless loop is stopped when its time is up; the brain isn't affected and can run other programs afterwards", async ({ s }) => {
     const started = Date.now()
-    const res = await s.run('run_program', { code: "log('working')\nfor (;;) {}", timeout: 1 })
-    assert.equal(res.isError, true)
-    assert.match(res.content, /^The program was stopped: it ran longer than 1 s\. No draft was saved\./)
+    const res = await fails(s.run('run_program', { code: "log('working')\nfor (;;) {}", timeout: 1 }))
+    assert.match(res, /^The program was stopped: it ran longer than 1 s\. No draft was saved\./)
     // What was logged before it was stopped is still there
-    assert.match(res.content, /^Log:\nworking$/m)
+    assert.match(res, /^Log:\nworking$/m)
     assert.ok(Date.now() - started < 5000, 'it is stopped soon after the limit')
     assert.match(await s.program('return 6 * 7'), /^Returned: 42$/m)
   })
 
-  it("A program that gets its wrap-up stuck too (beyond the reach of vm's own timeout): past the time limit the brain kills the child process", async (t) => {
-    const s = setup(t)
+  it("A program that gets its wrap-up stuck too (beyond the reach of vm's own timeout): past the time limit the brain kills the child process", async ({ s }) => {
     const started = Date.now()
     // The program itself returned at once; what hangs is converting the result to JSON afterwards
-    const res = await s.run('run_program', { code: 'Object.prototype.toJSON = function () { for (;;) {} }\nreturn 1', timeout: 1 })
-    assert.equal(res.isError, true)
-    assert.match(res.content, /^The program was stopped: it ran longer than 1 s\./)
+    const res = await fails(s.run('run_program', { code: 'Object.prototype.toJSON = function () { for (;;) {} }\nreturn 1', timeout: 1 }))
+    assert.match(res, /^The program was stopped: it ran longer than 1 s\./)
     assert.ok(Date.now() - started < 8000)
     assert.match(await s.program('return 6 * 7'), /^Returned: 42$/m)
   })
 
-  it('A program that eats memory is stopped, whether it fills the JS heap or creates a pile of large arrays', async (t) => {
-    const s = setup(t, { limits: tight })
-    const heap = await s.run('run_program', { code: "const all = []\nfor (;;) all.push({ n: all.length, text: 'x'.repeat(20) + all.length })" })
-    assert.equal(heap.isError, true)
-    assert.match(heap.content, /^The program was stopped: it used too much memory\. No draft was saved\./)
+  it('A program that eats memory is stopped, whether it fills the JS heap or creates a pile of large arrays', async () => {
+    const s = setup({ limits: tight })
+    const heap = await fails(s.run('run_program', { code: "const all = []\nfor (;;) all.push({ n: all.length, text: 'x'.repeat(20) + all.length })" }))
+    assert.match(heap, /^The program was stopped: it used too much memory\. No draft was saved\./)
     // Large arrays aren't on the JS heap and are caught by watching the process's resident memory: only available on
     // Linux
     if (fs.existsSync('/proc/self/statm')) {
-      const buffers = await s.run('run_program', { code: 'const all = []\nfor (;;) { const big = new Uint8Array(32 * 1024 * 1024); big.fill(1); all.push(big) }' })
-      assert.equal(buffers.isError, true)
-      assert.match(buffers.content, /^The program was stopped: it used too much memory\./)
+      const buffers = await fails(s.run('run_program', { code: 'const all = []\nfor (;;) { const big = new Uint8Array(32 * 1024 * 1024); big.fill(1); all.push(big) }' }))
+      assert.match(buffers, /^The program was stopped: it used too much memory\./)
     }
     assert.match(await s.program('return 1 + 1'), /^Returned: 2$/m)
   })
 
-  it('There is no way to files, processes or the network in a program: ways to read files or go online all fail, and not a single connection goes out', async (t) => {
-    const s = setup(t)
+  it('There is no way to files, processes or the network in a program: ways to read files or go online all fail, and not a single connection goes out', async ({ s }) => {
     let connections = 0
     const server = net.createServer((socket) => {
       connections++
       socket.destroy()
     })
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    t.onTestFinished(() => { server.close() })
+    onTestFinished(() => { server.close() })
     const port = (server.address() as net.AddressInfo).port
     const secret = path.join(s.tmp.dir, 'config.json')
     fs.writeFileSync(secret, '{"apiKey":"sk-very-secret"}')
@@ -544,8 +490,7 @@ describe('the sandbox', () => {
     assert.equal(res.includes('sk-very-secret'), false)
   })
 
-  it("The sandbox process itself (even if a program escaped the vm): it can't read the config in the data directory, write files, or start processes and threads", async (t) => {
-    const s = setup(t)
+  it("The sandbox process itself (even if a program escaped the vm): it can't read the config in the data directory, write files, or start processes and threads", async ({ s }) => {
     const secret = path.join(s.tmp.dir, 'config.json')
     fs.writeFileSync(secret, '{"apiKey":"sk-very-secret"}')
     const allowed = fs.realpathSync(s.design.images.dir.replace(/images$/, '')) + '/images'
@@ -586,8 +531,7 @@ describe('the sandbox', () => {
     })
   })
 
-  it('Of too much logging only the start is kept, and of a too long return value only the start is given: both say how much there was, how much was kept and how to get the rest, instead of cutting silently', async (t) => {
-    const s = setup(t)
+  it('Of too much logging only the start is kept, and of a too long return value only the start is given: both say how much there was, how much was kept and how to get the rest, instead of cutting silently', async ({ s }) => {
     const res = await s.program("for (let i = 0; i < 5000; i++) log('line ' + i)\nreturn 'y'.repeat(100000)")
     const log = /^Log:\n([\s\S]*?)\n… \(the log is full: it holds 4000 characters in all, so (\d+) log line\(s\) after this point were cut short or dropped\. Log less, or return what you need\)$/m.exec(res)
     assert.ok(log, res.slice(0, 300))
@@ -602,27 +546,21 @@ describe('the sandbox', () => {
     assert.ok(Number(returned[1]) > 15000 && res.length <= 20000, `${returned[1]} shown, ${res.length} in all`)
   })
 
-  it("When a program's error message is too long only the start is kept, saying how much", async (t) => {
-    const s = setup(t)
-    const res = await s.run('run_program', { code: "throw new Error('e'.repeat(3000))" })
-    assert.equal(res.isError, true)
-    assert.match(res.content, /^The program failed at line 1, column \d+: Error: e{1000}… \[only the first 1000 of the 3000 characters of this message are kept\]\n/)
+  it("When a program's error message is too long only the start is kept, saying how much", async ({ s }) => {
+    const res = await fails(s.run('run_program', { code: "throw new Error('e'.repeat(3000))" }))
+    assert.match(res, /^The program failed at line 1, column \d+: Error: e{1000}… \[only the first 1000 of the 3000 characters of this message are kept\]\n/)
   })
 
-  it("What is returned is given whole as long as it fits into a tool result: a text of five thousand characters isn't cut", async (t) => {
-    const s = setup(t)
+  it("What is returned is given whole as long as it fits into a tool result: a text of five thousand characters isn't cut", async ({ s }) => {
     const res = await s.program("return 'line of a long table\\n'.repeat(250)")
     assert.equal(res.split('\n').filter((line) => line === 'line of a long table').length, 249)
     assert.match(res, /^Returned: line of a long table$/m)
     assert.doesNotMatch(res, /CUT/)
   })
 
-  it("Only one program runs at a time: while the last one isn't done, the second is told to wait", async (t) => {
-    const s = setup(t)
+  it("Only one program runs at a time: while the last one isn't done, the second is told to wait", async ({ s }) => {
     const first = s.run('run_program', { code: 'const end = Date.now() + 400\nwhile (Date.now() < end) {}\nreturn 1' })
-    const second = await s.run('run_program', { code: 'return 2' })
-    assert.equal(second.isError, true)
-    assert.equal(second.content, 'Another program of yours is still running. Wait for it to finish.')
+    assert.equal(await fails(s.run('run_program', { code: 'return 2' })), 'Another program of yours is still running. Wait for it to finish.')
     assert.match((await first).content, /^Returned: 1$/m)
   })
 })

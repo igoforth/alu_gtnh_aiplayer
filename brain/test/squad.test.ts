@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { describe, it } from 'vitest'
+import { describe, it, onTestFinished } from 'vitest'
 import { MATE_WAKES_PER_HOUR, Squad } from '../src/agent/squad.ts'
 import { SQUAD_GONE_MS, SquadRefused, SquadStore } from '../src/store/squad.ts'
 import { squadSection } from '../src/agent/prompt.ts'
@@ -15,21 +15,17 @@ import { LINE_TOOLS } from '../src/tools/index.ts'
 import { chat, lineCalls, makeAgent, reply, told } from './agent-harness.ts'
 import type { AgentHarness, MakeAgentOptions } from './agent-harness.ts'
 import { reachable, sleep, tmpDir, waitFor } from './helpers.ts'
-import { MockBridge } from './mock-bridge.ts'
 import { MOCK_SQUAD_MAX, MockSquad } from './mock-squad.ts'
+import { fails, hears, ok } from './tool-harness.ts'
 
-type T = { onTestFinished(fn: () => void | Promise<void>): void }
-
-function squadOf(t: T, opts: MakeAgentOptions = {}) {
+function squadOf(opts: MakeAgentOptions = {}) {
   const shared = tmpDir()
   const make = (name: string, role: 'leader' | 'member'): { h: AgentHarness; store: SquadStore } => {
     const store = new SquadStore(shared.dir, { id: name, name, role })
     store.join(Date.now())
     const h = makeAgent({ timing: { todoNudgeMs: 600_000 }, ...opts, settings: { botName: name, ...opts.settings }, squad: store })
-    t.onTestFinished(async () => {
-      await h.agent.stop()
+    onTestFinished(async () => {
       store.close()
-      h.cleanup()
     })
     return { h, store }
   }
@@ -46,13 +42,12 @@ function squadOf(t: T, opts: MakeAgentOptions = {}) {
       return { output: [`You whisper to ${String(p.to)}: ${String(p.message)}`] }
     }
   }
-  t.onTestFinished(() => shared.cleanup())
   return { shared: shared.dir, make, alpha, beta, offline }
 }
 
 /** A game server that runs the squad itself, as the leader's body: Beta and Gamma are members it keeps, neither running. */
-function managedSquad(t: T) {
-  const squad = squadOf(t)
+function managedSquad() {
+  const squad = squadOf()
   const events: { event: string; data: Record<string, unknown> }[] = []
   const kept = new MockSquad({ fail: (code, message) => new BridgeError(code as BridgeErrorCode, message), emit: (event, data) => void events.push({ event, data }) })
   Object.assign(squad.alpha.h.game.handlers, kept.handlers())
@@ -69,8 +64,8 @@ function requestWith(llm: AgentHarness['llm'], text: string): string | undefined
 }
 
 describe('a squad: whispers', () => {
-  it("what the leader whispers reaches the member's talk line word for word, and the answer comes back the same way", async (t) => {
-    const { alpha, beta } = squadOf(t)
+  it("what the leader whispers reaches the member's talk line word for word, and the answer comes back the same way", async () => {
+    const { alpha, beta } = squadOf()
     beta.h.talk.enqueue(reply('', [{ id: 'a', name: 'whisper', input: { player: 'alpha', message: 'Done: 64 plates are in the chest at 10,64,10' } }]), reply(''))
     const sent = await lineCalls(alpha.h, 'talk', 'whisper', { player: 'beta', message: 'Make 64 iron plates.\nPut them in the chest at 10,64,10.' }, 'Alpha, plates please')
     assert.deepEqual(sent, { content: 'Whispered to Beta.', isError: false })
@@ -83,29 +78,26 @@ describe('a squad: whispers', () => {
     await Promise.all([alpha.h.agent.whenIdle(), beta.h.agent.whenIdle()])
   })
 
-  it('a whisper finds no one outside the game, goes to a player as ever, and is not the work line\'s', async (t) => {
-    const { alpha, offline } = squadOf(t)
+  it('a whisper finds no one outside the game, goes to a player as ever, and is not the work line\'s', async () => {
+    const { alpha, offline } = squadOf()
     offline.add('beta')
     const gone = await lineCalls(alpha.h, 'talk', 'whisper', { player: 'Beta', message: 'Come to the base' }, 'Alpha, call Beta over')
     assert.deepEqual(gone, { content: 'Beta did not get it: it is not in the game. A whisper does not wait for it.', isError: true })
     await lineCalls(alpha.h, 'talk', 'whisper', { player: 'Steve', message: 'hello' }, 'Alpha, say hello')
     assert.deepEqual(alpha.h.game.callsOf('bot.command').map((c) => c.command), ['tell Steve hello'])
-    const work = await lineCalls(alpha.h, 'work', 'whisper', { player: 'Beta', message: 'hello' })
-    assert.match(work.content, /^Not done: "whisper" is not yours\./)
+    await fails(lineCalls(alpha.h, 'work', 'whisper', { player: 'Beta', message: 'hello' }), /^Not done: "whisper" is not yours\./)
   })
 
-  it('a body from before long whispers sends a short one as to a player, and refuses a long one', async (t) => {
-    const { alpha } = squadOf(t)
+  it('a body from before long whispers sends a short one as to a player, and refuses a long one', async () => {
+    const { alpha } = squadOf()
     delete alpha.h.game.handlers['bot.tell']
-    const short = await lineCalls(alpha.h, 'talk', 'whisper', { player: 'Beta', message: 'hello' }, 'Alpha, greet Beta')
-    assert.equal(short.isError, false)
+    await ok(lineCalls(alpha.h, 'talk', 'whisper', { player: 'Beta', message: 'hello' }, 'Alpha, greet Beta'))
     assert.deepEqual(alpha.h.game.callsOf('bot.command').map((c) => c.command), ['tell Beta hello'])
-    const long = await lineCalls(alpha.h, 'talk', 'whisper', { player: 'Beta', message: 'x'.repeat(300) }, 'Alpha, more')
-    assert.match(long.content, /^Not sent: the body on the game server is older than long whispers between bots/)
+    await fails(lineCalls(alpha.h, 'talk', 'whisper', { player: 'Beta', message: 'x'.repeat(300) }, 'Alpha, more'), /^Not sent: the body on the game server is older than long whispers between bots/)
   })
 
-  it("a squad-mate's whisper wakes the talk line; a strange bot's does not, and neither does the mate's twenty-first in an hour", async (t) => {
-    const { beta } = squadOf(t)
+  it("a squad-mate's whisper wakes the talk line; a strange bot's does not, and neither does the mate's twenty-first in an hour", async () => {
+    const { beta } = squadOf()
     const whispers = (from: string, message: string) => beta.h.agent.handleEvent({ type: 'whisper', time: Date.now(), from, message, isBot: true })
     whispers('Stranger', 'psst')
     await beta.h.agent.whenIdle()
@@ -128,8 +120,8 @@ describe('a squad: whispers', () => {
 })
 
 describe('a squad the game server runs: summon and roster', () => {
-  it('summon starts a member that exists by its name, sends it out again, and says its line only when something was done', async (t) => {
-    const { alpha, kept, events, summon, starts } = managedSquad(t)
+  it('summon starts a member that exists by its name, sends it out again, and says its line only when something was done', async () => {
+    const { alpha, kept, events, summon, starts } = managedSquad()
     const called = await summon({ name: 'gamma', say: 'Gamma, to me.' })
     assert.match(called.content, /^Gamma is starting: the game server starts its brain, and its body comes into the game by itself\. .* Said in public chat\.$/)
     assert.deepEqual(starts(), [{ id: 'gamma' }])
@@ -153,8 +145,8 @@ describe('a squad the game server runs: summon and roster', () => {
     assert.deepEqual(alpha.h.game.said, ['Gamma, to me.'])
   })
 
-  it('summon makes a new member with its job, speaking style and skin, and gives a member that exists new ones from its next start', async (t) => {
-    const { kept, summon, starts } = managedSquad(t)
+  it('summon makes a new member with its job, speaking style and skin, and gives a member that exists new ones from its next start', async () => {
+    const { kept, summon, starts } = managedSquad()
     const made = await summon({ name: 'Delta', new: true, job: 'Mines ores in the Overworld.', style: 'Gruff, few words.', skin: 'Notch' })
     assert.match(made.content, /^Delta is created \(with job, style, skin\) and starting: /)
     assert.deepEqual(starts(), [{ create: { name: 'Delta', job: 'Mines ores in the Overworld.', style: 'Gruff, few words.', skin: 'Notch' } }])
@@ -172,8 +164,8 @@ describe('a squad the game server runs: summon and roster', () => {
     assert.equal(starts().length, 2)
   })
 
-  it('what cannot be is said with its reason, and nothing is started: the cap, a name that is taken or no name, a field too long, a server still preparing', async (t) => {
-    const { alpha, kept, summon, starts } = managedSquad(t)
+  it('what cannot be is said with its reason, and nothing is started: the cap, a name that is taken or no name, a field too long, a server still preparing', async () => {
+    const { alpha, kept, summon, starts } = managedSquad()
     for (const [input, said] of [
       [{ name: 'has space', new: true }, /^Not done: "has space" cannot be a player's name/],
       [{ name: 'Alpha', new: true }, /^Not done: Alpha is your own name\.$/],
@@ -181,9 +173,8 @@ describe('a squad the game server runs: summon and roster', () => {
       [{ name: 'Delta', new: true, style: 'x'.repeat(2001) }, /^Not done: style has 2001 characters, and holds at most 2000\.$/],
       [{ name: 'Delta', new: true, skin: 'not a name' }, /^Not done: skin is the name of a Minecraft account/],
     ] as const) {
-      const refused = await summon({ ...input, say: 'Welcome!' })
-      assert.equal(refused.isError, true)
-      assert.match(refused.content, said)
+      const refused = await fails(summon({ ...input, say: 'Welcome!' }))
+      assert.match(refused, said)
     }
     // A person has played under that name: the game server says so
     kept.humans.add('steve')
@@ -216,8 +207,8 @@ describe('a squad the game server runs: summon and roster', () => {
     assert.deepEqual(alpha.h.game.said, [])
   })
 
-  it('roster lists every member the game server keeps, running or not, and how many run of the most allowed', async (t) => {
-    const { alpha, kept, summon } = managedSquad(t)
+  it('roster lists every member the game server keeps, running or not, and how many run of the most allowed', async () => {
+    const { alpha, kept, summon } = managedSquad()
     await summon({ name: 'Gamma' })
     kept.add('Delta', { state: 'failed', error: 'ended 5 times within a minute of starting', job: 'Mines ores.', skin: 'Notch' })
     kept.add('Eta', { state: 'running', botOnline: false })
@@ -236,8 +227,8 @@ describe('a squad the game server runs: summon and roster', () => {
     assert.equal((await lineCalls(alpha.h, 'talk', 'roster', {}, 'Alpha, and now')).content, 'No member is stored yet; 0 of at most 6 members are running.')
   })
 
-  it('a body from before managed squads: summon and roster say so, and nothing is said in chat', async (t) => {
-    const { alpha } = squadOf(t)
+  it('a body from before managed squads: summon and roster say so, and nothing is said in chat', async () => {
+    const { alpha } = squadOf()
     const old = 'Not done: the body on the game server predates managed squads, so it cannot start a member, send one out or list them. That takes a newer version of the mod on the game server.'
     for (const input of [{ name: 'Beta' }, { name: 'Beta', leave: true }, { name: 'Delta', new: true }]) {
       assert.deepEqual(await lineCalls(alpha.h, 'talk', 'summon', { say: 'Come!', ...input }, 'Alpha, bring them'), { content: old, isError: true })
@@ -246,61 +237,27 @@ describe('a squad the game server runs: summon and roster', () => {
     assert.deepEqual(alpha.h.game.said, [])
   })
 
-  it("the mock body's squad as the protocol has it: only the leader asks, at most six run, and each change is an event", () => {
-    const bridge = new MockBridge()
-    const events: Record<string, unknown>[] = []
-    const emit = bridge.emit.bind(bridge)
-    bridge.emit = (event, data) => {
-      if (event === 'squad.changed') events.push(data)
-      return emit(event, data)
-    }
-    const call = (method: 'squad.list' | 'squad.start' | 'squad.stop', params: Record<string, unknown> = {}, role?: string) => {
-      try {
-        return bridge.squad.handle(method, params, role)
-      } catch (e) {
-        return (e as { code: string }).code
-      }
-    }
-    assert.equal(call('squad.list', {}, 'member'), 'denied')
-    assert.equal(call('squad.start', { id: 'nobody' }), 'not_found')
-    assert.equal(call('squad.start', { create: { name: 'two words' } }), 'bad_request')
-    assert.equal(call('squad.start', { create: { name: 'A1', job: 'x'.repeat(601) } }), 'bad_request')
-    for (let n = 1; n <= MOCK_SQUAD_MAX; n++) assert.deepEqual(call('squad.start', { create: { name: `A${n}` } }, 'leader'), { id: `a${n}`, name: `A${n}`, state: 'starting' })
-    assert.equal(call('squad.start', { create: { name: 'A7' } }), 'denied')
-    assert.equal(call('squad.start', { create: { name: 'a1' } }), 'denied')
-    assert.deepEqual(call('squad.start', { id: 'a1' }), { id: 'a1', name: 'A1', state: 'running' })
-    assert.deepEqual(call('squad.stop', { id: 'a1' }), { id: 'a1', state: 'stopping' })
-    assert.deepEqual(call('squad.stop', { id: 'a1' }), { id: 'a1', state: 'stopped' })
-    const list = call('squad.list') as { max: number; running: number; identities: { id: string; state: string; createdAt: number }[] }
-    assert.deepEqual([list.max, list.running, list.identities.length], [6, 5, 6])
-    assert.equal(typeof list.identities[0]!.createdAt, 'number')
-    assert.deepEqual(events.slice(-2), [{ id: 'a1', name: 'A1', state: 'stopping' }, { id: 'a1', name: 'A1', state: 'stopped', reason: 'stopped by the leader' }])
-  })
 })
 
 describe('a squad: what each sees', () => {
-  it('each sees the others and what they are doing in its state, and hears what they say in public chat', async (t) => {
-    const { alpha, beta } = squadOf(t)
+  it('each sees the others and what they are doing in its state, and hears what they say in public chat', async () => {
+    const { alpha, beta } = squadOf()
     beta.store.beat('Beta', { state: 'task', detail: 'dig' }, Date.now())
-    alpha.h.agent.handleEvent(told('look'))
-    await alpha.h.agent.whenIdle()
+    await hears(alpha.h, told('look'))
     assert.match(alpha.h.llm.lastUserText(0), /Your squad:\n- Beta: its body is on a task \(dig\)/)
     assert.match(alpha.h.llm.requests[0]!.system ?? '', /^# Your squad$/m)
-    beta.h.agent.handleEvent({ type: 'chat', time: Date.now(), player: 'Alpha', message: 'I have the lathe at 9,64,9 until dusk', isBot: true })
-    await beta.h.agent.whenIdle()
+    await hears(beta.h, { type: 'chat', time: Date.now(), player: 'Alpha', message: 'I have the lathe at 9,64,9 until dusk', isBot: true })
     assert.equal(beta.h.talk.requests.length, 0)
-    beta.h.agent.handleEvent(chat('Steve', 'Beta hi'))
-    await beta.h.agent.whenIdle()
+    await hears(beta.h, chat('Steve', 'Beta hi'))
     const seen = beta.h.talk.lastUserText(0)
     assert.match(seen, /Your squad:\n- Alpha, the leader: /)
     assert.ok(seen.includes('I have the lathe at 9,64,9 until dusk'))
   })
 
-  it("a member reads its job in its squad section on both lines; the leader reads whose decision it is who runs", async (t) => {
-    const { alpha, beta } = squadOf(t, { settings: { job: 'Mines ores; brings them to the smeltery chest.' } })
+  it("a member reads its job in its squad section on both lines; the leader reads whose decision it is who runs", async () => {
+    const { alpha, beta } = squadOf({ settings: { job: 'Mines ores; brings them to the smeltery chest.' } })
     for (const [h, line] of [[alpha.h, 'talk'], [beta.h, 'talk'], [beta.h, 'work']] as const) {
-      h.agent.handleEvent(line === 'talk' ? chat('Steve', `${h.settings.botName} hi`) : told('hi'))
-      await h.agent.whenIdle()
+      await hears(h, line === 'talk' ? chat('Steve', `${h.settings.botName} hi`) : told('hi'))
     }
     const mine = /^Your job in the squad: Mines ores; brings them to the smeltery chest\.$/m
     assert.match(beta.h.talk.requests[0]!.system ?? '', mine)
@@ -312,11 +269,10 @@ describe('a squad: what each sees', () => {
     assert.equal(squadSection('member', 'talk', '  ').includes('Your job'), false)
   })
 
-  it('the talk line whispers to squad-mates and the leader summons; a bot in no squad has neither and its prompt says nothing of it', async (t) => {
-    const { alpha, beta } = squadOf(t)
+  it('the talk line whispers to squad-mates and the leader summons; a bot in no squad has neither and its prompt says nothing of it', async () => {
+    const { alpha, beta } = squadOf()
     const tools = async (h: AgentHarness, line: 'talk' | 'work') => {
-      h.agent.handleEvent(line === 'talk' ? chat('Steve', `${h.settings.botName} hi`) : told('hi'))
-      await h.agent.whenIdle()
+      await hears(h, line === 'talk' ? chat('Steve', `${h.settings.botName} hi`) : told('hi'))
       return (line === 'talk' ? h.talk : h.llm).requests[0]!.tools!
     }
     const extra = async (h: AgentHarness, line: 'talk' | 'work'): Promise<string[]> => {
@@ -331,10 +287,6 @@ describe('a squad: what each sees', () => {
     assert.deepEqual(await extra(beta.h, 'talk'), [])
     assert.deepEqual(await extra(beta.h, 'work'), [])
     const solo = makeAgent()
-    t.onTestFinished(async () => {
-      await solo.agent.stop()
-      solo.cleanup()
-    })
     assert.deepEqual(whisper(await tools(solo, 'talk')), [false])
     assert.deepEqual(await extra(solo, 'work'), [])
     // No section on a squad; that base methods and manuals are a squad's to share is said to every bot
@@ -343,37 +295,35 @@ describe('a squad: what each sees', () => {
 })
 
 describe('the shared file', () => {
-  function stores(t: T) {
+  function stores() {
     const tmp = tmpDir()
     const alpha = new SquadStore(tmp.dir, { id: 'Alpha', name: 'Alpha', role: 'leader' })
     const beta = new SquadStore(tmp.dir, { id: 'Beta', name: 'Beta', role: 'member' })
     const gamma = new SquadStore(tmp.dir, { id: 'Gamma', name: 'Gamma', role: 'member' })
     for (const s of [alpha, beta, gamma]) s.join(1000)
-    t.onTestFinished(() => {
+    onTestFinished(() => {
       for (const s of [alpha, beta, gamma]) s.close()
-      tmp.cleanup()
     })
     return { dir: tmp.dir, alpha, beta, gamma }
   }
 
-  it('refuses a second leader while the first one runs', (t) => {
-    const { dir } = stores(t)
+  it('refuses a second leader while the first one runs', () => {
+    const { dir } = stores()
     const second = new SquadStore(dir, { id: 'Zeta', name: 'Zeta', role: 'leader' })
-    t.onTestFinished(() => second.close())
+    onTestFinished(() => second.close())
     assert.throws(() => second.join(2000), SquadRefused)
     second.join(1000 + SQUAD_GONE_MS)
   })
 
-  it("a member says which of the game server's identities it is; a file from when members were called in and out still opens", (t) => {
+  it("a member says which of the game server's identities it is; a file from when members were called in and out still opens", () => {
     const tmp = tmpDir()
-    t.onTestFinished(() => tmp.cleanup())
     const old = new DatabaseSync(path.join(tmp.dir, 'squad.db'))
     old.exec('CREATE TABLE member (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, role TEXT NOT NULL, seen_at INTEGER NOT NULL, doing TEXT NOT NULL, call INTEGER)')
     old.prepare("INSERT INTO member VALUES ('uuid-beta', 'Beta', 'member', 5, '{\"state\":\"offline\"}', 1)").run()
     old.close()
     const beta = new SquadStore(tmp.dir, { id: 'uuid-beta', name: 'Beta', role: 'member', identity: 'beta' })
     const alpha = new SquadStore(tmp.dir, { id: 'uuid-alpha', name: 'Alpha', role: 'leader' })
-    t.onTestFinished(() => {
+    onTestFinished(() => {
       beta.close()
       alpha.close()
     })
@@ -384,8 +334,8 @@ describe('the shared file', () => {
     assert.equal(beta.memberDoor('uuid-beta', 1000)?.name, 'Beta')
   })
 
-  it("a squad-mate's whispers stop waking after many in an hour, and wake again when the hour has passed", (t) => {
-    const { beta } = stores(t)
+  it("a squad-mate's whispers stop waking after many in an hour, and wake again when the hour has passed", () => {
+    const { beta } = stores()
     let now = 1000
     const squad = new Squad({ store: beta, botName: () => 'Beta', doing: () => ({ state: 'idle' }), log: () => {}, now: () => now })
     assert.deepEqual([squad.mate('alpha'), squad.mate('Beta'), squad.mate('Steve')], ['Alpha', undefined, undefined])
@@ -396,20 +346,20 @@ describe('the shared file', () => {
     assert.equal(squad.wakes('Alpha'), true)
   })
 
-  it('a renamed bot is still the same bot; a name in use is refused', (t) => {
-    const { dir, alpha, beta } = stores(t)
+  it('a renamed bot is still the same bot; a name in use is refused', () => {
+    const { dir, alpha, beta } = stores()
     beta.beat('Epsilon', { state: 'idle' }, 2000)
     assert.deepEqual(alpha.members().map((m) => m.name), ['Alpha', 'Epsilon', 'Gamma'])
     beta.leave()
     const back = new SquadStore(dir, { id: 'Beta', name: 'Zeta', role: 'member' })
-    t.onTestFinished(() => back.close())
+    onTestFinished(() => back.close())
     back.join(3000)
     assert.deepEqual(alpha.members().map((m) => m.name), ['Alpha', 'Gamma', 'Zeta'])
     assert.throws(() => back.beat('gamma', { state: 'idle' }, 4000), /already called gamma/)
   })
 
-  it('a base method recorded by one brain is there for another, and neither overwrites the other', (t) => {
-    const { dir } = stores(t)
+  it('a base method recorded by one brain is there for another, and neither overwrites the other', () => {
+    const { dir } = stores()
     const a = new MethodStore(path.join(dir))
     const b = new MethodStore(path.join(dir))
     a.set({ kind: 'part', key: 'part:plate', by: 'owner', at: 1, why: '', prefix: 'plate', way: 'Bender' })

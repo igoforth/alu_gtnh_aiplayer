@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { test } from 'vitest'
+import { test, onTestFinished } from 'vitest'
 import { FirstPersonRenderer } from '../src/vision/renderer.ts'
 import { chromeExecutable } from '../src/vision/chrome-pipe.ts'
 import type { FirstPersonSnapshot } from '../src/bridge/protocol.ts'
@@ -12,6 +12,7 @@ import type { ToolContext } from '../src/tools/index.ts'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { FakeGame, helperCalls, lineCalls, makeAgent } from './agent-harness.ts'
 import { encodePng, tmpDir, worldBlocksAnswer } from './helpers.ts'
+import { fails } from './tool-harness.ts'
 
 let executable: string | undefined
 try { executable = await chromeExecutable() } catch { /* Chrome is optional for all other brain functions. */ }
@@ -31,17 +32,15 @@ test('view_area eyes rejects contradictory cameras and unconfigured or canceled 
   assert.match((await runTool(ALL_TOOLS, ctx, 'view_area', { view: 'eyes', x1: 0 })).content, /only radius/)
   assert.match((await runTool(ALL_TOOLS, ctx, 'view_area', { view: 'eyes', radius: 32 })).content, /<= 31/)
   const neverRender = { render: async () => { throw new Error('must not render') } }
-  const canceled = await runTool(ALL_TOOLS, { ...ctx, firstPerson: neverRender, signal: controller.signal }, 'view_area', { view: 'eyes' })
-  assert.equal(canceled.isError, true)
-  assert.match(canceled.content, /canceled/)
+  await fails(runTool(ALL_TOOLS, { ...ctx, firstPerson: neverRender, signal: controller.signal }, 'view_area', { view: 'eyes' }), /canceled/)
   assert.deepEqual(game.callsOf('bot.snapshot'), [])
   assert.deepEqual(game.callsOf('task.start'), [])
 })
 
-test('the configured eye-observation deadline includes waiting for the server snapshot', async (t) => {
+test('the configured eye-observation deadline includes waiting for the server snapshot', async () => {
   const before = process.env.AIPLAYER_VIEW_TIMEOUT_MS
   process.env.AIPLAYER_VIEW_TIMEOUT_MS = '5'
-  t.onTestFinished(() => { if (before === undefined) delete process.env.AIPLAYER_VIEW_TIMEOUT_MS; else process.env.AIPLAYER_VIEW_TIMEOUT_MS = before })
+  onTestFinished(() => { if (before === undefined) delete process.env.AIPLAYER_VIEW_TIMEOUT_MS; else process.env.AIPLAYER_VIEW_TIMEOUT_MS = before })
   const game = new FakeGame()
   game.handlers['bot.snapshot'] = async () => { await new Promise(resolve => setTimeout(resolve, 30)); return structuredClone(snapshot) }
   let rendered = false
@@ -54,14 +53,14 @@ test('the configured eye-observation deadline includes waiting for the server sn
   assert.equal(result.images, undefined)
 })
 
-test.skipIf(!executable)('the work line and a real helper the talk line asks send the rendered JPEG to their model and retain the same image for the panel; the talk line has no view_area', { timeout: 90_000 }, async (t) => {
+test.skipIf(!executable)('the work line and a real helper the talk line asks send the rendered JPEG to their model and retain the same image for the panel; the talk line has no view_area', { timeout: 90_000 }, async () => {
   const tmp = tmpDir('eyes-integration-')
   const atlas = path.join(tmp.dir, 'atlas.png')
   fs.writeFileSync(atlas, encodePng({ width: 16, height: 16, rgba: Buffer.from(Array.from({ length: 16 * 16 }, () => [110, 120, 130, 255]).flat()) }))
   const renderer = new FirstPersonRenderer({ dir: tmp.dir, textures: { file: atlas, tile: 16, columns: 1, rows: 1, tiles: new Map([['stone', 0]]), version: 'fixture' } }, { executable })
   const pictures = new PictureStore(tmp.dir)
   const h = makeAgent({ dir: tmp.dir, firstPerson: renderer, pictures, vision: true, helper: true })
-  t.onTestFinished(async () => { await Promise.all([h.agent.stop(), renderer.close()]); tmp.cleanup() })
+  onTestFinished(async () => { await Promise.all([h.agent.stop(), renderer.close()]);  })
   h.game.handlers['bot.snapshot'] = () => structuredClone(snapshot)
   // Cold-start timing belongs to the actual renderer, not the harness's short model wait budget.
   const native = await renderer.render(snapshot)

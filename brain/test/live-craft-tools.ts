@@ -6,14 +6,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { BridgeApi } from '../src/bridge/api.ts'
-import { BridgeClient } from '../src/bridge/client.ts'
 import type { BotStatus, TaskInfo } from '../src/bridge/protocol.ts'
-import { TESTSERVER_BRIDGE_PORT, TOKEN_FILE, lastTurnText, openRcon, say, sleep, startBrain, until } from './live-brain.ts'
+import { TESTSERVER_BRIDGE_PORT, lastTurnText, openRcon, say, sleep, startBrain, until } from './live-brain.ts'
+import { arg, brainIdle, observe, useModel } from './live-script.ts'
 import { MockLlm, talkRelay } from './mock-llm.ts'
 
 const BOT = process.env.LIVE_BOT ?? 'Alu'
-const arg = (name: string) => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined
 const transcript = arg('--transcript')
 const MALLET = 'gregtech:gt.metatool.01'
 const JUICE = 'harvestcraft:blueberryjuiceItem'
@@ -60,9 +58,7 @@ const scenarios: Scenario[] = [
 ]
 
 async function main(): Promise<void> {
-  const observer = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: TESTSERVER_BRIDGE_PORT }), token: () => fs.readFileSync(TOKEN_FILE, 'utf8').trim(), clientName: 'live-craft-tools', reconnectMinMs: 500 })
-  observer.start()
-  const game = new BridgeApi(observer)
+  const { observer, game } = observe('live-craft-tools')
   await until('test bridge', () => observer.isConnected(), 10_000)
   const llm = new MockLlm()
   const seen: string[] = []
@@ -76,16 +72,14 @@ async function main(): Promise<void> {
   say(`real brain data ${dataDir}; bridge ${TESTSERVER_BRIDGE_PORT}`)
   const failures: string[] = []
   try {
-    for (const [line, model] of [['work', llm], ['talk', talk]] as const) {
-      const p = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: `script-${line}`, baseUrl: model.anthropicBaseUrl, apiKey: 'fake-local-craft', model: `script-${line}` })
-      await brain.call('POST', '/models/use', { providerId: p.provider.id, modelId: p.provider.models[0].id, line })
-    }
+    await useModel(brain, 'work', llm, 'script-work', 'script-work')
+    await useModel(brain, 'talk', talk, 'script-talk', 'script-talk')
     await until('brain connected', async () => (await brain.call('GET', '/overview')).bridge.state === 'connected', 10_000)
     await brain.call('POST', '/bot/spawn', {})
     await until('bot online', async () => (await game.botStatus(BOT)).online, 15_000)
     await game.taskCancel(BOT); await game.screenClose(BOT)
     for (const s of scenarios.filter((x) => !arg('--only') || x.name === arg('--only'))) {
-      await until('brain idle', async () => { const o = await brain.call('GET', '/overview'); return !o.agent.busy && !o.agent.pending && !o.talk.busy && !o.talk.pending }, 15_000)
+      await until('brain idle', () => brainIdle(brain), 15_000)
       await rcon.send(`clear ${BOT}`)
       for (const give of s.give) say(await rcon.send(`give ${BOT} ${give}`))
       await sleep(400)

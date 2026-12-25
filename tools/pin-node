@@ -23,15 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TOOL_VERSIONS = ROOT / "brain" / ".tool-versions"
 OUTPUT = ROOT / "mod" / "node-runtime.json"
 DIST = "https://nodejs.org/dist"
-# Platform id -> (archive suffix, binary path inside the archive's top directory)
-PLATFORMS = {
-    "linux-x64": ("linux-x64.tar.gz", "bin/node"),
-    "linux-arm64": ("linux-arm64.tar.gz", "bin/node"),
-    "win-x64": ("win-x64.zip", "node.exe"),
-    "win-arm64": ("win-arm64.zip", "node.exe"),
-    "darwin-x64": ("darwin-x64.tar.gz", "bin/node"),
-    "darwin-arm64": ("darwin-arm64.tar.gz", "bin/node"),
-}
+PLATFORMS = ("linux-x64", "linux-arm64", "win-x64", "win-arm64", "darwin-x64", "darwin-arm64")
 MAX_ARCHIVE_BYTES = 400 * 1024 * 1024
 CHUNK = 1024 * 1024
 
@@ -100,9 +92,10 @@ def generate() -> None:
     sums = shasums(version)
     platforms = {}
     missing = []
-    for platform, (suffix, binary) in PLATFORMS.items():
-        top = f"node-v{version}-{suffix.rsplit('.', 2 if suffix.endswith('.tar.gz') else 1)[0]}"
-        name = f"node-v{version}-{suffix}"
+    for platform in PLATFORMS:
+        suffix, binary = (".zip", "node.exe") if platform.startswith("win-") else (".tar.gz", "bin/node")
+        top = f"node-v{version}-{platform}"
+        name = top + suffix
         if name not in sums:
             missing.append(platform)
             continue

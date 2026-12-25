@@ -1,5 +1,7 @@
 package alu.aiplayer;
 
+import static alu.aiplayer.Checks.number;
+import static alu.aiplayer.Checks.text;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,22 +42,10 @@ class ModConfigTest {
         assertEquals("", c.nodeMirror);
         assertEquals("", c.brainProxy);
         JsonObject o = read(file);
-        assertEquals(
-            7,
-            o.get("maxBots")
-                .getAsInt());
-        assertEquals(
-            28765,
-            o.get("panelPort")
-                .getAsInt());
-        assertEquals(
-            "127.0.0.1",
-            o.get("panelHost")
-                .getAsString());
-        assertEquals(
-            6,
-            o.get("maxSubordinates")
-                .getAsInt());
+        assertEquals(7, number(o, "maxBots"));
+        assertEquals(28765, number(o, "panelPort"));
+        assertEquals("127.0.0.1", text(o, "panelHost"));
+        assertEquals(6, number(o, "maxSubordinates"));
         assertTrue(o.has("nodeMirror") && o.has("brainProxy"));
         assertTrue(c.commandAllowed("home base"));
     }
@@ -86,19 +76,10 @@ class ModConfigTest {
 
         JsonObject o = read(file);
         assertEquals(new JsonParser().parse("{\"a\": [1, 2, 3]}"), o.get("somethingNewer"));
-        assertEquals(
-            "added by hand",
-            o.get("note")
-                .getAsString());
+        assertEquals("added by hand", text(o, "note"));
         assertEquals(new JsonParser().parse("[\"help\", \"home\", \"team join\"]"), o.get("allowedCommands"));
-        assertEquals(
-            4,
-            o.get("maxBots")
-                .getAsInt());
-        assertEquals(
-            "127.0.0.1",
-            o.get("panelHost")
-                .getAsString());
+        assertEquals(4, number(o, "maxBots"));
+        assertEquals("127.0.0.1", text(o, "panelHost"));
 
         // And a second round changes nothing.
         String once = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);

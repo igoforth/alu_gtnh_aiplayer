@@ -11,6 +11,7 @@ import { BridgeError } from '../bridge/protocol.ts'
 import { formatQuest, formatQuestLines, formatQuestSearch } from './format.ts'
 import { findQuestsLocal, getQuestLocal, listQuestLinesLocal } from './quest-book.ts'
 import type { FindQuestsInput, QuestLinesData } from './quest-book.ts'
+import { given } from './given.ts'
 import { int, obj, str } from './schema.ts'
 import { ToolFailure, fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
@@ -64,22 +65,9 @@ async function findQuestsOnServer(ctx: ToolContext, i: FindQuestsInput): Promise
     if (i.state !== undefined && p === undefined) {
       throw new ToolFailure('Filtering by state needs a player whose progress to look at: give "player".')
     }
-    return ctx.bridge.questSearch({
-      ...(query !== undefined ? { query } : {}),
-      ...(line !== undefined ? { line } : {}),
-      ...(i.state !== undefined ? { state: i.state } : {}),
-      ...(p !== undefined ? { player: p } : {}),
-      ...(i.limit !== undefined ? { limit: i.limit } : {}),
-    })
+    return ctx.bridge.questSearch(given({ ...i, query, line, player: p }, 'query', 'line', 'state', 'player', 'limit'))
   })
-  return (
-    formatQuestSearch(res, {
-      ...(query !== undefined ? { query } : {}),
-      ...(line !== undefined ? { line } : {}),
-      ...(i.state !== undefined ? { state: i.state } : {}),
-      ...(who !== undefined ? { player: who } : {}),
-    }) + note
-  )
+  return formatQuestSearch(res, given({ ...i, query, line, player: who }, 'query', 'line', 'state', 'player')) + note
 }
 
 /**

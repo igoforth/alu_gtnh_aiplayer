@@ -147,9 +147,9 @@ class BrainProcessTest {
 
             @Override
             public BrainSupervisor.Running start(BrainSupervisor.Spec spec, String token) throws IOException {
-                Map<String, String> env = new HashMap<>(spec.environment);
+                Map<String, String> env = new HashMap<>(spec.environment());
                 env.put("FAKE_DIR", dir().getPath());
-                BrainProcess p = BrainProcess.start(FakeBrain.command(mode), dir(), env, spec.log, token);
+                BrainProcess p = BrainProcess.start(FakeBrain.command(mode), dir(), env, spec.log(), token);
                 runs.add(p);
                 started.add(p);
                 return p;

@@ -2,6 +2,7 @@
 // link opens (com.gtnhplanner Serializer at jackwrichards/gtnh-planner-mod 69dd09f). The mod's importer does this in a
 // running game, from NEI; here it is done from the plan's local recipe snapshots alone, and whatever those cannot
 // tell is said in the notes.
+import { isRecord } from '../util.ts'
 import { createHash } from 'node:crypto'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import type { GamePage, Recipe as LocalRecipe, RecipeSlot } from '../packdata/recipes.ts'
@@ -68,8 +69,6 @@ const SORTED_OUTPUT_MAPS = new Set(['gt.recipe.centrifuge', 'gt.recipe.multicent
 const isModelledOption = (key: string): boolean => key.startsWith('tgs') || key.startsWith('bioVat')
 const isSteam = (label: string): boolean => /\bsteam\b|\bhigh pressure\b/i.test(label)
 const voltageOf = (tier: number): number => 8 * 4 ** tier
-
-function isRecord(value: unknown): value is Json { return value !== null && typeof value === 'object' && !Array.isArray(value) }
 
 /** The same id for the same plan and thing every time, so that sharing a plan again gives the same text. */
 function uuid(planId: string, key: string): string {
@@ -261,27 +260,29 @@ function cardOf(node: FactoryNode, recipe: Recipe, snapshot: Snapshot, count: nu
   return { machine: itemKey(id, meta), config: { profile: GT_PROFILE, settings }, inferredBlock }
 }
 
+const badPlaces = (message: string): PlanShareError => new PlanShareError('bad_places', message)
+
 function placesOf(places: Record<string, SharePlace[]> | undefined, known: Set<string>): Map<string, number[][]> {
   const out = new Map<string, number[][]>()
   if (places === undefined) return out
-  if (!isRecord(places)) throw new PlanShareError('bad_places', 'places must be an object of node id to a list of spots.')
+  if (!isRecord(places)) throw badPlaces('places must be an object of node id to a list of spots.')
   const taken = new Map<string, string>()
   for (const [nodeId, spots] of Object.entries(places)) {
-    if (!known.has(nodeId)) throw new PlanShareError('bad_places', `places names "${nodeId}", which is not a node of this plan. Its nodes: ${[...known].join(', ')}.`)
-    if (!Array.isArray(spots)) throw new PlanShareError('bad_places', `places.${nodeId} must be a list of spots {x,y,z,dim?,facing?}.`)
-    if (spots.length > SPOTS_MAX) throw new PlanShareError('bad_places', `places.${nodeId} has ${spots.length} spots; the planner shows one card on at most ${SPOTS_MAX}.`)
+    if (!known.has(nodeId)) throw badPlaces(`places names "${nodeId}", which is not a node of this plan. Its nodes: ${[...known].join(', ')}.`)
+    if (!Array.isArray(spots)) throw badPlaces(`places.${nodeId} must be a list of spots {x,y,z,dim?,facing?}.`)
+    if (spots.length > SPOTS_MAX) throw badPlaces(`places.${nodeId} has ${spots.length} spots; the planner shows one card on at most ${SPOTS_MAX}.`)
     const links: number[][] = []
     for (const spot of spots) {
-      if (!isRecord(spot)) throw new PlanShareError('bad_places', `places.${nodeId}: a spot is {x,y,z,dim?,facing?}.`)
+      if (!isRecord(spot)) throw badPlaces(`places.${nodeId}: a spot is {x,y,z,dim?,facing?}.`)
       const { x, y, z } = spot, dim = spot.dim ?? 0, facing = spot.facing ?? 0
       for (const [name, value] of [['x', x], ['y', y], ['z', z], ['dim', dim], ['facing', facing]] as const) {
-        if (!Number.isInteger(value)) throw new PlanShareError('bad_places', `places.${nodeId}: ${name} must be a whole number.`)
+        if (!Number.isInteger(value)) throw badPlaces(`places.${nodeId}: ${name} must be a whole number.`)
       }
-      if ((y as number) < 0 || (y as number) > 255) throw new PlanShareError('bad_places', `places.${nodeId}: y must be 0 to 255.`)
-      if ((facing as number) < 0 || (facing as number) > 3) throw new PlanShareError('bad_places', `places.${nodeId}: facing is 0 ${FACINGS[0]}, 1 ${FACINGS[1]}, 2 ${FACINGS[2]} or 3 ${FACINGS[3]}.`)
+      if ((y as number) < 0 || (y as number) > 255) throw badPlaces(`places.${nodeId}: y must be 0 to 255.`)
+      if ((facing as number) < 0 || (facing as number) > 3) throw badPlaces(`places.${nodeId}: facing is 0 ${FACINGS[0]}, 1 ${FACINGS[1]}, 2 ${FACINGS[2]} or 3 ${FACINGS[3]}.`)
       const where = `${dim},${x},${y},${z}`
       const other = taken.get(where)
-      if (other !== undefined) throw new PlanShareError('bad_places', `places puts both ${other} and ${nodeId} at ${x},${y},${z}; a spot holds one machine.`)
+      if (other !== undefined) throw badPlaces(`places puts both ${other} and ${nodeId} at ${x},${y},${z}; a spot holds one machine.`)
       taken.set(where, nodeId)
       links.push([dim as number, x as number, y as number, z as number, facing as number])
     }
@@ -387,7 +388,7 @@ export function sharePlan(planId: string, value: unknown, options: ShareOptions 
     if (spots) {
       // A machine that shares its time between recipes needs what they need together.
       const needed = Math.max(count, Math.ceil(wanted.reduce((sum, want) => sum + (options.machines?.[want.key] ?? 0), 0) - 1e-9))
-      if (spots.length > needed) throw new PlanShareError('bad_places', `places.${node.id} has ${spots.length} spots and the plan has ${needed} of that machine. Give at most one spot for each machine.`)
+      if (spots.length > needed) throw badPlaces(`places.${node.id} has ${spots.length} spots and the plan has ${needed} of that machine. Give at most one spot for each machine.`)
       made[0]!.json.worldLinks = spots
       ghosts += spots.length
     }
@@ -402,7 +403,7 @@ export function sharePlan(planId: string, value: unknown, options: ShareOptions 
     sections.set(node.id, made)
     for (const section of made) nodes.push(section.json)
   }
-  for (const nodeId of places.keys()) if (!sections.has(nodeId)) throw new PlanShareError('bad_places', `places names "${nodeId}", which is left out of the shared plan: ${left.find(entry => entry.startsWith(`${nodeId} (`))}.`)
+  for (const nodeId of places.keys()) if (!sections.has(nodeId)) throw badPlaces(`places names "${nodeId}", which is left out of the shared plan: ${left.find(entry => entry.startsWith(`${nodeId} (`))}.`)
   if (nodes.length === 0) throw new PlanShareError('nothing_to_share', `No card of this plan can be written for the planner. Left out: ${left.join('; ') || 'the plan has no nodes'}.`)
   if (subcategories.size > 0) notes.add(`Card(s) ${[...subcategories].join(', ')}: GregTech files some recipes of this machine (recycling, molding, tool parts) under a page of their own, which the local data does not record. Such a card opens empty in the planner, with its wires missing; the player then picks the recipe on it.`)
   if (ownPages.size > 0) notes.add(`Card(s) ${[...ownPages].join(', ')}: NEI lists the recipe on a page of its own (recycling, molding, tool parts). A client whose GregTech settings fold that page into the machine's main one may open the card empty; the player then picks the recipe on it.`)

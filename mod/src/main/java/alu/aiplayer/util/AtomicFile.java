@@ -32,7 +32,7 @@ public final class AtomicFile {
     public static void write(File target, byte[] bytes, boolean keepBackup) throws IOException {
         File dir = target.getAbsoluteFile()
             .getParentFile();
-        if (dir != null && !dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
+        if (dir != null) makeDir(dir);
         File tmp = new File(target.getPath() + ".tmp");
         try (FileChannel ch = FileChannel.open(
             tmp.toPath(),
@@ -49,7 +49,13 @@ public final class AtomicFile {
         syncDir(dir);
     }
 
-    private static void move(Path from, Path to) throws IOException {
+    /** Makes the directory, and those above it, unless it is there. */
+    public static void makeDir(File dir) throws IOException {
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
+    }
+
+    /** Moves a file or directory in one step where the file system can. */
+    public static void move(Path from, Path to) throws IOException {
         try {
             Files.move(from, to, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (AtomicMoveNotSupportedException e) {

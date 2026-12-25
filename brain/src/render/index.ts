@@ -1,7 +1,7 @@
 // Rough picture rendering: draws a draft or a region of the world as a PNG by block colors. No dependencies, drawn
 // purely in software.
 
-export { AREA_MAX_SIDE, GridError, cropGrid, countKinds, gridFromBlocks, gridFromDraft, markerId, withMarkers } from './grid.ts'
+export { AREA_MAX_SIDE, GridError, cropGrid, countKinds, gridFromBlocks, gridFromDraft, markerId, rangeWithin, withMarkers } from './grid.ts'
 export type { GridBox, Marker, VoxelGrid } from './grid.ts'
 export { BlockLooks, MARKER_PREFIX, UNLOADED_ID, colorName, isAir, kindKey, stableColor } from './looks.ts'
 export type { BlockKind, BlockLook, LookSource, Shape } from './looks.ts'

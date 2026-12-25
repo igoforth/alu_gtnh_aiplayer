@@ -46,59 +46,68 @@ class List(list):
         self.kind = kind
 
 
+# Tag ids; the first six are numbers of one format each.
 TAG = {Byte: 1, Short: 2, Int: 3, Long: 4, Float: 5, Double: 6, ByteArray: 7, str: 8, List: 9, dict: 10, IntArray: 11}
-FMT = {1: ">b", 2: ">h", 3: ">i", 4: ">q", 5: ">f", 6: ">d"}
-NUM = {1: Byte, 2: Short, 3: Int, 4: Long, 5: Float, 6: Double}
+NUMBER = {TAG[t]: (t, fmt) for t, fmt in ((Byte, ">b"), (Short, ">h"), (Int, ">i"), (Long, ">q"), (Float, ">f"), (Double, ">d"))}
 
 
 def _kind(v):
-    if isinstance(v, dict):
-        return 10
-    for t, k in TAG.items():
-        if type(v) is t:
-            return k
-    raise TypeError(f"not an NBT value: {v!r}")
+    kind = 10 if isinstance(v, dict) else TAG.get(type(v))
+    if kind is None:
+        raise TypeError(f"not an NBT value: {v!r}")
+    return kind
+
+
+def _take(buf, fmt):
+    return struct.unpack(fmt, buf.read(struct.calcsize(fmt)))
+
+
+def _text(buf):
+    return buf.read(*_take(buf, ">H")).decode("utf-8", "surrogatepass")
+
+
+def _encoded(text):
+    b = text.encode("utf-8", "surrogatepass")
+    return struct.pack(">H", len(b)) + b
+
+
+def _compound(buf):
+    out = {}
+    while kind := _take(buf, ">b")[0]:
+        name = _text(buf)
+        out[name] = _read(buf, kind)
+    return out
+
+
+def _list(buf):
+    kind, n = _take(buf, ">bi")
+    return List([_read(buf, kind) for _ in range(n)], kind)
+
+
+READ = {
+    7: lambda buf: ByteArray(buf.read(*_take(buf, ">i"))),
+    8: _text,
+    9: _list,
+    10: _compound,
+    11: lambda buf: IntArray(_take(buf, ">%di" % _take(buf, ">i"))),
+    **{kind: lambda buf, t=t, fmt=fmt: t(*_take(buf, fmt)) for kind, (t, fmt) in NUMBER.items()},
+}
 
 
 def _read(buf, kind):
-    if kind in FMT:
-        f = FMT[kind]
-        (v,) = struct.unpack(f, buf.read(struct.calcsize(f)))
-        return NUM[kind](v)
-    if kind == 7:
-        (n,) = struct.unpack(">i", buf.read(4))
-        return ByteArray(buf.read(n))
-    if kind == 8:
-        (n,) = struct.unpack(">H", buf.read(2))
-        return buf.read(n).decode("utf-8", "surrogatepass")
-    if kind == 9:
-        (k,) = struct.unpack(">b", buf.read(1))
-        (n,) = struct.unpack(">i", buf.read(4))
-        return List([_read(buf, k) for _ in range(n)], k)
-    if kind == 10:
-        out = {}
-        while True:
-            (k,) = struct.unpack(">b", buf.read(1))
-            if k == 0:
-                return out
-            (n,) = struct.unpack(">H", buf.read(2))
-            name = buf.read(n).decode("utf-8", "surrogatepass")
-            out[name] = _read(buf, k)
-    if kind == 11:
-        (n,) = struct.unpack(">i", buf.read(4))
-        return IntArray(struct.unpack(f">{n}i", buf.read(4 * n)))
-    raise ValueError(f"unknown tag {kind}")
+    if kind not in READ:
+        raise ValueError(f"unknown tag {kind}")
+    return READ[kind](buf)
 
 
 def _write(buf, v):
     kind = _kind(v)
-    if kind in FMT:
-        buf.write(struct.pack(FMT[kind], v.v))
+    if kind in NUMBER:
+        buf.write(struct.pack(NUMBER[kind][1], v.v))
     elif kind == 7:
         buf.write(struct.pack(">i", len(v)) + bytes(v))
     elif kind == 8:
-        b = v.encode("utf-8", "surrogatepass")
-        buf.write(struct.pack(">H", len(b)) + b)
+        buf.write(_encoded(v))
     elif kind == 9:
         k = v.kind if v.kind is not None else (_kind(v[0]) if v else 1)
         buf.write(struct.pack(">bi", k, len(v)))
@@ -106,8 +115,7 @@ def _write(buf, v):
             _write(buf, x)
     elif kind == 10:
         for name, x in v.items():
-            b = name.encode("utf-8", "surrogatepass")
-            buf.write(struct.pack(">bH", _kind(x), len(b)) + b)
+            buf.write(struct.pack(">b", _kind(x)) + _encoded(name))
             _write(buf, x)
         buf.write(b"\x00")
     elif kind == 11:
@@ -117,17 +125,14 @@ def _write(buf, v):
 def loads(data):
     """A root compound from uncompressed bytes."""
     buf = io.BytesIO(data)
-    (k,) = struct.unpack(">b", buf.read(1))
-    assert k == 10, "root is not a compound"
-    (n,) = struct.unpack(">H", buf.read(2))
-    buf.read(n)
+    assert _take(buf, ">b") == (10,), "root is not a compound"
+    buf.read(*_take(buf, ">H"))
     return _read(buf, 10)
 
 
 def dumps(root, name=""):
     buf = io.BytesIO()
-    b = name.encode("utf-8")
-    buf.write(struct.pack(">bH", 10, len(b)) + b)
+    buf.write(b"\x0a" + _encoded(name))
     _write(buf, root)
     return buf.getvalue()
 
@@ -139,9 +144,9 @@ def read_file(path):
     return loads(gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data)
 
 
-def write_file(path, root):
+def write_file(path, root, name=""):
     with open(path, "wb") as fh:
-        fh.write(gzip.compress(dumps(root)))
+        fh.write(gzip.compress(dumps(root, name)))
 
 
 def read_region(path):
@@ -150,12 +155,11 @@ def read_region(path):
         data = fh.read()
     out = {}
     for i in range(1024):
-        (loc,) = struct.unpack(">I", data[4 * i: 4 * i + 4])
+        (loc,) = struct.unpack_from(">I", data, 4 * i)
         if loc == 0:
             continue
         off = (loc >> 8) * 4096
-        (n,) = struct.unpack(">I", data[off: off + 4])
-        comp = data[off + 4]
+        n, comp = struct.unpack_from(">IB", data, off)
         raw = data[off + 5: off + 4 + n]
         out[(i % 32, i // 32)] = loads(zlib.decompress(raw) if comp == 2 else gzip.decompress(raw))
     return out

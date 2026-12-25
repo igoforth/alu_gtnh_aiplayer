@@ -11,12 +11,13 @@
 // changes are told as they are: what was handed in, what was received, each task,
 // and the quest's current state; when a button would be gray on the client, it says why.
 
-import { BridgeError } from '../bridge/protocol.ts'
-import type { QuestPressItem, QuestPressResult } from '../bridge/protocol.ts'
+import type { PackQuest } from '../packdata/index.ts'
+import type { QuestDetail, QuestPressItem, QuestPressResult } from '../bridge/protocol.ts'
 import { normalizeQuestId } from '../packdata/index.ts'
 import { gameName } from '../packdata/names.ts'
 import { formatItem } from './format.ts'
 import { partyText } from './quest-book.ts'
+import { answered, refusal, unlessRefused } from './refusals.ts'
 import { int, obj, str } from './schema.ts'
 import { ToolFailure, fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
@@ -48,29 +49,24 @@ interface Shape {
 }
 
 async function shapeOf(ctx: ToolContext, id: string): Promise<Shape> {
-  const local = ctx.packdata?.quests?.get(id)
-  if (local) {
-    return {
-      tasks: local.tasks.map((t) => ({
-        type: t.type,
-        wanted: (t.items ?? []).length > 0 ? t.items!.map((i) => i.count) : (t.fluids ?? []).length > 0 ? t.fluids!.map((f) => f.mb) : t.count,
-      })),
-      rewards: local.rewards.map((r) => ({ type: r.type, options: (r.items ?? []).length })),
-    }
-  }
-  const q = await ctx.bridge.questGet(id)
+  // The two write their tasks and rewards the same way
+  const q: PackQuest | QuestDetail = ctx.packdata?.quests?.get(id) ?? (await ctx.bridge.questGet(id))
   return {
-    tasks: (q.tasks ?? []).map((t) => ({
-      type: t.type,
-      wanted: (t.items ?? []).length > 0 ? t.items!.map((i) => i.count) : (t.fluids ?? []).length > 0 ? t.fluids!.map((f) => f.mb) : t.count,
-    })),
+    tasks: (q.tasks ?? []).map((t) => ({ type: t.type, wanted: wantedOf(t) })),
     rewards: (q.rewards ?? []).map((r) => ({ type: r.type, options: (r.items ?? []).length })),
   }
+}
+
+/** The amounts a task asks for: one per item (or fluid), and a single number for kinds such as hunting. */
+export function wantedOf(t: { items?: readonly { count: number }[]; fluids?: readonly { mb: number }[]; count?: number }): number[] | number | undefined {
+  return t.items?.length ? t.items.map((i) => i.count) : t.fluids?.length ? t.fluids.map((f) => f.mb) : t.count
 }
 
 function itemsText(items: readonly QuestPressItem[]): string {
   return items.map((i) => formatItem({ id: i.id, meta: i.meta ?? 0, count: i.count, ...(i.name !== undefined ? { name: i.name } : {}) })).join(', ')
 }
+
+const notPressed = (why: string): string => `Not pressed: ${why}. find_quests gives the ids; get_quest numbers the tasks and the options.`
 
 /** The recorded numbers against the required ones: 9/9, 5/5. */
 function countedText(progress: number[] | number | undefined, wanted: number[] | number | undefined): string {
@@ -105,13 +101,9 @@ async function settle(ctx: ToolContext, id: string): Promise<{ state: string; ms
   const started = Date.now()
   while (Date.now() - started < questSettle.ms) {
     await new Promise((resolve) => setTimeout(resolve, questSettle.pollMs))
-    try {
-      const q = await ctx.bridge.questGet(id, ctx.botName)
-      if (typeof q.state === 'string' && q.state.startsWith('complete')) return { state: q.state, ms: Date.now() - started }
-    } catch (e) {
-      if (!(e instanceof BridgeError)) throw e
-      return undefined
-    }
+    const q = await unlessRefused(() => ctx.bridge.questGet(id, ctx.botName))
+    if (!q) return undefined
+    if (typeof q.state === 'string' && q.state.startsWith('complete')) return { state: q.state, ms: Date.now() - started }
   }
   return undefined
 }
@@ -155,14 +147,12 @@ function pressedText(ctx: ToolContext, r: QuestPressResult, what: string, shape:
   return lines.join('\n')
 }
 
-function refusal(e: unknown): ToolResult | undefined {
-  if (!(e instanceof BridgeError)) return undefined
-  if (e.code === 'busy') return fail('A task of yours is running: the quest book is used while you have no task. Wait for it to end (or cancel_task), then press it.')
-  if (e.code === 'unknown_method') return fail("The body on the game server is older than the quest book's buttons: it cannot press them.")
-  if (e.code === 'not_found' && /no quest book/i.test(e.message)) return fail('This server has no quest book (BetterQuesting is not installed).')
-  if (e.code === 'not_found' || e.code === 'bad_request') return fail(`Not pressed: ${e.message}. find_quests gives the ids; get_quest numbers the tasks and the options.`)
-  return undefined
-}
+const pressRefusal = refusal({
+  busy: 'A task of yours is running: the quest book is used while you have no task. Wait for it to end (or cancel_task), then press it.',
+  unknown_method: "The body on the game server is older than the quest book's buttons: it cannot press them.",
+  not_found: (why) => (/no quest book/i.test(why) ? 'This server has no quest book (BetterQuesting is not installed).' : notPressed(why)),
+  bad_request: notPressed,
+})
 
 export const questBook: Tool = {
   name: 'quest_book',
@@ -180,7 +170,7 @@ export const questBook: Tool = {
   async run(ctx: ToolContext, i: QuestBookInput): Promise<ToolResult> {
     const id = normalizeQuestId(i.id)
     const bot = ctx.botName
-    try {
+    return answered(async () => {
       let shape: Shape | undefined
       let r: QuestPressResult
       let what: string
@@ -188,10 +178,7 @@ export const questBook: Tool = {
       if (i.action === 'submit') {
         // How many the tasks need is only used to write numbers as 3/9; not being able to ask doesn't hold up
         // pressing
-        shape = await shapeOf(ctx, id).catch((e: unknown) => {
-          if (e instanceof BridgeError) return undefined
-          throw e
-        })
+        shape = await unlessRefused(() => shapeOf(ctx, id))
         r = await ctx.bridge.questSubmit(bot, id)
         what = 'Pressed Detect/Submit'
       } else if (i.action === 'tick') {
@@ -237,11 +224,6 @@ export const questBook: Tool = {
       lines.push(pressedText(ctx, r, what, shape, waited))
       const data = { ...r, ...(chosen ? { chosen: chosen.chosen } : {}), ...(waited !== 'not waited' ? { settled: waited ?? null } : {}) }
       return { content: lines.join('\n'), data }
-    } catch (e) {
-      if (e instanceof ToolFailure) return fail(e.message)
-      const told = refusal(e)
-      if (told) return told
-      throw e
-    }
+    }, (e) => (e instanceof ToolFailure ? fail(e.message) : pressRefusal(e)))
   },
 }

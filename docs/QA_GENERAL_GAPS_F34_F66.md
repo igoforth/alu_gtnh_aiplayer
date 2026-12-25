@@ -73,4 +73,4 @@
 - 工具清单：work 62,053（上限62,200），talk 29,519（上限29,600）；新增的是已有动作的通用选择，没有新增模型常驻专用工具。
 - 旧f26仍无历史容器内容证据；本批没有追认其原事故根因。正式意见状态待实际部署后按确认范围处理，不能整批无差别标已解决。
 
-本机证据：`/tmp/aip/gaps3-materials/REPORT.md`、`/tmp/aip/gaps3-navigation/REPORT.md`、`/tmp/aip/gaps3-interfaces/report.md`、`/tmp/aip/gaps3-parent/merged-smoke.jsonl`及相应改前/改后日志。可重跑入口为`brain/test/live-materials.ts`、`tools/live-navigation.py`；只在隔离测试世界运行。
+本机证据：`/tmp/aip/gaps3-materials/REPORT.md`、`/tmp/aip/gaps3-navigation/REPORT.md`、`/tmp/aip/gaps3-interfaces/report.md`、`/tmp/aip/gaps3-parent/merged-smoke.jsonl`及相应改前/改后日志。可重跑入口为`brain/test/live-materials.ts`；只在隔离测试世界运行。

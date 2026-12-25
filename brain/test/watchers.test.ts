@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base, onTestFinished } from 'vitest'
 import { buildSnapshot } from '../src/agent/context.ts'
 import { describeEvent } from '../src/agent/events.ts'
 import { VOLLEY_MAX, lineOf } from '../src/agent/lines.ts'
@@ -10,27 +10,18 @@ import type { WakePolicy, WakeState } from '../src/agent/wake.ts'
 import { WatcherScheduler, watcherEvent } from '../src/agent/watchers.ts'
 import type { WatcherFireMeta } from '../src/agent/watchers.ts'
 import { BridgeApi } from '../src/bridge/api.ts'
-import { BridgeError } from '../src/bridge/protocol.ts'
-import { ActivityLog } from '../src/store/activity-log.ts'
 import { ConfigStore } from '../src/store/config.ts'
-import { FeedbackStore } from '../src/store/feedback.ts'
-import { HistoryStore } from '../src/store/history.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
-import { UsageStore } from '../src/store/usage.ts'
 import { MAX_WATCHERS, WatcherStore } from '../src/store/watchers.ts'
-import type { Watcher } from '../src/store/watchers.ts'
-import { PanelServer } from '../src/panel/server.ts'
-import { DesignWorkspace } from '../src/design/index.ts'
-import { PictureStore } from '../src/store/pictures.ts'
+import type { Watcher, WatcherTrigger } from '../src/store/watchers.ts'
 import { otherLine, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/index.ts'
 import { watch } from '../src/tools/watchers.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame, makeAgent, reply } from './agent-harness.ts'
+import { FakeGame, makeAgent, reply } from './agent-harness.ts'
 import { sleep, tmpDir, waitFor } from './helpers.ts'
+import { panelClient, panelDeps, startPanel } from './panel-harness.ts'
+import { fails, hears, NOW, ok, toolContext } from './tool-harness.ts'
 
-const NOW = 1_800_000_000_000
-const PANEL_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'panel-export')
+const it = base.extend('tmp', () => tmpDir())
 
 function makeWakePolicy(): WakePolicy {
   return {
@@ -47,9 +38,7 @@ function makeWakeState(): WakeState {
 }
 
 describe('WatcherStore', () => {
-  it('persists watchers atomically across reloads with mode 600', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('persists watchers atomically across reloads with mode 600', ({ tmp }) => {
     const store = new WatcherStore(tmp.dir, { minIntervalMs: 10 })
     const { watcher } = store.add({
       line: 'work',
@@ -71,9 +60,7 @@ describe('WatcherStore', () => {
     assert.deepEqual(reloaded.list(), [watcher])
   })
 
-  it('migrates reminders.json seamlessly without deleting it or colliding IDs', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('migrates reminders.json seamlessly without deleting it or colliding IDs', ({ tmp }) => {
     const [r1, r2, r3] = [
       { id: 'r1', dueAt: NOW + 60_000, note: 'Talk reminder', createdAt: NOW, line: 'talk' },
       { id: 'r2', dueAt: NOW + 120_000, note: 'Work reminder', createdAt: NOW, line: 'work' },
@@ -105,9 +92,7 @@ describe('WatcherStore', () => {
     assert.ok(reloaded.get(r2.id))
   })
 
-  it('enforces MAX_WATCHERS cap and supports label dedupe/replace even at capacity', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('enforces MAX_WATCHERS cap and supports label dedupe/replace even at capacity', ({ tmp }) => {
     const store = new WatcherStore(tmp.dir, { minIntervalMs: 10 })
     for (let i = 0; i < MAX_WATCHERS; i++) {
       store.add({
@@ -136,9 +121,7 @@ describe('WatcherStore', () => {
     assert.equal(store.list().find((w) => w.label === 'replaceable')?.line, 'talk')
   })
 
-  it('validates invalid notes, modes, and triggers', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('validates invalid notes, modes, and triggers', ({ tmp }) => {
     const store = new WatcherStore(tmp.dir)
     assert.throws(() => store.add({ line: 'talk', note: '   ', trigger: { kind: 'time', dueAt: NOW } }), /empty/)
     assert.throws(() => store.add({ line: 'talk', note: 'x'.repeat(301), trigger: { kind: 'time', dueAt: NOW } }), /too long/)
@@ -148,9 +131,8 @@ describe('WatcherStore', () => {
 })
 
 describe('WatcherScheduler', () => {
-  function setupScheduler(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts: { globalMinPollGapMs?: number; maxConsecutiveErrors?: number; realClock?: boolean } = {}) {
+  function setupScheduler(opts: { globalMinPollGapMs?: number; maxConsecutiveErrors?: number; realClock?: boolean } = {}) {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     const game = new FakeGame()
     const bridge = new BridgeApi(game)
     const store = new WatcherStore(tmp.dir, { minIntervalMs: 15 })
@@ -170,35 +152,35 @@ describe('WatcherScheduler', () => {
       globalMinPollGapMs: opts.globalMinPollGapMs ?? 0,
       maxConsecutiveErrors: opts.maxConsecutiveErrors ?? 3,
     })
-    t.onTestFinished(() => scheduler.stop())
-    return { tmp, game, bridge, store, fired, logs, conn, scheduler, setNow: (v: number) => { now = v }, getNow: () => now }
+    onTestFinished(() => scheduler.stop())
+    /** A watcher of the work line, looked at every 20 ms; returns how it stands in the store, from then on. */
+    const watches = (note: string, trigger: WatcherTrigger, more: Partial<Parameters<typeof scheduler.addWatcher>[0]> = {}): (() => Watcher | undefined) => {
+      const { watcher } = scheduler.addWatcher({ line: 'work', note, trigger, intervalMs: 20, ...more })
+      return () => store.get(watcher.id)
+    }
+    return { tmp, game, bridge, store, fired, logs, conn, scheduler, watches, setNow: (v: number) => { now = v }, getNow: () => now }
   }
 
-  it('fires time triggers once and removes them (including overdue on restart)', async (t) => {
-    const s = setupScheduler(t)
+  it('fires time triggers once and removes them (including overdue on restart)', async () => {
+    const s = setupScheduler()
     s.store.addTime(NOW - 500, 'Overdue reminder', 'work', NOW - 1000)
     s.store.addTime(NOW + 60_000, 'Future reminder', 'talk', NOW)
     s.scheduler.start()
-    await waitFor('overdue fired', () => s.fired.length === 1)
+    await waitFor('overdue fired', () => s.fired.length >= 1)
+    assert.equal(s.fired.length, 1)
     assert.equal(s.fired[0]!.watcher.note, 'Overdue reminder')
     assert.deepEqual(watcherEvent(s.fired[0]!.watcher, NOW, s.fired[0]!.meta), { type: 'reminder', time: NOW, note: 'Overdue reminder', line: 'work' })
     assert.deepEqual(s.store.listReminders().map((r) => r.note), ['Future reminder'])
   })
 
-  it('evaluates machine predicate (idle, busy, progress_gte, unformed, switched_off) and removes once-watchers on fire', async (t) => {
-    const s = setupScheduler(t)
+  it('evaluates machine predicate (idle, busy, progress_gte, unformed, switched_off) and removes once-watchers on fire', async () => {
+    const s = setupScheduler()
     let active = true
     let progress = 40
     s.game.handlers['world.machines'] = () => ({
       machines: [{ x: 1, y: 64, z: 2, active, progress, maxProgress: 100, formed: true, switchedOff: false }],
     })
-    s.scheduler.addWatcher({
-      line: 'work',
-      note: 'Machine done',
-      mode: 'once',
-      trigger: { kind: 'machine', at: { x: 1, y: 64, z: 2 }, state: 'idle' },
-      intervalMs: 20,
-    })
+    s.watches('Machine done', { kind: 'machine', at: { x: 1, y: 64, z: 2 }, state: 'idle' }, { mode: 'once' })
     s.scheduler.start()
     await sleep(60)
     assert.equal(s.fired.length, 0)
@@ -207,38 +189,33 @@ describe('WatcherScheduler', () => {
     active = false
     progress = 100
     s.setNow(NOW + 50)
-    await waitFor('machine idle fired', () => s.fired.length === 1)
+    await waitFor('machine idle fired', () => s.fired.length >= 1)
+    assert.equal(s.fired.length, 1)
     assert.equal(s.fired[0]!.meta.reason, 'triggered')
     assert.match(s.fired[0]!.meta.summary ?? '', /idle/)
     assert.equal(s.store.listActive().length, 0)
   })
 
-  it('handles edge mode with confirmPolls debounce, cooldownMs, and restart persistence', async (t) => {
-    const s = setupScheduler(t)
+  it('handles edge mode with confirmPolls debounce, cooldownMs, and restart persistence', async () => {
+    const s = setupScheduler()
     let count = 10
     s.game.handlers['world.containers'] = () => ({
       containers: [{ x: 5, y: 64, z: 5, id: 'minecraft:chest', items: [{ id: 'minecraft:iron_ingot', meta: 0, count }] }],
     })
-    const { watcher } = s.scheduler.addWatcher({
-      line: 'work',
-      note: 'Iron stocked',
-      mode: 'edge',
-      confirmPolls: 2,
-      cooldownMs: 200,
-      trigger: { kind: 'item_count', at: { x: 5, y: 64, z: 5 }, id: 'minecraft:iron_ingot', meta: 0, op: 'gte', count: 64 },
-      intervalMs: 20,
-    })
+    const watcher = s.watches('Iron stocked', { kind: 'item_count', at: { x: 5, y: 64, z: 5 }, id: 'minecraft:iron_ingot', meta: 0, op: 'gte', count: 64 }, { mode: 'edge', confirmPolls: 2, cooldownMs: 200 })
     s.scheduler.start()
     // 1st true poll: streak 1 < 2 -> must NOT fire
     count = 64
-    await waitFor('streak 1 recorded', () => s.store.get(watcher.id)?.matchStreak === 1)
+    await waitFor('streak 1 recorded', () => (watcher()?.matchStreak ?? 0) >= 1)
+    assert.equal(watcher()?.matchStreak, 1)
     assert.equal(s.fired.length, 0)
 
     // 2nd true poll: streak 2 >= 2 -> fires!
     s.setNow(NOW + 25)
-    await waitFor('edge fired after confirmPolls', () => s.fired.length === 1)
-    assert.equal(s.store.get(watcher.id)?.lastState, 'true')
-    assert.equal(s.store.get(watcher.id)?.matchStreak, 0)
+    await waitFor('edge fired after confirmPolls', () => s.fired.length >= 1)
+    assert.equal(s.fired.length, 1)
+    assert.equal(watcher()?.lastState, 'true')
+    assert.equal(watcher()?.matchStreak, 0)
 
     // Restart with new WatcherStore/WatcherScheduler while condition stays true: must NOT re-fire!
     s.scheduler.stop()
@@ -253,15 +230,15 @@ describe('WatcherScheduler', () => {
       now: s.getNow,
       globalMinPollGapMs: 0,
     })
-    t.onTestFinished(() => restarted.stop())
+    onTestFinished(() => restarted.stop())
     s.setNow(NOW + 500)
     restarted.start()
-    await waitFor('polled after restart', () => (new WatcherStore(s.tmp.dir, { minIntervalMs: 15 }).get(watcher.id)?.lastCheckedAt ?? 0) >= NOW + 500)
+    await waitFor('polled after restart', () => (new WatcherStore(s.tmp.dir, { minIntervalMs: 15 }).get(watcher()!.id)?.lastCheckedAt ?? 0) >= NOW + 500)
     assert.equal(firedAfterRestart.length, 0)
   })
 
-  it('evaluates fluid_level and player_nearby predicates', async (t) => {
-    const s = setupScheduler(t)
+  it('evaluates fluid_level and player_nearby predicates', async () => {
+    const s = setupScheduler()
     s.game.handlers['world.block'] = () => ({
       x: 2, y: 64, z: 3, id: 'gregtech:gt.blockmachines', loaded: true,
       tanks: [{ fluid: 'water', amount: 4000, capacity: 8000 }],
@@ -272,100 +249,72 @@ describe('WatcherScheduler', () => {
         { name: 'Steve', dim: 0, pos: { x: 5, y: 64, z: 0 }, isBot: false },
       ],
     })
-    s.scheduler.addWatcher({
-      line: 'work',
-      note: 'Water tank ready',
-      trigger: { kind: 'fluid_level', at: { x: 2, y: 64, z: 3 }, fluid: 'water', op: 'gte', mb: 4000 },
-      intervalMs: 20,
-    })
-    s.scheduler.addWatcher({
-      line: 'talk',
-      note: 'Steve arrived',
-      trigger: { kind: 'player_nearby', at: { x: 0, y: 64, z: 0, dim: 0 }, radius: 10, player: 'Steve', present: true },
-      intervalMs: 20,
-    })
+    s.watches('Water tank ready', { kind: 'fluid_level', at: { x: 2, y: 64, z: 3 }, fluid: 'water', op: 'gte', mb: 4000 })
+    s.watches('Steve arrived', { kind: 'player_nearby', at: { x: 0, y: 64, z: 0, dim: 0 }, radius: 10, player: 'Steve', present: true }, { line: 'talk' })
     s.scheduler.start()
-    await waitFor('both predicates fired', () => s.fired.length === 2)
+    await waitFor('both predicates fired', () => s.fired.length >= 2)
+    assert.equal(s.fired.length, 2)
     assert.deepEqual(s.fired.map((f) => f.watcher.note).sort(), ['Steve arrived', 'Water tank ready'])
   })
 
-  it('pauses predicate polls when disconnected or bot offline without incrementing errors', async (t) => {
-    const s = setupScheduler(t)
+  it('pauses predicate polls when disconnected or bot offline without incrementing errors', async () => {
+    const s = setupScheduler()
     let calls = 0
     s.game.handlers['world.block'] = () => {
       calls++
       return { x: 0, y: 64, z: 0, tanks: [{ fluid: 'water', amount: 0 }] }
     }
-    const { watcher } = s.scheduler.addWatcher({
-      line: 'work',
-      note: 'Check tank',
-      trigger: { kind: 'fluid_level', at: { x: 0, y: 64, z: 0 }, op: 'gte', mb: 1000 },
-      intervalMs: 20,
-    })
+    const watcher = s.watches('Check tank', { kind: 'fluid_level', at: { x: 0, y: 64, z: 0 }, op: 'gte', mb: 1000 })
     s.conn.connected = false
     s.scheduler.start()
     await sleep(60)
     assert.equal(calls, 0)
-    assert.equal(s.store.get(watcher.id)?.errors ?? 0, 0)
+    assert.equal(watcher()?.errors ?? 0, 0)
 
     s.conn.connected = true
     s.conn.online = false
     s.scheduler.notifyOnline()
     await sleep(60)
     assert.equal(calls, 0)
-    assert.equal(s.store.get(watcher.id)?.errors ?? 0, 0)
+    assert.equal(watcher()?.errors ?? 0, 0)
 
     s.conn.online = true
     s.scheduler.notifyOnline()
     await waitFor('poll resumed when online', () => calls >= 1)
   })
 
-  it('treats unloaded chunks and transient BridgeErrors as unknown/backoff, NOT hard errors', async (t) => {
-    const s = setupScheduler(t, { maxConsecutiveErrors: 2 })
+  it('treats unloaded chunks and transient BridgeErrors as unknown/backoff, NOT hard errors', async () => {
+    const s = setupScheduler({ maxConsecutiveErrors: 2 })
     s.game.handlers['world.machines'] = () => ({ machines: [] })
     s.game.handlers['world.block'] = () => ({ x: 9, y: 64, z: 9, loaded: false })
-    const { watcher } = s.scheduler.addWatcher({
-      line: 'work',
-      note: 'Unloaded machine',
-      trigger: { kind: 'machine', at: { x: 9, y: 64, z: 9 }, state: 'idle' },
-      intervalMs: 20,
-    })
+    const watcher = s.watches('Unloaded machine', { kind: 'machine', at: { x: 9, y: 64, z: 9 }, state: 'idle' })
     s.scheduler.start()
-    await waitFor('polled unloaded chunk', () => s.store.get(watcher.id)?.lastState === 'unknown')
-    assert.equal(s.store.get(watcher.id)?.enabled, true)
-    assert.equal(s.store.get(watcher.id)?.errors ?? 0, 0)
+    await waitFor('polled unloaded chunk', () => watcher()?.lastState === 'unknown')
+    assert.deepEqual([watcher()?.enabled, watcher()?.errors ?? 0], [true, 0])
     assert.equal(s.fired.length, 0)
 
     // Transient timeout must not increment errors either.
-    s.game.handlers['world.machines'] = () => {
-      throw new BridgeError('timeout', 'server lagged')
-    }
+    s.game.refuse('world.machines', 'timeout', 'server lagged')
     s.setNow(NOW + 100)
-    await waitFor('retried after timeout', () => (s.store.get(watcher.id)?.lastCheckedAt ?? 0) >= NOW + 100)
-    assert.equal(s.store.get(watcher.id)?.enabled, true)
-    assert.equal(s.store.get(watcher.id)?.errors ?? 0, 0)
+    await waitFor('retried after timeout', () => (watcher()?.lastCheckedAt ?? 0) >= NOW + 100)
+    assert.deepEqual([watcher()?.enabled, watcher()?.errors ?? 0], [true, 0])
     assert.equal(s.fired.length, 0)
   })
 
-  it('auto-disables watcher after N consecutive genuine hard errors and emits disabled notice', async (t) => {
-    const s = setupScheduler(t, { maxConsecutiveErrors: 2 })
-    s.game.handlers['world.block'] = () => {
-      throw new BridgeError('bad_request', 'invalid coords')
-    }
-    const { watcher } = s.scheduler.addWatcher({
-      line: 'work',
-      note: 'Broken target',
-      trigger: { kind: 'fluid_level', at: { x: 1, y: 64, z: 1 }, op: 'gte', mb: 100 },
-      intervalMs: 20,
-    })
+  it('auto-disables watcher after N consecutive genuine hard errors and emits disabled notice', async () => {
+    const s = setupScheduler({ maxConsecutiveErrors: 2 })
+    s.game.refuse('world.block', 'bad_request', 'invalid coords')
+    const watcher = s.watches('Broken target', { kind: 'fluid_level', at: { x: 1, y: 64, z: 1 }, op: 'gte', mb: 100 })
     s.scheduler.start()
-    await waitFor('1st error recorded', () => s.store.get(watcher.id)?.errors === 1)
-    assert.equal(s.store.get(watcher.id)?.enabled, true)
+    await waitFor('1st error recorded', () => (watcher()?.errors ?? 0) >= 1)
+    assert.equal(watcher()?.errors, 1)
+    assert.equal(watcher()?.enabled, true)
     assert.equal(s.fired.length, 0)
 
     s.setNow(NOW + 50)
-    await waitFor('auto-disabled after 2nd error', () => s.fired.length === 1)
-    const after = s.store.get(watcher.id)
+    await waitFor('auto-disabled after 2nd error', () => s.fired.length >= 1)
+    assert.equal(s.fired.length, 1)
+    const after = watcher()
     assert.equal(after?.enabled, false)
     assert.equal(after?.errors, 2)
     assert.match(after?.lastError ?? '', /bad_request/)
@@ -376,30 +325,24 @@ describe('WatcherScheduler', () => {
     assert.match(describeEvent(ev), /bad_request/)
   })
 
-  it('expires watchers at expiresAt without firing', async (t) => {
-    const s = setupScheduler(t)
-    const { watcher } = s.scheduler.addWatcher({
-      line: 'work',
-      note: 'Temporary watch',
-      trigger: { kind: 'fluid_level', at: { x: 0, y: 64, z: 0 }, op: 'gte', mb: 100 },
-      intervalMs: 60_000,
-      expiresAt: NOW + 30,
-    })
+  it('expires watchers at expiresAt without firing', async () => {
+    const s = setupScheduler()
+    const watcher = s.watches('Temporary watch', { kind: 'fluid_level', at: { x: 0, y: 64, z: 0 }, op: 'gte', mb: 100 }, { intervalMs: 60_000, expiresAt: NOW + 30 })
     s.scheduler.start()
     s.setNow(NOW + 50)
-    await waitFor('watcher expired', () => s.store.get(watcher.id)?.enabled === false)
+    await waitFor('watcher expired', () => watcher()?.enabled === false)
     assert.equal(s.fired.length, 0)
   })
 
-  it('enforces global poll rate cap across multiple watchers', async (t) => {
-    const s = setupScheduler(t, { globalMinPollGapMs: 80, realClock: true })
+  it('enforces global poll rate cap across multiple watchers', async () => {
+    const s = setupScheduler({ globalMinPollGapMs: 80, realClock: true })
     const timestamps: number[] = []
     s.game.handlers['world.block'] = () => {
       timestamps.push(Date.now())
       return { x: 0, y: 64, z: 0, tanks: [{ fluid: 'water', amount: 0 }] }
     }
-    s.scheduler.addWatcher({ line: 'work', note: 'A', trigger: { kind: 'fluid_level', at: { x: 0, y: 64, z: 0 }, op: 'gte', mb: 1000 }, intervalMs: 20 })
-    s.scheduler.addWatcher({ line: 'work', note: 'B', trigger: { kind: 'fluid_level', at: { x: 0, y: 64, z: 0 }, op: 'gte', mb: 1000 }, intervalMs: 20 })
+    s.watches('A', { kind: 'fluid_level', at: { x: 0, y: 64, z: 0 }, op: 'gte', mb: 1000 })
+    s.watches('B', { kind: 'fluid_level', at: { x: 0, y: 64, z: 0 }, op: 'gte', mb: 1000 })
     s.scheduler.start()
     await waitFor('two polls happened', () => timestamps.length >= 2)
     assert.ok(timestamps[1]! - timestamps[0]! >= 60, `gap was only ${timestamps[1]! - timestamps[0]!}ms`)
@@ -416,9 +359,8 @@ describe('Events, Wake, Routing & Volley Safety', () => {
     assert.deepEqual(decideWake(talkEv, makeWakePolicy(), makeWakeState()), { wake: true, reason: 'watcher' })
   })
 
-  it('does NOT reset VOLLEY_MAX counter when watcher events fire', async (t) => {
+  it('does NOT reset VOLLEY_MAX counter when watcher events fire', async () => {
     const h = makeAgent()
-    t.onTestFinished(h.cleanup)
     // Interleave a watcher event between each talk <-> work volley step.
     let step = 0
     h.talk.auto = (seen) => {
@@ -438,8 +380,7 @@ describe('Events, Wake, Routing & Volley Safety', () => {
       return undefined
     }
     // Kick off with a watcher event (NOT chat, which resets volley).
-    h.agent.handleEvent({ type: 'watcher', time: Date.now(), id: 'w1', note: 'tick 0', line: 'talk', reason: 'triggered' })
-    await h.agent.whenIdle()
+    await hears(h, { type: 'watcher', time: Date.now(), id: 'w1', note: 'tick 0', line: 'talk', reason: 'triggered' })
     const entries = h.log.recent(0, 300).filter((e) => e.kind === 'relay')
     assert.ok(entries.some((e) => e.text.includes('background only')), `expected volley limit to trip; got: ${entries.map((e) => e.text).join(' | ')}`)
   })
@@ -459,17 +400,11 @@ describe('Events, Wake, Routing & Volley Safety', () => {
 })
 
 describe('watch tool & compatibility', () => {
-  it('supports add (all kinds + label replace), list, remove, and blocks helpers', async (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('supports add (all kinds + label replace), list, remove, and blocks helpers', async ({ tmp }) => {
     const store = new WatcherStore(tmp.dir, { minIntervalMs: 10 })
     const game = new FakeGame()
-    const ctx: ToolContext = {
-      botName: 'Alu',
+    const ctx: ToolContext = toolContext(game, tmp.dir, {
       line: 'work',
-      bridge: new BridgeApi(game),
-      memory: new MemoryStore(tmp.dir, () => 2000),
-      manuals: new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals')),
       reminders: { add: (dueAt, note, line) => { const w = store.addTime(dueAt, note, line, NOW); return { id: w.id, dueAt } } },
       watchers: {
         addWatcher: (input) => store.add(input),
@@ -477,103 +412,64 @@ describe('watch tool & compatibility', () => {
         remove: (id) => store.remove(id),
         removeByLabel: (label) => store.removeByLabel(label),
       },
-      hooks: {},
-      now: () => NOW,
-    }
+    })
 
-    const r1 = await runTool([watch], ctx, 'watch', {
+    const watching = (input: object) => runTool([watch], ctx, 'watch', input)
+    await ok(watching({
       action: 'add',
       label: 'ebf',
       note: 'EBF idle',
       mode: 'edge',
       trigger: { kind: 'machine', at: { x: 1, y: 64, z: 2 }, state: 'idle' },
-    })
-    assert.equal(r1.isError, undefined)
-    assert.match(r1.content, /Watcher w1 added/)
+    }), /Watcher w1 added/)
 
-    const r2 = await runTool([watch], ctx, 'watch', {
+    await ok(watching({
       action: 'add',
       label: 'ebf',
       note: 'EBF 50%',
       trigger: { kind: 'machine', at: { x: 1, y: 64, z: 2 }, state: 'progress_gte', value: 0.5 },
-    })
-    assert.match(r2.content, /replaced w1/)
+    }), /replaced w1/)
 
-    const bad = await runTool([watch], ctx, 'watch', {
+    await fails(watching({
       action: 'add',
       note: 'Missing id',
       trigger: { kind: 'item_count', at: { x: 1, y: 64, z: 2 }, op: 'gte', count: 10 },
-    })
-    assert.equal(bad.isError, true)
+    }))
 
     // Set in the Nether without a dimension: it keeps looking there wherever the body goes; one that is named stays
     game.handlers['bot.status'] = () => ({ name: 'Alu', online: true, dim: -1 })
     for (const [label, at, dim] of [['nether', { x: 5, y: 64, z: 6 }, -1], ['home', { x: 5, y: 64, z: 6, dim: 0 }, 0]] as const) {
-      await runTool([watch], ctx, 'watch', { action: 'add', label, note: label, trigger: { kind: 'machine', at, state: 'idle' } })
+      await watching({ action: 'add', label, note: label, trigger: { kind: 'machine', at, state: 'idle' } })
       const { trigger } = store.list().find((w) => w.label === label)!
       assert.deepEqual('at' in trigger && trigger.at, { x: 5, y: 64, z: 6, dim })
       store.removeByLabel(label)
     }
 
-    const listed = await runTool([watch], ctx, 'watch', { action: 'list' })
-    assert.match(listed.content, /1 watcher\(s\)/)
-    assert.match(listed.content, /EBF 50%/)
+    await ok(watching({ action: 'list' }), /1 watcher\(s\)/, /EBF 50%/)
 
-    const removed = await runTool([watch], ctx, 'watch', { action: 'remove', label: 'ebf' })
-    assert.equal(removed.isError, undefined)
+    await ok(watching({ action: 'remove', label: 'ebf' }))
     assert.equal(store.list().length, 0)
 
     // Helpers cannot mutate watchers.
     assert.match(otherLine('helper', 'watch') ?? '', /records something/)
   })
 
-  it('keeps panel reminders & watchers API working against WatcherStore', async (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('keeps panel reminders & watchers API working against WatcherStore', async ({ tmp }) => {
     const config = new ConfigStore(tmp.dir)
     const store = new WatcherStore(tmp.dir, { minIntervalMs: 10 })
     const r = store.addTime(NOW + 60_000, 'Panel reminder', 'talk', NOW)
     const { watcher: w } = store.add({ line: 'work', note: 'Panel watcher', trigger: { kind: 'fluid_level', at: { x: 0, y: 64, z: 0 }, op: 'gte', mb: 500 }, now: NOW })
-    const panel = new PanelServer({
-      panelDir: PANEL_FIXTURE,
+    const { origin } = await startPanel(panelDeps(tmp.dir, {
       config,
-      memory: new MemoryStore(tmp.dir, () => 2000),
-      usage: new UsageStore(tmp.dir),
-      log: new ActivityLog(),
-      history: new HistoryStore(tmp.dir),
-      manuals: new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals')),
-      design: new DesignWorkspace({ dataDir: tmp.dir }),
-      feedback: new FeedbackStore(tmp.dir),
-      pictures: new PictureStore(tmp.dir),
-      icons: false,
-      bridge: new BridgeApi(new FakeGame()),
-      bridgeStatus: () => ({ state: 'connected', address: '127.0.0.1:1' }),
-      agent: { handleEvent: () => {}, status: () => ({ busy: false, pending: 0, background: 0, botOnline: true, trackedTasks: [] }), ownCancel: async (fn) => fn() },
       reminders: { list: () => store.listReminders(), remove: (id) => store.remove(id) },
       watchers: { list: () => store.list(), remove: (id) => store.remove(id) },
-      testConnection: async () => ({ ok: true, durationMs: 1, model: 'm', reply: 'ok' }),
-      listModels: async () => ({ ok: true, models: [] }),
-    })
-    const { port } = await panel.listen('127.0.0.1', 0)
-    t.onTestFinished(() => panel.close())
-    const base = `http://127.0.0.1:${port}`
-    const login = await fetch(`${base}/api/login`, {
-      method: 'POST',
-      headers: { origin: base, 'content-type': 'application/json' },
-      body: JSON.stringify({ password: config.get().panel.password }),
-    })
-    assert.equal(login.status, 200)
-    const cookie = login.headers.getSetCookie()[0]!.split(';')[0]!
-    const ov = (await (await fetch(`${base}/api/overview`, { headers: { cookie } })).json()) as { reminders: { id: string }[] }
-    assert.deepEqual(ov.reminders.map((x) => x.id), [r.id])
-    const wl = (await (await fetch(`${base}/api/watchers`, { headers: { cookie } })).json()) as { watchers: { id: string }[] }
-    assert.deepEqual(wl.watchers.map((x) => x.id).sort(), [r.id, w.id].sort())
-    const del = (await (await fetch(`${base}/api/watchers`, {
-      method: 'DELETE',
-      headers: { cookie, origin: base, 'content-type': 'application/json' },
-      body: JSON.stringify({ id: w.id }),
-    })).json()) as { removed: boolean }
-    assert.equal(del.removed, true)
+    }))
+    const { call, login } = panelClient(() => origin, () => config.get().panel.password)
+    await login()
+    const ids = (list: { id: string }[]) => list.map((x) => x.id).sort()
+    assert.deepEqual(ids((await call('GET', '/api/overview')).json.reminders), [r.id])
+    assert.deepEqual(ids((await call('GET', '/api/watchers')).json.watchers), [r.id, w.id].sort())
+    assert.equal((await call('DELETE', '/api/watchers', { id: w.id })).json.removed, true)
     assert.equal(store.get(w.id), undefined)
   })
 })

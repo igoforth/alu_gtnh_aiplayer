@@ -1,8 +1,7 @@
 import { _ } from '../i18n/agent.ts'
-import { BridgeError } from '../bridge/protocol.ts'
 import { dimName, formatPos } from './format.ts'
+import { answered, refusal } from './refusals.ts'
 import { int, obj, str } from './schema.ts'
-import { fail } from './types.ts'
 import type { Tool } from './types.ts'
 
 const NAME_MAX = 64
@@ -58,7 +57,7 @@ export const shareWaypoint: Tool = {
     ['name', 'x', 'y', 'z'],
   ),
   async run(ctx, input: { name: string; x: number; y: number; z: number; dimension?: number; note?: string }) {
-    try {
+    return answered(async () => {
       const sent = await ctx.bridge.waypointShare(ctx.botName, {
         name: input.name,
         x: input.x,
@@ -69,11 +68,9 @@ export const shareWaypoint: Tool = {
       })
       ctx.hooks.spoke?.({ kind: 'say', text: waypointText({ kind: 'share', ...sent }) })
       return `Shared "${sent.name}" at ${formatPos(sent)} in ${dimName(sent.dim)} with everyone online: players who have JourneyMap see it in chat with a [Save] button. Nothing shows whether anyone saved it.`
-    } catch (e) {
-      if (!(e instanceof BridgeError)) throw e
-      if (e.code === 'unknown_method') return fail('The body on the game server is older than waypoint sharing: say the coordinates in chat instead.')
-      if (e.code === 'not_found' && /Share Where I am/i.test(e.message)) return fail('This server has no Share Where I am mod, so waypoints cannot be shared: say the coordinates in chat instead.')
-      throw e
-    }
+    }, refusal({
+      unknown_method: 'The body on the game server is older than waypoint sharing: say the coordinates in chat instead.',
+      not_found: (why) => (/Share Where I am/i.test(why) ? 'This server has no Share Where I am mod, so waypoints cannot be shared: say the coordinates in chat instead.' : undefined),
+    }))
   },
 }

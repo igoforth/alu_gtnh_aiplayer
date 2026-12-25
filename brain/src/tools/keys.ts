@@ -5,12 +5,11 @@
 // (which GUI opened, which values changed in the data of what it wears,
 // what the game said), without explaining what any value means.
 
-import { BridgeError } from '../bridge/protocol.ts'
-import type { ClientOnlyScreen, KeyInfo, KeyPressResult } from '../bridge/protocol.ts'
+import type { KeyInfo, KeyPressResult } from '../bridge/protocol.ts'
+import { answered, refusal } from './refusals.ts'
 import { clientOnlyText, formatScreen } from './screen.ts'
 import { bool, num, obj, str } from './schema.ts'
 import { queue, startTask } from './tasks.ts'
-import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
 /** A key as one line: its name, what the game's Controls settings call it, which mod it belongs to. */
@@ -18,17 +17,8 @@ function keyLine(k: KeyInfo): string {
   return `- ${k.key}${k.name ? ` "${k.name}"` : ''}${k.category ? ` (${k.category})` : ''}`
 }
 
-async function keyList(ctx: ToolContext): Promise<ToolResult> {
-  let keys: KeyInfo[]
-  let clientOnly: ClientOnlyScreen[]
-  try {
-    const res = await ctx.bridge.botKeys()
-    keys = res.keys ?? []
-    clientOnly = res.clientOnly ?? []
-  } catch (e) {
-    if (e instanceof BridgeError && e.code === 'unknown_method') return fail('The body on the game server is older than mod keys: it has no keys to press.')
-    throw e
-  }
+const keyList = (ctx: ToolContext): Promise<ToolResult> => answered(async () => {
+  const { keys = [], clientOnly = [] } = await ctx.bridge.botKeys()
   // Keys that only open a GUI on the client (the quest book's key) can't be pressed; say clearly what to use for what
   // they do
   const others = clientOnly.map(
@@ -37,7 +27,7 @@ async function keyList(ctx: ToolContext): Promise<ToolResult> {
   const tail = others.length > 0 ? ['Keys of a game client that only open a screen the server does not have:', ...others] : []
   if (keys.length === 0) return { content: ['No mod on this server adds a key the body can press.', ...tail].join('\n'), data: { keys, clientOnly } }
   return { content: [`The keys mods add here that you can press (press_key with "key"):`, ...keys.map(keyLine), ...tail].join('\n'), data: { keys, clientOnly } }
-}
+}, refusal({ unknown_method: 'The body on the game server is older than mod keys: it has no keys to press.' }))
 
 /** The visible changes after pressing a key. */
 export function formatKeyPress(r: KeyPressResult, sneak: boolean): string {
@@ -53,6 +43,12 @@ export function formatKeyPress(r: KeyPressResult, sneak: boolean): string {
   return lines.join('\n')
 }
 
+const keyRefusal = refusal({
+  busy: 'A task of yours is running: keys are pressed while you have no task. Wait for it to end (or cancel_task), then press it.',
+  unknown_method: 'The body on the game server is older than mod keys: it cannot press them.',
+  bad_request: (why) => `Not pressed: ${why}.${/\bquest\.submit\b/.test(why) ? ' quest_book is the tool that presses those buttons.' : ''} press_key without "key" lists the keys.`,
+})
+
 export const pressKey: Tool = {
   name: 'press_key',
   description:
@@ -64,19 +60,10 @@ export const pressKey: Tool = {
   async run(ctx: ToolContext, i: { key?: string; sneak?: boolean }) {
     if (i.key === undefined || i.key.trim().length === 0) return keyList(ctx)
     const sneak = i.sneak === true
-    try {
-      const r = await ctx.bridge.botKey(ctx.botName, i.key.trim(), sneak)
+    return answered(async () => {
+      const r = await ctx.bridge.botKey(ctx.botName, i.key!.trim(), sneak)
       return { content: formatKeyPress(r, sneak), data: r, keepWhole: true }
-    } catch (e) {
-      if (!(e instanceof BridgeError)) throw e
-      if (e.code === 'busy') return fail('A task of yours is running: keys are pressed while you have no task. Wait for it to end (or cancel_task), then press it.')
-      if (e.code === 'unknown_method') return fail('The body on the game server is older than mod keys: it cannot press them.')
-      if (e.code === 'bad_request') {
-        const quests = /\bquest\.submit\b/.test(e.message) ? ' quest_book is the tool that presses those buttons.' : ''
-        return fail(`Not pressed: ${e.message}.${quests} press_key without "key" lists the keys.`)
-      }
-      throw e
-    }
+    }, keyRefusal)
   },
 }
 

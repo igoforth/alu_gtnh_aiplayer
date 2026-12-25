@@ -1,49 +1,35 @@
 package alu.aiplayer.bridge;
 
+import static alu.aiplayer.Checks.errorCode;
+import static alu.aiplayer.Checks.json;
+import static alu.aiplayer.Checks.number;
+import static alu.aiplayer.Checks.result;
+import static alu.aiplayer.Checks.text;
+import static alu.aiplayer.Checks.yes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
-import alu.aiplayer.brain.BrainSupervisor;
 import alu.aiplayer.brain.BrainSupervisor.State;
+import alu.aiplayer.brain.BrainSupervisor;
 import alu.aiplayer.brain.Fakes;
 import alu.aiplayer.bridge.BridgeServer.Role;
 
 /** The managed-mode methods over a real bridge, with brains that are only pretended. */
-class BrainApiTest {
+class BrainApiTest extends BridgeFixture {
 
-    @TempDir
-    Path tmp;
-
-    private BridgeServer server;
-    private File tokenFile;
     private final Fakes.ManualWorker worker = new Fakes.ManualWorker();
     private final Fakes.Launcher launcher = new Fakes.Launcher();
-    private final List<TestClient> clients = new ArrayList<>();
     private Fakes.Host host;
     private BrainSupervisor brains;
 
-    @BeforeEach
-    void start() {
-        tokenFile = tmp.resolve("bridge-token.txt")
-            .toFile();
-        server = new BridgeServer("127.0.0.1", 0, tokenFile);
+    @Override
+    void prepare() {
         // Tokens come from the real bridge, so that a hello with one is the brain it was made for.
         host = new Fakes.Host() {
 
@@ -71,56 +57,16 @@ class BrainApiTest {
             .toFile();
         brains = new BrainSupervisor(settings, launcher, worker, host);
         BrainApi.register(server, brains);
-        server.start();
         brains.start();
         brains.ensureLeader();
         worker.drain();
-    }
-
-    @AfterEach
-    void stop() throws IOException {
-        for (TestClient c : clients) c.close();
-        server.stop();
-    }
-
-    private TestClient connect(String token) throws IOException {
-        TestClient c = new TestClient(server);
-        clients.add(c);
-        JsonObject res = c.hello(token);
-        assertTrue(
-            res.get("ok")
-                .getAsBoolean(),
-            res.toString());
-        return c;
-    }
-
-    private String fileToken() throws IOException {
-        return new String(Files.readAllBytes(tokenFile.toPath()), StandardCharsets.UTF_8).trim();
-    }
-
-    private static JsonObject json(String text) {
-        return new JsonParser().parse(text)
-            .getAsJsonObject();
-    }
-
-    private static String errorCode(JsonObject res) {
-        assertFalse(
-            res.get("ok")
-                .getAsBoolean(),
-            res.toString());
-        return res.getAsJsonObject("error")
-            .get("code")
-            .getAsString();
     }
 
     @Test
     void theLeadersBrainSaysItIsReady() throws IOException {
         TestClient leader = connect(launcher.last().token);
         JsonObject res = leader.call("brain.ready", json("{\"name\":\"Alu\",\"panel\":{\"host\":\"127.0.0.1\",\"port\":28765}}"));
-        assertTrue(
-            res.get("ok")
-                .getAsBoolean(),
-            res.toString());
+        assertTrue(yes(res, "ok"), res.toString());
         assertEquals(new JsonObject(), res.getAsJsonObject("result"));
         assertEquals(State.RUNNING, brains.state("leader"));
         assertEquals("http://127.0.0.1:28765/", brains.panelUrl());
@@ -158,9 +104,7 @@ class BrainApiTest {
         assertTrue(host.revoked.contains(token));
         // The connection it had is closed, and nobody can say hello with that token again.
         assertEquals(null, leader.call("brain.ready", json("{\"name\":\"Alu\",\"panel\":{\"host\":\"h\",\"port\":1}}")));
-        TestClient late = new TestClient(server);
-        clients.add(late);
-        assertEquals("unauthorized", errorCode(late.hello(token)));
+        assertEquals("unauthorized", errorCode(connect().hello(token)));
     }
 
     // ---- the squad ---------------------------------------------------------------------------------------------
@@ -193,33 +137,19 @@ class BrainApiTest {
 
         // The member may say it is ready, and that is about itself, whatever it writes in the request.
         JsonObject ready = member.call("brain.ready", json("{\"identity\":\"leader\",\"name\":\"Beta\",\"panel\":{\"host\":\"127.0.0.1\",\"port\":40001}}"));
-        assertTrue(
-            ready.get("ok")
-                .getAsBoolean());
+        assertTrue(yes(ready, "ok"));
         assertEquals(State.RUNNING, brains.state("beta"));
         assertEquals("http://127.0.0.1:28765/", brains.panelUrl());
 
         JsonObject list = leader.call("squad.list", null)
             .getAsJsonObject("result");
-        assertEquals(
-            6,
-            list.get("max")
-                .getAsInt());
-        assertEquals(
-            1,
-            list.get("running")
-                .getAsInt());
+        assertEquals(6, number(list, "max"));
+        assertEquals(1, number(list, "running"));
         JsonObject beta = list.getAsJsonArray("identities")
             .get(0)
             .getAsJsonObject();
-        assertEquals(
-            "running",
-            beta.get("state")
-                .getAsString());
-        assertEquals(
-            "mines",
-            beta.get("job")
-                .getAsString());
+        assertEquals("running", text(beta, "state"));
+        assertEquals("mines", text(beta, "job"));
         assertTrue(
             beta.get("createdAt")
                 .getAsJsonPrimitive()
@@ -227,10 +157,7 @@ class BrainApiTest {
 
         JsonObject stopped = leader.call("squad.stop", json("{\"id\":\"beta\"}"))
             .getAsJsonObject("result");
-        assertEquals(
-            "stopping",
-            stopped.get("state")
-                .getAsString());
+        assertEquals("stopping", text(stopped, "state"));
         assertTrue(host.despawned.contains("Beta"));
     }
 
@@ -252,26 +179,17 @@ class BrainApiTest {
         assertEquals("denied", errorCode(leader.call("squad.start", json("{\"create\":{\"name\":\"Steve\"}}"))));
         for (int i = 1; i <= 6; i++) {
             JsonObject r = leader.call("squad.start", json("{\"create\":{\"name\":\"B" + i + "\"}}"));
-            assertTrue(
-                r.get("ok")
-                    .getAsBoolean(),
-                r.toString());
+            assertTrue(yes(r, "ok"), r.toString());
         }
         JsonObject seventh = leader.call("squad.start", json("{\"create\":{\"name\":\"B7\"}}"));
         assertEquals("denied", errorCode(seventh));
         assertEquals(
             "6 of at most 6 squad members are running; one has to be sent out before another can start.",
-            seventh.getAsJsonObject("error")
-                .get("message")
-                .getAsString());
+            text(seventh.getAsJsonObject("error"), "message"));
         assertEquals("bad_request", errorCode(leader.call("squad.start", json("{\"id\":\"b1\",\"set\":\"job\"}"))));
         // null clears, like an empty text.
         JsonObject set = leader.call("squad.start", json("{\"id\":\"b1\",\"set\":{\"job\":null,\"style\":\"calm\"}}"));
-        assertEquals(
-            "starting",
-            set.getAsJsonObject("result")
-                .get("state")
-                .getAsString());
+        assertEquals("starting", text(set.getAsJsonObject("result"), "state"));
     }
 
     @Test
@@ -283,9 +201,7 @@ class BrainApiTest {
         tool.settle();
         JsonObject event = null;
         for (JsonObject e : tool.events) {
-            if (e.get("event")
-                .getAsString()
-                .equals("squad.changed")) event = e;
+            if (text(e, "event").equals("squad.changed")) event = e;
         }
         assertEquals(json("{\"id\":\"beta\",\"name\":\"Beta\",\"state\":\"starting\"}"), event.getAsJsonObject("data"));
     }

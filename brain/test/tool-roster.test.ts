@@ -14,10 +14,7 @@ import { reachable } from './helpers.ts'
 
 function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts: MakeAgentOptions = {}): AgentHarness {
   const h = makeAgent({ helper: true, ...opts })
-  t.onTestFinished(async () => {
-    await h.agent.stop()
-    h.cleanup()
-  })
+  t.onTestFinished(() => h.agent.stop())
   return h
 }
 

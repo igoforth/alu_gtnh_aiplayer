@@ -4,18 +4,10 @@ a doorway, a roof with a skylight and a lamp hanging under it, plus two blocks o
 
 usage: tools/make-test-schematic.py OUT.schematic
 """
-import gzip, struct, sys
+import sys
 
-def tag(t, name, payload):
-    n = name.encode()
-    return struct.pack('>bH', t, len(n)) + n + payload
-
-def short(name, v): return tag(2, name, struct.pack('>h', v))
-def string(name, v):
-    b = v.encode(); return tag(8, name, struct.pack('>H', len(b)) + b)
-def bytes_(name, v): return tag(7, name, struct.pack('>i', len(v)) + bytes(v))
-def compound(name, children): return tag(10, name, b''.join(children) + b'\x00')
-def empty_list(name): return tag(9, name, struct.pack('>bi', 10, 0))
+import nbt
+from nbt import ByteArray, List, Short
 
 # Arbitrary file-local ids, some above 255 on purpose; the names are what count.
 IDS = {'minecraft:air': 0, 'chisel:nucrete': 2121, 'chisel:cobblestone': 2014, 'TConstruct:GlassBlock': 572,
@@ -45,12 +37,10 @@ for (x, y, z), (name, meta) in cells.items():
     data[i] = meta
     hi = v >> 8
     add[i >> 1] |= (hi << 4) if i % 2 == 0 else hi              # Schematica's order: even index, high half
-root = compound('Schematic', [
-    short('Width', W), short('Height', H), short('Length', L), string('Materials', 'Alpha'),
-    bytes_('Blocks', blocks), bytes_('Data', data), bytes_('AddBlocks', add),
-    empty_list('Entities'), empty_list('TileEntities'),
-    compound('SchematicaMapping', [short(n, v) for n, v in IDS.items()]),
-])
-with gzip.open(sys.argv[1], 'wb') as f:
-    f.write(root)
+nbt.write_file(sys.argv[1], {
+    'Width': Short(W), 'Height': Short(H), 'Length': Short(L), 'Materials': 'Alpha',
+    'Blocks': ByteArray(blocks), 'Data': ByteArray(data), 'AddBlocks': ByteArray(add),
+    'Entities': List([], 10), 'TileEntities': List([], 10),
+    'SchematicaMapping': {name: Short(v) for name, v in IDS.items()},
+}, 'Schematic')
 print(f'{sys.argv[1]}: {W}x{H}x{L}, {len(cells)} blocks')

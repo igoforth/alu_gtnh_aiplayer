@@ -6,18 +6,30 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.IntStream;
 
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.Blocks;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.ISidedInventory;
 import net.minecraft.inventory.Slot;
+import net.minecraft.inventory.SlotCrafting;
+import net.minecraft.inventory.SlotFurnace;
+import net.minecraft.inventory.SlotMerchantResult;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
+
+import com.google.gson.JsonObject;
 
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Motion;
+import alu.aiplayer.util.Kinds;
+import alu.aiplayer.util.Names;
+import alu.aiplayer.util.Reflect;
 
 /**
  * One visit to a container the bot is standing next to: open it, move stacks in or out one at a time, close it.
@@ -64,7 +76,7 @@ public final class ContainerSession {
     private final Bot bot;
     private final int x, y, z;
     private DepositPlan deposit;
-    private java.util.function.Predicate<Container> beforeScreenDeposit;
+    private Predicate<Container> beforeScreenDeposit;
     private String preparationRefusal;
     private List<ItemFilter> withdraw;
     private int[] withdrawLeft;
@@ -92,7 +104,7 @@ public final class ContainerSession {
 
     public int moved;
     /** Actual kinds received, for callers reporting returns without inventing a variant from a wildcard filter. */
-    public final alu.aiplayer.util.Kinds received = new alu.aiplayer.util.Kinds();
+    public final Kinds received = new Kinds();
     /** True when some of what was to be deposited did not fit. */
     public boolean containerFull;
     /** True when a withdrawal stopped because the bot's inventory is full. */
@@ -121,7 +133,7 @@ public final class ContainerSession {
     public String failCode;
     public String failMessage;
     /** With a refusal: the container's position, and what protects it when it was the server's own protection. */
-    public com.google.gson.JsonObject failDetail;
+    public JsonObject failDetail;
 
     /** When set, the screen is the one a carried item opens when used (a backpack), not a block's. */
     private final ItemFilter opener;
@@ -150,7 +162,7 @@ public final class ContainerSession {
     }
 
     /** A setting needed for loading: only on a usable screen, immediately before the first ingredient click. */
-    public void beforeScreenDeposit(java.util.function.Predicate<Container> step, String refusal) {
+    public void beforeScreenDeposit(Predicate<Container> step, String refusal) {
         beforeScreenDeposit = step;
         preparationRefusal = refusal;
     }
@@ -214,6 +226,46 @@ public final class ContainerSession {
         return viaScreen;
     }
 
+    private Status go(int next) {
+        phase = next;
+        wait = 0;
+        cursor = 0;
+        return Status.WORKING;
+    }
+
+    private Status finish() {
+        phase = 4;
+        return Status.WORKING;
+    }
+
+    private void closeScreen(EntityPlayerMP p) {
+        if (p.openContainer != p.inventoryContainer) bot.conn().closeWindow();
+    }
+
+    /** After a step through a screen: goes on, or fails, or closes the screen when there is nothing left to do. */
+    private Status after(boolean more) {
+        if (more) return Status.WORKING;
+        if (failCode != null) return fail(failCode, failMessage);
+        bot.conn().closeWindow();
+        return finish();
+    }
+
+    /** Starts on the list of an ME terminal's screen, which has to have a network behind it. */
+    private Status useTerminal(EntityPlayerMP p, String dark) {
+        if (takeAll) return fail("invalid", "that is an ME terminal: a whole network is not emptied through it; list the items to take");
+        if (!MeNetworks.screenOnline(p.openContainer)) return fail("denied", dark);
+        viaScreen = true;
+        meNetwork = true;
+        return go(6);
+    }
+
+    /** Whether it is time for the next click. */
+    private boolean due(int every) {
+        if (++wait < every) return false;
+        wait = 0;
+        return true;
+    }
+
     public Status tick() {
         EntityPlayerMP p = bot.player();
         World w = p.worldObj;
@@ -230,7 +282,7 @@ public final class ContainerSession {
                     int faces = Machines.machineAccessFaces(te);
                     if (faces >= 0) {
                         // Re-read the covers and the ray at the actual click, after any walking.
-                        net.minecraft.util.MovingObjectPosition hit = Sight.visibleFace(p, x, y, z, faces);
+                        MovingObjectPosition hit = Sight.visibleFace(p, x, y, z, faces);
                         if (hit == null) return fail("out_of_reach", "no visible machine face can be clicked without operating a cover; nothing was clicked");
                         openSide = hit.sideHit;
                         actualHit = new float[] { (float) (hit.hitVec.xCoord - x), (float) (hit.hitVec.yCoord - y), (float) (hit.hitVec.zCoord - z) };
@@ -246,8 +298,7 @@ public final class ContainerSession {
                     if (openSide >= 0 && !Drawers.inFront(p, x, y, z, openSide)) {
                         return fail("out_of_reach", "that face of the block cannot be reached from here");
                     }
-                    if (p.openContainer != p.inventoryContainer) bot.conn()
-                        .closeWindow();
+                    closeScreen(p);
                     int side = openSide >= 0 ? openSide : Reach.facingSide(p, x, y, z);
                     float[] at = actualHit == null ? middleOf(side) : actualHit;
                     Motion.face(p, x + at[0], y + at[1], z + at[2]);
@@ -258,15 +309,12 @@ public final class ContainerSession {
                     } finally {
                         if (openSneak || routedMachineClick) p.setSneaking(was);
                     }
-                    phase = 1;
-                    wait = 0;
-                    return Status.WORKING;
+                    return go(1);
                 }
                 if (!(te instanceof IInventory)) return fail("invalid", "there is no container at that position");
                 if (!Reach.canReach(p, x, y, z)) return fail("out_of_reach", "the container is out of reach");
                 // Some other screen left open would be mistaken for this container's.
-                if (p.openContainer != p.inventoryContainer) bot.conn()
-                    .closeWindow();
+                closeScreen(p);
                 if (Drawers.is(te)) {
                     if (!Drawers.inFront(p, x, y, z, Drawers.front(te))) {
                         return fail("out_of_reach", "the front of the drawer cannot be reached from here");
@@ -277,48 +325,34 @@ public final class ContainerSession {
                     return Status.WORKING;
                 }
                 Motion.face(p, x + 0.5, y + 0.5, z + 0.5);
-                clickEmptyHanded(p);
-                phase = 1;
-                wait = 0;
-                return Status.WORKING;
+                clickEmptyHanded(bot, x, y, z);
+                return go(1);
             }
             case 1:
                 if (bot.clickWasRefused(x, y, z)) return refused("opening the container");
                 if (p.openContainer != p.inventoryContainer) {
                     TileEntity te = w.getTileEntity(x, y, z);
                     if (MeNetworks.isTerminalScreen(p.openContainer)) {
-                        if (takeAll) {
-                            return fail("invalid", "that is an ME terminal: a whole network is not emptied through it; list the items to take");
-                        }
-                        if (!MeNetworks.screenOnline(p.openContainer)) {
-                            return fail("denied", "the ME terminal is dark: its network has no power or no channel for it; nothing was moved");
-                        }
-                        viaScreen = true;
-                        meNetwork = true;
-                        phase = 6;
+                        return useTerminal(p, "the ME terminal is dark: its network has no power or no channel for it; nothing was moved");
                     } else if (hasOwnSlots(p)) {
                         // The way a player uses anything: through the screen it opens. The screen itself says
                         // where things may go and what may be taken, so nothing has to be known about the block.
                         viaScreen = true;
-                        phase = 2;
+                        return go(2);
                     } else if (requireProcessingSlots || needsRecipeInputs(te)) {
                         return fail("invalid", "the machine did not expose clickable input/output slots; nothing was moved");
                     } else if (viaFace()) {
-                        bot.conn()
-                            .closeWindow();
+                        bot.conn().closeWindow();
                         return fail("invalid", "that click opened a screen that shows nothing of the bot's own, so nothing can be moved through it");
                     } else {
                         // A screen that shows nothing of the bot's own cannot be clicked through. For the kinds
                         // of block whose inner slots are known, reach into those instead.
                         machineIn = Machines.inputSlots(te);
                         machineOut = Machines.outputSlots(te);
-                        bot.conn()
-                            .closeWindow();
+                        bot.conn().closeWindow();
                         if (!(te instanceof IInventory)) return fail("invalid", "there is no container at that position");
-                        phase = 3;
+                        return go(3);
                     }
-                    wait = 0;
-                    cursor = 0;
                 } else if (++wait >= OPEN_WAIT) {
                     TileEntity te = w.getTileEntity(x, y, z);
                     // An explicit GT face may legitimately run a cover action without opening a screen.
@@ -333,64 +367,38 @@ public final class ContainerSession {
                         // the network's security lets craft.
                         return fail("denied", "the ME terminal did not open: its network's security does not let this player use it");
                     }
-                    if (!(te instanceof IInventory) || !((IInventory) te).isUseableByPlayer(p)) {
+                    if (!(te instanceof IInventory inv) || !inv.isUseableByPlayer(p)) {
                         return fail("denied", "the container cannot be used from here");
                     }
-                    phase = 3;
-                    wait = 0;
-                    cursor = 0;
+                    return go(3);
                 }
                 return Status.WORKING;
             case 2:
                 if (p.openContainer == p.inventoryContainer) {
                     return fail("denied", "the container closed while it was being used");
                 }
-                if (++wait < CLICK_INTERVAL) return Status.WORKING;
-                wait = 0;
-                if (!screenStep(p)) {
-                    if (failCode != null) return fail(failCode, failMessage);
-                    bot.conn()
-                        .closeWindow();
-                    phase = 4;
-                }
-                return Status.WORKING;
+                return after(!due(CLICK_INTERVAL) || screenStep(p));
             case 3: {
                 TileEntity te = w.getTileEntity(x, y, z);
-                if (!(te instanceof IInventory)) return fail("invalid", "the container is gone");
-                if (++wait < CLICK_INTERVAL) return Status.WORKING;
-                wait = 0;
-                if (!directStep(p, (IInventory) te)) phase = 4;
-                return Status.WORKING;
+                if (!(te instanceof IInventory inv)) return fail("invalid", "the container is gone");
+                return !due(CLICK_INTERVAL) || directStep(p, inv) ? Status.WORKING : finish();
             }
             case 6:
                 // The server closes a terminal's screen itself when its network changes under it.
                 if (!MeNetworks.isTerminalScreen(p.openContainer)) {
                     return fail("denied", "the ME terminal closed while it was being used");
                 }
-                if (++wait < CLICK_INTERVAL) return Status.WORKING;
-                wait = 0;
-                if (!meStep(p)) {
-                    if (failCode != null) return fail(failCode, failMessage);
-                    bot.conn()
-                        .closeWindow();
-                    phase = 4;
-                }
-                return Status.WORKING;
+                return after(!due(CLICK_INTERVAL) || meStep(p));
             case 5: {
                 TileEntity te = w.getTileEntity(x, y, z);
                 if (!Drawers.is(te)) return fail("invalid", "the container is gone");
                 if (bot.clickWasRefused(x, y, z) || bot.punchWasRefused(x, y, z)) return refused("using the drawer");
-                if (++wait < interval) return Status.WORKING;
-                wait = 0;
-                if (!drawerStep(p, te)) phase = 4;
-                return Status.WORKING;
+                return !due(interval) || drawerStep(p, te) ? Status.WORKING : finish();
             }
             default:
-                if (++wait >= 2) {
-                    keep();
-                    return Status.DONE;
-                }
-                return Status.WORKING;
+                if (++wait < 2) return Status.WORKING;
+                keep();
+                return Status.DONE;
         }
     }
 
@@ -413,6 +421,37 @@ public final class ContainerSession {
         } catch (Throwable ignored) {}
     }
 
+    /** Notes what a click put in; what stays behind did not fit. Other kinds of item might still, so carry on. */
+    private void put(ItemStack type, int gone, int offered) {
+        if (gone > 0) {
+            moved += gone;
+            deposit.moved(type, gone);
+        }
+        if (gone < offered) rejected++;
+    }
+
+    /** Notes what a click took out, against the filter it was wanted for. */
+    private void took(ItemStack type, int got, int filter) {
+        moved += got;
+        received.add(type, got);
+        if (withdrawLeft[filter] != Integer.MAX_VALUE) withdrawLeft[filter] = Math.max(0, withdrawLeft[filter] - got);
+    }
+
+    private void depositDone() {
+        deposit = null;
+        cursor = 0;
+        containerFull = rejected > 0;
+    }
+
+    /** Ends the transfer: nothing more is clicked, and the session fails with this. */
+    boolean stop(String message) {
+        failCode = "invalid";
+        failMessage = message;
+        return false;
+    }
+
+    private static final String CURSOR_TAKEN = "the cursor already holds an item; clear it before transferring";
+
     // ---- drawers ------------------------------------------------------------------------------------------------
 
     /** Does one click on the drawer block. Returns false when there is nothing left to do. */
@@ -431,17 +470,8 @@ public final class ContainerSession {
                 int slot = -1;
                 for (int i = 0; i < mine.length && slot < 0; i++) if (mine[i] != null && kind.matches(mine[i])) slot = i;
                 if (slot >= 0) {
-                    Inventories.hold(bot, slot);
-                    Motion.face(p, x + hit[0], y + hit[1], z + hit[2]);
-                    bot.conn()
-                        .useOnBlock(x, y, z, front, hit[0], hit[1], hit[2]);
-                    bot.conn()
-                        .swingArm();
-                    int gone = before - Inventories.count(p, kind);
-                    if (gone > 0) {
-                        moved += gone;
-                        deposit.moved(type, gone);
-                    }
+                    putInDrawer(p, slot, front, hit);
+                    put(type, before - Inventories.count(p, kind), 0);
                     // What did not fit is found, stack by stack, by the steps that follow.
                     interval = DRAWER_PUT_INTERVAL;
                     return true;
@@ -453,22 +483,10 @@ public final class ContainerSession {
                 int want = deposit.wanted(stack);
                 if (want == 0) continue;
                 // A drawer already holding this kind comes first; an unassigned one only when none does.
-                Drawers.Slot target = null;
-                for (Drawers.Slot s : slots) {
-                    if (s.prototype != null && s.room > 0 && sameItem(s.prototype, stack)) {
-                        target = s;
-                        break;
-                    }
-                }
-                if (target == null) {
-                    for (Drawers.Slot s : slots) {
-                        if (s.prototype == null && Drawers.accepts(te, s.index, stack)) {
-                            target = s;
-                            break;
-                        }
-                    }
-                }
-                float[] hit = target == null ? null : Drawers.hit(te, target.index);
+                Drawers.Slot target = slots.stream().filter(s -> s.room() > 0 && sameItem(s.prototype(), stack)).findFirst()
+                    .orElseGet(() -> slots.stream().filter(s -> s.prototype() == null && Drawers.accepts(te, s.index(), stack))
+                        .findFirst().orElse(null));
+                float[] hit = target == null ? null : Drawers.hit(te, target.index());
                 if (hit == null) {
                     unplaceable.add(stack);
                     rejected++;
@@ -484,19 +502,10 @@ public final class ContainerSession {
                 ItemStack type = stack.copy();
                 int offered = stack.stackSize;
                 int before = Inventories.count(p, exact(type));
-                Inventories.hold(bot, i);
-                Motion.face(p, x + hit[0], y + hit[1], z + hit[2]);
-                bot.conn()
-                    .useOnBlock(x, y, z, front, hit[0], hit[1], hit[2]);
-                bot.conn()
-                    .swingArm();
+                putInDrawer(p, i, front, hit);
                 int gone = before - Inventories.count(p, exact(type));
-                if (gone > 0) {
-                    moved += gone;
-                    deposit.moved(type, gone);
-                }
+                put(type, gone, offered);
                 if (gone < offered) {
-                    rejected++;
                     ItemStack left = p.inventory.getCurrentItem();
                     if (left != null) unplaceable.add(left);
                 }
@@ -510,43 +519,39 @@ public final class ContainerSession {
                 }
                 return true;
             }
-            deposit = null;
-            containerFull = rejected > 0;
+            depositDone();
         }
         if (withdraw != null && !inventoryFull) {
             for (Drawers.Slot s : slots) {
-                if (s.prototype == null || s.count <= 0 || deadDrawers.contains(s.index)) continue;
-                int f = matchingFilter(s.prototype);
+                if (!s.holds() || deadDrawers.contains(s.index())) continue;
+                int f = matchingFilter(s.prototype());
                 if (f < 0) continue;
-                int room = roomFor(p, s.prototype);
+                int room = roomFor(p, s.prototype());
                 if (room <= 0) {
                     inventoryFull = true;
                     break;
                 }
-                float[] hit = Drawers.hit(te, s.index);
+                float[] hit = Drawers.hit(te, s.index());
                 if (hit == null) {
-                    deadDrawers.add(s.index);
+                    deadDrawers.add(s.index());
                     continue;
                 }
                 // A punch gives a whole stack or a single item, nothing in between.
-                int stack = Math.min(s.prototype.getMaxStackSize(), s.count);
+                int stack = Math.min(s.prototype().getMaxStackSize(), s.count());
                 boolean whole = Math.min(withdrawLeft[f], room) >= stack;
-                ItemFilter kind = exact(s.prototype);
+                ItemFilter kind = exact(s.prototype());
                 int had = Inventories.count(p, kind);
                 Motion.face(p, x + hit[0], y + hit[1], z + hit[2]);
                 Drawers.punch(te, p, hit, whole);
-                bot.conn()
-                    .swingArm();
+                bot.conn().swingArm();
                 int got = Inventories.count(p, kind) - had;
                 interval = CLICK_INTERVAL;
                 if (got <= 0) {
                     // Locked, protected, or otherwise not giving: leave this drawer be.
-                    deadDrawers.add(s.index);
+                    deadDrawers.add(s.index());
                     return true;
                 }
-                moved += got;
-                received.add(s.prototype, got);
-                if (withdrawLeft[f] != Integer.MAX_VALUE) withdrawLeft[f] = Math.max(0, withdrawLeft[f] - got);
+                took(s.prototype(), got, f);
                 return true;
             }
             withdraw = null;
@@ -554,20 +559,18 @@ public final class ContainerSession {
         return deposit != null;
     }
 
-    /**
-     * Right-clicks the container as if nothing were held. What is in hand is set aside for the duration of the
-     * click and put straight back, so a held block is not placed and a held tool does not act on the container,
-     * and it works with a full inventory too.
-     */
-    private void clickEmptyHanded(EntityPlayerMP p) {
-        clickEmptyHanded(bot, x, y, z);
+    /** Right-clicks a drawer's front, at a point of it, with a carried stack in hand. */
+    private void putInDrawer(EntityPlayerMP p, int slot, int front, float[] hit) {
+        Inventories.hold(bot, slot);
+        Motion.face(p, x + hit[0], y + hit[1], z + hit[2]);
+        bot.conn().useOnBlock(x, y, z, front, hit[0], hit[1], hit[2]);
+        bot.conn().swingArm();
     }
 
     /** Takes the item in hand and uses it, as a player right-clicks a backpack, then waits for its screen. */
     private Status openByItem(EntityPlayerMP p) {
         if (phase == 0) {
-            if (p.openContainer != p.inventoryContainer) bot.conn()
-                .closeWindow();
+            closeScreen(p);
             int slot = -1;
             for (int i = 0; i < Inventories.CARRY_SLOTS && slot < 0; i++) {
                 ItemStack s = p.inventory.mainInventory[i];
@@ -576,60 +579,45 @@ public final class ContainerSession {
             if (slot < 0) return fail("no_material", "the bot carries no such item to open");
             Inventories.hold(bot, slot);
             openerSlot = p.inventory.currentItem;
-            bot.conn()
-                .useItem();
-            phase = 1;
-            wait = 0;
-            return Status.WORKING;
+            bot.conn().useItem();
+            return go(1);
         }
         if (p.openContainer != p.inventoryContainer) {
             if (MeNetworks.isTerminalScreen(p.openContainer)) {
                 // A wireless terminal: the same list as a terminal on a cable shows.
-                if (takeAll) return fail("invalid", "that is an ME terminal: a whole network is not emptied through it; list the items to take");
-                if (!MeNetworks.screenOnline(p.openContainer)) {
-                    return fail("denied", "the wireless terminal shows no network: out of range of an access point, or out of power; nothing was moved");
-                }
-                viaScreen = true;
-                meNetwork = true;
-                phase = 6;
-                wait = 0;
-                cursor = 0;
-                return Status.WORKING;
+                return useTerminal(
+                    p, "the wireless terminal shows no network: out of range of an access point, or out of power; nothing was moved");
             }
             if (!hasOwnSlots(p)) {
-                bot.conn()
-                    .closeWindow();
+                bot.conn().closeWindow();
                 return fail("invalid", "the screen that item opens is not one whose slots can be used");
             }
             viaScreen = true;
-            phase = 2;
-            wait = 0;
-            cursor = 0;
-        } else if (++wait >= OPEN_WAIT) {
+            return go(2);
+        }
+        if (++wait >= OPEN_WAIT) {
             return fail("invalid", "using that item opened no screen; it may be something to place or to wear instead");
         }
         return Status.WORKING;
     }
 
-    /** Right-clicks a block as if nothing were held; see the instance method. */
     /** The middle of a face, as a point within the block. */
     public static float[] middleOf(int side) {
-        switch (side) {
-            case 0:
-                return new float[] { 0.5F, 0F, 0.5F };
-            case 1:
-                return new float[] { 0.5F, 1F, 0.5F };
-            case 2:
-                return new float[] { 0.5F, 0.5F, 0F };
-            case 3:
-                return new float[] { 0.5F, 0.5F, 1F };
-            case 4:
-                return new float[] { 0F, 0.5F, 0.5F };
-            default:
-                return new float[] { 1F, 0.5F, 0.5F };
-        }
+        return switch (side) {
+            case 0 -> new float[] { 0.5F, 0F, 0.5F };
+            case 1 -> new float[] { 0.5F, 1F, 0.5F };
+            case 2 -> new float[] { 0.5F, 0.5F, 0F };
+            case 3 -> new float[] { 0.5F, 0.5F, 1F };
+            case 4 -> new float[] { 0F, 0.5F, 0.5F };
+            default -> new float[] { 1F, 0.5F, 0.5F };
+        };
     }
 
+    /**
+     * Right-clicks a block as if nothing were held. What is in hand is set aside for the duration of the click and put
+     * straight back, so a held block is not placed and a held tool does not act on the container, and it works with a
+     * full inventory too.
+     */
     public static void clickEmptyHanded(Bot bot, int x, int y, int z) {
         clickEmptyHanded(bot, x, y, z, Reach.facingSide(bot.player(), x, y, z), 0.5F, 0.5F, 0.5F);
     }
@@ -641,8 +629,7 @@ public final class ContainerSession {
         ItemStack held = p.inventory.mainInventory[slot];
         p.inventory.mainInventory[slot] = null;
         try {
-            bot.conn()
-                .useOnBlock(x, y, z, side, hx, hy, hz);
+            bot.conn().useOnBlock(x, y, z, side, hx, hy, hz);
         } finally {
             if (p.inventory.mainInventory[slot] == null) {
                 p.inventory.mainInventory[slot] = held;
@@ -651,13 +638,12 @@ public final class ContainerSession {
                 p.dropPlayerItemWithRandomChoice(held, false);
             }
         }
-        bot.conn()
-            .swingArm();
+        bot.conn().swingArm();
     }
 
     /** Whether the open screen shows the bot's own inventory, so that things can be moved by clicking. */
     private static boolean hasOwnSlots(EntityPlayerMP p) {
-        for (Object o : p.openContainer.inventorySlots) if (isOwn(p, (Slot) o)) return true;
+        for (Object o : p.openContainer.inventorySlots) if (isOwnSlot(p, (Slot) o)) return true;
         return false;
     }
 
@@ -666,7 +652,7 @@ public final class ContainerSession {
      * of other interface libraries (GregTech's among them) wrap the inventory in something of their own; there the
      * stack in the slot is still the very stack the bot carries, and an empty one names its wrapper.
      */
-    private static boolean isOwn(EntityPlayerMP p, Slot s) {
+    public static boolean isOwnSlot(EntityPlayerMP p, Slot s) {
         if (s.inventory == p.inventory) return true;
         ItemStack shown = s.getStack();
         if (shown != null) {
@@ -677,89 +663,44 @@ public final class ContainerSession {
         return wrapsPlayer(s);
     }
 
-    private static final java.util.Map<Class<?>, java.lang.reflect.Method> HANDLER_OF = new java.util.HashMap<>();
-
     private static boolean wrapsPlayer(Slot s) {
-        try {
-            Class<?> c = s.getClass();
-            java.lang.reflect.Method m;
-            synchronized (HANDLER_OF) {
-                if (!HANDLER_OF.containsKey(c)) {
-                    java.lang.reflect.Method found = null;
-                    try {
-                        found = c.getMethod("getItemHandler");
-                    } catch (NoSuchMethodException none) {
-                        // a slot of the ordinary kind
-                    }
-                    HANDLER_OF.put(c, found);
-                }
-                m = HANDLER_OF.get(c);
-            }
-            if (m == null) return false;
-            Object handler = m.invoke(s);
-            return handler != null && handler.getClass()
-                .getSimpleName()
-                .startsWith("Player");
-        } catch (Throwable t) {
-            return false;
-        }
+        if (!Reflect.has(s, "getItemHandler")) return false; // a slot of the ordinary kind
+        Object handler = Reflect.or(null, () -> Reflect.call(s, "getItemHandler"));
+        return handler != null && handler.getClass().getSimpleName().startsWith("Player");
     }
 
     /** Ghost slots (a programmed-circuit setting) show an item that is not really there. */
-    private static boolean isGhost(Slot s) {
+    public static boolean isGhostSlot(Slot s) {
         ItemStack shown = s.getStack();
         if (shown != null && shown.stackSize <= 0) return true;
-        try {
-            java.lang.reflect.Method m = s.getClass()
-                .getMethod("isPhantom");
-            return (Boolean) m.invoke(s);
-        } catch (Throwable t) {
-            return false;
-        }
+        return Reflect.has(s, "isPhantom") && Reflect.or(false, () -> Reflect.call(s, "isPhantom"));
     }
 
     /** A slot nothing can be put into: where a machine lays its products. */
-    private static boolean takesNothing(Slot s, ItemStack probe) {
-        try {
-            return !s.isItemValid(probe);
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    public static boolean isOwnSlot(EntityPlayerMP p, Slot s) {
-        return isOwn(p, s);
-    }
-
-    public static boolean isGhostSlot(Slot s) {
-        return isGhost(s);
-    }
-
     public static boolean slotTakesNothing(Slot s, ItemStack probe) {
-        return takesNothing(s, probe);
+        return Reflect.or(false, () -> !s.isItemValid(probe));
     }
 
     /** An actual output declaration, not a restricted slot refusing one arbitrary probe item. */
     private static boolean isOutput(Slot s) {
-        if (s instanceof net.minecraft.inventory.SlotCrafting || s instanceof net.minecraft.inventory.SlotFurnace
-            || s instanceof net.minecraft.inventory.SlotMerchantResult) return true;
+        if (s instanceof SlotCrafting || s instanceof SlotFurnace
+            || s instanceof SlotMerchantResult) return true;
         try {
-            return !(Boolean) s.getClass().getMethod("isCanPut").invoke(s);
+            if (Reflect.has(s, "isCanPut")) return !(Boolean) Reflect.call(s, "isCanPut");
         } catch (Throwable ignored) {}
         try {
             // IC2's SlotInvSlot wraps its native inventory slot, which explicitly declares input/output access.
             Object inv = s.getClass().getField("invSlot").get(s);
-            return !(Boolean) inv.getClass().getMethod("canInput").invoke(inv)
-                && (Boolean) inv.getClass().getMethod("canOutput").invoke(inv);
+            return !(Boolean) Reflect.call(inv, "canInput") && (Boolean) Reflect.call(inv, "canOutput");
         } catch (Throwable ignored) {}
         // A filled storage/filter slot accepts its own item. Empty restricted slots say nothing about outputs.
-        return s.getStack() != null && takesNothing(s, s.getStack());
+        return s.getStack() != null && slotTakesNothing(s, s.getStack());
     }
 
     /** A positive acceptance proves this is not an output-only slot. Failure to find an example is unknown. */
     private static boolean acceptsExample(Slot slot, Container c) {
         try {
-            if (slot.isItemValid(new ItemStack(net.minecraft.init.Blocks.cobblestone))) return true;
+            if (slot.isItemValid(new ItemStack(Blocks.cobblestone))) return true;
         } catch (Throwable ignored) {}
         for (Object o : c.inventorySlots) {
             ItemStack s = ((Slot) o).getStack();
@@ -779,8 +720,7 @@ public final class ContainerSession {
     }
 
     public void abort() {
-        if (bot.online() && bot.player().openContainer != bot.player().inventoryContainer) bot.conn()
-            .closeWindow();
+        if (bot.online()) closeScreen(bot.player());
         keep();
     }
 
@@ -830,11 +770,11 @@ public final class ContainerSession {
         boolean hasProductSlots = false;
         for (Object o : c.inventorySlots) {
             Slot s = (Slot) o;
-            if (isOwn(p, s)) {
+            if (isOwnSlot(p, s)) {
                 if (ownIndex(p, s) >= 0 || s.getStack() == null) mine.add(s);
                 continue;
             }
-            if (isGhost(s)) continue;
+            if (isGhostSlot(s)) continue;
             theirs.add(s);
             if (opener == null && isOutput(s)) hasProductSlots = true;
         }
@@ -843,11 +783,9 @@ public final class ContainerSession {
             List<Integer> unknown = new ArrayList<>();
             for (Slot s : theirs) if (s.getStack() == null && !acceptsExample(s, c)) unknown.add(s.slotNumber);
             if (!unknown.isEmpty()) {
-                failCode = "invalid";
-                failMessage = "cannot distinguish empty restricted slots from output slots " + unknown
+                return stop("cannot distinguish empty restricted slots from output slots " + unknown
                     + "; no default withdrawal was made, to preserve pending inputs. Use the screen to select a slot"
-                    + " or fromInputs only when intentionally taking inputs";
-                return false;
+                    + " or fromInputs only when intentionally taking inputs");
             }
         }
         if (requireProcessingSlots && (!hasProductSlots || theirs.stream().noneMatch(s -> !isOutput(s)))) {
@@ -880,38 +818,24 @@ public final class ContainerSession {
                         continue;
                     }
                     if (!c.canInteractWith(p) || p.inventory.getItemStack() != null || !beforeScreenDeposit.test(c)) {
-                        failCode = "invalid";
-                        failMessage = preparationRefusal;
-                        return false;
+                        return stop(preparationRefusal);
                     }
                     beforeScreenDeposit = null;
                 }
                 if (inputs != null || offered < stack.stackSize) {
                     // Even a whole-stack shift lets the screen choose the destination. When the task targets
                     // recipe inputs, click those slots instead, returning anything they did not take.
-                    if (p.inventory.getItemStack() != null) {
-                        failCode = "invalid";
-                        failMessage = "the cursor already holds an item; clear it before transferring";
-                        return false;
-                    }
+                    if (p.inventory.getItemStack() != null) return stop(CURSOR_TAKEN);
                     c.slotClick(s.slotNumber, 0, 0, p);
                     placeCount(p, c, targets, offered);
                     if (p.inventory.getItemStack() != null) c.slotClick(s.slotNumber, 0, 0, p);
                 } else c.slotClick(s.slotNumber, 0, 1, p);
                 c.detectAndSendChanges();
-                int gone = before - Inventories.count(p, exact(type));
-                if (gone > 0) {
-                    moved += gone;
-                    deposit.moved(type, gone);
-                }
-                // What stays behind did not fit. Other kinds of item might still, so carry on.
-                if (gone < offered) rejected++;
+                put(type, before - Inventories.count(p, exact(type)), offered);
                 cursor++;
                 return true;
             }
-            deposit = null;
-            cursor = 0;
-            containerFull = rejected > 0;
+            depositDone();
         }
         if (withdraw != null && !inventoryFull) {
             boolean recipeRefund = returningIngredients && inputs != null;
@@ -931,11 +855,7 @@ public final class ContainerSession {
                     inventoryFull = true;
                     break;
                 }
-                if (p.inventory.getItemStack() != null) {
-                    failCode = "invalid";
-                    failMessage = "the cursor already holds an item; clear it before transferring";
-                    return false;
-                }
+                if (p.inventory.getItemStack() != null) return stop(CURSOR_TAKEN);
                 boolean returnable = s.isItemValid(stack) && !isOutput(s);
                 if (!returnable && want < stack.stackSize) {
                     int half = (stack.stackSize + 1) / 2;
@@ -964,9 +884,7 @@ public final class ContainerSession {
                     if (inventoryFull) break;
                     continue;
                 }
-                moved += got;
-                received.add(type, got);
-                if (withdrawLeft[f] != Integer.MAX_VALUE) withdrawLeft[f] = Math.max(0, withdrawLeft[f] - got);
+                took(type, got, f);
                 return true;
             }
             withdraw = null;
@@ -1020,14 +938,13 @@ public final class ContainerSession {
     private int matchingFilter(ItemStack stack) {
         if (withdraw.isEmpty()) return takeAll ? 0 : -1;
         for (int i = 0; i < withdraw.size(); i++) {
-            if (withdrawLeft[i] > 0 && withdraw.get(i)
-                .matches(stack)) return i;
+            if (withdrawLeft[i] > 0 && withdraw.get(i).matches(stack)) return i;
         }
         return -1;
     }
 
     private static ItemFilter exact(ItemStack type) {
-        return new ItemFilter(alu.aiplayer.util.Names.itemId(type.getItem()), alu.aiplayer.util.Names.meta(type), -1);
+        return new ItemFilter(Names.itemId(type.getItem()), Names.meta(type), -1);
     }
 
     private static boolean sameItem(ItemStack a, ItemStack b) {
@@ -1052,15 +969,11 @@ public final class ContainerSession {
         List<Slot> mine = new ArrayList<>();
         for (Object o : c.inventorySlots) {
             Slot s = (Slot) o;
-            if (!isOwn(p, s)) continue;
+            if (!isOwnSlot(p, s)) continue;
             int index = s.getStack() == null ? s.getSlotIndex() : ownIndex(p, s);
             if (index >= 0 && index < Inventories.CARRY_SLOTS) mine.add(s);
         }
-        if (p.inventory.getItemStack() != null) {
-            failCode = "invalid";
-            failMessage = "the cursor already holds an item; clear it before transferring";
-            return false;
-        }
+        if (p.inventory.getItemStack() != null) return stop(CURSOR_TAKEN);
         if (deposit != null) {
             for (; cursor < mine.size(); cursor++) {
                 Slot s = mine.get(cursor);
@@ -1100,37 +1013,28 @@ public final class ContainerSession {
                     emptyCursor(p, c, mine);
                 }
                 c.detectAndSendChanges();
-                int gone = before - Inventories.count(p, exact(type));
-                if (gone > 0) {
-                    moved += gone;
-                    deposit.moved(type, gone);
-                }
-                // What stays behind did not fit. Other kinds of item might still, so carry on.
-                if (gone < offered) rejected++;
+                put(type, before - Inventories.count(p, exact(type)), offered);
                 cursor++;
                 return true;
             }
-            deposit = null;
-            cursor = 0;
-            containerFull = rejected > 0;
+            depositDone();
         }
         if (withdraw != null && !inventoryFull) {
             for (MeNetworks.Stored kind : MeNetworks.stored(c)) {
-                String key = alu.aiplayer.util.Kinds.key(kind.prototype) + (kind.prototype.hasTagCompound() ? "#" + kind.prototype.getTagCompound()
-                    .hashCode() : "");
+                String key = Kinds.key(kind.prototype()) + (kind.prototype().hasTagCompound() ? "#" + kind.prototype().getTagCompound().hashCode() : "");
                 if (deadKinds.contains(key)) continue;
-                int f = matchingFilter(kind.prototype);
+                int f = matchingFilter(kind.prototype());
                 if (f < 0) continue;
-                ItemStack type = kind.prototype.copy();
+                ItemStack type = kind.prototype().copy();
                 int room = roomFor(p, type);
-                int want = (int) Math.min(withdrawLeft[f], Math.min((long) room, kind.count));
+                int want = (int) Math.min(withdrawLeft[f], Math.min((long) room, kind.count()));
                 if (want <= 0) {
                     inventoryFull = true;
                     break;
                 }
                 int had = Inventories.count(p, exact(type));
                 // One click gives a stack, or all there is when that is less.
-                int stack = (int) Math.min(type.getMaxStackSize(), kind.count);
+                int stack = (int) Math.min(type.getMaxStackSize(), kind.count());
                 if (want >= stack) {
                     MeNetworks.click(c, p, type, MeNetworks.Click.TAKE_STACK);
                 } else {
@@ -1148,9 +1052,7 @@ public final class ContainerSession {
                     networkRefused = true;
                     continue;
                 }
-                moved += got;
-                received.add(type, got);
-                if (withdrawLeft[f] != Integer.MAX_VALUE) withdrawLeft[f] = Math.max(0, withdrawLeft[f] - got);
+                took(type, got, f);
                 return true;
             }
             withdraw = null;
@@ -1185,20 +1087,16 @@ public final class ContainerSession {
                 if (want < 0 || want > stack.stackSize) want = stack.stackSize;
                 ItemStack type = stack.copy();
                 int put = insert(inv, stack, want);
-                if (put < want) rejected++;
                 if (stack.stackSize <= 0) mine[cursor] = null;
+                put(type, put, want);
                 if (put > 0) {
-                    moved += put;
-                    deposit.moved(type, put);
                     inv.markDirty();
                     p.inventory.markDirty();
                 }
                 cursor++;
                 return true;
             }
-            deposit = null;
-            cursor = 0;
-            containerFull = rejected > 0;
+            depositDone();
         }
         if (withdraw != null && !inventoryFull) {
             int[] slots = slotsFor(inv, false);
@@ -1208,8 +1106,7 @@ public final class ContainerSession {
                 if (stack == null) continue;
                 int f = matchingFilter(stack);
                 if (f < 0) continue;
-                if (machineIn == null && inv instanceof ISidedInventory
-                    && !((ISidedInventory) inv).canExtractItem(slot, stack, 1)) continue;
+                if (machineIn == null && inv instanceof ISidedInventory sided && !sided.canExtractItem(slot, stack, 1)) continue;
                 int room = roomFor(p, stack);
                 if (room <= 0) {
                     inventoryFull = true;
@@ -1228,9 +1125,7 @@ public final class ContainerSession {
                 inv.markDirty();
                 p.inventory.markDirty();
                 if (got > 0) {
-                    moved += got;
-                    received.add(type, got);
-                    if (withdrawLeft[f] != Integer.MAX_VALUE) withdrawLeft[f] -= got;
+                    took(type, got, f);
                     // Deep storage (barrels and the like) shows one stack at a time in its output slot and fills it
                     // again from what it holds: keep taking from the same slot while it does.
                     ItemStack again = inv.getStackInSlot(slot);
@@ -1260,19 +1155,13 @@ public final class ContainerSession {
     private int[] slotsFor(IInventory inv, boolean putting) {
         if (machineIn == null || machineOut == null) return accessible(inv);
         int[] range = putting || fromInputs ? machineIn : machineOut;
-        int[] out = new int[Math.max(0, Math.min(range[1], inv.getSizeInventory() - range[0]))];
-        for (int i = 0; i < out.length; i++) out[i] = range[0] + i;
-        return out;
+        int end = Math.max(range[0], Math.min(range[0] + range[1], inv.getSizeInventory()));
+        return IntStream.range(range[0], end).toArray();
     }
 
     private static int[] accessible(IInventory inv) {
-        if (inv instanceof ISidedInventory) {
-            int[] slots = ((ISidedInventory) inv).getAccessibleSlotsFromSide(1);
-            if (slots != null) return slots;
-        }
-        int[] all = new int[inv.getSizeInventory()];
-        for (int i = 0; i < all.length; i++) all[i] = i;
-        return all;
+        int[] slots = inv instanceof ISidedInventory sided ? sided.getAccessibleSlotsFromSide(1) : null;
+        return slots != null ? slots : IntStream.range(0, inv.getSizeInventory()).toArray();
     }
 
     /** Moves up to {@code count} items of a stack into the inventory, hopper-style. Returns how many went in. */
@@ -1289,8 +1178,7 @@ public final class ContainerSession {
                 if (pass == 0 ? there == null : there != null) continue;
                 // A machine's sides matter to pipes and hoppers, not to a hand reaching into its screen.
                 if (!machine && !inv.isItemValidForSlot(slot, stack)) continue;
-                if (!machine && inv instanceof ISidedInventory
-                    && !((ISidedInventory) inv).canInsertItem(slot, stack, 1)) continue;
+                if (!machine && inv instanceof ISidedInventory sided && !sided.canInsertItem(slot, stack, 1)) continue;
                 if (there == null) {
                     int n = Math.min(left, Math.min(limit, stack.getMaxStackSize()));
                     inv.setInventorySlotContents(slot, stack.splitStack(n));

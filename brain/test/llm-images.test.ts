@@ -4,12 +4,13 @@
 // answers 400 when it isn't valid).
 
 import assert from 'node:assert/strict'
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
+import { describe, it } from 'vitest'
 import { countImages, createClient, imagePlaceholder, keepLatestImages, testConnection, withoutImages } from '../src/llm/index.ts'
 import type { GenerateRequest, ImageAttachment, Message } from '../src/llm/index.ts'
 import { Raster, encodePng } from '../src/render/index.ts'
-import { anthropicConfig, openaiConfig, user } from './helpers.ts'
-import { MockLlm, imagesInRequest } from './mock-llm.ts'
+import { anthropicConfig, assistant, openaiConfig, thinking, toolCall, toolResult, user } from './helpers.ts'
+import { imagesInRequest } from './mock-llm.ts'
+import { mockLlm } from './llm-harness.ts'
 
 const TOOLS = [{ name: 'view_area', description: 'Look', inputSchema: { type: 'object', properties: {} } }]
 
@@ -24,37 +25,15 @@ function picture(label: string, shade = 200): ImageAttachment {
 function turnWithPicture(image: ImageAttachment): Message[] {
   return [
     user('Steve: what does it look like?'),
-    {
-      role: 'assistant',
-      content: [
-        { type: 'tool_call', id: 'call_a', name: 'view_area', input: {} },
-        { type: 'tool_call', id: 'call_b', name: 'view_area', input: { view: 'top' } },
-      ],
-    },
-    {
-      role: 'user',
-      content: [
-        { type: 'tool_result', toolCallId: 'call_a', content: 'Picture of x 0..3.', images: [image] },
-        { type: 'tool_result', toolCallId: 'call_b', content: 'offline', isError: true },
-        { type: 'text', text: 'step limit reached' },
-      ],
-    },
+    assistant(toolCall('call_a', 'view_area'), toolCall('call_b', 'view_area', { view: 'top' })),
+    user(toolResult('call_a', 'Picture of x 0..3.', { images: [image] }), toolResult('call_b', 'offline', { isError: true }), 'step limit reached'),
   ]
 }
 
 const request = (messages: Message[]): GenerateRequest => ({ system: 'You are a test bot.', messages, tools: TOOLS })
 
 describe('showing pictures to the model', () => {
-  const llm = new MockLlm()
-  beforeAll(async () => {
-    await llm.start()
-  })
-  afterAll(() => llm.stop())
-  beforeEach(() => {
-    llm.requests.length = 0
-    llm.rejected.length = 0
-    llm.clearScript()
-  })
+  const llm = mockLlm()
 
   it('OpenAI-compatible: pictures in tool results go into a user message right after them (tool messages can only be text), stating in front which result they belong to', async () => {
     const image = picture('iso view of the world at x 0..3')
@@ -118,10 +97,10 @@ describe('showing pictures to the model', () => {
     const c = picture('third look', 30)
     const messages: Message[] = [
       user('go'),
-      { role: 'assistant', content: [{ type: 'tool_call', id: 't1', name: 'view_area', input: {} }] },
-      { role: 'user', content: [{ type: 'tool_result', toolCallId: 't1', content: 'two pictures', images: [a, b] }] },
-      { role: 'assistant', content: [{ type: 'tool_call', id: 't2', name: 'view_area', input: {} }] },
-      { role: 'user', content: [{ type: 'tool_result', toolCallId: 't2', content: 'one picture', images: [c] }, { type: 'image', image: a }] },
+      assistant(toolCall('t1', 'view_area')),
+      user(toolResult('t1', 'two pictures', { images: [a, b] })),
+      assistant(toolCall('t2', 'view_area')),
+      user(toolResult('t2', 'one picture', { images: [c] }), { type: 'image', image: a }),
     ]
     const before = structuredClone(messages)
     assert.equal(countImages(messages), 4)
@@ -130,16 +109,16 @@ describe('showing pictures to the model', () => {
 
     const two = keepLatestImages(messages, 2)
     assert.equal(countImages(two), 2)
-    assert.deepEqual(two[2], { role: 'user', content: [{ type: 'tool_result', toolCallId: 't1', content: `${imagePlaceholder(a)}\n${imagePlaceholder(b)}\ntwo pictures` }] })
+    assert.deepEqual(two[2], user(toolResult('t1', `${imagePlaceholder(a)}\n${imagePlaceholder(b)}\ntwo pictures`)))
     assert.deepEqual(two[4], messages[4])
 
     // Of two images in one result, only the earlier one can be replaced
     const three = keepLatestImages(messages, 3)
-    assert.deepEqual(three[2], { role: 'user', content: [{ type: 'tool_result', toolCallId: 't1', content: `${imagePlaceholder(a)}\ntwo pictures`, images: [b] }] })
+    assert.deepEqual(three[2], user(toolResult('t1', `${imagePlaceholder(a)}\ntwo pictures`, { images: [b] })))
 
     const none = withoutImages(messages)
     assert.equal(countImages(none), 0)
-    assert.deepEqual(none[4], { role: 'user', content: [{ type: 'tool_result', toolCallId: 't2', content: `${imagePlaceholder(c)}\none picture` }, { type: 'text', text: imagePlaceholder(a) }] })
+    assert.deepEqual(none[4], { role: 'user', content: [toolResult('t2', `${imagePlaceholder(c)}\none picture`), { type: 'text', text: imagePlaceholder(a) }] })
     assert.equal(JSON.stringify(none).includes(a.data), false)
     assert.match(imagePlaceholder(a), /^\[picture seen earlier, no longer attached: first look\. /)
     assert.deepEqual(messages, before)
@@ -150,40 +129,22 @@ describe('showing pictures to the model', () => {
     const img2 = picture('second', 20)
     const messages: Message[] = [
       user('start'),
-      {
-        role: 'assistant',
-        content: [
-          { type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: 'before img1', signature: 'sig-before' } },
-          { type: 'tool_call', id: 'c1', name: 'view_area', input: {} },
-        ],
-      },
-      { role: 'user', content: [{ type: 'tool_result', toolCallId: 'c1', content: 'seen 1', images: [img1] }] },
-      {
-        role: 'assistant',
-        content: [
-          { type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: 'after img1', signature: 'sig-after' } },
-          { type: 'opaque', provider: 'anthropic-messages', data: { type: 'redacted_thinking', data: 'ENC==' } },
-          { type: 'opaque', provider: 'openai-chat', data: { reasoning_content: 'keep me' } },
-          { type: 'tool_call', id: 'c2', name: 'view_area', input: {} },
-        ],
-      },
-      { role: 'user', content: [{ type: 'tool_result', toolCallId: 'c2', content: 'seen 2', images: [img2] }] },
+      assistant(thinking('before img1', 'sig-before'), toolCall('c1', 'view_area')),
+      user(toolResult('c1', 'seen 1', { images: [img1] })),
+      assistant(
+        thinking('after img1', 'sig-after'),
+        { type: 'opaque', provider: 'anthropic-messages', data: { type: 'redacted_thinking', data: 'ENC==' } },
+        { type: 'opaque', provider: 'openai-chat', data: { reasoning_content: 'keep me' } },
+        toolCall('c2', 'view_area'),
+      ),
+      user(toolResult('c2', 'seen 2', { images: [img2] })),
     ]
     const keptOne = keepLatestImages(messages, 1)
-    assert.deepEqual(
-      keptOne[1]!.role === 'assistant' ? keptOne[1]!.content.map((p) => p.type) : [],
-      ['opaque', 'tool_call'],
-    )
-    assert.deepEqual(
-      keptOne[3]!.role === 'assistant' ? keptOne[3]!.content.map((p) => p.type) : [],
-      ['opaque', 'tool_call'],
-    )
-    assert.equal(
-      keptOne[3]!.role === 'assistant' && keptOne[3]!.content[0]!.type === 'opaque' ? keptOne[3]!.content[0]!.provider : '',
-      'openai-chat',
-    )
+    const kinds = (m: Message) => m.content.map((p) => (p.type === 'opaque' ? p.provider : p.type))
+    assert.deepEqual(kinds(keptOne[1]!), ['anthropic-messages', 'tool_call'])
+    assert.deepEqual(kinds(keptOne[3]!), ['openai-chat', 'tool_call'])
     // The original array wasn't changed
-    assert.equal(messages[3]!.role === 'assistant' ? messages[3]!.content.length : 0, 4)
+    assert.equal(messages[3]!.content.length, 4)
   })
 
   it("Testing the connection: with a model marked as able to see pictures the request has a small one, and an API that doesn't take pictures is reported on the spot; without the mark there is no picture", async () => {

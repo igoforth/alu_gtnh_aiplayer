@@ -7,8 +7,10 @@ import type { QuestDetail, QuestParty } from '../bridge/protocol.ts'
 import type { PackItem, PackQuest, PackQuestReward, PackQuestTask, QuestBook, QuestState } from '../packdata/index.ts'
 import { isQuestId, normalizeQuestId } from '../packdata/index.ts'
 import { gameDescription, gameName, otherName } from '../packdata/names.ts'
-import { compactJson, dimName, formatPos, questItemText } from './format.ts'
+import { compactJson, dimName, formatPos, questFilterText, questItemText } from './format.ts'
 import { QuestProgressCache } from './quest-progress.ts'
+import { given } from './given.ts'
+import { unlessRefused } from './refusals.ts'
 import { ToolFailure, fail } from './types.ts'
 import type { ToolContext, ToolResult } from './types.ts'
 
@@ -121,21 +123,14 @@ export async function findQuestsLocal(ctx: ToolContext, book: QuestBook, i: Find
     )
   }
   const found = book.find({
-    ...(query !== undefined ? { query } : {}),
-    ...(line !== undefined ? { line } : {}),
-    ...(state !== undefined ? { state } : {}),
-    ...(progress.done ? { done: progress.done } : {}),
-    ...(progress.unclaimed ? { unclaimed: progress.unclaimed } : {}),
+    ...given({ query, line, state }, 'query', 'line', 'state'),
+    ...given(progress, 'done', 'unclaimed'),
   })
   if (found.lines && found.lines.length === 0) {
     return fail(`No chapter of the quest book has "${line}" in its name (Chinese or English). The library function list_quest_lines shows the chapters.`)
   }
 
-  const filters: string[] = []
-  if (state) filters.push(`state ${state}`)
-  if (line) filters.push(`chapter contains "${line}"`)
-  if (query) filters.push(`words "${query}"`)
-  const what = `${filters.length > 0 ? ` (${filters.join('; ')})` : ''}${progress.player ? ` for ${progress.player}` : ''}`
+  const what = questFilterText(given({ state, line, query, player: progress.player }, 'state', 'line', 'query', 'player'))
   const left =
     found.outsideBook > 0 ? `\n${found.outsideBook} more fit but are left out: internal quests that are in no chapter, which the book never shows.` : ''
   const total = found.matches.length
@@ -183,10 +178,8 @@ function itemText(ctx: ToolContext, item: PackItem, withNbt: boolean): string {
   const name = info ? gameName(info) : undefined
   let s = questItemText({
     count: item.count,
-    ...(item.id !== undefined ? { id: item.id } : {}),
-    ...(item.meta !== undefined ? { meta: item.meta } : {}),
+    ...given(item, 'id', 'meta', 'ore'),
     ...(name !== undefined ? { name } : {}),
-    ...(item.ore !== undefined ? { ore: item.ore } : {}),
   })
   if (withNbt && item.nbt !== undefined) s += ` with NBT ${compactJson(item.nbt, NBT_SHOWN_CHARS)}`
   return s
@@ -385,11 +378,6 @@ export async function getQuestLocal(ctx: ToolContext, book: QuestBook, i: { id: 
  * whether the two buttons can be pressed, whether they are in a party. When it can't be asked (an old body, no
  * connection) that is left out and the quest's content is given as usual.
  */
-async function playerDetail(ctx: ToolContext, id: string, player: string): Promise<QuestDetail | undefined> {
-  try {
-    return await ctx.bridge.questGet(id, player)
-  } catch (e) {
-    if (e instanceof BridgeError) return undefined
-    throw e
-  }
+function playerDetail(ctx: ToolContext, id: string, player: string): Promise<QuestDetail | undefined> {
+  return unlessRefused(() => ctx.bridge.questGet(id, player))
 }

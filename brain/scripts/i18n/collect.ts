@@ -15,9 +15,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import ts from 'typescript'
-import { po } from 'gettext-parser'
 import { DOMAINS, LANGUAGES, LOCALES_DIR, readCatalog } from '../../src/i18n/index.ts'
 import type { Domain } from '../../src/i18n/index.ts'
+import { compilePo } from './add.ts'
+import type { PoEntry } from './add.ts'
 
 const ROOT = path.join(import.meta.dirname, '..', '..')
 
@@ -35,43 +36,32 @@ export interface Found {
   line: number
 }
 
+interface Call {
+  file: string
+  line: number
+  text: string
+}
+
 export interface Extraction {
   keys: Map<Domain, Map<string, Found[]>>
-  unresolved: { file: string; line: number; text: string }[]
+  unresolved: Call[]
   /** `_()` calls in the panel's TypeScript that run at module load, before its catalog is loaded. */
-  atLoad: { file: string; line: number; text: string }[]
+  atLoad: Call[]
 }
 
 function sourceFiles(): string[] {
-  const out: string[] = []
-  const walk = (dir: string) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) {
-        if (entry.name !== 'node_modules') walk(full)
-      } else if (/\.(ts|tsx|js)$/.test(entry.name) && !entry.name.endsWith('.d.ts')) out.push(full)
-    }
-  }
-  walk(path.join(ROOT, 'src'))
-  walk(path.join(ROOT, 'panel', 'src'))
+  const files = ['src', path.join('panel', 'src')].flatMap((dir) => {
+    const base = path.join(ROOT, dir)
+    return (fs.readdirSync(base, { recursive: true }) as string[]).filter((f) => !f.split(path.sep).includes('node_modules')).map((f) => path.join(base, f))
+  })
   // The brain's own i18n plumbing, not text (the panel's i18n.ts is plumbing too)
-  return out.filter((f) => !f.startsWith(path.join(ROOT, 'src', 'i18n') + path.sep) && f !== path.join(ROOT, 'panel', 'src', 'i18n.ts')).sort()
+  const plumbing = [path.join(ROOT, 'src', 'i18n') + path.sep, path.join(ROOT, 'panel', 'src', 'i18n.ts')]
+  return files.filter((f) => /(?<!\.d)\.(ts|tsx|js)$/.test(f) && !plumbing.some((p) => f.startsWith(p))).sort()
 }
-
-const FUNCTION_KINDS = new Set([
-  ts.SyntaxKind.FunctionDeclaration,
-  ts.SyntaxKind.FunctionExpression,
-  ts.SyntaxKind.ArrowFunction,
-  ts.SyntaxKind.MethodDeclaration,
-  ts.SyntaxKind.Constructor,
-  ts.SyntaxKind.GetAccessor,
-  ts.SyntaxKind.SetAccessor,
-])
 
 /** Whether a node runs when its module loads: it is not inside any function body. */
 function atModuleLoad(node: ts.Node): boolean {
-  for (let n: ts.Node | undefined = node.parent; n; n = n.parent) if (FUNCTION_KINDS.has(n.kind)) return false
-  return true
+  return ts.findAncestor(node.parent, ts.isFunctionLike) === undefined
 }
 
 function scriptKind(file: string): ts.ScriptKind {
@@ -102,16 +92,13 @@ export function extract(files: string[] = sourceFiles()): Extraction {
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && (node.expression.text === '_' || node.expression.text === 'N_')) {
         const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1
-        if (panelSource && node.expression.text === '_' && atModuleLoad(node)) atLoad.push({ file: relative, line, text: node.getText().slice(0, 120) })
+        const call = { file: relative, line, text: node.getText().slice(0, 120) }
+        if (panelSource && node.expression.text === '_' && atModuleLoad(node)) atLoad.push(call)
         const arg = node.arguments[0]
         if (arg && (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg))) {
           const found = keys.get(domain)!
-          const list = found.get(arg.text) ?? []
-          list.push({ key: arg.text, file: relative, line })
-          found.set(arg.text, list)
-        } else {
-          unresolved.push({ file: relative, line, text: node.getText().slice(0, 120) })
-        }
+          found.set(arg.text, [...(found.get(arg.text) ?? []), { key: arg.text, file: relative, line }])
+        } else unresolved.push(call)
       }
       ts.forEachChild(node, visit)
     }
@@ -123,34 +110,26 @@ export function extract(files: string[] = sourceFiles()): Extraction {
 export const placeholders = (text: string): string[] => [...new Set([...text.matchAll(/\{\{\s*([\w.]+)\s*\}\}/g)].map((m) => m[1]!))].sort()
 
 export function template(found: Map<string, Found[]>): string {
-  const entries: Record<string, { msgid: string; msgstr: string[]; comments?: { reference?: string; extracted?: string } }> = {
-    '': { msgid: '', msgstr: [''] },
-  }
-  for (const key of [...found.keys()].sort()) {
+  const entries = [...found].map(([key, places]): PoEntry => {
     const names = placeholders(key)
-    entries[key] = {
+    return {
       msgid: key,
       msgstr: [''],
       comments: {
-        reference: found.get(key)!.map((f) => `${f.file}:${f.line}`).join('\n'),
+        reference: places.map((f) => `${f.file}:${f.line}`).join('\n'),
         ...(names.length > 0 ? { extracted: `Keep the placeholders: ${names.map((n) => `{{${n}}}`).join(' ')}` } : {}),
       },
     }
-  }
-  return po
-    .compile(
-      { charset: 'utf-8', headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Transfer-Encoding': '8bit' }, translations: { '': entries } },
-      { foldLength: 0, sort: true },
-    )
-    .toString('utf8')
+  })
+  return compilePo(entries)
 }
 
 /** A language's catalog files for a domain: the main file, then its parts in name order (a later file wins). */
 function catalogFiles(lang: string, domain: Domain): string[] {
-  const files = [path.join(LOCALES_DIR, lang, `${domain}.po`)]
+  const main = path.join(LOCALES_DIR, lang, `${domain}.po`)
   const parts = path.join(LOCALES_DIR, lang, domain)
-  if (fs.existsSync(parts)) for (const name of fs.readdirSync(parts).sort()) if (name.endsWith('.po')) files.push(path.join(parts, name))
-  return files.filter((f) => fs.existsSync(f))
+  const names = fs.existsSync(parts) ? fs.readdirSync(parts).filter((name) => name.endsWith('.po')).sort() : []
+  return [main, ...names.map((name) => path.join(parts, name))].filter((f) => fs.existsSync(f))
 }
 
 /** The merged catalog, and every key that two files translate differently (only one of them would be shown). */
@@ -208,10 +187,8 @@ function main(): void {
       if (stale.length > 0) console.log(`  stale (in the catalog, not in the source): ${stale.slice(0, 5).map((k) => JSON.stringify(k.slice(0, 60))).join(', ')}${stale.length > 5 ? ' …' : ''}`)
     }
   }
-  if (problems.length > 0) {
-    for (const p of problems) console.error(p)
-    process.exitCode = 1
-  }
+  for (const p of problems) console.error(p)
+  if (problems.length > 0) process.exitCode = 1
 }
 
 if (import.meta.main) main()
