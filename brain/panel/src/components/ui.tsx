@@ -137,24 +137,60 @@ export function Segmented<T extends string>({
   )
 }
 
-export interface SubTab {
+interface SubTab {
   id: string
   label: ReactNode
-  count?: number | undefined
 }
 
-/** The second row of tabs inside a page (Knowledge, Build, Settings). */
-export function SubTabs({ tabs, current, onPick }: { tabs: SubTab[]; current: string; onPick: (id: string) => void }) {
+function SubTabs({ tabs, current, onPick }: { tabs: SubTab[]; current: string; onPick: (id: string) => void }) {
   return (
     <div className="subtabs flex gap-1 border-b border-b-line mb-4 overflow-x-auto" role="tablist">
       {tabs.map((tab) => (
         <button key={tab.id} type="button" role="tab" aria-selected={tab.id === current ? 'true' : 'false'} data-id={tab.id} onClick={() => onPick(tab.id)}>
           {tab.label}
-          {tab.count ? <span className="count">{String(tab.count)}</span> : null}
         </button>
       ))}
     </div>
   )
+}
+
+interface TabbedPageProps<T extends string> {
+  /** The page's name in the address. */
+  name: string
+  title: string
+  tabs: { id: T; label: ReactNode }[]
+  current: T
+  /** What is in a tab's box; the boxes of the other tabs are hidden. */
+  pane: (id: T) => ReactNode
+}
+
+/** A page with a second row of tabs inside (Knowledge, Build, Settings). */
+export function TabbedPage<T extends string>({ name, title, tabs, current, pane }: TabbedPageProps<T>) {
+  return (
+    <section id={`page-${name}`} className="page" aria-label={title}>
+      <h1 className="page-title">{title}</h1>
+      <SubTabs
+        tabs={tabs}
+        current={current}
+        onPick={(id) => {
+          location.hash = `#${name}/${id}`
+        }}
+      />
+      {tabs.map((tab) => (
+        <div key={tab.id} data-tab={tab.id} hidden={tab.id !== current}>
+          {pane(tab.id)}
+        </div>
+      ))}
+    </section>
+  )
+}
+
+/** The tabs shown so far, this one included: a pane is drawn the first time it is shown and kept after that. */
+export function useShownTabs<T extends string>(current: T): ReadonlySet<T> {
+  const [shown, setShown] = useState<ReadonlySet<T>>(() => new Set([current]))
+  // Updated while rendering: the tab asked for is drawn in the same pass
+  if (!shown.has(current)) setShown(new Set([...shown, current]))
+  return shown
 }
 
 type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'type'>

@@ -3,8 +3,8 @@
 // Schematics: the .schematic files on the game server, so this tab needs the game connection. View one (read from
 // the game when opened, with the same viewer as drafts), see its materials, upload one, delete one.
 
-import { type SyntheticEvent, useEffect, useRef, useState } from 'react'
-import { ActButton, Badge, Empty, Field, LoadError } from '@/components/ui'
+import { useEffect, useRef, useState } from 'react'
+import { ActButton, Badge, Empty, LoadError } from '@/components/ui'
 import { useTranslation } from '@/i18n'
 import { apiUrl } from '@/lib/bot'
 import { ApiError, api, errorText, fileToBase64, sessionLost } from '@/lib/api'
@@ -13,6 +13,7 @@ import { toast } from '@/lib/toast'
 import { type PaneProps, usePaneList } from './pane'
 import { blueprintProblem, kindsText, sizeText } from './text'
 import type { BlueprintEntry, BlueprintList, BlueprintRead, BlueprintUpload, BlueprintView } from './types'
+import { type FileNote, UploadCard } from './upload'
 import { ByHandHint, type Part, ViewerBox, ViewerCard } from './viewer'
 
 /** The most cells per side viewed at once (as for drafts); a wider schematic is viewed a part at a time, with no thumbnail. */
@@ -191,13 +192,13 @@ function BlueprintRow({
 /** Uploading a .schematic. The game side decides whether the file is a usable schematic; what it says stays on the form. */
 function UploadForm({ list, maxBytes, onSaved }: { list: BlueprintEntry[]; maxBytes: number; onSaved: (next: BlueprintUpload, name: string) => void }) {
   const { _ } = useTranslation()
-  const file = useRef<HTMLInputElement>(null)
+  const [file, setFile] = useState<File>()
   const [name, setName] = useState('')
-  const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null)
+  const [note, setNote] = useState<FileNote | null>(null)
   const [ready, setReady] = useState(false)
 
-  const chose = () => {
-    const chosen = file.current?.files?.[0]
+  const chose = (chosen: File | undefined) => {
+    setFile(chosen)
     if (!chosen) {
       setNote(null)
       setReady(false)
@@ -214,11 +215,9 @@ function UploadForm({ list, maxBytes, onSaved }: { list: BlueprintEntry[]; maxBy
     setReady(problem === '')
   }
 
-  const submit = async (ev: SyntheticEvent<HTMLFormElement>) => {
-    ev.preventDefault()
-    const chosen = file.current?.files?.[0]
+  const submit = async () => {
     const wanted = name.trim()
-    if (!chosen || !wanted) {
+    if (!file || !wanted) {
       toast(_('First choose a .schematic file and give it a name'), true)
       return
     }
@@ -229,7 +228,7 @@ function UploadForm({ list, maxBytes, onSaved }: { list: BlueprintEntry[]; maxBy
       return
     setReady(false)
     try {
-      const next = await api<BlueprintUpload>('POST', '/blueprints', { name: wanted, data: await fileToBase64(chosen) })
+      const next = await api<BlueprintUpload>('POST', '/blueprints', { name: wanted, data: await fileToBase64(file) })
       const saved = next.saved ?? {}
       const what = saved.name ?? wanted
       toast(
@@ -248,43 +247,24 @@ function UploadForm({ list, maxBytes, onSaved }: { list: BlueprintEntry[]; maxBy
   }
 
   return (
-    <form
-      className="card"
-      onSubmit={(ev) => {
-        void submit(ev)
-      }}
-    >
-      <h2>{_('Upload a schematic')}</h2>
-      <p className="muted">
-        {_(
-          'A .schematic file exported by Schematica, at most {{max}}. Once it is uploaded, it can build from it; one with the same name as an existing schematic overwrites it.',
-          { max: fileSize(maxBytes) },
-        )}
-      </p>
-      <div className="fields">
-        <div>
-          <label htmlFor="bp-file">{_('File')}</label>
-          <input ref={file} id="bp-file" type="file" accept=".schematic" onChange={chose} />
-          <p className={note?.bad ? 'error' : 'hint'}>{note ? note.text : _('No file chosen yet.')}</p>
-        </div>
-        <Field label={_('Schematic name')} htmlFor="bp-name" hint={_('You and it both refer to the schematic by this name.')}>
-          <input
-            id="bp-name"
-            type="text"
-            maxLength={80}
-            placeholder={_('Filled in when you choose a file; you can change it')}
-            spellCheck={false}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </Field>
-      </div>
-      <div className="row">
-        <button type="submit" className="primary" disabled={!ready}>
-          {_('Upload')}
-        </button>
-      </div>
-    </form>
+    <UploadCard
+      id="bp"
+      title={_('Upload a schematic')}
+      about={_(
+        'A .schematic file exported by Schematica, at most {{max}}. Once it is uploaded, it can build from it; one with the same name as an existing schematic overwrites it.',
+        { max: fileSize(maxBytes) },
+      )}
+      accept=".schematic"
+      onFile={chose}
+      note={note}
+      nameLabel={_('Schematic name')}
+      nameHint={_('You and it both refer to the schematic by this name.')}
+      maxLength={80}
+      name={name}
+      onName={setName}
+      ready={ready}
+      onSubmit={submit}
+    />
   )
 }
 

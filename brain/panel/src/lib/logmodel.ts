@@ -34,6 +34,7 @@
 // RELAY_LABELS, CLOSING_HINT): show those with t().
 
 import { N_, _, t } from '@/i18n'
+import type { Pos } from './game'
 
 /** Which level each thing on the timeline belongs to: 1 talk, 2 plus the model's decisions, 3 everything. */
 export const LEVEL = { talk: 1, work: 2, all: 3 } as const
@@ -1342,10 +1343,7 @@ function placeWord(key: string, fallback: string): string {
   return word ? t(word) : ''
 }
 
-interface Pos {
-  x: number
-  y: number
-  z: number
+interface SlotPos extends Pos {
   slot?: unknown
 }
 interface ItemRef {
@@ -1356,7 +1354,7 @@ interface ItemRef {
 type Obj = Record<string, unknown>
 
 const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object'
-const isPos = (v: unknown): v is Pos => isObject(v) && typeof v.x === 'number' && typeof v.y === 'number' && typeof v.z === 'number'
+const isPos = (v: unknown): v is SlotPos => isObject(v) && typeof v.x === 'number' && typeof v.y === 'number' && typeof v.z === 'number'
 const isItem = (v: unknown): v is ItemRef => isObject(v) && typeof v.id === 'string' && v.id.includes(':')
 const clipText = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text)
 
@@ -1365,7 +1363,7 @@ function itemText(item: ItemRef, itemName: ItemNameLookup): string {
   return `${name}${typeof item.count === 'number' ? ` ×${item.count}` : ''}`
 }
 
-function placeText(key: string, v: Pos): string {
+function placeText(key: string, v: SlotPos): string {
   const word = placeWord(key, key)
   const slot = typeof v.slot === 'number' ? ` ${_('slot {{slot}}', { slot: v.slot })}` : ''
   return `${word}${word ? ' ' : ''}(${v.x},${v.y},${v.z})${slot}`

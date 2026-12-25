@@ -102,6 +102,13 @@ const amountText = (n: number): string => (n === 1 ? _('1 item') : _('{{n}} item
 
 // ── Icons ──
 
+/** The nth picture of a sheet of them, each drawn `size` pixels wide. */
+const tile = (url: string | undefined, { columns, rows }: { columns: number; rows: number }, n: number, size: number): CSSProperties => ({
+  backgroundImage: `url("${url}")`,
+  backgroundSize: `${columns * size}px ${rows * size}px`,
+  backgroundPosition: `-${(n % columns) * size}px -${Math.floor(n / columns) * size}px`,
+})
+
 /** An item's icon; with no picture sheet (or no picture in it), a colored square with the name's first letter. */
 export function ItemIcon({ item, looks, size = ICON }: { item: Pick<ItemView, 'name' | 'en' | 'look'>; looks: Looks | null | undefined; size?: number }) {
   const look = item.look ?? {}
@@ -110,21 +117,11 @@ export function ItemIcon({ item, looks, size = ICON }: { item: Pick<ItemView, 'n
   const textures = looks?.textures
   if (typeof look.icon === 'number' && icons) {
     const perSheet = icons.columns * icons.rows
-    const sheet = Math.floor(look.icon / perSheet)
-    const cell = look.icon % perSheet
-    Object.assign(style, {
-      backgroundImage: `url("${icons.sheets[sheet]}")`,
-      backgroundSize: `${icons.columns * size}px ${icons.rows * size}px`,
-      backgroundPosition: `-${(cell % icons.columns) * size}px -${Math.floor(cell / icons.columns) * size}px`,
-    })
+    Object.assign(style, tile(icons.sheets[Math.floor(look.icon / perSheet)], icons, look.icon % perSheet, size))
     return <span className="icon sprite" aria-hidden="true" style={style} />
   }
   if (typeof look.tex === 'number' && textures) {
-    Object.assign(style, {
-      backgroundImage: `url("${textures.url}")`,
-      backgroundSize: `${textures.columns * size}px ${textures.rows * size}px`,
-      backgroundPosition: `-${(look.tex % textures.columns) * size}px -${Math.floor(look.tex / textures.columns) * size}px`,
-    })
+    Object.assign(style, tile(textures.url, textures, look.tex, size))
     // Grey textures (grass, leaves) are tinted: multiplied with the background color
     if (look.tint) Object.assign(style, { backgroundColor: `rgb(${look.tint.join(',')})`, backgroundBlendMode: 'multiply' })
     return <span className="icon sprite block" aria-hidden="true" style={style} />

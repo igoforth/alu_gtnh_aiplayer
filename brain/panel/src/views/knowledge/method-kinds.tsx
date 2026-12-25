@@ -5,12 +5,7 @@ import { Fragment, type ReactNode } from 'react'
 import { type Form, InputField, SelectField, TextField } from '@/components/form'
 import { Badge } from '@/components/ui'
 import { N_, _, t, useTranslation } from '@/i18n'
-
-interface Pos {
-  x: number
-  y: number
-  z: number
-}
+import type { Pos } from '@/lib/game'
 
 /** One entry, of any kind: the fields of the kinds this page knows, all optional, since the backend may add kinds. */
 export interface MethodEntry {

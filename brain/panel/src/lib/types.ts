@@ -165,10 +165,7 @@ export interface Overview {
   [key: string]: unknown
 }
 
-export interface WatcherPos {
-  x: number
-  y: number
-  z: number
+export interface WatcherPos extends Pos {
   dim?: number
 }
 

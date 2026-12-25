@@ -117,43 +117,55 @@ function Details({ value, label }: { value: unknown; label?: string }) {
   )
 }
 
+/** One page of the planner's rows, in its order. */
+function ReportTable({ heads, rows }: { heads: string[]; rows: ReactNode[][] }) {
+  return (
+    <div className="in-[.production-report]:overflow-x-auto">
+      <table className="production-table w-full [border-collapse:collapse] text-md">
+        <thead>
+          <tr>
+            {heads.map((head) => (
+              <th key={head}>{head}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((cells, n) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the rows have no ids of their own
+            <tr key={n}>
+              {cells.map((cell, column) => (
+                <td key={heads[column]}>{cell}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 function MachineRows({ items }: { items: unknown[] }) {
   const { _ } = useTranslation()
   if (!items.length) {
     return <Empty title={_('No machines on this page')} hint={_('This is empty when the calculation failed, no node runs, or paging has reached the end.')} />
   }
   return (
-    <div className="in-[.production-report]:overflow-x-auto">
-      <table className="production-table w-full [border-collapse:collapse] text-md">
-        <thead>
-          <tr>
-            {[_('Node / shared group'), _('Continuous load'), _('Machines to build'), _('Average EU/t'), _('All parameters')].map((head) => (
-              <th key={head}>{head}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item, n) => {
-            const row = object(item)
-            return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: one page of the planner's rows, in its order
-              <tr key={n}>
-                <td>
-                  <code>{text(row.nodeId) || '—'}</code>
-                  {row.shared ? <div className="muted">{_('Shared machines, rounded to whole machines on their combined load')}</div> : null}
-                </td>
-                <td>{number(row.fractionalMachines)}</td>
-                <td>{number(row.buildMachines)}</td>
-                <td>{number(row.averageEuT ?? row.euT)}</td>
-                <td>
-                  <Details value={item} label={_('Running power, steam and upstream fields')} />
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-    </div>
+    <ReportTable
+      heads={[_('Node / shared group'), _('Continuous load'), _('Machines to build'), _('Average EU/t'), _('All parameters')]}
+      rows={items.map((item) => {
+        const row = object(item)
+        return [
+          <Fragment key="node">
+            <code>{text(row.nodeId) || '—'}</code>
+            {row.shared ? <div className="muted">{_('Shared machines, rounded to whole machines on their combined load')}</div> : null}
+          </Fragment>,
+          number(row.fractionalMachines),
+          number(row.buildMachines),
+          number(row.averageEuT ?? row.euT),
+          <Details key="all" value={item} label={_('Running power, steam and upstream fields')} />,
+        ]
+      })}
+    />
   )
 }
 
@@ -172,40 +184,21 @@ function EnergyRows({ items }: { items: unknown[] }) {
         </p>
       ) : null}
       {machines.length ? (
-        <div className="in-[.production-report]:overflow-x-auto">
-          <table className="production-table w-full [border-collapse:collapse] text-md">
-            <thead>
-              <tr>
-                {[_('Node'), _('Average EU/t'), _('Full-speed EU/t'), _('Avg. steam mB/s'), _('Full-speed steam mB/s'), _('Upstream parameters')].map(
-                  (head) => (
-                    <th key={head}>{head}</th>
-                  ),
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {machines.map((item, n) => {
-                const row = object(item)
-                const energy = object(row.energy)
-                return (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: one page of the planner's rows, in its order
-                  <tr key={n}>
-                    <td>
-                      <code>{text(row.nodeId)}</code>
-                    </td>
-                    <td>{number(energy.averageEuT)}</td>
-                    <td>{number(energy.buildPeakEuT)}</td>
-                    <td>{number(energy.averageSteamMbPerSecond)}</td>
-                    <td>{number(energy.buildPeakSteamMbPerSecond)}</td>
-                    <td>
-                      <Details value={item} label={_('Voltage, amperage and machine type conditions')} />
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        <ReportTable
+          heads={[_('Node'), _('Average EU/t'), _('Full-speed EU/t'), _('Avg. steam mB/s'), _('Full-speed steam mB/s'), _('Upstream parameters')]}
+          rows={machines.map((item) => {
+            const row = object(item)
+            const energy = object(row.energy)
+            return [
+              <code key="node">{text(row.nodeId)}</code>,
+              number(energy.averageEuT),
+              number(energy.buildPeakEuT),
+              number(energy.averageSteamMbPerSecond),
+              number(energy.buildPeakSteamMbPerSecond),
+              <Details key="all" value={item} label={_('Voltage, amperage and machine type conditions')} />,
+            ]
+          })}
+        />
       ) : (
         <Empty title={_('No machine power use on this page')} hint={_('The full upstream parameters are still in the analysis record.')} />
       )}

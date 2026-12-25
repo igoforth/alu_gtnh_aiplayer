@@ -45,28 +45,38 @@ function modelSummary(m: Model, _: Translate): string {
   return parts.join(' · ')
 }
 
-/** One line's model: switching it applies from the next turn. While the switch is under way it shows the choice, disabled. */
-function LineSelect({ line, label, choices }: { line: LineChoice; label: string; choices: Choice[] }) {
-  const { _ } = useTranslation()
+interface ModelSelectProps {
+  line: LineChoice
+  label: string
+  hint?: string
+  choices: Choice[]
+  value: string
+  /** The words of an option with no model, at the top; `emptyModel` says what choosing it uses (without it, choosing it does nothing). */
+  empty?: string | undefined
+  emptyModel?: string
+}
+
+/** The model of a line or the helpers: switching it applies from the next turn. While the switch is under way it shows the choice, disabled. */
+function ModelSelect({ line, label, hint, choices, value, empty, emptyModel }: ModelSelectProps) {
   const [picked, setPicked] = useState<string | null>(null)
-  const value = `${line.providerId}/${line.modelId}`
-  const known = choices.some((o) => o.value === value)
+  const id = `line-model-${line.agent}`
   return (
-    <Field label={label} htmlFor={`line-model-${line.agent}`}>
+    <Field label={label} htmlFor={id} hint={hint}>
       <select
-        id={`line-model-${line.agent}`}
-        value={picked ?? (known ? value : '')}
+        id={id}
+        value={picked ?? value}
         disabled={picked !== null}
         onChange={async (ev) => {
           const select = ev.currentTarget
-          const [providerId, modelId] = select.value.split('/')
-          if (!providerId || !modelId) return
+          const model = select.value ? (select.selectedOptions[0]?.textContent ?? '') : emptyModel
+          if (model === undefined) return
+          const [providerId = '', modelId = ''] = select.value.split('/')
           setPicked(select.value)
-          await switchLine(line, providerId, modelId, select.selectedOptions[0]?.textContent ?? '')
+          await switchLine(line, providerId, modelId, model)
           setPicked(null)
         }}
       >
-        {known ? null : <option value="">{_('Not chosen yet')}</option>}
+        {empty === undefined ? null : <option value="">{empty}</option>}
         {choices.map((o) => (
           <option key={o.value} value={o.value}>
             {o.text}
@@ -77,41 +87,29 @@ function LineSelect({ line, label, choices }: { line: LineChoice; label: string;
   )
 }
 
+function LineSelect({ line, label, choices }: { line: LineChoice; label: string; choices: Choice[] }) {
+  const { _ } = useTranslation()
+  const value = `${line.providerId}/${line.modelId}`
+  const known = choices.some((o) => o.value === value)
+  return <ModelSelect line={line} label={label} choices={choices} value={known ? value : ''} empty={known ? undefined : _('Not chosen yet')} />
+}
+
 /** The helpers' model: first "Same as the talk line" (not chosen separately), then every model. */
 function HelperSelect({ helper, talk, choices }: { helper: LineChoice; talk: LineChoice | undefined; choices: Choice[] }) {
   const { _ } = useTranslation()
-  const [picked, setPicked] = useState<string | null>(null)
   const talkText = choices.find((o) => o.value === `${talk?.providerId}/${talk?.modelId}`)?.text
-  const value = helper.followsTalk ? '' : `${helper.providerId}/${helper.modelId}`
   return (
-    <Field
+    <ModelSelect
+      line={helper}
       label={_('Helpers')}
-      htmlFor="line-model-helper"
       hint={_(
         'The part of its mind the talk line sends off to think about one thing (looking things up, designing a building); up to 3 think at once. With “Same as the talk line” they follow whatever the talk line uses. A change applies from the next helper sent out.',
       )}
-    >
-      <select
-        id="line-model-helper"
-        value={picked ?? value}
-        disabled={picked !== null}
-        onChange={async (ev) => {
-          const select = ev.currentTarget
-          const [providerId, modelId] = select.value.split('/')
-          const what = select.value ? (select.selectedOptions[0]?.textContent ?? '') : _('the same model as the talk line')
-          setPicked(select.value)
-          await switchLine(helper, providerId ?? '', modelId ?? '', what)
-          setPicked(null)
-        }}
-      >
-        <option value="">{talkText ? _('Same as the talk line (now {{model}})', { model: talkText }) : _('Same as the talk line')}</option>
-        {choices.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.text}
-          </option>
-        ))}
-      </select>
-    </Field>
+      choices={choices}
+      value={helper.followsTalk ? '' : `${helper.providerId}/${helper.modelId}`}
+      empty={talkText ? _('Same as the talk line (now {{model}})', { model: talkText }) : _('Same as the talk line')}
+      emptyModel={_('the same model as the talk line')}
+    />
   )
 }
 
