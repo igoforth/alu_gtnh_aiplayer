@@ -1,5 +1,7 @@
 package alu.aiplayer.brain;
 
+import static alu.aiplayer.Checks.text;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -261,11 +263,7 @@ public final class Fakes {
             List<String> out = new ArrayList<>();
             synchronized (changes) {
                 for (com.google.gson.JsonObject c : changes) {
-                    if (c.get("id")
-                        .getAsString()
-                        .equals(id)) out.add(
-                            c.get("state")
-                                .getAsString());
+                    if (text(c, "id").equals(id)) out.add(text(c, "state"));
                 }
             }
             return out;

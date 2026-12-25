@@ -1,18 +1,33 @@
 package alu.aiplayer.act;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.Slot;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.tileentity.TileEntity;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import alu.aiplayer.bot.Bot;
+import alu.aiplayer.bot.ModClients;
 import alu.aiplayer.bot.Motion;
 import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.util.J;
 import alu.aiplayer.util.Kinds;
 import alu.aiplayer.util.Names;
+import alu.aiplayer.util.Reflect;
 
 /**
  * A screen, used the way a player uses one: open it, look at its slots, click them, close it.
@@ -27,7 +42,7 @@ public final class Screens {
     private Screens() {}
 
     /** The block whose screen each bot has open, so that what is changed through it is saved with the world. */
-    private static final java.util.Map<String, int[]> AT = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, int[]> AT = new ConcurrentHashMap<>();
 
     private static void opened(Bot bot, int[] at) {
         if (at == null) AT.remove(bot.name);
@@ -51,33 +66,50 @@ public final class Screens {
      */
     public static JsonObject open(Bot bot, int[] at, ItemFilter item, int side, float[] hit, boolean sneak) {
         if (at == null || (item == null && side < 0 && hit == null && !sneak)) return openPlain(bot, at, item, sneak);
-        EntityPlayerMP p = bot.player();
-        if (!bot.tasks.idle()) throw new RpcException("busy", "a task is running; screens are for when the bot is idle");
-        if (p.openContainer != p.inventoryContainer) bot.conn()
-            .closeWindow();
-        if (!p.worldObj.blockExists(at[0], at[1], at[2]) || !Reach.canReach(p, at[0], at[1], at[2])) {
-            throw new RpcException("out_of_reach", "the block is out of reach; go next to it first");
-        }
+        EntityPlayerMP p = begin(bot);
+        reachable(p, at);
         if (side >= 0 && !Drawers.inFront(p, at[0], at[1], at[2], side)) {
             throw new RpcException("out_of_reach", "that face of the block cannot be clicked from where the bot stands; go to that side of it first");
         }
         int face = side >= 0 ? side : Reach.facingSide(p, at[0], at[1], at[2]);
         float[] where = hit != null ? hit : ContainerSession.middleOf(face);
         Motion.face(p, at[0] + where[0], at[1] + where[1], at[2] + where[2]);
-        boolean was = p.isSneaking();
-        if (sneak) p.setSneaking(true);
-        try {
-            if (item == null) ContainerSession.clickEmptyHanded(bot, at[0], at[1], at[2], face, where[0], where[1], where[2]);
-            else {
+        clicking(p, sneak, () -> {
+            if (item == null) {
+                ContainerSession.clickEmptyHanded(bot, at[0], at[1], at[2], face, where[0], where[1], where[2]);
+            } else {
                 hold(bot, item);
                 bot.conn().useOnBlock(at[0], at[1], at[2], face, where[0], where[1], where[2]);
             }
-        } finally {
-            if (sneak) p.setSneaking(was);
-        }
+        });
         if (bot.clickWasRefused(at[0], at[1], at[2])) throw RpcException.denied(bot.refused("opening that"));
         opened(bot, at);
         return look(bot);
+    }
+
+    /** Puts away what is open, for a bot that has nothing else to do. */
+    private static EntityPlayerMP begin(Bot bot) {
+        EntityPlayerMP p = bot.player();
+        if (!bot.tasks.idle()) throw new RpcException("busy", "a task is running; screens are for when the bot is idle");
+        if (p.openContainer != p.inventoryContainer) bot.conn().closeWindow();
+        return p;
+    }
+
+    private static void reachable(EntityPlayerMP p, int[] at) {
+        if (!p.worldObj.blockExists(at[0], at[1], at[2]) || !Reach.canReach(p, at[0], at[1], at[2])) {
+            throw new RpcException("out_of_reach", "the block is out of reach; go next to it first");
+        }
+    }
+
+    /** Clicks, sneaking when asked to and standing as before afterwards. */
+    private static void clicking(EntityPlayerMP p, boolean sneak, Runnable click) {
+        boolean was = p.isSneaking();
+        if (sneak) p.setSneaking(true);
+        try {
+            click.run();
+        } finally {
+            if (sneak) p.setSneaking(was);
+        }
     }
 
     private static void hold(Bot bot, ItemFilter item) {
@@ -92,23 +124,12 @@ public final class Screens {
     }
 
     private static JsonObject openPlain(Bot bot, int[] at, ItemFilter item, boolean sneak) {
-        EntityPlayerMP p = bot.player();
-        if (!bot.tasks.idle()) throw new RpcException("busy", "a task is running; screens are for when the bot is idle");
-        if (p.openContainer != p.inventoryContainer) bot.conn()
-            .closeWindow();
+        EntityPlayerMP p = begin(bot);
         if (item != null) {
             hold(bot, item);
-            boolean was = p.isSneaking();
-            if (sneak) p.setSneaking(true);
-            try {
-                bot.conn().useItem();
-            } finally {
-                if (sneak) p.setSneaking(was);
-            }
+            clicking(p, sneak, () -> bot.conn().useItem());
         } else {
-            if (!p.worldObj.blockExists(at[0], at[1], at[2]) || !Reach.canReach(p, at[0], at[1], at[2])) {
-                throw new RpcException("out_of_reach", "the block is out of reach; go next to it first");
-            }
+            reachable(p, at);
             Motion.face(p, at[0] + 0.5, at[1] + 0.5, at[2] + 0.5);
             ContainerSession.clickEmptyHanded(bot, at[0], at[1], at[2]);
             if (bot.clickWasRefused(at[0], at[1], at[2])) throw RpcException.denied(bot.refused("opening that"));
@@ -118,13 +139,11 @@ public final class Screens {
         if (item != null && !o.get("open")
             .getAsBoolean()) {
             // Some items open a screen only their mod's client draws: nothing will ever appear here.
-            JsonObject screen = alu.aiplayer.bot.ModClients.clientScreenOf(p.inventory.getCurrentItem());
+            JsonObject screen = ModClients.clientScreenOf(p.inventory.getCurrentItem());
             if (screen != null) {
-                JsonObject c = new JsonObject();
-                c.addProperty("screen", screen.get("screen").getAsString());
-                c.add("instead", screen.get("instead"));
-                c.addProperty("text", alu.aiplayer.bot.ModClients.clientOnlyText(screen));
-                o.add("clientOnly", c);
+                o.add("clientOnly", J.obj(
+                    "screen", screen.get("screen").getAsString(), "instead", screen.get("instead"),
+                    "text", ModClients.clientOnlyText(screen)));
             }
         }
         return o;
@@ -143,30 +162,25 @@ public final class Screens {
             c.getClass()
                 .getSimpleName());
         JsonArray slots = new JsonArray();
-        ItemStack probe = new ItemStack(net.minecraft.init.Blocks.cobblestone);
+        ItemStack probe = new ItemStack(Blocks.cobblestone);
         // The block whose screen this is, if it was opened on one: a GregTech machine says what each of its slots is for.
         int[] where = AT.get(bot.name);
-        net.minecraft.tileentity.TileEntity block = where == null || !p.worldObj.blockExists(where[0], where[1], where[2]) ? null
+        TileEntity block = where == null || !p.worldObj.blockExists(where[0], where[1], where[2]) ? null
             : p.worldObj.getTileEntity(where[0], where[1], where[2]);
         boolean gt = block != null && Machines.inputSlots(block) != null;
         for (Object each : c.inventorySlots) {
             Slot s = (Slot) each;
-            JsonObject j = new JsonObject();
-            j.addProperty("slot", s.slotNumber);
+            JsonObject j = J.obj("slot", s.slotNumber);
             ItemStack shown = s.getStack();
             boolean own = ContainerSession.isOwnSlot(p, s);
             if (own) j.addProperty("own", true);
-            if (shown != null) {
-                JsonObject item = Names.describe(shown);
-                j.add("item", item);
-            }
+            if (shown != null) j.add("item", Names.describe(shown));
             if (!own) {
                 // Where the screen draws it (pixels from its top left corner) and what kind of slot its code made it:
                 // a player reads a screen by its layout, and the kind's name often says what the slot is for.
                 // (Screens that lay their slots out themselves, GregTech's among them, leave these at a stand-in value.)
                 if (Math.abs(s.xDisplayPosition) < 10000 && Math.abs(s.yDisplayPosition) < 10000) {
-                    j.addProperty("x", s.xDisplayPosition);
-                    j.addProperty("y", s.yDisplayPosition);
+                    J.put(j, "x", s.xDisplayPosition, "y", s.yDisplayPosition);
                 }
                 if (s.getClass() != Slot.class) j.addProperty("class", s.getClass().getSimpleName());
                 String role = null;
@@ -197,12 +211,11 @@ public final class Screens {
             if (own && shown == null) continue;
             slots.add(j);
         }
-        o.add("slots", slots);
-        o.addProperty("slotCount", c.inventorySlots.size());
+        J.put(o, "slots", slots, "slotCount", c.inventorySlots.size());
         // What the screen has besides slots: switches, choices, further panels, fluid slots, buttons; and the buttons
         // only a mod's client draws on it.
         JsonArray controls = Controls.list(c);
-        for (com.google.gson.JsonElement e : alu.aiplayer.bot.ModClients.controls(c)) controls.add(e);
+        for (JsonElement e : ModClients.controls(c)) controls.add(e);
         if (controls.size() > 0) o.add("controls", controls);
         ItemStack held = p.inventory.getItemStack();
         if (held != null) o.add("cursor", Names.describe(held));
@@ -214,21 +227,21 @@ public final class Screens {
 
     private static boolean takesSomeKind(Slot s) {
         if (kindProbes == null) {
-            java.util.List<ItemStack> probes = new java.util.ArrayList<>();
-            probes.add(new ItemStack(net.minecraft.init.Items.coal));
-            probes.add(new ItemStack(net.minecraft.init.Items.bucket));
-            probes.add(new ItemStack(net.minecraft.init.Items.water_bucket));
-            probes.add(new ItemStack(net.minecraft.init.Items.iron_pickaxe));
-            net.minecraft.item.Item cell = Names.item("IC2:itemCellEmpty");
+            List<ItemStack> probes = new ArrayList<>();
+            probes.add(new ItemStack(Items.coal));
+            probes.add(new ItemStack(Items.bucket));
+            probes.add(new ItemStack(Items.water_bucket));
+            probes.add(new ItemStack(Items.iron_pickaxe));
+            Item cell = Names.item("IC2:itemCellEmpty");
             if (cell != null) probes.add(new ItemStack(cell));
             kindProbes = probes.toArray(new ItemStack[0]);
         }
-        for (ItemStack probe : kindProbes) {
-            try {
-                if (s.isItemValid(probe)) return true;
-            } catch (Throwable ignored) {}
-        }
+        for (ItemStack probe : kindProbes) if (takes(s, probe)) return true;
         return false;
+    }
+
+    private static boolean takes(Slot s, ItemStack stack) {
+        return Reflect.or(false, () -> s.isItemValid(stack));
     }
 
     /** One of every item the game has (each at meta 0), to ask a slot whether it takes anything at all. */
@@ -237,9 +250,9 @@ public final class Screens {
     /** A few of the game's items an empty slot takes, when the bot carries none: [{id, meta, name}], at most 4. */
     private static JsonArray anyThatFit(Slot s) {
         if (everyItem == null) {
-            java.util.List<ItemStack> all = new java.util.ArrayList<>();
-            for (Object o : net.minecraft.item.Item.itemRegistry) {
-                if (o instanceof net.minecraft.item.Item) all.add(new ItemStack((net.minecraft.item.Item) o, 1, 0));
+            List<ItemStack> all = new ArrayList<>();
+            for (Object o : Item.itemRegistry) {
+                if (o instanceof Item item) all.add(new ItemStack(item, 1, 0));
             }
             everyItem = all.toArray(new ItemStack[0]);
         }
@@ -267,16 +280,11 @@ public final class Screens {
      */
     private static JsonArray carriedThatFit(EntityPlayerMP p, Slot s) {
         JsonArray out = new JsonArray();
-        java.util.Set<String> seen = new java.util.HashSet<>();
+        Set<String> seen = new HashSet<>();
         for (int i = -1; i < Inventories.CARRY_SLOTS && out.size() < 8; i++) {
             ItemStack carried = i < 0 ? p.inventory.getItemStack() : p.inventory.mainInventory[i];
             if (carried == null || !seen.add(Names.itemId(carried.getItem()) + "/" + carried.getItemDamage())) continue;
-            try {
-                if (!s.isItemValid(carried)) continue;
-            } catch (Throwable t) {
-                continue;
-            }
-            out.add(Kinds.of(carried));
+            if (takes(s, carried)) out.add(Kinds.of(carried));
         }
         return out;
     }
@@ -287,9 +295,7 @@ public final class Screens {
      */
     public static JsonObject click(Bot bot, int slot, int button, boolean shift) {
         EntityPlayerMP p = bot.player();
-        if (!bot.tasks.idle()) throw new RpcException("busy", "a task is running");
-        Container c = p.openContainer;
-        if (c == null || c == p.inventoryContainer) throw RpcException.badRequest("no screen is open; open one first");
+        Container c = open(bot);
         if (slot < 0 || slot >= c.inventorySlots.size()) throw RpcException.badRequest("the screen has no slot " + slot);
         if (button != 0 && button != 1) throw RpcException.badRequest("button is 0 (left) or 1 (right)");
         try {
@@ -308,7 +314,7 @@ public final class Screens {
      */
     public static JsonObject press(Bot bot, String panel, String key, int button, boolean shift) {
         Container c = open(bot);
-        if (!alu.aiplayer.bot.ModClients.pressControl(bot, c, key)) {
+        if (!ModClients.pressControl(bot, c, key)) {
             Controls.press(c, panel, key, button, shift);
             c.detectAndSendChanges();
         }
@@ -317,9 +323,9 @@ public final class Screens {
     }
 
     /** Sets one of the screen's controls to a value; see {@link Controls#set}. */
-    public static JsonObject set(Bot bot, String panel, String key, com.google.gson.JsonElement value) {
+    public static JsonObject set(Bot bot, String panel, String key, JsonElement value) {
         Container c = open(bot);
-        if (!alu.aiplayer.bot.ModClients.setControl(bot, c, key, value)) Controls.set(c, panel, key, value);
+        if (!ModClients.setControl(bot, c, key, value)) Controls.set(c, panel, key, value);
         c.detectAndSendChanges();
         changed(bot);
         return look(bot);
@@ -341,12 +347,9 @@ public final class Screens {
             p.inventory.setItemStack(null);
             if (!p.inventory.addItemStackToInventory(held)) p.dropPlayerItemWithRandomChoice(held, false);
         }
-        if (p.openContainer != p.inventoryContainer) bot.conn()
-            .closeWindow();
+        if (p.openContainer != p.inventoryContainer) bot.conn().closeWindow();
         changed(bot);
         opened(bot, null);
-        JsonObject o = new JsonObject();
-        o.addProperty("open", false);
-        return o;
+        return J.obj("open", false);
     }
 }

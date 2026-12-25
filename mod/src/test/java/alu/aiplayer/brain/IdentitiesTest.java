@@ -30,21 +30,21 @@ class IdentitiesTest {
     void whatWasSavedIsReadBack() throws IOException {
         Identities a = new Identities(tmp.toFile());
         Identities.Identity made = a.create("Beta", "mines", "terse\nand kind", "Notch", 1000);
-        a.started(made.id, 2000);
-        a.change(made.id, null, "", "Jeb_");
-        a.save(made.id);
+        a.started(made.id(), 2000);
+        a.change(made.id(), null, "", "Jeb_");
+        a.save(made.id());
 
         Identities b = new Identities(tmp.toFile());
         assertTrue(b.load()
             .isEmpty());
         Identities.Identity read = b.find("beta");
-        assertEquals("Beta", read.name);
-        assertEquals("mines", read.job);
-        assertEquals("", read.style);
-        assertEquals("Jeb_", read.skin);
-        assertEquals(1000, read.createdAt);
-        assertEquals(2000, read.lastStartedAt);
-        assertEquals("{style=, skin=Jeb_}", read.pending.toString());
+        assertEquals("Beta", read.name());
+        assertEquals("mines", read.job());
+        assertEquals("", read.style());
+        assertEquals("Jeb_", read.skin());
+        assertEquals(1000, read.createdAt());
+        assertEquals(2000, read.lastStartedAt());
+        assertEquals("{style=, skin=Jeb_}", read.pending().toString());
         assertEquals(read, b.findByName("BETA"));
     }
 
@@ -57,9 +57,9 @@ class IdentitiesTest {
             .isEmpty());
         Identities.Identity g = ids.find("gamma");
         assertNotNull(g);
-        assertEquals("Gamma", g.name);
-        assertEquals(0, g.createdAt);
-        assertEquals("", g.job);
+        assertEquals("Gamma", g.name());
+        assertEquals(0, g.createdAt());
+        assertEquals("", g.job());
     }
 
     @Test
@@ -84,8 +84,8 @@ class IdentitiesTest {
     void aNewIdDoesNotLandInADirectoryThatIsThere() {
         new File(tmp.toFile(), "beta").mkdirs();
         Identities ids = new Identities(tmp.toFile());
-        assertEquals("beta-2", ids.create("Beta", null, null, null, 1).id);
+        assertEquals("beta-2", ids.create("Beta", null, null, null, 1).id());
         String longName = "ABCDEFGHIJKLMNOP";
-        assertEquals("abcdefghijklmnop", ids.create(longName, null, null, null, 1).id);
+        assertEquals("abcdefghijklmnop", ids.create(longName, null, null, null, 1).id());
     }
 }

@@ -1,26 +1,21 @@
 package alu.aiplayer.brain;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
-import java.io.Reader;
 import java.net.HttpURLConnection;
 import java.net.Proxy;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
@@ -31,10 +26,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+
+import alu.aiplayer.util.AtomicFile;
+import alu.aiplayer.util.J;
 
 /**
  * Puts on disk what a brain process is made of, and vouches for it before each start: the brain this jar carries
@@ -102,8 +101,7 @@ public final class BrainRuntime {
         public final Reason reason;
 
         Unavailable(Reason reason, String message) {
-            super(message);
-            this.reason = reason;
+            this(reason, message, null);
         }
 
         Unavailable(Reason reason, String message, Throwable cause) {
@@ -112,18 +110,8 @@ public final class BrainRuntime {
         }
     }
 
-    private static final class Manifest {
-
-        final String brainSha256;
-        final Map<String, String> files;
-        final NodePins node;
-
-        Manifest(String brainSha256, Map<String, String> files, NodePins node) {
-            this.brainSha256 = brainSha256;
-            this.files = files;
-            this.node = node;
-        }
-    }
+    @Desugar
+    private record Manifest(String brainSha256, Map<String, String> files, NodePins node) {}
 
     private final File root;
     private final String platform;
@@ -197,7 +185,7 @@ public final class BrainRuntime {
     }
 
     public synchronized String nodeVersion() throws IOException {
-        return pins().version;
+        return pins().version();
     }
 
     /** Where the brain is unpacked; the working directory of a brain process. */
@@ -233,7 +221,7 @@ public final class BrainRuntime {
         File dir = brainDir();
         String problem = treeProblem(dir, manifest().files);
         if (problem != null) {
-            throw new Unavailable(Reason.MISMATCH, "the brain in " + dir + " is not what this jar carries: " + problem);
+            throw mismatch("the brain in " + dir + " is not what this jar carries: " + problem);
         }
         return dir;
     }
@@ -243,17 +231,15 @@ public final class BrainRuntime {
         NodePins.Build build = build();
         File node = nodeFile();
         if (!node.isFile()) {
-            throw new Unavailable(Reason.MISMATCH, "Node is not installed: " + node + " is missing");
+            throw mismatch("Node is not installed: " + node + " is missing");
         }
         String actual = Hashes.sha256(node);
-        if (!actual.equals(build.binarySha256)) {
-            throw new Unavailable(
-                Reason.MISMATCH,
-                node + " is not the official Node " + pins().version
+        if (!actual.equals(build.binarySha256())) {
+            throw mismatch(node + " is not the official Node " + pins().version()
                     + " binary (sha256 "
                     + actual
                     + ", expected "
-                    + build.binarySha256
+                    + build.binarySha256()
                     + "); delete it to have it installed again");
         }
         return node;
@@ -263,40 +249,25 @@ public final class BrainRuntime {
 
     private Manifest manifest() throws IOException {
         if (manifest != null) return manifest;
-        JsonObject json;
-        try (InputStream in = resources.open(MANIFEST_RESOURCE)) {
-            if (in == null) throw noBrain();
-            try (InputStream probe = resources.open(BRAIN_RESOURCE)) {
-                if (probe == null) throw noBrain();
-            }
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            EntryPaths.copy(in, bytes, MAX_MANIFEST_BYTES, MANIFEST_RESOURCE);
-            Reader reader = new InputStreamReader(new ByteArrayInputStream(bytes.toByteArray()), StandardCharsets.UTF_8);
-            JsonElement parsed = new JsonParser().parse(reader);
-            if (!parsed.isJsonObject()) throw new IOException(MANIFEST_RESOURCE + " is not a JSON object");
-            json = parsed.getAsJsonObject();
-        } catch (JsonParseException e) {
-            throw new IOException(MANIFEST_RESOURCE + " is not valid JSON", e);
+        try (InputStream probe = resources.open(BRAIN_RESOURCE)) {
+            if (probe == null) throw noBrain();
         }
+        JsonObject json = json(MANIFEST_RESOURCE);
+        if (json == null) throw noBrain();
         String sha = NodePins.string(json, "brainSha256");
         if (!Hashes.isSha256(sha)) throw new IOException(MANIFEST_RESOURCE + " has no brainSha256");
-        JsonElement list = json.get("files");
-        if (list == null || !list.isJsonObject()) throw new IOException(MANIFEST_RESOURCE + " has no files");
+        JsonObject list = J.object(json, "files");
+        if (list == null) throw new IOException(MANIFEST_RESOURCE + " has no files");
         Map<String, String> files = new LinkedHashMap<>();
-        for (Map.Entry<String, JsonElement> e : list.getAsJsonObject()
-            .entrySet()) {
-            String hash = e.getValue()
-                .isJsonPrimitive()
-                    ? e.getValue()
-                        .getAsString()
-                    : null;
+        for (Map.Entry<String, JsonElement> e : list.entrySet()) {
+            String hash = NodePins.string(list, e.getKey());
             if (!Hashes.isSha256(hash)) throw new IOException(MANIFEST_RESOURCE + " has no sha256 for " + e.getKey());
             files.put(EntryPaths.checked(e.getKey()), hash);
         }
         if (files.isEmpty()) throw new IOException(MANIFEST_RESOURCE + " lists no files");
-        JsonElement node = json.get("node");
-        if (node == null || !node.isJsonObject()) throw new IOException(MANIFEST_RESOURCE + " has no node pins");
-        manifest = new Manifest(sha, Collections.unmodifiableMap(files), NodePins.parse(node.getAsJsonObject()));
+        JsonObject node = J.object(json, "node");
+        if (node == null) throw new IOException(MANIFEST_RESOURCE + " has no node pins");
+        manifest = new Manifest(sha, Collections.unmodifiableMap(files), NodePins.parse(node));
         return manifest;
     }
 
@@ -307,19 +278,29 @@ public final class BrainRuntime {
             pins = manifest().node;
         } catch (Unavailable e) {
             if (e.reason != Reason.NO_BRAIN) throw e;
-            try (InputStream in = resources.open(PINS_RESOURCE)) {
-                if (in == null) throw e;
-                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                EntryPaths.copy(in, bytes, MAX_MANIFEST_BYTES, PINS_RESOURCE);
-                JsonElement parsed = new JsonParser()
-                    .parse(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
-                if (!parsed.isJsonObject()) throw new IOException(PINS_RESOURCE + " is not a JSON object");
-                pins = NodePins.parse(parsed.getAsJsonObject());
-            } catch (JsonParseException bad) {
-                throw new IOException(PINS_RESOURCE + " is not valid JSON", bad);
-            }
+            JsonObject own = json(PINS_RESOURCE);
+            if (own == null) throw e;
+            pins = NodePins.parse(own);
         }
         return pins;
+    }
+
+    /** A JSON object the jar carries, or null when it has no such resource. */
+    private JsonObject json(String name) throws IOException {
+        try (InputStream in = resources.open(name)) {
+            if (in == null) return null;
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            EntryPaths.copy(in, bytes, MAX_MANIFEST_BYTES, name);
+            JsonElement parsed = new JsonParser().parse(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+            if (!parsed.isJsonObject()) throw new IOException(name + " is not a JSON object");
+            return parsed.getAsJsonObject();
+        } catch (JsonParseException e) {
+            throw new IOException(name + " is not valid JSON", e);
+        }
+    }
+
+    private static Unavailable mismatch(String message) {
+        return new Unavailable(Reason.MISMATCH, message);
     }
 
     private static Unavailable noBrain() {
@@ -337,9 +318,7 @@ public final class BrainRuntime {
             if (part.getName()
                 .equals("node_modules")) {
                 // Node refuses to run TypeScript that lies under a node_modules directory.
-                throw new Unavailable(
-                    Reason.MISMATCH,
-                    "the server directory is inside a node_modules directory (" + dir
+                throw mismatch("the server directory is inside a node_modules directory (" + dir
                         + "); Node will not run the brain from there");
             }
         }
@@ -353,7 +332,7 @@ public final class BrainRuntime {
             try {
                 unpackBrain(m, tmp);
                 deleteTree(dir);
-                move(tmp, dir);
+                AtomicFile.move(tmp.toPath(), dir.toPath());
             } finally {
                 deleteTree(tmp);
             }
@@ -374,9 +353,7 @@ public final class BrainRuntime {
         }
         String actual = Hashes.hex(md.digest());
         if (!actual.equals(m.brainSha256)) {
-            throw new Unavailable(
-                Reason.MISMATCH,
-                "the jar is damaged: " + BRAIN_RESOURCE
+            throw mismatch("the jar is damaged: " + BRAIN_RESOURCE
                     + " has sha256 "
                     + actual
                     + ", its manifest says "
@@ -384,9 +361,7 @@ public final class BrainRuntime {
         }
         String problem = treeProblem(into, m.files);
         if (problem != null) {
-            throw new Unavailable(
-                Reason.MISMATCH,
-                "the jar is damaged: " + BRAIN_RESOURCE + " does not hold what its manifest lists: " + problem);
+            throw mismatch("the jar is damaged: " + BRAIN_RESOURCE + " does not hold what its manifest lists: " + problem);
         }
     }
 
@@ -403,21 +378,15 @@ public final class BrainRuntime {
 
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-                String name = base.relativize(file)
-                    .toString()
-                    .replace(File.separatorChar, '/');
+                String name = base.relativize(file).toString().replace(File.separatorChar, '/');
                 String expected = files.get(name);
                 if (expected == null || !attrs.isRegularFile()) {
                     problem[0] = "unexpected " + (attrs.isSymbolicLink() ? "link " : "file ") + name;
-                    return FileVisitResult.TERMINATE;
-                }
-                if (!Hashes.sha256(file.toFile())
-                    .equals(expected)) {
+                } else if (!Hashes.sha256(file.toFile()).equals(expected)) {
                     problem[0] = name + " was changed";
-                    return FileVisitResult.TERMINATE;
                 }
                 seen.add(name);
-                return FileVisitResult.CONTINUE;
+                return problem[0] == null ? FileVisitResult.CONTINUE : FileVisitResult.TERMINATE;
             }
         });
         if (problem[0] != null) return problem[0];
@@ -431,11 +400,11 @@ public final class BrainRuntime {
 
     private NodePins.Build build() throws IOException {
         NodePins pins = pins();
-        NodePins.Build build = platform == null ? null : pins.platforms.get(platform);
+        NodePins.Build build = platform == null ? null : pins.platforms().get(platform);
         if (build == null) {
             throw new Unavailable(
                 Reason.UNSUPPORTED_PLATFORM,
-                "unsupported platform: there is no official Node " + pins.version
+                "unsupported platform: there is no official Node " + pins.version()
                     + " build for "
                     + (platform == null ? Platform.describe() : platform)
                     + ", so no brain can run on this machine");
@@ -444,7 +413,7 @@ public final class BrainRuntime {
     }
 
     private File nodeFile() throws IOException {
-        File dir = new File(new File(root, "node"), pins().version + "-" + platform);
+        File dir = new File(new File(root, "node"), pins().version() + "-" + platform);
         return new File(dir, platform.startsWith("win-") ? "node.exe" : "node");
     }
 
@@ -453,72 +422,68 @@ public final class BrainRuntime {
         File node = nodeFile();
         File dir = node.getParentFile();
         if (!node.isFile() || !Hashes.sha256(node)
-            .equals(build.binarySha256)) {
-            File archive = new File(downloadsDir(), build.archiveName);
+            .equals(build.binarySha256())) {
+            File archive = new File(downloadsDir(), build.archiveName());
             boolean downloaded = !archive.isFile();
             if (downloaded) {
                 download(build, archive);
             } else {
                 String actual = Hashes.sha256(archive);
-                if (!actual.equals(build.archiveSha256)) {
-                    throw new Unavailable(
-                        Reason.MISMATCH,
-                        archive + " is not the official archive (sha256 "
+                if (!actual.equals(build.archiveSha256())) {
+                    throw mismatch(archive + " is not the official archive (sha256 "
                             + actual
                             + ", expected "
-                            + build.archiveSha256
+                            + build.archiveSha256()
                             + "); replace it with "
-                            + build.url
+                            + build.url()
                             + " or delete it so that it is downloaded");
                 }
             }
-            if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
+            AtomicFile.makeDir(dir);
             File tmp = new File(dir, "." + node.getName() + ".unpacking");
             try {
                 boolean found;
-                if (build.archiveName.endsWith(".zip")) {
-                    found = ZipFiles.extractEntry(archive, build.binaryPath, tmp, MAX_NODE_BINARY_BYTES);
+                if (build.archiveName().endsWith(".zip")) {
+                    found = ZipFiles.extractEntry(archive, build.binaryPath(), tmp, MAX_NODE_BINARY_BYTES);
                 } else {
                     try (InputStream in = new FileInputStream(archive)) {
-                        found = TarGz.extractEntry(in, build.binaryPath, tmp, MAX_NODE_BINARY_BYTES);
+                        found = TarGz.extractEntry(in, build.binaryPath(), tmp, MAX_NODE_BINARY_BYTES);
                     }
                 }
                 if (!found) {
-                    throw new Unavailable(Reason.MISMATCH, archive + " has no " + build.binaryPath);
+                    throw mismatch(archive + " has no " + build.binaryPath());
                 }
                 String actual = Hashes.sha256(tmp);
-                if (!actual.equals(build.binarySha256)) {
-                    throw new Unavailable(
-                        Reason.MISMATCH,
-                        build.binaryPath + " in "
+                if (!actual.equals(build.binarySha256())) {
+                    throw mismatch(build.binaryPath() + " in "
                             + archive
                             + " has sha256 "
                             + actual
                             + ", expected "
-                            + build.binarySha256);
+                            + build.binarySha256());
                 }
                 // Not on a POSIX file system there is no such bit, and nothing to set.
                 tmp.setExecutable(true, true);
-                move(tmp, node);
+                AtomicFile.move(tmp.toPath(), node.toPath());
             } finally {
                 Files.deleteIfExists(tmp.toPath());
             }
             if (downloaded) Files.deleteIfExists(archive.toPath());
-            log.accept("Installed Node " + pins().version + " for " + platform + " to " + node);
+            log.accept("Installed Node " + pins().version() + " for " + platform + " to " + node);
         }
         removeOthers(dir.getParentFile(), dir.getName(), "Node");
     }
 
     private void download(NodePins.Build build, File archive) throws IOException {
-        String url = build.url;
+        String url = build.url();
         if (!nodeMirror.isEmpty()) {
-            url = nodeMirror.replaceAll("/+$", "") + "/v" + pins().version + "/" + build.archiveName;
+            url = nodeMirror.replaceAll("/+$", "") + "/v" + pins().version() + "/" + build.archiveName();
         }
         File dir = archive.getParentFile();
-        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
-        File part = new File(dir, build.archiveName + ".part");
-        String hint = "; to install without a download, put " + build.url + " into " + dir;
-        log.accept("Downloading Node " + pins().version + " for " + platform + " from " + url);
+        AtomicFile.makeDir(dir);
+        File part = new File(dir, build.archiveName() + ".part");
+        String hint = "; to install without a download, put " + build.url() + " into " + dir;
+        log.accept("Downloading Node " + pins().version() + " for " + platform + " from " + url);
         MessageDigest md = Hashes.sha256();
         try {
             try (InputStream in = new DigestInputStream(fetcher.open(url), md);
@@ -528,18 +493,18 @@ public final class BrainRuntime {
                 throw new Unavailable(Reason.DOWNLOAD, "cannot download " + url + ": " + e.getMessage() + hint, e);
             }
             String actual = Hashes.hex(md.digest());
-            if (!actual.equals(build.archiveSha256)) {
+            if (!actual.equals(build.archiveSha256())) {
                 throw new Unavailable(
                     Reason.DOWNLOAD,
                     "what " + url
                         + " sent is not the official archive (sha256 "
                         + actual
                         + ", expected "
-                        + build.archiveSha256
+                        + build.archiveSha256()
                         + ")"
                         + hint);
             }
-            move(part, archive);
+            AtomicFile.move(part.toPath(), archive.toPath());
         } finally {
             Files.deleteIfExists(part.toPath());
         }
@@ -555,18 +520,6 @@ public final class BrainRuntime {
                 .equals(keep)) continue;
             deleteTree(f);
             log.accept("Removed the old " + what + " " + f.getName());
-        }
-    }
-
-    private static void move(File from, File to) throws IOException {
-        try {
-            Files.move(
-                from.toPath(),
-                to.toPath(),
-                StandardCopyOption.ATOMIC_MOVE,
-                StandardCopyOption.REPLACE_EXISTING);
-        } catch (AtomicMoveNotSupportedException e) {
-            Files.move(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

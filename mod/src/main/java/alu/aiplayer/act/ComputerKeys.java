@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import com.github.bsideup.jabel.Desugar;
+
 /**
  * What a client sends to an OpenComputers screen for a key: a character and a key code, once going down and once
  * coming up. The codes are LWJGL 2's, laid out as on a US keyboard, since that is what the programs on the computer
@@ -21,17 +23,8 @@ public final class ComputerKeys {
     public static final int ENTER = 28;
 
     /** One key going down or coming up. */
-    public static final class Stroke {
-
-        public final boolean down;
-        public final char character;
-        public final int code;
-
-        Stroke(boolean down, char character, int code) {
-            this.down = down;
-            this.character = character;
-            this.code = code;
-        }
+    @Desugar
+    public record Stroke(boolean down, char character, int code) {
 
         @Override
         public String toString() {
@@ -69,27 +62,23 @@ public final class ComputerKeys {
         named("f11", 0, 87);
         named("f12", 0, 88);
 
-        row("1234567890-=", 2);
-        row("qwertyuiop[]", 16);
-        row("asdfghjkl;'`", 30);
-        row("\\zxcvbnm,./", 43);
+        row(PLAIN, "1234567890-=", 2);
+        row(PLAIN, "qwertyuiop[]", 16);
+        row(PLAIN, "asdfghjkl;'`", 30);
+        row(PLAIN, "\\zxcvbnm,./", 43);
         PLAIN.put(' ', 57);
-        shiftedRow("!@#$%^&*()_+", 2);
-        shiftedRow("QWERTYUIOP{}", 16);
-        shiftedRow("ASDFGHJKL:\"~", 30);
-        shiftedRow("|ZXCVBNM<>?", 43);
+        row(SHIFTED, "!@#$%^&*()_+", 2);
+        row(SHIFTED, "QWERTYUIOP{}", 16);
+        row(SHIFTED, "ASDFGHJKL:\"~", 30);
+        row(SHIFTED, "|ZXCVBNM<>?", 43);
     }
 
     private static void named(String name, int character, int code) {
         NAMED.put(name, new int[] { character, code });
     }
 
-    private static void row(String keys, int first) {
-        for (int i = 0; i < keys.length(); i++) PLAIN.put(keys.charAt(i), first + i);
-    }
-
-    private static void shiftedRow(String keys, int first) {
-        for (int i = 0; i < keys.length(); i++) SHIFTED.put(keys.charAt(i), first + i);
+    private static void row(Map<Character, Integer> codes, String keys, int first) {
+        for (int i = 0; i < keys.length(); i++) codes.put(keys.charAt(i), first + i);
     }
 
     /** The names {@link #chord} knows besides single characters, for an error message. */
