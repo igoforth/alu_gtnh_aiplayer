@@ -165,9 +165,8 @@ class BrainRuntimeTest {
             for (Unavailable e : Arrays
                 .asList(refused(rt::prepare), refused(rt::verifyBrain), refused(rt::nodeBinary))) {
                 assertEquals(Reason.NO_BRAIN, e.reason);
-                assertTrue(
-                    e.getMessage()
-                        .startsWith("this build carries no brain"),
+                assertEquals(
+                    "this build carries no brain (it was built without one); install a release jar to run AI players",
                     e.getMessage());
             }
             resources.put(missing, kept);

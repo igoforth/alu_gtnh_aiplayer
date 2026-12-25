@@ -117,10 +117,7 @@ public final class MeNetworks {
     private static final OptionalMod MOD = new OptionalMod(
         "Applied Energistics 2 is installed but not in a form this mod knows; ME terminals are not used",
         Loader.isModLoaded("appliedenergistics2"),
-        () -> {
-            if (Loader.isModLoaded("appliedenergistics2")) Ae2.check();
-            else throw new ClassNotFoundException("appliedenergistics2");
-        });
+        () -> Ae2.check());
 
     /** What {@code read} gives; {@code otherwise} without the mod or when it fails, which is logged as the complaint. */
     private static <T> T ask(T otherwise, String complaint, Callable<T> read) {

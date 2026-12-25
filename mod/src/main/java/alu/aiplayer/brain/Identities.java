@@ -56,6 +56,10 @@ public final class Identities {
     public record Identity(String id, String name, String job, String style, String skin, long createdAt,
         long lastStartedAt, Map<String, String> pending) {
 
+        public Identity {
+            pending = Collections.unmodifiableMap(new LinkedHashMap<>(pending));
+        }
+
         /** The same bot with another name, start time and pending changes. */
         private Identity with(String name, long lastStartedAt, Map<String, String> pending) {
             return new Identity(id, name, job, style, skin, createdAt, lastStartedAt, pending);

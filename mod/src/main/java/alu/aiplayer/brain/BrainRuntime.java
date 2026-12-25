@@ -306,7 +306,7 @@ public final class BrainRuntime {
     private static Unavailable noBrain() {
         return new Unavailable(
             Reason.NO_BRAIN,
-            "this build carries no brain (it was built without one, null); install a release jar to run AI players");
+            "this build carries no brain (it was built without one); install a release jar to run AI players");
     }
 
     // ---- the brain ----

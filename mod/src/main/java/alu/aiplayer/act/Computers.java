@@ -183,7 +183,11 @@ public final class Computers {
         }
 
         private static li.cil.oc.api.network.Node nodeOf(Object o) {
-            return o instanceof li.cil.oc.api.network.Environment e ? Reflect.or(null, e::node) : null;
+            try {
+                return o instanceof li.cil.oc.api.network.Environment e ? e.node() : null;
+            } catch (RuntimeException e) {
+                return null;
+            }
         }
 
         private static Object hostOf(li.cil.oc.api.network.Node node) {

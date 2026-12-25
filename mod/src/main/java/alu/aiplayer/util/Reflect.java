@@ -64,7 +64,8 @@ public final class Reflect {
         try {
             known(c, method, () -> c.getMethod(method));
             return true;
-        } catch (ReflectiveOperationException e) {
+        } catch (Exception | LinkageError e) {
+            // A class whose methods name a class that is not installed cannot be asked for any of them.
             ABSENT.computeIfAbsent(c, k -> ConcurrentHashMap.newKeySet()).add(method);
             return false;
         }

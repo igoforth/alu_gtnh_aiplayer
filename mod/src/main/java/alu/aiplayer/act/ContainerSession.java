@@ -444,8 +444,10 @@ public final class ContainerSession {
     }
 
     /** Ends the transfer: nothing more is clicked, and the session fails with this. */
-    private boolean stop(String message) {
-        return stop(message);
+    boolean stop(String message) {
+        failCode = "invalid";
+        failMessage = message;
+        return false;
     }
 
     private static final String CURSOR_TAKEN = "the cursor already holds an item; clear it before transferring";

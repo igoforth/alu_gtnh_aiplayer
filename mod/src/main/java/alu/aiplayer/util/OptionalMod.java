@@ -16,16 +16,25 @@ public final class OptionalMod {
     private Lookup lookup;
     private boolean usable;
 
-    /** @param complaint what to log when the mod is installed but the lookup fails; null to say nothing */
+    /**
+     * For a mod that shows by its classes whether it is there: a class that is missing means it is not.
+     *
+     * @param complaint what to log when the mod is installed but the lookup fails; null to say nothing
+     */
     public OptionalMod(String complaint, Lookup lookup) {
-        this(complaint, false, lookup);
+        this.complaint = complaint;
+        this.installed = false;
+        this.lookup = lookup;
     }
 
-    /** @param installed whether the mod is known to be there, so that a class it lacks is worth the complaint too */
+    /**
+     * For a mod known to be there or not: nothing is looked up when it is not, and when it is, a class it lacks is
+     * worth the complaint too.
+     */
     public OptionalMod(String complaint, boolean installed, Lookup lookup) {
         this.complaint = complaint;
         this.installed = installed;
-        this.lookup = lookup;
+        this.lookup = installed ? lookup : null;
     }
 
     public synchronized boolean usable() {
