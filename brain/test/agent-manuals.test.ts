@@ -148,7 +148,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     assert.match(talk, /The work line wakes itself when its tasks and routines end\. Its questions and what it leaves when it stops arrive under "For you to handle"; its other reports are background, unless you handed the job over with reports: "all"\./)
     // When public chat wakes it, and that listening for a reply is its own choice
     assert.match(talk, /\n- Chat wakes you when it carries your name; whispers and direct messages from your owners always do\. Add listen to a say or whisper that expects a reply: it covers one reply, so add it each time you ask\.\n/)
-    assert.match(work, /That text wakes the talk line once you have stopped \(no task on the body, no routine running\)\. Midway, use report, /)
+    assert.match(work, /That text wakes the talk line once you have stopped \(no task on the body, no routine running\)\. Use report, /)
     assert.match(work, /# Work is done through tasks/)
     assert.equal(work.includes('# Speaking style'), false)
     // The prompt doesn't present tools only the other line has as "yours": the work line's doesn't mention
