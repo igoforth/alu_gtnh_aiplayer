@@ -150,7 +150,7 @@ const FULL_NOTE = (): string =>
   _('[System] Your context is nearly full. Tools cannot be called in this step. What you write next is handed back as is: what you have found and thought so far, and what you have not finished looking into.')
 
 const FINAL_NOTE = (steps: number): string =>
-  _('[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step. What you write next is handed back as it is: what you have found and thought so far, and what you have not finished looking into.', { steps })
+  _('[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step. What you write next is handed back as is: what you have found and thought so far, and what you have not finished looking into.', { steps })
 
 export class Helpers {
   /** The limits helpers run with: the configured ones, held to what their model's context window allows. */

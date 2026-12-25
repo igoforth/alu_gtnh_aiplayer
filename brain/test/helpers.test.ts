@@ -394,7 +394,7 @@ describe('helpers: how they end', () => {
     await askedInAll(h, h.talk, 1)
     assert.equal(h.helper!.requests.length, 4)
     assert.deepEqual(h.helper!.requests[3]!.tools.map((x) => x.name), h.helper!.requests[0]!.tools.map((x) => x.name))
-    assert.match(h.helper!.lastUserText(3), /\n\[System\] You have reached the 3-step limit\. Tools cannot be called in this step\. What you write next is handed back as it is: what you have found and thought so far, and what you have not finished looking into\.$/)
+    assert.match(h.helper!.lastUserText(3), /\n\[System\] You have reached the 3-step limit\. Tools cannot be called in this step\. What you write next is handed back as is: what you have found and thought so far, and what you have not finished looking into\.$/)
     const seen = h.talk.lastUserText(0)
     assert.match(seen, /Helper h1, which you sent out, reached the step limit \(4 steps, \d+ seconds?\)\. It reached the 3-step limit for each helper; this is what it wrote in its most recent step\. It also wanted to call 1 tool in this step; that call was not run\.\n/)
     assert.ok(seen.includes('  What it handed back (verbatim; only you can see it):\nConclusion: 64 steel ingots, 32 missing; the recipe is not finished.'))

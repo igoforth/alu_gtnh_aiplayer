@@ -2253,7 +2253,7 @@ msgstr ""
 
 #. Keep the placeholders: {{steps}}
 #: src/agent/helpers.ts:153
-msgid "[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step. What you write next is handed back as it is: what you have found and thought so far, and what you have not finished looking into."
+msgid "[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step. What you write next is handed back as is: what you have found and thought so far, and what you have not finished looking into."
 msgstr ""
 
 #. Keep the placeholders: {{items}}

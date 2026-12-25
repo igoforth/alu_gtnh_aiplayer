@@ -157,7 +157,7 @@ describe('prompts in English', () => {
     assert.match(system, /^You are a part of Alu's mind tasked with thinking about one thing\. Alu is a player/)
     assert.match(system, /Your step limit is 40 \(each model call is one step\)\./)
     assert.match(system, /For drawing drafts, see the design manual; for what a program can use and how it calls tools, see the programs manual\./)
-    assert.match(system, /Write whatever is worth recording into the text you hand back because your chain of thought is not saved\./)
+    assert.match(system, /Write whatever is worth recording into the text you hand back because your chain of thought and tool calls\/results are not saved\./)
     assert.match(system, /- plate ← Bending Machine, from ingot \(set by the owner: one ingot per plate\)/)
     assert.match(system, /# Her memory \(read-only: this is the same one both lines see every turn\)\n\(Nothing remembered yet\)$/)
     assert.equal(CJK.test(system), false)

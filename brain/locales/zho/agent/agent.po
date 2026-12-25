@@ -830,7 +830,7 @@ msgstr "[系统] 今天的模型用量到上限了，这一轮到此为止。"
 msgid "[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the talk line as it is: what you have found and thought so far, and what you have not finished looking into."
 msgstr "[系统] 到了 {{steps}} 步的上限，这一步调不了工具了（调了也不会执行）。这一步写的话会原样交回给对话线：到现在为止查到的、想到的，和还没查完的。"
 
-msgid "[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step. What you write next is handed back as it is: what you have found and thought so far, and what you have not finished looking into."
+msgid "[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step. What you write next is handed back as is: what you have found and thought so far, and what you have not finished looking into."
 msgstr "[系统] 到了 {{steps}} 步的上限，这一步调不了工具了。接下来写的话会原样交回：到现在为止查到的、想到的，和还没查完的。"
 
 msgid "[System] You have stopped, but 1 item on the todo list is not done and not marked as waiting: {{items}}"
