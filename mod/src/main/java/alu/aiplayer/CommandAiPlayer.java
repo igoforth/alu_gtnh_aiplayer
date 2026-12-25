@@ -3,9 +3,8 @@ package alu.aiplayer;
 import java.io.File;
 import java.io.FileDescriptor;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -22,8 +21,7 @@ import alu.aiplayer.bot.BotManager;
 import alu.aiplayer.brain.BrainSupervisor;
 import alu.aiplayer.bridge.RpcException;
 import alu.aiplayer.util.J;
-
-import com.google.gson.JsonObject;
+import alu.aiplayer.util.JsonFile;
 
 /**
  * /aiplayer, for server operators: a way to see and stop bots from inside the game when no brain is at hand, and to
@@ -87,8 +85,7 @@ public final class CommandAiPlayer extends CommandBase {
                     String name = arg(sender, args);
                     double[] pos = null;
                     Integer dim = null;
-                    if (sender instanceof EntityPlayerMP) {
-                        EntityPlayerMP p = (EntityPlayerMP) sender;
+                    if (sender instanceof EntityPlayerMP p) {
                         pos = new double[] { p.posX, p.posY, p.posZ };
                         dim = p.dimension;
                     }
@@ -127,20 +124,11 @@ public final class CommandAiPlayer extends CommandBase {
         if (args.length < 2) throw new WrongUsageException(getCommandUsage(sender));
         String id = args.length > 2 ? args[2] : BrainSupervisor.LEADER;
         switch (args[1]) {
-            case "start":
-                reply(sender, brains.startNow(id));
-                break;
-            case "stop":
-                reply(sender, brains.stopNow(id));
-                break;
-            case "restart":
-                reply(sender, brains.restart(id));
-                break;
-            case "status":
-                for (String line : brains.status()) reply(sender, line);
-                break;
-            default:
-                throw new WrongUsageException(getCommandUsage(sender));
+            case "start" -> reply(sender, brains.startNow(id));
+            case "stop" -> reply(sender, brains.stopNow(id));
+            case "restart" -> reply(sender, brains.restart(id));
+            case "status" -> brains.status().forEach(line -> reply(sender, line));
+            default -> throw new WrongUsageException(getCommandUsage(sender));
         }
     }
 
@@ -159,12 +147,9 @@ public final class CommandAiPlayer extends CommandBase {
         String password = null;
         try {
             if (file.isFile()) {
-                JsonObject panel = J.object(
-                    J.parseObject(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)),
-                    "panel");
-                password = J.str(panel, "password", null);
+                password = J.str(J.object(JsonFile.object(file), "panel"), "password", null);
             }
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             reply(sender, "Cannot read " + file + ": " + e);
             return;
         }

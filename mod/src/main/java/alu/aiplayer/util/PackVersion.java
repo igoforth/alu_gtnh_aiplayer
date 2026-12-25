@@ -3,6 +3,8 @@ package alu.aiplayer.util;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 
+import com.github.bsideup.jabel.Desugar;
+
 /**
  * Which version of the GTNH pack the server runs, as the pack's own core mod (NewHorizonsCoreMod) says it. That
  * mod is looked at only through reflection, so nothing here depends on it being present or being a certain
@@ -20,16 +22,8 @@ public final class PackVersion {
     private PackVersion() {}
 
     /** The value and where it came from. */
-    public static final class Found {
-
-        public final String version;
-        public final String source;
-
-        Found(String version, String source) {
-            this.version = version;
-            this.source = source;
-        }
-    }
+    @Desugar
+    public record Found(String version, String source) {}
 
     /** The pack's version, or null when the core mod is absent or keeps it somewhere else. */
     public static Found detect() {

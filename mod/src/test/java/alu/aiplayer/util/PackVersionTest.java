@@ -37,9 +37,9 @@ class PackVersionTest {
             new String[] { config, "Missing" },
             new String[] { config + "$Modules", "ModPackVersion" },
             new String[] { config, "ModPackVersion" });
-        assertEquals("2.9.3-custom", found.version);
-        assertEquals(config + "$Modules.ModPackVersion", found.source);
-        assertEquals("2.9.3", detect(new String[] { config, "ModPackVersion" }).version);
+        assertEquals("2.9.3-custom", found.version());
+        assertEquals(config + "$Modules.ModPackVersion", found.source());
+        assertEquals("2.9.3", detect(new String[] { config, "ModPackVersion" }).version());
     }
 
     @Test

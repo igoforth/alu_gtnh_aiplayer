@@ -103,7 +103,7 @@ public final class BrainLauncher implements BrainSupervisor.Launcher {
         }
         File node = runtime.nodeBinary();
         List<String> command = Arrays.asList(node.getPath(), "--disable-sigusr1", "src/main.ts");
-        return BrainProcess.start(command, cwd, environment(serverEnvironment, spec.environment, proxy, windows), spec.log, token);
+        return BrainProcess.start(command, cwd, environment(serverEnvironment, spec.environment(), proxy, windows), spec.log(), token);
     }
 
     /** The whole environment of a brain: {@code own} as given, and from {@code server} only what is passed on. */

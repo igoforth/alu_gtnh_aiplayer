@@ -9,48 +9,18 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 import alu.aiplayer.brain.BrainSupervisor.State;
 
 /** The leader's brain through a server's life, with a clock and a worker the test moves by hand. */
-class BrainSupervisorTest {
-
-    @TempDir
-    Path tmp;
-
-    private File home;
-    private final Fakes.Clock clock = new Fakes.Clock();
-    private final Fakes.ManualWorker worker = new Fakes.ManualWorker();
-    private final Fakes.Launcher launcher = new Fakes.Launcher();
-    private final Fakes.Host host = new Fakes.Host();
-    private BrainSupervisor.Settings settings;
-    private BrainSupervisor brains;
-
-    @BeforeEach
-    void create() {
-        home = tmp.resolve("aiplayer")
-            .toFile();
-        settings = new BrainSupervisor.Settings();
-        settings.home = home;
-        settings.clock = clock;
-        brains = new BrainSupervisor(settings, launcher, worker, host);
-    }
+class BrainSupervisorTest extends SupervisorFixture {
 
     private String stateFile() throws IOException {
         return new String(Files.readAllBytes(new File(home, "squad-state.json").toPath()), StandardCharsets.UTF_8);
-    }
-
-    private void startLeader() {
-        brains.start();
-        brains.ensureLeader();
-        worker.drain();
     }
 
     @Test
@@ -79,7 +49,7 @@ class BrainSupervisorTest {
         host.port = 25777;
         startLeader();
         Fakes.Process p = launcher.last();
-        Map<String, String> env = p.spec.environment;
+        Map<String, String> env = p.spec.environment();
         assertEquals("1", env.get("AIPLAYER_MANAGED"));
         assertEquals("leader", env.get("AIPLAYER_IDENTITY"));
         assertEquals("leader", env.get("AIPLAYER_SQUAD_ROLE"));
@@ -95,7 +65,7 @@ class BrainSupervisorTest {
         assertEquals("28999", env.get("AIPLAYER_PANEL_PORT"));
         assertFalse(env.containsKey("AIPLAYER_SEED_FROM"));
         assertFalse(env.containsValue(p.token), "the token is not in the environment");
-        assertEquals(new File(home, "logs/leader.log").getAbsoluteFile(), p.spec.log);
+        assertEquals(new File(home, "logs/leader.log").getAbsoluteFile(), p.spec.log());
         // The directories the brain is pointed at exist.
         assertTrue(new File(home, "bots/leader").isDirectory());
         assertTrue(new File(home, "shared").isDirectory());
@@ -243,12 +213,8 @@ class BrainSupervisorTest {
         // Still remembered as running.
         assertTrue(stateFile().contains("\"leader\": true"));
 
-        Fakes.Launcher next = new Fakes.Launcher();
-        Fakes.ManualWorker nextWorker = new Fakes.ManualWorker();
-        BrainSupervisor after = new BrainSupervisor(settings, next, nextWorker, host);
-        after.start();
-        nextWorker.drain();
-        assertEquals(1, next.started.size(), "started with the server, without anyone joining");
+        nextServer();
+        assertEquals(1, launcher.started.size(), "started with the server, without anyone joining");
     }
 
     @Test
@@ -256,12 +222,8 @@ class BrainSupervisorTest {
         startLeader();
         brains.stopNow("leader");
         worker.until(() -> brains.state("leader") == State.STOPPED);
-        Fakes.Launcher next = new Fakes.Launcher();
-        Fakes.ManualWorker nextWorker = new Fakes.ManualWorker();
-        BrainSupervisor after = new BrainSupervisor(settings, next, nextWorker, host);
-        after.start();
-        nextWorker.drain();
-        assertTrue(next.started.isEmpty());
+        nextServer();
+        assertTrue(launcher.started.isEmpty());
     }
 
     @Test
@@ -323,7 +285,7 @@ class BrainSupervisorTest {
     void thePackVersionIsHandedOnWhenKnown() {
         settings.packVersion = "2.9.3";
         startLeader();
-        assertEquals("2.9.3", launcher.last().spec.environment.get("AIPLAYER_PACK_VERSION"));
+        assertEquals("2.9.3", launcher.last().spec.environment().get("AIPLAYER_PACK_VERSION"));
     }
 
     @Test

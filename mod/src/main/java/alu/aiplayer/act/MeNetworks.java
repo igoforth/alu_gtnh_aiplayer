@@ -3,6 +3,7 @@ package alu.aiplayer.act;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Callable;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
@@ -10,8 +11,14 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.common.util.ForgeDirection;
 
-import alu.aiplayer.AiPlayerMod;
+import com.github.bsideup.jabel.Desugar;
+
 import cpw.mods.fml.common.Loader;
+
+import alu.aiplayer.AiPlayerMod;
+import alu.aiplayer.util.Cells;
+import alu.aiplayer.util.OptionalMod;
+import alu.aiplayer.util.Reflect;
 
 /**
  * Applied Energistics 2, used the way a player uses it: through a terminal. A terminal is a part on one face of a
@@ -36,17 +43,10 @@ public final class MeNetworks {
     private MeNetworks() {}
 
     /** One kind of item a network stores. */
-    public static final class Stored {
-
+    @Desugar
+    public record Stored(
         /** One item of the kind. */
-        public final ItemStack prototype;
-        public final long count;
-
-        public Stored(ItemStack prototype, long count) {
-            this.prototype = prototype;
-            this.count = count;
-        }
-    }
+        ItemStack prototype, long count) {}
 
     /** What one terminal shows of its network, without opening it. */
     public static final class View {
@@ -114,31 +114,25 @@ public final class MeNetworks {
         SPLIT_OR_PUT_ONE
     }
 
-    private static boolean looked;
-    private static boolean usable;
+    private static final OptionalMod MOD = new OptionalMod(
+        "Applied Energistics 2 is installed but not in a form this mod knows; ME terminals are not used",
+        Loader.isModLoaded("appliedenergistics2"),
+        () -> Ae2.check());
 
-    private static synchronized boolean available() {
-        if (looked) return usable;
-        looked = true;
-        if (!Loader.isModLoaded("appliedenergistics2")) return false;
+    /** What {@code read} gives; {@code otherwise} without the mod or when it fails, which is logged as the complaint. */
+    private static <T> T ask(T otherwise, String complaint, Callable<T> read) {
+        if (!MOD.usable()) return otherwise;
         try {
-            Ae2.check();
-            usable = true;
+            return read.call();
         } catch (Throwable t) {
-            usable = false;
-            AiPlayerMod.LOG.warn("Applied Energistics 2 is installed but not in a form this mod knows; ME terminals are not used", t);
+            if (complaint != null) AiPlayerMod.LOG.warn(complaint, t);
+            return otherwise;
         }
-        return usable;
     }
 
     /** The faces of this block that carry a terminal (0 down .. 5 east); empty for anything else. */
     public static int[] terminalSides(TileEntity te) {
-        if (te == null || !available()) return NONE;
-        try {
-            return Ae2.terminalSides(te);
-        } catch (Throwable t) {
-            return NONE;
-        }
+        return te == null ? NONE : ask(NONE, null, () -> Ae2.terminalSides(te));
     }
 
     private static final int[] NONE = new int[0];
@@ -163,37 +157,25 @@ public final class MeNetworks {
 
     /** What the terminal on that face shows; null when there is none there or it cannot be read. */
     public static View view(TileEntity te, int side) {
-        if (te == null || side < 0 || side > 5 || !available()) return null;
-        try {
-            return Ae2.view(te, side, true);
-        } catch (Throwable t) {
-            AiPlayerMod.LOG.warn("Cannot read an ME network", t);
-            return null;
-        }
+        return view(te, side, "Cannot read an ME network", true, true);
     }
 
-    /** As {@link #view} without the list of what is stored: which network it is and whether it is on. */
     /**
      * As {@link #view}, without what the terminal lists unless where the network keeps things cannot be read: for
      * counting, which goes by the stores.
      */
     public static View stores(TileEntity te, int side) {
-        if (te == null || side < 0 || side > 5 || !available()) return null;
-        try {
-            return Ae2.view(te, side, true, false);
-        } catch (Throwable t) {
-            AiPlayerMod.LOG.warn("Cannot read an ME network", t);
-            return null;
-        }
+        return view(te, side, "Cannot read an ME network", true, false);
     }
 
+    /** As {@link #view} without the list of what is stored: which network it is and whether it is on. */
     public static View glance(TileEntity te, int side) {
-        if (te == null || side < 0 || side > 5 || !available()) return null;
-        try {
-            return Ae2.view(te, side, false);
-        } catch (Throwable t) {
-            return null;
-        }
+        return view(te, side, null, false, true);
+    }
+
+    private static View view(TileEntity te, int side, String complaint, boolean withList, boolean terminalList) {
+        if (te == null || side < 0 || side > 5) return null;
+        return ask(null, complaint, () -> Ae2.view(te, side, withList, terminalList));
     }
 
     /**
@@ -202,41 +184,22 @@ public final class MeNetworks {
      * networks that answer read.
      */
     public static List<String> busesFacing(TileEntity te) {
-        if (te == null || !available()) return Collections.emptyList();
-        try {
-            return Ae2.busesFacing(te);
-        } catch (Throwable t) {
-            return Collections.emptyList();
-        }
+        return te == null ? Collections.emptyList() : ask(Collections.emptyList(), null, () -> Ae2.busesFacing(te));
     }
 
     /** Whether the open screen is a terminal's: one whose list of stored items is clicked through {@link #click}. */
     public static boolean isTerminalScreen(Container c) {
-        if (c == null || !available()) return false;
-        try {
-            return Ae2.isScreen(c);
-        } catch (Throwable t) {
-            return false;
-        }
+        return c != null && ask(false, null, () -> Ae2.isScreen(c));
     }
 
     /** Whether the open terminal screen is lit: a dark one lists nothing and moves nothing. */
     public static boolean screenOnline(Container c) {
-        try {
-            return Ae2.online(c);
-        } catch (Throwable t) {
-            return false;
-        }
+        return ask(false, null, () -> Ae2.online(c));
     }
 
     /** What the open terminal screen lists, most first. */
     public static List<Stored> stored(Container c) {
-        try {
-            return Ae2.stored(c);
-        } catch (Throwable t) {
-            AiPlayerMod.LOG.warn("Cannot read what an ME terminal lists", t);
-            return Collections.emptyList();
-        }
+        return ask(Collections.emptyList(), "Cannot read what an ME terminal lists", () -> Ae2.stored(c));
     }
 
     /**
@@ -292,8 +255,7 @@ public final class MeNetworks {
         }
 
         static int[] terminalSides(TileEntity te) {
-            if (!(te instanceof appeng.api.parts.IPartHost)) return NONE;
-            appeng.api.parts.IPartHost host = (appeng.api.parts.IPartHost) te;
+            if (!(te instanceof appeng.api.parts.IPartHost host)) return NONE;
             int n = 0;
             int[] found = new int[6];
             for (ForgeDirection d : ForgeDirection.VALID_DIRECTIONS) {
@@ -302,14 +264,10 @@ public final class MeNetworks {
             return n == 0 ? NONE : java.util.Arrays.copyOf(found, n);
         }
 
-        static View view(TileEntity te, int side, boolean withList) {
-            return view(te, side, withList, true);
-        }
-
         /** {@code terminalList}: also what the terminal lists (else only when where it keeps things cannot be read). */
         static View view(TileEntity te, int side, boolean withList, boolean terminalList) {
-            if (!(te instanceof appeng.api.parts.IPartHost)) return null;
-            appeng.api.parts.IPart part = ((appeng.api.parts.IPartHost) te).getPart(ForgeDirection.getOrientation(side));
+            if (!(te instanceof appeng.api.parts.IPartHost host)) return null;
+            appeng.api.parts.IPart part = host.getPart(ForgeDirection.getOrientation(side));
             if (!isTerminal(part)) return null;
             String name = "ME Terminal";
             try {
@@ -374,31 +332,24 @@ public final class MeNetworks {
          * block or as a part on that face) rather than an inventory or a cell kept in the block.
          */
         private static boolean opensNetwork(TileEntity te, ForgeDirection towardsBus) {
-            if (te instanceof appeng.api.parts.IPartHost) {
-                return ((appeng.api.parts.IPartHost) te)
-                    .getPart(towardsBus) instanceof appeng.api.implementations.tiles.ITileStorageMonitorable;
-            }
-            return te instanceof appeng.api.implementations.tiles.ITileStorageMonitorable;
+            Object faced = te instanceof appeng.api.parts.IPartHost host ? host.getPart(towardsBus) : te;
+            return faced instanceof appeng.api.implementations.tiles.ITileStorageMonitorable;
         }
 
         /** The network an ME block facing a bus belongs to, as seen from the bus's side; null when it cannot be told. */
         private static appeng.api.networking.IGrid gridOf(TileEntity te, ForgeDirection towardsBus) {
-            try {
-                appeng.api.networking.IGridNode node;
-                if (te instanceof appeng.api.parts.IPartHost) {
+            return Reflect.or(null, () -> {
+                appeng.api.networking.IGridNode node = null;
+                if (te instanceof appeng.api.parts.IPartHost host) {
                     // The part's own node: the host answers for that face with its cable's, which needs no channel.
-                    appeng.api.parts.IPart part = ((appeng.api.parts.IPartHost) te).getPart(towardsBus);
-                    node = part == null ? null : part.getGridNode();
-                } else if (te instanceof appeng.api.networking.IGridHost) {
-                    node = ((appeng.api.networking.IGridHost) te).getGridNode(towardsBus);
-                } else {
-                    return null;
+                    appeng.api.parts.IPart part = host.getPart(towardsBus);
+                    if (part != null) node = part.getGridNode();
+                } else if (te instanceof appeng.api.networking.IGridHost host) {
+                    node = host.getGridNode(towardsBus);
                 }
                 // An interface without power or a channel shows the bus nothing of its network.
                 return node == null || !node.isActive() ? null : node.getGrid();
-            } catch (Throwable t) {
-                return null;
-            }
+            });
         }
 
         static List<String> busesFacing(TileEntity te) throws Exception {
@@ -406,12 +357,10 @@ public final class MeNetworks {
             List<String> out = new ArrayList<>();
             net.minecraft.world.World w = te.getWorldObj();
             for (ForgeDirection d : ForgeDirection.VALID_DIRECTIONS) {
-                int x = te.xCoord + d.offsetX, y = te.yCoord + d.offsetY, z = te.zCoord + d.offsetZ;
-                if (y < 0 || y > 255 || !w.blockExists(x, y, z)) continue;
-                TileEntity n = w.getTileEntity(x, y, z);
-                if (!(n instanceof appeng.api.parts.IPartHost)) continue;
+                TileEntity n = Cells.tile(w, te.xCoord + d.offsetX, te.yCoord + d.offsetY, te.zCoord + d.offsetZ);
+                if (!(n instanceof appeng.api.parts.IPartHost host)) continue;
                 // The part on the neighbour's face that looks back at this block.
-                appeng.api.parts.IPart part = ((appeng.api.parts.IPartHost) n).getPart(d.getOpposite());
+                appeng.api.parts.IPart part = host.getPart(d.getOpposite());
                 if (!busClass.isInstance(part) || !readsItems(part)) continue;
                 appeng.api.networking.IGridNode node = part.getGridNode();
                 if (node == null || !node.isActive() || node.getGrid() == null) continue;
@@ -437,19 +386,12 @@ public final class MeNetworks {
             return false;
         }
 
-        private static java.lang.reflect.Method connectedGrid;
-
         /**
          * The other network a storage bus passes through to (PartStorageBus.getConnectedGrid, called by name: the class
          * cannot be named at compile time), or null.
          */
         private static appeng.api.networking.IGrid connectedGrid(Object bus) {
-            try {
-                if (connectedGrid == null) connectedGrid = busClass.getMethod("getConnectedGrid");
-                return (appeng.api.networking.IGrid) connectedGrid.invoke(bus);
-            } catch (Throwable t) {
-                return null;
-            }
+            return Reflect.or(null, () -> Reflect.call(busClass, bus, "getConnectedGrid"));
         }
 
         /** How many other networks one view reads at most. */
@@ -474,16 +416,12 @@ public final class MeNetworks {
                     net.own.addAll(seenThrough((appeng.api.storage.ICellProvider) m));
                     continue;
                 }
-                if (!(m instanceof appeng.parts.AEBasePart) || !readsItems(m)) continue;
-                appeng.parts.AEBasePart bus = (appeng.parts.AEBasePart) m;
+                if (!(m instanceof appeng.parts.AEBasePart bus) || !readsItems(m)) continue;
                 TileEntity host = bus.getTile();
                 ForgeDirection side = bus.getSide();
                 if (host == null || side == null || side == ForgeDirection.UNKNOWN) continue;
-                int x = host.xCoord + side.offsetX, y = host.yCoord + side.offsetY, z = host.zCoord + side.offsetZ;
-                if (y < 0 || y > 255 || !host.getWorldObj()
-                    .blockExists(x, y, z)) continue;
-                TileEntity facing = host.getWorldObj()
-                    .getTileEntity(x, y, z);
+                TileEntity facing = Cells.tile(
+                    host.getWorldObj(), host.xCoord + side.offsetX, host.yCoord + side.offsetY, host.zCoord + side.offsetZ);
                 if (facing == null) continue;
                 boolean opens = isAeBlock(facing) && opensNetwork(facing, side.getOpposite());
                 if (opens) {
@@ -527,21 +465,12 @@ public final class MeNetworks {
                 // Some handlers answer with a list of their own rather than filling the one given.
                 if (got != null && got != seen) for (appeng.api.storage.data.IAEItemStack st : got) seen.add(st);
             }
-            List<Stored> out = new ArrayList<>();
-            for (appeng.api.storage.data.IAEItemStack st : seen) {
-                if (st == null || st.getStackSize() <= 0) continue;
-                ItemStack one = st.getItemStack();
-                if (one == null || one.getItem() == null) continue;
-                one.stackSize = 1;
-                out.add(new Stored(one, st.getStackSize()));
-            }
-            return out;
+            return stored(seen);
         }
 
-        private static List<Stored> list(appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> monitor) {
+        private static List<Stored> stored(Iterable<appeng.api.storage.data.IAEItemStack> list) {
             List<Stored> out = new ArrayList<>();
-            if (monitor == null) return out;
-            for (appeng.api.storage.data.IAEItemStack s : monitor.getStorageList()) {
+            for (appeng.api.storage.data.IAEItemStack s : list) {
                 // The list also names what the network could craft or has on order; only what is there counts.
                 if (s == null || s.getStackSize() <= 0) continue;
                 ItemStack one = s.getItemStack();
@@ -549,7 +478,13 @@ public final class MeNetworks {
                 one.stackSize = 1;
                 out.add(new Stored(one, s.getStackSize()));
             }
-            Collections.sort(out, (a, b) -> Long.compare(b.count, a.count));
+            return out;
+        }
+
+        private static List<Stored> list(appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> monitor) {
+            if (monitor == null) return new ArrayList<>();
+            List<Stored> out = stored(monitor.getStorageList());
+            out.sort((a, b) -> Long.compare(b.count, a.count));
             return out;
         }
 
@@ -578,18 +513,11 @@ public final class MeNetworks {
             m.setTargetStack(target == null ? null : appeng.api.AEApi.instance()
                 .storage()
                 .createItemStack(target));
-            appeng.helpers.MonitorableAction action;
-            switch (click) {
-                case TAKE_STACK:
-                    action = appeng.helpers.MonitorableAction.SHIFT_CLICK;
-                    break;
-                case PICK_UP_OR_PUT_DOWN:
-                    action = appeng.helpers.MonitorableAction.PICKUP_OR_SET_DOWN;
-                    break;
-                default:
-                    action = appeng.helpers.MonitorableAction.SPLIT_OR_PLACE_SINGLE;
-            }
-            m.doMonitorableAction(action, 0, p);
+            m.doMonitorableAction(switch (click) {
+                case TAKE_STACK -> appeng.helpers.MonitorableAction.SHIFT_CLICK;
+                case PICK_UP_OR_PUT_DOWN -> appeng.helpers.MonitorableAction.PICKUP_OR_SET_DOWN;
+                case SPLIT_OR_PUT_ONE -> appeng.helpers.MonitorableAction.SPLIT_OR_PLACE_SINGLE;
+            }, 0, p);
             m.detectAndSendChanges();
         }
     }

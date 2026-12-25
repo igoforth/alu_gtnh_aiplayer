@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockAnvil;
@@ -36,6 +37,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import alu.aiplayer.act.ItemFilter;
 import alu.aiplayer.act.Orientation;
 import alu.aiplayer.util.Names;
+import alu.aiplayer.util.Reflect;
 
 /**
  * A building plan read from a Schematica {@code .schematic} file: a box of cells, each either empty or one kind of
@@ -111,11 +113,8 @@ public final class Blueprint {
                 }
                 if (why == null) {
                     filter = new ItemFilter(Names.itemId(it), damage, -1);
-                    try {
-                        stack = Math.max(1, new ItemStack(it, 1, damage).getMaxStackSize());
-                    } catch (Throwable t) {
-                        stack = 64;
-                    }
+                    ItemStack one = new ItemStack(it, 1, damage);
+                    stack = Reflect.or(64, () -> Math.max(1, one.getMaxStackSize()));
                 }
             }
             this.item = filter;
@@ -145,10 +144,10 @@ public final class Blueprint {
         } catch (Throwable t) {
             // a block that cannot say: judge by the clicks alone
         }
-        java.util.List<Orientation.Way> ways = Orientation.ways(null, 0, 64, 0, b, meta);
+        List<Orientation.Way> ways = Orientation.ways(null, 0, 64, 0, b, meta);
         // A block that reads its neighbours to place itself (torches, ladders) cannot answer without a world.
         if (ways.size() < 10) return false;
-        java.util.Set<Integer> all = Orientation.allOutcomes(r, ways);
+        Set<Integer> all = Orientation.allOutcomes(r, ways);
         return all.size() == 1 && all.contains(meta);
     }
 
@@ -159,24 +158,11 @@ public final class Blueprint {
      */
     private static int facingDamage(Block b, Item it, int meta) {
         Orientation.Rule r = Orientation.rule(b);
-        java.util.List<Integer> order = new java.util.ArrayList<>();
-        try {
-            order.add(b.damageDropped(meta));
-        } catch (Throwable t) {
-            // a block that cannot say
-        }
-        if (!order.contains(meta)) order.add(meta);
-        for (int d = 0; d < 16; d++) if (!order.contains(d)) order.add(d);
         int doubt = -1;
-        for (int d : order) {
-            if (d < 0 || (d > 0 && !it.getHasSubtypes())) continue;
-            int pm;
-            try {
-                pm = ((ItemBlock) it).getMetadata(d);
-            } catch (Throwable t) {
-                continue;
-            }
-            java.util.List<Orientation.Way> ways = Orientation.ways(null, 0, 64, 0, b, pm);
+        for (int d : Orientation.damagesFor(b, it, meta)) {
+            Integer pm = Reflect.or(null, () -> ((ItemBlock) it).getMetadata(d));
+            if (pm == null) continue;
+            List<Orientation.Way> ways = Orientation.ways(null, 0, 64, 0, b, pm);
             if (Orientation.allOutcomes(r, ways)
                 .contains(meta)) return d;
             if (ways.size() < 10 && doubt < 0) doubt = d;

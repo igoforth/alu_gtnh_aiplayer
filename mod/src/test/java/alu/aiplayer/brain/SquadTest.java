@@ -1,5 +1,9 @@
 package alu.aiplayer.brain;
 
+import static alu.aiplayer.Checks.assertSays;
+import static alu.aiplayer.Checks.number;
+import static alu.aiplayer.Checks.read;
+import static alu.aiplayer.Checks.text;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -10,14 +14,12 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.function.Executable;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -26,76 +28,42 @@ import com.google.gson.JsonParser;
 import alu.aiplayer.brain.BrainSupervisor.State;
 
 /** The bots the leader calls in: how many, under which names, and what becomes of them. */
-class SquadTest {
-
-    @TempDir
-    Path tmp;
-
-    private File home;
-    private final Fakes.Clock clock = new Fakes.Clock();
-    private Fakes.ManualWorker worker = new Fakes.ManualWorker();
-    private Fakes.Launcher launcher = new Fakes.Launcher();
-    private final Fakes.Host host = new Fakes.Host();
-    private BrainSupervisor.Settings settings;
-    private BrainSupervisor brains;
-
-    @BeforeEach
-    void create() {
-        home = tmp.resolve("aiplayer")
-            .toFile();
-        settings = new BrainSupervisor.Settings();
-        settings.home = home;
-        settings.clock = clock;
-    }
+class SquadTest extends SupervisorFixture {
 
     /** A server that has started, with its leader's brain up. */
     private void up() {
-        brains = new BrainSupervisor(settings, launcher, worker, host);
-        brains.start();
-        brains.ensureLeader();
-        worker.drain();
+        startLeader();
         brains.ready("leader", "Alu", "127.0.0.1", 28765);
     }
 
     private String create(String name) {
         JsonObject r = brains.squadCreate(name, null, null, null);
-        assertEquals(
-            "starting",
-            r.get("state")
-                .getAsString());
-        assertEquals(
-            name,
-            r.get("name")
-                .getAsString());
+        assertEquals("starting", text(r, "state"));
+        assertEquals(name, text(r, "name"));
         worker.drain();
-        return r.get("id")
-            .getAsString();
+        return text(r, "id");
     }
 
     private Fakes.Process processOf(String id) {
         Fakes.Process found = null;
-        for (Fakes.Process p : launcher.started) if (p.spec.id.equals(id)) found = p;
+        for (Fakes.Process p : launcher.started) if (p.spec.id().equals(id)) found = p;
         return found;
     }
 
     private JsonObject listed(String id) {
         for (com.google.gson.JsonElement e : brains.squadList()
             .getAsJsonArray("identities")) {
-            if (e.getAsJsonObject()
-                .get("id")
-                .getAsString()
-                .equals(id)) return e.getAsJsonObject();
+            if (text(e.getAsJsonObject(), "id").equals(id)) return e.getAsJsonObject();
         }
         return null;
     }
 
     private JsonObject file(String path) throws IOException {
-        return new JsonParser().parse(new String(Files.readAllBytes(new File(home, path).toPath()), StandardCharsets.UTF_8))
-            .getAsJsonObject();
+        return read(new File(home, path));
     }
 
-    private static String code(Refused e) {
-        return e.code;
+    private static String code(Executable call) {
+        return assertThrows(Refused.class, call).code;
     }
 
     // ---- how many ---------------------------------------------------------------------------------------------
@@ -107,7 +75,7 @@ class SquadTest {
         assertEquals(7, launcher.started.size(), "the leader and six");
         for (int i = 0; i < 50; i++) {
             Refused e = assertThrows(Refused.class, () -> brains.squadCreate("Seventh", null, null, null));
-            assertEquals("denied", code(e));
+            assertEquals("denied", e.code);
             assertEquals(
                 "6 of at most 6 squad members are running; one has to be sent out before another can start.",
                 e.getMessage());
@@ -115,14 +83,8 @@ class SquadTest {
         worker.drain();
         assertEquals(7, launcher.started.size());
         JsonObject list = brains.squadList();
-        assertEquals(
-            6,
-            list.get("max")
-                .getAsInt());
-        assertEquals(
-            6,
-            list.get("running")
-                .getAsInt());
+        assertEquals(6, number(list, "max"));
+        assertEquals(6, number(list, "running"));
         assertEquals(
             6,
             list.getAsJsonArray("identities")
@@ -141,18 +103,10 @@ class SquadTest {
         }
         worker.drain();
         assertEquals(2, launcher.started.size());
-        assertEquals(
-            1,
-            brains.squadList()
-                .get("running")
-                .getAsInt());
+        assertEquals(1, number(brains.squadList(), "running"));
         // Its state is what it is, not "starting" again.
         brains.ready(id, "Beta", "127.0.0.1", 40001);
-        assertEquals(
-            "running",
-            brains.squadStart(id, null, null, null)
-                .get("state")
-                .getAsString());
+        assertEquals("running", text(brains.squadStart(id, null, null, null), "state"));
     }
 
     @Test
@@ -162,15 +116,12 @@ class SquadTest {
         up();
         String beta = create("Beta");
         JsonObject stopping = brains.squadStop(beta);
-        assertEquals(
-            "stopping",
-            stopping.get("state")
-                .getAsString());
+        assertEquals("stopping", text(stopping, "state"));
         worker.drain();
         assertTrue(processOf(beta).inputClosed);
         // Still there, so still counted.
         Refused e = assertThrows(Refused.class, () -> brains.squadCreate("Gamma", null, null, null));
-        assertEquals("denied", code(e));
+        assertEquals("denied", e.code);
         processOf(beta).exit(0);
         worker.until(() -> brains.state(beta) == State.STOPPED);
         create("Gamma");
@@ -203,7 +154,7 @@ class SquadTest {
             worker.until(() -> brains.state(id) == State.STOPPED);
         }
         Refused e = assertThrows(Refused.class, () -> brains.squadCreate("N25", null, null, null));
-        assertEquals("denied", code(e));
+        assertEquals("denied", e.code);
         assertTrue(
             e.getMessage()
                 .startsWith("There are already 24 squad members stored"),
@@ -240,9 +191,9 @@ class SquadTest {
         create("Beta");
         for (String id : Arrays
             .asList("../leader", "..", "beta/../leader", "/etc", "Beta", "beta ", "", "leader", "a\\b", "beta\u0000")) {
-            assertEquals("not_found", code(assertThrows(Refused.class, () -> brains.squadStart(id, null, null, null))), id);
-            assertEquals("not_found", code(assertThrows(Refused.class, () -> brains.squadStop(id))), id);
-            assertEquals("not_found", code(assertThrows(Refused.class, () -> brains.reserve(id))), id);
+            assertEquals("not_found", code(() -> brains.squadStart(id, null, null, null)), id);
+            assertEquals("not_found", code(() -> brains.squadStop(id)), id);
+            assertEquals("not_found", code(() -> brains.reserve(id)), id);
         }
         Identities identities = new Identities(new File(home, "bots"));
         for (String id : Arrays.asList("../leader", "..", "a/b", "leader", "", "A", "x".concat(new String(new char[32])))) {
@@ -259,14 +210,11 @@ class SquadTest {
         host.takenNames.add("Steve");
         up();
         create("Beta");
-        assertEquals("denied", code(assertThrows(Refused.class, () -> brains.squadCreate("Steve", null, null, null))));
+        assertEquals("denied", code(() -> brains.squadCreate("Steve", null, null, null)));
         Refused twice = assertThrows(Refused.class, () -> brains.squadCreate("beta", null, null, null));
-        assertEquals("denied", code(twice));
-        assertTrue(
-            twice.getMessage()
-                .contains("already a squad member named Beta (id beta)"),
-            twice.getMessage());
-        assertEquals("denied", code(assertThrows(Refused.class, () -> brains.squadCreate("alu", null, null, null))));
+        assertEquals("denied", twice.code);
+        assertSays(twice, "already a squad member named Beta (id beta)");
+        assertEquals("denied", code(() -> brains.squadCreate("alu", null, null, null)));
         for (String bad : Arrays.asList("", "two words", "a/b", "seventeen-letters", "x§y")) {
             assertThrows(IllegalArgumentException.class, () -> brains.squadCreate(bad, null, null, null), bad);
         }
@@ -290,12 +238,10 @@ class SquadTest {
     void aMemberGetsItsOwnDirectoryAFreePanelPortAndTheLeaderToCopyFrom() throws IOException {
         clock.now = 5_000_000L;
         up();
-        String id = brains.squadCreate("Beta", "mines iron", "short answers", "Notch")
-            .get("id")
-            .getAsString();
+        String id = text(brains.squadCreate("Beta", "mines iron", "short answers", "Notch"), "id");
         worker.drain();
         Fakes.Process p = processOf(id);
-        Map<String, String> env = p.spec.environment;
+        Map<String, String> env = p.spec.environment();
         assertEquals("beta", env.get("AIPLAYER_IDENTITY"));
         assertEquals("member", env.get("AIPLAYER_SQUAD_ROLE"));
         assertEquals(new File(home, "bots/beta").getAbsolutePath(), env.get("AIPLAYER_DATA_DIR"));
@@ -312,18 +258,12 @@ class SquadTest {
                     + "\"skin\":\"Notch\",\"createdAt\":5000000,\"lastStartedAt\":5000000}"),
             identity);
         JsonObject listed = listed("beta");
-        assertEquals(
-            "mines iron",
-            listed.get("job")
-                .getAsString());
+        assertEquals("mines iron", text(listed, "job"));
         assertEquals(
             5_000_000L,
             listed.get("createdAt")
                 .getAsLong());
-        assertEquals(
-            "starting",
-            listed.get("state")
-                .getAsString());
+        assertEquals("starting", text(listed, "state"));
     }
 
     @Test
@@ -337,10 +277,7 @@ class SquadTest {
         brains.squadStart(id, "smelts", "", null);
         worker.drain();
         JsonObject identity = file("bots/beta/identity.json");
-        assertEquals(
-            "smelts",
-            identity.get("job")
-                .getAsString());
+        assertEquals("smelts", text(identity, "job"));
         assertEquals(new JsonParser().parse("{\"job\":\"smelts\",\"style\":\"\"}"), identity.get("pending"));
         assertEquals(State.STARTING, brains.state(id));
 
@@ -349,14 +286,8 @@ class SquadTest {
         worker.drain();
         identity = file("bots/beta/identity.json");
         assertFalse(identity.has("pending"));
-        assertEquals(
-            "Betty",
-            identity.get("name")
-                .getAsString());
-        assertEquals(
-            "Betty",
-            listed("beta").get("name")
-                .getAsString());
+        assertEquals("Betty", text(identity, "name"));
+        assertEquals("Betty", text(listed("beta"), "name"));
         // Sent away under the name it has now.
         brains.squadStop(id);
         assertTrue(host.despawned.contains("Betty"));
@@ -371,10 +302,7 @@ class SquadTest {
         brains.ready(id, "Beta", "127.0.0.1", 40001);
         Fakes.Process p = processOf(id);
         JsonObject r = brains.squadStop(id);
-        assertEquals(
-            "stopping",
-            r.get("state")
-                .getAsString());
+        assertEquals("stopping", text(r, "state"));
         assertEquals(Arrays.asList("Beta"), host.despawned, "the body goes at once, on the server thread");
         assertFalse(p.inputClosed, "the process is the worker's to end");
         worker.until(() -> brains.state(id) == State.STOPPED);
@@ -386,9 +314,7 @@ class SquadTest {
         // Stopping one that is stopped is no error.
         assertEquals(
             "stopped",
-            brains.squadStop(id)
-                .get("state")
-                .getAsString());
+            text(brains.squadStop(id), "state"));
         // And it is not started again, by the leader's brain restarting or anything else.
         assertTrue(worker.takeLater(0)
             .stream()
@@ -412,12 +338,7 @@ class SquadTest {
             clock.now += later.get(0).delay;
             later.get(0).task.run();
         }
-        assertEquals(
-            1,
-            brains.squadList()
-                .get("running")
-                .getAsInt(),
-            "one that is being started again still has its place");
+        assertEquals(1, number(brains.squadList(), "running"), "one that is being started again still has its place");
         processOf(id).exit(1);
         worker.await();
         assertEquals(State.FAILED, brains.state(id));
@@ -425,25 +346,12 @@ class SquadTest {
             .isEmpty());
         assertEquals(Arrays.asList("Beta"), host.despawned);
         JsonObject last = host.changes.get(host.changes.size() - 1);
-        assertEquals(
-            "failed",
-            last.get("state")
-                .getAsString());
-        assertEquals(
-            "it ended by itself (exit code 1)",
-            last.get("reason")
-                .getAsString());
+        assertEquals("failed", text(last, "state"));
+        assertEquals("it ended by itself (exit code 1)", text(last, "reason"));
         JsonObject listed = listed(id);
-        assertEquals(
-            "failed",
-            listed.get("state")
-                .getAsString());
+        assertEquals("failed", text(listed, "state"));
         assertTrue(listed.has("error"));
-        assertEquals(
-            0,
-            brains.squadList()
-                .get("running")
-                .getAsInt());
+        assertEquals(0, number(brains.squadList(), "running"));
         assertEquals(State.RUNNING, brains.state("leader"), "the leader is not touched by it");
         // The leader may try it again.
         brains.squadStart(id, null, null, null);
@@ -483,20 +391,13 @@ class SquadTest {
         Files.write(
             new File(home, "squad-state.json").toPath(),
             "{\"leader\":false,\"subordinates\":[\"beta\",\"gamma\",\"nobody\",\"../x\"]}".getBytes(StandardCharsets.UTF_8));
-        launcher = new Fakes.Launcher();
-        worker = new Fakes.ManualWorker();
-        brains = new BrainSupervisor(settings, launcher, worker, host);
-        brains.start();
-        worker.drain();
+        nextServer();
         assertTrue(launcher.started.isEmpty(), "nobody without the leader");
-        assertEquals(
-            "stopped",
-            listed(beta).get("state")
-                .getAsString());
+        assertEquals("stopped", text(listed(beta), "state"));
         brains.ensureLeader();
         worker.drain();
         assertEquals(3, launcher.started.size());
-        assertEquals("leader", launcher.started.get(0).spec.id);
+        assertEquals("leader", launcher.started.get(0).spec.id());
         assertEquals(State.STARTING, brains.state(beta));
         assertEquals(State.STARTING, brains.state(gamma));
         assertNull(brains.state("nobody"));
@@ -529,7 +430,7 @@ class SquadTest {
         brains.start();
         worker.drain();
         Refused e = assertThrows(Refused.class, () -> brains.squadCreate("Beta", null, null, null));
-        assertEquals("busy", code(e));
+        assertEquals("busy", e.code);
         assertEquals(
             0,
             brains.squadList()
