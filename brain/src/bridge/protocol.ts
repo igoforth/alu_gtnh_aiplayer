@@ -129,7 +129,8 @@ export interface TaskInfo {
    *   leave doesn't wait for completion; timedOut means the wait limit was reached.
    * - use: used (name of the thing used in hand), gained / lost ([{id,meta,name,count}], what the inventory gained or
    *   lost), left (the requested button, reported even when preparation failed), clicks (actual attempts; 0 means it
-   *   never clicked), openedScreen (right-clicking opened a screen, which has been closed), health, food, freeSlots
+   *   never clicked), openedScreen (right-clicking opened a screen, which has been closed), health, food, freeSlots,
+   *   signs ([{x,y,z,text}], the signs the clicks placed and what they say now), signWanted (text was given)
    * - blueprint: the fields of area tasks plus needsClimbingBlocks; at the end of the task (success or failure) also
    *   now ({cells,done,toPlace,byHand,blocked,extra,unloaded?}, the world compared with the blueprint) and up to 8
    *   entries each of materials (still missing), byHandBlocks, blockedBy and extraBlocks, shaped like the fields of
@@ -365,6 +366,8 @@ export interface BlockInfo {
   hardness?: number
   tileEntity?: boolean
   inventory?: boolean
+  /** A sign's four lines, empty ones included. */
+  sign?: string[]
   covers?: Cover[]
   tanks?: Tank[]
   /** Present when the block is a piece of a network (cable, pipe, conduit): one entry per piece it holds. */
@@ -897,6 +900,20 @@ export interface ScreenState {
    * appear, so there is no point in waiting.
    */
   clientOnly?: ClientOnlyScreen
+  /**
+   * The open screen is one a player's client draws by itself (a sign's editor, a book being written): it has
+   * controls and no slots, and what is set in it reaches the game as it closes.
+   */
+  drawn?: boolean
+}
+
+/** What closing a screen did. */
+export interface ScreenClosed {
+  open?: boolean
+  /** A sign's editor closed: the sign and its four lines as they now read (absent when it could not be read). */
+  sign?: { x: number; y: number; z: number; text?: string[] }
+  /** A book and quill closed: whether its pages were written, how many, or that the book was no longer held. */
+  book?: { written?: boolean; pages?: number; notHeld?: boolean }
 }
 
 export interface MachineInfo {

@@ -12,6 +12,9 @@ import net.minecraft.network.play.client.C08PacketPlayerBlockPlacement;
 import net.minecraft.network.play.client.C09PacketHeldItemChange;
 import net.minecraft.network.play.client.C0APacketAnimation;
 import net.minecraft.network.play.client.C0DPacketCloseWindow;
+import net.minecraft.network.play.client.C11PacketEnchantItem;
+import net.minecraft.network.play.client.C12PacketUpdateSign;
+import net.minecraft.network.play.client.C17PacketCustomPayload;
 
 import io.netty.buffer.Unpooled;
 
@@ -93,6 +96,65 @@ final class ClientPackets {
         PacketBuffer b = buffer();
         b.writeByte(windowId);
         return read(new C0DPacketCloseWindow(), b);
+    }
+
+    /** What a client sends when its sign editor closes: the four lines typed. */
+    static C12PacketUpdateSign sign(int x, int y, int z, String[] lines) {
+        PacketBuffer b = buffer();
+        b.writeInt(x);
+        b.writeShort(y);
+        b.writeInt(z);
+        try {
+            for (int i = 0; i < 4; i++) b.writeStringToBuffer(lines[i]);
+        } catch (IOException e) {
+            throw new IllegalStateException("cannot write sign text", e);
+        }
+        return read(new C12PacketUpdateSign(), b);
+    }
+
+    /** A click on one of the three offers of an enchanting table's screen. */
+    static C11PacketEnchantItem enchant(int windowId, int offer) {
+        PacketBuffer b = buffer();
+        b.writeByte(windowId);
+        b.writeByte(offer);
+        return read(new C11PacketEnchantItem(), b);
+    }
+
+    /** One of the game's own messages on a named channel (a trade chosen, an item named, a book written…). */
+    static C17PacketCustomPayload payload(String channel, byte[] data) {
+        PacketBuffer b = buffer();
+        try {
+            b.writeStringToBuffer(channel);
+        } catch (IOException e) {
+            throw new IllegalStateException("cannot name the channel " + channel, e);
+        }
+        b.writeShort(data.length);
+        b.writeBytes(data);
+        return read(new C17PacketCustomPayload(), b);
+    }
+
+    /** A stack as it goes over the wire inside such a message. */
+    static byte[] stackBytes(ItemStack stack) {
+        PacketBuffer b = buffer();
+        try {
+            b.writeItemStackToBuffer(stack);
+        } catch (IOException e) {
+            throw new IllegalStateException("cannot write the stack", e);
+        }
+        byte[] out = new byte[b.readableBytes()];
+        b.readBytes(out);
+        return out;
+    }
+
+    /** Where the sign editor the server opens for its client is: the sign's cell. */
+    static int[] signEditor(Packet opened) {
+        PacketBuffer b = buffer();
+        try {
+            opened.writePacketData(b);
+        } catch (IOException e) {
+            throw new IllegalStateException("cannot read where the sign editor opened", e);
+        }
+        return new int[] { b.readInt(), b.readInt(), b.readInt() };
     }
 
     private static PacketBuffer buffer() {

@@ -37,7 +37,7 @@ import cpw.mods.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 import cpw.mods.fml.relauncher.Side;
 
 /**
- * The bot's stand-in for the parts of other mods that run in a player's game client ({@link ModClient}): the keys
+ * The bot's stand-in for the parts of the game and of other mods that run in a player's game client ({@link ModClient}): the keys
  * those mods add, what their items do when used in the air, what they do every tick, what a player wears outside the
  * armor slots, and the buttons only their client draws on a screen. Which mods have such parts, and what each does,
  * is in that mod's {@link ModClient}; this holds what is the same for all of them.
@@ -50,6 +50,7 @@ public final class ModClients {
 
     private static List<ModClient> load() {
         List<ModClient> out = new ArrayList<>();
+        out.add(new VanillaClient());
         load(out, "adventurebackpack", AdventureBackpackClient::new,
             "Adventure Backpack is here but its client parts cannot be reached; bots cannot press its keys");
         load(out, "betterquesting", BetterQuestingClient::new,
@@ -253,9 +254,9 @@ public final class ModClients {
     }
 
     /** The open screen's buttons that only a mod's client draws. */
-    public static JsonArray controls(Container c) {
+    public static JsonArray controls(Bot bot, Container c) {
         JsonArray out = new JsonArray();
-        each(m -> m.controls(c, out), "Cannot list a screen's buttons");
+        each(m -> m.controls(bot, c, out), "Cannot list a screen's buttons");
         return out;
     }
 
@@ -265,8 +266,8 @@ public final class ModClients {
     }
 
     /** Brings one of those buttons that has a state to a value; false when the open screen has none of that name. */
-    public static boolean setControl(Bot bot, Container c, String key, JsonElement value) {
-        return taken(m -> m.setControl(bot, c, key, value));
+    public static boolean setControl(Bot bot, Container c, String key, JsonElement value, String typed) {
+        return taken(m -> m.setControl(bot, c, key, value, typed));
     }
 
     /** Offers the open screen's button to one mod's client after the other until one of them has it. */

@@ -413,6 +413,23 @@ public final class BridgeApi {
             JsonObject h = J.object(p, "hit");
             float[] hit = h == null ? null
                 : new float[] { (float) J.d(h, "x", 0.5), (float) J.d(h, "y", 0.5), (float) J.d(h, "z", 0.5) };
+            JsonObject entity = J.object(p, "entity");
+            if (entity != null) {
+                if (J.has(p, "x") || side >= 0 || hit != null) throw RpcException.badRequest("entity is opened by a click on it: x/y/z, side and hit belong to a block");
+                java.util.UUID uuid;
+                try {
+                    uuid = java.util.UUID.fromString(J.reqStr(entity, "uuid"));
+                } catch (IllegalArgumentException e) {
+                    throw RpcException.badRequest("entity.uuid is not a UUID");
+                }
+                if (J.has(entity, "dim") && J.i(entity, "dim", 0) != b.player().dimension) {
+                    throw new RpcException("wrong_dimension", "the entity was seen in dimension " + J.i(entity, "dim", 0) + "; the bot is in " + b.player().dimension);
+                }
+                return Screens.openOn(
+                    b, uuid,
+                    item == null ? null : new ItemFilter(J.reqStr(item, "id"), J.has(item, "meta") ? J.i(item, "meta", 0) : -1, 1),
+                    J.bool(p, "sneak", false));
+            }
             return Screens.open(
                 b,
                 item != null && !J.has(p, "x") ? null : new int[] { J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z") },
@@ -423,7 +440,7 @@ public final class BridgeApi {
         forBot("screen.click", (b, p) -> Screens.click(b, J.reqInt(p, "slot"), J.i(p, "button", 0), J.bool(p, "shift", false)));
         forBot("screen.press", (b, p) -> Screens
             .press(b, J.str(p, "panel", null), J.reqStr(p, "key"), J.i(p, "button", 0), J.bool(p, "shift", false)));
-        forBot("screen.set", (b, p) -> Screens.set(b, J.str(p, "panel", null), J.reqStr(p, "key"), p.get("value")));
+        forBot("screen.set", (b, p) -> Screens.set(b, J.str(p, "panel", null), J.reqStr(p, "key"), p.get("value"), J.str(p, "typed", null)));
         forBot("screen.close", (b, p) -> Screens.close(b));
         // An OpenComputers computer, named by the position of its case, screen or keyboard (alu.aiplayer.act.Computers).
         atBlock("computer.state", (w, x, y, z, p) -> Computers.state(w, x, y, z));

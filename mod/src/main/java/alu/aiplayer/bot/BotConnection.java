@@ -11,6 +11,7 @@ import net.minecraft.network.Packet;
 import net.minecraft.network.play.client.C01PacketChatMessage;
 import net.minecraft.network.play.client.C16PacketClientStatus;
 import net.minecraft.network.play.server.S02PacketChat;
+import net.minecraft.network.play.server.S36PacketSignEditorOpen;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatAllowedCharacters;
 import net.minecraft.util.IChatComponent;
@@ -22,7 +23,8 @@ import alu.aiplayer.AiPlayerMod;
 /**
  * The server-side end of a bot's "connection". Everything the bot does to the world goes in through the same
  * packet handlers a real client reaches, so vanilla checks and other mods' hooks apply unchanged. Packets going
- * out to the nonexistent client are dropped, except chat, which is how the bot hears command replies and whispers.
+ * out to the nonexistent client are dropped, except chat, which is how the bot hears command replies and whispers,
+ * and the opening of a sign's editor, a screen a player's client would then draw ({@link DrawnScreen}).
  */
 public final class BotConnection extends NetHandlerPlayServer {
 
@@ -35,6 +37,9 @@ public final class BotConnection extends NetHandlerPlayServer {
          * asked before the click or dig, which is then not made. {@code dig} for a dig, else a right-click.
          */
         void onRefused(int x, int y, int z, boolean dig, JsonObject why);
+
+        /** A screen a player's client would now draw by itself, with nothing on the server behind it, has opened. */
+        void onDrawnScreen(DrawnScreen screen);
     }
 
     private static final Field CHAT_COMPONENT = findChatField();
@@ -57,6 +62,10 @@ public final class BotConnection extends NetHandlerPlayServer {
 
     @Override
     public void sendPacket(Packet packet) {
+        if (packet instanceof S36PacketSignEditorOpen) {
+            if (listener != null) listener.onDrawnScreen(new VanillaClient.SignEditor(ClientPackets.signEditor(packet)));
+            return;
+        }
         if (packet instanceof S02PacketChat && CHAT_COMPONENT != null && listener != null) {
             try {
                 IChatComponent c = (IChatComponent) CHAT_COMPONENT.get(packet);
@@ -186,6 +195,26 @@ public final class BotConnection extends NetHandlerPlayServer {
         } finally {
             holdsBlockBack = false;
         }
+    }
+
+    /** What a client sends when its sign editor closes: the four lines typed into it. */
+    void writeSign(int[] at, String[] lines) {
+        processUpdateSign(ClientPackets.sign(at[0], at[1], at[2], lines));
+    }
+
+    /** A click on one of the three offers of the open enchanting table. */
+    void enchant(int offer) {
+        processEnchantItem(ClientPackets.enchant(playerEntity.openContainer.windowId, offer));
+    }
+
+    /** One of the game's own messages from a screen: a trade chosen, an item named, a beacon set, a book written. */
+    void payload(String channel, byte[] data) {
+        processVanilla250Packet(ClientPackets.payload(channel, data));
+    }
+
+    /** The client opens a screen of its own (a book to write in): the bot has it open from now on. */
+    void draws(DrawnScreen screen) {
+        if (listener != null) listener.onDrawnScreen(screen);
     }
 
     private boolean holdsBlockBack;

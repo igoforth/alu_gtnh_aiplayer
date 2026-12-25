@@ -18,6 +18,7 @@ import {
   mergeItems,
   nameOf,
   protectionText,
+  signText,
   tanksText,
 } from './format.ts'
 import { guideNote, itemOfBlock } from './guide.ts'
@@ -72,6 +73,7 @@ function describeBlock(pos: BlockPos, b: BlockInfo): string {
   for (const cover of b.covers ?? []) s += `\n${coverText(cover, 40)}`
   if (holdsCoverItems(b)) s += `\n${COVER_NOTE}`
   for (const piece of b.wiring ?? []) s += `\n${wiringPieceText(piece)}`
+  if (b.sign) s += `\nThe sign reads ${signText(b.sign)}.`
   if (b.orientation) s += `\nFront: ${b.orientation.front}; stored in ${b.orientation.source}. Placing: ${b.orientation.placement}.`
   return s
 }

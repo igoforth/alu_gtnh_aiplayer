@@ -81,7 +81,7 @@
 |---|---|---|
 | `server.info` | – | `{tick, tps, tickMs, worldTime, dayTime, isDay, raining, difficulty, players:[{name,uuid,dim,pos,isBot}], bots:[name], worldId?, worldName?}`（后两项同 `hello`） |
 | `world.player` | `{name}` | 一个在线玩家（真人或 bot）站在哪、朝哪看、指着什么：`{name, isBot}` 加上下面的 PlayerView。不在线返回 `not_found` |
-| `world.block` | `{dim?,x,y,z, detail?=false, path?}` | `{id,meta,name,air,solid,liquid,replaceable,hardness,tileEntity,inventory,covers?,tanks?,orientation?,wiring?}`；区块没加载时只有 `{loaded:false}`。`covers`、`tanks` 见下面“覆盖板和流体罐”。**`detail:true` 把这个方块自己知道的全部给出来**，见下面“一个方块的全部数据” |
+| `world.block` | `{dim?,x,y,z, detail?=false, path?}` | `{id,meta,name,air,solid,liquid,replaceable,hardness,tileEntity,inventory,covers?,tanks?,orientation?,wiring?,sign?}`；区块没加载时只有 `{loaded:false}`。`sign` 是告示牌的四行字，空行也在内。`covers`、`tanks` 见下面“覆盖板和流体罐”。**`detail:true` 把这个方块自己知道的全部给出来**，见下面“一个方块的全部数据” |
 | `world.wiring` | `{dim?,x,y,z, kind?, limit?=1024}`（limit 最多 4096） | 这个方块所在的网络（线缆、管道、导管），沿真实的连接走；见下文“线缆、管道和导管的网络” |
 | `world.blocks` | `{dim?,x1,y1,z1,x2,y2,z2}`，每边最多 64 格 | 一个范围里的全部方块，画图用，见下 |
 | `world.scan` | `{dim?,x1,z1,x2,z2}`，最多 64×64 列 | 见下 |
@@ -392,6 +392,19 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 
 还有任务书（BetterQuesting）：它的界面整个只在客户端里画，按钮发的消息见下面“任务书的按钮”。
 
+**游戏自己的界面**：游戏自己有六个界面，玩家在上面要输入或选择格子以外的东西，由客户端发游戏自己的包。身体照那个客户端做（`VanillaClient`），把它们列在打开的界面的 `controls` 里，用 `screen.press` 和 `screen.set` 操作：
+
+| 界面 | 控件 | 发什么、什么时候发 |
+|---|---|---|
+| 铁砧（`ContainerRepair`） | `name`（文字，最多 30 个字符）、`cost` 和 `yourLevels`（只显示） | 设 `name` 时发 `MC\|ItemName`；第一格里换了一组东西时也发（客户端会把那件东西的名字填进文字框并马上告诉服务器；什么都不说的话，服务器会把物品已有的名字去掉） |
+| 附魔台（`ContainerEnchantment`） | `enchant1`–`enchant3`（按钮，标着各要多少级）、`yourLevels` | 按下时发 `C11PacketEnchantItem`；那一项没有东西可附或等级不够是 `invalid` |
+| 信标（`ContainerBeacon`） | `levels`（只显示）、`primary` 和 `secondary`（选项，是金字塔层数允许的那些；第二个是 `none`、生命恢复，或第一个效果再来一次，写作“… II”）、`confirm`（按钮） | 按 `confirm` 之前什么都不发；按下时发带这两个效果的 `MC\|Beacon`，从付费格里拿走一个，界面像客户端那样关掉。没选第一个效果或付费格是空的为 `invalid` |
+| 村民（`ContainerMerchant`，用 `screen.open {entity}` 打开） | `trade`（选项：每一项交易写作 `n: 它要的 → 它给的`，用完了的带 `(locked)`） | 设 `trade`（给交易的编号或那一行）时发 `MC\|TrSel`；结果格随后按两个输入格里的东西显示这项交易 |
+| 告示牌编辑界面（`SignEditor`，`drawn`） | `line1`–`line4`（文字，每行最多 15 个字符） | 界面关掉时发带四行字的 `C12PacketUpdateSign`。服务器只在告示牌放下的那一刻、只对放它的玩家打开一次这个界面：`screen.open` 把告示牌作为 `item`、连同要放它的方块一起给，界面就留着；用别的办法放下的告示牌，编辑界面会被空着关掉 |
+| 书与笔（`BookEditor`，`drawn`，对着空中用这本书打开） | `page1`…`pageN` 和最后一页后面的一个空页（文字，每页最多 256 个字符，最多 50 页）、`title`（文字，最多 16 个字符）、`sign`（按钮） | 改过页的话，界面关掉时发带全部页的 `MC\|BEdit`；`sign` 发带各页和标题的 `MC\|BSign`，书变成成书，界面关掉 |
+
+两个 `drawn` 界面在服务器上没有容器：身体像客户端一样把设进去的东西留着，直到界面关掉；任务开始或打开别的界面时身体会把它关掉。文字只收游戏的文字框收的字符（没有格式符号和控制字符）；太长的值是 `bad_request`，什么都不发。
+
 **只在客户端里画的界面**：有的界面服务器上根本没有（不是容器，没有格子），客户端自己画、自己处理点击，点了再给服务器发 mod 自己的消息。身体不替 bot 画这种界面，所以它打不开；它的按钮做的事由专门的方法做。现在有的只有任务书：
 
 ```jsonc
@@ -512,12 +525,12 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 
 | 方法 | 参数 | 结果 |
 |---|---|---|
-| `screen.open` | `{bot, x?,y?,z?, item?:{id,meta?}, side?, hit?:{x,y,z}, sneak?=false}`（位置或item至少一个，可组合） | 右键打开够得着的方块的界面，或把身上那件东西拿到手里右键打开它的界面（那件东西的界面只在客户端里画时，结果带 `clientOnly`，见“只在客户端里画的界面”）。`side`（点哪个面）、`hit`（点面上的哪一点，各 0–1）、`sneak`（蹲着点）和 `use` 任务的同名参数一个意思：有的方块点不同的面、蹲不蹲，打开的界面不一样（蹲着右键机器上有覆盖板的那个面，打开的是覆盖板的界面）。给了 `side` 时身体必须已经站在那个面的前方。拿着东西右键时，有些 mod 的物品是在客户端里才去要界面的，身体照它的客户端做（见“mod 的客户端”）。结果同 `screen.look`。够不着是 `out_of_reach`（先走过去），被拒绝是 `denied`（消息里写着是什么：服务器的出生点保护连范围一起写，领地这类别的 mod 只说被拒绝了），身上没有那件东西是 `no_material` |
-| `screen.look` | `{bot}` | `{open, screen?, slotCount?, slots?:[Slot…], cursor?:Item}`。有的界面点开后过一小会儿才出现，那时 `open:false`，稍后再看 |
+| `screen.open` | `{bot, x?,y?,z?, entity?:{uuid,dim}, item?:{id,meta?}, side?, hit?:{x,y,z}, sneak?=false}`（位置、实体、物品至少给一个；物品可以和前两个之一一起给） | 给了 `entity`：从身体站的地方右键那个实体（手里拿着 `item`，不给就是空手），返回打开的界面（村民的交易）；用的是和 `use` 任务一样的 `C02PacketUseEntity`，够得着的距离按生存客户端算，实体没加载或已死是 `not_found`，`dim` 不是 bot 所在的维度是 `wrong_dimension`；不能同时给 `x/y/z`、`side`、`hit`。更早的身体不认识 `entity`：因为缺位置而回 `bad_request`，给了 `item` 时则是对着空中用那件物品。其余情况：右键打开够得着的方块的界面，或把身上那件东西拿到手里右键打开它的界面（那件东西的界面只在客户端里画时，结果带 `clientOnly`，见“只在客户端里画的界面”）。`side`（点哪个面）、`hit`（点面上的哪一点，各 0–1）、`sneak`（蹲着点）和 `use` 任务的同名参数一个意思：有的方块点不同的面、蹲不蹲，打开的界面不一样（蹲着右键机器上有覆盖板的那个面，打开的是覆盖板的界面）。给了 `side` 时身体必须已经站在那个面的前方。拿着东西右键时，有些 mod 的物品是在客户端里才去要界面的，身体照它的客户端做（见“mod 的客户端”）。结果同 `screen.look`。够不着是 `out_of_reach`（先走过去），被拒绝是 `denied`（消息里写着是什么：服务器的出生点保护连范围一起写，领地这类别的 mod 只说被拒绝了），身上没有那件东西是 `no_material` |
+| `screen.look` | `{bot}` | `{open, screen?, slotCount?, slots?:[Slot…], cursor?:Item, drawn?}`。`drawn:true` 是只由游戏客户端自己画的界面（见“游戏自己的界面”）：有 `controls`，没有格子。有的界面点开后过一小会儿才出现，那时 `open:false`，稍后再看 |
 | `screen.click` | `{bot, slot, button?=0, shift?=false}` | 点一个格子：`button` 0 左键、1 右键，`shift` 是按着 Shift 点。和游戏自己的界面发的点击完全一样。结果是点完之后的 `screen.look` |
 | `screen.press` | `{bot, key, panel?, button?=0, shift?=false}` | 按一下界面上格子以外的东西（见下面“界面上的控件”）：开关翻过来；面板打开（已经开着就关上）；按钮做它的事；流体格照鼠标上拿着的容器装或倒（`button` 0 左键、1 右键）。结果同 `screen.look`。界面没有这个控件、或者它只是显示用的，照实拒绝 |
-| `screen.set` | `{bot, key, panel?, value}` | 把一个开关、数字、文字或选项设成 `value`。只读的控件 `denied`。只画在 mod 客户端里的开关（见“mod 的客户端”）不在 `value` 上时就按一下 |
-| `screen.close` | `{bot}` | 关掉；鼠标上还拿着的东西放回背包（放不下就掉在脚边） |
+| `screen.set` | `{bot, key, panel?, value, typed?}` | 把一个开关、数字、文字或选项设成 `value`。`typed` 是这个值原样写出来的样子（`value` 变成数字后看不出原样时才给），游戏自己的文字框用它而不用 `value`（告示牌上的一行 `007` 不是数字 7）；更早的身体不理会它。只读的控件 `denied`。只画在 mod 客户端里的开关（见“mod 的客户端”）不在 `value` 上时就按一下 |
+| `screen.close` | `{bot}` | 关掉；鼠标上还拿着的东西放回背包（放不下就掉在脚边）。返回 `{open:false}`；关掉的是客户端自己画的界面时，还带关掉它做成了什么：`sign:{x,y,z,text?:[4 行]}`（从告示牌上读回的），或 `book:{written, pages?, notHeld?}` |
 
 Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?, ghost?, index?, role?}`。界面自己的格子带 `x`、`y`：界面把它画在哪（从界面左上角数的像素），玩家靠位置认格子；自己摆格子的界面（GregTech 的）没有这两项。`class` 是这一格在代码里的种类（类名，如 `SlotPattern`、`SlotOnlyTake`），普通的格子不带。实测（匠魂的部件加工台）：0、1 号 `SlotPattern`（x 40，y 27 / 45），2、3 号材料格（x 58），4–7 号 `SlotOnlyTake`（x 102、120）。GregTech 机器、总线的界面上，机器自己的格子带 `index`（在机器物品栏里是第几格）和 `role`：`input` 原料格、`output` 产物格、`special` 特殊格（有的配方要读的模具、数据棒）、`battery` 电池格、`circuit` 编程电路。实测（测试服进阶组装机）：界面 0 号是特殊格（机器第 3 格）、1 号电池格（第 1 格）、2–10 号原料格（第 5–13 格）、11 号产物格（第 14 格）；编程电路不在格子里，是一个 `circuit` 控件。`slot` 是点击用的编号；`own:true` 是 bot 自己背包里的格子（自己的空格不列）；`takesNothing:true` 是放不进东西的格子，也就是机器出产物的地方；`takes:[{id,meta,name}]` 是只收某些东西的空格子（燃料格、只收装流体的单元和桶的格子、工具格、模具格）收 bot 身上的哪几种（鼠标上拿着的也算；最多 8 种，可能一种都没有）；一种都没有时 `accepts:[{id,meta,name}]` 是游戏的物品表里它收的几样（最多 4 样，各取 meta 0），看得出是哪一类东西；圆石、bot 身上的东西、几样代表（煤、空桶、水桶、铁镐、空单元）和物品表里的每一种都不收的才算 `takesNothing`；`ghost:true` 是只显示、里面没有真东西的格子（编程电路的设置）。
 

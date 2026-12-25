@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
@@ -15,12 +16,15 @@ import net.minecraft.inventory.Slot;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.Vec3;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
 import alu.aiplayer.bot.Bot;
+import alu.aiplayer.bot.DrawnScreen;
 import alu.aiplayer.bot.ModClients;
 import alu.aiplayer.bot.Motion;
 import alu.aiplayer.bridge.RpcException;
@@ -28,6 +32,7 @@ import alu.aiplayer.util.J;
 import alu.aiplayer.util.Kinds;
 import alu.aiplayer.util.Names;
 import alu.aiplayer.util.Reflect;
+import alu.aiplayer.world.EntityView;
 
 /**
  * A screen, used the way a player uses one: open it, look at its slots, click them, close it.
@@ -35,7 +40,8 @@ import alu.aiplayer.util.Reflect;
  * The tasks that move things (deposit, withdraw, process, craft) are ready-made ways through particular screens.
  * This is the plain thing underneath, for every screen nobody wrote a task for: whoever drives the bot can open
  * what a player could open and click what a player could click, and find out by trying. Nothing here knows which
- * mod a screen belongs to.
+ * mod a screen belongs to. A screen only a client draws ({@link DrawnScreen}: a sign's editor, a book) is open the
+ * same way, with controls and no slots.
  */
 public final class Screens {
 
@@ -87,10 +93,32 @@ public final class Screens {
         return look(bot);
     }
 
+    /**
+     * Opens the screen a right-click on an entity opens (a villager's trades), with the item in hand or an empty
+     * hand, from where the bot stands.
+     */
+    public static JsonObject openOn(Bot bot, java.util.UUID uuid, ItemFilter item, boolean sneak) {
+        EntityPlayerMP p = begin(bot);
+        Entity e = EntityView.find(bot.world(), uuid);
+        if (e == null || !e.isEntityAlive()) throw new RpcException("not_found", "no such entity is loaded and alive in the bot's dimension");
+        if (e == p || !e.canBeCollidedWith()) throw RpcException.badRequest("a player's crosshair cannot target that entity");
+        Vec3 point = EntityReach.point(p, e, false);
+        if (point == null) throw new RpcException("out_of_reach", "the entity is out of reach or out of sight; go next to it first");
+        if (item != null) hold(bot, item);
+        else if (!Inventories.holdNothing(bot)) throw new RpcException("inventory_full", "cannot make an empty hand");
+        Motion.face(p, point.xCoord, point.yCoord, point.zCoord);
+        JsonObject[] receipt = new JsonObject[1];
+        clicking(p, sneak, () -> receipt[0] = bot.conn().useOnEntity(e, false));
+        if (J.bool(receipt[0], "denied", false)) throw RpcException.denied("the click on the entity was canceled by server protection or another mod");
+        opened(bot, null);
+        return look(bot);
+    }
+
     /** Puts away what is open, for a bot that has nothing else to do. */
     private static EntityPlayerMP begin(Bot bot) {
         EntityPlayerMP p = bot.player();
         if (!bot.tasks.idle()) throw new RpcException("busy", "a task is running; screens are for when the bot is idle");
+        bot.closeDrawn(new JsonObject());
         if (p.openContainer != p.inventoryContainer) bot.conn().closeWindow();
         return p;
     }
@@ -153,6 +181,12 @@ public final class Screens {
     public static JsonObject look(Bot bot) {
         EntityPlayerMP p = bot.player();
         JsonObject o = new JsonObject();
+        DrawnScreen drawn = bot.drawnScreen();
+        if (drawn != null) {
+            JsonArray controls = new JsonArray();
+            drawn.controls(controls);
+            return J.put(o, "open", true, "screen", drawn.name(), "drawn", true, "controls", controls);
+        }
         Container c = p.openContainer;
         boolean open = c != null && c != p.inventoryContainer;
         o.addProperty("open", open);
@@ -215,7 +249,7 @@ public final class Screens {
         // What the screen has besides slots: switches, choices, further panels, fluid slots, buttons; and the buttons
         // only a mod's client draws on it.
         JsonArray controls = Controls.list(c);
-        for (JsonElement e : ModClients.controls(c)) controls.add(e);
+        for (JsonElement e : ModClients.controls(bot, c)) controls.add(e);
         if (controls.size() > 0) o.add("controls", controls);
         ItemStack held = p.inventory.getItemStack();
         if (held != null) o.add("cursor", Names.describe(held));
@@ -313,6 +347,11 @@ public final class Screens {
      * draws does what its click does in that client, which may close the screen.
      */
     public static JsonObject press(Bot bot, String panel, String key, int button, boolean shift) {
+        DrawnScreen drawn = drawn(bot);
+        if (drawn != null) {
+            if (!drawn.press(bot, key)) throw noControl(key);
+            return look(bot);
+        }
         Container c = open(bot);
         if (!ModClients.pressControl(bot, c, key)) {
             Controls.press(c, panel, key, button, shift);
@@ -322,18 +361,37 @@ public final class Screens {
         return look(bot);
     }
 
-    /** Sets one of the screen's controls to a value; see {@link Controls#set}. */
-    public static JsonObject set(Bot bot, String panel, String key, JsonElement value) {
+    private static RpcException noControl(String key) {
+        return RpcException.badRequest("the screen has no such control \"" + key + "\"; screen.look lists them");
+    }
+
+    /**
+     * Sets one of the screen's controls to a value; see {@link Controls#set}. {@code typed} is the value as it was
+     * written, for a field that takes text (a sign's line "007" is not the number 7); null when it is not known.
+     */
+    public static JsonObject set(Bot bot, String panel, String key, JsonElement value, String typed) {
+        DrawnScreen drawn = drawn(bot);
+        if (drawn != null) {
+            if (!drawn.set(bot, key, typed != null ? new JsonPrimitive(typed) : value)) throw noControl(key);
+            return look(bot);
+        }
         Container c = open(bot);
-        if (!ModClients.setControl(bot, c, key, value)) Controls.set(c, panel, key, value);
+        if (!ModClients.setControl(bot, c, key, value, typed)) Controls.set(c, panel, key, value);
         c.detectAndSendChanges();
         changed(bot);
         return look(bot);
     }
 
+    /** The open screen only a client draws; null when the open screen, if any, is a container's. */
+    private static DrawnScreen drawn(Bot bot) {
+        if (!bot.tasks.idle()) throw new RpcException("busy", "a task is running");
+        return bot.drawnScreen();
+    }
+
     private static Container open(Bot bot) {
         EntityPlayerMP p = bot.player();
         if (!bot.tasks.idle()) throw new RpcException("busy", "a task is running");
+        if (bot.drawnScreen() != null) throw RpcException.badRequest("the open screen has no slots: it has only the controls screen.look lists");
         Container c = p.openContainer;
         if (c == null || c == p.inventoryContainer) throw RpcException.badRequest("no screen is open; open one first");
         return c;
@@ -342,6 +400,8 @@ public final class Screens {
     /** Closes the screen. Whatever is still on the cursor goes back into the inventory, or to the ground. */
     public static JsonObject close(Bot bot) {
         EntityPlayerMP p = bot.player();
+        JsonObject closed = J.obj("open", false);
+        if (bot.closeDrawn(closed)) return closed;
         ItemStack held = p.inventory.getItemStack();
         if (held != null) {
             p.inventory.setItemStack(null);

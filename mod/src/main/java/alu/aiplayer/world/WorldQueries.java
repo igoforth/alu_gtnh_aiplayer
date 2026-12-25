@@ -29,6 +29,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.tileentity.TileEntityHopper;
+import net.minecraft.tileentity.TileEntitySign;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
@@ -90,6 +91,7 @@ public final class WorldQueries {
             "replaceable", b.isReplaceable(w, x, y, z), "hardness", J.round(b.getBlockHardness(w, x, y, z)),
             "tileEntity", te != null, "inventory", te instanceof IInventory);
         if (te != null) Machines.attachments(o, te);
+        if (te instanceof TileEntitySign) o.add("sign", J.strings(java.util.Arrays.asList(((TileEntitySign) te).signText)));
         JsonArray wiring = Wiring.describe(te);
         if (wiring != null) o.add("wiring", wiring);
         int front = Drawers.is(te) ? Drawers.front(te) : -1;
