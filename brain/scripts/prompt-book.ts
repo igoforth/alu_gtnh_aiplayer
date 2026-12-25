@@ -1,12 +1,14 @@
 // Everything the model can read, in one file you can edit, and the way back from that file to the source.
 //
-//   node scripts/prompt-book.ts export [--out <file>] [--only <prefix>,…]
+//   node scripts/prompt-book.ts export [--out <file>] [--only <prefix>,…] [--all]
 //   node scripts/prompt-book.ts apply  [--in <file>] [--dry-run]
 //
 // The book holds the English text: the prompt files (prompts/eng), the manuals (manuals/*.en.md), and from the
 // source every catalog key (`_()`, `N_()`, `t()`), every tool and parameter description, and every other string that
 // reads as prose. A string from the source is shown as it is written there, so a result's format keeps its
-// `{{name}}` and `${expression}` where the values go, and its escapes (`\n`, `\'`).
+// `{{name}}` and `${expression}` where the values go, and its escapes (`\n`, `\'`). Files whose text goes to the
+// console, the operator or the owner's browser and never to the model (NOT_FOR_MODEL) are left out; --all takes
+// them too.
 //
 // `apply` writes each entry whose text you changed back to where it came from. An entry is found again by its file
 // and the hash of its text at export, so the book of an older tree still applies wherever that text did not change;
@@ -22,7 +24,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import ts from 'typescript'
 import { LOCALES_DIR, readCatalog } from '../src/i18n/index.ts'
-import { placeholders } from './i18n/collect.ts'
+import { extract, placeholders } from './i18n/collect.ts'
 import { writeCatalog } from './i18n/add.ts'
 
 const ROOT = path.join(import.meta.dirname, '..')
@@ -124,15 +126,28 @@ export function catalogKeys(file: string, text: string): string[] {
   return keys
 }
 
+/**
+ * Source whose text the model never reads: it goes to the console, to whoever runs the server, or to the owner's
+ * browser. The panel's API answers a browser, and i18n/ is plumbing.
+ */
+const NOT_FOR_MODEL = [
+  /^src\/(panel|i18n|bridge|vision)\//,
+  /^src\/(main|managed|download)\.ts$/,
+  // Talking to the model services: sign-in pages, connection errors, add-on downloads
+  /^src\/llm\/(?!messages\.ts$)/,
+  /^src\/store\/(config|server-settings)\.ts$/,
+  // Loading the pack's data and its pictures
+  /^src\/packdata\/(fetch|sqlite|icons|png|textures|index)\.ts$/,
+]
+
 /** Source files in the order the book shows them: what shapes the model's turns first. */
 const SOURCE_ORDER = ['src/agent/', 'src/tools/', 'src/script/', 'src/design/']
 
-function sourceFiles(root: string): string[] {
+function sourceFiles(root: string, all: boolean): string[] {
   const base = path.join(root, 'src')
   const files = (fs.readdirSync(base, { recursive: true }) as string[])
     .map((f) => `src/${f.split(path.sep).join('/')}`)
-    // The panel's API answers a browser, and i18n/ is plumbing
-    .filter((f) => /(?<!\.d)\.(ts|js|mjs)$/.test(f) && !f.startsWith('src/panel/') && !f.startsWith('src/i18n/'))
+    .filter((f) => /(?<!\.d)\.(ts|js|mjs)$/.test(f) && (all ? !/^src\/(panel|i18n)\//.test(f) : !NOT_FOR_MODEL.some((re) => re.test(f))))
   const rank = (f: string): number => {
     const at = SOURCE_ORDER.findIndex((prefix) => f.startsWith(prefix))
     return at < 0 ? SOURCE_ORDER.length : at
@@ -145,14 +160,14 @@ function wholeFiles(root: string): string[] {
   return [...list('prompts/eng', (name) => name.endsWith('.md')), ...list('manuals', (name) => name.endsWith('.en.md'))]
 }
 
-/** Every entry of the tree as it stands now. */
-export function scan(root: string = ROOT): Entry[] {
+/** Every entry of the tree as it stands now: what the model can read, or with `all` every string that reads as prose. */
+export function scan(root: string = ROOT, all = false): Entry[] {
   const entries: Entry[] = []
   for (const file of wholeFiles(root)) {
     const text = fs.readFileSync(path.join(root, file), 'utf8')
     entries.push({ kind: 'file', file, line: 1, text, start: 0, end: text.length })
   }
-  for (const file of sourceFiles(root)) entries.push(...sourceEntries(file, fs.readFileSync(path.join(root, file), 'utf8')))
+  for (const file of sourceFiles(root, all)) entries.push(...sourceEntries(file, fs.readFileSync(path.join(root, file), 'utf8')))
   return entries
 }
 
@@ -334,8 +349,8 @@ export function carryTranslations(renamed: readonly { from: string; to: string }
 
 const short = (text: string): string => JSON.stringify(text.length > 90 ? `${text.slice(0, 90)}…` : text)
 
-function exportBook(out: string, only: string[]): void {
-  const entries = scan().filter((entry) => only.length === 0 || only.some((prefix) => entry.file.startsWith(prefix)))
+function exportBook(out: string, only: string[], all: boolean): void {
+  const entries = scan(ROOT, all).filter((entry) => only.length === 0 || only.some((prefix) => entry.file.startsWith(prefix)))
   fs.writeFileSync(out, writeBook(entries))
   const count = (kind: Kind): number => entries.filter((entry) => entry.kind === kind).length
   console.log(`${path.relative(process.cwd(), out)}: ${count('file')} prompt and manual files, ${count('key')} catalog keys, ${count('spec')} tool and parameter descriptions, ${count('text')} other strings`)
@@ -343,14 +358,16 @@ function exportBook(out: string, only: string[]): void {
 
 function applyBook(input: string, dryRun: boolean): void {
   const book = readBook(fs.readFileSync(input, 'utf8'))
-  const { changes, moved } = plan(book, scan())
+  // Whatever the book holds is written back, also what only --all exports
+  const { changes, moved } = plan(book, scan(ROOT, true))
   const done = apply(changes, ROOT, dryRun)
   const verb = dryRun ? 'would change' : 'changed'
   for (const { file, entries } of done.written) console.log(`${verb} ${file}${file.startsWith('src/') ? ` (${entries} string${entries === 1 ? '' : 's'})` : ''}`)
   if (done.written.length === 0) console.log('nothing to write')
 
   if (!dryRun && done.renamed.length > 0) {
-    const used = new Set(sourceFiles(ROOT).flatMap((file) => catalogKeys(file, fs.readFileSync(path.join(ROOT, file), 'utf8'))))
+    // Every key any domain still uses, the panel's own source included: a catalog there may hold the same English
+    const used = new Set([...extract().keys.values()].flatMap((found) => [...found.keys()]))
     const carried = new Set(carryTranslations(done.renamed, (key) => used.has(key)))
     execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'i18n', 'collect.ts')], { stdio: 'ignore' })
     console.log(`\n${done.renamed.length} catalog key(s) changed; the templates were collected again.`)
@@ -369,7 +386,7 @@ function applyBook(input: string, dryRun: boolean): void {
   else if (!dryRun && done.written.length > 0) {
     // The book again from the tree as it now stands, so the next edit starts from what was just written
     const files = new Set(book.map((item) => item.file))
-    fs.writeFileSync(input, writeBook(scan().filter((entry) => files.has(entry.file))))
+    fs.writeFileSync(input, writeBook(scan(ROOT, true).filter((entry) => files.has(entry.file))))
   }
   if (!dryRun && done.written.length > 0) console.log('\nNow: pnpm typecheck && pnpm test && pnpm translations:check (tests assert the English text they were written against).')
 }
@@ -377,13 +394,13 @@ function applyBook(input: string, dryRun: boolean): void {
 function main(): void {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { out: { type: 'string' }, in: { type: 'string' }, only: { type: 'string' }, 'dry-run': { type: 'boolean', default: false } },
+    options: { out: { type: 'string' }, in: { type: 'string' }, only: { type: 'string' }, all: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false } },
   })
   const [command] = positionals
-  if (command === 'export') exportBook(path.resolve(values.out ?? DEFAULT_BOOK), values.only ? values.only.split(',') : [])
+  if (command === 'export') exportBook(path.resolve(values.out ?? DEFAULT_BOOK), values.only ? values.only.split(',') : [], values.all)
   else if (command === 'apply') applyBook(path.resolve(values.in ?? DEFAULT_BOOK), values['dry-run'])
   else {
-    console.error('usage: node scripts/prompt-book.ts export [--out <file>] [--only <prefix>,…] | apply [--in <file>] [--dry-run]')
+    console.error('usage: node scripts/prompt-book.ts export [--out <file>] [--only <prefix>,…] [--all] | apply [--in <file>] [--dry-run]')
     process.exitCode = 1
   }
 }

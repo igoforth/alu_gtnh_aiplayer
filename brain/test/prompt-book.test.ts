@@ -120,5 +120,10 @@ describe('prompt book', () => {
     assert.deepEqual(plan(readBook(writeBook(entries)), entries), { changes: [], moved: [] })
     for (const name of ['prompts/eng/work.md', 'manuals/programs.en.md']) assert.ok(entries.some((e) => e.kind === 'file' && e.file === name), name)
     assert.ok(entries.some((e) => e.kind === 'spec' && e.text.startsWith('Run a JavaScript program you write')), "run_program's description")
+    // What only people read is left out unless asked for
+    const forPeople = (list: typeof entries): number => list.filter((e) => /^src\/(main\.ts|llm\/chatgpt|bridge\/|vision\/)/.test(e.file)).length
+    assert.equal(forPeople(entries), 0)
+    assert.ok(forPeople(scan(undefined, true)) > 0)
+    assert.ok(entries.some((e) => e.file === 'src/llm/messages.ts'))
   })
 })
