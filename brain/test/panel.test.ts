@@ -1063,9 +1063,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual(new ServerSettingsStore(s.tmp.dir).get(), { timezone: 'America/Chicago' })
     assert.equal((await s.call('PUT', '/api/bot', { server: { timezone: 'Asia/Kolkata' } })).json.server.timezone, 'Asia/Kolkata')
     for (const bad of ['Mars/Olympus', '+05:30', 'Chicago', 7, null]) {
-      const refused = await s.call('PUT', '/api/bot', { server: { timezone: bad }, environment: { name: 'Not saved' } })
-      assert.equal(refused.status, 400, String(bad))
-      assert.equal(refused.json.error.code, 'bad_request')
+      assert.deepEqual(await s.refusal('PUT', '/api/bot', { server: { timezone: bad }, environment: { name: 'Not saved' } }), [400, 'bad_request'], String(bad))
     }
     assert.equal(
       (await s.call('PUT', '/api/bot', { server: { timezone: 'Mars/Olympus' } })).json.error.message,

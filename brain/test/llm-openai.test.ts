@@ -5,7 +5,7 @@ import { buildOpenAiBody } from '../src/llm/openai-chat.ts'
 import type { Message, ToolSpec } from '../src/llm/index.ts'
 import { assistant, freePort, has, openaiConfig, thinking, toolCall, toolResult, user } from './helpers.ts'
 import type { MockReply } from './mock-llm.ts'
-import { SAY, fails, mockLlm, request } from './llm-harness.ts'
+import { SAY, fails, foundBySearch, mockLlm, request } from './llm-harness.ts'
 
 describe('the OpenAI-compatible adapter', () => {
   const llm = mockLlm()
@@ -48,11 +48,7 @@ describe('the OpenAI-compatible adapter', () => {
   it('Tools found by search: the tools array is the same before and after a search (the cached prefix starts with it), no deferred definition is sent, and the search result goes as its text', () => {
     const deferredTools: ToolSpec[] = [{ name: 'dig_blocks', description: 'Dig', inputSchema: { type: 'object', properties: {} } }]
     const config = openaiConfig('http://127.0.0.1:1/v1')
-    const searched: Message[] = [
-      user('dig there'),
-      { role: 'assistant', content: [{ type: 'tool_call', id: 'call_f', name: 'say', input: { message: 'looking' } }] },
-      { role: 'user', content: [{ type: 'tool_result', toolCallId: 'call_f', content: 'Found 1 tool.\n\n## dig_blocks (terrain)', toolReferences: ['dig_blocks'] }] },
-    ]
+    const searched = foundBySearch('call_f', 'Found 1 tool.\n\n## dig_blocks (terrain)')
     assert.equal(createClient(config, { retry: false }).loadsFoundTools, false)
     const before = buildOpenAiBody(config, request([user('dig there')], { deferredTools }))
     const after = buildOpenAiBody(config, request(searched, { deferredTools }))
