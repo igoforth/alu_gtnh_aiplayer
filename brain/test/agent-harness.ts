@@ -15,6 +15,7 @@ import path from 'node:path'
 import type { AgentSettings, AgentTiming, PersistedAgentState } from '../src/agent/agent.ts'
 import type { AgentEvent, SaidEvent } from '../src/agent/events.ts'
 import { Lines } from '../src/agent/lines.ts'
+import { parseLinkState } from '../src/agent/lines.ts'
 import type { LinkState } from '../src/agent/lines.ts'
 import type { RoutineLimits } from '../src/agent/routine.ts'
 import { RunLogStore } from '../src/agent/run-log.ts'
@@ -457,7 +458,8 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
     persist: {
       work: { load: () => persisted.state, save: (s) => (persisted.state = structuredClone(s)) },
       talk: { load: () => talkPersisted.state, save: (s) => (talkPersisted.state = structuredClone(s)) },
-      links: { load: () => links.state, save: (s) => (links.state = structuredClone(s)) },
+      // Read back the way a start of the brain reads the file
+      links: { load: () => parseLinkState(links.state), save: (s) => (links.state = structuredClone(s)) },
     },
     timing,
     ...(opts.feedback ? { feedback: opts.feedback, versions: () => ({ brain: 'brain-under-test', mod: 'mod-under-test' }) } : {}),

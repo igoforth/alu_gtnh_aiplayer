@@ -14,9 +14,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { AgentSettings, PersistedAgentState } from './agent/agent.ts'
 import type { AgentEvent } from './agent/events.ts'
-import { Lines } from './agent/lines.ts'
-import { Presence } from './agent/presence.ts'
+import { Lines, parseLinkState } from './agent/lines.ts'
 import type { LinkState } from './agent/lines.ts'
+import { Presence } from './agent/presence.ts'
 import { WatcherScheduler, watcherEvent } from './agent/watchers.ts'
 import { BridgeApi } from './bridge/api.ts'
 import { BridgeClient } from './bridge/client.ts'
@@ -128,18 +128,6 @@ function parseAgentState(raw: unknown): PersistedAgentState {
     ...(typeof raw.textNotSaidSince === 'number' ? { textNotSaidSince: raw.textNotSaidSince } : {}),
     ...(typeof raw.textNotSaidTold === 'boolean' ? { textNotSaidTold: raw.textNotSaidTold } : {}),
   }
-}
-
-function parseLinkState(raw: unknown): LinkState {
-  if (!isRecord(raw)) return {}
-  const out: LinkState = {}
-  if (isRecord(raw.waiting) && typeof raw.waiting.text === 'string' && typeof raw.waiting.since === 'number') out.waiting = { text: raw.waiting.text, since: raw.waiting.since }
-  const r = raw.lastReport
-  if (isRecord(r) && typeof r.text === 'string' && typeof r.time === 'number' && (r.type === 'report' || r.type === 'question' || r.type === 'result' || r.type === 'progress' || r.type === 'trouble')) {
-    out.lastReport = { type: r.type, text: r.text, time: r.time }
-  }
-  if (typeof raw.haltedAt === 'number') out.haltedAt = raw.haltedAt
-  return out
 }
 
 /** Which bot of a squad this data directory is, for good: its name can change. */
