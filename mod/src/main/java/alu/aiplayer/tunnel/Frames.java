@@ -13,7 +13,8 @@ import io.netty.buffer.ByteBuf;
  * <li>{@link #WELCOME}, server to client: one byte, 1 for yes, then a line of UTF-8 to show the player. Sent in
  * answer to a hello, and again with 0 when the server takes the panel away.</li>
  * <li>{@link #DATA}, both ways: a stream's number (four bytes) and bytes of it. A stream is one connection of the
- * player's browser; the client numbers them upward from 1 and the first data opens one.</li>
+ * player's browser; the client gives each a number of its own and the first data opens one. Frames of different
+ * streams may arrive in any order.</li>
  * <li>{@link #CLOSE}, both ways: a stream's number. That stream is over.</li>
  * </ul>
  */

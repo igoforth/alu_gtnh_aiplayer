@@ -13,7 +13,7 @@ import { N_, _, t } from '@/i18n'
 import { api } from './api'
 import { apiUrl } from './bot'
 import { LINE_NAMES } from './logmodel'
-import { createStore } from './store'
+import { aboutBot, createStore } from './store'
 import type { AgentView, Live, Overview, Routine, StatusView, TodoList } from './types'
 
 export interface PanelState {
@@ -93,6 +93,16 @@ export function environmentOf(status: StatusView | null = panelStore.get().statu
   const env = status?.environment
   const name = typeof env?.name === 'string' ? env.name.trim() : ''
   return { name, rules: typeof env?.rules === 'string' ? env.rules : '', tone: envTone(name) }
+}
+
+/**
+ * What to call the loaded world where the panel says whose a store is: the owner's name for it, else the save's name,
+ * else the start of its id. null when the game's mod does not report its world.
+ */
+export function worldLabel(status: StatusView | null = panelStore.get().status): string | null {
+  const world = status?.world
+  if (!world) return null
+  return environmentOf(status).name || world.name?.trim() || world.id.slice(0, 8)
 }
 
 export function envTone(name: string): EnvTone {
@@ -196,6 +206,7 @@ function statusFromOverview(o: Overview): StatusView {
 interface RawStatus {
   time: number
   environment?: StatusView['environment']
+  world?: StatusView['world']
   helpers?: StatusView['helpers']
   agents?: (Partial<AgentView> & { agent: string })[]
 }
@@ -204,8 +215,9 @@ function normalizeStatus(raw: RawStatus): StatusView {
   return {
     time: raw.time,
     source: 'status',
-    // Which server this brain is connected to (the name and rules the owner gave it)
+    // Which world this brain is in (the name and rules the owner gave it; the save's name while the owner gave none)
     environment: raw.environment ?? null,
+    world: raw.world ?? null,
     // Helpers the talk line sent off: thinking, recently ended, the model they use (null on brains without helpers)
     helpers: raw.helpers ?? null,
     agents: (raw.agents ?? []).map((a) => ({ ...a, model: a.model ?? { state: 'idle' }, turn: a.turn ?? null, pending: a.pending ?? 0 })),
@@ -353,6 +365,16 @@ export function stopPolling(): void {
   timers = []
   document.removeEventListener('visibilitychange', onVisible)
 }
+
+// Another bot is shown: what was learned about the one before goes, and the asking starts over for this one
+aboutBot(() => {
+  const was = running
+  stopPolling()
+  statusSupported = true
+  todoKey = ''
+  lastLiveAt = 0
+  if (was) startPolling()
+})
 
 /** What /api/work/stop did, or the routine and tasks stopped one by one on brains without it. */
 export interface StopAllResult {

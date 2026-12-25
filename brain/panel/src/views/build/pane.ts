@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, sessionLost } from '@/lib/api'
 import type { ViewerState } from './viewer'
+import { aboutBot } from '@/lib/store'
 
 export interface PaneProps {
   /** This sub-tab is the one shown. */
@@ -14,6 +15,7 @@ export interface PaneProps {
 }
 
 const kept = new Map<string, unknown>()
+aboutBot(() => kept.clear())
 
 export interface PaneList<T> {
   /** The answer last loaded or set. */

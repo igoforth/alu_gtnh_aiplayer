@@ -20,7 +20,7 @@ AI 玩家可以写一段 JavaScript 让大脑在沙箱里跑。两个用处：
 
 | 工具 | 做什么 |
 |---|---|
-| `run_program(code, timeout?)` | 跑一段程序，这一轮里就拿到结果：日志、`return` 的值、存下的每张草稿的尺寸和材料表；草稿小的话直接带预览。出错时给报错、行号和调用栈。程序里能调查询类的工具。它的说明后面带着库函数的索引 |
+| `run_program(code, timeout?)` | 跑一段程序，这一轮里就拿到结果：日志、`return` 的值、存下的每张草稿的尺寸和材料表；草稿小的话直接带预览。出错时给报错、行号和调用栈。程序里能调查询类的工具：失败的那几次调用、没 `await` 的调用有几个，结果里都写明；什么都没 `return`、没 `log` 的也会说。它的说明后面带着库函数的索引 |
 | `start_routine(code, name?, minutes?)` | 把程序放到后台跑（例程）：能调动作类的工具。立刻返回；结束时把模型叫醒 |
 | `routine_status()` / `stop_routine()` | 例程做到哪了（状态、正等着的那一步、最近几次调用、程序的日志）/ 停掉它 |
 | `list_designs(kind?)` | 三样一起列，或者只列一样：`blueprints` 服务器上的图纸、`drafts` 草稿（名字、尺寸、方块数）、`images` 主人在面板上传的图片（名字、宽高）。旧的三个名字 `list_blueprints` / `list_drafts` / `list_images` 不在清单里了，调到照常执行 |
@@ -58,13 +58,15 @@ AI 玩家可以写一段 JavaScript 让大脑在沙箱里跑。两个用处：
 | `data.quests()` / `data.questLines()` | 任务书（字段见 `docs/PACKDATA.md`） |
 | `data.structures()` | 全部多方块机器：`[{ id, meta, name, tiers }]`（`structures.jsonl`） |
 | `data.structure(名字)` 或 `data.structure(id, meta)`（名字是中文名，或者物品表里这台主机的英文名） | 一台多方块机器：`{ id, meta, name, tiers, info, structureInfo, rows, tier(n) }`。`rows` 的每一项是一种搭法 `{ tiers, size: [x, y, z], controller: [x, y, z], blocks: [{ id, meta, name, n }], palette, cells }`，`palette[cells[(y * size[2] + z) * size[0] + x]]` 是那一格的方块，主机正面朝南；`tier(n)` 是第 n 级的搭法。没有是 `null`，重名的抛错并列出各自的 id/meta |
-| `log(…)`，`console.log(…)` | 打日志。一共留 4000 字符，多的丢掉并说明丢了几条 |
-| `await tool(名字, 参数)` | 调一个工具或库函数，参数和模型自己调时一样。返回 `{ ok, text, data }`：成没成、模型会看到的那段文字、同一个结果的数据形式（有些工具没有）。工具失败不抛错，只是 `ok` 为 `false` |
-| `await wait(秒)`（只在例程里） | 停这么久再往下走（可以是小数）。等的时间算进例程的总时长，不算进程序自己的计算时间，也不算工具调用；一次等会超过剩下的总时长的，当场抛错，消息写着还剩多少秒。`run_program` 的程序调它抛错，说这里不能等、能怎么办 |
-| `setTimeout(回调, 毫秒, …参数)` / `clearTimeout(id)`（只在例程里） | 底下就是 `wait`：模型顺手写的 `await new Promise((r) => setTimeout(r, 5000))` 照样能用。回调里抛出来的（或它返回的 promise 被拒绝）当成程序出错；不让等（超过剩下的总时长）也是程序出错。`setInterval` 没有（调它抛错，说用循环加 `wait`）；`run_program` 里 `setTimeout` 抛错 |
+| `log(…)`，`console.log(…)` | 打日志。一共留 4000 字符，多的丢掉并说明丢了几条。日志和 `return` 的值都按 JSON 显示，JSON 会丢的写出来：`Map` 成对象（键不是文字时成一对对）、`Set` 和类型化数组成列表、`Error` 成“名字: 消息”、大整数带 `n`、套着自己的值写 `[circular]` |
+| `shape(值, 深度?)` | 一个值由什么组成，不带内容：每个字段和它的类型或短值，列表写长度和每一项里有什么（看前 5 项，只有部分项才有的字段带 `?`），默认看 4 层。用来在写程序之前弄清一个工具的 `data` 长什么样 |
+| `store.get(名字)` / `store.set(名字, 值)` / `store.delete(名字)` / `store.keys()` | 从一个程序留到下一个程序的值（见下面“留给后面的程序”）。`keys()` 是 `[{ key, chars, savedAt }]` |
+| `await tool(名字, 参数)` | 调一个工具或库函数，参数和模型自己调时一样。返回 `{ ok, text, data }`：成没成、模型会看到的那段文字、同一个结果的数据形式（有些工具没有）。工具失败不抛错，只是 `ok` 为 `false`。几个查询可以 `Promise.all` 一起等。没 `await` 就从返回的 promise 上读 `ok` / `text` / `data` 会抛 `TypeError`，写明是忘了 `await` |
+| `await wait(秒)` | 停这么久再往下走（可以是小数）。等的时间算进总时长（例程给的分钟数；`run_program` 的 90 秒），不算进程序自己的计算时间，也不算工具调用；一次等会超过剩下的总时长的，当场抛错，消息写着还剩多少秒（`run_program` 里还写明更长的等用例程） |
+| `setTimeout(回调, 毫秒, …参数)` / `clearTimeout(id)` | 底下就是 `wait`：模型顺手写的 `await new Promise((r) => setTimeout(r, 5000))` 照样能用。回调里抛出来的（或它返回的 promise 被拒绝）当成程序出错；不让等（超过剩下的总时长）也是程序出错。`setInterval` 没有（调它抛错，说用循环加 `wait`） |
 | `return 值` | 显示在结果里。最多和一个工具结果一样长（面板上的“单个工具结果上限”，默认 20000 字符）；更长的只给开头，并写明一共多少、给了多少、剩下的怎么拿 |
 
-没有的东西：`import`、`require`、`process`、文件、网络、`eval` / `new Function`；定时器只有例程里的 `wait` / `setTimeout`，它们不是宿主的定时器，是和调工具同一条路上的一次“请大脑等一会儿”（见下面“计时分两种”）。
+没有的东西：`import`、`require`、`process`、文件、网络、`eval` / `new Function`（`require(…)` 和 `fetch(…)` 是两个一调就抛错的函数，错误里写明程序里没有文件、网络和模块，该用 `tool()` 和 `data.*`）；定时器只有 `wait` / `setTimeout`，它们不是宿主的定时器，是和调工具同一条路上的一次“请大脑等一会儿”（见下面“计时分两种”）。
 
 `nearestBlock` 的“接近”用的是按红色分量加权的 RGB 距离（redmean）。对着羊毛这种偏灰的颜色表试过 CIELAB 和 Oklab，前者把纯蓝配成紫色，后者把黄、粉配成白色，这个最不离谱。想用别的算法，程序可以拿 `palette()` 自己算。
 
@@ -81,7 +83,7 @@ AI 玩家可以写一段 JavaScript 让大脑在沙箱里跑。两个用处：
 | 程序自己的计算时间 | 默认 10 秒，`timeout` 最多 30 | 20 秒 |
 | 调用次数 | 不限 | 不限（调多少次工具、开多少个任务都没有上限） |
 | 别的上限 | – | 连着 3 次工具失败就停；每秒最多调 20 次工具，超了的那次自动等一下，不算失败 |
-| 等一会儿（`wait`、`setTimeout`） | 没有 | 有：算进总时长，不算计算时间、不算工具调用；超过剩下的总时长的一次等当场不让等 |
+| 等一会儿（`wait`、`setTimeout`） | 有，但要在 90 秒的总时长之内 | 有：算进总时长，不算计算时间、不算工具调用；超过剩下的总时长的一次等当场不让等 |
 | 同时几个 | 每条线一个 | 一个（例程在跑时，两条线都还可以各跑一个 `run_program`） |
 
 **同一条路。** 程序调的每个工具都交给大脑的 `runTool`：和模型自己调是同一份校验、同一个执行函数，结果一样被截到“单个工具结果上限”（截了会写明截掉多少；`data` 不截）。例程开的任务一样出现在面板的任务列表里。
@@ -97,13 +99,17 @@ AI 玩家可以写一段 JavaScript 让大脑在沙箱里跑。两个用处：
 - 例程开的任务结束时不叫醒模型，交给例程接着走；例程做完（`return`）、程序出错、被停掉、碰到上限时，才叫醒模型一次，消息里是：怎么结束的、调了几次工具开了几个任务、`return` 的值、最近 12 次调用各自的结果、程序最后 40 行日志。
 - “需要拿主意”也是这样回来的：程序 `return` 一句话说明卡在哪，模型被叫醒后决定。
 - 停：模型调 `stop_routine`；主人在面板“现在”页点“停止例程”（侧栏例程那一行的“停”也是它）；它正在做的任务被人取消（主人在面板上取消、模型另开了任务把它顶掉）；总停止（对话线的 `stop_work`、面板的 `POST /api/work/stop`）。停下时它正等着的任务会被取消，已经做了的不撤销。总停止停掉的那一次不叫醒干活线：它停在哪只留作背景，等有了新的交代它才看到。
-- 例程里可以调 `report`（干活线的工具）把进度或问题送给对话线：普通汇报只作背景，对话线下次醒来看到；带 `question: true` 的叫醒它。`say`、`whisper` 调不了（干活线不对玩家说话）。
+- 例程里可以调 `report`（干活线的工具）把进度或问题送给对话线：普通汇报只作背景，对话线下次醒来看到，除非对话线要了这件事的每次汇报（`tell_worker {reports: "all"}`），那样每次汇报都叫醒它，例程接着跑；带 `question: true` 的总叫醒它。干活线用 `run_program` 跑的程序也可以调 `report`。`say`、`whisper` 调不了（干活线不对玩家说话）。
 - 例程在跑的时候模型照常会被别的事叫醒，可以用 `routine_status` 看进度。
 - 例程不落盘。大脑退出时它停下、正在做的任务被取消；下次启动，模型第一件事就是被告知“例程没跑完，停在哪一步”，带着日志。
 
 **计时分两种。** 程序等工具结果的时候，沙箱子进程是停着的（读标准输入等那一行结果），这段时间不算进“程序自己的计算时间”；等一个任务做完可能要几分钟，由总时长管。所以一个不调工具的死循环，20 秒内就会被停掉。
 
-**例程自己等**（`wait`、`setTimeout`；意见簿 f20：它在例程里用 `setTimeout` 等蒸汽锤一批做完，报 `ReferenceError`）：子进程往标准输出写一行 `{t:"wait", id, ms}`，停下来读标准输入，和调工具一样；大脑（`routine.ts` 的 `wait`）计时，到了写回 `{t:"result", id, ok:true}`。所以等的时间同样不算计算时间，算总时长。大脑先看这次等完会不会超过这个例程剩下的总时长（和总时长的定时器是同一只单调时钟），超过就当场回 `ok:false` 和还剩多少秒；例程被停掉时正在等的那一次马上结束。等不算工具调用：不限速、不算进“连着失败”，记录文件里是一条 `wait`（见 `docs/BRAIN_SPEC.md` 的“程序运行的明细”），汇总里多“等了 N 次共 X 秒”，叫醒模型的消息里多 `N wait(s) of its own (X s in all)`，`routine_status` 在等时写 `Now waiting for: wait 5 s`。`run_program` 的程序没有这个口子（`limits.waits` 是 false），一调就是程序里的错误。
+**例程自己等**（`wait`、`setTimeout`；意见簿 f20：它在例程里用 `setTimeout` 等蒸汽锤一批做完，报 `ReferenceError`）：子进程往标准输出写一行 `{t:"wait", id, ms}`，停下来读标准输入，和调工具一样；大脑（`routine.ts` 的 `wait`）计时，到了写回 `{t:"result", id, ok:true}`。所以等的时间同样不算计算时间，算总时长。大脑先看这次等完会不会超过这个例程剩下的总时长（和总时长的定时器是同一只单调时钟），超过就当场回 `ok:false` 和还剩多少秒；例程被停掉时正在等的那一次马上结束。等不算工具调用：不限速、不算进“连着失败”，记录文件里是一条 `wait`（见 `docs/BRAIN_SPEC.md` 的“程序运行的明细”），汇总里多“等了 N 次共 X 秒”，叫醒模型的消息里多 `N wait(s) of its own (X s in all)`，`routine_status` 在等时写 `Now waiting for: wait 5 s`。`run_program` 的程序走的是同一个口子，由 `tools/programs.ts` 的 `waitInTurn` 计时：等要放得进那 90 秒，放不进的当场回 `ok:false`。
+
+**留给后面的程序**（`store`）。每个程序都是新起的子进程，变量一个也不留；`store` 是程序留东西给后面程序的地方：一个很大的查询结果分几次看，例程做到哪了（大脑重启后重新开的那个只做剩下的）。值按 JSON 存在数据目录的 `program-store.json` 里（`brain/src/store/program-store.ts`），这个 bot 的两条线、帮手和例程用的是同一份，大脑重启后还在。每次操作都是子进程往标准输出写一行 `{t:"store", op, key, value}`、当场读回 `{t:"answer"}`（和读 SQLite 里的本地资料同一条路；这段时间程序停着，算在计算时间里），所以 `set` 当场生效，程序后面出错也不撤回。只有 JSON 原样装得下的值才留（`Map` 存成对象、`Set` 存成列表；函数、大整数、`NaN` 不收）。每次 `set` 都重写这个文件并刷到磁盘。它是草稿纸，不是记忆：不进提示词，模型不调就看不到。
+
+**程序里的错怎么告诉模型。** 工具失败不让程序出错，所以不看 `r.ok` 的程序会像一切正常那样返回：`run_program` 的结果写明“N 次调用里有 M 次失败”和最后 3 次失败各自的第一行，程序出错时也带着（最常见的错就是接着去读失败调用的 `r.data`）。没 `await` 的调用：从 promise 上读结果当场抛错并写明；程序跑完时还没等到结果的，结果（和例程叫醒模型的消息）写明有几个；出错的程序不提，因为它正在等的调用也一起断了。什么都没 `return`、没 `log`、没存草稿的程序，结果提醒用 `return`。
 
 ## 库函数：不在工具清单里的
 
@@ -112,7 +118,7 @@ AI 玩家可以写一段 JavaScript 让大脑在沙箱里跑。两个用处：
 | | 发给模型 | 模型怎么知道它存在 | 怎么调 |
 |---|---|---|---|
 | 工具（干活线 `WORK_TOOLS`、对话线 `TALK_TOOLS`） | 每一轮，连说明和 schema | 工具清单 | 直接调；程序里也能调 |
-| 库函数（`LIBRARY_TOOLS`） | 不发 | `run_program` 的说明后面有一份**索引**：每个一行（名字、参数要点、`data` 里有什么），整份不超过 2200 字符；`start_routine` 的说明指过去。细节在 `routines` 手册的“库函数”一节 | 程序里 `await tool(名字, 参数)` |
+| 库函数（`LIBRARY_TOOLS`） | 不发 | `run_program` 的说明后面有一份**索引**：每个一行（名字、参数要点、`data` 里有什么），整份不超过 2200 字符；`start_routine` 的说明指过去。细节在 `programs` 手册的“库函数”一节 | 程序里 `await tool(名字, 参数)` |
 | 旧名字（`LEGACY_TOOLS`） | 不发 | 不提（只为已经存着的例程、笔记、它自己写的手册还能用） | 同上 |
 
 **挪走不等于拿掉能力。** `runTool` 按名字找的时候三层都找：模型直接调了一个库函数或旧名字，和调工具一样**照常执行**（同样的参数校验、同样的结果），不回“没有这个工具”，也不回“请写程序”。旧习惯、旧笔记、小模型的误调都不会变成一次失败。调了真不存在的名字时，报错里分两组列出能调的：它的工具，和库函数。
@@ -161,7 +167,7 @@ AI 玩家可以写一段 JavaScript 让大脑在沙箱里跑。两个用处：
 
 **产物是流体的加工**：例程里 `await tool("process_items", …)` 等到任务结束，`data.result` 里除了 `put`、`outputs`（这时是空的）还有 `fluids`：机器的罐（`[{ fluid, name, en?, amount, capacity }]`）或者多方块的输出仓（`[{ x, y, z, kind, capacity, fluid?, fluidName?, fluidEn?, amount? }]`）现在有什么。
 
-**覆盖板**在同一批 `data` 里是 `covers: [{ side, id, meta, name, screen, slots?, usedSlots?, items?, moreKinds? }]`；`find_in_storage` 的存放点带 `kind: "cover"`、`cover`、`side`。
+**覆盖板**在同一批 `data` 里是 `covers: [{ side, id, meta, name, screen, slots?, usedSlots?, items?, moreKinds? }]`；`find_in_containers` 的存放点带 `kind: "cover"`、`cover`、`side`。
 
 **物品的提示文字**：`find_item`（在工具清单里）的 `data` 是 `{ total, page, pages, items: [{ id, meta, name, en?, ores?, tooltip?: { tip, shift?, ctrl? } }] }`。`tooltip` 是玩家把鼠标放到这件物品上看到的那几行：`tip` 是不按键时的，`shift`、`ctrl` 是按住那个键时换成的另一版；不管这一页有几个物品，程序里拿到的都是全的（文字结果里只在物品不超过 5 个时带）。`find_item` 的 `tip` 参数按提示里的字找物品。见 `docs/PACKDATA.md` 的“物品的提示文字 · 大脑怎么用”。
 
@@ -169,13 +175,13 @@ AI 玩家可以写一段 JavaScript 让大脑在沙箱里跑。两个用处：
 
 **一个方块自己存的全部数据**：`inspect_block { x, y, z, detail: true }`（在工具清单里）的 `data` 多 `class`、`says`（它对扫描器自报的那几行话）、`saved`（它存档里的全部数据，键是内部名字，值原样；`path` 只看其中一部分）。这两项在 `data` 里一个字不改（不换中文名），所以程序可以写个循环把一片机器的某个设置扫一遍：`(await tool("inspect_block", { x, y, z, detail: true })).data.saved.lockedFluidName`。
 
-合并掉的旧名字（程序里照样能调）：`list_blueprints`、`list_drafts`、`list_images`（现在是 `list_designs`，`data` 是 `{ blueprints?, drafts?, images? }`）；`set_home`、`list_homes`、`join_team`（现在是 `run_command`：发一条服务器指令，`data` 是 `{ command, output: [回显的每一行] }`。能发哪些由身体的允许列表定，协议里没有读这份列表的接口，所以被拒绝时结果里写明原因和默认的列表）。
+合并掉的旧名字（程序里照样能调）：`list_blueprints`、`list_drafts`、`list_images`（现在是 `list_designs`，`data` 是 `{ blueprints?, drafts?, images? }`）；`set_home`、`list_homes`、`join_team`（现在是 `run_command`：发一条服务器指令，`data` 是 `{ command, output: [回显的每一行] }`。能发哪些由身体的允许列表定，协议里没有读这份列表的接口，所以被拒绝时结果里写明原因和默认的列表）。改了名的工具，旧名字同样能调：`find_in_storage`（现在是 `find_in_containers`，参数和 `data` 不变）。
 
 **加一个库函数**：写成一个 `Tool`（`brain/src/tools/structures.ts` 是例子），放进 `LIBRARY_TOOLS`，写上 `brief`（索引里的那一行，尽量短：整份索引有 2200 字符的上限，有测试看着；真正的闸是清单总大小那条测试）和结构化的 `data`，把 `data` 的形状补进上面这张表和 `routines` 手册。只查不动的自动进 `QUERY_TOOLS`；会开任务的要另外登记在 `LIBRARY_TASKS`（那样它只能在例程里调）。`test/tool-list.test.ts` 里有一条防回涨的测试：发给模型的工具清单总字符数超过上限就失败，并列出各工具的大小——往 `ALL_TOOLS` 里加东西之前先想能不能做成库函数。
 
-**程序里看长结果。** `return` 的值最多和一个工具结果一样长（跟“单个工具结果上限”那个设置走），更长的只给开头，并写明一共多少字符、给了多少、剩下的怎么拿（从 `r.data` 里挑、用工具自己的筛选和翻页参数、分段返回 `r.text`）。同一条路上别的会截短的地方也都写明：程序的日志满了（4000 字符）、例程只留最近 40 行日志和最近 12 次调用（每次只留结果的第一行）、报错的话超过 1000 字符。
+**程序里看长结果。** `return` 的值最多和一个工具结果一样长（跟“单个工具结果上限”那个设置走），更长的只给开头，并写明一共多少字符、给了多少、剩下的怎么拿（从 `r.data` 里挑、用工具自己的筛选和翻页参数、分段返回 `r.text`；或者把它留在 `store` 里，每次返回一段）。同一条路上别的会截短的地方也都写明：程序的日志满了（4000 字符）、例程只留最近 40 行日志和最近 12 次调用（每次只留结果的第一行）、报错的话超过 1000 字符。
 
-按场景的示例程序在手册里：`routines`（一样样搬东西；库函数各自的参数和 `data`）、`multiblocks`（这台多方块升到某一级要换什么——取结构、读世界、试朝向、列差异、对库存）。手册里这两段示例程序都有测试照抄着跑一遍；手册里出现的每一个 `tool("名字", …)` 也有测试看着它确实调得到。
+按场景的示例程序在手册里：`programs`（程序里能用什么；库函数各自的参数和 `data`）、`routines`（一样样搬东西）、`multiblocks`（这台多方块升到某一级要换什么——取结构、读世界、试朝向、列差异、对库存）。手册里这两段示例程序都有测试照抄着跑一遍；手册里出现的每一个 `tool("名字", …)` 也有测试看着它确实调得到。
 
 ## 草稿和图片
 
@@ -211,7 +217,8 @@ AI 玩家可以写一段 JavaScript 让大脑在沙箱里跑。两个用处：
 | 总时长（等工具结果的时间算在内） | `run_program` 90 秒；例程默认 120 分钟、最多 720（主人在面板上可改） | 大脑把子进程杀掉 |
 | JS 堆 | 256 MiB（`--max-old-space-size`） | V8 自己中止子进程 |
 | 常驻内存（大数组不在 JS 堆里） | 512 MiB | 大脑每 25 毫秒看一次 `/proc/<pid>/statm`，超了就杀。**只在 Linux 上有** |
-| 标准输出（草稿从这里回来） | 16 MiB | 杀掉 |
+| 标准输出（草稿从这里回来） | 16 MiB。向大脑要东西的那一行，在平常的大小之内不计入（工具调用、等、读本地资料 4096 字符；`store` 请求 256 KiB），所以调几万次工具的例程不会因为每次调用占的那一行被停掉，而塞在从不 `await` 的调用里的大参数照样计入 | 杀掉 |
+| `store` | 100 个名字，每个最多 80 字符；一个值按 JSON 最多 200,000 字符；一共 2,000,000 字符 | `store.set` 抛错，写明是哪一条上限、现在该怎么办 |
 | 日志 | 4000 字符 | 截断，并写明后面有多少条没留下 |
 | 返回值 | 和“单个工具结果上限”一样（默认 20000 字符） | 只给开头，并写明一共多少、给了多少、剩下的怎么拿 |
 
@@ -220,9 +227,9 @@ AI 玩家可以写一段 JavaScript 让大脑在沙箱里跑。两个用处：
 ### 保证什么（都有测试，`brain/test/design.test.ts`）
 
 - 程序死循环、吃光内存、狂打日志、把自己弄崩，都只是这一次 `run_program`（或这个例程）失败并说明原因；大脑进程不受影响，下一个程序照常跑。
-- 程序的正常写法里没有读写文件、起进程、联网的入口：`fetch`、`XMLHttpRequest`、`WebSocket`、`require`、`import()`、`process`、`eval`、`Function` 都没有或者用不了；`run_program` 里定时器也用不了，例程里的 `setTimeout` 只是请大脑等一会儿（宿主那边没有替它跑的回调，回调在上下文里面由 API 自己调）。
+- 程序的正常写法里没有读写文件、起进程、联网的入口：`fetch`、`XMLHttpRequest`、`WebSocket`、`require`、`import()`、`process`、`eval`、`Function` 都没有或者用不了；`setTimeout` 只是请大脑等一会儿（宿主那边没有替它跑的回调，回调在上下文里面由 API 自己调）。
 - 就算程序执行到了子进程自己的那一层，按这组启动参数：数据目录里的 `config.json`（API key）、记忆、历史读不到，任何文件都写不了，进程和线程起不了。
-- 程序读得到的只有：主人传的图片、方块颜色表、物品表、任务书。都不是秘密。
+- 程序读得到的只有：主人传的图片、方块颜色表、物品表、任务书，还有程序自己留在 `store` 里的值。都不是秘密。
 - 程序对游戏世界能做的事，不多于模型自己用工具能做的事（`brain/test/routine.test.ts`）：它提交的每一次工具调用都由大脑按工具的 schema 校验后执行，没有的工具、不合规的参数一样被拒；`run_program` 的程序只调得了查询类的；例程调不了 `run_program` 和例程自己的那三个工具，而且有次数和时长的上限。就算程序突破了 vm、能随便往标准输出写东西，它能递给大脑的也还只是“调某个工具”的请求。
 
 ### 不保证什么
@@ -252,14 +259,18 @@ AI 玩家可以写一段 JavaScript 让大脑在沙箱里跑。两个用处：
 brain/src/script/sandbox.ts     起子进程、各项上限、把结果拿回来
 brain/src/script/runner.mjs     子进程入口：收紧自己、建 vm 上下文、跑程序、报结果（纯 JavaScript 的 ES 模块）
 brain/src/script/prelude.js     程序能用的 API，在 vm 上下文里求值（纯 JavaScript）
+brain/src/script/api.ts         同一份 API 的类型声明（不运行；有测试看着它和沙箱里真有的全局名字一致）
+brain/src/store/program-store.ts  程序留给后面程序的值（数据目录 program-store.json）
 brain/src/design/               草稿的检查和存取、文字预览、.schematic、PNG 解码、图片存取
 brain/src/agent/routine.ts      例程：程序调工具时怎么执行、怎么等任务、各项上限、怎么结束
 brain/src/agent/run-log.ts      程序每次运行的记录：每一步的全量写进 logs/runs/，对话日志里一条滚动更新的汇总加出错的那几步
-brain/src/tools/design.ts       run_program、例程的三个工具、list_designs、草稿的三个工具（view_draft 加 picture 可以把草稿画成图，加 blueprint 看的是服务器上的图纸）
+brain/src/tools/programs.ts     run_program、例程的三个工具
+brain/src/tools/design.ts       list_designs、草稿的三个工具（view_draft 加 picture 可以把草稿画成图，加 blueprint 看的是服务器上的图纸）
 brain/src/tools/index.ts        工具、库函数、旧名字三层；发给模型的清单（按模型能不能看图）；库函数的索引
 brain/src/tools/pictures.ts     看图的工具：view_area（世界）、view_image（主人传的图片）
 brain/src/render/               简图：把草稿、世界里的一块地方按方块颜色画成 PNG（见 brain/README.md 的“看图”）
 brain/src/packdata/blocks.ts    方块颜色表和内置的小表
 brain/manuals/design.md         给模型看的手册：出设计
-brain/manuals/routines.md       给模型看的手册：程序调工具、例程
+brain/manuals/programs.md       给模型看的手册：程序里能用什么、调工具、store、库函数
+brain/manuals/routines.md       给模型看的手册：例程
 ```

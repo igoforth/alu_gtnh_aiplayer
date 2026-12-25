@@ -6,28 +6,19 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.StatCollector;
 import net.minecraftforge.fluids.FluidTank;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 
 /**
  * What one mod's code in a player's game client does for that player: what its keys do, what its items do when
  * used in the air, what it does every tick, which of its buttons exist only in its drawing of a screen. A bot has no
  * client, so its body does these the way that mod's client code does them, sending the mod's own messages to the
- * server ({@link ModClients#send}). Each implementation names the client code it stands in for.
+ * server ({@link ModClients#send}). Each implementation names the client code it stands in for, and has only the
+ * parts its mod has.
  */
 interface ModClient {
-
-    /** One entry of {@link #keys}. */
-    static JsonObject key(String key, String category) {
-        return Json.of(
-            "key", key,
-            "name", StatCollector.translateToLocal(key),
-            "category", StatCollector.translateToLocal(category));
-    }
 
     /** A thing worn somewhere other than the armor slots, and the tanks it shows the player. */
     final class Worn {
@@ -55,13 +46,13 @@ interface ModClient {
     }
 
     /** What its client does after the held item is used in the air (opens the item's screen, say). */
-    default void usedInAir(BotConnection conn, ItemStack held) throws ReflectiveOperationException {}
+    default void usedInAir(BotConnection conn, ItemStack held) {}
 
     /**
      * Every tick of a bot, inside the player's own tick after the mods' handlers have run: what its client does each
      * tick (what holding jump does with a worn thing, for one).
      */
-    default void tick(Bot bot, EntityPlayerMP p) throws ReflectiveOperationException {}
+    default void tick(Bot bot, EntityPlayerMP p) {}
 
     /** What the player wears that it keeps outside the armor slots. */
     default void worn(EntityPlayerMP p, List<Worn> out) {}
@@ -70,7 +61,7 @@ interface ModClient {
      * Buttons of the open screen that only its client draws: {key, kind:"button", label}, or {key, kind:"switch",
      * value} for one that shows a state it flips.
      */
-    default void controls(Container c, JsonArray out) throws ReflectiveOperationException {}
+    default void controls(Container c, JsonArray out) {}
 
     /** Presses such a button, as a click on it does. False when the screen has no such button of its own. */
     default boolean pressControl(Bot bot, Container c, String key) {
@@ -86,7 +77,7 @@ interface ModClient {
     }
 
     /** What it draws on a player in place of the armor worn: see {@link ModClients.ArmorLook}. */
-    default void armorLook(EntityPlayer p, ModClients.ArmorLook out) throws ReflectiveOperationException {}
+    default void armorLook(EntityPlayer p, ModClients.ArmorLook out) {}
 
     /**
      * Its screens that exist only in its client and that the body does not draw: the server has nothing to open, so

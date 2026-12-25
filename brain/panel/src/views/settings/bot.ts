@@ -12,7 +12,7 @@ import type { BotData } from './types'
 export const botStore = createStore<BotData | null>(null)
 
 /** The forms of the Player and Limits tabs (their draft ids). */
-export const BOT_FORMS = ['bot-environment', 'bot-presence', 'bot-identity', 'bot-language', 'bot-persona', 'bot-limits'] as const
+export const BOT_FORMS = ['bot-environment', 'bot-server', 'bot-presence', 'bot-identity', 'bot-language', 'bot-persona', 'bot-limits'] as const
 
 export async function loadBot(): Promise<void> {
   if (editing(...BOT_FORMS) && botStore.get()) return

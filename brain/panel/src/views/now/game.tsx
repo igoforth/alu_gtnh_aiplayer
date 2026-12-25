@@ -12,7 +12,7 @@ import { _, useTranslation } from '@/i18n'
 import { api } from '@/lib/api'
 import { actions, presenceOf, refresh, usePanel } from '@/lib/data'
 import { bearing, dimName, facing, gameClock, pos } from '@/lib/game'
-import { createStore } from '@/lib/store'
+import { aboutBot, createStore } from '@/lib/store'
 import type { LiveGame, MiniMap, PlayerView } from './types'
 
 /** Which way it faces, and whether it is looking down or up. */
@@ -126,6 +126,9 @@ const MAP_EVERY_MS = 10_000
 /** The last map (kept between visits) and when it was asked for. */
 const mapStore = createStore<MiniMap | null>(null)
 let lastMapAt = 0
+aboutBot(() => {
+  lastMapAt = 0
+})
 
 const NO_MAP: MiniMap = {
   available: false,

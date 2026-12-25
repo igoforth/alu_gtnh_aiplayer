@@ -10,6 +10,7 @@ import { Empty } from '@/components/ui'
 import { useTranslation } from '@/i18n'
 import { usePanel } from '@/lib/data'
 import type { TodoList } from '@/lib/types'
+import { WorldNote } from '../knowledge/common'
 import type { PageProps } from '../types'
 import { AddForm, OrphanErrors, type TodoUiState, TodoRow, stopEditing, useTodoUi } from './todo'
 
@@ -76,6 +77,7 @@ export function TodoPage(_props: PageProps) {
           </span>
         </div>
         {intro}
+        <WorldNote />
         <div className="card mb-3.5">
           <h2>{_('Still to do ({{n}})', { n: pending.length })}</h2>
           <AddForm full />

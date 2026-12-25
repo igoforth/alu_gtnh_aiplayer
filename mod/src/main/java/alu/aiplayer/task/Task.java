@@ -79,12 +79,20 @@ public abstract class Task {
             "that is " + (long) Math.sqrt((double) dx * dx + (double) dz * dz)
                 + " blocks away and the bot walks at most "
                 + max
-                + "; teleport closer first");
+                + " in one go (the server's maxTravel); walk there in legs, or teleport closer first");
         return false;
     }
 
     /** Called every server tick while running. */
     public abstract void tick();
+
+    /**
+     * Whether the task ended in {@link #tick()} without doing anything with that tick. The queue then starts the task
+     * waiting behind it in the same tick instead of the next.
+     */
+    public boolean leftTickUnused() {
+        return false;
+    }
 
     /** Called once when the task stops for any reason; release whatever it holds (open chests, digging). */
     public void cleanup() {}

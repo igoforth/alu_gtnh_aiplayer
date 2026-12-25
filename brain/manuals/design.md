@@ -4,7 +4,7 @@
 - 主人让你“造一个……”“设计一个……”，而服务器上没有现成的图纸（list_designs 看得到）；或者他传了图片让你做像素画：用 run_program 写一段 JavaScript，让程序把图纸画出来。不要用 place_blocks 一块块摆。
 - 要算数、统计、在任务书和物品表里成批地查东西，也可以写程序。
 - 程序自己只做计算，碰不到游戏世界。它画出来的是“草稿”，存在大脑这边；要盖出来，得先发布成图纸，再照图纸盖。
-- 程序里还可以用 tool() 调你的工具（一次查很多仓库、配方再汇总；放到后台一步步搬东西、做东西）：那是另一回事，看 routines 手册。
+- 程序里还可以用 tool() 调你的工具（一次查很多仓库、配方再汇总；放到后台一步步搬东西、做东西）：看 programs 手册，后台跑的看 routines 手册。
 
 # 流程
 1. 先弄清楚做什么、多大、用什么方块、盖在哪。像素画是竖着立起来还是平铺在地上，主人说了就照他的，没说就问。图片的名字和尺寸用 list_designs 看（kind 给 "images"；草稿是 "drafts"）。
@@ -15,7 +15,7 @@
 6. 用不着的草稿 delete_draft 删掉。
 
 # 程序怎么写
-- code 是一个 async 函数的函数体：直接写语句，return 一个值可以看到它，log(...) 打日志。没有 import、require、文件、网络和定时器。
+- code 是一个 async 函数的函数体：直接写语句，return 一个值可以看到它，log(...) 打日志。程序里还能用什么（调工具、本地资料、留值、上限）见 programs 手册。
 - 默认最多跑 10 秒（timeout 最多给 30），内存有限。出错时结果里有报错和行号，改了再跑。
 - 坐标都从 0 数：x 向东，y 向上，z 向南。发布以后，(0, 0, 0) 那个角就是 check_blueprint / build_blueprint 里 x y z 指的位置。
 - 方块写成 "注册名" 或 "注册名/meta"，如 "minecraft:planks"、"minecraft:wool/14"；null 是空。拿不准注册名先用 find_item 查。
@@ -35,10 +35,6 @@
 - img.resize(宽, 高)：缩成一张小图（每格取平均色）；不给高就按比例。先缩到要盖的大小，再一格一个方块。
 - palette()：能拿来配色的方块，[{ id, meta, name, color: [r, g, b] }]。
 - nearestBlock(r, g, b) 或 nearestBlock([r, g, b])：颜色最接近的方块，可以直接交给 b.set。后面再跟一个列表就只在这些方块里挑，如 nearestBlock(r, g, b, ["minecraft:wool"])。
-
-## 本地资料
-- data.available() 看现在有哪几样。data.items()、data.item(id, meta) 是物品表；data.quests()、data.questLines() 是任务书。
-- data.chiselGroups() 是凿子的全部组 [{ group, ore?, variants: [{ id, meta, name }] }]：同组里的方块能用凿子互相变。data.chiselGroupsOf(id, meta) 是一样东西所在的组（多一项 member：它就是组里的一种，还是只带着那个组认的矿辞名），不在任何组里是 []。
 
 # 例子：小屋
 ```js

@@ -89,7 +89,7 @@ const LISTED_MAX = 60
 const TOTALS_SHARE = 0.7
 /**
  * Looking up stock: at most this many things the body is asked about at once, and how far it looks; four points
- * offset around are each asked once (as when find_in_storage looks at the whole base).
+ * offset around are each asked once (as when find_in_containers looks at the whole base).
  */
 const STOCK_BATCH = 24
 const STOCK_RADIUS = 64

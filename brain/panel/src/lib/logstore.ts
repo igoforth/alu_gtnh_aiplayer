@@ -6,7 +6,7 @@ import { api } from './api'
 import { authLost } from './api'
 import { apiUrl } from './bot'
 import { type LogEntry, type Timeline, buildTimeline } from './logmodel'
-import { createStore } from './store'
+import { aboutBot, createStore } from './store'
 
 export type { LogEntry } from './logmodel'
 
@@ -28,7 +28,9 @@ export interface LogState {
   seq: number
 }
 
-export const logStore = createStore<LogState>({ stream: 'off', more: undefined, canPage: undefined, loadingOlder: false, olderError: null, seq: 0 })
+const EMPTY: LogState = { stream: 'off', more: undefined, canPage: undefined, loadingOlder: false, olderError: null, seq: 0 }
+/** Shared: another bot's log takes its place below, in step with the stream. */
+export const logStore = createStore<LogState>(EMPTY, 'shared')
 const update = logStore.patch
 
 /** The log's state in a component; it re-renders when entries arrive or the stream's state changes. */
@@ -200,3 +202,11 @@ export function clearLog(): void {
   seq++
   update({ more: undefined, canPage: undefined, seq })
 }
+
+// Another bot is shown: its log, from the start
+aboutBot(() => {
+  const was = stream !== null || logStore.get().stream === 'retrying'
+  clearLog()
+  logStore.set({ ...EMPTY, seq })
+  if (was) startLog()
+})

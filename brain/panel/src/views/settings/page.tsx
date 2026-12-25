@@ -2,8 +2,8 @@
 
 // The Settings page: a place visited now and then. Its tabs:
 //   models     which model each line uses; the providers (API type, address, key) and the models under them
-//   player     this server (name, rules); it in the game; automatic presence; name, aliases, owners, when it answers; the
-//              languages; the persona prompt
+//   player     this world (name, rules); this server (time zone); it in the game; automatic presence; name, aliases,
+//              owners, when it answers; the languages; the persona prompt
 //   limits     steps per turn, daily tokens, history compaction, memory, tool results, routine time limits
 //   game       the bridge's port and token file
 //   panel      the panel password

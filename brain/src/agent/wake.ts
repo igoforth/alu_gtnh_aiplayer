@@ -9,10 +9,11 @@ export interface WakePolicy {
   aliases: string[]
   /** Owner list. When not empty, only players on it can give orders, and what others say is background only. */
   owners: string[]
-  /** mention: triggers only when its name is mentioned or they just talked; all: every chat message triggers. */
+  /**
+   * mention: chat triggers only when its name is mentioned, or the talk line is listening for that player's reply;
+   * all: every chat message triggers.
+   */
   mode: 'mention' | 'all'
-  /** After a player talks with the bot, how long their messages don't need its name. */
-  conversationWindowMs: number
   /** Chat and whispers older than this (old messages replayed after a disconnect) are background only. */
   staleChatMs: number
   /** Being hurt triggers only when health afterwards is at most this value. */
@@ -32,8 +33,11 @@ export const DEFAULT_WAKE_TUNING = {
 
 export interface WakeState {
   now: number
-  /** Player name (lower case) → when they last talked with the bot. */
-  lastExchange: ReadonlyMap<string, number>
+  /**
+   * Player name (lower case) → until when the talk line listens for their reply without its name (it asked to, when
+   * it said or whispered something to them). An entry past its time counts for nothing.
+   */
+  listening: ReadonlyMap<string, number>
   /** When being hurt last triggered a turn; 0 if never. */
   lastHurtWake: number
   /**
@@ -51,7 +55,7 @@ export interface WakeDecision {
   /** The reason, for logs and tests. */
   reason:
     | 'mention'
-    | 'conversation'
+    | 'listening'
     | 'all_chat'
     | 'whisper'
     | 'task_ended'
@@ -116,8 +120,8 @@ export function decideWake(ev: AgentEvent, policy: WakePolicy, state: WakeState)
       if (state.now - ev.time > policy.staleChatMs) return no('stale')
       if (policy.mode === 'all') return yes('all_chat')
       if (mentions(ev.message, [policy.botName, ...policy.aliases])) return yes('mention')
-      const last = state.lastExchange.get(ev.player.toLowerCase())
-      if (last !== undefined && state.now - last <= policy.conversationWindowMs) return yes('conversation')
+      const until = state.listening.get(ev.player.toLowerCase())
+      if (until !== undefined && state.now <= until) return yes('listening')
       return no('not_addressed')
     }
     case 'whisper': {
@@ -154,11 +158,13 @@ export function decideWake(ev: AgentEvent, policy: WakePolicy, state: WakeState)
     // for its information and gets no turn of its own
     case 'told':
       return yes('told')
-    // Words the work line leaves while still waiting for its own task or routine, and ordinary reports midway, are
-    // background only: they wait for no reply (it carries on by itself when the task ends), so the talk line needn't
-    // spend a turn on them. What wakes the talk line is a question, the words it leaves when it stops, and trouble
+    // Words the work line leaves while still waiting for its own task or routine are background only: they wait for
+    // no reply (it carries on by itself when the task ends), so the talk line needn't spend a turn on them. So is an
+    // ordinary report midway, unless the talk line asked for every report of this job when it handed it over (heard,
+    // set by agent/lines.ts). What always wakes the talk line is a question, the words it leaves when it stops, and
+    // trouble
     case 'worker':
-      return ev.kind === 'progress' || ev.kind === 'report' ? no('background') : yes('worker')
+      return ev.kind === 'progress' || (ev.kind === 'report' && ev.heard !== true) ? no('background') : yes('worker')
     case 'halted':
       return no('background')
     // The to-do list still has open items: the program wakes the work line (sent only when it has stopped)

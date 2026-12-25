@@ -12,7 +12,7 @@ import { Badge, Empty, LoadError } from '@/components/ui'
 import { N_, _, currentLanguage, t, useTranslation } from '@/i18n'
 import { ApiError, api, errorText, sessionLost } from '@/lib/api'
 import { type Block, type Inline, linkTarget, parseBlocks, parseInline, plainText, slugOf } from '@/lib/markdown'
-import { createStore } from '@/lib/store'
+import { aboutBot, createStore } from '@/lib/store'
 import { Loading } from './common'
 
 interface GuideBook {
@@ -133,6 +133,11 @@ const fail = (message: string, retry: () => void) => {
 let pendingAnchor: string | null = null
 /** The last scroll request carried out. */
 let scrolled = 0
+aboutBot(() => {
+  pending = {}
+  pendingAnchor = null
+  scrolled = 0
+})
 const scrollAfter = (page: boolean): Partial<GuideView> => ({ scroll: { seq: store.get().scroll.seq + 1, page } })
 
 const ALERTS: Record<string, [string, string]> = {

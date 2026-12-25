@@ -13,7 +13,7 @@ import { api, errorText } from '@/lib/api'
 import { actions, refresh, usePanel } from '@/lib/data'
 import { compact, duration, when } from '@/lib/format'
 import { useItemNames } from '@/lib/names'
-import { createStore } from '@/lib/store'
+import { aboutBot, createStore } from '@/lib/store'
 import { NowCard, NowRow, ToolLine } from './parts'
 import type { HelperCall, HelperRecord, HelperStep, HelperSummary, HelpersStatus } from './types'
 
@@ -40,6 +40,7 @@ interface Opened {
 const openStore = createStore<ReadonlyMap<string, Opened>>(new Map())
 /** Loads under way ("id@rev"), so a poll during one does not start another. */
 const loading = new Set<string>()
+aboutBot(() => loading.clear())
 
 const setOpened = (id: string, opened: Opened): void => openStore.set((m) => new Map(m).set(id, opened))
 

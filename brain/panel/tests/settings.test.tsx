@@ -3,16 +3,18 @@
 
 import assert from 'node:assert/strict'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeAll, describe, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, it, vi } from 'vitest'
 import { panelStore } from '@/lib/data'
 import { toastStore } from '@/lib/toast'
 import { botStore } from '@/views/settings/bot'
+import { dropDraft } from '@/views/settings/forms'
 import { LanguageCard } from '@/views/settings/language'
 import { TestResultBox } from '@/views/settings/model-forms'
 import { ModelsTab } from '@/views/settings/models'
 import { providerStore } from '@/views/settings/models-state'
 import { PlayerTab } from '@/views/settings/player'
 import { RecordsTab } from '@/views/settings/records'
+import { ServerCard, zoneClock } from '@/views/settings/server'
 import { useLanguage } from './catalog'
 import { buttonIn, input, one, submit, type } from './harness'
 import { botData, mockBrain, providers, refusal, showTwoLines, toastNow, compactResult, trialResult } from './settings-fixtures'
@@ -165,6 +167,66 @@ describe('Settings → Player: the panel language', () => {
     await waitFor(() => assert.equal(botStore.get()?.bot.language, 'zho'))
     assert.deepEqual(brain.writes(), [{ method: 'PUT', path: '/bot', body: { language: 'zho' } }])
     assert.equal(toastStore.get()?.message, 'Saved; takes effect from the next turn')
+  })
+})
+
+describe('Settings → Player: this server', () => {
+  const NOW = Date.UTC(2026, 11, 23, 5, 16, 40)
+  afterEach(() => {
+    dropDraft('bot-server')
+    vi.restoreAllMocks()
+  })
+
+  it('writes the clock of a zone as the bot is told it, through daylight saving time and offsets that are not whole hours', () => {
+    assert.equal(zoneClock('UTC', NOW), '2026-12-23 05:16 UTC')
+    assert.equal(zoneClock('America/Chicago', NOW), '2026-12-22 23:16 UTC-06:00')
+    assert.equal(zoneClock('America/Chicago', Date.UTC(2026, 6, 4, 0, 30)), '2026-07-03 19:30 UTC-05:00')
+    assert.equal(zoneClock('Asia/Kolkata', NOW), '2026-12-23 10:46 UTC+05:30')
+    assert.equal(zoneClock('Mars/Olympus', NOW), undefined)
+  })
+
+  it("starts on the host's zone, offers the zones to choose from, and shows the clock of the zone typed", () => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW)
+    render(<ServerCard name="Alu" server={{ timezone: '', hostTimezone: 'Etc/UTC' }} />)
+    assert.equal(input('bf-timezone').value, '')
+    assert.equal(input('bf-timezone').placeholder, "The host's zone (Etc/UTC)")
+    assert.equal(input('bf-timezone').getAttribute('list'), 'bf-timezone-names')
+    const offered = [...document.querySelectorAll('#bf-timezone-names option')].map((o) => o.getAttribute('value'))
+    assert.ok(offered.includes('UTC') && offered.includes('America/Chicago') && offered.length > 300, `${offered.length} zones`)
+    assert.equal(document.getElementById('bf-timezone-clock')?.textContent, "The host's clock shows 2026-12-23 05:16 UTC now.")
+    type('bf-timezone', 'America/Chicago')
+    assert.equal(document.getElementById('bf-timezone-clock')?.textContent, 'The clock of America/Chicago shows 2026-12-22 23:16 UTC-06:00 now.')
+    type('bf-timezone', 'Mars/Olympus')
+    assert.equal(document.getElementById('bf-timezone-clock')?.textContent, 'This browser knows no time zone named Mars/Olympus.')
+    assert.deepEqual(brain.writes(), [])
+  })
+
+  it("saves the zone with the player's settings and shows what the brain kept; a refusal leaves what was typed", async () => {
+    botStore.set(botData())
+    brain.answer = (method) => Response.json(method === 'PUT' ? { ...botData(), server: { timezone: 'Asia/Kolkata', hostTimezone: 'Etc/UTC' } } : botData())
+    render(<PlayerTab shown={false} />)
+    assert.equal(screen.getByText('This server').tagName, 'H2')
+    type('bf-timezone', ' asia/kolkata ')
+    fireEvent.submit(input('bf-timezone').closest('form') as HTMLFormElement)
+    await waitFor(() => assert.equal(botStore.get()?.server?.timezone, 'Asia/Kolkata'))
+    assert.deepEqual(brain.writes(), [{ method: 'PUT', path: '/bot', body: { server: { timezone: 'asia/kolkata' } } }])
+    assert.equal(toastStore.get()?.message, 'Saved; it reads the new clock from the next turn')
+    await waitFor(() => assert.equal(input('bf-timezone').value, 'Asia/Kolkata'))
+    brain.answer = () => refusal(400, 'Mars/Olympus is not a time zone.')
+    type('bf-timezone', 'Mars/Olympus')
+    fireEvent.submit(input('bf-timezone').closest('form') as HTMLFormElement)
+    await waitFor(() =>
+      assert.deepEqual({ message: toastStore.get()?.message, bad: toastStore.get()?.bad }, { message: 'Mars/Olympus is not a time zone.', bad: true }),
+    )
+    assert.equal(input('bf-timezone').value, 'Mars/Olympus')
+    assert.equal(botStore.get()?.server?.timezone, 'Asia/Kolkata')
+  })
+
+  it('is left out with a brain too old to keep it', () => {
+    const { server: _none, ...old } = botData()
+    botStore.set(old)
+    render(<PlayerTab shown={false} />)
+    assert.equal(document.getElementById('bf-timezone'), null)
   })
 })
 

@@ -102,6 +102,26 @@ function logOverflowed() {
   if (logDropped++ === 0) send({ t: 'logFull' })
 }
 
+/**
+ * Asks the brain for something and waits for the answer on the spot (the program stands still meanwhile). Tool
+ * results that arrive first are put aside for the loop below.
+ */
+function ask(message) {
+  send(message)
+  for (;;) {
+    const line = readLine()
+    if (line === null) return 'Ethe sandbox could not do that'
+    let reply
+    try {
+      reply = JSON.parse(line)
+    } catch {
+      continue
+    }
+    if (reply?.t === 'answer') return reply.ok === true ? `V${String(reply.text ?? '')}` : `E${String(reply.error ?? 'the sandbox could not do that')}`
+    bufferedLines.push(line)
+  }
+}
+
 function hostCall(op, arg) {
   try {
     if (op === 'log') {
@@ -145,24 +165,13 @@ function hostCall(op, arg) {
     if (op === 'data') {
       const file = dataFiles.get(arg)
       if (file) return `V${fs.readFileSync(file, 'utf8')}`
-      if (remoteDataKeys.has(arg)) {
-        send({ t: 'data', key: arg })
-        for (;;) {
-          const line = readLine()
-          if (line === null) return 'Ethe sandbox could not do that'
-          let message
-          try {
-            message = JSON.parse(line)
-          } catch {
-            continue
-          }
-          if (message?.t === 'dataResult') {
-            return message.ok === true ? `V${String(message.text ?? '')}` : `E${String(message.error ?? 'the sandbox could not do that')}`
-          }
-          bufferedLines.push(line)
-        }
-      }
+      if (remoteDataKeys.has(arg)) return ask({ t: 'data', key: arg })
       return `Ethe ${arg} data is not loaded on this brain; data.available() says what is`
+    }
+    if (op === 'store') {
+      if (request.limits.store !== true) return 'Enothing can be kept between programs on this brain'
+      const s = JSON.parse(arg)
+      return ask({ t: 'store', op: String(s.op), ...(typeof s.key === 'string' ? { key: s.key } : {}), ...(typeof s.value === 'string' ? { value: s.value } : {}) })
     }
     return 'Eno such operation'
   } catch {
@@ -285,7 +294,7 @@ try {
 }
 const codeLines = request.code.split('\n').length
 if (outcome.state === 'done') {
-  finishWith({ ok: true, ...(outcome.value !== undefined ? { value: outcome.value } : {}), ...(typeof outcome.valueLength === 'number' ? { valueLength: outcome.valueLength } : {}), drafts: outcome.drafts })
+  finishWith({ ok: true, ...(outcome.calling > 0 ? { unawaited: outcome.calling } : {}), ...(outcome.value !== undefined ? { value: outcome.value } : {}), ...(typeof outcome.valueLength === 'number' ? { valueLength: outcome.valueLength } : {}), drafts: outcome.drafts })
 } else if (outcome.state === 'failed') {
   const { name, message, stack } = outcome.error
   // Keep only the program's own frames of the stack
@@ -296,7 +305,7 @@ if (outcome.state === 'done') {
     .filter((l) => Number(/program\.js:(\d+)/.exec(l)?.[1] ?? Infinity) <= codeLines)
     .map((l) => l.trim().replace(/\(?program\.js:(\d+):(\d+)\)?/, 'line $1, column $2').replace(/^at (async )?/, 'at '))
     .slice(0, 6)
-  finishWith({ ok: false, error: { name: String(name), message: String(message), ...position(String(stack)), ...(frames.length > 0 ? { frames } : {}) } })
+  finishWith({ ok: false, ...(outcome.calling > 0 ? { unawaited: outcome.calling } : {}), error: { name: String(name), message: String(message), ...position(String(stack)), ...(frames.length > 0 ? { frames } : {}) } })
 } else {
-  finishWith({ ok: false, error: { name: 'Error', message: 'the program never finished: it awaits something that never happens (there are no timers or network here)' } })
+  finishWith({ ok: false, error: { name: 'Error', message: 'the program never finished: it awaits a promise that nothing resolves' } })
 }

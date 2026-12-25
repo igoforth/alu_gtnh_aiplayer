@@ -9,7 +9,7 @@ import { _, useTranslation } from '@/i18n'
 import { api, errorText, sessionLost } from '@/lib/api'
 import { dateTime, num } from '@/lib/format'
 import { createStore } from '@/lib/store'
-import { Loading, useVisit } from './common'
+import { Loading, WorldNote, useVisit } from './common'
 
 interface MemoryNote {
   key: string
@@ -109,6 +109,7 @@ function Memory({ data }: { data: MemoryAnswer }) {
             'These are the notes it keeps for itself, and it sees them every turn (hence the limit on their total length, set in "Settings → Limits"). You can edit them directly too; changing a key renames the note.',
           )}
         </p>
+        <WorldNote />
         {data.notes.length === 0 ? (
           <Empty
             title={_('It has not noted anything yet')}

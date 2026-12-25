@@ -13,14 +13,13 @@ function policy(extra: Partial<WakePolicy> = {}): WakePolicy {
     aliases: ['Aru', 'lulu'],
     owners: [],
     mode: 'mention',
-    conversationWindowMs: 60_000,
     ...DEFAULT_WAKE_TUNING,
     ...extra,
   }
 }
 
 function state(extra: Partial<WakeState> = {}): WakeState {
-  return { now: NOW, lastExchange: new Map(), lastHurtWake: 0, canceledBySelf: false, failureStreak: 0, botOnline: true, ...extra }
+  return { now: NOW, listening: new Map(), lastHurtWake: 0, canceledBySelf: false, failureStreak: 0, botOnline: true, ...extra }
 }
 
 const chat = (player: string, message: string, time = NOW): AgentEvent => ({ type: 'chat', time, player, message, isBot: false })
@@ -43,13 +42,34 @@ describe('wake policy: chat', () => {
     assert.equal(mentions('Thanks Alu!', ['Alu']), true)
   })
 
-  it("A player it has just talked with needn't say its name within the window; after the window he has to again", () => {
-    const recent = state({ lastExchange: new Map([['steve', NOW - 30_000]]) })
-    const old = state({ lastExchange: new Map([['steve', NOW - 61_000]]) })
-    assert.equal(decideWake(chat('Steve', 'A little more to the left'), policy(), recent).reason, 'conversation')
-    assert.equal(wakes(chat('Steve', 'A little more to the left'), policy(), old), false)
-    // The window applies only to that player
-    assert.equal(wakes(chat('Bob', 'A little more to the left'), policy(), recent), false)
+  it("A player whose reply it is listening for needn't say its name; once the listen has run out he has to again, and without a listen only the name wakes it", () => {
+    const listening = state({ listening: new Map([['steve', NOW + 30_000]]) })
+    const ranOut = state({ listening: new Map([['steve', NOW - 1_000]]) })
+    assert.equal(decideWake(chat('Steve', 'A little more to the left'), policy(), listening).reason, 'listening')
+    assert.equal(decideWake(chat('Steve', 'A little more to the left'), policy(), ranOut).reason, 'not_addressed')
+    assert.equal(decideWake(chat('Steve', 'A little more to the left'), policy(), state()).reason, 'not_addressed')
+    // It listens for that player only
+    assert.equal(wakes(chat('Bob', 'A little more to the left'), policy(), listening), false)
+    // His name still works while it listens
+    assert.equal(decideWake(chat('Steve', 'Alu, more to the left'), policy(), listening).reason, 'mention')
+  })
+
+  it('A listen changes nothing for someone who is not an owner, for another bot, for old chat, or while it is offline', () => {
+    const listening = state({ listening: new Map([['bob', NOW + 30_000], ['otherbot', NOW + 30_000], ['steve', NOW + 30_000]]) })
+    assert.equal(decideWake(chat('Bob', 'Over here'), policy({ owners: ['Steve'] }), listening).reason, 'not_owner')
+    assert.equal(decideWake({ type: 'chat', time: NOW, player: 'OtherBot', message: 'Over here', isBot: true }, policy(), listening).reason, 'other_bot')
+    assert.equal(decideWake(chat('Steve', 'Over here', NOW - 11 * 60_000), policy(), listening).reason, 'stale')
+    assert.equal(decideWake(chat('Steve', 'Over here'), policy(), { ...listening, botOnline: false }).reason, 'bot_offline')
+  })
+
+  it('A plain report of the work line is background, unless the talk line asked for every report of the job; a question, what it leaves when stopped and trouble always wake it, words left on the way never do', () => {
+    const note = (kind: 'report' | 'question' | 'result' | 'progress' | 'trouble', heard?: boolean): AgentEvent => ({ type: 'worker', time: NOW, kind, text: 'x', ...(heard ? { heard } : {}) })
+    assert.equal(wakes(note('report')), false)
+    assert.equal(wakes(note('report', true)), true)
+    assert.equal(wakes(note('progress')), false)
+    assert.equal(wakes(note('question')), true)
+    assert.equal(wakes(note('result')), true)
+    assert.equal(wakes(note('trouble')), true)
   })
 
   it('Configured as "every chat message triggers", it is triggered without its name', () => {

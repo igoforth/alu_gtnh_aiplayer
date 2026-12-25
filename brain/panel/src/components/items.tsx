@@ -8,7 +8,7 @@ import { type CSSProperties, Fragment, type KeyboardEvent, type ReactNode, useEf
 import { createPortal } from 'react-dom'
 import { N_, _, currentLanguage, t, useTranslation } from '@/i18n'
 import { api } from '@/lib/api'
-import { createStore } from '@/lib/store'
+import { aboutBot, createStore } from '@/lib/store'
 
 /** A slot's icon size in pixels. The slot itself is 36: a 2-pixel sunken border all round. */
 const ICON = 32
@@ -646,6 +646,7 @@ const tooltipStore = createStore<{ table: ReadonlyMap<string, ItemTooltip | null
   screen: 'tip',
 })
 const asking = new Set<string>()
+aboutBot(() => asking.clear())
 
 async function askTooltip(key: string): Promise<void> {
   if (asking.has(key)) return

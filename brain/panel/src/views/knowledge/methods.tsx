@@ -1,9 +1,10 @@
 'use client'
 
-// "Knowledge → Base methods": the records of how this base makes things (GET/PUT/DELETE /api/methods). The owner teaches
-// it here: which method a class of parts uses, what is taken ready-made instead of being made, which of two methods to
-// use when they cost the same, which recipe a thing uses, which methods come first when nothing more specific applies,
-// and what a machine is dedicated to. What it decided itself is here too, marked as set by itself. Each kind is listed
+// "Knowledge → Base methods": the records of how this base makes things, where things are and how its parts are arranged
+// (GET/PUT/DELETE /api/methods), kept per world. The owner teaches it here: which method a class of parts uses, what is
+// taken ready-made instead of being made, which of two methods to use when they cost the same, which recipe a thing
+// uses, which methods come first when nothing more specific applies, what a machine is dedicated to, the named
+// locations and the setups. What it decided itself is here too, marked as set by itself. Each kind is listed
 // apart; a kind the backend adds later is still listed (from the line the backend gives) even though this page does not
 // know it. A wrong entry (a method name it does not know, a recipe that does not make that thing) is rejected by the
 // backend, and its words are shown under the form as they are. What each kind is lives in method-kinds.tsx.
@@ -15,7 +16,7 @@ import { _, useTranslation } from '@/i18n'
 import { api, errorText, sessionLost } from '@/lib/api'
 import { dateTime, when } from '@/lib/format'
 import { createStore } from '@/lib/store'
-import { Loading, useVisit } from './common'
+import { Loading, WorldNote, useVisit } from './common'
 import { KINDS, type Kind, type MethodEntry, type Values, staleOf, textOf } from './method-kinds'
 
 interface MethodsAnswer {
@@ -147,7 +148,7 @@ function MethodForm({ kind, m, error, picked }: { kind: string; m: MethodEntry |
     setBusy(true)
     try {
       const res = await api<{ entry?: { key?: string } }>('PUT', '/methods', payload)
-      // Its key changed (another prefix, material, position or thing): the new one is recorded, so the old one goes
+      // Its key changed (another prefix, material, position, thing or name): the new one is recorded, so the old one goes
       if (m && res.entry?.key && res.entry.key !== m.key) await api('DELETE', '/methods', { key: m.key })
       await load({ editing: null, error: '' })
     } catch (e) {
@@ -246,10 +247,11 @@ function Methods({ v, data }: { v: MethodsView; data: MethodsAnswer }) {
     <>
       <p className="muted">
         {_(
-          'Records of how this base makes things: what you taught it and what it decided itself, {{n}} in all. It follows them when working out how much material a thing needs (what plates are made with, what is taken ready-made instead of being made, which recipe steel rods use, which machine is dedicated to what), and it also sees the relevant entry when looking up methods or machines. Entries added or changed here count as set by you, and the next use follows the new version.',
+          'Records of how this base makes things, where things are and how its parts are arranged: what you taught it and what it decided itself, {{n}} in all. It follows them when working out how much material a thing needs (what plates are made with, what is taken ready-made instead of being made, which recipe steel rods use, which machine is dedicated to what), and it also sees the relevant entry when looking up methods or machines; locations and setups are what it looks up to find a place or to run a part of the base. Entries added or changed here count as set by you, and the next use follows the new version.',
           { n: all.length },
         )}
       </p>
+      <WorldNote />
       {stale.length > 0 ? (
         <div className="notice warn" role="note">
           <strong>{stale.length === 1 ? _('1 entry no longer matches') : _('{{n}} entries no longer match', { n: stale.length })}</strong>

@@ -5,10 +5,10 @@
 // narrow screen they are a bar above everything else, all of them links with only the face, the name and the state's
 // color, so that they fit.
 
-import type { ReactNode } from 'react'
+import type { MouseEventHandler, ReactNode } from 'react'
 import { PlayerHead } from '@/components/sprites'
 import { useTranslation } from '@/i18n'
-import { botHref } from '@/lib/bot'
+import { botHref, botLink } from '@/lib/bot'
 import {
   type BotDoing,
   type SquadBot,
@@ -56,6 +56,7 @@ interface RowProps {
   role?: ReactNode
   className: string
   href: string
+  onClick?: MouseEventHandler
   'aria-current'?: 'true' | undefined
 }
 
@@ -92,6 +93,7 @@ function RosterBot({ bot, member, hash, card }: { bot: SquadBot; member: SquadId
       role={role}
       className={bot.role}
       href={botHref(addressOf(bot), hash)}
+      onClick={botLink(addressOf(bot), hash)}
       aria-current={isShown(bot) ? 'true' : undefined}
     />
   )

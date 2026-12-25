@@ -42,6 +42,9 @@ export interface MethodEntry {
   feed?: Pos
   collect?: Pos
   keep?: string
+  /** A location: the opposite corner when it is an area, and one line on what is there. */
+  to?: Pos
+  what?: string
 }
 
 /** What people call an ore dictionary prefix (the GregTech item name without its material). */
@@ -528,6 +531,9 @@ const thing: Kind = {
 
 // ── Machine uses ──
 
+/** A position as the form has it. */
+const posValue = (p: Partial<Pos> | null | undefined): string => (p ? `${p.x} ${p.y} ${p.z}` : '')
+
 const posText = (p: Partial<Pos> | undefined): string => (p ? `(${p.x}, ${p.y}, ${p.z})` : '')
 
 /** "x y z" or "x, y, z" → {x,y,z}; empty is undefined; anything else is null. */
@@ -575,8 +581,7 @@ const machine: Kind = {
   View: MachineView,
   summary: (m) => _('{{machine}} {{pos}}: {{does}}', { machine: m.name ?? _('Machine'), pos: posText(m), does: m.does }),
   start: (m) => {
-    const pos = (p: Partial<Pos> | null | undefined) => (p ? `${p.x} ${p.y} ${p.z}` : '')
-    return { at: pos(m), does: m?.does ?? '', feed: pos(m?.feed), collect: pos(m?.collect), keep: m?.keep ?? '' }
+    return { at: posValue(m), does: m?.does ?? '', feed: posValue(m?.feed), collect: posValue(m?.collect), keep: m?.keep ?? '' }
   },
   fields: () =>
     plain(
@@ -600,8 +605,106 @@ const machine: Kind = {
   },
 }
 
+// ── Locations ──
+
+/** Where a location is: its position, or its two corners when it is an area. */
+const spanText = (m: MethodEntry): string => (m.to ? _('{{from}} to {{to}}', { from: posText(m), to: posText(m.to) }) : posText(m))
+
+/** A named spot: its position (two corners for an area), its dimension, and what is there. */
+function LocationView({ m }: { m: MethodEntry }) {
+  const { _ } = useTranslation()
+  return (
+    <div className="m-main">
+      <strong>{m.name}</strong>
+      <span className="mono muted">{` ${spanText(m)} ${_('dimension {{dim}}', { dim: m.dim ?? 0 })}`}</span>
+      <div className="mt-0.25">{m.what}</div>
+    </div>
+  )
+}
+
+const location: Kind = {
+  title: N_('Locations'),
+  hint: N_(
+    'A named spot in this world: its position and dimension, or two corners for an area, and one line on what is there. Recording one creates no home and no map waypoint.',
+  ),
+  View: LocationView,
+  summary: (m) => _('{{name}} {{pos}}, dimension {{dim}}: {{what}}', { name: m.name, pos: spanText(m), dim: m.dim ?? 0, what: m.what }),
+  start: (m) => ({ name: m?.name ?? '', at: posValue(m), to: posValue(m?.to), dim: String(m?.dim ?? 0), what: m?.what ?? '' }),
+  fields: () => [
+    ...plain(
+      {
+        name: 'name',
+        label: _('Name'),
+        hint: _('What you and it call this spot. Another entry with the same name is replaced.'),
+        required: true,
+        maxLength: 60,
+        placeholder: _('Ore storage'),
+      },
+      { name: 'what', label: _('What is there'), hint: _('One line.'), required: true, maxLength: 300, placeholder: _('Chests of raw ores, sorted by metal') },
+      { name: 'at', label: _('Position (x y z)'), required: true, placeholder: '-510 70 84' },
+      { name: 'to', label: _('Opposite corner (x y z)'), hint: _('Optional: for an area, the corner across from the position.'), placeholder: '-498 74 92' },
+    ),
+    {
+      name: 'dim',
+      label: _('Dimension'),
+      hint: _('Its number: 0 is the overworld, -1 the Nether.'),
+      type: 'number',
+      step: 1,
+      required: true,
+      placeholder: '0',
+    },
+  ],
+  payload: (s) => {
+    const [at, to] = [parsePos(s('at')), parsePos(s('to'))]
+    if (!at || to === null) throw new Error(_('Write coordinates as three integers, for example -510 70 84'))
+    const dim = Number(s('dim') || 0)
+    if (!Number.isInteger(dim)) throw new Error(_('Write the dimension as a whole number: 0 is the overworld'))
+    return { location: s('name'), at, ...given({ to }), dim, what: s('what') }
+  },
+}
+
+// ── Setups ──
+
+/** How one part of the base is arranged and run: its name and the text, with its line breaks. */
+const SetupView = ({ m }: { m: MethodEntry }) => (
+  <div className="m-main">
+    <strong>{m.name}</strong>
+    <div className="mt-0.25 whitespace-pre-wrap">{m.text}</div>
+  </div>
+)
+
+const setup: Kind = {
+  title: N_('Setups'),
+  hint: N_('How one part of the base is arranged and run: a short text naming the locations it involves, what feeds what, and the settings that matter.'),
+  View: SetupView,
+  summary: (m) => `${m.name}: ${m.text ?? ''}`,
+  start: (m) => ({ name: m?.name ?? '', text: m?.text ?? '' }),
+  fields: () => [
+    ...plain({
+      name: 'name',
+      label: _('Name'),
+      hint: _('What you and it call this part of the base. Another entry with the same name is replaced.'),
+      required: true,
+      maxLength: 60,
+      placeholder: _('Ore processing line'),
+    }),
+    {
+      control: 'textarea',
+      name: 'text',
+      label: _('How it is arranged and run'),
+      hint: _('The locations it involves, by name; what feeds what; the settings that matter. Up to 1500 characters.'),
+      wide: true,
+      rows: 6,
+      required: true,
+      maxLength: 1500,
+      placeholder: _('Ores from “Ore storage” go into the macerator, its dust into the washer; the washer needs water from the tank behind it.'),
+    },
+  ],
+  payload: (s) => ({ setup: s('name'), text: s('text') }),
+}
+
 /** The kinds in the order they are listed (titles and explanations are keys, translated where shown). */
-export const KINDS: Record<string, Kind> = { part, ready, same, order, thing, machine }
+export const KINDS: Record<string, Kind> = { part, ready, same, order, thing, machine, location, setup }
 
 /** The words of an entry that the search looks in. */
 export function textOf(m: MethodEntry): string {
@@ -623,6 +726,8 @@ export function textOf(m: MethodEntry): string {
     m.recipe?.text,
     m.does,
     m.keep,
+    m.what,
+    m.to ? `${m.to.x},${m.to.y},${m.to.z}` : '',
     ...(m.ways ?? []),
     m.x !== undefined ? `${m.x},${m.y},${m.z}` : '',
   ]

@@ -290,6 +290,10 @@ export class BridgeClient {
       if (result.role === 'leader' || result.role === 'member' || result.role === 'tool') hello.role = result.role
       if (result.managed === true) hello.managed = true
       if (typeof result.identity === 'string') hello.identity = result.identity
+      if (typeof result.worldId === 'string') {
+        hello.worldId = result.worldId
+        if (typeof result.worldName === 'string') hello.worldName = result.worldName
+      }
 
       // The body starts replaying right after this response (see the "Handshake" section of the protocol):
       // - same epoch: replays events with seq > lastSeq, and the position stays put;

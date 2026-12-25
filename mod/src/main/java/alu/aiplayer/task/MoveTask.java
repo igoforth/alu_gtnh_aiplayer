@@ -6,28 +6,40 @@ import net.minecraft.server.MinecraftServer;
 import com.google.gson.JsonObject;
 
 import alu.aiplayer.AiPlayerMod;
-import alu.aiplayer.bot.Json;
 import alu.aiplayer.nav.Goal;
 import alu.aiplayer.nav.Navigator;
 import alu.aiplayer.nav.Rules;
+import alu.aiplayer.util.J;
 
 /** Base for tasks that are mostly about walking somewhere. */
 abstract class MoveTask extends Task {
 
     protected Navigator nav;
-    protected final Travel travel;
+    /** Whether filler blocks may be stacked to climb on the way (the task's {@code climb}, true when not given). */
+    protected final boolean climb;
+    protected final boolean dig;
+    private final int maxDrop;
+    /** False keeps a bot that may fly on foot. */
+    private final boolean fly;
 
     MoveTask(String type, JsonObject params) {
         super(type, params);
-        travel = new Travel(params);
+        climb = J.bool(params, "climb", true);
+        dig = J.bool(params, "dig", true);
+        fly = J.bool(params, "fly", true);
+        maxDrop = J.has(params, "maxDrop") ? J.i(params, "maxDrop", 3) : -1;
+        if (J.has(params, "maxDrop") && (maxDrop < 0 || maxDrop > 40)) throw new IllegalArgumentException("maxDrop must be 0..40");
     }
 
     @Override
     public void start(alu.aiplayer.bot.Bot bot) {
         super.start(bot);
-        nav = travel.navigator(bot);
+        nav = new Navigator(bot);
+        nav.terrain(dig, climb);
+        if (maxDrop >= 0) nav.maxDrop(maxDrop);
+        nav.flight(fly);
         // Not allowed to stack blocks, a walk that finds no way finds out whether stacking them would have done.
-        nav.explainClimbing(!travel.climb);
+        nav.explainClimbing(!climb);
     }
 
     @Override
@@ -35,8 +47,8 @@ abstract class MoveTask extends Task {
         if (nav != null) nav.stop();
     }
 
-    protected void walkTo(int[] at, int range) {
-        nav.go(Goal.near(at[0], at[1], at[2], range), Rules.NATURAL_ONLY, travel.climb);
+    protected void walkTo(int x, int y, int z, int range) {
+        nav.go(Goal.near(x, y, z, range), Rules.NATURAL_ONLY, climb);
     }
 
     /** Why the navigator failed, in words: with climbing not allowed, whether stacking blocks would have done. */
@@ -46,8 +58,9 @@ abstract class MoveTask extends Task {
             ? "; the bot carries none of the blocks it climbs with (" + String.join(", ", AiPlayerMod.config().fillerBlocks)
                 + ")"
             : "";
-        return "no way there without stacking blocks to climb on; one that stacks " + nav.climbingBlocksWouldTake
-            + " exists (climb: true allows stacking them)"
+        // What stops the walk on foot first: that is what was asked. That stacking blocks would do comes after.
+        return "no way to get there" + (nav.closest == null ? "" : ": " + nav.closest)
+            + "; a way that stacks " + nav.climbingBlocksWouldTake + " blocks to climb on exists (climb: true allows it)"
             + carry;
     }
 
@@ -55,10 +68,9 @@ abstract class MoveTask extends Task {
     protected void failNav() {
         JsonObject detail = nav.failDetail;
         if (nav.failBlock != null || nav.climbingBlocksWouldTake > 0) {
-            detail = Json.put(
-                detail == null ? new JsonObject() : detail,
-                "block", nav.failBlock,
-                "climbingBlocksWouldTake", Json.some(nav.climbingBlocksWouldTake));
+            if (detail == null) detail = new JsonObject();
+            if (nav.failBlock != null) detail.addProperty("block", nav.failBlock);
+            if (nav.climbingBlocksWouldTake > 0) detail.addProperty("climbingBlocksWouldTake", nav.climbingBlocksWouldTake);
         }
         fail(nav.failCode, navProblem(), detail);
     }
@@ -77,8 +89,9 @@ abstract class MoveTask extends Task {
     /** Where the bot is, and what the walk put down to climb on or dug out of the way. */
     @Override
     protected JsonObject summary() {
-        if (!online()) return null;
-        JsonObject o = Json.of("block", bot.block());
+        if (bot == null || !bot.online()) return null;
+        JsonObject o = new JsonObject();
+        o.add("block", J.pos(bot.blockX(), bot.blockY(), bot.blockZ()));
         if (nav != null) nav.changes()
             .addTo(o, bot.player().worldObj);
         return o;

@@ -37,10 +37,11 @@ import { t } from '../i18n/agent.ts'
 import type { ToolSpec } from '../llm/index.ts'
 import { buildBlueprint, checkBlueprint, listBlueprints, readBlueprint } from './blueprint.ts'
 import { say, whisper } from './chat.ts'
-import { craftItem, findInStorage, findItem, findMachines, findRecipes, findUses, processItems } from './crafting.ts'
+import { craftItem, findInContainers, findInContainersOldName, findItem, findMachines, findRecipes, findUses, processItems } from './crafting.ts'
 import { totalMaterials } from './materials.ts'
 import { productionPlan, productionPlanOldName } from './production.ts'
-import { deleteDraft, listDesigns, listDrafts, listImages, publishDraft, routineStatus, runProgramTool, startRoutine, stopRoutine, viewDraft } from './design.ts'
+import { deleteDraft, listDesigns, listDrafts, listImages, publishDraft, viewDraft } from './design.ts'
+import { routineStatus, runProgramTool, startRoutine, stopRoutine } from './programs.ts'
 import { reportProblem } from './feedback.ts'
 import { clip, dataWithLocalNames } from './format.ts'
 import { ask, helperStatus, startHelper } from './helpers.ts'
@@ -64,12 +65,15 @@ import {
   inspectItem,
   lookAround,
   probeBlock,
+  traceNetwork,
   scanArea,
 } from './observe.ts'
 import { viewArea, viewImage } from './pictures.ts'
 import { questBook } from './quest-actions.ts'
 import { findQuests, getQuest, listQuestLines } from './quests.ts'
-import { validate } from './schema.ts'
+import { FIND_TOOLS, LOADED, ROSTER_SCHEMAS, TOOL_GROUPS, USE_TOOL, findToolsSpec, foundText, searchRoster, unwrapCall, useToolSpec } from './roster.ts'
+import type { FoundBy, RosterEntry } from './roster.ts'
+import { repair, validate } from './schema.ts'
 import type { Schema } from './schema.ts'
 import { listContainers, listDrawers, listStock } from './storage.ts'
 import { listEntities } from './entities.ts'
@@ -107,6 +111,8 @@ export type { WatcherAccess } from './watchers.ts'
 export { squadTools } from './squad.ts'
 export { ASK_MAX_CHARS, HELPERS_MAX, HELPER_TASK_MAX_CHARS } from './helpers.ts'
 export { DEFAULT_RESULT_MAX_CHARS } from './types.ts'
+export { FIND_TOOLS, LOADED, TOOL_GROUPS, USE_TOOL, groupOf, unwrapCall } from './roster.ts'
+export type { FoundBy } from './roster.ts'
 export { QuestProgressCache } from './quest-progress.ts'
 export { SurroundingsCache } from './recipe-book.ts'
 
@@ -125,6 +131,7 @@ export const WORK_TOOLS: readonly Tool[] = [
   scanArea,
   viewArea,
   inspectBlock,
+  traceNetwork,
   inspectItem,
   findBlocks,
   listContainers,
@@ -167,7 +174,7 @@ export const WORK_TOOLS: readonly Tool[] = [
   computerScreen,
   findItem,
   findRecipes,
-  findInStorage,
+  findInContainers,
   findMachines,
   craftItem,
   processItems,
@@ -214,7 +221,7 @@ export const TALK_TOOLS: readonly Tool[] = [
   lookAround,
   inspectEntity,
   findItem,
-  findInStorage,
+  findInContainers,
   taskStatus,
   recentChat,
   readLog,
@@ -233,9 +240,9 @@ export const TALK_TOOLS: readonly Tool[] = [
 
 /**
  * What the talk line may call by name without its being in the list: reading a saved production plan (its "current
- * state" names the plans there are).
+ * state" names the plans there are), and the old name of a lookup that is in its list.
  */
-const TALK_BY_NAME: readonly string[] = [productionPlan.name, productionPlanOldName.name]
+const TALK_BY_NAME: readonly string[] = [productionPlan.name, productionPlanOldName.name, findInContainersOldName.name]
 
 /**
  * The helpers' tools: everything the talk line has that only looks up and changes nothing (the world, chest stock,
@@ -259,6 +266,7 @@ export const HELPER_TOOLS: readonly Tool[] = [
   scanArea,
   viewArea,
   inspectBlock,
+  traceNetwork,
   inspectItem,
   findBlocks,
   listContainers,
@@ -269,7 +277,7 @@ export const HELPER_TOOLS: readonly Tool[] = [
   viewDraft,
   findItem,
   findRecipes,
-  findInStorage,
+  findInContainers,
   findMachines,
   findQuests,
   getQuest,
@@ -321,11 +329,11 @@ export const LIBRARY_TOOLS: readonly Tool[] = [
 
 /**
  * Old names: tools that were merged (listing blueprints / drafts / images became list_designs; setting a home /
- * listing homes / joining a team became run_command).
+ * listing homes / joining a team became run_command) or renamed (find_in_storage became find_in_containers).
  * Neither sent to the model nor listed in the library index; they run as usual from programs and when the model calls
  * them directly, so that saved routines and notes keep working.
  */
-export const LEGACY_TOOLS: readonly Tool[] = [getPlayerPosition, listBlueprints, listDrafts, listImages, setHome, listHomes, joinTeam, productionPlanOldName]
+export const LEGACY_TOOLS: readonly Tool[] = [getPlayerPosition, listBlueprints, listDrafts, listImages, setHome, listHomes, joinTeam, productionPlanOldName, findInContainersOldName]
 
 /**
  * Everything that can be called by name: the model's tools plus library functions and old names. tool() in programs
@@ -352,6 +360,7 @@ export const QUERY_TOOLS: readonly string[] = [
   'scan_area',
   'view_area',
   'inspect_block',
+  'trace_network',
   'inspect_item',
   'find_blocks',
   'list_containers',
@@ -362,13 +371,15 @@ export const QUERY_TOOLS: readonly string[] = [
   'view_draft',
   'find_item',
   'find_recipes',
-  'find_in_storage',
+  'find_in_containers',
   'find_machines',
   'find_quests',
   'get_quest',
   'read_guide',
   'task_status',
   'base_methods',
+  'list_manuals',
+  'read_manual',
   ...LIBRARY_TOOLS.map((t) => t.name).filter((name) => !LIBRARY_TASKS.includes(name)),
   // Old names that only look things up
   'list_blueprints',
@@ -376,6 +387,7 @@ export const QUERY_TOOLS: readonly string[] = [
   'list_images',
   'list_homes',
   'production_plan',
+  'find_in_storage',
 ]
 
 /**
@@ -385,6 +397,8 @@ export const QUERY_TOOLS: readonly string[] = [
 export interface ModelView {
   canSee: boolean
   line?: ToolLine
+  /** How this model reaches a tool it found: through use_tool ('call', the default), or by reference. */
+  foundBy?: FoundBy
 }
 
 /**
@@ -453,9 +467,38 @@ export function otherLine(line: ToolLine, name: string): string | undefined {
     return undefined
   }
   if (!TALK_ONLY.includes(name)) return undefined
-  if (SPEAKING_TOOLS.includes(name)) return `Not done: "${name}" is not yours. The worker line does not speak to players; the talk line does. Tell it in the text that ends your turn, or with report (a plain report waits until the talk line is next woken; question: true wakes it), and it decides what to say to whom.`
+  if (SPEAKING_TOOLS.includes(name)) return `Not done: "${name}" is not yours. The worker line does not speak to players; the talk line does. Tell it in the text that ends your turn, or with report (question: true when you need an answer), and it decides what to say to whom.`
   if (name === ask.name) return `Not done: "ask" is the talk line's. You have the lookup tools and run_program yourself; to have something thought through while you go on with the body, send a helper with start_helper.`
   return `Not done: "${name}" is the talk line's tool for handing you work and stopping you; you are the worker. To tell the talk line something, use report.`
+}
+
+/**
+ * A run_program program called a name that no tool, library function or old name has (a typo, a guess): says so, with
+ * the names closest to it among those a program there can call. undefined when the name is a real tool; the caller
+ * then says whose it is.
+ */
+export function noSuchToolInProgram(name: string): string | undefined {
+  if ([...ALL_TOOLS, ...LIBRARY_TOOLS, ...LEGACY_TOOLS].some((tool) => tool.name === name)) return undefined
+  const lookups = QUERY_TOOLS.filter((query) => !LEGACY_TOOLS.some((old) => old.name === query))
+  const words = new Set(name.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2))
+  const close = lookups
+    .map((query) => ({ query, distance: editDistance(name.toLowerCase(), query), shared: query.split('_').filter((word) => words.has(word)).length }))
+    .filter((c) => c.shared > 0 || c.distance <= Math.max(2, Math.floor(c.query.length / 3)))
+    .sort((a, b) => b.shared - a.shared || a.distance - b.distance)
+    .slice(0, 4)
+    .map((c) => c.query)
+  return `There is no tool named "${name}".${close.length > 0 ? ` The closest a program here can call: ${close.join(', ')}.` : ''} The "programs" manual lists them all.`
+}
+
+/** How many single-character changes turn one name into the other. */
+function editDistance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_unused, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1))
+    row = next
+  }
+  return row[b.length]!
 }
 
 export const LIBRARY_INDEX_HEAD =
@@ -467,7 +510,7 @@ export const LIBRARY_INDEX_HEAD =
  * A line each (Tool.brief). The whole index is at most 2200 characters (watched by test/tool-list.test.ts; the real
  * gate is the test on the total size of the list): it is sent every turn,
  * and a long one would spend what moving tools out of the list saved. The details of each function's parameters and
- * data are in the "Library functions" section of the routines manual.
+ * data are in the "Library functions" section of the programs manual.
  */
 export function libraryIndex(tools: readonly Tool[], view: ModelView): string {
   return [LIBRARY_INDEX_HEAD, ...libraryFor(tools, view).map((t) => `- ${t.name} ${t.brief ?? ''}`.trimEnd())].join('\n')
@@ -525,6 +568,62 @@ export function modelToolSpecs(tools: readonly Tool[], view: ModelView): ToolSpe
   return specs
 }
 
+/** A line's tools as the model gets them: the ones in its list, and the ones it finds by searching. */
+export interface LineToolSpecs {
+  /** Sent with every request: the loaded tools, then find_tools and use_tool when anything is deferred. */
+  tools: ToolSpec[]
+  /** The deferred tools' definitions, for a model API that loads them on demand itself. */
+  deferred: ToolSpec[]
+}
+
+/**
+ * Splits a line's list (modelToolSpecs) into what is always sent and what is found by searching (roster.ts). Without a
+ * line there is no roster, and everything is sent.
+ */
+export function lineToolSpecs(tools: readonly Tool[], view: ModelView): LineToolSpecs {
+  const all = modelToolSpecs(tools, view)
+  if (view.line === undefined) return { tools: all, deferred: [] }
+  const loaded = LOADED[view.line]
+  const deferred = all.filter((spec) => !loaded.includes(spec.name))
+  if (deferred.length === 0) return { tools: all, deferred: [] }
+  return {
+    tools: [
+      ...all.filter((spec) => loaded.includes(spec.name)),
+      findToolsSpec(deferred.map((spec) => spec.name), view.foundBy ?? 'call', schemaForModel(ROSTER_SCHEMAS[FIND_TOOLS])),
+      useToolSpec(schemaForModel(ROSTER_SCHEMAS[USE_TOOL])),
+    ],
+    deferred,
+  }
+}
+
+/** What find_tools searches for this line: its deferred tools, then the library functions its programs can call. */
+function rosterEntries(tools: readonly Tool[], view: ModelView): { entries: RosterEntry[]; loaded: string[] } {
+  const specs = lineToolSpecs(tools, view)
+  const entries: RosterEntry[] = specs.deferred.map((spec) => ({ ...spec, reach: 'call' }))
+  for (const lib of libraryFor(tools, view)) {
+    if (entries.some((e) => e.name === lib.name)) continue
+    entries.push({
+      name: lib.name,
+      description: t(lib.description),
+      inputSchema: schemaForModel(lib.inputSchema),
+      ...(lib.brief !== undefined ? { brief: lib.brief } : {}),
+      reach: LIBRARY_TASKS.includes(lib.name) ? 'routine' : 'program',
+    })
+  }
+  return { entries, loaded: specs.tools.map((spec) => spec.name) }
+}
+
+/** Runs find_tools: searches this line's roster and gives what it found as text and as references. */
+function findTools(tools: readonly Tool[], view: ModelView, input: unknown): ToolResult {
+  const checked = validate(ROSTER_SCHEMAS[FIND_TOOLS], input)
+  if (!checked.ok) return { content: `Invalid arguments for ${FIND_TOOLS}: ${checked.errors.join('; ')}`, isError: true }
+  const { query } = checked.value as { query: string }
+  const { entries, loaded } = rosterEntries(tools, view)
+  const groups = Object.keys(TOOL_GROUPS).filter((group) => entries.some((e) => TOOL_GROUPS[group]!.includes(e.name)))
+  const found = foundText(searchRoster(entries, loaded, query), query, groups)
+  return { content: found.content, keepWhole: true, ...(found.references.length > 0 ? { toolReferences: found.references } : {}) }
+}
+
 /** bridge error code → an additional explanation for the model. */
 const BRIDGE_HINTS: Record<string, string> = {
   disconnected: 'The brain is not connected to the game server right now. Nothing in the game can be done until it reconnects.',
@@ -563,6 +662,18 @@ export function bridgeHint(code: string, message: string): string | undefined {
 }
 
 /**
+ * A model's call as it is run: a use_tool call as the call it stands for, and the input repaired against that tool's
+ * schema (schema.ts: an object, array, number or boolean the model wrote as a string). Logs and traces record this,
+ * so they show what ran. runTool does the same by itself, so its callers may pass either form.
+ */
+export function callAsRun(tools: readonly Tool[], name: string, input: unknown): ReturnType<typeof unwrapCall> {
+  const call = unwrapCall(name, input)
+  if (call.problem !== undefined) return call
+  const schema = call.name === FIND_TOOLS ? ROSTER_SCHEMAS[FIND_TOOLS] : programTools(tools).find((t) => t.name === call.name)?.inputSchema
+  return schema === undefined ? call : { ...call, input: repair(schema, call.input ?? {}) }
+}
+
+/**
  * Runs one tool call: find the tool by name → check the arguments → run → cut the result to size.
  * Any failure becomes an isError result for the model and is never thrown outward.
  * tools are the ones sent to the model; library functions and old names needn't be passed separately and are found by
@@ -578,19 +689,32 @@ export async function runTool(
   const max = opts.maxResultChars ?? DEFAULT_RESULT_MAX_CHARS
   // The other line's business: don't run it, say truthfully whose it is. Helpers are judged by their own list
   const who: ToolLine | undefined = ctx.helper !== undefined ? 'helper' : ctx.line
+  const view: ModelView = { canSee: ctx.canSeeImages?.() === true, ...(who !== undefined ? { line: who } : {}) }
+  // The roster's own two: a search, and a call by name that runs as the call it names
+  if (name === FIND_TOOLS && who !== undefined) return findTools(tools, view, input)
+  if (name === USE_TOOL && who !== undefined) {
+    const call = unwrapCall(name, input)
+    if (call.problem !== undefined) return { content: call.problem, isError: true }
+    return runTool(tools, ctx, call.name, call.input, opts)
+  }
   const notMine = who !== undefined ? otherLine(who, name) : undefined
   if (notMine !== undefined) return { content: notMine, isError: true }
   // Look in all three layers: a library function or old name the model called directly runs as usual
   const tool = programTools(tools).find((t) => t.name === name)
   if (!tool) {
-    const view: ModelView = { canSee: ctx.canSeeImages?.() === true, ...(who !== undefined ? { line: who } : {}) }
-    const direct = modelToolSpecs(tools, view).map((t) => t.name)
+    const specs = lineToolSpecs(tools, view)
+    const found = specs.deferred.length > 0 ? ` By ${FIND_TOOLS} and ${USE_TOOL}: ${specs.deferred.map((t) => t.name).join(', ')}.` : ''
     const library = libraryFor(tools, view).map((t) => t.name)
     const inPrograms = library.length > 0 ? ` Library functions (in a program: await tool(name, input)): ${library.join(', ')}.` : ''
-    return { content: `There is no tool named "${name}". Your tools: ${direct.join(', ')}.${inPrograms}`, isError: true }
+    return { content: `There is no tool named "${name}". Your tools: ${specs.tools.map((t) => t.name).join(', ')}.${found}${inPrograms}`, isError: true }
   }
   const checked = validate(tool.inputSchema, input)
-  if (!checked.ok) return { content: `Invalid arguments for ${name}: ${checked.errors.join('; ')}`, isError: true }
+  if (!checked.ok) {
+    // A tool that is not in the model's list was called on what the model remembers of it: show what it takes
+    const unseen = who !== undefined && !LOADED[who].includes(name)
+    const takes = unseen ? `\n${name}'s input schema: ${JSON.stringify(schemaForModel(tool.inputSchema))}` : ''
+    return { content: `Invalid arguments for ${name}: ${checked.errors.join('; ')}${takes}`, isError: true }
+  }
   try {
     const raw = await tool.run(ctx, checked.value)
     const result: ToolResult = typeof raw === 'string' ? { content: raw } : raw

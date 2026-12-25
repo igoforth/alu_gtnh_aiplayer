@@ -120,11 +120,19 @@ export interface Environment {
   rules?: string
 }
 
+/** The world (save) the game server has loaded: its id, and the save's name when the game gave one. */
+export interface WorldRef {
+  id: string
+  name?: string
+}
+
 /** The status as the panel uses it: from /api/status, or put together from the overview on brains without it. */
 export interface StatusView {
   time: number
   source: 'status' | 'overview'
   environment?: Environment | null
+  /** null or absent when the game's mod does not report its world. */
+  world?: WorldRef | null
   helpers?: HelpersView | null
   agents: AgentView[]
 }

@@ -17,7 +17,6 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -28,14 +27,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
 
 import alu.aiplayer.AiPlayerMod;
 import alu.aiplayer.Tags;
-import alu.aiplayer.util.Daemon;
 import alu.aiplayer.util.J;
 
 /**
@@ -104,13 +100,19 @@ public final class BridgeServer {
     }
 
     /** The client behind a request. */
-    @Desugar
-    public record Caller(
-        Role role,
+    public static final class Caller {
+
+        public final Role role;
         /** Which of the mod's brain identities this is; null for the token file's clients. */
-        String identity,
+        public final String identity;
         /** Whether the mod started this client and gave it its token. */
-        boolean managed) {
+        public final boolean managed;
+
+        Caller(Role role, String identity, boolean managed) {
+            this.role = role;
+            this.identity = identity;
+            this.managed = managed;
+        }
 
         @Override
         public String toString() {
@@ -118,15 +120,35 @@ public final class BridgeServer {
         }
     }
 
-    @Desugar
-    private record Method(
-        Set<Role> roles,
+    private static final class Method {
+
+        final Set<Role> roles;
         /** One of the two is set. */
-        CallerHandler handler, LaterHandler later) {}
+        final CallerHandler handler;
+        final LaterHandler later;
+
+        Method(Set<Role> roles, CallerHandler handler, LaterHandler later) {
+            this.roles = roles;
+            this.handler = handler;
+            this.later = later;
+        }
+    }
 
     /** A request whose answer has not come yet. */
-    @Desugar
-    private record Waiting(Conn conn, JsonElement id, String method, Later later) {}
+    private static final class Waiting {
+
+        final Conn conn;
+        final JsonElement id;
+        final String method;
+        final Later later;
+
+        Waiting(Conn conn, JsonElement id, String method, Later later) {
+            this.conn = conn;
+            this.id = id;
+            this.method = method;
+            this.later = later;
+        }
+    }
 
     private static final int MAX_LINE_BYTES = 4 * 1024 * 1024;
     private static final int MAX_HELLO_BYTES = 4096;
@@ -146,36 +168,40 @@ public final class BridgeServer {
     private final Caller fileCaller = new Caller(Role.TOOL, null, false);
     /** Tokens handed to brain processes; guarded by itself, together with each connection's {@code issued}. */
     private final Map<String, Caller> issued = new HashMap<>();
-    private static final SecureRandom RANDOM = new SecureRandom();
+    private final SecureRandom random = new SecureRandom();
     private final String epoch;
     private final Thread serverThread = Thread.currentThread();
     private final Map<String, Method> methods = new HashMap<>();
     private final List<Conn> conns = new CopyOnWriteArrayList<>();
     private final ConcurrentLinkedQueue<Incoming> inbox = new ConcurrentLinkedQueue<>();
-    private final ConcurrentLinkedQueue<Runnable> deferredEvents = new ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<Object[]> deferredEvents = new ConcurrentLinkedQueue<>();
     private final ArrayDeque<BufferedEvent> events = new ArrayDeque<>();
     /** Requests that wait for their answer; server thread only. */
-    private final List<Waiting> waiting = new ArrayList<>();
+    private final List<Waiting> waiting = new java.util.ArrayList<>();
     private long seq;
     private volatile ServerSocket serverSocket;
     private volatile String packVersion;
+    private volatile String worldId;
+    private volatile String worldName;
 
     /** Must be constructed on the server thread. */
     public BridgeServer(String host, int port, File tokenFile) {
         this.host = host;
         this.port = port;
         this.token = loadOrCreateToken(tokenFile);
-        this.epoch = randomHex(9);
+        byte[] raw = new byte[9];
+        random.nextBytes(raw);
+        this.epoch = hex(raw);
     }
 
     /** A method every authenticated client may call. */
     public void register(String method, Handler handler) {
-        register(method, (caller, params) -> handler.handle(params));
+        methods.put(method, new Method(EnumSet.allOf(Role.class), (caller, params) -> handler.handle(params), null));
     }
 
     /** A method every authenticated client may call, whose handler is told who calls. */
     public void register(String method, CallerHandler handler) {
-        register(method, EnumSet.allOf(Role.class), handler);
+        methods.put(method, new Method(EnumSet.allOf(Role.class), handler, null));
     }
 
     /** A method only the given roles may call; a client of another role is answered {@code denied}. */
@@ -200,7 +226,9 @@ public final class BridgeServer {
         if (role == null || identity == null || identity.isEmpty()) {
             throw new IllegalArgumentException("a token is issued to a role and an identity");
         }
-        String t = randomHex(24);
+        byte[] raw = new byte[24];
+        random.nextBytes(raw);
+        String t = hex(raw);
         synchronized (issued) {
             issued.put(t, new Caller(role, identity, true));
         }
@@ -228,6 +256,25 @@ public final class BridgeServer {
         this.packVersion = version;
     }
 
+    /**
+     * Which world the server has loaded, for the hello result: its id (kept inside the save, util.WorldId) and the
+     * name of the save; null (the default) when they are not known.
+     */
+    public void setWorld(String id, String name) {
+        this.worldId = id;
+        this.worldName = name;
+    }
+
+    /** The world's id as the hello result gives it; null when it is not known. */
+    public String worldId() {
+        return worldId;
+    }
+
+    /** The name of the save as the hello result gives it; null when it is not known. */
+    public String worldName() {
+        return worldName;
+    }
+
     /** The port the bridge listens on (the one the system chose when it was configured as 0); 0 when not listening. */
     public int port() {
         ServerSocket ss = serverSocket;
@@ -244,7 +291,9 @@ public final class BridgeServer {
             AiPlayerMod.LOG.error("Bridge cannot listen on {}:{}; the AI player cannot be controlled", host, port, e);
             return;
         }
-        Daemon.start("aiplayer-bridge-accept", this::acceptLoop);
+        Thread t = new Thread(this::acceptLoop, "aiplayer-bridge-accept");
+        t.setDaemon(true);
+        t.start();
         AiPlayerMod.LOG.info("Bridge listening on {}:{}", host, port);
     }
 
@@ -301,9 +350,13 @@ public final class BridgeServer {
 
     /** Runs queued requests. Call once per server tick on the server thread. */
     public void pump() {
-        for (Runnable event; (event = deferredEvents.poll()) != null;) event.run();
-        // A client that left, or whose token was revoked, is owed nothing.
-        waiting.removeIf(w -> w.conn.closed || !w.conn.authed || answered(w));
+        Object[] ev;
+        while ((ev = deferredEvents.poll()) != null) emit((String) ev[0], (JsonObject) ev[1]);
+        for (java.util.Iterator<Waiting> it = waiting.iterator(); it.hasNext();) {
+            Waiting w = it.next();
+            // A client that left, or whose token was revoked, is owed nothing.
+            if (w.conn.closed || !w.conn.authed || answered(w)) it.remove();
+        }
         long deadline = System.nanoTime() + PUMP_BUDGET_NANOS;
         for (int n = 0; n < MAX_REQUESTS_PER_TICK; n++) {
             Incoming in = inbox.poll();
@@ -323,11 +376,14 @@ public final class BridgeServer {
      */
     public void emit(String event, JsonObject data) {
         if (Thread.currentThread() != serverThread) {
-            deferredEvents.add(() -> emit(event, data));
+            deferredEvents.add(new Object[] { event, data });
             return;
         }
-        JsonObject o = J.obj(
-            "event", event, "seq", ++seq, "time", System.currentTimeMillis(), "data", data == null ? new JsonObject() : data);
+        JsonObject o = new JsonObject();
+        o.addProperty("event", event);
+        o.addProperty("seq", ++seq);
+        o.addProperty("time", System.currentTimeMillis());
+        o.add("data", data == null ? new JsonObject() : data);
         String line = o.toString();
         events.addLast(new BufferedEvent(seq, line));
         while (events.size() > EVENT_BUFFER) events.removeFirst();
@@ -341,7 +397,8 @@ public final class BridgeServer {
         JsonElement id = null;
         try {
             if (!conn.authed && in.line.length() > MAX_HELLO_BYTES) {
-                conn.refuse(null, "the first request must be hello with a valid token");
+                conn.send(error(null, "unauthorized", "the first request must be hello with a valid token"));
+                conn.closeAfterFlush();
                 return;
             }
             JsonObject req = J.parseObject(in.line);
@@ -354,7 +411,8 @@ public final class BridgeServer {
                 return;
             }
             if (!conn.authed) {
-                conn.refuse(id, "the first request must be hello with a valid token");
+                conn.send(error(id, "unauthorized", "the first request must be hello with a valid token"));
+                conn.closeAfterFlush();
                 return;
             }
             Method m = methods.get(method);
@@ -396,7 +454,11 @@ public final class BridgeServer {
     }
 
     private void reply(Conn conn, JsonElement id, String method, JsonElement result) {
-        String line = J.obj("id", id, "ok", true, "result", result == null ? new JsonObject() : result).toString();
+        JsonObject res = new JsonObject();
+        res.add("id", id);
+        res.addProperty("ok", true);
+        res.add("result", result == null ? new JsonObject() : result);
+        String line = res.toString();
         // Each char is at most 3 bytes in UTF-8, so only a long line needs counting.
         long bytes = (long) line.length() * 3 <= MAX_LINE_BYTES ? 0 : utf8Length(line);
         if (bytes > MAX_LINE_BYTES) {
@@ -418,10 +480,10 @@ public final class BridgeServer {
 
     /** The error line for what a handler threw; what is the request, for the log. */
     private static String failure(JsonElement id, Throwable t, String what) {
-        if (t instanceof RpcException e) return error(id, e.code, t.getMessage());
+        if (t instanceof RpcException) return error(id, ((RpcException) t).code, t.getMessage());
         if (t instanceof IllegalArgumentException || t instanceof IllegalStateException
             || t instanceof ClassCastException
-            || t instanceof JsonParseException) {
+            || t instanceof com.google.gson.JsonParseException) {
             return error(id, "bad_request", String.valueOf(t.getMessage()));
         }
         AiPlayerMod.LOG.error("Bridge request failed: {}", abbreviate(what), t);
@@ -453,7 +515,8 @@ public final class BridgeServer {
             }
         }
         if (caller == null) {
-            conn.refuse(id, "bad token");
+            conn.send(error(id, "unauthorized", "bad token"));
+            conn.closeAfterFlush();
             return;
         }
         conn.authed = true;
@@ -461,13 +524,28 @@ public final class BridgeServer {
         try {
             conn.socket.setSoTimeout(0);
         } catch (IOException ignored) {}
-        JsonObject result = J.obj(
-            "protocol", 2, "modVersion", Tags.VERSION, "mcVersion", "1.7.10", "serverEpoch", epoch, "seq", seq);
+        JsonObject result = new JsonObject();
+        result.addProperty("protocol", 2);
+        result.addProperty("modVersion", Tags.VERSION);
+        result.addProperty("mcVersion", "1.7.10");
+        result.addProperty("serverEpoch", epoch);
+        result.addProperty("seq", seq);
         String pack = packVersion;
         if (pack != null) result.addProperty("packVersion", pack);
-        J.put(result, "role", caller.role.id, "managed", caller.managed);
+        String world = worldId;
+        if (world != null) {
+            result.addProperty("worldId", world);
+            String name = worldName;
+            if (name != null) result.addProperty("worldName", name);
+        }
+        result.addProperty("role", caller.role.id);
+        result.addProperty("managed", caller.managed);
         if (caller.identity != null) result.addProperty("identity", caller.identity);
-        conn.send(J.obj("id", id, "ok", true, "result", result).toString());
+        JsonObject res = new JsonObject();
+        res.add("id", id);
+        res.addProperty("ok", true);
+        res.add("result", result);
+        conn.send(res.toString());
         // A client that has been here before gets what it missed: everything after its last event if the server
         // is the same one, or everything this server has emitted so far if it restarted in between.
         if (J.has(params, "serverEpoch")) {
@@ -495,7 +573,14 @@ public final class BridgeServer {
     }
 
     private static String error(JsonElement id, String code, String message) {
-        return J.obj("id", id, "ok", false, "error", J.obj("code", code, "message", message)).toString();
+        JsonObject err = new JsonObject();
+        err.addProperty("code", code);
+        err.addProperty("message", message);
+        JsonObject res = new JsonObject();
+        res.add("id", id);
+        res.addProperty("ok", false);
+        res.add("error", err);
+        return res.toString();
     }
 
     private static String abbreviate(String s) {
@@ -515,7 +600,9 @@ public final class BridgeServer {
                 }
                 Files.delete(file.toPath());
             }
-            String t = randomHex(24);
+            byte[] raw = new byte[24];
+            new SecureRandom().nextBytes(raw);
+            String t = hex(raw);
             file.getParentFile()
                 .mkdirs();
             try {
@@ -541,19 +628,33 @@ public final class BridgeServer {
         }
     }
 
-    private static String randomHex(int bytes) {
-        byte[] raw = new byte[bytes];
-        RANDOM.nextBytes(raw);
+    private static String hex(byte[] raw) {
         StringBuilder sb = new StringBuilder(raw.length * 2);
         for (byte b : raw) sb.append(String.format("%02x", b));
         return sb.toString();
     }
 
-    @Desugar
-    private record BufferedEvent(long seq, String line) {}
+    private static final class BufferedEvent {
 
-    @Desugar
-    private record Incoming(Conn conn, String line) {}
+        final long seq;
+        final String line;
+
+        BufferedEvent(long seq, String line) {
+            this.seq = seq;
+            this.line = line;
+        }
+    }
+
+    private static final class Incoming {
+
+        final Conn conn;
+        final String line;
+
+        Incoming(Conn conn, String line) {
+            this.conn = conn;
+            this.line = line;
+        }
+    }
 
     private final class Conn {
 
@@ -575,8 +676,12 @@ public final class BridgeServer {
         }
 
         void start() {
-            Daemon.start("aiplayer-bridge-read", this::readLoop);
-            writer = Daemon.start("aiplayer-bridge-write", this::writeLoop);
+            Thread r = new Thread(this::readLoop, "aiplayer-bridge-read");
+            r.setDaemon(true);
+            r.start();
+            writer = new Thread(this::writeLoop, "aiplayer-bridge-write");
+            writer.setDaemon(true);
+            writer.start();
         }
 
         void send(String line) {
@@ -587,12 +692,6 @@ public final class BridgeServer {
                 return;
             }
             out.add(line);
-        }
-
-        /** Answers a client that has not shown a good token, and sees it off. */
-        void refuse(JsonElement id, String message) {
-            send(error(id, "unauthorized", message));
-            closeAfterFlush();
         }
 
         void closeAfterFlush() {

@@ -4,10 +4,12 @@
 import assert from 'node:assert/strict'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, it, vi } from 'vitest'
-import { apiUrl } from '@/lib/bot'
-import { stopPolling } from '@/lib/data'
+import { api } from '@/lib/api'
+import { apiUrl, showBot } from '@/lib/bot'
+import { panelStore, stopPolling } from '@/lib/data'
 import { clearLog } from '@/lib/logstore'
-import { type SquadView, squadStore, stopSquad } from '@/lib/squad'
+import { type SquadView, refreshSquad, squadStore, stopSquad } from '@/lib/squad'
+import { aboutBot, createStore } from '@/lib/store'
 import { Panel } from '@/shell/panel'
 import { FakeEventSource, refusal, submit, type } from './harness'
 
@@ -63,6 +65,7 @@ afterEach(() => {
   stopPolling()
   stopSquad()
   clearLog()
+  showBot(null, '', 'replace')
   at('/')
   localStorage.clear()
   vi.unstubAllGlobals()
@@ -117,6 +120,94 @@ describe('showing a member', () => {
     assert.match(streams[0] ?? '', /^\/bots\/b-2\/api\/events\?/)
     assert.equal(apiUrl('/pictures/file?id=1'), '/bots/b-2/api/pictures/file?id=1')
     assert.equal(apiUrl('/settings/password'), '/api/settings/password')
+    assert.equal(apiUrl('/squad/start'), '/api/squad/start')
+  })
+})
+
+describe('going from one bot to another', () => {
+  it('stays on the page: the login, the squad and the catalog are not asked again, and everything else is about the new bot', async () => {
+    at('/#now')
+    render(<Panel />)
+    await screen.findByRole('button', { name: 'Stop Alpha' })
+    await waitFor(() => assert.equal(panelStore.get().overview?.bot?.name, 'Alpha'))
+    calls = []
+    const beta = within(await bar()).getAllByRole('link')[1] as HTMLAnchorElement
+    assert.equal(fireEvent.click(beta), false, "the click is the panel's: the browser does not follow the link")
+    assert.equal(`${location.pathname}${location.search}${location.hash}`, '/?bot=b-2#now')
+    // At once nothing of Alpha is left under Beta
+    assert.equal(panelStore.get().overview, null)
+    await screen.findByRole('button', { name: 'Stop Beta' })
+    await waitFor(() => assert.match(document.querySelector('.roster .shown')?.textContent ?? '', /Beta/))
+    assert.ok(calls.includes('GET /bots/b-2/api/overview'))
+    assert.ok(!calls.includes('GET /api/session'))
+    assert.ok(!calls.some((c) => /^GET \/api\/(overview|status|live|todo)/.test(c)), calls.join('\n'))
+    assert.match(streams[streams.length - 1] ?? '', /^\/bots\/b-2\/api\/events\?after=0$/)
+
+    // Back in the browser: the leader again
+    window.history.back()
+    await screen.findByRole('button', { name: 'Stop Alpha' })
+    assert.equal(location.search, '')
+    assert.match(streams[streams.length - 1] ?? '', /^\/api\/events\?after=0$/)
+  })
+
+  it('Back to a bot that has left the squad shows the leader', async () => {
+    at('/#now')
+    render(<Panel />)
+    fireEvent.click(within(await bar()).getAllByRole('link')[1] as HTMLAnchorElement)
+    await screen.findByRole('button', { name: 'Stop Beta' })
+    showBot(null, '#now')
+    await screen.findByRole('button', { name: 'Stop Alpha' })
+    // Beta leaves while the leader is shown; the address before still names it
+    squad = { members: SQUAD.members.filter((m) => m.id !== 'b-2') }
+    await refreshSquad()
+    window.history.back()
+    await waitFor(() => assert.equal(location.search, '?bot=b-2'))
+    await refreshSquad()
+    assert.equal(location.search, '')
+    await screen.findByRole('button', { name: 'Stop Alpha' })
+  })
+
+  it('a click meant for a new tab is left to the browser', async () => {
+    at('/#now')
+    render(<Panel />)
+    const beta = within(await bar()).getAllByRole('link')[1] as HTMLAnchorElement
+    assert.equal(fireEvent.click(beta, { ctrlKey: true }), true)
+    assert.equal(location.search, '')
+  })
+
+  it('an answer about the bot shown before never arrives, and one about the squad still does', async () => {
+    at('/#now')
+    const answers: Record<string, (r: Response) => void> = {}
+    globalThis.fetch = ((input: RequestInfo | URL) => new Promise<Response>((resolve) => void (answers[String(input)] = resolve))) as typeof fetch
+    let settled = ''
+    void api('GET', '/overview').then(
+      () => void (settled += ' overview'),
+      () => void (settled += ' overview failed'),
+    )
+    void api('GET', '/squad').then(() => void (settled += ' squad'))
+    void api('GET', '/overview', undefined, 'c-3').then(() => void (settled += ' named'))
+    showBot('b-2', '#now')
+    answers['/api/overview']?.(Response.json({ bot: { name: 'Alpha' } }))
+    answers['/api/squad']?.(Response.json({ squad: null }))
+    answers['/bots/c-3/api/overview']?.(Response.json({}))
+    await waitFor(() => assert.match(settled, /squad/))
+    await new Promise((r) => setTimeout(r, 20))
+    assert.equal(settled.trim().split(' ').sort().join(' '), 'named squad')
+  })
+
+  it('what a module keeps about the bot besides its stores is forgotten too', async () => {
+    at('/')
+    const pages = createStore<string[]>([])
+    const forever = createStore(1, 'shared')
+    let forgotten = 0
+    aboutBot(() => void forgotten++)
+    pages.set(['kept'])
+    forever.set(2)
+    showBot('b-2', '#chat')
+    assert.deepEqual([pages.get(), forever.get(), forgotten], [[], 2, 1])
+    // The same bot on another page: only the page changes
+    showBot('b-2', '#todo')
+    assert.deepEqual([location.hash, forgotten], ['#todo', 1])
   })
 })
 

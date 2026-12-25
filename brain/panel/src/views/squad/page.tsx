@@ -6,13 +6,13 @@
 //   A new member, when the game server runs the squad: its name, and what it does, how it speaks and what it wears.
 //   A line to the leader: that is who tells the others what to do.
 
-import { type ReactNode, type SubmitEvent, useState } from 'react'
+import { type MouseEventHandler, type ReactNode, type SubmitEvent, useState } from 'react'
 import { PlayerHead } from '@/components/sprites'
 import { Fields, FormCard, useBusy, useFields } from '@/components/form'
 import { ActButton, Badge, Empty } from '@/components/ui'
 import { useTranslation } from '@/i18n'
 import { api } from '@/lib/api'
-import { botHref } from '@/lib/bot'
+import { botHref, botLink } from '@/lib/bot'
 import {
   type BotDoing,
   type SquadBot,
@@ -72,8 +72,8 @@ function ProcessButton({ member, full }: { member: SquadIdentity; full: boolean 
 interface FrameProps {
   name: string
   skin?: ReturnType<typeof skinOf>
-  /** Its own "Now" page. */
-  href?: string
+  /** To its own "Now" page. */
+  link?: { href: string; onClick: MouseEventHandler }
   role: SquadBot['role']
   doing: BotDoing
   job: string | undefined
@@ -81,7 +81,7 @@ interface FrameProps {
 }
 
 /** A bot's card: its face, what it is doing and its job, with its buttons under them. */
-function BotFrame({ name, skin, href, role, doing, job, children }: FrameProps) {
+function BotFrame({ name, skin, link, role, doing, job, children }: FrameProps) {
   const { _ } = useTranslation()
   return (
     <section className={`card flex flex-col justify-between ${role}`} aria-label={name}>
@@ -89,7 +89,7 @@ function BotFrame({ name, skin, href, role, doing, job, children }: FrameProps) 
         <PlayerHead name={name} skin={skin} scale={5} />
         <div className="fill">
           <h3 className="flex items-center gap-2 text-[15px]">
-            {href ? <a href={href}>{name}</a> : name}
+            {link ? <a {...link}>{name}</a> : name}
             {role === 'leader' ? <Badge text={_('Leader')} /> : null}
           </h3>
           <span className={`state ${doing.tone}`} title={doing.hint}>
@@ -111,7 +111,14 @@ function BotCard({ bot, squad }: { bot: SquadBot; squad: SquadView }) {
   const outside = bot.doing.state === 'offline'
   const full = squad.managed !== undefined && squad.managed.running >= squad.managed.max
   return (
-    <BotFrame name={bot.name} skin={skinOf(bot)} href={botHref(addressOf(bot), '#now')} role={bot.role} doing={doing} job={member?.job}>
+    <BotFrame
+      name={bot.name}
+      skin={skinOf(bot)}
+      link={{ href: botHref(addressOf(bot), '#now'), onClick: botLink(addressOf(bot), '#now') }}
+      role={bot.role}
+      doing={doing}
+      job={member?.job}
+    >
       <ActButton
         className="small danger"
         disabled={!isBusy(bot)}

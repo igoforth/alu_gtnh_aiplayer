@@ -4,7 +4,7 @@
 
 import { N_, _, t } from '@/i18n'
 import { api } from './api'
-import { apiUrl, botHref, shownBot } from './bot'
+import { apiUrl, shownBot, showBot } from './bot'
 import { taskName } from './game'
 import { createStore } from './store'
 
@@ -47,7 +47,7 @@ export interface BotDoing {
 }
 
 /** The squad; null until the first answer, and for a bot that leads none. */
-export const squadStore = createStore<SquadView | null>(null)
+export const squadStore = createStore<SquadView | null>(null, 'shared')
 export const useSquad = (): SquadView | null => squadStore.use()
 
 const POLL_MS = 2000
@@ -59,11 +59,12 @@ export async function refreshSquad(): Promise<void> {
     const { squad } = await api<{ squad: SquadView | null }>('GET', '/squad')
     if (!squad) return stopSquad()
     const key = JSON.stringify(squad)
-    if (key === last) return
-    last = key
-    squadStore.set(squad)
-    // The address names a bot that is no longer in the squad: show the leader
-    if (shownBot() !== null && !squad.members.some(isShown)) location.replace(botHref(null, location.hash))
+    if (key !== last) {
+      last = key
+      squadStore.set(squad)
+    }
+    // The address names a bot that is not in the squad (it left, or Back led to one that had): show the leader
+    if (shownBot() !== null && !squad.members.some(isShown)) showBot(null, location.hash, 'replace')
   } catch (e) {
     // A brain without the endpoint; anything else (the leader is restarting) is asked again
     if ((e as { status?: number }).status === 404) stopSquad()
