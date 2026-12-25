@@ -782,7 +782,7 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
   // A helper the talk line asked: looks things up step by step, draws a draft and hands back a text (a few
   // seconds per step, to see "thinking")
   const system = String(messages.find((m) => m.role === 'system')?.content ?? '')
-  if (/^(?:You are the part of .+?'s mind that she sent out to think about one thing|你是 \S+ 派出去专门想一件事的那部分心思)/.test(system)) return helperResponder(messages)
+  if (/^(?:You are a part of .+?'s mind tasked with thinking about one thing|你是 \S+ 心思里专门负责想一件事的那一部分)/.test(system)) return helperResponder(messages)
   const usage = { input: talk ? 6200 : 48000, output: 90, cacheRead: talk ? 5400 : 45000 }
 
   // What the message that starts this turn (not what follows tool results) has to be dealt with

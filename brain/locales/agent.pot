@@ -793,12 +793,12 @@ msgstr ""
 
 #. Keep the placeholders: {{max}}
 #: src/agent/helpers.ts:453
-msgid "It reached the {{max}}-step limit for each helper; it wrote nothing in the step at the limit, so below is the last thing it wrote before that."
+msgid "It reached the {{max}}-step limit for each helper; it wrote nothing in the last step, so below is what it wrote most recently."
 msgstr ""
 
 #. Keep the placeholders: {{max}}
 #: src/agent/helpers.ts:452
-msgid "It reached the {{max}}-step limit for each helper; this is what it wrote in the step at the limit, when it could no longer call tools."
+msgid "It reached the {{max}}-step limit for each helper; this is what it wrote in its most recent step."
 msgstr ""
 
 #: src/agent/lines.ts:1097
@@ -1822,7 +1822,7 @@ msgstr ""
 
 #. Keep the placeholders: {{limit}} {{step}}
 #: src/agent/helpers.ts:412
-msgid "Today's model usage reached its limit ({{limit}} tokens, the two lines and the helpers together); it stopped at step {{step}}."
+msgid "Today's model usage reached its limit ({{limit}} tokens); it stopped at step {{step}}."
 msgstr ""
 
 #. Keep the placeholders: {{limit}}
@@ -2253,7 +2253,7 @@ msgstr ""
 
 #. Keep the placeholders: {{steps}}
 #: src/agent/helpers.ts:153
-msgid "[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the line that sent you as it is: what you have found and thought so far, and what you have not finished looking into."
+msgid "[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step. What you write next is handed back as it is: what you have found and thought so far, and what you have not finished looking into."
 msgstr ""
 
 #. Keep the placeholders: {{items}}
@@ -2267,7 +2267,7 @@ msgid "[System] You have stopped, but {{count}} items on the todo list are not d
 msgstr ""
 
 #: src/agent/helpers.ts:150
-msgid "[System] Your context is nearly full. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the line that sent you as it is: what you have found and thought so far, and what you have not finished looking into."
+msgid "[System] Your context is nearly full. Tools cannot be called in this step. What you write next is handed back as is: what you have found and thought so far, and what you have not finished looking into."
 msgstr ""
 
 #: src/agent/compaction.ts:118
@@ -2288,19 +2288,10 @@ msgid "[Who is talking to you]"
 msgstr ""
 
 #. Keep the placeholders: {{state}} {{task}}
+#: src/agent/helpers.ts:402
 #: src/agent/helpers.ts:403
 msgid ""
-"[Your task] (written by the talk line)\n"
-"{{task}}\n"
-"\n"
-"[Current state] (when you were sent out)\n"
-"{{state}}"
-msgstr ""
-
-#. Keep the placeholders: {{state}} {{task}}
-#: src/agent/helpers.ts:402
-msgid ""
-"[Your task] (written by the work line)\n"
+"[Your task]\n"
 "{{task}}\n"
 "\n"
 "[Current state] (when you were sent out)\n"

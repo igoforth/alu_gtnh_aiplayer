@@ -10,5 +10,5 @@ msgstr "它的上下文快满了（走了 {{steps}} 步），所以这段话是�
 msgid "The next request would be about {{tokens}} tokens, more than fits the model's context window with room for its reply ({{max}}); compacting the history first."
 msgstr "下一次请求大约 {{tokens}} token，加上给回复留的余量，超过了模型的上下文窗口能装下的（{{max}}）；先压缩历史。"
 
-msgid "[System] Your context is nearly full. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the line that sent you as it is: what you have found and thought so far, and what you have not finished looking into."
-msgstr "[系统] 你的上下文快满了。这一步不能调工具（调了也不会执行）。你这一步写的话会原样交回给派你出来的那条线：写下到现在查到的、想到的，以及还没查完的。"
+msgid "[System] Your context is nearly full. Tools cannot be called in this step. What you write next is handed back as is: what you have found and thought so far, and what you have not finished looking into."
+msgstr "[系统] 你的上下文快满了。这一步不能调工具。你接下来写的话会原样交回：写下到现在查到的、想到的，以及还没查完的。"

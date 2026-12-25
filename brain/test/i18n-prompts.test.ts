@@ -154,10 +154,10 @@ describe('prompts in English', () => {
   it('the helper prompt is English, with its name and steps filled in and its base methods read-only', () => {
     setFallbackLanguage('eng')
     const system = buildHelperPrompt({ botName: 'Alu', steps: 40, memory: [], manuals: [{ name: 'design', summary: 'Read before drawing a schematic.', source: 'default' }], methods: [METHODS[0]!] })
-    assert.match(system, /^You are the part of Alu's mind that she sent out to think about one thing\. Alu is a player/)
+    assert.match(system, /^You are a part of Alu's mind tasked with thinking about one thing\. Alu is a player/)
     assert.match(system, /Your step limit is 40 \(each model call is one step\)\./)
     assert.match(system, /For drawing drafts, see the design manual; for what a program can use and how it calls tools, see the programs manual\./)
-    assert.match(system, /You can only read memory, the todo list, manuals and base methods, not record anything; write whatever is worth recording into the text you hand back\./)
+    assert.match(system, /Write whatever is worth recording into the text you hand back because your chain of thought is not saved\./)
     assert.match(system, /- plate ← Bending Machine, from ingot \(set by the owner: one ingot per plate\)/)
     assert.match(system, /# Her memory \(read-only: this is the same one both lines see every turn\)\n\(Nothing remembered yet\)$/)
     assert.equal(CJK.test(system), false)

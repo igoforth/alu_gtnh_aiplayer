@@ -147,10 +147,10 @@ const END_EN: Record<HelperEnd, string> = {
 }
 
 const FULL_NOTE = (): string =>
-  _('[System] Your context is nearly full. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the line that sent you as it is: what you have found and thought so far, and what you have not finished looking into.')
+  _('[System] Your context is nearly full. Tools cannot be called in this step. What you write next is handed back as is: what you have found and thought so far, and what you have not finished looking into.')
 
 const FINAL_NOTE = (steps: number): string =>
-  _('[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the line that sent you as it is: what you have found and thought so far, and what you have not finished looking into.', { steps })
+  _('[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step. What you write next is handed back as it is: what you have found and thought so far, and what you have not finished looking into.', { steps })
 
 export class Helpers {
   /** The limits helpers run with: the configured ones, held to what their model's context window allows. */
@@ -302,10 +302,10 @@ export class Helpers {
     const background = [...this.running.values()].filter((r) => !r.waited)
     if (!asked && background.length >= HELPERS_MAX) {
       const list = background.map((r) => `- ${this.briefEn(r, now)}`)
-      return { text: `Not started: ${HELPERS_MAX} helpers are already thinking, the most there can be at once:\n${list.join('\n')}\nWhen one ends, what it found comes to the line that sent it. helper_status with an id and stop: true stops one.` }
+      return { text: `Not started: ${HELPERS_MAX} helpers are already thinking, the most there can be at once:\n${list.join('\n')}\nhelper_status with an id and stop: true stops one.` }
     }
     const llm = this.deps.model.llm()
-    if (!llm) return { text: 'Not started: there is no model for helpers to think with (none is chosen for them, nor for the talk line).' }
+    if (!llm) return { text: 'Not started: there is no model for helpers to think with.' }
     const id = `h${this.nextId++}`
     const model = this.deps.model.name()
     const record: HelperRecord = { id, task, ...(line === 'work' ? { from: 'work' as const } : {}), ...(asked ? { asked: true as const } : {}), status: 'running', startedAt: now, steps: 0, maxSteps: this.deps.maxSteps(), ...(model ? { model } : {}), usage: { inputTokens: 0, outputTokens: 0 }, transcript: [] }
@@ -343,7 +343,7 @@ export class Helpers {
       }
     })
     const count = [...this.running.values()].filter((x) => !x.waited).length
-    return { running: r, text: `Helper ${id} is thinking about it now (at most ${record.maxSteps} steps). What it wrote last comes to you when it ends, as an event that wakes you. ${count} of ${HELPERS_MAX} helpers are thinking now.` }
+    return { running: r, text: `Helper ${id} is thinking about it now (at most ${record.maxSteps} steps). What it finds comes to you as an event. ${count} of ${HELPERS_MAX} helpers are thinking now.` }
   }
 
   /**
@@ -367,7 +367,7 @@ export class Helpers {
     // Still thinking (or the brain is stopping): from here on it is one of those thinking in the background
     delete r.waited
     if (this.closed) return `Helper ${id} was looking into it when the brain began shutting down; it did not finish.`
-    return `No answer yet: ${why ?? `it has not finished after ${Math.round(waitMs / 1000)} s`}. Helper ${id} goes on with it (${r.record.steps} of at most ${r.record.maxSteps} steps so far), and what it hands back comes to you as an event that wakes you. helper_status with id "${id}" shows how far it is.`
+    return `No answer yet: ${why ?? `unfinished after ${Math.round(waitMs / 1000)} s`}. Helper ${id} continues (${r.record.steps} of at most ${r.record.maxSteps} steps so far), and what it finds comes to you as an event. helper_status with id "${id}" shows how far it is.`
   }
 
   // ── One helper, from start to finish ──
@@ -399,8 +399,8 @@ export class Helpers {
     )
     const opening =
       sender(rec) === 'work'
-        ? _('[Your task] (written by the work line)\n{{task}}\n\n[Current state] (when you were sent out)\n{{state}}', { task: rec.task, state: snapshot })
-        : _('[Your task] (written by the talk line)\n{{task}}\n\n[Current state] (when you were sent out)\n{{state}}', { task: rec.task, state: snapshot })
+        ? _('[Your task]\n{{task}}\n\n[Current state] (when you were sent out)\n{{state}}', { task: rec.task, state: snapshot })
+        : _('[Your task]\n{{task}}\n\n[Current state] (when you were sent out)\n{{state}}', { task: rec.task, state: snapshot })
     const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: opening }] }]
     const signal = r.abort.signal
     let lastText = ''
@@ -409,7 +409,7 @@ export class Helpers {
       if (signal.aborted) return this.finish(r, 'stopped', lastText)
       const limit = this.deps.settings().dailyTokenLimit
       if (limit > 0 && this.deps.todayTokens() >= limit) {
-        return this.finish(r, 'budget', lastText, sentences(_("Today's model usage reached its limit ({{limit}} tokens, the two lines and the helpers together); it stopped at step {{step}}.", { limit, step: rec.steps }), lastText ? _('Below is the last thing it wrote before that.') : ''))
+        return this.finish(r, 'budget', lastText, sentences(_("Today's model usage reached its limit ({{limit}} tokens); it stopped at step {{step}}.", { limit, step: rec.steps }), lastText ? _('Below is the last thing it wrote before that.') : ''))
       }
       // The limit is reached: one more chance, without tools, to write up what it has so far as its reply
       // A helper's history is not compacted: when the next request would no longer fit its model's context window, it
@@ -449,8 +449,8 @@ export class Helpers {
         const limitNote = full
           ? _("Its context was nearly full ({{steps}} steps in), so it wrote this without calling more tools.", { steps: rec.steps })
           : text.length > 0
-            ? _('It reached the {{max}}-step limit for each helper; this is what it wrote in the step at the limit, when it could no longer call tools.', { max: rec.maxSteps })
-            : _('It reached the {{max}}-step limit for each helper; it wrote nothing in the step at the limit, so below is the last thing it wrote before that.', { max: rec.maxSteps })
+            ? _('It reached the {{max}}-step limit for each helper; this is what it wrote in its most recent step.', { max: rec.maxSteps })
+            : _('It reached the {{max}}-step limit for each helper; it wrote nothing in the last step, so below is what it wrote most recently.', { max: rec.maxSteps })
         return this.finish(r, full ? 'context' : 'limit', text.length > 0 ? text : lastText, sentences(limitNote, ignored))
       }
       if (calls.length === 0) return this.finish(r, 'done', text)
@@ -639,8 +639,8 @@ export class Helpers {
     }
     const r = this.running.get(id)
     if (stop) {
-      if (r && this.stop(id, line === 'work' ? _('Stopped by the work line with helper_status') : _('Stopped by the talk line with helper_status'))) return `Stopping ${id}. What it has so far comes to the line that sent it as an event once it has stopped.`
-      if (r) return `${id} is already stopping; what it has so far comes to the line that sent it as an event.`
+      if (r && this.stop(id, line === 'work' ? _('Stopped by the work line with helper_status') : _('Stopped by the talk line with helper_status'))) return `Stopping ${id}. What it has so far comes to the line that sent it as an event.`
+      if (r) return `${id} is already stopping.`
       const rec = this.view(id)
       return rec ? `${id} is not thinking any more: it ${endWord(rec.status)}.` : `There is no helper ${id}.`
     }
