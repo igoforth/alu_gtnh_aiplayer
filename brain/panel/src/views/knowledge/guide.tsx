@@ -7,6 +7,7 @@
 // Links between pages (book:path) go to that page; the address carries the page (#knowledge/guide:<page>), so the
 // browser's Back returns to the page before.
 
+import { dotted } from '@/lib/format'
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { groupBy } from 'rambda'
 import { Badge, Empty, LoadError } from '@/components/ui'
@@ -675,7 +676,7 @@ function Article({ v, page }: { v: GuideView; page: GuidePage }) {
           </a>
         ) : null}
       </div>
-      <p className="hint mono">{[page.path, page.author ? _('by {{author}}', { author: page.author }) : '', page.date ?? ''].filter(Boolean).join(' · ')}</p>
+      <p className="hint mono">{dotted([page.path, page.author && _('by {{author}}', { author: page.author }), page.date])}</p>
       {items.length > 0 ? (
         <p className="gitems flex flex-wrap gap-1 items-center">
           <span className="muted">{_('This page covers: ')}</span>

@@ -61,3 +61,10 @@ export function elapsed(since: number, now = Date.now()): string {
 }
 export const fileSize = (bytes: number): string =>
   bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KiB` : `${Number((bytes / 1024 / 1024).toFixed(1))} MiB`
+
+type Facts = readonly (string | false | null | undefined)[]
+const said = (facts: Facts): string[] => facts.filter((fact): fact is string => Boolean(fact))
+/** The facts there are, with dots between them. */
+export const dotted = (facts: Facts): string => said(facts).join(' · ')
+/** The facts there are, with commas between them, as a sentence lists them. */
+export const listed = (facts: Facts): string => said(facts).reduce((earlier, next) => (earlier ? _('{{earlier}}, {{next}}', { earlier, next }) : next), '')

@@ -10,7 +10,7 @@ import { Kv } from '@/components/ui'
 import { useTranslation } from '@/i18n'
 import { act, api } from '@/lib/api'
 import { refresh, usePanel } from '@/lib/data'
-import { when } from '@/lib/format'
+import { listed, when } from '@/lib/format'
 import { createStore } from '@/lib/store'
 import { dropDraft, editing, useBusy, useDraft } from './forms'
 import type { GameSettings, SettingsOverview } from './types'
@@ -77,12 +77,7 @@ function StatusCard({ data }: { data: GameSettings }) {
               ]
             : null,
           server
-            ? [
-                _('Server'),
-                [`TPS ${server.tps ?? '?'}`, server.isDay === false ? _('night') : _('day'), server.raining ? _('raining') : '']
-                  .filter(Boolean)
-                  .reduce((a, b) => _('{{earlier}}, {{next}}', { earlier: a, next: b })),
-              ]
+            ? [_('Server'), listed([`TPS ${server.tps ?? '?'}`, server.isDay === false ? _('night') : _('day'), server.raining ? _('raining') : ''])]
             : null,
           server
             ? [_('Players online'), (server.players ?? []).map((p) => (p.isBot ? _('{{name}} (bot)', { name: p.name }) : p.name)).join(_(', ')) || _('Nobody')]

@@ -101,12 +101,9 @@ export function ChatPage(_props: PageProps) {
 
   /** Collapses every turn that is open on the page. */
   function collapseAll(): void {
-    const keys: string[] = []
-    for (const { row } of rows) {
-      for (const item of [...row.left, ...row.right]) {
-        if (item.type === 'work' && item.index === 0 && turnOpen(item, ctx)) keys.push(item.turn.key)
-      }
-    }
+    const keys = rows
+      .flatMap(({ row }) => [...row.left, ...row.right])
+      .flatMap((item) => (item.type === 'work' && item.index === 0 && turnOpen(item, ctx) ? [item.turn.key] : []))
     setTurnsOpen(keys, false)
   }
 

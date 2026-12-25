@@ -11,7 +11,7 @@ import { WatcherRow } from '@/components/watchers'
 import { N_, _, t, useTranslation } from '@/i18n'
 import { ModelPicker } from '@/shell/side'
 import { type PanelState, actions, agentLabel, bodyAgent, refresh, serverNow, usePanel } from '@/lib/data'
-import { clock, compact, duration, num, when } from '@/lib/format'
+import { clock, compact, dotted, duration, listed, num, when } from '@/lib/format'
 import { taskName, taskState } from '@/lib/game'
 import { CLOSING_HINT, type Step, closingNow } from '@/lib/logmodel'
 import { useTimeline } from '@/lib/logstore'
@@ -378,7 +378,7 @@ function BodyCard({ agent }: { agent: NowAgent }) {
         <p className={stuck ? 'warn' : 'muted'} title={stuck ? _('The progress the body reports has stayed at the same number') : ''}>
           {stuck
             ? _('Task progress has not moved for {{duration}}; it may be stuck. {{phase}}', { duration: duration(stale), phase: p?.phase ?? '' })
-            : [p?.phase, p?.note].filter(Boolean).join(' · ')}
+            : dotted([p?.phase, p?.note])}
         </p>
       ) : null}
       {queue.length > 0 ? (
@@ -428,13 +428,13 @@ function routineResult(last: RoutineView): string {
   const head = last.endedAt ? _('{{status}}, {{time}}', { status, time: when(last.endedAt) }) : status
   const seconds = Math.round((Number(last.waitedMs) || 0) / 100) / 10
   const waits = last.waits ?? 0
-  const facts = [
+  const facts = listed([
     last.calls === 1 ? _('1 tool call') : _('{{n}} tool calls', { n: num(last.calls) }),
     last.tasks === 1 ? _('1 task started') : _('{{n}} tasks started', { n: num(last.tasks) }),
     waits > 0 ? (waits === 1 ? _('waited once, {{seconds}} s in all', { seconds }) : _('waited {{n}} times, {{seconds}} s in all', { n: waits, seconds })) : '',
     last.errors > 0 ? (last.errors === 1 ? _('1 error') : _('{{n}} errors', { n: last.errors })) : '',
-  ].filter(Boolean)
-  return _('{{status}}: {{facts}}', { status: head, facts: facts.reduce((earlier, next) => _('{{earlier}}, {{next}}', { earlier, next })) })
+  ])
+  return _('{{status}}: {{facts}}', { status: head, facts })
 }
 
 /** Whether the fold was open, kept while moving between pages. */

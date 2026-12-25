@@ -4,6 +4,7 @@
 // and the selected slot's details with its tooltip text. Pictures are scaled up by whole numbers and never smoothed
 // (image-rendering: pixelated in the stylesheet). Hearts, drumsticks and heads are in sprites.tsx.
 
+import { dotted } from '@/lib/format'
 import { type CSSProperties, Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { N_, _, currentLanguage, t, useTranslation } from '@/i18n'
@@ -155,19 +156,19 @@ function TipLines({ slot }: { slot: SlotView }) {
   if (!item) return <div className="text-[#a8a8a8] text-xs">{slot.label ?? _('Empty slot')}</div>
   // The name in the panel's language first, the other one under it
   const [first, second] = currentLanguage() === 'eng' && item.en ? [item.en, item.name] : [item.name, item.en]
-  const facts = [
+  const facts = dotted([
     amountText(item.count),
     typeof item.durability === 'number' && _('Durability {{percent}}% left', { percent: Math.round(item.durability * 100) }),
     slot.held && _('Held'),
     slot.takesNothing && _('Output slot'),
     slot.ghost && _('Display only; nothing is really in it'),
-  ].filter(Boolean)
+  ])
   return (
     <>
       <div className="font-semibold">{first}</div>
       {second ? <div className="text-[#a8a8a8] text-xs">{second}</div> : null}
       <div className="text-[#7c7c8a] font-mono text-2xs leading-[normal] font-normal wrap-anywhere">{`${item.id}${item.meta ? ` / ${item.meta}` : ''}`}</div>
-      <div className="text-[#a8a8a8] text-xs">{facts.join(' · ')}</div>
+      <div className="text-[#a8a8a8] text-xs">{facts}</div>
       {item.look?.known === false ? <div className="text-[#a8a8a8] text-xs">{_('No icon for it; the colored square only tells it apart')}</div> : null}
     </>
   )

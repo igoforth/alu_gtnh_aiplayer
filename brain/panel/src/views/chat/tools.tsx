@@ -11,7 +11,7 @@ import { N_, _, t, useTranslation } from '@/i18n'
 import { apiUrl } from '@/lib/bot'
 import { api, errorText } from '@/lib/api'
 import { actions } from '@/lib/data'
-import { duration } from '@/lib/format'
+import { dotted, duration } from '@/lib/format'
 import { type RunItem, type RunState, type ToolCall, toolHistogram } from '@/lib/logmodel'
 import { createStore } from '@/lib/store'
 import { own } from '@/lib/table'
@@ -351,14 +351,15 @@ function LocalCalls({ calls, ctx }: { calls: ToolCall[]; ctx: ViewContext }) {
 }
 
 function runBits(run: RunState, routine: boolean): string {
-  const bits = [run.calls === 1 ? _('1 call') : _('{{n}} calls', { n: run.calls })]
-  if (routine) bits.push(run.tasks === 1 ? _('started 1 task') : _('started {{n}} tasks', { n: run.tasks }))
-  // What the routine waited itself (wait, setTimeout): how many times, how long in all
   const waits = run.waits ?? 0
   const seconds = Math.round((Number(run.waitedMs) || 0) / 100) / 10
-  if (waits > 0) bits.push(waits === 1 ? _('waited once, {{seconds}} s', { seconds }) : _('waited {{n}} times, {{seconds}} s in all', { n: waits, seconds }))
-  bits.push(run.errors > 0 ? (run.errors === 1 ? _('1 failed') : _('{{n}} failed', { n: run.errors })) : _('no errors'))
-  return bits.join(' · ')
+  return dotted([
+    run.calls === 1 ? _('1 call') : _('{{n}} calls', { n: run.calls }),
+    routine && (run.tasks === 1 ? _('started 1 task') : _('started {{n}} tasks', { n: run.tasks })),
+    // What the routine waited itself (wait, setTimeout): how many times, how long in all
+    waits > 0 && (waits === 1 ? _('waited once, {{seconds}} s', { seconds }) : _('waited {{n}} times, {{seconds}} s in all', { n: waits, seconds })),
+    run.errors > 0 ? (run.errors === 1 ? _('1 failed') : _('{{n}} failed', { n: run.errors })) : _('no errors'),
+  ])
 }
 
 /** The step it is waiting on, "withdraw_items {…}": the tool's name, and its arguments read as a sentence. */

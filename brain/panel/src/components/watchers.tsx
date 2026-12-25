@@ -7,7 +7,7 @@ import { ActButton, Badge } from '@/components/ui'
 import { type Translate, useTranslation } from '@/i18n'
 import { api } from '@/lib/api'
 import { refresh } from '@/lib/data'
-import { dateTime, duration, when } from '@/lib/format'
+import { dateTime, dotted, duration, when } from '@/lib/format'
 import type { WatcherItem, WatcherPos } from '@/lib/types'
 
 function formatPos(at: WatcherPos): string {
@@ -104,19 +104,18 @@ export function watcherStatus(w: WatcherItem, _: Translate): { text: string; ton
 
 function WatcherMeta({ w }: { w: WatcherItem }) {
   const { _ } = useTranslation()
-  const parts: string[] = []
-  if (w.trigger.kind !== 'time') parts.push(_('every {{interval}}', { interval: duration(w.intervalMs) }))
-  if (w.mode === 'edge') {
-    parts.push(w.cooldownMs ? _('edge · cooldown {{d}}', { d: duration(w.cooldownMs) }) : _('edge'))
-  }
-  if (w.lastCheckedAt !== undefined) parts.push(_('checked {{time}}', { time: when(w.lastCheckedAt) }))
-  if (w.lastFiredAt !== undefined) parts.push(_('fired {{time}}', { time: when(w.lastFiredAt) }))
-  if (w.expiresAt !== undefined) parts.push(_('expires {{time}}', { time: dateTime(w.expiresAt) }))
-  if (w.errors && w.errors > 0) parts.push(_('{{n}} error(s)', { n: w.errors }))
-  if (parts.length === 0) return null
+  const text = dotted([
+    w.trigger.kind !== 'time' && _('every {{interval}}', { interval: duration(w.intervalMs) }),
+    w.mode === 'edge' && (w.cooldownMs ? _('edge · cooldown {{d}}', { d: duration(w.cooldownMs) }) : _('edge')),
+    w.lastCheckedAt !== undefined && _('checked {{time}}', { time: when(w.lastCheckedAt) }),
+    w.lastFiredAt !== undefined && _('fired {{time}}', { time: when(w.lastFiredAt) }),
+    w.expiresAt !== undefined && _('expires {{time}}', { time: dateTime(w.expiresAt) }),
+    !!w.errors && w.errors > 0 && _('{{n}} error(s)', { n: w.errors }),
+  ])
+  if (!text) return null
   return (
     <div className="muted" style={{ fontSize: '0.85em' }}>
-      {parts.join(' · ')}
+      {text}
     </div>
   )
 }

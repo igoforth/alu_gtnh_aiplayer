@@ -214,56 +214,47 @@ function PresenceForm({ bot }: { bot: BotConfig }) {
  * the old player left behind, a skin the game keeps, a rejoin that failed.
  */
 function profileNotes(game: ProfileOutcome, _: Translate): { lines: string[]; warn: boolean } {
-  const lines: string[] = []
-  let warn = false
-  const renamed = game.renamed
-  const skin = game.skin
-  if (game.state === 'applied' && game.rejoinError) {
+  const { state, online, rejoinError, renamed, skin } = game
+  if (state === 'applied' && rejoinError) {
     return {
-      lines: [_('It changed in the game, but could not log back in ({{error}}). Bring it online with “Go online” above.', { error: game.rejoinError })],
+      lines: [_('It changed in the game, but could not log back in ({{error}}). Bring it online with “Go online” above.', { error: rejoinError })],
       warn: true,
     }
   }
+  const unchanged = state === 'old_body' || state === 'disconnected'
+  const now = state === 'applied' && online === true
+  const lines: string[] = []
   if (renamed) {
-    if (game.state === 'applied') {
-      lines.push(
-        game.online
-          ? _('It rejoined the game as {{name}}: the same player, with the same inventory, position and homes.', renamed)
-          : _('It is called {{name}} in the game now, the same player; it comes online under that name.', renamed),
-      )
-    } else if (game.state === 'not_in_game') {
-      lines.push(_('It is not in the game yet; it comes online as {{name}}.', renamed))
-    } else {
-      warn = true
-      lines.push(
-        game.state === 'old_body'
-          ? _("The game's mod is too old to rename a player: the player named {{was}} stays in the game, and {{name}} comes online as a new player.", renamed)
-          : _(
-              'The game is not connected, so it was not renamed there: if a player named {{was}} is in the game, it stays, and {{name}} comes online as a new player.',
-              renamed,
-            ),
-      )
+    const said: Record<ProfileOutcome['state'], string> = {
+      applied: online
+        ? _('It rejoined the game as {{name}}: the same player, with the same inventory, position and homes.', renamed)
+        : _('It is called {{name}} in the game now, the same player; it comes online under that name.', renamed),
+      not_in_game: _('It is not in the game yet; it comes online as {{name}}.', renamed),
+      old_body: _(
+        "The game's mod is too old to rename a player: the player named {{was}} stays in the game, and {{name}} comes online as a new player.",
+        renamed,
+      ),
+      disconnected: _(
+        'The game is not connected, so it was not renamed there: if a player named {{was}} is in the game, it stays, and {{name}} comes online as a new player.',
+        renamed,
+      ),
     }
+    lines.push(said[state])
   }
-  if (skin !== undefined) {
-    const now = game.state === 'applied' && game.online === true
-    if (skin === null && game.state === 'old_body') {
-      warn = true
-      lines.push(_("The game's mod is too old to take a skin off: it keeps the one it has until the mod is updated."))
-    } else if (skin === null && game.state === 'disconnected') {
-      warn = true
-      lines.push(_('The game is not connected: the skin it has there stays until you change it again while connected.'))
-    } else if (skin === null) {
-      lines.push(now ? _('It wears the default skin now.') : _('It wears the default skin from the next time it comes online.'))
-    } else {
-      lines.push(
-        now
-          ? _('It wears the skin of {{account}} now.', { account: skin })
-          : _('It wears the skin of {{account}} from the next time it comes online.', { account: skin }),
-      )
+  if (skin === null) {
+    const kept = {
+      old_body: _("The game's mod is too old to take a skin off: it keeps the one it has until the mod is updated."),
+      disconnected: _('The game is not connected: the skin it has there stays until you change it again while connected.'),
     }
+    lines.push(unchanged ? kept[state] : now ? _('It wears the default skin now.') : _('It wears the default skin from the next time it comes online.'))
+  } else if (skin !== undefined) {
+    lines.push(
+      now
+        ? _('It wears the skin of {{account}} now.', { account: skin })
+        : _('It wears the skin of {{account}} from the next time it comes online.', { account: skin }),
+    )
   }
-  return { lines, warn }
+  return { lines, warn: unchanged && (Boolean(renamed) || skin === null) }
 }
 
 /** Its name, skin, aliases, owners, and when it answers chat. */
