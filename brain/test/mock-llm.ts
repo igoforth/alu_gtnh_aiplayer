@@ -478,6 +478,19 @@ export function talkRelay(opts: { whisperTo?: string } = {}): Responder {
   }
 }
 
+/** What the fake work line does about what it has to handle; the first match counts. */
+const DEMO_RULES: [RegExp, MockReply][] = [
+  [/\) finished\.|完成了/, { text: 'All done.' }],
+  [/\) failed: |失败了/, { text: 'That job did not work out, can you come and look?' }],
+  [/flatten|平/i, { toolCalls: [
+    { name: 'report', input: { text: 'OK, I will flatten the 8×8 under my feet to y=64.' } },
+    { name: 'flatten_area', input: { x1: 6, z1: -8, x2: 13, z2: -1, y: 64 } },
+  ] }],
+  [/follow|跟/i, { toolCalls: [{ name: 'follow_player', input: { player: 'Steve' } }] }],
+  [/stop|停/i, { toolCalls: [{ name: 'cancel_task', input: {} }] }],
+  [/look|看看|周围/i, { toolCalls: [{ name: 'look_around', input: {} }] }],
+]
+
 /**
  * The fake model when run on its own: the talk line only relays; the work line knows the words for flatten, follow,
  * stop and look.
@@ -488,20 +501,7 @@ export const demoResponder: Responder = (req) => {
   if (afterTool) return { text: '' }
   if (listOf(req.body?.tools).length === 0) return { text: 'pong' }
   const todo = text.split(/\[(?:Recent events|最近发生的事|Current state\]|当前状态\])/)[0] ?? ''
-  if (/\) finished\.|完成了/.test(todo)) return { text: 'All done.' }
-  if (/\) failed: |失败了/.test(todo)) return { text: 'That job did not work out, can you come and look?' }
-  if (/flatten|平/i.test(todo)) {
-    return {
-      toolCalls: [
-        { name: 'report', input: { text: 'OK, I will flatten the 8×8 under my feet to y=64.' } },
-        { name: 'flatten_area', input: { x1: 6, z1: -8, x2: 13, z2: -1, y: 64 } },
-      ],
-    }
-  }
-  if (/follow|跟/i.test(todo)) return { toolCalls: [{ name: 'follow_player', input: { player: 'Steve' } }] }
-  if (/stop|停/i.test(todo)) return { toolCalls: [{ name: 'cancel_task', input: {} }] }
-  if (/look|看看|周围/i.test(todo)) return { toolCalls: [{ name: 'look_around', input: {} }] }
-  return { text: 'I am a mock model and only know the words "flatten", "follow", "stop" and "look".' }
+  return DEMO_RULES.find(([words]) => words.test(todo))?.[1] ?? { text: 'I am a mock model and only know the words "flatten", "follow", "stop" and "look".' }
 }
 
 if (import.meta.main) {
