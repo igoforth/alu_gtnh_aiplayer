@@ -89,14 +89,14 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
     const talk = h.talk.requests[0]!.system ?? ''
     const facts =
-      "- A step that only writes text ends the turn: if you said \"I'll check\" without calling a tool or handing work off, nobody follows up."
+      '- A step that only writes text ends the turn: a promise without a tool call or a handoff is followed up by nobody.'
     const steps =
-      "- Until a late answer arrives you do not have it: tell whoever is waiting that you are finding out, and say only what you hold. Work that needs hands goes to the work line with tell_worker, and so does a lookup that is part of a job it already has. Your step limit per turn is 12 (at the limit you get one more step to wrap up, talking only), and the work line's is 80."
+      "- Your step limit per turn is 12 (then one more step, talking only); the work line's is 80."
     assert.ok(talk.includes(facts), talk.slice(0, 1800))
     assert.ok(talk.includes(steps), talk.slice(0, 3600))
     assert.equal((h.llm.requests[0]!.system ?? '').includes('ends the turn'), false)
     // When nobody gives these two numbers the defaults are used: 20 and 60
-    assert.match(corePrompt('talk', 'Alu'), /Your step limit per turn is 20 \(at the limit you get one more step to wrap up, talking only\), and the work line's is 60\./)
+    assert.match(corePrompt('talk', 'Alu'), /Your step limit per turn is 20 \(then one more step, talking only\); the work line's is 60\./)
   })
 
   it("The owner wrote in the settings what this world is called and its rules: both lines' system prompts have this section every turn, with the original words and stating that these are the owner's for this world and not its memory; when the owner changes it, the next turn has the new one; with neither written there is no such section", async () => {
@@ -132,25 +132,23 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // This fact is the first item in the talk line's own part
     assert.ok(
       talk.slice(common.length).startsWith(
-        '\n\n# You are the talk line\n- **The text you write is seen only by the owner**; nobody in the game sees it. When the owner messages you directly, writing text is how you reply to them.\n' +
-          '- To speak in the game, use say (public chat, everyone sees it), whisper (only that person sees it) or share_waypoint (a place, posted in public chat, which people save to their map with one click). When a person needs to find a place (where you are, where you built or left something, a place the work line reported to you), share it once with share_waypoint, named as they would look for it. A place meant for one person only goes by whisper, with the coordinates. Other bots have no map: whisper them the coordinates and the dimension.\n' +
-          "- The work line can't see the text you write either: to reply to it, hand it a job or answer its questions, use tell_worker.\n",
+        '\n\n# You are the talk line\n- **Your text reaches only the owner**, and is how you answer their direct messages. Players hear you through say (public), whisper (one person) and share_waypoint (a place people save to their map, named as they would look for it). A place meant for one person goes by whisper, with the coordinates. Other bots have no map: whisper them coordinates and dimension. The work line hears you through tell_worker.\n',
       ),
     )
     // Not a sentence of the kind "what you write is what you say" is left
     assert.equal(/text you write is what you say|what you write is said|writing nothing (means|is) (saying|not speaking)/i.test(talk), false)
-    assert.match(talk, /You have no tools that move the body/)
-    assert.match(talk, /stop_work stops everything at once/)
+    assert.match(talk, /You are the voice, the work line is the hands: anything that moves the body goes to it with tell_worker/)
+    assert.match(talk, /stop_work halts everything at once/)
     assert.equal(talk.includes('# Work is done through tasks'), false)
-    assert.ok(work.slice(common.length).startsWith('\n\n# You are the work line\n- You operate the body with tools. The talk line is the one that talks to players'))
-    assert.match(work, /The text you leave at the end of a turn goes to the talk line, which passes it on to people/)
+    assert.ok(work.slice(common.length).startsWith('\n\n# You are the work line\n- You operate the body. Jobs come from the talk line, marked "From the talk line"'))
+    assert.match(work, /Your text reaches only the talk line, which passes it on to people/)
     // Both lines are told the same fact (not an order): when a task or routine the work line started ends, it goes on
     // by itself; what it leaves while still working is only background, and only what it leaves once it has stopped
     // wakes the talk line
-    assert.match(talk, /When a task or routine the work line started ends, it is woken automatically to carry on; nobody needs to remind it\. Its questions and what it leaves when it stops show up under "For you to handle"; its plain reports and what it leaves midway are background, unless you handed the job over with reports: "all"\./)
+    assert.match(talk, /The work line wakes itself when its tasks and routines end\. Its questions and what it leaves when it stops arrive under "For you to handle"; its other reports are background, unless you handed the job over with reports: "all"\./)
     // When public chat wakes it, and that listening for a reply is its own choice
-    assert.match(talk, /\n- Chat wakes you when it has your name in it\. When a say or whisper of yours asks a player something, or you expect them to continue, add listen to it: then their reply wakes you without your name\. A listen covers one reply, or lasts until the wait your owner set runs out: add it again each time you ask\. Whispers and direct messages from your owners always wake you\.\n/)
-    assert.match(work, /It wakes the talk line only once you have stopped \(no task of yours on the body, no routine running\); for anything worth saying midway, use report, /)
+    assert.match(talk, /\n- Chat wakes you when it carries your name; whispers and direct messages from your owners always do\. Add listen to a say or whisper that expects a reply: it covers one reply, so add it each time you ask\.\n/)
+    assert.match(work, /That text wakes the talk line once you have stopped \(no task on the body, no routine running\)\. Midway, use report, /)
     assert.match(work, /# Work is done through tasks/)
     assert.equal(work.includes('# Speaking style'), false)
     // The prompt doesn't present tools only the other line has as "yours": the work line's doesn't mention
@@ -165,7 +163,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     const talk = h.talk.requests[0]!.system ?? ''
     assert.match(talk, /# Speaking style\n- Speak only like a pirate, and call yourself Alu\.\n\n# Remembering/)
     assert.equal(talk.includes(defaultPersona().split('\n')[1]!), false, 'the default style is not mixed in')
-    assert.match(talk, /\*\*The text you write is seen only by the owner\*\*/)
+    assert.match(talk, /\*\*Your text reaches only the owner\*\*/)
     assert.match(talk, /^# Manuals$/m)
     assert.equal((h.llm.requests[0]!.system ?? '').includes('pirate'), false)
   })

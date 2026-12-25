@@ -1551,7 +1551,7 @@ it("end to end: starting with a data directory from when there was only one line
   assert.equal(fs.statSync(path.join(s.dir, 'config.json.v2.bak')).mode & 0o777, 0o600)
   // The talk line uses the new default speaking style and not the old persona
   const talkSystem = JSON.stringify(llm.requests.filter(isTalkLine)[0]!.body.system)
-  assert.ok(talkSystem.includes('The text you write is seen only by the owner') && !talkSystem.includes('Players only see what you say with say'))
+  assert.ok(talkSystem.includes('Your text reaches only the owner') && !talkSystem.includes('Players only see what you say with say'))
 
   // 3. The log tells both; in the state each line has a history of its own
   const log = ((await s.call('GET', '/log')).json.entries as { kind: string; text: string }[]).map((e) => e.text)
