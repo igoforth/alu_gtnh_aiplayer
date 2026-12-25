@@ -19,7 +19,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fields, flag, isTrue, listOf, number, string, text, withDefault } from '../fields.ts'
-import { errorText, isRecord, isWhole, pushTo } from '../util.ts'
+import { errorText, isRecord, isWhole, parseJson, pushTo } from '../util.ts'
 import { readText } from './load.ts'
 
 export interface RecipeHandler {
@@ -395,12 +395,7 @@ class FlatRecipeBook extends RecipeBook {
 
   /** Puts one line into the tables. Returns the position of its recipe page; 0xffff when it can't be read. */
   private index(line: string, ref: number): number {
-    let r: unknown
-    try {
-      r = JSON.parse(line)
-    } catch {
-      r = undefined
-    }
+    const r = parseJson(line)
     if (!isRecord(r) || typeof r.h !== 'string') {
       this.bad++
       return 0xffff

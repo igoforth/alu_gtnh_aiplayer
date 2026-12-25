@@ -16,6 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { SQLInputValue, StatementSync } from 'node:sqlite'
+import { partition, pipe } from 'rambda'
 import { RecentMap, counted, errorText, isRecord, parseJson, pushTo, stringsOf } from '../util.ts'
 import { BUILTIN_BLOCK_COLORS } from './blocks.ts'
 import type { BlockColor } from './blocks.ts'
@@ -89,6 +90,13 @@ function rowsOf<T>(db: DatabaseSync, tables: readonly string[], sql: string, ...
   return tables.every((name) => hasTable(db, name)) ? (db.prepare(sql).all(...params) as unknown as T[]) : []
 }
 
+/** Values gathered in lists under a key, in the order of their rows. */
+function gathered<R, K, V>(rows: readonly R[], entry: (row: R) => readonly [K, V]): Map<K, V[]> {
+  const lists = new Map<K, V[]>()
+  for (const row of rows) pushTo(lists, ...entry(row))
+  return lists
+}
+
 /** Closes a database that may be closed already, or was never opened. */
 function closeQuietly(db: DatabaseSync | undefined): void {
   try { db?.close() } catch { /* already closed */ }
@@ -158,36 +166,26 @@ interface SubjectIndices {
 }
 
 function buildIndices(db: DatabaseSync, names: NamesMap): SubjectIndices {
-  const indices: SubjectIndices = {
-    itemSubject: new Map(rowsOf<ItemRow>(db, ['items'], 'SELECT subject, registry, meta FROM items').map((r) => [`${r.registry}/${r.meta}`, r.subject])),
-    fluidSubject: new Map(),
-    oreSubject: new Map(),
-    stacksOfItem: new Map(),
-    choicesOfMember: new Map(),
-    oresOfItem: new Map(),
-    fluidNames: new Map(),
-  }
   const subjects = (where: string, ...params: SQLInputValue[]) => rowsOf<{ id: number; key: string }>(db, ['subjects'], `SELECT id, key FROM subjects WHERE ${where}`, ...params)
+  const itemSubject = new Map(rowsOf<ItemRow>(db, ['items'], 'SELECT subject, registry, meta FROM items').map((r) => [`${r.registry}/${r.meta}`, r.subject]))
   // "Any meta of this item" is a subject of its own, with no row in items
   for (const r of subjects("kind = 'item' AND key LIKE ?", `%@${ANY_META}`)) {
     const { id, meta } = splitItemKey(r.key)
-    indices.itemSubject.set(`${id}/${meta}`, r.id)
+    itemSubject.set(`${id}/${meta}`, r.id)
   }
-  for (const r of subjects("kind = 'fluid'")) {
-    indices.fluidSubject.set(r.key, r.id)
-    indices.fluidNames.set(r.key, names.get(r.id)?.name ?? r.key)
+  const fluids = subjects("kind = 'fluid'")
+  const stacks = rowsOf<{ item: number; subject: number }>(db, ['stacks'], 'SELECT st.item, st.subject FROM stacks st JOIN subjects s ON s.id = st.subject ORDER BY s.key')
+  const choices = rowsOf<{ member: number; choice: number }>(db, ['choice_members'], 'SELECT member, choice FROM choice_members')
+  const ores = rowsOf<{ ore: string; registry: string; meta: number }>(db, ['ore_members'], 'SELECT s.key AS ore, om.registry, om.meta FROM ore_members om JOIN subjects s ON s.id = om.ore ORDER BY s.key')
+  return {
+    itemSubject,
+    fluidSubject: new Map(fluids.map((r) => [r.key, r.id])),
+    oreSubject: new Map(subjects("kind = 'ore'").map((r) => [r.key, r.id])),
+    stacksOfItem: gathered(stacks, (r) => [r.item, r.subject]),
+    choicesOfMember: gathered(choices, (r) => [r.member, r.choice]),
+    oresOfItem: gathered(ores, (r) => [`${r.registry}/${r.meta}`, r.ore]),
+    fluidNames: new Map(fluids.map((r) => [r.key, names.get(r.id)?.name ?? r.key])),
   }
-  for (const r of subjects("kind = 'ore'")) indices.oreSubject.set(r.key, r.id)
-  for (const r of rowsOf<{ item: number; subject: number }>(db, ['stacks'], 'SELECT st.item, st.subject FROM stacks st JOIN subjects s ON s.id = st.subject ORDER BY s.key')) {
-    pushTo(indices.stacksOfItem, r.item, r.subject)
-  }
-  for (const r of rowsOf<{ member: number; choice: number }>(db, ['choice_members'], 'SELECT member, choice FROM choice_members')) {
-    pushTo(indices.choicesOfMember, r.member, r.choice)
-  }
-  for (const r of rowsOf<{ ore: string; registry: string; meta: number }>(db, ['ore_members'], 'SELECT s.key AS ore, om.registry, om.meta FROM ore_members om JOIN subjects s ON s.id = om.ore ORDER BY s.key')) {
-    pushTo(indices.oresOfItem, `${r.registry}/${r.meta}`, r.ore)
-  }
-  return indices
 }
 
 /** What identifies an item in the rows below. */
@@ -380,16 +378,16 @@ const isTriple = (v: unknown): v is unknown[] => Array.isArray(v) && v.length ==
 
 function loadSqliteCarving(db: DatabaseSync, names: NamesMap): CarvingBook | undefined {
   const tables = ['carving_groups', 'carving_members']
-  const membersByGrp = new Map<string, CarvingVariant[]>()
-  for (const r of rowsOf<{ grp: string; subject: number; key: string }>(
+  const members = rowsOf<{ grp: string; subject: number; key: string }>(
     db,
     tables,
     'SELECT cm.grp, cm.subject, s.key FROM carving_members cm JOIN subjects s ON s.id = cm.subject ORDER BY cm.grp, s.key',
-  )) {
-    const { id, meta } = splitItemKey(r.key)
+  )
+  const membersByGrp = gathered(members, (r): [string, CarvingVariant] => {
     const name = names.get(r.subject)?.name
-    pushTo(membersByGrp, r.grp, { id, meta, ...(name ? { name } : {}) })
-  }
+    const { id, meta } = splitItemKey(r.key)
+    return [r.grp, { id, meta, ...(name ? { name } : {}) }]
+  })
   const groups = rowsOf<{ grp: string; ore: string | null }>(db, tables, 'SELECT grp, ore FROM carving_groups ORDER BY grp').flatMap((g): CarvingGroup[] => {
     const variants = membersByGrp.get(g.grp)
     return variants ? [{ group: g.grp, ...(g.ore ? { ore: g.ore } : {}), variants }] : []
@@ -466,21 +464,12 @@ function loadSqliteQuests(db: DatabaseSync): QuestBook | undefined {
 
   const lineText = loadQuestTexts(db, 'quest_line_text', 'line')
   const questText = loadQuestTexts(db, 'quest_text', 'quest')
-  const lineMembers = new Map<string, string[]>()
-  for (const r of rowsOf<{ line: string; quest: string }>(db, ['quest_line_members'], 'SELECT line, quest FROM quest_line_members ORDER BY line, ordinal')) {
-    pushTo(lineMembers, r.line, r.quest)
-  }
-  const prereqs = new Map<string, string[]>()
-  for (const r of rowsOf<{ quest: string; prerequisite: string }>(db, ['quest_prerequisites'], 'SELECT quest, prerequisite FROM quest_prerequisites ORDER BY quest, ordinal')) {
-    pushTo(prereqs, r.quest, r.prerequisite)
-  }
+  const lineMembers = gathered(rowsOf<{ line: string; quest: string }>(db, ['quest_line_members'], 'SELECT line, quest FROM quest_line_members ORDER BY line, ordinal'), (r) => [r.line, r.quest])
+  const prereqs = gathered(rowsOf<{ quest: string; prerequisite: string }>(db, ['quest_prerequisites'], 'SELECT quest, prerequisite FROM quest_prerequisites ORDER BY quest, ordinal'), (r) => [r.quest, r.prerequisite])
 
-  const taskItems = new Map<string, PackItem[]>()
-  const taskFluids = new Map<string, { fluid: string; mb: number }[]>()
-  for (const r of loadQuestItems(db, 'quest_task_items', 'task')) {
-    if (r.kind === 'fluid') pushTo(taskFluids, r.owner, { fluid: r.key, mb: r.amount })
-    else pushTo(taskItems, r.owner, questItem(r))
-  }
+  const [wantedFluids, wantedItems] = pipe(loadQuestItems(db, 'quest_task_items', 'task'), partition((r) => r.kind === 'fluid'))
+  const taskItems = gathered(wantedItems, (r) => [r.owner, questItem(r)])
+  const taskFluids = gathered(wantedFluids, (r) => [r.owner, { fluid: r.key, mb: r.amount }])
   const tasksByQuest = new Map<string, PackQuestTask[]>()
   for (const r of rowsOf<{
     quest: string; task: number; type: string; consume: number | null; any_one: number; ignore_nbt: number
@@ -505,8 +494,7 @@ function loadSqliteQuests(db: DatabaseSync): QuestBook | undefined {
     })
   }
 
-  const rewardItems = new Map<string, PackItem[]>()
-  for (const r of loadQuestItems(db, 'quest_reward_items', 'reward')) pushTo(rewardItems, r.owner, questItem(r))
+  const rewardItems = gathered(loadQuestItems(db, 'quest_reward_items', 'reward'), (r) => [r.owner, questItem(r)])
   const rewardsByQuest = new Map<string, PackQuestReward[]>()
   for (const r of rowsOf<{ quest: string; reward: number; type: string; completes: string | null; amount: number | null; levels: number | null }>(
     db,
@@ -729,14 +717,12 @@ class SqliteRecipeBook extends RecipeBook {
     const leftOut = allCategories.filter((c) => REGISTRY_TWIN_FAMILIES.has(c.family)).map((c) => c.subject)
     this.listed = leftOut.length > 0 ? `r.hidden = 0 AND r.category NOT IN (${leftOut.join(',')})` : 'r.hidden = 0'
 
-    const machinesByCat = new Map<number, { id: string; meta: number }[]>()
-    for (const m of rowsOf<{ category: number; registry: string; meta: number }>(
+    const machines = rowsOf<{ category: number; registry: string; meta: number }>(
       db,
       ['category_machines'],
       'SELECT cm.category, i.registry, i.meta FROM category_machines cm JOIN items i ON i.subject = cm.machine ORDER BY cm.category, cm.ordinal',
-    )) {
-      pushTo(machinesByCat, m.category, { id: m.registry, meta: m.meta })
-    }
+    )
+    const machinesByCat = gathered(machines, (m) => [m.category, { id: m.registry, meta: m.meta }])
 
     this.handlers = catRows.map((c) => {
       const base = c.family === 'gregtech' ? c.native : c.family === 'nei' ? c.handler_class || c.native || c.key : c.key
