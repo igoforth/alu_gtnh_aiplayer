@@ -248,7 +248,7 @@ Replace the jar in `mods/` with the new one and restart the server. That is the 
 
 After a GTNH pack upgrade the brain fetches the pack data for the new version by itself, as long as it placed the current one; data you placed yourself is yours to replace.
 
-If you ran an earlier version, where the brain was a separate program started with `pnpm start`: `tools/migrate-managed` in the repository copies its data directories into `<server>/aiplayer/` and prints every step, without changing anything until you pass `--apply`. See [DEPLOY.en.md](DEPLOY.en.md).
+If you ran an earlier version, where the brain was a separate program started with `pnpm start`: `tools/migrate-managed` in the repository at the tag `v0.5.0` copies its data directories into `<server>/aiplayer/` and prints every step, without changing anything until you pass `--apply`. See [DEPLOY.en.md](DEPLOY.en.md).
 
 ## When something goes wrong
 
