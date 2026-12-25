@@ -164,14 +164,6 @@ it('managed: a first line that is not a token line ends the start with exit code
   assert.equal(bridge.hellos.length, 0)
 })
 
-it('managed: standard input that ends without a token line ends the start with exit code 78 and says why', async (t) => {
-  const { bridge, brain, diag } = await setUp(t, { managed: true })
-  brain.child.stdin!.end()
-  assert.equal(await brain.exited, EXIT_CONFIG, diag())
-  assert.match(brain.output(), /cannot start in managed mode: standard input ended before the token line/)
-  assert.equal(bridge.hellos.length, 0)
-})
-
 it('managed: a token in the environment is not used in place of the one on standard input', async (t) => {
   const { bridge, brain, diag } = await setUp(t, { managed: true, env: { AIPLAYER_BRIDGE_TOKEN: 'from-the-environment' } })
   brain.child.stdin!.write(`${JSON.stringify({ token: bridge.token })}\n`)

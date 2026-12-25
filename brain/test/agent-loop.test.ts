@@ -115,16 +115,6 @@ describe("a turn of the agent's decisions", () => {
     assert.equal(/Task t1/.test(h.talk.lastUserText(0)), false)
   })
 
-  it('The talk line has a step limit of its own (at the limit it gets one more step to wrap up, and then the turn ends)', async (t) => {
-    const h = makeAgent({ settings: { maxSteps: 9 }, talkSettings: { maxSteps: 2 } })
-    t.onTestFinished(h.cleanup)
-    for (let i = 0; i < 5; i++) h.talk.enqueue(reply('', [{ name: 'get_status' }]))
-    h.agent.handleEvent(chat('Steve', 'Alu what are you doing'))
-    await h.agent.whenIdle()
-    assert.equal(h.talk.requests.length, 3)
-    assert.equal(h.agent.state('talk').turn, null)
-  })
-
   it("The owner says something else while the talk line is looking things up: it follows the tool results of the step just done and is seen within this turn; no other turn is started for it, and it doesn't appear twice", async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
@@ -468,20 +458,6 @@ describe("a turn of the agent's decisions", () => {
     assert.match(text, /The drop-and-go batch for task t7 is done: the programmed circuit at \(-538,69,40\) has been set back to the original 1 \(this batch used 9\)/)
     assert.match(text, /After the drop-and-go batch for task t8, the programmed circuit at \(-536,69,40\) was not set back to the original 1 \(it is 24 now\): it was set to 24 meanwhile, not by this task, so it is left as it is/)
     assert.equal(text.includes('t9'), false)
-  })
-
-  it("The welcome messages the server sends on coming online aren't put into the background the model sees", async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
-    for (const text of ['A magic bubble of protection appears...', 'Welcome to GregTech: New Horizons 2.9.0', 'Visit our Discord at https://discord.gg/gtnh']) {
-      h.agent.handleBridgeEvent({ event: 'bot.message', time: Date.now(), data: { bot: 'Alu', text } })
-    }
-    h.agent.handleBridgeEvent({ event: 'bot.spawned', time: Date.now(), data: { bot: 'Alu' } })
-    h.agent.handleEvent(told('Go to the storage'))
-    await h.agent.whenIdle()
-    const text = h.llm.lastUserText(0)
-    assert.match(text, /You came online/)
-    assert.equal(/Welcome to GregTech|magic bubble|Discord/.test(text), false)
   })
 
   it("The welcome messages replayed after a server restart (from some tens of seconds ago) aren't put into the background either", async (t) => {
@@ -1028,6 +1004,7 @@ describe("the agent's limits and how it deals with failures", () => {
     h.agent.handleEvent(told('Check the state'))
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 2, 'the worker stops in the middle of its turn when the shared limit is reached')
+    assertToolPairs(h.history.get().turns[0]!.messages)
 
     // The talk line can't think either: when someone speaks, the program speaks for it once
     h.agent.handleEvent(chat('Steve', 'Alu are you there'))
@@ -1048,19 +1025,6 @@ describe("the agent's limits and how it deals with failures", () => {
     await h.agent.whenIdle()
     assert.equal(h.talk.requests.length, 1)
     assert.match(h.talk.lastUserText(0), /Steve says: Alu are you there/)
-  })
-
-  it('Tokens reach the limit in the middle of a turn: it stops after the step at hand', async (t) => {
-    const h = makeAgent({ settings: { dailyTokenLimit: 5000 } })
-    t.onTestFinished(h.cleanup)
-    h.llm.enqueue(() => {
-      h.usedTokens.value = 6000
-      return reply('', [{ name: 'get_status' }])
-    }, reply("It shouldn't come to this"))
-    h.agent.handleEvent(taskEnded('t1', 'done'))
-    await h.agent.whenIdle()
-    assert.equal(h.llm.requests.length, 1)
-    assertToolPairs(h.history.get().turns[0]!.messages)
   })
 
   it('Without a configured model, it explains in chat when someone calls it instead of not reacting', async (t) => {

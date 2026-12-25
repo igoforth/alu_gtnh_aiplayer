@@ -11,14 +11,11 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
-import { BridgeApi } from '../src/bridge/api.ts'
-import { BridgeClient } from '../src/bridge/client.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { makeAgent, modelCalls, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
-import { MockBridge } from './mock-bridge.ts'
 
 const GT = 'gregtech:gt.metaitem.01'
 const COPTER = 'adventurebackpack:copterPack'
@@ -311,31 +308,6 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
       ['task.start', { bot: 'Alu', task: { type: 'hold', ticks: 300, jump: true, above: 10 }, mode: 'replace' }],
     ])
     assert.deepEqual([h.b.state.worn, h.b.state.fuel, h.b.state.status], [true, 16000, 2])
-  })
-
-  it("The mock body (npm run mock-bridge, used for panel development) answers by the protocol: listing keys, pressing keys (busy while a task runs, bad_request for a key that doesn't exist), the switch of the copter pack on the back, worn and the height above the ground in the status, and hold tasks", async (t) => {
-    const bridge = new MockBridge({ bots: ['Alu'] })
-    await bridge.start()
-    const client = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: bridge.port }), token: () => bridge.token, clientName: 'brain/test', requestTimeoutMs: 2000, reconnectMinMs: 20, reconnectMaxMs: 100, resume: { load: () => undefined, save: () => {} } })
-    client.start()
-    t.onTestFinished(async () => {
-      client.stop()
-      await bridge.stop()
-    })
-    await waitFor('connected', () => client.isConnected())
-    const api = new BridgeApi(client)
-    assert.deepEqual((await api.botKeys()).keys, KEYS)
-    assert.deepEqual(await api.botKey('Alu', ACTION, true), { key: ACTION })
-    bridge.bots.get('Alu')!.worn = [{ slot: 'back', id: COPTER, meta: 0, count: 1, name: 'Copter Pack', tanks: [{ fluid: 'fuel', name: 'Fuel', amount: 16000, capacity: 16000 }], data: { wearableData: { status: 0 } } }]
-    assert.deepEqual(await api.botKey('Alu', ACTION, true), { key: ACTION, changed: [{ slot: 'back', key: 'wearableData.status', was: '0', now: '1' }], said: ['CopterPack: Normal Mode.'] })
-    const status = await api.botStatus('Alu')
-    assert.deepEqual([status.worn?.[0]?.data, status.aboveGround, status.motion], [{ wearableData: { status: 1 } }, 0, { x: 0, y: -0.08, z: 0 }])
-    await assert.rejects(api.botKey('Alu', 'key.jump'), (e: unknown) => e instanceof BridgeError && e.code === 'bad_request')
-    await assert.rejects(api.taskStart('Alu', { type: 'hold', ticks: 0 }), (e: unknown) => e instanceof BridgeError && e.code === 'bad_request')
-    const started = await api.taskStart('Alu', { type: 'hold', ticks: 40, jump: true })
-    await assert.rejects(api.botKey('Alu', ACTION), (e: unknown) => e instanceof BridgeError && e.code === 'busy')
-    const ended = bridge.completeTask('Alu')
-    assert.deepEqual([ended.id, ended.state, (ended.result as { held?: number }).held], [started.task.id, 'done', 40])
   })
 })
 

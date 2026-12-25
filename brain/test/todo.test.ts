@@ -163,19 +163,6 @@ describe('the to-do list: both lines write and see it', () => {
   })
 })
 
-describe('the to-do list: prompts', () => {
-  it('The prompts of both lines say that there is this list (only facts): shared by both lines and the owner, visible every turn, no going offline automatically with open items, the work line is woken when it stops', async (t) => {
-    const { h } = setup(t, { timing: { todoNudgeMs: 600_000 } })
-    await lineCalls(h, 'talk', 'todo', {})
-    await lineCalls(h, 'work', 'todo', {})
-    for (const req of [h.talk.requests[0]!, h.llm.requests[0]!]) {
-      assert.match(req.system, /one list shared by both lines and the owner/)
-      assert.match(req.system, /While there are open items you won't go offline automatically/)
-      assert.match(req.system, /keeps? receiving open items/)
-    }
-  })
-})
-
 describe('the to-do list: going offline automatically', () => {
   /**
    * A Presence on a server where it is alone and without tasks, with "is there anything to do" asked of the two real

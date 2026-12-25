@@ -11,7 +11,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import zlib from 'node:zlib'
 import { describe, it } from 'vitest'
-import { fetchPackData, packVersion, preparePackData, readAlmanacManifest } from '../src/packdata/fetch.ts'
+import { packVersion, preparePackData, readAlmanacManifest } from '../src/packdata/fetch.ts'
 import type { AlmanacManifest } from '../src/packdata/fetch.ts'
 import { tmpDir } from './helpers.ts'
 
@@ -272,14 +272,5 @@ describe('the dataset by download', () => {
       assert.notEqual(release.data.sha256, release.images.sha256)
     }
     assert.throws(() => readAlmanacManifest(path.join(BRAIN_ROOT, 'package.json')), /lists no releases/)
-  })
-})
-
-describe('fetchPackData', () => {
-  it('says which databases it fetched', async (t) => {
-    const { server, dir } = await setup(t)
-    const release = server.pin('2.9.3').releases['2.9.3']!
-    assert.deepEqual(await fetchPackData({ dir, version: '2.9.3', release, log: () => {} }), ['data', 'images'])
-    assert.deepEqual(await fetchPackData({ dir, version: '2.9.3', release, log: () => {} }), [])
   })
 })

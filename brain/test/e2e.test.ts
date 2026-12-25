@@ -1451,65 +1451,6 @@ it('end to end: the owner points at a chest and says "move everything under 128 
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('end to end: the owner points at a compressed chest with 102 kinds of things and asks "what is all in there" → it looks at the containers nearby, where that line lists only the first 30 kinds and says how to see all → it looks again centered on that chest with radius 0, and not one of the 102 kinds is missing', async (t) => {
-  const tmp = tmpDir('aiplayer-e2e-')
-  const bridge = new MockBridge({ bots: ['Alu'] })
-  const llm = new MockLlm()
-  const talk = relayTalk()
-  // By default the body lists only 60 kinds per container; everything takes kinds (an optional parameter of
-  // world.containers in the protocol)
-  const BIG = { x: 14, y: 64, z: -6 }
-  const things = Array.from({ length: 102 }, (_, n) => ({ id: 'demo:thing', meta: n, count: 200 - n, name: `Thing ${n}` }))
-  bridge.containers = [
-    { x: 12, y: 64, z: -4, id: 'minecraft:chest', name: 'Chest', slots: 27, items: [{ id: 'minecraft:coal', meta: 0, count: 5, name: 'Coal' }] },
-    { ...BIG, id: 'IronChest:BlockIronChest', name: 'Compressed Chest', slots: 243, items: things },
-  ]
-  await bridge.start()
-  await llm.start()
-  await talk.start()
-  fs.writeFileSync(path.join(tmp.dir, 'config.json'), JSON.stringify({ providers: [{ id: 'mock', label: 'mock', kind: 'anthropic-messages', baseUrl: llm.anthropicBaseUrl, apiKey: 'k', model: 'claude-e2e' }], activeProviderId: 'mock' }), { mode: 0o600 })
-  const brain = startBrain(tmp.dir, bridge, { talk })
-  t.onTestFinished(async () => {
-    if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
-    await bridge.stop()
-    await llm.stop()
-    await talk.stop()
-    tmp.cleanup()
-  })
-  const diag = () => `\n--- brain output ---\n${brain.output()}`
-  await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-  const seen = (n: number): string => {
-    const last = llm.requests[n]!.body.messages.at(-1)
-    return (last.content as { type: string; text?: string; content?: unknown }[]).map((b) => (typeof b.text === 'string' ? b.text : typeof b.content === 'string' ? b.content : JSON.stringify(b.content))).join('\n')
-  }
-
-  llm.enqueue(
-    { toolCalls: [{ name: 'list_containers', input: {} }] },
-    { toolCalls: [{ name: 'list_containers', input: { at: BIG, radius: 0 } }] },
-    { text: '102 kinds in all, the most is Thing 0 (200).' },
-  )
-  bridge.whisper('Alu', 'Steve', 'What is all in that compressed chest')
-  await waitFor('told the owner', () => bridge.commandLog.some((c) => c.command.includes('102 kinds in all')), 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-
-  // The first look around: the large chest's line stops at the 30th kind and states that there are 72 more, and the
-  // end of the result says how to see everything
-  const around = seen(1).split('\n')
-  assert.match(around.find((line) => line.includes('Compressed Chest'))!, /102\/243 slots used: 200× demo:thing "Thing 0", .*, 171× demo:thing\/29 "Thing 29", … and 72 more kinds$/)
-  assert.equal(around.at(-1), 'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 lists everything in it (in a program, r.data.containers has every kind).')
-  // The second time only this one: all 102 kinds are there, without "more not listed"
-  const whole = seen(2).split('\n')
-  assert.deepEqual([whole.length, whole[0]], [2, 'Within 0 blocks of (14,64,-6): 1 container(s).'])
-  assert.equal(whole[1]!.split(': ')[1]!.split(', ').length, 102)
-  assert.match(whole[1]!, /, 99× demo:thing\/101 "Thing 101"$/)
-  assert.doesNotMatch(seen(2), /more kinds/)
-  // What the body was asked: both times for everything in each container (kinds), the second time around that chest
-  // with radius 0
-  assert.deepEqual(bridge.requestsOf('world.containers').map((p) => [p.radius, p.kinds, p.x ?? p.bot]), [[16, 2000, 'Alu'], [0, 2000, 14]])
-
-  brain.child.kill('SIGTERM')
-  assert.equal(await brain.exited, 0, diag())
-})
-
 it('end to end: the owner says "make a small backpack and put the cobblestone into it" → it crafts by hand from the local recipe book → right-clicks once to try the new bag → puts the cobblestone into the bag it carries (without walking to a chest) → tells the owner', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })

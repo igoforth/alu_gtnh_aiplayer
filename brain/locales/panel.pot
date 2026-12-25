@@ -116,7 +116,7 @@ msgstr ""
 #: panel/src/shell/side.tsx:412
 #: panel/src/views/knowledge/methods.tsx:689
 #: panel/src/views/now/game.tsx:69
-#: panel/src/views/settings/chatgpt.tsx:121
+#: panel/src/views/settings/chatgpt.tsx:113
 #: panel/src/views/settings/game.tsx:87
 #: panel/src/views/settings/models.tsx:44
 #: panel/src/views/squad/page.tsx:266
@@ -666,7 +666,7 @@ msgstr ""
 msgid "Be careful with “Gets hungry” on: it can eat the food it carries, but it only eats when it is woken and sees its hunger is low; if nobody wakes it and it carries no food, it still starves once the hunger bar runs out. Keep it off unless you have a reason."
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:68
+#: panel/src/views/settings/chatgpt.tsx:70
 msgid "Before you use your ChatGPT plan here"
 msgstr ""
 
@@ -678,7 +678,7 @@ msgstr ""
 msgid "Besides the slots"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:268
+#: panel/src/views/settings/chatgpt.tsx:253
 msgid "Billing"
 msgstr ""
 
@@ -811,7 +811,7 @@ msgstr ""
 #: panel/src/views/knowledge/methods.tsx:860
 #: panel/src/views/now/work.tsx:365
 #: panel/src/views/now/work.tsx:386
-#: panel/src/views/settings/chatgpt.tsx:190
+#: panel/src/views/settings/chatgpt.tsx:175
 #: panel/src/views/settings/model-forms.tsx:322
 #: panel/src/views/settings/model-forms.tsx:473
 #: panel/src/views/todo/todo.tsx:216
@@ -908,8 +908,12 @@ msgstr ""
 msgid "Chat page"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:256
+#: panel/src/views/settings/chatgpt.tsx:241
 msgid "ChatGPT refused a request because a usage limit was reached: your plan’s, or the limit set for this app. Asking again does not help; ChatGPT’s usage settings show which limit it is and when it resets."
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:46
+msgid "ChatGPT registered this app but did not let it use your plan: its page says “A required permission is unavailable”. OpenAI offers this with a paid plan (Go, Plus, Pro or Business). After upgrading, continue below; the sign-in goes on with the same account. If you already pay, the browser was probably in another account or workspace: use a different account."
 msgstr ""
 
 #: panel/src/components/items.tsx:423
@@ -1086,12 +1090,12 @@ msgstr ""
 msgid "Context"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:322
+#: panel/src/views/settings/chatgpt.tsx:307
 msgid "Continue with ChatGPT"
 msgstr ""
 
 #. Keep the placeholders: {{email}}
-#: panel/src/views/settings/chatgpt.tsx:336
+#: panel/src/views/settings/chatgpt.tsx:321
 msgid "Continues with {{email}}, the account used here before."
 msgstr ""
 
@@ -1799,7 +1803,7 @@ msgstr ""
 msgid "Fine wire"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:175
+#: panel/src/views/settings/chatgpt.tsx:160
 msgid "Finish sign-in"
 msgstr ""
 
@@ -1835,7 +1839,7 @@ msgstr ""
 msgid "Finished {{n}} steps, checking ({{tool}})"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:129
+#: panel/src/views/settings/chatgpt.tsx:121
 msgid "Finishing the sign-in…"
 msgstr ""
 
@@ -2064,7 +2068,7 @@ msgstr ""
 msgid "Go online"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:248
+#: panel/src/views/settings/chatgpt.tsx:233
 #: panel/src/views/todo/todo.tsx:377
 msgid "Got it"
 msgstr ""
@@ -2295,7 +2299,7 @@ msgstr ""
 msgid "Hunger {{food}} / 20"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:316
+#: panel/src/views/settings/chatgpt.tsx:301
 msgid "I have read this. I agree to use my own ChatGPT plan for this bot, including while I am away."
 msgstr ""
 
@@ -2310,7 +2314,7 @@ msgstr ""
 msgid "Idle"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:159
+#: panel/src/views/settings/chatgpt.tsx:144
 msgid "If the browser says it cannot connect instead, that is expected when the brain runs on another machine than your browser. Copy the whole address from the browser’s address bar and paste it here:"
 msgstr ""
 
@@ -2786,7 +2790,7 @@ msgstr ""
 #: panel/src/views/chat/tools.tsx:331
 #: panel/src/views/knowledge/common.tsx:16
 #: panel/src/views/now/helpers.tsx:138
-#: panel/src/views/settings/chatgpt.tsx:223
+#: panel/src/views/settings/chatgpt.tsx:208
 #: panel/src/views/settings/game.tsx:207
 #: panel/src/views/settings/limits.tsx:153
 #: panel/src/views/settings/models.tsx:347
@@ -2856,8 +2860,8 @@ msgstr ""
 msgid "Make it leave the game (its inventory and position are saved)"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:202
-#: panel/src/views/settings/chatgpt.tsx:261
+#: panel/src/views/settings/chatgpt.tsx:187
+#: panel/src/views/settings/chatgpt.tsx:246
 msgid "Manage usage"
 msgstr ""
 
@@ -3500,7 +3504,7 @@ msgid "Now: nobody is around, and it has gone offline by itself."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/settings/chatgpt.tsx:119
+#: panel/src/views/settings/chatgpt.tsx:111
 msgid "Now: only {{name}} can direct it."
 msgstr ""
 
@@ -3508,7 +3512,7 @@ msgstr ""
 msgid "Now: the default skin. Enter the name of a Minecraft account to wear the skin that account has now; changing it while it is online makes it rejoin the game."
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:120
+#: panel/src/views/settings/chatgpt.tsx:112
 msgid "Now: the owner list is empty, so every player can direct it."
 msgstr ""
 
@@ -3518,7 +3522,7 @@ msgid "Now: the skin of {{account}}, as it was when you set it. Empty the field 
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{names}}
-#: panel/src/views/settings/chatgpt.tsx:121
+#: panel/src/views/settings/chatgpt.tsx:113
 msgid "Now: {{count}} players can direct it ({{names}})."
 msgstr ""
 
@@ -3555,10 +3559,6 @@ msgstr ""
 msgid "On"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:91
-msgid "On a server with other players that means: put only your own player name in the owner list (Settings → Player). Then only you can direct the bot, and what others say never starts it thinking. With an empty list anyone who talks to it causes requests on your plan, and with other people on the list they do; the terms do not allow either."
-msgstr ""
-
 #: panel/src/lib/squad.ts:91
 msgid "On a task"
 msgstr ""
@@ -3574,10 +3574,6 @@ msgstr ""
 
 #: panel/src/lib/logmodel.ts:438
 msgid "One extra step given after the per-turn step limit: on the talk line only say and whisper run (what it writes is shown only to you); the work line and helpers cannot call tools. The turn ends after this step"
-msgstr ""
-
-#: panel/src/views/settings/chatgpt.tsx:141
-msgid "One more step. ChatGPT has registered this app for your account; the sign-in itself is the second page below. Open it and choose the same account."
 msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:226
@@ -3649,16 +3645,12 @@ msgstr ""
 msgid "Open settings"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:150
+#: panel/src/views/settings/chatgpt.tsx:135
 msgid "Open the ChatGPT sign-in page"
 msgstr ""
 
 #: panel/src/views/chat/tools.tsx:99
 msgid "Open the full-size picture"
-msgstr ""
-
-#: panel/src/views/settings/chatgpt.tsx:150
-msgid "Open the second ChatGPT page"
 msgstr ""
 
 #: panel/src/views/now/activity.tsx:41
@@ -3671,13 +3663,13 @@ msgid "Open the todo list ({{n}} done)"
 msgstr ""
 
 #. Keep the placeholders: {{detail}}
-#: panel/src/views/settings/chatgpt.tsx:56
+#: panel/src/views/settings/chatgpt.tsx:58
 msgid "OpenAI could not be reached from the machine the brain runs on: {{detail}}"
 msgstr ""
 
 #. Keep the placeholders: {{terms}}
-#: panel/src/views/settings/chatgpt.tsx:83
-msgid "OpenAI’s {{terms}} apply to you. They say: “Requests must be for the authenticated user and arise from their activity or expressly authorized automations or background processes. Obtain express consent before background use. Another user’s activity must not trigger requests to the authenticated user’s account.” And they forbid “Using one user’s subscription to fulfill another user’s requests.”"
+#: panel/src/views/settings/chatgpt.tsx:85
+msgid "OpenAI’s {{terms}} apply to you. They say: “Requests must be for the authenticated user and arise from their activity or expressly authorized automations or background processes. Obtain express consent before background use. Another user’s activity must not trigger requests to the authenticated user’s account.” And they forbid “Using one user’s subscription to fulfill another user’s requests.” So put only your own player name in the owner list (Settings → Player)."
 msgstr ""
 
 #: panel/src/components/items.tsx:464
@@ -4104,11 +4096,11 @@ msgstr ""
 msgid "Request failed ({{status}})"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:77
+#: panel/src/views/settings/chatgpt.tsx:79
 msgid "Requests count against the limits of your own ChatGPT plan. This program charges nothing for it. In ChatGPT’s settings you can see how much this app used and cap it."
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:243
+#: panel/src/views/settings/chatgpt.tsx:228
 msgid "Requests this bot makes with a model of this provider count against your ChatGPT plan. You can review and limit this app’s usage in ChatGPT’s settings."
 msgstr ""
 
@@ -4400,7 +4392,7 @@ msgstr ""
 msgid "See everything on the Chat page"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:305
+#: panel/src/views/settings/chatgpt.tsx:290
 msgid "See plans"
 msgstr ""
 
@@ -4535,40 +4527,40 @@ msgstr ""
 msgid "Show up to layer"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:87
-#: panel/src/views/settings/chatgpt.tsx:345
+#: panel/src/views/settings/chatgpt.tsx:89
+#: panel/src/views/settings/chatgpt.tsx:330
 msgid "Sign in with ChatGPT Terms"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:291
-#: panel/src/views/settings/chatgpt.tsx:331
+#: panel/src/views/settings/chatgpt.tsx:276
+#: panel/src/views/settings/chatgpt.tsx:316
 msgid "Sign out"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:276
+#: panel/src/views/settings/chatgpt.tsx:261
 msgid "Sign out of ChatGPT? Every bot of this server stops being able to call models of this kind until you sign in again."
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:267
+#: panel/src/views/settings/chatgpt.tsx:252
 #: panel/src/views/settings/models.tsx:282
 msgid "Sign-in"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:267
+#: panel/src/views/settings/chatgpt.tsx:252
 msgid "Signed in"
 msgstr ""
 
 #. Keep the placeholders: {{email}}
-#: panel/src/views/settings/chatgpt.tsx:267
+#: panel/src/views/settings/chatgpt.tsx:252
 msgid "Signed in as {{email}}"
 msgstr ""
 
 #. Keep the placeholders: {{email}}
-#: panel/src/views/settings/chatgpt.tsx:309
+#: panel/src/views/settings/chatgpt.tsx:294
 msgid "Signed in as {{email}}, but this app may not use the plan. Continue to allow it."
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:284
+#: panel/src/views/settings/chatgpt.tsx:269
 msgid "Signed out here, but OpenAI did not confirm the end of the session. To be sure, disconnect the app in ChatGPT: Settings → Security and login → Sign in with ChatGPT."
 msgstr ""
 
@@ -4990,11 +4982,11 @@ msgid "The End"
 msgstr ""
 
 #. Keep the placeholders: {{port}}
-#: panel/src/views/settings/chatgpt.tsx:182
+#: panel/src/views/settings/chatgpt.tsx:167
 msgid "The address is only good for this attempt and holds no password. With SSH access you can instead forward the port before opening the page, and the browser then reaches the brain itself: ssh -L {{port}}:127.0.0.1:{{port}} <server>"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:169
+#: panel/src/views/settings/chatgpt.tsx:154
 msgid "The address the browser ended on"
 msgstr ""
 
@@ -5016,11 +5008,11 @@ msgstr ""
 msgid "The body, written for it to read. Markdown works."
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:97
+#: panel/src/views/settings/chatgpt.tsx:94
 msgid "The bot keeps working while you are away: tasks that end, reminders, watchers and squad members all make it think. The terms allow such background use only with your express consent, and agreeing below is that consent."
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:186
+#: panel/src/views/settings/chatgpt.tsx:171
 msgid "The brain could not listen on that address on its own machine, so pasting is the only way to finish this attempt."
 msgstr ""
 
@@ -5044,12 +5036,12 @@ msgstr ""
 msgid "The browser does not recognize this file as an image"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:54
+#: panel/src/views/settings/chatgpt.tsx:56
 msgid "The browser signed in to a different ChatGPT account than the one in use here. Sign out here first to change accounts."
 msgstr ""
 
 #. Keep the placeholders: {{address}}
-#: panel/src/views/settings/chatgpt.tsx:154
+#: panel/src/views/settings/chatgpt.tsx:139
 msgid "The browser then goes to an address that starts with {{address}}. If it says “Sign-in received”, you are done: this page notices by itself."
 msgstr ""
 
@@ -5254,15 +5246,15 @@ msgid "The server this panel is connected to (change its name under “Settings 
 msgstr ""
 
 #. Keep the placeholders: {{detail}}
-#: panel/src/views/settings/chatgpt.tsx:58
+#: panel/src/views/settings/chatgpt.tsx:60
 msgid "The sign-in failed: {{detail}}"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:50
+#: panel/src/views/settings/chatgpt.tsx:52
 msgid "The sign-in was declined on the ChatGPT page."
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:52
+#: panel/src/views/settings/chatgpt.tsx:54
 msgid "The sign-in was not finished within ten minutes."
 msgstr ""
 
@@ -5301,10 +5293,6 @@ msgstr ""
 
 #: panel/src/views/chat/items.tsx:520
 msgid "The task the talk line gave it (full text)"
-msgstr ""
-
-#: panel/src/views/settings/chatgpt.tsx:102
-msgid "The terms also want the brain to run on your own machine or on a server only you control, and the sign-in to be stored there. It is kept in the server’s aiplayer folder, readable by the account the server runs under, and goes nowhere else."
 msgstr ""
 
 #: panel/src/views/settings/game.tsx:161
@@ -5378,10 +5366,6 @@ msgstr ""
 msgid "Thinking…"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:46
-msgid "This ChatGPT plan does not include using it in other apps. OpenAI offers that with a paid plan (Go, Plus, Pro or Business)."
-msgstr ""
-
 #: panel/src/views/build/viewer.tsx:452
 msgid "This block is not in the color table; the color only tells it apart"
 msgstr ""
@@ -5427,7 +5411,7 @@ msgstr ""
 msgid "This is a default manual shipped with the program. Once you save, it uses your edited copy; to switch back, click \"Restore default\" on this manual."
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:107
+#: panel/src/views/settings/chatgpt.tsx:99
 msgid "This is a preview programme of OpenAI’s: it can change the terms, the models or end it. This notice is shown again when what you agree to changes."
 msgstr ""
 
@@ -5797,7 +5781,7 @@ msgstr ""
 msgid "Upstream total EU/t: {{total}} (in Build mode, the nameplate value); the actual average and the full-speed demand of whole machines are listed separately."
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:254
+#: panel/src/views/settings/chatgpt.tsx:239
 msgid "Usage limit reached"
 msgstr ""
 
@@ -5805,7 +5789,7 @@ msgstr ""
 msgid "Usage today"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:326
+#: panel/src/views/settings/chatgpt.tsx:311
 msgid "Use a different account"
 msgstr ""
 
@@ -5829,7 +5813,7 @@ msgstr ""
 msgid "Uses the game textures (for blocks that have them). The other views are sketches the brain draws, which is what it sees itself."
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:202
+#: panel/src/views/settings/chatgpt.tsx:187
 msgid "Using ChatGPT plan"
 msgstr ""
 
@@ -5985,7 +5969,7 @@ msgstr ""
 msgid "What has been handed down and is still left. Both lines share this list with you: the talk line and the work line both add, change and check off items, and so can you. When there are open items and the work line is idle, it is woken up to do them. Changes made here count as yours."
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:72
+#: panel/src/views/settings/chatgpt.tsx:74
 msgid "What is sent to OpenAI: everything the bot thinks with. Its instructions, its memory and manuals, what players say in chat (with their names), and what it sees and does in the game: blocks, items, positions, task results and the pictures it takes. Your panel password, your other API keys and the server’s files are not sent."
 msgstr ""
 
@@ -6201,7 +6185,7 @@ msgstr ""
 msgid "Who"
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:269
+#: panel/src/views/settings/chatgpt.tsx:254
 msgid "Who can direct it"
 msgstr ""
 
@@ -6361,7 +6345,7 @@ msgid "You (panel)"
 msgstr ""
 
 #. Keep the placeholders: {{date}} {{terms}}
-#: panel/src/views/settings/chatgpt.tsx:341
+#: panel/src/views/settings/chatgpt.tsx:326
 msgid "You agreed to the notice for this on {{date}}. The {{terms}} still apply."
 msgstr ""
 
@@ -6381,7 +6365,7 @@ msgstr ""
 msgid "You clicked “Take offline” on the panel. It does not come back by itself when someone joins; click “Bring online”."
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:48
+#: panel/src/views/settings/chatgpt.tsx:50
 msgid "You signed in, but did not allow this app to use your ChatGPT plan. Without that it cannot call a model."
 msgstr ""
 
@@ -6397,7 +6381,7 @@ msgstr ""
 msgid "Your “Go online” and “Go offline” are remembered: when the brain reconnects to the game, it brings it in or not by your last choice. If it is kicked, it only comes back when you click “Go online” here. Going offline through “Automatic presence” below is different: it comes back by itself when someone arrives. By default it is invulnerable and does not lose hunger; with invulnerability off it can get hurt and die, drops items by the server's rules and respawns automatically."
 msgstr ""
 
-#: panel/src/views/settings/chatgpt.tsx:241
+#: panel/src/views/settings/chatgpt.tsx:226
 msgid "You’re using your ChatGPT plan"
 msgstr ""
 
@@ -7080,7 +7064,7 @@ msgid "{{line}}: {{state}}"
 msgstr ""
 
 #. Keep the placeholders: {{link}}
-#: panel/src/views/settings/chatgpt.tsx:149
+#: panel/src/views/settings/chatgpt.tsx:134
 msgid "{{link}} in your browser, sign in and approve. ChatGPT asks what to call this app: keep “Alu AI Player”."
 msgstr ""
 

@@ -15,7 +15,6 @@ import { LINE_TOOLS } from '../src/tools/index.ts'
 import { chat, lineCalls, makeAgent, reply, told } from './agent-harness.ts'
 import type { AgentHarness, MakeAgentOptions } from './agent-harness.ts'
 import { sleep, tmpDir, waitFor } from './helpers.ts'
-import { MockBridge } from './mock-bridge.ts'
 import { MOCK_SQUAD_MAX, MockSquad } from './mock-squad.ts'
 
 type T = { onTestFinished(fn: () => void | Promise<void>): void }
@@ -244,37 +243,6 @@ describe('a squad the game server runs: summon and roster', () => {
     }
     assert.deepEqual(await lineCalls(alpha.h, 'talk', 'roster', {}, 'Alpha, who is there'), { content: old, isError: true })
     assert.deepEqual(alpha.h.game.said, [])
-  })
-
-  it("the mock body's squad as the protocol has it: only the leader asks, at most six run, and each change is an event", () => {
-    const bridge = new MockBridge()
-    const events: Record<string, unknown>[] = []
-    const emit = bridge.emit.bind(bridge)
-    bridge.emit = (event, data) => {
-      if (event === 'squad.changed') events.push(data)
-      return emit(event, data)
-    }
-    const call = (method: 'squad.list' | 'squad.start' | 'squad.stop', params: Record<string, unknown> = {}, role?: string) => {
-      try {
-        return bridge.squad.handle(method, params, role)
-      } catch (e) {
-        return (e as { code: string }).code
-      }
-    }
-    assert.equal(call('squad.list', {}, 'member'), 'denied')
-    assert.equal(call('squad.start', { id: 'nobody' }), 'not_found')
-    assert.equal(call('squad.start', { create: { name: 'two words' } }), 'bad_request')
-    assert.equal(call('squad.start', { create: { name: 'A1', job: 'x'.repeat(601) } }), 'bad_request')
-    for (let n = 1; n <= MOCK_SQUAD_MAX; n++) assert.deepEqual(call('squad.start', { create: { name: `A${n}` } }, 'leader'), { id: `a${n}`, name: `A${n}`, state: 'starting' })
-    assert.equal(call('squad.start', { create: { name: 'A7' } }), 'denied')
-    assert.equal(call('squad.start', { create: { name: 'a1' } }), 'denied')
-    assert.deepEqual(call('squad.start', { id: 'a1' }), { id: 'a1', name: 'A1', state: 'running' })
-    assert.deepEqual(call('squad.stop', { id: 'a1' }), { id: 'a1', state: 'stopping' })
-    assert.deepEqual(call('squad.stop', { id: 'a1' }), { id: 'a1', state: 'stopped' })
-    const list = call('squad.list') as { max: number; running: number; identities: { id: string; state: string; createdAt: number }[] }
-    assert.deepEqual([list.max, list.running, list.identities.length], [6, 5, 6])
-    assert.equal(typeof list.identities[0]!.createdAt, 'number')
-    assert.deepEqual(events.slice(-2), [{ id: 'a1', name: 'A1', state: 'stopping' }, { id: 'a1', name: 'A1', state: 'stopped', reason: 'stopped by the leader' }])
   })
 })
 

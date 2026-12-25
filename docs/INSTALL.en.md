@@ -152,7 +152,7 @@ What that means for an AI player on a game server. This is our reading, not lega
    - Browser and server on the same machine: the page says "Sign-in received" and the panel shows you as signed in.
    - Server somewhere else (the usual case): the browser says it cannot connect. That is expected. Copy the whole address from the address bar, paste it into the box on the panel and click **Finish sign-in**. The address holds a one-time code that is useless without a secret the brain kept, and it stops working after this attempt.
    - Or, with SSH access, forward the port the panel shows before you open the link, `ssh -L <port>:127.0.0.1:<port> <server>`, and the browser reaches the brain itself.
-5. On some accounts ChatGPT first registers the app and then wants the sign-in itself on a second page. The panel says "One more step" and shows the second link: do steps 3 and 4 once more.
+5. If ChatGPT's page says "A required permission is unavailable", your plan does not include using it in other apps. The panel then says that ChatGPT registered the app but did not let it use your plan. Upgrade, then click **Continue with ChatGPT** again: the sign-in goes on with the same account.
 6. Add a model: "Fetch from the API" shows the models your account offers. Click "Test connection", then pick the model for the lines.
 
 OpenAI's own guide for a remote machine is to sign in on your computer and copy the credential file to the server. Pasting the address does the same without moving a token: the brain started the attempt, so it holds the PKCE verifier, and it exchanges the code with the identical redirect address. OpenAI's pages do not describe the paste itself; the SSH forward in step 4 is the route that matches them to the letter.

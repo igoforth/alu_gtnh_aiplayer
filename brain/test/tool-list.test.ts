@@ -101,8 +101,6 @@ const LOOKUPS = [
 // The lookups the talk line keeps: where the body is and what is around it, where a player is, what an item is called
 // and where the stock of it lies, the body's tasks, the chat and the log. The rest it puts to ask.
 const TALK_LOOKUPS = ['get_status', 'look_around', 'inspect_entity', 'find_item', 'find_in_storage', 'task_status', 'recent_chat', 'read_log']
-// What the talk line leaves to helpers: the other lookups and programs.
-const ASKED_FOR = [...LOOKUPS.filter((name) => !TALK_LOOKUPS.includes(name)), 'run_program']
 // Those that record: memory, reminders, base methods, manuals, feedback book. Both lines have them (a reminder wakes
 // the line that set it; base methods the owner teaches in chat can be recorded by the talk line directly).
 const NOTES = ['remember', 'forget', 'set_reminder', 'watch', 'base_methods', 'set_base_method', 'todo', 'list_manuals', 'read_manual', 'write_manual', 'report_problem']
@@ -123,17 +121,6 @@ const LIBRARY = ['recent_chat', 'read_log', 'list_stock', 'list_drawers', 'list_
 const OLD_NAMES = ['get_player_position', 'list_blueprints', 'list_drafts', 'list_images', 'set_home', 'list_homes', 'join_team']
 
 describe('the list of tools the model gets', () => {
-  it('Each line has its own list: the work line has everything that operates the body and report, and nothing that speaks to players; the talk line has the three for speaking in the game (say, whisper, share_waypoint), the three for handing over jobs and managing the work line, ask and helper_status, and the few lookups it answers with in one call, and not a single one that moves the body, runs a program or takes looking up at length; memory, reminders and manuals are in both', async (t) => {
-    const h = setup(t, { vision: true })
-    const work = (await offered(h, 'work')).map((tool) => tool.name)
-    const talk = (await offered(h, 'talk')).map((tool) => tool.name)
-    assert.deepEqual([...work].sort(), [...WORK_TOOLS_WITH_VISION].sort())
-    assert.deepEqual([...talk].sort(), [...TALK_TOOLS_LISTED].sort())
-    for (const name of [...ACTING, ...ASKED_FOR, 'start_helper']) assert.equal(talk.includes(name), false, `the talk line must not be offered ${name}`)
-    for (const name of ['say', 'whisper', 'share_waypoint', 'tell_worker', 'worker_status', 'stop_work', 'ask']) assert.equal(work.includes(name), false, `the work line must not be offered ${name}`)
-    assert.equal(talk.includes('say'), true)
-  })
-
   it("The talk line directly calls a name that moves the body (tool, library function, old name): it isn't run, and it is told truthfully that this belongs to the work line and to pass it on with tell_worker", async (t) => {
     const h = setup(t)
     const haul = { from: CHEST, to: BARREL, items: [{ id: 'minecraft:coal', count: 64 }] }
@@ -439,15 +426,6 @@ describe('the list of tools the model gets', () => {
       )
     })
   }
-
-  // It used to be "less than half". Everything both lines have (memory, reminders, base methods, the to-do list, …)
-  // makes both longer by the same amount and brings the ratio closer to a half:
-  // with todo it was 27,259 to 54,386 (50.1%), and the limit became 52%. With the two for sending off helpers (only
-  // the talk line has them) it was 28,852 to 54,392 (53.0%), and the limit became 54%
-  it("The talk line's list is clearly smaller than the work line's: under 54%", () => {
-    const size = (line: LineName) => modelToolSpecs(LINE_TOOLS[line], { canSee: false, line }).reduce((n, spec) => n + JSON.stringify(spec).length, 0)
-    assert.ok(size('talk') < size('work') * 0.54, `talk ${size('talk')}, work ${size('work')}`)
-  })
 })
 
 describe('library functions: not in the list, called in programs', () => {

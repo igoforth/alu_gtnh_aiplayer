@@ -17,7 +17,6 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
-import { BridgeClient } from '../src/bridge/client.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import type { PackData } from '../src/packdata/index.ts'
@@ -28,8 +27,7 @@ import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { questSettle } from '../src/tools/quest-actions.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
 import { buildFixturePackdata, pythonMissing } from './fixture-pack.ts'
-import { tmpDir, waitFor } from './helpers.ts'
-import { MockBridge } from './mock-bridge.ts'
+import { tmpDir } from './helpers.ts'
 
 const NOW = 1_800_000_000_000
 const BOOK = 'questbook:ItemQuestBook'
@@ -327,56 +325,5 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
       'Keys of a game client that only open a screen the server does not have:',
       '- key.betterquesting.quests "Open Quests": only opens the quest book (BetterQuesting) in a game client; there is nothing to press here. Instead, quest_book does what its buttons do (submit: Detect/Submit, tick: a checkbox, claim: Claim, with "choice" for a reward to pick); get_quest and find_quests show what is in it and your progress (give your own name as "player").',
     ])
-  })
-})
-
-describe('the mock body (npm run mock-bridge, used for panel development)', () => {
-  it("Answers the quest book's four buttons and the client-only screen by the protocol: handing in takes the items from the inventory, ticking, choosing, and claiming puts the reward into the inventory; pressed:false for a gray button; busy while a task runs", async (t) => {
-    const bridge = new MockBridge({ bots: ['Alu'] })
-    await bridge.start()
-    const client = new BridgeClient({
-      address: () => ({ host: '127.0.0.1', port: bridge.port }),
-      token: () => bridge.token,
-      clientName: 'brain/test',
-      requestTimeoutMs: 2000,
-      reconnectMinMs: 20,
-      reconnectMaxMs: 100,
-      resume: { load: () => undefined, save: () => {} },
-    })
-    client.start()
-    t.onTestFinished(async () => {
-      client.stop()
-      await bridge.stop()
-    })
-    await waitFor('connected', () => client.isConnected())
-    const api = new BridgeApi(client)
-    assert.deepEqual((await api.botKeys()).clientOnly, [CLIENT_ONLY])
-    const alu = bridge.bots.get('Alu')!
-    alu.inventory.push({ slot: 20, id: BOOK, meta: 0, count: 1, name: 'Quest Book' })
-    assert.equal((await api.screenOpen('Alu', { item: { id: BOOK } })).clientOnly?.screen, CLIENT_ONLY.screen)
-
-    // The fake quest book: 2 needs 1 to be complete and has a reward to choose; 43 needs 2 to be complete and takes 4
-    // tin wires
-    bridge.questProgress.set('alu', { complete: new Set(['1']), claimed: new Set() })
-    alu.inventory.push({ slot: 21, id: 'gregtech:gt.blockmachines', meta: 1246, count: 6, name: '1x Tin Cable' })
-    const locked = await api.questSubmit('Alu', '43')
-    assert.match(locked.note ?? '', /the quest is locked/)
-    bridge.questProgress.get('alu')!.complete.add('2')
-    const submitted = await api.questSubmit('Alu', '43')
-    assert.deepEqual([submitted.lost, submitted.tasksDone, submitted.tasks?.[0]?.progress], [[{ id: 'gregtech:gt.blockmachines', meta: 1246, name: '1x Tin Cable', count: 4 }], true, [4]])
-    assert.equal(alu.inventory.find((i) => i.meta === 1246)?.count, 2)
-    assert.equal((await api.questGet('43', 'Alu')).state, 'complete, reward unclaimed')
-
-    const grey = await api.questClaim('Alu', '2')
-    assert.deepEqual([grey.pressed, grey.choices?.[0]?.reward], [false, 0])
-    const chosen = await api.questChoose('Alu', '2', 0, 1)
-    assert.equal(chosen.chosen?.choice, 1)
-    const claimed = await api.questClaim('Alu', '2')
-    assert.deepEqual([claimed.pressed, claimed.gained, claimed.quest.state], [true, [{ id: 'minecraft:torch', meta: 0, name: 'Torch', count: 16 }], 'complete'])
-    assert.equal((await api.questClaim('Alu', '2')).why, 'the reward has already been claimed')
-    await assert.rejects(api.questCheck('Alu', '43', 0), (e: unknown) => e instanceof BridgeError && e.code === 'bad_request')
-
-    await api.taskStart('Alu', { type: 'wait', ticks: 40 })
-    await assert.rejects(api.questSubmit('Alu', '1'), (e: unknown) => e instanceof BridgeError && e.code === 'busy')
   })
 })

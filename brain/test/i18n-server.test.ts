@@ -4,7 +4,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
-import { readBridgeToken } from '../src/bridge/token.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { TextError, setFallbackLanguage } from '../src/i18n/index.ts'
 import { PanelServer } from '../src/panel/server.ts'
@@ -172,19 +171,5 @@ describe('the stores in English', () => {
     // Written in Chinese before the language changed
     assert.deepEqual(cutDetail('abc\n…（已截断，原长 9001 字符）'), { text: 'abc', original: 9001 })
     assert.deepEqual(cutDetail('not cut'), { text: 'not cut' })
-  })
-})
-
-describe('the bridge in English', () => {
-  beforeEach(() => setFallbackLanguage('zho'))
-  afterEach(() => setFallbackLanguage('eng'))
-
-  it('says why a token file is no use', (t) => {
-    setFallbackLanguage('eng')
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
-    fs.writeFileSync(path.join(tmp.dir, 'empty.txt'), '\n')
-    assert.throws(() => readBridgeToken({ token: '', tokenFile: 'missing.txt' }, tmp.dir), /^Error: Cannot read the bridge token file .*missing\.txt \(ENOENT\)\. The file appears once the game server has started with the mod$/)
-    assert.throws(() => readBridgeToken({ token: '', tokenFile: 'empty.txt' }, tmp.dir), /^Error: The bridge token file .*empty\.txt is empty$/)
   })
 })

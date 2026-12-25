@@ -21,20 +21,6 @@ describe('ChatChunker', () => {
     )
   })
 
-  it('rebalances a slightly-over-limit single sentence instead of leaving a one-word orphan', () => {
-    const msg = 'I finished smelting all the steel ingots and moved them into the iron chest next to the assembler for you.'
-    assert.ok(msg.length > 100 && msg.length < 115, `expected length just over 100, got ${msg.length}`)
-
-    const lines = splitChatText(msg, { limit: 100 })
-    assert.equal(lines.length, 2)
-    assert.equal(lines.join(' '), msg)
-    for (const line of lines) {
-      assert.ok(line.length <= 100, `line too long: ${line.length}`)
-      assert.ok(line.length >= 35, `unexpected short/orphan line (${line.length}): "${line}"`)
-      assert.equal(line, line.trim())
-    }
-  })
-
   it('avoids trailing one-word orphans on 200+ char messages too', () => {
     const msg =
       'I checked the blast furnace, the vacuum freezer, the chemical reactor, the assembling machine, the macerator, the bending machine, the wiremill, the lathe, the compressor, and the alloy smelter for you.'

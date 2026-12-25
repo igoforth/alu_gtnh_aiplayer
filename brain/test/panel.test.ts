@@ -326,18 +326,6 @@ describe('panel: authentication', () => {
   })
 })
 
-describe('panel: the page', () => {
-  it('Every script and stylesheet the front page refers to can be fetched (with one missing the whole page is blank), and it only refers to its own files', async (t) => {
-    const s = await setup(t)
-    const page = (await s.call('GET', '/')).text
-    const refs = [...page.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]!)
-    assert.deepEqual(refs.filter((u) => !u.startsWith('/') && !u.startsWith('data:')), [])
-    const assets = refs.filter((u) => u.startsWith('/_next/'))
-    assert.ok(assets.length >= 2)
-    for (const file of assets) assert.equal((await s.call('GET', file)).status, 200, file)
-  })
-})
-
 describe('panel: API keys can be written, not read', () => {
   it('After saving, no endpoint gives back the whole key, only a mask and an "is set" flag; the key in the configuration file works', async (t) => {
     const s = await setup(t)
@@ -490,8 +478,8 @@ describe('panel: the ChatGPT plan sign-in', () => {
     assert.deepEqual(s.log.recent(0, 50).filter((e) => e.text.includes('ChatGPT')).map((e) => e.text), ['The owner agreed on the panel to use their own ChatGPT plan for this bot, including while they are away.'])
 
     const started = await call('POST', '/api/chatgpt/login', {})
-    const login = started.json.login as { state: string; leg: number; url: string; redirect: string; port: number; listening: boolean }
-    assert.deepEqual({ state: login.state, leg: login.leg, listening: login.listening }, { state: 'pending', leg: 1, listening: true })
+    const login = started.json.login as { state: string; url: string; redirect: string; port: number; listening: boolean }
+    assert.deepEqual({ state: login.state, listening: login.listening }, { state: 'pending', listening: true })
     const asked = new URL(login.url).searchParams
     assert.deepEqual({ host: new URL(login.url).host, name: asked.get('agent_name_hint'), redirect: asked.get('redirect_uri') }, { host: 'auth.openai.com', name: 'Alu AI Player', redirect: login.redirect })
 

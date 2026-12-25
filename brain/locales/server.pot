@@ -374,11 +374,11 @@ msgstr ""
 msgid "Sets output_config.effort for adaptive thinking models. default leaves it unset"
 msgstr ""
 
-#: src/llm/chatgpt-account.ts:579
+#: src/llm/chatgpt-account.ts:574
 msgid "Sign-in received."
 msgstr ""
 
-#: src/llm/chatgpt-account.ts:579
+#: src/llm/chatgpt-account.ts:574
 msgid "Sign-in was not completed."
 msgstr ""
 
@@ -816,7 +816,7 @@ msgstr ""
 msgid "This is not a PNG file"
 msgstr ""
 
-#: src/llm/chatgpt-account.ts:567
+#: src/llm/chatgpt-account.ts:562
 msgid "This is not the sign-in page."
 msgstr ""
 
@@ -846,11 +846,11 @@ msgstr ""
 msgid "This provider has no such model"
 msgstr ""
 
-#: src/llm/chatgpt-account.ts:572
+#: src/llm/chatgpt-account.ts:567
 msgid "This sign-in link belongs to another attempt. Go back to the panel and sign in again."
 msgstr ""
 
-#: src/llm/chatgpt-account.ts:576
+#: src/llm/chatgpt-account.ts:571
 msgid "This sign-in was already received."
 msgstr ""
 
@@ -906,7 +906,7 @@ msgstr ""
 msgid "Wrong password"
 msgstr ""
 
-#: src/llm/chatgpt-account.ts:554
+#: src/llm/chatgpt-account.ts:549
 msgid "You can close this tab and go back to the panel."
 msgstr ""
 

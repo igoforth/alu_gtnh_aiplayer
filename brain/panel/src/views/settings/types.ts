@@ -44,8 +44,6 @@ export type Options = Record<string, unknown>
 export interface ChatGptLogin {
   id: string
   state: 'pending' | 'exchanging' | 'done' | 'failed' | 'cancelled'
-  /** 1: the first page; 2: the second page, after ChatGPT registered the app but refused the first page's code. */
-  leg: 1 | 2
   /** While it waits: the page to open, the address the browser ends on, and its port. */
   url?: string
   redirect?: string

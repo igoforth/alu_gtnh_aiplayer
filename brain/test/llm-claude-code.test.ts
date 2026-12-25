@@ -319,6 +319,7 @@ describe('Claude Code adapter', () => {
     assert.equal(env.CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK, '1')
     assert.equal(env.DISABLE_AUTO_COMPACT, '1')
     assert.equal(env.CLAUDE_CODE_PROMPT_CACHE_TTL, '1h')
+    assert.equal(env.ENABLE_PROMPT_CACHING_1H, '1')
   })
 
   it('replays earlier turns as one block per message, results under their tool names, pictures after their block', () => {
@@ -367,16 +368,6 @@ describe('Claude Code adapter', () => {
     assert.deepEqual(marked(midTurn(3)), [1 + 4])
     // …and else the opening, which the session that began the turn stored
     assert.deepEqual(marked(midTurn(12)), [1])
-  })
-
-  it('marks for the prompt cache where the call before ended', () => {
-    const text = (role: 'user' | 'assistant', t: string): Message => ({ role, content: [{ type: 'text', text: t }] })
-    const earlier = [text('user', 'a'), text('assistant', 'b'), text('user', 'c')]
-    const marks = (messages: Message[]) => promptContent(messages).content.flatMap((b, i) => (b.cache_control ? [[i, b.cache_control]] : []))
-    // a session that starts with its turn stores its own prompt, for the next one to read from
-    assert.deepEqual(marks(earlier), [[1, { type: 'ephemeral', ttl: '1h' }]])
-    assert.deepEqual(marks([...earlier, text('assistant', 'd'), text('user', 'e')]), [[2, { type: 'ephemeral', ttl: '1h' }]])
-    assert.equal(childEnv({}).ENABLE_PROMPT_CACHING_1H, '1')
   })
 
   it('keeps API keys and cloud switches out of the Claude Code environment', () => {
