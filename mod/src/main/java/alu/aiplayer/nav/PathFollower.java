@@ -1,6 +1,7 @@
 package alu.aiplayer.nav;
 
 import java.util.List;
+import java.util.Locale;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockDoor;
@@ -11,7 +12,10 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 import net.minecraftforge.fluids.IFluidBlock;
 
+import alu.aiplayer.AiPlayerMod;
+import alu.aiplayer.act.ContainerSession;
 import alu.aiplayer.act.Digger;
+import alu.aiplayer.act.Elevators;
 import alu.aiplayer.act.ItemFilter;
 import alu.aiplayer.act.Placer;
 import alu.aiplayer.act.Reach;
@@ -49,7 +53,8 @@ public final class PathFollower {
 
     private final Bot bot;
     private final List<Step> steps;
-    private final int ox, oy, oz;
+    /** Where the path begins, as the step before its first. */
+    private final Step start;
     private final NavWorld.BreakRule rule;
     private final boolean gentle;
     private final boolean swim;
@@ -57,9 +62,7 @@ public final class PathFollower {
     private final TerrainLog log;
     private final WalkReport report;
     /** The block being dug out of the way, as it was before digging started. */
-    private int[] digging;
-    private net.minecraft.block.Block diggingBlock;
-    private int diggingMeta;
+    private TerrainLog.Cell digging;
     private int index;
     private int stepTicks;
     private int pushTicks;
@@ -97,17 +100,16 @@ public final class PathFollower {
     public String failMessage;
     public String failBlock;
 
-    public PathFollower(Bot bot, List<Step> steps, int ox, int oy, int oz, NavWorld.BreakRule rule, boolean gentle,
-        TerrainLog log, WalkReport report, boolean swim, int maxDrop) {
+    /** @param steps a path that begins where the bot is now */
+    public PathFollower(Bot bot, List<Step> steps, NavWorld.BreakRule rule, boolean gentle, WalkReport report,
+        boolean swim, int maxDrop) {
         this.swim = swim;
-        this.log = log;
+        this.log = bot.terrain();
         this.report = report;
         this.gentle = gentle;
         this.bot = bot;
         this.steps = steps;
-        this.ox = ox;
-        this.oy = oy;
-        this.oz = oz;
+        this.start = new Step(bot.blockX(), bot.blockY(), bot.blockZ(), (byte) 0);
         this.rule = rule;
         this.digger = new Digger(bot, maxDrop);
     }
@@ -126,62 +128,67 @@ public final class PathFollower {
     }
 
     /** The step did not work out: notes what the walk knows about it, for a failure that has to say why. */
-    private Status blocked(String why, int[] cell) {
+    private Status blocked(String why, int... cell) {
         Step s = steps.get(Math.min(index, steps.size() - 1));
+        World w = bot.player().worldObj;
         String block = null;
-        if (cell != null && cell.length == 3) {
-            World w = bot.player().worldObj;
-            if (w.blockExists(cell[0], cell[1], cell[2])) {
-                block = alu.aiplayer.util.Names.blockId(w.getBlock(cell[0], cell[1], cell[2])) + "/"
-                    + w.getBlockMetadata(cell[0], cell[1], cell[2]);
-            }
+        if (cell.length == 3 && w.blockExists(cell[0], cell[1], cell[2])) {
+            TerrainLog.Cell there = new TerrainLog.Cell(w, cell[0], cell[1], cell[2]);
+            block = there.id + "/" + there.meta;
         }
         report.blocked(moveName(s.move), s.x, s.y, s.z, why, cell, block);
         return Status.BLOCKED;
     }
 
     private static String moveName(byte move) {
-        switch (move) {
-            case PathSearch.TRAVERSE:
-                return "walk";
-            case PathSearch.ASCEND:
-                return "step up";
-            case PathSearch.DESCEND:
-                return "step down";
-            case PathSearch.PILLAR:
-                return "stack a block to climb";
-            case PathSearch.DIG_DOWN:
-                return "dig down";
-            case PathSearch.ELEVATOR:
-                return "ride an elevator";
-            case PathSearch.CLIMB_UP:
-                return "climb up";
-            case PathSearch.CLIMB_DOWN:
-                return "climb down";
-            case PathSearch.SWIM:
-                return "swim";
-            case PathSearch.FLY:
-                return "fly";
-            case PathSearch.LEAP:
-                return "jump across";
-            default:
-                return "move";
-        }
+        return switch (move) {
+            case PathSearch.TRAVERSE -> "walk";
+            case PathSearch.ASCEND -> "step up";
+            case PathSearch.DESCEND -> "step down";
+            case PathSearch.PILLAR -> "stack a block to climb";
+            case PathSearch.DIG_DOWN -> "dig down";
+            case PathSearch.ELEVATOR -> "ride an elevator";
+            case PathSearch.CLIMB_UP -> "climb up";
+            case PathSearch.CLIMB_DOWN -> "climb down";
+            case PathSearch.SWIM -> "swim";
+            case PathSearch.FLY -> "fly";
+            case PathSearch.LEAP -> "jump across";
+            default -> "move";
+        };
+    }
+
+    /** The step before the current one: where the bot comes from. */
+    private Step previous() {
+        return index == 0 ? start : steps.get(index - 1);
+    }
+
+    /** The world as it is now, by the rules of this walk. */
+    private NavWorld look(EntityPlayerMP p) {
+        return new NavWorld(p, rule, gentle, bot.scaffoldCells(), bot.shutDoors());
+    }
+
+    private void head(EntityPlayerMP p, int x, int z) {
+        bot.motion.moveToward(p, x + 0.5, z + 0.5);
+    }
+
+    /** Heads for the middle of a column unless the bot is that close to it already; whether it had to. */
+    private boolean centering(EntityPlayerMP p, int x, int z, double tolerance) {
+        if (centered(p, x, z, tolerance)) return false;
+        head(p, x, z);
+        return true;
     }
 
     public Status tick() {
         if (index >= steps.size()) return Status.ARRIVED;
         EntityPlayerMP p = bot.player();
         Step s = steps.get(index);
-        int px = index == 0 ? ox : steps.get(index - 1).x;
-        int py = index == 0 ? oy : steps.get(index - 1).y;
-        int pz = index == 0 ? oz : steps.get(index - 1).z;
+        Step from = previous();
 
         if (digger.busy()) {
             if (p.isInWater()) bot.motion.jump = true;
             Digger.Status ds = digger.tick();
             if (ds == Digger.Status.DONE && digging != null) {
-                log.dug(digging[0], digging[1], digging[2], diggingBlock, diggingMeta);
+                log.dug(digging);
                 digging = null;
             }
             if (ds == Digger.Status.FAILED) {
@@ -189,9 +196,9 @@ public final class PathFollower {
                 failMessage = digger.failMessage;
                 failBlock = digger.failBlock;
                 if ("no_tool".equals(failCode)) return Status.FAILED;
-                int[] cell = digging;
+                TerrainLog.Cell cell = digging;
                 digging = null;
-                return blocked("digging it out of the way failed (" + failCode + ": " + failMessage + ")", cell);
+                return blocked("digging it out of the way failed (" + failCode + ": " + failMessage + ")", cell.x, cell.y, cell.z);
             }
             return Status.MOVING;
         }
@@ -222,41 +229,29 @@ public final class PathFollower {
             // one tick of braking in every block, and a run that breaks off and starts again each time.
             return tick();
         }
-        if (++stepTicks > limit(s) + longWayTicks) {
-            return blocked(
-                "not completed within " + (limit(s) + longWayTicks)
-                    + " ticks"
-                    + (p.isCollidedHorizontally ? ", pushing against something" : ""),
-                null);
+        int limit = limit(s) + longWayTicks;
+        if (++stepTicks > limit) {
+            String pushing = p.isCollidedHorizontally ? ", pushing against something" : "";
+            return blocked("not completed within " + limit + " ticks" + pushing);
         }
 
         if (settling(p, s)) return Status.MOVING;
         if (s.move == PathSearch.FLY) return fly(p);
         // Walking is done on the ground: let go of the flight and come down the little that is left.
         if (p.capabilities.isFlying) bot.fly(false);
-        NavWorld nav = new NavWorld(p, rule, gentle, bot.scaffoldCells(), bot.shutDoors());
-        if (s.move == PathSearch.ELEVATOR) return ride(p, s, px, py, pz);
-        if (s.move == PathSearch.LEAP) return leap(nav, p, s, px, py, pz);
-        int[] blocked = firstBlocked(nav, s, px, py, pz);
+        NavWorld nav = look(p);
+        if (s.move == PathSearch.ELEVATOR) return ride(p, s, from);
+        if (s.move == PathSearch.LEAP) return leap(nav, p, s, from);
+        int[] blocked = firstBlocked(nav, s, from);
         if (blocked != null) {
-            if (blocked.length == 3 && nav.cls(blocked[0], blocked[1], blocked[2]) == NavWorld.DOOR) {
-                return openDoor(p, blocked);
-            }
-            if (blocked.length == 0) return blocked("something is in the way that digging cannot open", null);
-            if (nav.breakCost(blocked[0], blocked[1], blocked[2]) < 0) {
-                return blocked("this walk may not or cannot dig what is in the way", blocked);
-            }
-            if (s.move == PathSearch.DIG_DOWN && !centered(p, px, pz, 0.18)) {
-                bot.motion.moveToward(p, px + 0.5, pz + 0.5);
-                return Status.MOVING;
-            }
-            if (!Reach.canReach(p, blocked[0], blocked[1], blocked[2])) {
-                return blocked("what is in the way is out of reach to dig", blocked);
-            }
-            digging = blocked;
-            diggingBlock = p.worldObj.getBlock(blocked[0], blocked[1], blocked[2]);
-            diggingMeta = p.worldObj.getBlockMetadata(blocked[0], blocked[1], blocked[2]);
-            digger.begin(blocked[0], blocked[1], blocked[2]);
+            if (blocked.length == 0) return blocked("something is in the way that digging cannot open");
+            int x = blocked[0], y = blocked[1], z = blocked[2];
+            if (nav.cls(x, y, z) == NavWorld.DOOR) return openDoor(p, x, y, z);
+            if (nav.breakCost(x, y, z) < 0) return blocked("this walk may not or cannot dig what is in the way", blocked);
+            if (s.move == PathSearch.DIG_DOWN && centering(p, from.x, from.z, 0.18)) return Status.MOVING;
+            if (!Reach.canReach(p, x, y, z)) return blocked("what is in the way is out of reach to dig", blocked);
+            digging = new TerrainLog.Cell(p.worldObj, x, y, z);
+            digger.begin(x, y, z);
             stepTicks = 0;
             return Status.MOVING;
         }
@@ -265,47 +260,38 @@ public final class PathFollower {
         // near its top, where the body still stands a block higher than the cells this step was planned through;
         // pushing against whatever is beside that block makes a player on a ladder climb, back up to where it came
         // from. So slide on until the body is down in the cell, and only then push off.
-        if (index > 0 && steps.get(index - 1).move == PathSearch.CLIMB_DOWN
+        if (from.move == PathSearch.CLIMB_DOWN
             && s.move != PathSearch.CLIMB_UP
             && s.move != PathSearch.CLIMB_DOWN
             && p.isOnLadder()
-            && p.posY > py + LADDER_LEAVE_HEIGHT) {
-            if (!centered(p, px, pz, 0.15)) bot.motion.moveToward(p, px + 0.5, pz + 0.5);
+            && p.posY > from.y + LADDER_LEAVE_HEIGHT) {
+            centering(p, from.x, from.z, 0.15);
             return Status.MOVING;
         }
         if (p.isInWater()) bot.motion.jump = !swim || p.posY < s.y + 0.1;
         switch (s.move) {
-            case PathSearch.SWIM:
-                if (!centered(p, s.x, s.z, 0.2)) bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
-                break;
-            case PathSearch.CLIMB_UP:
-                return climbUp(p, s, px, py, pz);
-            case PathSearch.CLIMB_DOWN:
-                // Let go: the ladder lets the bot down slowly. Keep to the column without pushing into the wall,
-                // which would make it climb again.
-                if (!centered(p, s.x, s.z, 0.15)) bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
-                break;
-            case PathSearch.ASCEND:
-                bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+            case PathSearch.SWIM -> centering(p, s.x, s.z, 0.2);
+            case PathSearch.CLIMB_UP -> climbUp(p, s, from);
+            // Let go: the ladder lets the bot down slowly. Keep to the column without pushing into the wall,
+            // which would make it climb again.
+            case PathSearch.CLIMB_DOWN -> centering(p, s.x, s.z, 0.15);
+            case PathSearch.ASCEND -> {
+                head(p, s.x, s.z);
                 if ((p.onGround || p.isInWater()) && s.y - p.posY > 0.6) bot.motion.jump = true;
-                break;
-            case PathSearch.PILLAR:
+            }
+            case PathSearch.PILLAR -> {
                 return pillar(p, s);
-            case PathSearch.DIG_DOWN:
-                // The floor is gone; gravity does the rest.
-                if (!centered(p, s.x, s.z, 0.25)) bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
-                break;
-            default:
-                bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+            }
+            // The floor is gone; gravity does the rest.
+            case PathSearch.DIG_DOWN -> centering(p, s.x, s.z, 0.25);
+            default -> {
+                head(p, s.x, s.z);
                 // Pushing against something low the planner did not model (a rim, a snow drift): hop over it.
-                if (p.isCollidedHorizontally && p.onGround) {
-                    if (++pushTicks > 4) bot.motion.jump = true;
-                } else {
-                    pushTicks = 0;
-                }
+                if (!p.isCollidedHorizontally || !p.onGround) pushTicks = 0;
+                else if (++pushTicks > 4) bot.motion.jump = true;
                 bot.motion.sprint = pushTicks == 0 && p.onGround
                     && (straightAhead(p, SPRINT_CLEAR_STEPS) || (straightWay && sprintRoom(p, s)));
-                break;
+            }
         }
         return Status.MOVING;
     }
@@ -314,17 +300,16 @@ public final class PathFollower {
      * Climbs into the ladder cell above: pushes toward the wall the ladder hangs on, which is what makes a player
      * climb. From the ground under a ladder that starts at head height, jumps to catch it.
      */
-    private Status climbUp(EntityPlayerMP p, Step s, int px, int py, int pz) {
+    private void climbUp(EntityPlayerMP p, Step s, Step from) {
         int[] wall = NavWorld.climbWall(p.worldObj, s.x, s.y, s.z);
-        if (wall == null) wall = NavWorld.climbWall(p.worldObj, px, py, pz);
+        if (wall == null) wall = NavWorld.climbWall(p.worldObj, from.x, from.y, from.z);
         if (wall != null) {
             // Aim at the wall's middle: that keeps the bot in the column while it presses into the ladder.
             bot.motion.moveToward(p, s.x + 0.5 + wall[0] * 0.9, s.z + 0.5 + wall[1] * 0.9);
-        } else if (!centered(p, s.x, s.z, 0.2)) {
-            bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+        } else {
+            centering(p, s.x, s.z, 0.2);
         }
         if (p.onGround) bot.motion.jump = true;
-        return Status.MOVING;
     }
 
     /**
@@ -340,25 +325,25 @@ public final class PathFollower {
      * would not carry it past the middle of the floor it lands on. That floor may lie at an angle, higher or lower.
      * A jump that comes down anywhere else is told to the navigator, with how it left the floor and where it came down.
      */
-    private Status leap(NavWorld nav, EntityPlayerMP p, Step s, int px, int py, int pz) {
-        int ox = s.x - px, oz = s.z - pz;
+    private Status leap(NavWorld nav, EntityPlayerMP p, Step s, Step from) {
+        int ox = s.x - from.x, oz = s.z - from.z;
         Leaps.Offset o = Leaps.offset(ox, oz);
-        if (o == null) return blocked("the jump across is not one the body makes", null);
+        if (o == null) return blocked("the jump across is not one the body makes");
         double length = o.length, ux = ox / length, uz = oz / length;
         double pace = bot.motion.pace(p);
         // How the jump is made is settled once, before it starts: what changes on the way (food spent by the jump
         // itself) does not unmake a jump that is under way.
         if (leapJump == null) {
-            double rise = s.y + nav.floorHeightFrom(s.x, s.y, s.z, ux, uz) - py;
-            leapJump = Leaps.jump(o, rise, bot.motion.canSprint(p), pace, nav.ground(px, py, pz, o));
+            double rise = s.y + nav.floorHeightFrom(s.x, s.y, s.z, ux, uz) - from.y;
+            leapJump = Leaps.jump(o, rise, bot.motion.canSprint(p), pace, nav.ground(from.x, from.y, from.z, o));
         }
         Leaps.Jump jump = leapJump;
         if (jump == null) {
-            return blocked("the jump across cannot be made as things are now (no run, or less floor to run on)", null);
+            return blocked("the jump across cannot be made as things are now (no run, or less floor to run on)");
         }
         boolean run = jump.run;
         double last = jump.last;
-        double rx = p.posX - (px + 0.5), rz = p.posZ - (pz + 0.5);
+        double rx = p.posX - (from.x + 0.5), rz = p.posZ - (from.z + 0.5);
         double along = rx * ux + rz * uz;
         double speed = p.motionX * ux + p.motionZ * uz;
         // Coming at the gap already, on its line and at speed: that is the run. Stopping to line up is for a body
@@ -370,7 +355,7 @@ public final class PathFollower {
         }
         if (leapStage == 0) {
             // The start is on the line of the jump, which is not the middle of a cell when the line is slanted.
-            double fx = px + 0.5 - jump.back * ux, fz = pz + 0.5 - jump.back * uz;
+            double fx = from.x + 0.5 - jump.back * ux, fz = from.z + 0.5 - jump.back * uz;
             double dx = p.posX - fx, dz = p.posZ - fz;
             if (!p.onGround || dx * dx + dz * dz > 0.1 * 0.1) {
                 bot.motion.moveToward(p, fx, fz);
@@ -383,7 +368,7 @@ public final class PathFollower {
             stepTicks = 0;
         }
         if (leapStage == 1) {
-            bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+            head(p, s.x, s.z);
             bot.motion.sprint = run;
             // The last tick on the floor: the next step would carry the body off it, or off whatever it stands on.
             // A step down within half a block is still floor to go on over.
@@ -392,7 +377,7 @@ public final class PathFollower {
                 leapStage = 2;
                 leapAirTicks = 0;
                 leapTookOff = String.format(
-                    java.util.Locale.ROOT,
+                    Locale.ROOT,
                     "left the floor %.2f along and %.2f beside the line of the jump, at %.3f a tick along it and %.3f across, %s, %s, after %d ticks of the step",
                     along,
                     aside,
@@ -406,8 +391,8 @@ public final class PathFollower {
         }
         if (p.onGround || p.isInWater()) {
             // Still on the floor it left: the jump has not happened yet (something overhead, a tick late).
-            if (p.onGround && along < last + 0.1 && p.posY > py - 0.75) {
-                bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+            if (p.onGround && along < last + 0.1 && p.posY > from.y - 0.75) {
+                head(p, s.x, s.z);
                 bot.motion.sprint = run;
                 bot.motion.jump = true;
                 return Status.MOVING;
@@ -416,25 +401,25 @@ public final class PathFollower {
             if (p.onGround && Math.abs(p.posY - s.y) <= 0.75
                 && Math.abs(p.posX - (s.x + 0.5)) < 0.8
                 && Math.abs(p.posZ - (s.z + 0.5)) < 0.8) {
-                bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+                head(p, s.x, s.z);
                 return Status.MOVING;
             }
-            missedLeap = new int[] { px, py, pz, s.x, s.y, s.z };
+            missedLeap = new int[] { from.x, from.y, from.z, s.x, s.y, s.z };
             String how = String.format(
-                java.util.Locale.ROOT,
+                Locale.ROOT,
                 "came down at (%.2f, %.2f, %.2f)%s",
                 p.posX,
                 p.posY,
                 p.posZ,
                 leapTookOff == null ? "" : "; it " + leapTookOff);
             logJump(p, s, "missed");
-            return blocked("the jump across did not reach the other side: " + how, null);
+            return blocked("the jump across did not reach the other side: " + how);
         }
         // With the keys let go a body in the air goes its speed in the next tick and 0.91 of the last in each after:
         // how far that still takes it in the ticks left of the jump.
         double glide = (1 - Math.pow(0.91, Math.max(0, jump.airTicks - ++leapAirTicks))) / 0.09;
         if (along + speed * glide < length) {
-            bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+            head(p, s.x, s.z);
             bot.motion.sprint = run;
         }
         return Status.MOVING;
@@ -443,9 +428,9 @@ public final class PathFollower {
     private void logJump(EntityPlayerMP p, Step s, String outcome) {
         if (!LOG_JUMPS) return;
         Leaps.Jump j = leapJump;
-        alu.aiplayer.AiPlayerMod.LOG.info(
+        AiPlayerMod.LOG.info(
             String.format(
-                java.util.Locale.ROOT,
+                Locale.ROOT,
                 "jump %s to (%d,%d,%d): %s; planned %s, %d back, %.2f to spare, %d ticks in the air; %s at (%.2f, %.2f, %.2f) after %d ticks in the air",
                 p.getCommandSenderName(),
                 s.x,
@@ -497,7 +482,7 @@ public final class PathFollower {
         if (walkLookedFrom == index && ++walkLooked < WALK_LOOK_EVERY) return false;
         walkLookedFrom = index;
         walkLooked = 0;
-        if ((index == 0 ? oy : steps.get(index - 1).y) != s.y || !plainGround(p, s)) return false;
+        if (previous().y != s.y || !plainGround(p, s)) return false;
         int last = index;
         while (last + 1 < steps.size() && last < index + WALK_LOOK_AHEAD) {
             Step next = steps.get(last + 1);
@@ -505,7 +490,7 @@ public final class PathFollower {
             last++;
         }
         if (last == index) return false;
-        NavWorld nav = new NavWorld(p, rule, gentle, bot.scaffoldCells(), bot.shutDoors());
+        NavWorld nav = look(p);
         for (int j = last; j > index; j--) {
             Step to = steps.get(j);
             if (!floorAllTheWay(nav, p, to)) continue;
@@ -533,12 +518,18 @@ public final class PathFollower {
             double x = p.posX + dx * i / n, z = p.posZ + dz * i / n;
             int mx = MathHelper.floor_double(x), mz = MathHelper.floor_double(z);
             if (nav.cls(mx, s.y - 1, mz) != NavWorld.SOLID || nav.nearHazard(mx, s.y, mz)) return false;
-            int x0 = MathHelper.floor_double(x - WALK_ROOM_BESIDE), x1 = MathHelper.floor_double(x + WALK_ROOM_BESIDE);
-            int z0 = MathHelper.floor_double(z - WALK_ROOM_BESIDE), z1 = MathHelper.floor_double(z + WALK_ROOM_BESIDE);
-            for (int cx = x0; cx <= x1; cx++) {
-                for (int cz = z0; cz <= z1; cz++) {
-                    if (nav.cls(cx, s.y, cz) != NavWorld.OPEN || nav.cls(cx, s.y + 1, cz) != NavWorld.OPEN) return false;
-                }
+            if (!open(nav, x, z, WALK_ROOM_BESIDE, s.y, s.y + 1)) return false;
+        }
+        return true;
+    }
+
+    /** Whether every cell that comes this near to a point across is open, from one height to another. */
+    private static boolean open(NavWorld nav, double x, double z, double beside, int y0, int y1) {
+        int x0 = MathHelper.floor_double(x - beside), x1 = MathHelper.floor_double(x + beside);
+        int z0 = MathHelper.floor_double(z - beside), z1 = MathHelper.floor_double(z + beside);
+        for (int cx = x0; cx <= x1; cx++) {
+            for (int cz = z0; cz <= z1; cz++) {
+                for (int cy = y0; cy <= y1; cy++) if (nav.cls(cx, cy, cz) != NavWorld.OPEN) return false;
             }
         }
         return true;
@@ -587,10 +578,10 @@ public final class PathFollower {
         if (!p.capabilities.isFlying) {
             // Down already, beside the middle of the cell the flight ends in: the rest is a step on foot.
             if (lands && p.onGround && MathHelper.floor_double(p.posX) == s.x && MathHelper.floor_double(p.posZ) == s.z) {
-                bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+                head(p, s.x, s.z);
                 return Status.MOVING;
             }
-            if (!p.capabilities.allowFlying) return blocked("the bot may no longer fly", null);
+            if (!p.capabilities.allowFlying) return blocked("the bot may no longer fly");
             if (p.onGround) {
                 bot.motion.jump = true;
                 return Status.MOVING;
@@ -602,7 +593,7 @@ public final class PathFollower {
             int last = lastOfFlight();
             int furthest = Math.min(last, index + FLY_LOOK_AHEAD);
             int aim = index;
-            NavWorld nav = new NavWorld(p, rule, gentle, bot.scaffoldCells(), bot.shutDoors());
+            NavWorld nav = look(p);
             for (int j = furthest; j > index; j--) {
                 if (clearFlight(nav, p, steps.get(j))) {
                     aim = j;
@@ -638,7 +629,7 @@ public final class PathFollower {
         if (over || Math.abs(p.posY - lineY) > 1.0) return Status.MOVING;
         double toward = (p.motionX * (s.x + 0.5 - p.posX) + p.motionZ * (s.z + 0.5 - p.posZ)) / across;
         double fastest = flyThrough ? Double.MAX_VALUE : Math.max(FLY_SLOWEST, across * FLY_SLOWING);
-        if (toward < fastest) bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+        if (toward < fastest) head(p, s.x, s.z);
         return Status.MOVING;
     }
 
@@ -656,16 +647,8 @@ public final class PathFollower {
         int n = Math.max(1, (int) Math.ceil(Math.sqrt(dx * dx + dy * dy + dz * dz) * 2));
         for (int i = 1; i <= n; i++) {
             double x = p.posX + dx * i / n, y = p.posY + dy * i / n, z = p.posZ + dz * i / n;
-            int x0 = MathHelper.floor_double(x - FLY_ROOM_BESIDE), x1 = MathHelper.floor_double(x + FLY_ROOM_BESIDE);
-            int z0 = MathHelper.floor_double(z - FLY_ROOM_BESIDE), z1 = MathHelper.floor_double(z + FLY_ROOM_BESIDE);
             int y0 = MathHelper.floor_double(y + 0.05), y1 = MathHelper.floor_double(y + FLY_ROOM_ABOVE);
-            for (int cx = x0; cx <= x1; cx++) {
-                for (int cz = z0; cz <= z1; cz++) {
-                    for (int cy = y0; cy <= y1; cy++) {
-                        if (nav.cls(cx, cy, cz) != NavWorld.OPEN) return false;
-                    }
-                }
-            }
+            if (!open(nav, x, z, FLY_ROOM_BESIDE, y0, y1)) return false;
         }
         return true;
     }
@@ -686,33 +669,29 @@ public final class PathFollower {
     private static final double FLY_SLOWEST = 0.12;
 
     /** Right-clicks a closed door in the way. One that stays shut after two tries is remembered as a wall. */
-    private Status openDoor(EntityPlayerMP p, int[] door) {
-        if (!Reach.canReach(p, door[0], door[1], door[2])) return blocked("a shut door in the way is out of reach", door);
-        if (doorTries >= 2 || bot.clickWasRefused(door[0], door[1], door[2])) {
-            bot.noteShutDoor(door[0], door[1], door[2]);
-            return blocked("a door in the way stays shut", door);
+    private Status openDoor(EntityPlayerMP p, int x, int y, int z) {
+        if (!Reach.canReach(p, x, y, z)) return blocked("a shut door in the way is out of reach", x, y, z);
+        if (doorTries >= 2 || bot.clickWasRefused(x, y, z)) {
+            bot.noteShutDoor(x, y, z);
+            return blocked("a door in the way stays shut", x, y, z);
         }
         doorTries++;
-        alu.aiplayer.act.ContainerSession.clickEmptyHanded(bot, door[0], door[1], door[2]);
-        bot.noteOpenedDoor(door[0], door[1], door[2]);
+        ContainerSession.clickEmptyHanded(bot, x, y, z);
+        bot.noteOpenedDoor(x, y, z);
         doorWait = 8;
         stepTicks = 0;
         return Status.MOVING;
     }
 
     /** Stands in the middle of the elevator block and asks to be taken up or down. */
-    private Status ride(EntityPlayerMP p, Step s, int px, int py, int pz) {
-        if (!centered(p, px, pz, 0.25)) {
-            bot.motion.moveToward(p, px + 0.5, pz + 0.5);
-            return Status.MOVING;
-        }
-        if (!p.onGround) return Status.MOVING;
+    private Status ride(EntityPlayerMP p, Step s, Step from) {
+        if (centering(p, from.x, from.z, 0.25) || !p.onGround) return Status.MOVING;
         if (rideWait > 0) {
             // Asked already: the server either moved the bot (and this step has been arrived at) or declined.
-            if (--rideWait == 0) return blocked("the elevator did not carry the bot", new int[] { px, py - 1, pz });
+            if (--rideWait == 0) return blocked("the elevator did not carry the bot", from.x, from.y - 1, from.z);
             return Status.MOVING;
         }
-        alu.aiplayer.act.Elevators.ride(p, px, py - 1, pz, s.y > py);
+        Elevators.ride(p, from.x, from.y - 1, from.z, s.y > from.y);
         rideWait = 15;
         stepTicks = 0;
         return Status.MOVING;
@@ -720,14 +699,9 @@ public final class PathFollower {
 
     private Status pillar(EntityPlayerMP p, Step s) {
         int cellY = s.y - 1; // the cell the feet are leaving, where the block goes
-        if (!centered(p, s.x, s.z, 0.2) && p.onGround) {
-            bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
-            return Status.MOVING;
-        }
-        if (!Placer.isReplaceable(p.worldObj, s.x, cellY, s.z)) {
-            // Already placed; just land on it.
-            return Status.MOVING;
-        }
+        if (p.onGround && centering(p, s.x, s.z, 0.2)) return Status.MOVING;
+        // Already placed: just land on it.
+        if (!Placer.isReplaceable(p.worldObj, s.x, cellY, s.z)) return Status.MOVING;
         if (p.onGround) {
             bot.motion.jump = true;
             return Status.MOVING;
@@ -743,9 +717,8 @@ public final class PathFollower {
             if (r == Placer.Result.PLACED) {
                 bot.noteScaffold(s.x, cellY, s.z);
                 log.placed(p.worldObj, s.x, cellY, s.z);
-            }
-            else if (r != Placer.Result.IN_THE_WAY) {
-                return blocked("the climbing block could not be placed", new int[] { s.x, cellY, s.z });
+            } else if (r != Placer.Result.IN_THE_WAY) {
+                return blocked("the climbing block could not be placed", s.x, cellY, s.z);
             }
         }
         return Status.MOVING;
@@ -755,39 +728,30 @@ public final class PathFollower {
      * The first cell that has to be opened for this step and is not. An empty array means something is in the way
      * that digging cannot fix.
      */
-    private int[] firstBlocked(NavWorld nav, Step s, int px, int py, int pz) {
+    private static int[] firstBlocked(NavWorld nav, Step s, Step from) {
+        int[] feet = { s.x, s.y, s.z }, head = { s.x, s.y + 1, s.z }, closed = {};
+        boolean open = nav.passable(s.x, s.y, s.z);
+        boolean enter = open || nav.cls(s.x, s.y, s.z) == NavWorld.SLAB;
+        boolean headOpen = nav.passable(s.x, s.y + 1, s.z);
         switch (s.move) {
-            case PathSearch.TRAVERSE:
-                if (!nav.passable(s.x, s.y + 1, s.z)) return new int[] { s.x, s.y + 1, s.z };
-                if (nav.cls(s.x, s.y, s.z) == NavWorld.SLAB) return null;
-                if (!nav.passable(s.x, s.y, s.z)) return new int[] { s.x, s.y, s.z };
-                return null;
             case PathSearch.ASCEND:
-                if (!nav.passable(px, py + 2, pz)) return new int[] { px, py + 2, pz };
-                if (!nav.passable(s.x, s.y + 1, s.z)) return new int[] { s.x, s.y + 1, s.z };
-                if (nav.cls(s.x, s.y, s.z) == NavWorld.SLAB) return null;
-                if (!nav.passable(s.x, s.y, s.z)) return new int[] { s.x, s.y, s.z };
-                return null;
+                if (!nav.passable(from.x, from.y + 2, from.z)) return new int[] { from.x, from.y + 2, from.z };
+                // then as on the level
+            case PathSearch.TRAVERSE:
+                return !headOpen ? head : enter ? null : feet;
             case PathSearch.DESCEND:
-                if (!nav.passable(s.x, py + 1, s.z)) return new int[] { s.x, py + 1, s.z };
-                if (!nav.passable(s.x, py, s.z)) return new int[] { s.x, py, s.z };
-                for (int y = py - 1; y > s.y; y--) {
-                    if (!nav.passable(s.x, y, s.z)) return new int[0];
+                for (int y = from.y + 1; y > s.y; y--) {
+                    if (!nav.passable(s.x, y, s.z)) return y >= from.y ? new int[] { s.x, y, s.z } : closed;
                 }
-                if (nav.cls(s.x, s.y, s.z) != NavWorld.SLAB && !nav.passable(s.x, s.y, s.z)) return new int[0];
-                return null;
+                return enter ? null : closed;
             case PathSearch.PILLAR:
-                if (!nav.passable(s.x, s.y + 1, s.z)) return new int[] { s.x, s.y + 1, s.z };
-                return null;
+                return headOpen ? null : head;
             case PathSearch.DIG_DOWN:
-                if (!nav.passable(s.x, s.y, s.z)) return new int[] { s.x, s.y, s.z };
-                return null;
+                return open ? null : feet;
             case PathSearch.SWIM:
-                return nav.passable(s.x, s.y, s.z) && nav.passable(s.x, s.y + 1, s.z) ? null : new int[0];
+                return open && headOpen ? null : closed;
             case PathSearch.CLIMB_UP:
-                if (!nav.passable(s.x, s.y + 1, s.z)) return new int[] { s.x, s.y + 1, s.z };
-                if (!nav.passable(s.x, s.y, s.z)) return new int[0];
-                return null;
+                return !headOpen ? head : open ? null : closed;
             default:
                 return null;
         }
@@ -819,15 +783,14 @@ public final class PathFollower {
             .config().sprint || index + more >= steps.size()) return false;
         Step s = steps.get(index);
         if (s.move != PathSearch.TRAVERSE) return false;
-        int dx = s.x - (index == 0 ? ox : steps.get(index - 1).x);
-        int dz = s.z - (index == 0 ? oz : steps.get(index - 1).z);
-        if (s.y != (index == 0 ? oy : steps.get(index - 1).y) || !plainGround(p, s)) return false;
-        Step from = s;
+        Step from = previous();
+        int dx = s.x - from.x, dz = s.z - from.z;
+        if (s.y != from.y || !plainGround(p, s)) return false;
+        from = s;
         for (int i = 1; i <= more; i++) {
             Step next = steps.get(index + i);
-            if (next.move != PathSearch.TRAVERSE || next.y != s.y || next.x - from.x != dx || next.z - from.z != dz)
-                return false;
-            if (!plainGround(p, next)) return false;
+            if (next.move != PathSearch.TRAVERSE || next.y != s.y || next.x - from.x != dx || next.z - from.z != dz
+                || !plainGround(p, next)) return false;
             from = next;
         }
         return true;
@@ -867,15 +830,14 @@ public final class PathFollower {
         if (s.move == PathSearch.CLIMB_UP || s.move == PathSearch.CLIMB_DOWN
             || next.move == PathSearch.CLIMB_UP
             || next.move == PathSearch.CLIMB_DOWN) return false;
-        int px = index == 0 ? ox : steps.get(index - 1).x;
-        int pz = index == 0 ? oz : steps.get(index - 1).z;
+        Step from = previous();
         // Keep walking through cells that lie on a straight line, and on into a jump that lies on it.
         int nx = next.x - s.x, nz = next.z - s.z;
         if (next.move == PathSearch.LEAP) {
             nx = Integer.signum(nx);
             nz = Integer.signum(nz);
         }
-        return nx != s.x - px || nz != s.z - pz;
+        return nx != s.x - from.x || nz != s.z - from.z;
     }
 
     private static boolean centered(EntityPlayerMP p, int x, int z, double tolerance) {
@@ -884,17 +846,12 @@ public final class PathFollower {
     }
 
     private static int limit(Step s) {
-        switch (s.move) {
-            case PathSearch.DESCEND:
-                return 80;
-            case PathSearch.PILLAR:
-                return 70;
-            case PathSearch.FLY:
-                return 240;
-            case PathSearch.LEAP:
-                return 120;
-            default:
-                return 50;
-        }
+        return switch (s.move) {
+            case PathSearch.DESCEND -> 80;
+            case PathSearch.PILLAR -> 70;
+            case PathSearch.FLY -> 240;
+            case PathSearch.LEAP -> 120;
+            default -> 50;
+        };
     }
 }

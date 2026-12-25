@@ -1,8 +1,16 @@
 package alu.aiplayer.task;
 
+import java.util.Map;
+
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import alu.aiplayer.act.Inventories;
+import alu.aiplayer.act.ItemFilter;
 import alu.aiplayer.bot.Bot;
+import alu.aiplayer.bot.Json;
+import alu.aiplayer.nav.Navigator;
+import alu.aiplayer.util.J;
 
 /**
  * Something a bot spends game time on. A task is created from its JSON params, ticked once per server tick while
@@ -106,14 +114,14 @@ public abstract class Task {
     /** The summary, with what the walking did to the world when the task does not say it itself. */
     private JsonObject finalResult() {
         JsonObject r = summary();
-        if (reportsTerrain() || bot == null || !bot.online()) return r;
+        if (reportsTerrain() || !online()) return r;
         JsonObject t = new JsonObject();
         bot.terrain()
             .addTo(t, bot.player().worldObj);
         if (t.entrySet()
             .isEmpty()) return r;
-        if (r == null) r = new JsonObject();
-        for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : t.entrySet()) {
+        if (r == null) return t;
+        for (Map.Entry<String, JsonElement> e : t.entrySet()) {
             if (!r.has(e.getKey())) r.add(e.getKey(), e.getValue());
         }
         return r;
@@ -133,6 +141,11 @@ public abstract class Task {
         fail(code, message, null);
     }
 
+    /** Ends the task with the failure a walk ended in. */
+    final void fail(Navigator nav, String prefix) {
+        fail(nav.failCode, prefix + nav.failMessage);
+    }
+
     protected final void fail(String code, String message, JsonObject detail) {
         if (finished()) return;
         state = State.FAILED;
@@ -147,43 +160,47 @@ public abstract class Task {
         fail(trip.failCode, trip.failMessage, trip.failDetail);
     }
 
-    public final void failExternally(String code, String message) {
-        fail(code, message, null);
-    }
-
     public final void cancel() {
         if (finished()) return;
         state = State.CANCELED;
         result = finalResult();
     }
 
+    protected final boolean online() {
+        return bot != null && bot.online();
+    }
+
+    /** For a result's freeSlots; null while the bot is offline. */
+    protected final Integer freeSlots() {
+        return online() ? Inventories.freeSlots(bot.player()) : null;
+    }
+
+    /** Takes a matching stack in hand, unless one is there. False when none is carried. */
+    protected final boolean hold(ItemFilter item) {
+        if (item.matches(bot.player().inventory.getCurrentItem())) return true;
+        int slot = carriedSlot(item);
+        if (slot >= 0) Inventories.hold(bot, slot);
+        return slot >= 0;
+    }
+
+    /** The first hotbar or backpack slot with a matching stack, or -1. */
+    protected final int carriedSlot(ItemFilter item) {
+        for (int i = 0; i < Inventories.CARRY_SLOTS; i++) if (item.matches(bot.player().inventory.mainInventory[i])) return i;
+        return -1;
+    }
+
     public final JsonObject info() {
-        JsonObject o = new JsonObject();
-        o.addProperty("id", id);
-        o.addProperty("type", type);
-        o.add("params", params);
-        o.addProperty(
-            "state",
-            state.name()
-                .toLowerCase());
-        JsonObject p = new JsonObject();
-        p.addProperty("done", progressDone);
-        p.addProperty("total", progressTotal);
-        p.addProperty("phase", phase);
-        p.addProperty("note", note);
-        o.add("progress", p);
-        o.addProperty("createdAt", createdAt);
-        if (startedAt > 0) o.addProperty("startedAt", startedAt);
-        if (finishedAt > 0) o.addProperty("finishedAt", finishedAt);
-        JsonObject r = finished() ? result : summary();
-        if (r != null) o.add("result", r);
-        if (errorCode != null) {
-            JsonObject e = new JsonObject();
-            e.addProperty("code", errorCode);
-            e.addProperty("message", errorMessage);
-            if (errorDetail != null) e.add("detail", errorDetail);
-            o.add("error", e);
-        }
-        return o;
+        JsonObject error = errorCode == null ? null : Json.of("code", errorCode, "message", J.prim(errorMessage), "detail", errorDetail);
+        return Json.of(
+            "id", id,
+            "type", type,
+            "params", params,
+            "state", state.name().toLowerCase(),
+            "progress", Json.of("done", progressDone, "total", progressTotal, "phase", phase, "note", note),
+            "createdAt", createdAt,
+            "startedAt", startedAt > 0 ? startedAt : null,
+            "finishedAt", finishedAt > 0 ? finishedAt : null,
+            "result", finished() ? result : summary(),
+            "error", error);
     }
 }

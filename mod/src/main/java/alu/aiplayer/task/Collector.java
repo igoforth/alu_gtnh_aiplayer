@@ -11,15 +11,20 @@ import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.MathHelper;
+import net.minecraft.world.World;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import alu.aiplayer.bot.Bot;
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.nav.Goal;
 import alu.aiplayer.nav.NavWorld;
 import alu.aiplayer.nav.Navigator;
+import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
+
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
@@ -30,7 +35,7 @@ public final class Collector {
     private final Bot bot;
     private final AxisAlignedBB box;
     private final NavWorld.BreakRule rule;
-    private final Navigator nav;
+    final Navigator nav;
     private final Map<Integer, String> givenUp = new HashMap<>();
     private final Set<Integer> pickedIds = new HashSet<>();
     private EntityItem target;
@@ -53,10 +58,6 @@ public final class Collector {
         this.nav = new Navigator(bot);
         this.ticksLeft = maxTicks;
         FMLCommonHandler.instance().bus().register(this);
-    }
-
-    void maxDrop(int blocks) {
-        nav.maxDrop(blocks);
     }
 
     /** The game's successful pickup event, not isDead (which also means merged, despawned, or someone else took it). */
@@ -163,26 +164,21 @@ public final class Collector {
             EntityItem e = (EntityItem) o;
             ItemStack s = e.getEntityItem();
             if (e.isDead || s == null) continue;
-            JsonObject item = new JsonObject();
-            item.addProperty("entityId", e.getEntityId());
-            item.addProperty("id", Names.itemId(s.getItem()));
-            item.addProperty("meta", s.getItemDamage());
-            item.addProperty("count", s.stackSize);
-            item.addProperty("x", e.posX);
-            item.addProperty("y", e.posY);
-            item.addProperty("z", e.posZ);
             int capacity = capacity(p, s);
-            String reason = givenUp.get(e.getEntityId());
-            if (capacity == 0) reason = "no room in inventory";
-            else if (reason == null) reason = "not collected";
-            item.addProperty("capacity", capacity);
-            item.addProperty("reason", reason);
+            String reason = capacity == 0 ? "no room in inventory" : givenUp.getOrDefault(e.getEntityId(), "not collected");
+            JsonObject item = Json.of(
+                "entityId", e.getEntityId(),
+                "id", Names.itemId(s.getItem()),
+                "meta", s.getItemDamage(),
+                "count", s.stackSize,
+                "x", e.posX,
+                "y", e.posY,
+                "z", e.posZ,
+                "capacity", capacity,
+                "reason", reason);
             if (capacity > 0 && (reason.startsWith("unreachable") || reason.startsWith("stuck"))) {
-                int x = net.minecraft.util.MathHelper.floor_double(e.posX);
-                int y = net.minecraft.util.MathHelper.floor_double(e.posY);
-                int z = net.minecraft.util.MathHelper.floor_double(e.posZ);
-                item.add("itemCell", blockCell(p.worldObj, x, y, z));
-                item.add("aboveItemCell", blockCell(p.worldObj, x, y + 1, z));
+                int x = MathHelper.floor_double(e.posX), y = MathHelper.floor_double(e.posY), z = MathHelper.floor_double(e.posZ);
+                Json.put(item, "itemCell", blockCell(p.worldObj, x, y, z), "aboveItemCell", blockCell(p.worldObj, x, y + 1, z));
             }
             out.add(item);
         }
@@ -190,14 +186,10 @@ public final class Collector {
     }
 
     /** Local observations, not a prescription to dig: an item can fit where a two-block-tall player cannot. */
-    private static JsonObject blockCell(net.minecraft.world.World w, int x, int y, int z) {
-        JsonObject o = alu.aiplayer.util.J.pos(x, y, z);
-        if (!w.blockExists(x, y, z)) o.addProperty("loaded", false);
-        else {
-            o.addProperty("id", Names.blockId(w.getBlock(x, y, z)));
-            o.addProperty("meta", w.getBlockMetadata(x, y, z));
-        }
-        return o;
+    private static JsonObject blockCell(World w, int x, int y, int z) {
+        JsonObject o = J.pos(x, y, z);
+        if (!w.blockExists(x, y, z)) return Json.put(o, "loaded", false);
+        return Json.put(o, "id", Names.blockId(w.getBlock(x, y, z)), "meta", w.getBlockMetadata(x, y, z));
     }
 
     private EntityItem nearest(EntityPlayerMP p) {

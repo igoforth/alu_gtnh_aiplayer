@@ -2,7 +2,6 @@ package alu.aiplayer.net;
 
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -22,13 +21,13 @@ import alu.aiplayer.tunnel.PanelAccess;
 import alu.aiplayer.tunnel.PanelRelay;
 import alu.aiplayer.tunnel.Pipe;
 import alu.aiplayer.tunnel.TunnelKey;
+
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.network.FMLEventChannel;
 import cpw.mods.fml.common.network.FMLNetworkEvent;
 import cpw.mods.fml.common.network.NetworkRegistry;
-import io.netty.buffer.ByteBuf;
 
 /**
  * The panel through the game connection, the server's side. A player whose client has this mod asks for the panel
@@ -105,9 +104,7 @@ public final class PanelTunnel implements PanelRelay.Target {
     public void onPacket(FMLNetworkEvent.ServerCustomPacketEvent event) {
         if (!(event.handler instanceof NetHandlerPlayServer)) return;
         EntityPlayerMP player = ((NetHandlerPlayServer) event.handler).playerEntity;
-        ByteBuf payload = event.packet.payload();
-        byte[] frame = new byte[payload.readableBytes()];
-        payload.getBytes(payload.readerIndex(), frame);
+        byte[] frame = Frames.read(event.packet.payload());
         switch (Frames.type(frame)) {
             case Frames.HELLO:
                 if (asking.add(player.getUniqueID())) onServerThread.add(() -> hello(player));
@@ -131,13 +128,11 @@ public final class PanelTunnel implements PanelRelay.Target {
         Runnable r;
         while ((r = onServerThread.poll()) != null) r.run();
         if (++ticks % LOOK_AGAIN != 0) return;
-        List<Session> open = new ArrayList<>(sessions.values());
-        for (Session s : open) {
-            PanelAccess.Decision d = decide(s.player);
-            if (d == PanelAccess.Decision.ALLOWED || d == PanelAccess.Decision.IF_OWNER) {
-                s.relay.ownerOnly(d == PanelAccess.Decision.IF_OWNER);
-            } else {
-                end(s.player.getUniqueID(), "The AI player's panel is no longer open to you on this server.");
+        for (Session s : new ArrayList<>(sessions.values())) {
+            switch (decide(s.player)) {
+                case ALLOWED -> s.relay.ownerOnly(false);
+                case IF_OWNER -> s.relay.ownerOnly(true);
+                default -> end(s.player.getUniqueID(), "The AI player's panel is no longer open to you on this server.");
             }
         }
     }
@@ -153,13 +148,9 @@ public final class PanelTunnel implements PanelRelay.Target {
         PanelAccess.Decision decision = decide(player);
         if (decision == PanelAccess.Decision.OFF || decision == PanelAccess.Decision.REFUSED) {
             asking.remove(player.getUniqueID());
-            send(
-                player,
-                Frames.welcome(
-                    false,
-                    decision == PanelAccess.Decision.OFF
-                        ? "This server does not give out the AI player's panel through the game."
-                        : "You are not among those this server opens the AI player's panel to."));
+            refuse(player, decision == PanelAccess.Decision.OFF
+                ? "This server does not give out the AI player's panel through the game."
+                : "You are not among those this server opens the AI player's panel to.");
             return;
         }
         boolean ownerOnly = decision == PanelAccess.Decision.IF_OWNER;
@@ -169,9 +160,9 @@ public final class PanelTunnel implements PanelRelay.Target {
             int status = PanelRelay.probe(this, name, ownerOnly);
             asking.remove(player.getUniqueID());
             if (status == 403) {
-                send(player, Frames.welcome(false, "Only the AI player's owners may open its panel on this server."));
+                refuse(player, "Only the AI player's owners may open its panel on this server.");
             } else if (status != 200) {
-                send(player, Frames.welcome(false, "The AI player's panel is not running right now."));
+                refuse(player, "The AI player's panel is not running right now.");
             } else {
                 Session session = new Session(player, new PanelRelay(name, frame -> send(player, frame), this, ownerOnly));
                 Session before = sessions.put(player.getUniqueID(), session);
@@ -194,7 +185,11 @@ public final class PanelTunnel implements PanelRelay.Target {
         Session s = sessions.remove(id);
         if (s == null) return;
         s.relay.close();
-        if (message != null) send(s.player, Frames.welcome(false, message));
+        if (message != null) refuse(s.player, message);
+    }
+
+    private static void refuse(EntityPlayerMP player, String message) {
+        send(player, Frames.welcome(false, message));
     }
 
     /** Straight onto the player's connection, which takes packets from any thread. */

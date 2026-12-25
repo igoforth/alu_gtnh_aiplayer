@@ -1,20 +1,38 @@
 package alu.aiplayer.task;
 
-import java.util.LinkedHashMap;
+import java.util.Arrays;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 
+import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.MovingObjectPosition;
+import net.minecraft.world.World;
+import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.fluids.FluidContainerRegistry;
+import net.minecraftforge.fluids.FluidRegistry;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.IFluidContainerItem;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
+import alu.aiplayer.act.ContainerSession;
+import alu.aiplayer.act.Drawers;
 import alu.aiplayer.act.Inventories;
 import alu.aiplayer.act.ItemFilter;
 import alu.aiplayer.act.Orientation;
 import alu.aiplayer.act.Placer;
 import alu.aiplayer.act.Reach;
+import alu.aiplayer.act.Sight;
 import alu.aiplayer.bot.Bot;
+import alu.aiplayer.bot.Carried;
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.bot.Motion;
 import alu.aiplayer.nav.Goal;
 import alu.aiplayer.nav.Navigator;
@@ -34,7 +52,6 @@ public final class UseTask extends Task {
     private static final int SETTLE = 6;
     private static final int LONGEST_USE = 20 * 8;
     private static final int MOST_CLICKS = 64;
-    private static final String[] SIDES = { "down", "up", "north", "south", "west", "east" };
 
     /** Null for an empty hand. */
     private final ItemFilter item;
@@ -109,8 +126,7 @@ public final class UseTask extends Task {
 
     public UseTask(JsonObject params) {
         super("use", params);
-        JsonObject it = J.object(params, "item");
-        item = it == null ? null : new ItemFilter(J.reqStr(it, "id"), J.has(it, "meta") ? J.i(it, "meta", 0) : -1, 1);
+        item = Params.inHand(params);
         on = J.has(params, "on") ? Params.pos(params, "on") : null;
         if (item == null && on == null) {
             throw new IllegalArgumentException("give item {id, meta?}, or on {x,y,z} to click a block with an empty hand, or both");
@@ -118,26 +134,15 @@ public final class UseTask extends Task {
         sneak = J.bool(params, "sneak", false);
         left = J.bool(params, "left", false);
         if (left && on == null) throw new IllegalArgumentException("a left click is on a block: give on {x,y,z}");
-        side = side(params);
+        side = Params.side(params, "side");
         JsonObject h = J.object(params, "hit");
-        if (h == null) {
-            hit = null;
-        } else {
-            hit = new float[] { part(h, "x"), part(h, "y"), part(h, "z") };
-        }
+        hit = h == null ? null : new float[] { part(h, "x"), part(h, "y"), part(h, "z") };
         if ((side >= 0 || hit != null) && on == null) throw new IllegalArgumentException("side and hit belong to a block: give on {x,y,z}");
-        times = Math.max(1, Math.min(MOST_CLICKS, J.i(params, "times", 1)));
-        every = Math.max(1, Math.min(40, J.i(params, "every", 4)));
+        times = Params.clamp(J.i(params, "times", 1), 1, MOST_CLICKS);
+        every = Params.clamp(J.i(params, "every", 4), 1, 40);
         String approach = J.str(params, "approach", "walk");
         if (!approach.equals("walk") && !approach.equals("current")) throw new IllegalArgumentException("approach must be walk or current");
         currentPosition = approach.equals("current");
-    }
-
-    private static int side(JsonObject params) {
-        if (!J.has(params, "side")) return -1;
-        String name = J.str(params, "side", "");
-        for (int i = 0; i < SIDES.length; i++) if (SIDES[i].equalsIgnoreCase(name)) return i;
-        throw new IllegalArgumentException("side is one of down, up, north, south, west, east");
     }
 
     private static float part(JsonObject h, String key) {
@@ -156,7 +161,7 @@ public final class UseTask extends Task {
             nav = new Navigator(bot);
             nav.terrain(Params.walkDig(params), false);
             nav.interaction(currentPosition);
-            net.minecraft.world.World w = bot.player().worldObj;
+            World w = bot.player().worldObj;
             liquid = !left && w.blockExists(on[0], on[1], on[2]) && w.getBlock(on[0], on[1], on[2])
                 .getMaterial()
                 .isLiquid();
@@ -167,7 +172,7 @@ public final class UseTask extends Task {
                 goal = near;
             } else {
                 // A player clicks what it sees: somewhere the face (a liquid: the liquid) is in sight, within reach.
-                goal = alu.aiplayer.act.Sight.seeing(w, on[0], on[1], on[2], side, liquid, hit);
+                goal = Sight.seeing(w, on[0], on[1], on[2], side, liquid, hit);
                 if (!liquid && !currentPosition) fallbackGoal = near;
             }
             nav.go(goal, Rules.NATURAL_ONLY, false);
@@ -176,19 +181,8 @@ public final class UseTask extends Task {
 
     /** One right-click. Returns false when the item asked for is not carried. */
     private boolean click(EntityPlayerMP p) {
-        if (item != null) {
-            ItemStack held = p.inventory.getCurrentItem();
-            if (held == null || !item.matches(held)) {
-                int slot = -1;
-                for (int i = 0; i < Inventories.CARRY_SLOTS && slot < 0; i++) {
-                    ItemStack s = p.inventory.mainInventory[i];
-                    if (s != null && item.matches(s)) slot = i;
-                }
-                // The first click needs the item; later ones go on with what the hand holds, as a held button does.
-                if (slot >= 0) Inventories.hold(bot, slot);
-                else if (clicks == 0) return false;
-            }
-        }
+        // The first click needs the item; later ones go on with what the hand holds, as a held button does.
+        if (item != null && !hold(item) && clicks == 0) return false;
         if (on == null) {
             bot.conn()
                 .useItem();
@@ -219,7 +213,7 @@ public final class UseTask extends Task {
                 return true;
             }
             if (item == null) {
-                alu.aiplayer.act.ContainerSession.clickEmptyHanded(bot, on[0], on[1], on[2], face, at[0], at[1], at[2]);
+                ContainerSession.clickEmptyHanded(bot, on[0], on[1], on[2], face, at[0], at[1], at[2]);
                 clicks++;
                 return true;
             }
@@ -229,19 +223,19 @@ public final class UseTask extends Task {
             if (first) {
                 heldAtFirst = heldCopy;
                 placeAt = Placer.targetOfClick(p.worldObj, on[0], on[1], on[2], face);
-                placeBefore = blockAt(p, placeAt);
+                placeBefore = blockAt(placeAt);
                 heldPlacesBlock = heldCopy != null && Orientation.blockOf(heldCopy.getItem()) != null;
             }
-            String before = trace(p);
+            String before = trace();
             bot.conn()
                 .useOnBlock(on[0], on[1], on[2], face, at[0], at[1], at[2]);
             // A block in the hand that did not go in: why, by the game's own checks, while the world is as it was.
             if (first && heldPlacesBlock
-                && placeBefore.equals(blockAt(p, placeAt))
+                && placeBefore.equals(blockAt(placeAt))
                 && blockBefore != null
-                && blockBefore.equals(blockAt(p, on))) {
+                && blockBefore.equals(blockAt(on))) {
                 ItemStack now = p.inventory.getCurrentItem();
-                if (p.openContainer != p.inventoryContainer && !p.isSneaking()) {
+                if (bot.screenOpen() && !p.isSneaking()) {
                     // A block with a screen takes a right-click for itself unless the player sneaks.
                     notPlaced = "the click went to the block clicked, which opened its screen, instead of placing (a block with a screen takes the click; sneaking places against it)";
                 } else if (now != null && now.stackSize == heldCopy.stackSize) {
@@ -265,25 +259,25 @@ public final class UseTask extends Task {
     private void clickLiquid(EntityPlayerMP p) {
         boolean first = clicks == 0;
         Motion.face(p, on[0] + lookPoint[1], on[1] + lookPoint[2], on[2] + lookPoint[3]);
-        net.minecraft.util.MovingObjectPosition mo = alu.aiplayer.act.Sight.crosshair(p);
+        MovingObjectPosition mo = Sight.crosshair(p);
         ItemStack held = p.inventory.getCurrentItem();
         if (first) {
             heldAtFirst = held == null ? null : held.copy();
             if (mo == null) crosshairNone = true;
-            else crosshair = alu.aiplayer.act.Sight.json(p.worldObj, mo);
+            else crosshair = Sight.json(p.worldObj, mo);
             heldPlacesBlock = held != null && Orientation.blockOf(held.getItem()) != null;
             if (mo != null && heldPlacesBlock) {
                 // A block in the hand goes against the block under the crosshair.
                 placeAt = Placer.targetOfClick(p.worldObj, mo.blockX, mo.blockY, mo.blockZ, mo.sideHit);
-                placeBefore = blockAt(p, placeAt);
+                placeBefore = blockAt(placeAt);
             }
         }
-        String before = trace(p);
+        String before = trace();
         if (mo != null) {
             float hx = (float) (mo.hitVec.xCoord - mo.blockX), hy = (float) (mo.hitVec.yCoord - mo.blockY),
                 hz = (float) (mo.hitVec.zCoord - mo.blockZ);
             if (item == null) {
-                alu.aiplayer.act.ContainerSession.clickEmptyHanded(bot, mo.blockX, mo.blockY, mo.blockZ, mo.sideHit, hx, hy, hz);
+                ContainerSession.clickEmptyHanded(bot, mo.blockX, mo.blockY, mo.blockZ, mo.sideHit, hx, hy, hz);
                 return;
             }
             bot.conn()
@@ -306,15 +300,15 @@ public final class UseTask extends Task {
      * fills or empties that way, food is eaten that way).
      */
     private void alsoInAir(EntityPlayerMP p, String before, boolean first) {
-        if (p.inventory.getCurrentItem() == null || !before.equals(trace(p))) return;
+        if (p.inventory.getCurrentItem() == null || !before.equals(trace())) return;
         useInAir(p, first || inAir == 0);
     }
 
     private void useInAir(EntityPlayerMP p, boolean record) {
         if (record && looking == null && !lookingAtNothing) {
-            net.minecraft.util.MovingObjectPosition mo = alu.aiplayer.act.Sight.itemRay(p);
+            MovingObjectPosition mo = Sight.itemRay(p);
             if (mo == null) lookingAtNothing = true;
-            else looking = alu.aiplayer.act.Sight.json(p.worldObj, mo);
+            else looking = Sight.json(p.worldObj, mo);
         }
         inAir++;
         bot.conn()
@@ -322,31 +316,32 @@ public final class UseTask extends Task {
     }
 
     /** Everything a click could visibly change: what the bot carries and holds, the blocks concerned, a screen. */
-    private String trace(EntityPlayerMP p) {
+    private String trace() {
+        EntityPlayerMP p = bot.player();
         StringBuilder sb = new StringBuilder();
-        sb.append(carried(p));
+        sb.append(carried());
         ItemStack h = p.inventory.getCurrentItem();
         if (h != null) {
-            net.minecraft.nbt.NBTTagCompound t = new net.minecraft.nbt.NBTTagCompound();
+            NBTTagCompound t = new NBTTagCompound();
             h.writeToNBT(t);
             sb.append(t);
         }
-        sb.append(blockAt(p, on));
-        if (placeAt != null) sb.append(blockAt(p, placeAt));
-        if (crosshair != null) sb.append(blockAt(p, new int[] { crosshair.get("x").getAsInt(), crosshair.get("y").getAsInt(), crosshair.get("z").getAsInt() }));
-        sb.append(p.openContainer != p.inventoryContainer)
+        sb.append(blockAt(on));
+        if (placeAt != null) sb.append(blockAt(placeAt));
+        if (crosshair != null) sb.append(blockAt(Params.pos(crosshair)));
+        sb.append(bot.screenOpen())
             .append(p.isUsingItem());
-        Map<String, String> d = data(p);
+        Map<String, String> d = data();
         if (d != null) sb.append(d);
         return sb.toString();
     }
 
     /** Why the bot found no place to look at the liquid from. */
-    private String unseen(EntityPlayerMP p) {
-        net.minecraft.world.World w = p.worldObj;
+    private String unseen() {
+        World w = bot.player().worldObj;
         StringBuilder sb = new StringBuilder("found nowhere to stand within reach from where the liquid at (" + on[0] + "," + on[1] + "," + on[2] + ") can be seen");
         sb.append(" (a liquid is used by looking at it, as a player fills a bucket: a face of it must be in sight with nothing in front");
-        if (side >= 0) sb.append(", here its ").append(SIDES[side]).append(" face");
+        if (side >= 0) sb.append(", here its ").append(Params.SIDES[side]).append(" face");
         sb.append(")");
         if (w.blockExists(on[0], on[1] + 1, on[2]) && w.getBlock(on[0], on[1] + 1, on[2]) == w.getBlock(on[0], on[1], on[2])) {
             sb.append("; the block above it is the same liquid, so this one lies under the surface: a block at the surface can be seen");
@@ -360,38 +355,24 @@ public final class UseTask extends Task {
      */
     private boolean refusedByServer() {
         if (on == null) return false;
-        if (liquid && crosshair != null) {
-            int cx = crosshair.get("x").getAsInt(), cy = crosshair.get("y").getAsInt(), cz = crosshair.get("z").getAsInt();
-            if (bot.serverRefusal(cx, cy, cz) == null) return false;
-            fail("denied", bot.refused("right-clicking the block under the crosshair"), bot.refusalDetail(cx, cy, cz));
-            return true;
-        }
-        if (bot.serverRefusal(on[0], on[1], on[2]) == null) return false;
-        fail("denied", bot.refused(left ? "left-clicking it" : "right-clicking it"), bot.refusalDetail(on[0], on[1], on[2]));
+        boolean behind = liquid && crosshair != null;
+        int[] at = behind ? Params.pos(crosshair) : on;
+        if (bot.serverRefusal(at[0], at[1], at[2]) == null) return false;
+        String what = behind ? "right-clicking the block under the crosshair" : left ? "left-clicking it" : "right-clicking it";
+        fail("denied", bot.refused(what), bot.refusalDetail(at[0], at[1], at[2]));
         return true;
     }
 
     private static float[] middle(int face) {
-        switch (face) {
-            case 0:
-                return new float[] { 0.5F, 0F, 0.5F };
-            case 1:
-                return new float[] { 0.5F, 1F, 0.5F };
-            case 2:
-                return new float[] { 0.5F, 0.5F, 0F };
-            case 3:
-                return new float[] { 0.5F, 0.5F, 1F };
-            case 4:
-                return new float[] { 0F, 0.5F, 0.5F };
-            default:
-                return new float[] { 1F, 0.5F, 0.5F };
-        }
+        float[] at = { 0.5F, 0.5F, 0.5F };
+        at[face < 2 ? 1 : face < 4 ? 2 : 0] = face % 2;
+        return at;
     }
 
     @Override
     public void cleanup() {
         if (nav != null) nav.stop();
-        if (sneak && bot != null && bot.online()) bot.player()
+        if (sneak && online()) bot.player()
             .setSneaking(wasSneaking);
     }
 
@@ -416,11 +397,11 @@ public final class UseTask extends Task {
                             fallbackGoal = null;
                             return;
                         }
-                        fail(nav.failCode, liquid ? unseen(p) : "cannot get there: " + nav.failMessage);
+                        fail(nav.failCode, liquid ? unseen() : "cannot get there: " + nav.failMessage);
                         return;
                     }
                     if (!left) {
-                        lookPoint = alu.aiplayer.act.Sight.lookPoint(p, on[0], on[1], on[2], side, hit, liquid);
+                        lookPoint = Sight.lookPoint(p, on[0], on[1], on[2], side, hit, liquid);
                         if (lookPoint == null && !faceUnseen) {
                             // Off the middle of its cell the look differs from the one planned: to the middle once.
                             if (currentPosition) {
@@ -440,37 +421,34 @@ public final class UseTask extends Task {
                     }
                     if (liquid) {
                         if (lookPoint == null) {
-                            fail("out_of_reach", unseen(p));
+                            fail("out_of_reach", unseen());
                             return;
                         }
                     } else if (!Reach.canReach(p, on[0], on[1], on[2])) {
                         fail("out_of_reach", "the block is out of reach");
                         return;
                     }
-                    if (!liquid && lookPoint == null && side >= 0 && !alu.aiplayer.act.Drawers.inFront(p, on[0], on[1], on[2], side)) {
-                        fail("out_of_reach", "the bot could not get to where the " + SIDES[side] + " face of that block can be clicked");
+                    if (!liquid && lookPoint == null && side >= 0 && !Drawers.inFront(p, on[0], on[1], on[2], side)) {
+                        fail("out_of_reach", "the bot could not get to where the " + Params.SIDES[side] + " face of that block can be clicked");
                         return;
                     }
                 }
                 arrived = true;
                 if (on != null && !dataTaken) {
-                    if (dataWait == 0) dataEarly = data(p);
+                    if (dataWait == 0) dataEarly = data();
                     if (++dataWait <= 2) return;
-                    dataBefore = data(p);
+                    dataBefore = data();
                     dataTaken = true;
                 }
-                if (p.openContainer != p.inventoryContainer) bot.conn()
-                    .closeWindow();
-                before = carried(p);
-                if (on != null) blockBefore = blockAt(p, on);
+                bot.closeScreen();
+                before = carried();
+                if (on != null) blockBefore = blockAt(on);
                 phase = "using it";
                 wasSneaking = p.isSneaking();
                 if (sneak) p.setSneaking(true);
                 if (item != null) {
-                    for (int i = 0; i < Inventories.CARRY_SLOTS && heldBefore == null; i++) {
-                        ItemStack s = p.inventory.mainInventory[i];
-                        if (s != null && item.matches(s)) heldBefore = Names.displayName(s);
-                    }
+                    int slot = carriedSlot(item);
+                    if (slot >= 0) heldBefore = Names.displayName(p.inventory.mainInventory[slot]);
                 }
                 if (!click(p)) {
                     if (item == null) fail("inventory_full", "cannot prepare an empty hand: no empty hotbar or backpack slot to move the held stack into");
@@ -484,7 +462,7 @@ public final class UseTask extends Task {
             }
             case 1: {
                 // The further clicks of a held button, until a screen opens.
-                if (clicks >= times || p.openContainer != p.inventoryContainer) {
+                if (clicks >= times || bot.screenOpen()) {
                     stage = 2;
                     wait = 0;
                     return;
@@ -500,25 +478,21 @@ public final class UseTask extends Task {
                 if (p.isUsingItem() && wait < LONGEST_USE) return;
                 if (wait < SETTLE) return;
                 if (sneak) p.setSneaking(wasSneaking);
-                if (p.openContainer != p.inventoryContainer) {
-                    // Whatever screen it opened is left to the tasks that work screens (deposit, withdraw).
-                    screen = true;
-                    bot.conn()
-                        .closeWindow();
-                }
+                // Whatever screen it opened is left to the tasks that work screens (deposit, withdraw).
+                screen = bot.closeScreen();
                 done();
                 break;
             }
         }
     }
 
-    private Map<String, String> data(EntityPlayerMP p) {
-        net.minecraft.world.World w = p.worldObj;
+    private Map<String, String> data() {
+        World w = bot.player().worldObj;
         if (!w.blockExists(on[0], on[1], on[2])) return null;
-        net.minecraft.tileentity.TileEntity te = w.getTileEntity(on[0], on[1], on[2]);
+        TileEntity te = w.getTileEntity(on[0], on[1], on[2]);
         if (te == null) return null;
         try {
-            net.minecraft.nbt.NBTTagCompound tag = new net.minecraft.nbt.NBTTagCompound();
+            NBTTagCompound tag = new NBTTagCompound();
             te.writeToNBT(tag);
             return alu.aiplayer.util.Nbt.flatten(tag);
         } catch (Throwable t) {
@@ -527,19 +501,18 @@ public final class UseTask extends Task {
     }
 
     /** What changed in the clicked block's saved data, leaving out what was already changing by itself. */
-    private void dataChanges(EntityPlayerMP p, JsonObject o) {
+    private void dataChanges(JsonObject o) {
         if (dataBefore == null) return;
-        Map<String, String> now = data(p);
+        Map<String, String> now = data();
         if (now == null) return;
-        java.util.Set<String> keys = new java.util.TreeSet<>(dataBefore.keySet());
+        Set<String> keys = new TreeSet<>(dataBefore.keySet());
         keys.addAll(now.keySet());
         JsonArray changed = new JsonArray();
         int more = 0, moving = 0;
         for (String k : keys) {
             String was = dataBefore.get(k), is = now.get(k);
-            if (was == null ? is == null : was.equals(is)) continue;
-            String early = dataEarly == null ? null : dataEarly.get(k);
-            if (dataEarly != null && !(early == null ? was == null : early.equals(was))) {
+            if (Objects.equals(was, is)) continue;
+            if (dataEarly != null && !Objects.equals(dataEarly.get(k), was)) {
                 moving++;
                 continue;
             }
@@ -547,33 +520,25 @@ public final class UseTask extends Task {
                 more++;
                 continue;
             }
-            JsonObject c = new JsonObject();
-            c.addProperty("key", k);
-            if (was != null) c.addProperty("was", was);
-            if (is != null) c.addProperty("now", is);
-            changed.add(c);
+            changed.add(Json.of("key", k, "was", was, "now", is));
         }
-        o.add("dataChanged", changed);
-        if (more > 0) o.addProperty("dataChangedMore", more);
-        if (moving > 0) o.addProperty("dataMovingLeftOut", moving);
+        Json.put(o, "dataChanged", changed, "dataChangedMore", Json.some(more), "dataMovingLeftOut", Json.some(moving));
     }
 
     /** The liquid clicked: which fluid, and whether it is a source (meta 0) or flowing. */
-    private JsonObject liquidJson(net.minecraft.world.World w) {
-        JsonObject o = new JsonObject();
-        net.minecraft.block.Block b = w.getBlock(on[0], on[1], on[2]);
-        String was = blockBefore == null ? null : blockBefore;
-        net.minecraftforge.fluids.Fluid f = net.minecraftforge.fluids.FluidRegistry.lookupFluidForBlock(b);
-        if (f == null && was != null) {
-            net.minecraft.block.Block old = Names.block(was.substring(0, was.lastIndexOf('/')));
-            if (old != null) f = net.minecraftforge.fluids.FluidRegistry.lookupFluidForBlock(old);
-        }
-        if (f != null) {
-            o.addProperty("fluid", f.getName());
-            o.addProperty("name", f.getLocalizedName());
-        }
-        if (was != null) o.addProperty("source", was.endsWith("/0"));
-        return o;
+    private JsonObject liquidJson(World w) {
+        Fluid f = FluidRegistry.lookupFluidForBlock(w.getBlock(on[0], on[1], on[2]));
+        if (f == null) f = fluidBefore();
+        return Json.of(
+            "fluid", f == null ? null : f.getName(),
+            "name", f == null ? null : f.getLocalizedName(),
+            "source", blockBefore == null ? null : blockBefore.endsWith("/0"));
+    }
+
+    /** The registered fluid of the block that was there before the first click; null when it is none. */
+    private Fluid fluidBefore() {
+        Block b = blockBefore == null ? null : Names.block(blockBefore.substring(0, blockBefore.lastIndexOf('/')));
+        return b == null ? null : FluidRegistry.lookupFluidForBlock(b);
     }
 
     /**
@@ -582,27 +547,23 @@ public final class UseTask extends Task {
      * the hand was empty or the liquid is no registered fluid.
      */
     private JsonObject fillJson() {
-        if (heldAtFirst == null || blockBefore == null) return null;
-        net.minecraft.block.Block b = Names.block(blockBefore.substring(0, blockBefore.lastIndexOf('/')));
-        net.minecraftforge.fluids.Fluid f = b == null ? null : net.minecraftforge.fluids.FluidRegistry.lookupFluidForBlock(b);
+        Fluid f = heldAtFirst == null ? null : fluidBefore();
         if (f == null) return null;
         JsonObject o = new JsonObject();
         try {
             ItemStack one = heldAtFirst.copy();
             one.stackSize = 1;
-            ItemStack filled = net.minecraftforge.fluids.FluidContainerRegistry
-                .fillFluidContainer(new net.minecraftforge.fluids.FluidStack(f, net.minecraftforge.fluids.FluidContainerRegistry.BUCKET_VOLUME), one);
+            ItemStack filled = FluidContainerRegistry
+                .fillFluidContainer(new FluidStack(f, FluidContainerRegistry.BUCKET_VOLUME), one);
             if (filled != null) {
-                JsonObject k = new JsonObject();
-                k.addProperty("id", Names.itemId(filled.getItem()));
-                k.addProperty("meta", filled.getItemDamage());
-                k.addProperty("name", Names.displayName(filled));
-                o.add("filledIs", k);
+                o.add(
+                    "filledIs",
+                    Json.of("id", Names.itemId(filled.getItem()), "meta", filled.getItemDamage(), "name", Names.displayName(filled)));
             }
         } catch (Throwable t) {
             // a container the registry cannot answer for
         }
-        if (heldAtFirst.getItem() instanceof net.minecraftforge.fluids.IFluidContainerItem) o.addProperty("holdsFluidItself", true);
+        if (heldAtFirst.getItem() instanceof IFluidContainerItem) o.addProperty("holdsFluidItself", true);
         // IC2 ItemCell.onItemUse performs its own liquid ray; it has no air-use filling callback.
         // A registry recipe alone does not imply either callback. Keep this native behavior separate.
         if (heldAtFirst.getItemDamage() == 0 && heldAtFirst.getItem().getClass().getName().equals("ic2.core.item.resources.ItemCell")) {
@@ -613,99 +574,61 @@ public final class UseTask extends Task {
         return o;
     }
 
-    private static String blockAt(EntityPlayerMP p, int[] at) {
-        net.minecraft.world.World w = p.worldObj;
+    private String blockAt(int[] at) {
+        World w = bot.player().worldObj;
         if (!w.blockExists(at[0], at[1], at[2])) return "?";
         return Names.blockId(w.getBlock(at[0], at[1], at[2])) + "/" + w.getBlockMetadata(at[0], at[1], at[2]);
     }
 
-    private static Map<String, Integer> carried(EntityPlayerMP p) {
-        Map<String, Integer> out = new LinkedHashMap<>();
-        for (int i = 0; i < Inventories.CARRY_SLOTS; i++) {
-            ItemStack s = p.inventory.mainInventory[i];
-            if (s == null) continue;
-            out.merge(Names.itemId(s.getItem()) + "@" + s.getItemDamage() + "|" + Names.displayName(s), s.stackSize, Integer::sum);
-        }
-        return out;
+    private Map<String, Integer> carried() {
+        ItemStack[] inv = bot.player().inventory.mainInventory;
+        return Carried.count(Arrays.asList(inv).subList(0, Inventories.CARRY_SLOTS), ItemStack::getItemDamage);
     }
 
     @Override
     protected JsonObject summary() {
-        JsonObject o = new JsonObject();
-        o.addProperty("left", left);
-        o.addProperty("clicks", clicks);
-        if (bot == null || !bot.online() || before == null) return o;
+        JsonObject o = Json.of("left", left, "clicks", clicks);
+        if (!online() || before == null) return o;
         EntityPlayerMP p = bot.player();
-        Map<String, Integer> now = carried(p);
-        JsonArray gained = new JsonArray(), lost = new JsonArray();
-        for (Map.Entry<String, Integer> e : now.entrySet()) {
-            int more = e.getValue() - (before.containsKey(e.getKey()) ? before.get(e.getKey()) : 0);
-            if (more > 0) gained.add(change(e.getKey(), more));
-        }
-        for (Map.Entry<String, Integer> e : before.entrySet()) {
-            int fewer = e.getValue() - (now.containsKey(e.getKey()) ? now.get(e.getKey()) : 0);
-            if (fewer > 0) lost.add(change(e.getKey(), fewer));
-        }
+        Map<String, Integer> now = carried();
         // Honest about what it knows: the click was made; these are the traces it left on the bot.
         o.addProperty("used", heldBefore == null ? "an empty hand" : heldBefore);
-        o.addProperty("clicks", clicks);
         if (on != null && clicks > 0) {
             if (liquid && lookPoint != null) {
                 // Looked at, not clicked: no click can be aimed at a liquid.
-                o.addProperty("lookedAt", SIDES[(int) lookPoint[0]]);
-                o.add("liquid", liquidJson(p.worldObj));
-                if (crosshair != null) o.add("crosshair", crosshair);
-                if (crosshairNone) o.addProperty("crosshairNone", true);
-                JsonObject fill = fillJson();
-                if (fill != null) o.add("fluidContainer", fill);
+                Json.put(
+                    o,
+                    "lookedAt", Params.SIDES[(int) lookPoint[0]],
+                    "liquid", liquidJson(p.worldObj),
+                    "crosshair", crosshair,
+                    "crosshairNone", Json.flag(crosshairNone),
+                    "fluidContainer", fillJson());
             } else {
-                o.addProperty("side", SIDES[lookPoint != null && !left ? (int) lookPoint[0] : side >= 0 ? side : Reach.facingSide(p, on[0], on[1], on[2])]);
-                if (faceUnseen && !left) o.addProperty("faceUnseen", true);
+                int face = lookPoint != null && !left ? (int) lookPoint[0] : side >= 0 ? side : Reach.facingSide(p, on[0], on[1], on[2]);
+                Json.put(o, "side", Params.SIDES[face], "faceUnseen", Json.flag(faceUnseen && !left));
             }
             // The block clicked, before and after: a block that changed or went away shows here.
-            if (blockBefore != null) {
-                o.addProperty("blockBefore", blockBefore);
-                o.addProperty("blockNow", blockAt(p, on));
-            }
+            if (blockBefore != null) Json.put(o, "blockBefore", blockBefore, "blockNow", blockAt(on));
             // The cell a block from the hand goes into: with a block in the hand, or whenever it changed.
             if (!left && placeAt != null && placeBefore != null) {
-                String there = blockAt(p, placeAt);
-                boolean same = placeAt[0] == on[0] && placeAt[1] == on[1] && placeAt[2] == on[2];
-                if (heldPlacesBlock || !there.equals(placeBefore)) {
-                    JsonObject cell = J.pos(placeAt[0], placeAt[1], placeAt[2]);
-                    if (same) cell.addProperty("clicked", true);
-                    cell.addProperty("before", placeBefore);
-                    cell.addProperty("now", there);
-                    o.add("placeCell", cell);
-                }
-                if (notPlaced != null) o.addProperty("notPlaced", notPlaced);
+                String there = blockAt(placeAt);
+                boolean shown = heldPlacesBlock || !there.equals(placeBefore);
+                Boolean clicked = Json.flag(Arrays.equals(placeAt, on));
+                Json.put(
+                    o,
+                    "placeCell", shown ? Json.put(Json.pos(placeAt), "clicked", clicked, "before", placeBefore, "now", there) : null,
+                    "notPlaced", notPlaced);
             }
-            dataChanges(p, o);
+            dataChanges(o);
         }
-        if (inAir > 0) {
-            o.addProperty("alsoInAir", inAir);
-            if (looking != null) o.add("looking", looking);
-            if (lookingAtNothing) o.addProperty("lookingAtNothing", true);
-        }
-        o.add("gained", gained);
-        o.add("lost", lost);
-        if (screen) o.addProperty("openedScreen", true);
-        o.addProperty("health", J.round(p.getHealth()));
-        o.addProperty(
-            "food",
-            p.getFoodStats()
-                .getFoodLevel());
-        o.addProperty("freeSlots", Inventories.freeSlots(p));
-        return o;
-    }
-
-    private static JsonObject change(String key, int count) {
-        JsonObject o = new JsonObject();
-        int at = key.indexOf('@'), bar = key.indexOf('|');
-        o.addProperty("id", key.substring(0, at));
-        o.addProperty("meta", Integer.parseInt(key.substring(at + 1, bar)));
-        o.addProperty("name", key.substring(bar + 1));
-        o.addProperty("count", count);
-        return o;
+        if (inAir > 0) Json.put(o, "alsoInAir", inAir, "looking", looking, "lookingAtNothing", Json.flag(lookingAtNothing));
+        return Json.put(
+            o,
+            "gained", Carried.more(now, before),
+            "lost", Carried.more(before, now),
+            "openedScreen", Json.flag(screen),
+            "health", J.round(p.getHealth()),
+            "food", p.getFoodStats().getFoodLevel(),
+            "freeSlots", freeSlots());
     }
 }

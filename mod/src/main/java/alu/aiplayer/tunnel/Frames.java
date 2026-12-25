@@ -2,6 +2,9 @@ package alu.aiplayer.tunnel;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+
+import io.netty.buffer.ByteBuf;
 
 /**
  * What travels on the mod's network channel, one frame to a packet. The first byte says which:
@@ -71,6 +74,13 @@ public final class Frames {
         }
     }
 
+    /** The frame in a packet's payload, which is left as it is. */
+    public static byte[] read(ByteBuf payload) {
+        byte[] frame = new byte[payload.readableBytes()];
+        payload.getBytes(payload.readerIndex(), frame);
+        return frame;
+    }
+
     public static byte type(byte[] frame) {
         return frame.length == 0 ? 0 : frame[0];
     }
@@ -83,9 +93,7 @@ public final class Frames {
     }
 
     public static byte[] payload(byte[] frame) {
-        byte[] out = new byte[frame.length - 5];
-        System.arraycopy(frame, 5, out, 0, out.length);
-        return out;
+        return Arrays.copyOfRange(frame, 5, frame.length);
     }
 
     public static boolean welcomed(byte[] frame) {

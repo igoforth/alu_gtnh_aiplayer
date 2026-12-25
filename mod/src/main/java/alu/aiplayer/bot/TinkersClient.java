@@ -9,7 +9,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 
 import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
 
 import alu.aiplayer.bridge.RpcException;
 import alu.aiplayer.util.Names;
@@ -35,19 +34,12 @@ final class TinkersClient implements ModClient {
     }
 
     @Override
-    public void controls(Container c, JsonArray out) {
+    public void controls(Container c, JsonArray out) throws ReflectiveOperationException {
         if (!matches(c)) return;
-        try {
-            for (Map.Entry<Integer, ItemStack> e : patterns().entrySet()) {
-                JsonObject o = new JsonObject();
-                o.addProperty("key", "stencil:" + e.getKey());
-                o.addProperty("kind", "button");
-                ItemStack s = e.getValue();
-                o.addProperty("label", Names.displayName(s) + " [" + Names.itemId(s.getItem()) + "/" + s.getItemDamage() + "]");
-                out.add(o);
-            }
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
+        for (Map.Entry<Integer, ItemStack> e : patterns().entrySet()) {
+            ItemStack s = e.getValue();
+            String label = Names.displayName(s) + " [" + Names.itemId(s.getItem()) + "/" + s.getItemDamage() + "]";
+            out.add(Json.of("key", "stencil:" + e.getKey(), "kind", "button", "label", label));
         }
     }
 

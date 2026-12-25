@@ -22,10 +22,12 @@ import alu.aiplayer.act.EntityReach;
 import alu.aiplayer.act.Inventories;
 import alu.aiplayer.act.ItemFilter;
 import alu.aiplayer.bot.Bot;
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.bot.Motion;
 import alu.aiplayer.nav.Navigator;
 import alu.aiplayer.nav.Rules;
 import alu.aiplayer.util.J;
+import alu.aiplayer.util.Kinds;
 import alu.aiplayer.util.Names;
 import alu.aiplayer.world.EntityView;
 
@@ -53,12 +55,11 @@ public final class EntityUseTask extends Task {
         uuid = EntityView.uuid(J.reqStr(target, "uuid"));
         dim = J.i(target, "dim", 0);
         if (J.has(params, "on") || J.has(params, "side") || J.has(params, "hit")) throw new IllegalArgumentException("entity is mutually exclusive with on, side and hit");
-        JsonObject it = J.object(params, "item");
-        item = it == null ? null : new ItemFilter(J.reqStr(it, "id"), J.has(it, "meta") ? J.i(it, "meta", 0) : -1, 1);
+        item = Params.inHand(params);
         left = J.bool(params, "left", false);
         sneak = J.bool(params, "sneak", false);
-        times = Math.max(1, Math.min(64, J.i(params, "times", 1)));
-        every = Math.max(1, Math.min(40, J.i(params, "every", 4)));
+        times = Params.clamp(J.i(params, "times", 1), 1, 64);
+        every = Params.clamp(J.i(params, "every", 4), 1, 40);
         progressTotal = times;
     }
 
@@ -72,57 +73,33 @@ public final class EntityUseTask extends Task {
         phase = "approaching entity";
     }
 
+    private Entity refuse(String code, String why) {
+        fail(code, why);
+        return null;
+    }
+
     /** Resolve again before every tick/click; never reuse an integer ID when the animal disappears. */
     private Entity target() {
-        if (bot.player().dimension != dim) {
-            fail("wrong_dimension", "target was selected in dimension " + dim + ", bot is in " + bot.player().dimension);
-            return null;
-        }
+        if (bot.player().dimension != dim) return refuse("wrong_dimension", "target was selected in dimension " + dim + ", bot is in " + bot.player().dimension);
         Entity e = EntityView.find(bot.world(), uuid);
         if (e == null) {
             for (WorldServer world : DimensionManager.getWorlds()) {
                 if (world.provider.dimensionId == dim) continue;
-                if (EntityView.find(world, uuid) != null) {
-                    fail("wrong_dimension", "target moved to dimension " + world.provider.dimensionId + "; selected in " + dim);
-                    return null;
-                }
+                if (EntityView.find(world, uuid) != null) return refuse("wrong_dimension", "target moved to dimension " + world.provider.dimensionId + "; selected in " + dim);
             }
-            fail("not_found", "target is no longer loaded/alive in dimension " + dim + ": " + uuid + "; it may have died, despawned or left loaded chunks");
-            return null;
+            return refuse("not_found", "target is no longer loaded/alive in dimension " + dim + ": " + uuid + "; it may have died, despawned or left loaded chunks");
         }
         lastTarget = e;
-        if (!e.isEntityAlive()) {
-            fail("not_found", "target is no longer alive: " + uuid);
-            return null;
-        }
-        if (e == bot.player()) {
-            fail("invalid", "a player's crosshair cannot target the player itself");
-            return null;
-        }
-        if (left && (e instanceof EntityItem || e instanceof EntityXPOrb || e instanceof EntityArrow)) {
-            fail("invalid", "the game's entity attack packet does not allow attacking this target");
-            return null;
-        }
-        if (!e.canBeCollidedWith()) {
-            fail("invalid", "this entity cannot be targeted by the player's crosshair");
-            return null;
-        }
+        if (!e.isEntityAlive()) return refuse("not_found", "target is no longer alive: " + uuid);
+        if (e == bot.player()) return refuse("invalid", "a player's crosshair cannot target the player itself");
+        if (left && (e instanceof EntityItem || e instanceof EntityXPOrb || e instanceof EntityArrow)) return refuse("invalid", "the game's entity attack packet does not allow attacking this target");
+        if (!e.canBeCollidedWith()) return refuse("invalid", "this entity cannot be targeted by the player's crosshair");
         return e;
     }
 
-    private boolean hold(EntityPlayerMP p) {
-        if (item == null) return Inventories.holdNothing(bot);
-        ItemStack current = p.inventory.getCurrentItem();
-        if (current != null && item.matches(current)) return true;
-        for (int i = 0; i < Inventories.CARRY_SLOTS; i++) {
-            ItemStack s = p.inventory.mainInventory[i];
-            if (s != null && item.matches(s)) {
-                Inventories.hold(bot, i);
-                return true;
-            }
-        }
-        // As with block use: after an item is consumed, further requested clicks use the remaining hand.
-        return clicks > 0;
+    /** As with block use: after an item is consumed, further requested clicks use the remaining hand. */
+    private boolean handReady() {
+        return item == null ? Inventories.holdNothing(bot) : hold(item) || clicks > 0;
     }
 
     private boolean aim(Entity e) {
@@ -159,9 +136,7 @@ public final class EntityUseTask extends Task {
             phase = "approaching entity";
             p.setSneaking(wasSneaking);
             double dx = e.posX - gx, dy = e.posY - gy, dz = e.posZ - gz;
-            if (!nav.active() || (!nav.planning() && dx * dx + dy * dy + dz * dz > 1)) {
-                if (!aim(e)) return;
-            }
+            if ((!nav.active() || (!nav.planning() && dx * dx + dy * dy + dz * dz > 1)) && !aim(e)) return;
             Navigator.Status status = nav.tick();
             if (status == Navigator.Status.FAILED) {
                 fail("out_of_reach", "cannot reach a visible point on target (3-block entity reach; a block or another entity may obstruct it): " + nav.failMessage);
@@ -173,8 +148,8 @@ public final class EntityUseTask extends Task {
         }
         nav.stop();
         phase = left ? "attacking entity" : "interacting with entity";
-        if (p.openContainer != p.inventoryContainer) bot.conn().closeWindow();
-        if (!hold(p)) {
+        bot.closeScreen();
+        if (!handReady()) {
             fail(item == null ? "inventory_full" : "no_material", item == null ? "cannot make an empty hand" : "the bot carries no such item");
             return;
         }
@@ -207,8 +182,7 @@ public final class EntityUseTask extends Task {
             fail("no_effect", "the normal server handler did not reach an entity interaction/attack event; no success is assumed");
             return;
         }
-        boolean screen = p.openContainer != p.inventoryContainer;
-        if (screen) bot.conn().closeWindow();
+        boolean screen = bot.closeScreen();
         openedScreen |= screen;
         if (clicks >= times || screen) {
             settling = true;
@@ -232,7 +206,7 @@ public final class EntityUseTask extends Task {
         for (int i = 0; i < Inventories.CARRY_SLOTS; i++) {
             ItemStack s = p.inventory.mainInventory[i];
             if (s == null) continue;
-            String key = Names.itemId(s.getItem()) + "@" + Names.meta(s);
+            String key = Kinds.key(s);
             JsonObject old = out.get(key);
             JsonObject next = Names.describe(s);
             if (old != null) next.addProperty("count", s.stackSize + J.i(old, "count", 0));
@@ -244,45 +218,42 @@ public final class EntityUseTask extends Task {
     private static JsonArray difference(Map<String, JsonObject> a, Map<String, JsonObject> b) {
         JsonArray out = new JsonArray();
         for (Map.Entry<String, JsonObject> entry : a.entrySet()) {
-            int n = J.i(entry.getValue(), "count", 0) - (b.containsKey(entry.getKey()) ? J.i(b.get(entry.getKey()), "count", 0) : 0);
+            int n = J.i(entry.getValue(), "count", 0) - J.i(b.get(entry.getKey()), "count", 0);
             if (n <= 0) continue;
-            JsonObject value = new JsonObject();
-            for (Map.Entry<String, com.google.gson.JsonElement> field : entry.getValue().entrySet()) value.add(field.getKey(), field.getValue());
-            value.addProperty("count", n);
-            out.add(value);
+            out.add(Json.put(Json.copy(entry.getValue(), new JsonObject()), "count", n));
         }
         return out;
     }
 
     @Override
     protected JsonObject summary() {
-        JsonObject out = new JsonObject();
-        out.addProperty("clicks", clicks);
-        out.addProperty("entityEvents", events);
-        out.addProperty("left", left);
-        out.addProperty("used", heldBefore == null ? "an empty hand" : J.str(heldBefore, "name", "item"));
-        out.addProperty("note", "Clicks are attempts, not a claim that the intended action succeeded. Compare target state, inventory and newly observed nearby drops.");
-        if (entityBefore != null) out.add("entityBefore", entityBefore);
         if (lastTarget != null && entityBefore != null) entityAfter = EntityView.describe(lastTarget);
-        if (entityAfter != null) out.add("entityNow", entityAfter);
         JsonArray dropped = new JsonArray();
         for (JsonObject e : drops.values()) dropped.add(e);
-        out.add("newNearbyDrops", dropped);
-        if (openedScreen) out.addProperty("openedScreen", true);
-        if (inventoryBefore != null && bot != null && bot.online()) {
-            Map<String, JsonObject> now = inventory(bot.player());
-            out.add("gained", difference(now, inventoryBefore));
-            out.add("lost", difference(inventoryBefore, now));
-            if (heldBefore != null) out.add("heldBefore", heldBefore);
-            ItemStack held = bot.player().inventory.getCurrentItem();
-            if (held != null) out.add("heldNow", Names.describe(held));
-        }
-        return out;
+        JsonObject out = Json.of(
+            "clicks", clicks,
+            "entityEvents", events,
+            "left", left,
+            "used", heldBefore == null ? "an empty hand" : J.str(heldBefore, "name", "item"),
+            "note", "Clicks are attempts, not a claim that the intended action succeeded. Compare target state, inventory and newly observed nearby drops.",
+            "entityBefore", entityBefore,
+            "entityNow", entityAfter,
+            "newNearbyDrops", dropped,
+            "openedScreen", Json.flag(openedScreen));
+        if (inventoryBefore == null || !online()) return out;
+        Map<String, JsonObject> now = inventory(bot.player());
+        ItemStack held = bot.player().inventory.getCurrentItem();
+        return Json.put(
+            out,
+            "gained", difference(now, inventoryBefore),
+            "lost", difference(inventoryBefore, now),
+            "heldBefore", heldBefore,
+            "heldNow", held == null ? null : Names.describe(held));
     }
 
     @Override
     public void cleanup() {
         if (nav != null) nav.stop();
-        if (started && bot != null && bot.online()) bot.player().setSneaking(wasSneaking);
+        if (started && online()) bot.player().setSneaking(wasSneaking);
     }
 }

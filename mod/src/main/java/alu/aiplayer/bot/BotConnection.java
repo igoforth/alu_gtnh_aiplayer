@@ -1,7 +1,9 @@
 package alu.aiplayer.bot;
 
 import java.lang.reflect.Field;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.NetHandlerPlayServer;
@@ -12,6 +14,8 @@ import net.minecraft.network.play.server.S02PacketChat;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatAllowedCharacters;
 import net.minecraft.util.IChatComponent;
+
+import com.google.gson.JsonObject;
 
 import alu.aiplayer.AiPlayerMod;
 
@@ -30,18 +34,18 @@ public final class BotConnection extends NetHandlerPlayServer {
          * The server's own protection refuses the bot's hand on that block ({@link alu.aiplayer.act.Protection}):
          * asked before the click or dig, which is then not made. {@code dig} for a dig, else a right-click.
          */
-        void onRefused(int x, int y, int z, boolean dig, com.google.gson.JsonObject why);
+        void onRefused(int x, int y, int z, boolean dig, JsonObject why);
     }
 
     private static final Field CHAT_COMPONENT = findChatField();
 
     private final Listener listener;
     private final Thread owner = Thread.currentThread();
-    private final java.util.concurrent.ConcurrentLinkedQueue<IChatComponent> offThread = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<IChatComponent> offThread = new ConcurrentLinkedQueue<>();
     private volatile String kickReason;
     private boolean teleported;
     private int teleports;
-    private net.minecraft.entity.Entity clickingEntity;
+    private Entity clickingEntity;
     private boolean entityEvent, entityDenied, damageDenied;
     private double teleX, teleY, teleZ;
 
@@ -158,7 +162,7 @@ public final class BotConnection extends NetHandlerPlayServer {
      * (no event, nothing changes); so it is not made, and the bot is told what refused it.
      */
     private boolean refused(int x, int y, int z, boolean dig) {
-        com.google.gson.JsonObject why = alu.aiplayer.act.Protection.of(playerEntity, x, y, z);
+        JsonObject why = alu.aiplayer.act.Protection.of(playerEntity, x, y, z);
         if (why == null) return false;
         listener.onRefused(x, y, z, dig, why);
         return true;
@@ -220,21 +224,18 @@ public final class BotConnection extends NetHandlerPlayServer {
     }
 
     /** Ordinary C02 handler: Forge interaction/attack hooks, PvP and the target/item's own behavior all apply. */
-    public com.google.gson.JsonObject useOnEntity(net.minecraft.entity.Entity target, boolean left) {
+    public JsonObject useOnEntity(Entity target, boolean left) {
         clickingEntity = target;
         entityEvent = entityDenied = damageDenied = false;
         try {
             processUseEntity(ClientPackets.entity(target.getEntityId(), left));
-            com.google.gson.JsonObject result = new com.google.gson.JsonObject();
-            result.addProperty("event", entityEvent);
-            result.addProperty("denied", entityDenied || damageDenied);
-            return result;
+            return Json.of("event", entityEvent, "denied", entityDenied || damageDenied);
         } finally {
             clickingEntity = null;
         }
     }
 
-    public void noteEntityEvent(net.minecraft.entity.Entity target, boolean canceled, boolean damage) {
+    public void noteEntityEvent(Entity target, boolean canceled, boolean damage) {
         if (target != clickingEntity) return;
         if (damage) damageDenied |= canceled;
         else {

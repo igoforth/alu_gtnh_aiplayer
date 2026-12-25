@@ -11,6 +11,7 @@ import com.google.gson.JsonObject;
 import alu.aiplayer.act.Digger;
 import alu.aiplayer.act.Reach;
 import alu.aiplayer.bot.Bot;
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.nav.Goal;
 import alu.aiplayer.nav.NavWorld;
 import alu.aiplayer.nav.Navigator;
@@ -42,8 +43,8 @@ public final class GotoTask extends MoveTask {
         x = J.reqCoord(params, "x");
         y = J.has(params, "y") ? J.reqHeight(params, "y") : null;
         z = J.reqCoord(params, "z");
-        range = Math.max(0, Math.min(32, J.i(params, "range", 1)));
-        yRange = J.has(params, "yRange") ? Math.max(0, Math.min(32, J.i(params, "yRange", 0)))
+        range = Params.clamp(J.i(params, "range", 1), 0, 32);
+        yRange = J.has(params, "yRange") ? Params.clamp(J.i(params, "yRange", 0), 0, 32)
             : Goal.defaultHeightSlack(range);
         takeBack = J.bool(params, "takeBack", false);
     }
@@ -58,7 +59,7 @@ public final class GotoTask extends MoveTask {
         if (!withinTravel(x, z)) return;
         phase = "walking";
         if (y == null) {
-            nav.go(Goal.column(x, z, range), Rules.NATURAL_ONLY, climb);
+            nav.go(Goal.column(x, z, range), Rules.NATURAL_ONLY, travel.climb);
             return;
         }
         JsonObject noFooting = noFooting(bot.player());
@@ -66,7 +67,7 @@ public final class GotoTask extends MoveTask {
             fail("unreachable", noFooting.remove("message").getAsString(), noFooting);
             return;
         }
-        nav.go(Goal.near(x, y, z, range, yRange), Rules.NATURAL_ONLY, climb);
+        nav.go(Goal.near(x, y, z, range, yRange), Rules.NATURAL_ONLY, travel.climb);
     }
 
     @Override
@@ -93,7 +94,7 @@ public final class GotoTask extends MoveTask {
      * the destination cell saying why; null otherwise. Unloaded cells count as possible.
      */
     private JsonObject noFooting(EntityPlayerMP p) {
-        NavWorld nav = new NavWorld(p, dig ? Rules.NATURAL_ONLY : Rules.NO_BREAK, false, bot.scaffoldCells(), bot.shutDoors());
+        NavWorld nav = new NavWorld(p, travel.dig ? Rules.NATURAL_ONLY : Rules.NO_BREAK, false, bot.scaffoldCells(), bot.shutDoors());
         for (int dy = -yRange; dy <= yRange; dy++) {
             int cy = y + dy;
             if (cy < 1 || cy > 254) continue;
@@ -105,16 +106,16 @@ public final class GotoTask extends MoveTask {
             }
         }
         World w = p.worldObj;
-        JsonObject o = J.pos(x, y, z);
-        o.add("feet", WorldCell.describe(w, x, y, z));
-        o.add("head", WorldCell.describe(w, x, y + 1, z));
-        o.add("below", WorldCell.describe(w, x, y - 1, z));
         String why = whyNot(nav, x, y, z);
         String around = range > 0 || yRange > 0
             ? "; no other cell within " + range + " horizontally and " + yRange + " in height has footing either"
             : "";
-        o.addProperty("message", "nothing to stand on at the destination: " + why + around);
-        return o;
+        return Json.put(
+            J.pos(x, y, z),
+            "feet", WorldCell.describe(w, x, y, z),
+            "head", WorldCell.describe(w, x, y + 1, z),
+            "below", WorldCell.describe(w, x, y - 1, z),
+            "message", "nothing to stand on at the destination: " + why + around);
     }
 
     private boolean footing(NavWorld nav, int cx, int cy, int cz) {
@@ -125,7 +126,7 @@ public final class GotoTask extends MoveTask {
         if (feet == NavWorld.SLAB || feet == NavWorld.WATER) return true;
         if (below == NavWorld.SOLID) return true;
         // Nothing under it yet: only stacking a block there would make it a place to stand.
-        return climb && (below == NavWorld.OPEN || below == NavWorld.WATER);
+        return travel.climb && (below == NavWorld.OPEN || below == NavWorld.WATER);
     }
 
     /** Whether the bot can be in this cell: it is open, a door, a half block to stand on, or can be dug out. */
@@ -153,7 +154,7 @@ public final class GotoTask extends MoveTask {
                 + WorldCell.name(w, cx, cy - 1, cz);
         }
         return "(" + cx + "," + (cy - 1) + "," + cz + ") under it is " + WorldCell.name(w, cx, cy - 1, cz)
-            + (below == NavWorld.OPEN || below == NavWorld.WATER ? ", nothing to stand on" + (climb ? "" : " (climb is off)")
+            + (below == NavWorld.OPEN || below == NavWorld.WATER ? ", nothing to stand on" + (travel.climb ? "" : " (climb is off)")
                 : ", which cannot be stood on");
     }
 
@@ -214,21 +215,11 @@ public final class GotoTask extends MoveTask {
         if (o == null) return o;
         // Arriving is being within range of what was asked for, not on it: say what that was and how far across the
         // feet stopped from it, so that where the bot is cannot be taken for where it was sent.
-        JsonObject target = new JsonObject();
-        target.addProperty("x", x);
-        if (y != null) target.addProperty("y", y);
-        target.addProperty("z", z);
-        o.add("target", target);
-        o.addProperty("range", range);
         double dx = bot.blockX() - x, dz = bot.blockZ() - z;
-        o.addProperty("distance", J.round(Math.sqrt(dx * dx + dz * dz)));
+        Json.put(o, "target", Json.of("x", x, "y", y, "z", z), "range", range, "distance", J.round(Math.sqrt(dx * dx + dz * dz)));
         if (y == null) return o;
         // How far the feet are from the height asked for: above it is positive.
-        o.addProperty("dy", bot.blockY() - y);
-        if (toTakeBack != null && notReachedToTakeBack > 0) {
-            o.addProperty("notTakenBack", notReachedToTakeBack);
-        }
-        return o;
+        return Json.put(o, "dy", bot.blockY() - y, "notTakenBack", toTakeBack == null ? null : Json.some(notReachedToTakeBack));
     }
 
     /** Names of what is in a cell, for messages. */
@@ -240,15 +231,8 @@ public final class GotoTask extends MoveTask {
         }
 
         static JsonObject describe(World w, int cx, int cy, int cz) {
-            JsonObject o = new JsonObject();
-            if (!w.blockExists(cx, cy, cz)) {
-                o.addProperty("loaded", false);
-                return o;
-            }
-            o.addProperty("id", Names.blockId(w.getBlock(cx, cy, cz)));
-            int meta = w.getBlockMetadata(cx, cy, cz);
-            if (meta != 0) o.addProperty("meta", meta);
-            return o;
+            if (!w.blockExists(cx, cy, cz)) return Json.of("loaded", false);
+            return Json.of("id", Names.blockId(w.getBlock(cx, cy, cz)), "meta", Json.some(w.getBlockMetadata(cx, cy, cz)));
         }
     }
 }

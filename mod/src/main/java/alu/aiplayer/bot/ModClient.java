@@ -46,13 +46,13 @@ interface ModClient {
     }
 
     /** What its client does after the held item is used in the air (opens the item's screen, say). */
-    default void usedInAir(BotConnection conn, ItemStack held) {}
+    default void usedInAir(BotConnection conn, ItemStack held) throws ReflectiveOperationException {}
 
     /**
      * Every tick of a bot, inside the player's own tick after the mods' handlers have run: what its client does each
      * tick (what holding jump does with a worn thing, for one).
      */
-    default void tick(Bot bot, EntityPlayerMP p) {}
+    default void tick(Bot bot, EntityPlayerMP p) throws ReflectiveOperationException {}
 
     /** What the player wears that it keeps outside the armor slots. */
     default void worn(EntityPlayerMP p, List<Worn> out) {}
@@ -61,7 +61,7 @@ interface ModClient {
      * Buttons of the open screen that only its client draws: {key, kind:"button", label}, or {key, kind:"switch",
      * value} for one that shows a state it flips.
      */
-    default void controls(Container c, JsonArray out) {}
+    default void controls(Container c, JsonArray out) throws ReflectiveOperationException {}
 
     /** Presses such a button, as a click on it does. False when the screen has no such button of its own. */
     default boolean pressControl(Bot bot, Container c, String key) {
@@ -77,7 +77,7 @@ interface ModClient {
     }
 
     /** What it draws on a player in place of the armor worn: see {@link ModClients.ArmorLook}. */
-    default void armorLook(EntityPlayer p, ModClients.ArmorLook out) {}
+    default void armorLook(EntityPlayer p, ModClients.ArmorLook out) throws ReflectiveOperationException {}
 
     /**
      * Its screens that exist only in its client and that the body does not draw: the server has nothing to open, so

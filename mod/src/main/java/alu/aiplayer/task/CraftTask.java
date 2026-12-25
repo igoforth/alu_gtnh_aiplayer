@@ -20,8 +20,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import alu.aiplayer.act.ContainerSession;
-import alu.aiplayer.act.Inventories;
 import alu.aiplayer.bot.Bot;
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.craft.Layout;
 import alu.aiplayer.craft.RecipeBook;
 import alu.aiplayer.nav.Goal;
@@ -71,14 +71,14 @@ public final class CraftTask extends Task {
 
     public CraftTask(JsonObject params) {
         super("craft", params);
-        gridGiven = J.has(params, "grid") ? J.array(params, "grid") : null;
+        gridGiven = J.array(params, "grid");
         if (gridGiven != null) {
             // Checked now, so that a slip in the layout is refused before the bot sets off.
             Layout.fromGrid(gridGiven, null);
-            JsonObject gives = J.has(params, "gives") ? J.object(params, "gives") : null;
+            JsonObject gives = J.object(params, "gives");
             itemId = gives == null ? null : J.reqStr(gives, "id");
             meta = gives == null ? 0 : Math.max(0, J.i(gives, "meta", 0));
-            rounds = Math.max(1, Math.min(64, J.i(params, "rounds", 1)));
+            rounds = Params.clamp(J.i(params, "rounds", 1), 1, 64);
         } else {
             itemId = J.reqStr(params, "id");
             meta = Math.max(0, J.i(params, "meta", 0));
@@ -86,7 +86,7 @@ public final class CraftTask extends Task {
         }
         if (itemId != null && Names.item(itemId) == null) throw new IllegalArgumentException("unknown item id: " + itemId);
         recipeIndex = Math.max(0, J.i(params, "recipe", 0));
-        wanted = Math.max(1, Math.min(2304, J.i(params, "count", 1)));
+        wanted = Params.clamp(J.i(params, "count", 1), 1, 2304);
         tableGiven = J.has(params, "table") ? Params.pos(params, "table") : null;
     }
 
@@ -101,7 +101,7 @@ public final class CraftTask extends Task {
     @Override
     public void cleanup() {
         if (nav != null) nav.stop();
-        if (bot != null && bot.online() && grid != null && stage >= 3 && stage < 6) emptyGrid(bot.player());
+        if (online() && grid != null && stage >= 3 && stage < 6) emptyGrid(bot.player());
     }
 
     @Override
@@ -115,16 +115,15 @@ public final class CraftTask extends Task {
                 Navigator.Status st = nav.tick();
                 if (st == Navigator.Status.WORKING) return;
                 if (st == Navigator.Status.FAILED) {
-                    fail(nav.failCode, "cannot get to the crafting table: " + nav.failMessage);
+                    fail(nav, "cannot get to the crafting table: ");
                     return;
                 }
                 World w = p.worldObj;
                 if (w.isAirBlock(table[0], table[1], table[2])) {
-                    fail("invalid", "there is no crafting table at that position", J.pos(table[0], table[1], table[2]));
+                    fail("invalid", "there is no crafting table at that position", Json.pos(table));
                     return;
                 }
-                if (p.openContainer != p.inventoryContainer) bot.conn()
-                    .closeWindow();
+                bot.closeScreen();
                 ContainerSession.clickEmptyHanded(bot, table[0], table[1], table[2]);
                 phase = "crafting";
                 stage = 2;
@@ -134,7 +133,7 @@ public final class CraftTask extends Task {
             case 2:
                 if (bot.clickWasRefused(table[0], table[1], table[2])) {
                     fail("denied", bot.refused("using the crafting table"), bot.refusalDetail(table[0], table[1], table[2]));
-                } else if (p.openContainer != p.inventoryContainer) {
+                } else if (bot.screenOpen()) {
                     if (!findGrid(p.openContainer) || gridWidth < 3) {
                         bot.conn()
                             .closeWindow();
@@ -171,10 +170,8 @@ public final class CraftTask extends Task {
                 // Take it back exactly as the game returned it before selecting the next round's inputs.
                 if (failCode == null && completedRounds < crafts) {
                     returnIngredients(p);
-                    if (!gridIsEmpty()) {
-                        failCode = "inventory_full";
-                        failMessage = "no room to take back the crafting remainders";
-                    } else if (checkMaterials(p, false)) {
+                    if (!gridIsEmpty()) problem("inventory_full", "no room to take back the crafting remainders", null);
+                    else if (checkMaterials(p, false)) {
                         cell = 0;
                         wait = 0;
                         stage = 3;
@@ -204,7 +201,7 @@ public final class CraftTask extends Task {
             layout = Layout.fromGrid(gridGiven, book);
             // What the grid gives is the game's to say. If the caller named it, anything else is a failure;
             // if not, whatever comes out the first time is what the rest must be too.
-            int outputCount = J.has(params, "gives") ? J.i(J.object(params, "gives"), "count", 0) : 0;
+            int outputCount = J.i(J.object(params, "gives"), "count", 0);
             expected = itemId == null ? null : new ItemStack(Names.item(itemId), Math.max(1, outputCount), meta);
             // A local NEI export is a display layout, not the server's complete ingredient semantics.
             // Only reconcile against a native recipe for the exact output/count/state and matching layout.
@@ -242,8 +239,7 @@ public final class CraftTask extends Task {
             return;
         }
         if (!layout.needsTable()) {
-            if (p.openContainer != p.inventoryContainer) bot.conn()
-                .closeWindow();
+            bot.closeScreen();
             if (!findGrid(p.inventoryContainer)) {
                 fail("internal", "the inventory has no crafting grid");
                 return;
@@ -283,19 +279,25 @@ public final class CraftTask extends Task {
                 JsonObject absent = layout.ingredientJson(kind, need - have);
                 JsonArray incompatible = layout.incompatibleCarried(p, kind);
                 if (incompatible.size() > 0) {
-                    absent.add("carriedIncompatible", incompatible);
-                    absent.addProperty("note", "these carried stacks do not match the ingredient's required damage/state; the Tools display group does not exclude items from crafting");
+                    Json.put(absent, "carriedIncompatible", incompatible, "note", "these carried stacks do not match the ingredient's required damage/state; the Tools display group does not exclude items from crafting");
                 }
                 missing.add(absent);
             }
         }
         if (missing.size() == 0) return true;
-        failCode = "no_material";
-        failMessage = batch ? "the inventory lacks ingredients for this batch (returning items checked one round at a time)"
-            : "ingredients ran out after " + completedRounds + " of " + crafts + " round(s); missing for the next round";
-        failDetail = new JsonObject();
-        failDetail.add("missing", missing);
+        problem(
+            "no_material",
+            batch ? "the inventory lacks ingredients for this batch (returning items checked one round at a time)"
+                : "ingredients ran out after " + completedRounds + " of " + crafts + " round(s); missing for the next round",
+            Json.of("missing", missing));
         return false;
+    }
+
+    /** What the task will fail with once the grid is cleared. */
+    private void problem(String code, String message, JsonObject detail) {
+        failCode = code;
+        failMessage = message;
+        failDetail = detail;
     }
 
     /** Finds the crafting grid and result slot of a screen. Returns false if it has none. */
@@ -343,12 +345,7 @@ public final class CraftTask extends Task {
         if (matches == null || matches.size() == 0) return null;
         JsonObject m = matches.get(0)
             .getAsJsonObject();
-        return new int[] { m.get("x")
-            .getAsInt(),
-            m.get("y")
-                .getAsInt(),
-            m.get("z")
-                .getAsInt() };
+        return Params.pos(m);
     }
 
     private void layOutNextCell(EntityPlayerMP p) {
@@ -382,13 +379,9 @@ public final class CraftTask extends Task {
         }
         grid.detectAndSendChanges();
         if (placed < need) {
-            failCode = "no_material";
-            failMessage = "ran short of " + layout.label(kind) + " while laying the recipe out";
-            JsonObject detail = new JsonObject();
             JsonArray missing = new JsonArray();
             missing.add(layout.ingredientJson(kind, need - placed));
-            detail.add("missing", missing);
-            failDetail = detail;
+            problem("no_material", "ran short of " + layout.label(kind) + " while laying the recipe out", Json.of("missing", missing));
             stage = 5;
             return;
         }
@@ -410,15 +403,15 @@ public final class CraftTask extends Task {
         ItemStack out = result.getStack();
         if (expected == null && out != null) expected = out.copy();
         if (out == null || out.getItem() != expected.getItem() || Names.meta(out) != Names.meta(expected)) {
-            failCode = "invalid";
-            failMessage = "laid out as the recipe says, the grid gives "
-                + (out == null ? "nothing" : Names.displayName(out))
-                + (expected == null ? "" : " instead of " + Names.displayName(expected));
+            problem(
+                "invalid",
+                "laid out as the recipe says, the grid gives " + (out == null ? "nothing" : Names.displayName(out))
+                    + (expected == null ? "" : " instead of " + Names.displayName(expected)),
+                null);
             return;
         }
         if (!canStow(p, out)) {
-            failCode = "inventory_full";
-            failMessage = "no room for the next crafting result";
+            problem("inventory_full", "no room for the next crafting result", null);
             return;
         }
         // A normal click takes exactly one round, with the game's own SlotCrafting consumption/container hooks.
@@ -428,8 +421,7 @@ public final class CraftTask extends Task {
         grid.detectAndSendChanges();
         ItemStack taken = p.inventory.getItemStack();
         if (taken == null) {
-            failCode = "invalid";
-            failMessage = "the crafting result could not be taken";
+            problem("invalid", "the crafting result could not be taken", null);
             return;
         }
         made += taken.stackSize;
@@ -481,18 +473,12 @@ public final class CraftTask extends Task {
 
     @Override
     protected JsonObject summary() {
-        JsonObject o = new JsonObject();
-        o.addProperty("crafted", Math.max(0, made));
-        o.addProperty("rounds", completedRounds);
-        o.addProperty("requestedRounds", crafts);
-        if (expected != null) {
-            JsonObject item = new JsonObject();
-            item.addProperty("id", Names.itemId(expected.getItem()));
-            item.addProperty("meta", Names.meta(expected));
-            item.addProperty("name", Names.displayName(expected));
-            o.add("item", item);
-        }
-        if (bot != null && bot.online()) o.addProperty("freeSlots", Inventories.freeSlots(bot.player()));
-        return o;
+        return Json.of(
+            "crafted", Math.max(0, made),
+            "rounds", completedRounds,
+            "requestedRounds", crafts,
+            "item", expected == null ? null
+                : Json.of("id", Names.itemId(expected.getItem()), "meta", Names.meta(expected), "name", Names.displayName(expected)),
+            "freeSlots", freeSlots());
     }
 }

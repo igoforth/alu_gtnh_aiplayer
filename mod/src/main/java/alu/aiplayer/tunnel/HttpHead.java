@@ -3,9 +3,10 @@ package alu.aiplayer.tunnel;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+
+import com.google.common.primitives.Bytes;
 
 /** The head of an HTTP/1.1 request: its first line and its headers, up to the empty line. */
 public final class HttpHead {
@@ -63,14 +64,13 @@ public final class HttpHead {
     }
 
     public void remove(String name) {
-        for (Iterator<String[]> it = headers.iterator(); it.hasNext();) if (it.next()[0].equalsIgnoreCase(name)) it.remove();
+        headers.removeIf(h -> h[0].equalsIgnoreCase(name));
     }
 
     public void removePrefix(String prefix) {
-        for (Iterator<String[]> it = headers.iterator(); it.hasNext();) {
-            if (it.next()[0].toLowerCase(Locale.ROOT)
-                .startsWith(prefix)) it.remove();
-        }
+        headers.removeIf(
+            h -> h[0].toLowerCase(Locale.ROOT)
+                .startsWith(prefix));
     }
 
     public void add(String name, String value) {
@@ -78,37 +78,18 @@ public final class HttpHead {
     }
 
     public byte[] bytes() {
-        StringBuilder s = new StringBuilder(method).append(' ')
-            .append(target)
-            .append(' ')
-            .append(version)
-            .append("\r\n");
-        for (String[] h : headers) s.append(h[0])
-            .append(": ")
-            .append(h[1])
-            .append("\r\n");
-        return s.append("\r\n")
-            .toString()
-            .getBytes(StandardCharsets.ISO_8859_1);
+        StringBuilder s = new StringBuilder(method + " " + target + " " + version + "\r\n");
+        for (String[] h : headers) s.append(h[0] + ": " + h[1] + "\r\n");
+        return (s + "\r\n").getBytes(StandardCharsets.ISO_8859_1);
     }
 
     /** A whole answer with a line of text, for what is refused before it reaches the panel. */
     public static byte[] answer(int status, String reason, String text, String... moreHeaders) {
         byte[] body = (text + "\n").getBytes(StandardCharsets.UTF_8);
-        StringBuilder s = new StringBuilder("HTTP/1.1 ").append(status)
-            .append(' ')
-            .append(reason)
-            .append("\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ")
-            .append(body.length)
-            .append("\r\nCache-Control: no-store\r\nConnection: close\r\n");
-        for (String h : moreHeaders) s.append(h)
-            .append("\r\n");
-        byte[] head = s.append("\r\n")
-            .toString()
-            .getBytes(StandardCharsets.ISO_8859_1);
-        byte[] out = new byte[head.length + body.length];
-        System.arraycopy(head, 0, out, 0, head.length);
-        System.arraycopy(body, 0, out, head.length, body.length);
-        return out;
+        String head = "HTTP/1.1 " + status + " " + reason
+            + "\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: " + body.length
+            + "\r\nCache-Control: no-store\r\nConnection: close\r\n";
+        for (String h : moreHeaders) head += h + "\r\n";
+        return Bytes.concat((head + "\r\n").getBytes(StandardCharsets.ISO_8859_1), body);
     }
 }

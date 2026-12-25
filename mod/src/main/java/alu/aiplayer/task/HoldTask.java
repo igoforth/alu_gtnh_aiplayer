@@ -1,11 +1,14 @@
 package alu.aiplayer.task;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.MathHelper;
+import net.minecraft.world.World;
 import net.minecraftforge.fluids.FluidTank;
 
 import com.google.gson.JsonArray;
@@ -13,8 +16,11 @@ import com.google.gson.JsonObject;
 
 import alu.aiplayer.act.Machines;
 import alu.aiplayer.bot.Bot;
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.bot.ModClients;
+import alu.aiplayer.nav.Leaps;
 import alu.aiplayer.util.J;
+import alu.aiplayer.util.Names;
 
 /**
  * Keys held down for a while, as a player holds them: jump (space), sneak (Shift), and forward towards a point,
@@ -48,8 +54,10 @@ public final class HoldTask extends Task {
     private final Boolean fly;
     /** The taps are still to be made. */
     private boolean tapping;
-    /** The block column to head for; null holds no forward key. */
-    /** The point headed for: the middle of a column for whole numbers, the exact point otherwise. */
+    /**
+     * The point headed for, {x, z}: the middle of a column for whole numbers, the exact point otherwise. Null holds no
+     * forward key.
+     */
     private final double[] toward;
     private final double range;
     /** The height of the feet that ends the hold; NaN for none. */
@@ -82,18 +90,16 @@ public final class HoldTask extends Task {
         JsonObject t = J.object(params, "toward");
         toward = t == null ? null : new double[] { point(t, "x"), point(t, "z") };
         range = Math.max(0.05, Math.min(32, J.d(params, "range", 1.0)));
-        if (J.has(params, "y")) {
-            untilY = J.d(params, "y", 0);
-            if (untilY < -64 || untilY > 512) throw new IllegalArgumentException("y is a height of the feet, such as 74.5");
-        } else {
-            untilY = Double.NaN;
-        }
-        if (J.has(params, "above")) {
-            untilAbove = J.d(params, "above", 0);
-            if (untilAbove < 0 || untilAbove > 256) throw new IllegalArgumentException("above is a height above the ground, 0 (touching down) to 256");
-        } else {
-            untilAbove = Double.NaN;
-        }
+        untilY = limit("y", -64, 512, "y is a height of the feet, such as 74.5");
+        untilAbove = limit("above", 0, 256, "above is a height above the ground, 0 (touching down) to 256");
+    }
+
+    /** An optional number of the params; NaN when absent. */
+    private double limit(String key, double least, double most, String refusal) {
+        if (!J.has(params, key)) return Double.NaN;
+        double v = J.d(params, key, 0);
+        if (v < least || v > most) throw new IllegalArgumentException(refusal);
+        return v;
     }
 
     @Override
@@ -128,28 +134,18 @@ public final class HoldTask extends Task {
     @Override
     public void tick() {
         EntityPlayerMP p = bot.player();
-        lastStep = held == 0 ? Double.NaN : Math.sqrt((p.posX - lastX) * (p.posX - lastX) + (p.posZ - lastZ) * (p.posZ - lastZ));
+        lastStep = held == 0 ? Double.NaN : across(p.posX - lastX, p.posZ - lastZ);
         lastX = p.posX;
         lastZ = p.posZ;
         lowest = Math.min(lowest, p.posY);
         highest = Math.max(highest, p.posY);
         if (held % every == 0) point(p);
         note = "y " + J.round(p.posY);
-        if (!Double.isNaN(untilY) && (fromY < untilY ? p.posY >= untilY : p.posY <= untilY)) {
-            stop("y");
-            return;
-        }
-        double above = Double.isNaN(untilAbove) || fromAbove < 0 ? -1 : Bot.aboveGround(p);
-        if (above >= 0 && (fromAbove < untilAbove ? above >= untilAbove : above <= untilAbove)) {
-            stop("above");
-            return;
-        }
-        if (toward != null && flat(p) <= range) {
-            stop("arrived");
-            return;
-        }
-        if (held >= ticks) {
-            stop("ticks");
+        String why = ended(p);
+        if (why != null) {
+            stopped = why;
+            point(p);
+            done();
             return;
         }
         bot.motion.jump = jump;
@@ -179,12 +175,12 @@ public final class HoldTask extends Task {
      */
     private boolean floorEndsAhead(EntityPlayerMP p) {
         double dx = toward[0] - p.posX, dz = toward[1] - p.posZ;
-        double len = Math.sqrt(dx * dx + dz * dz);
+        double len = across(dx, dz);
         if (len < 1.0e-3) return false;
         double ux = dx / len, uz = dz / len;
         double speed = p.motionX * ux + p.motionZ * uz;
         boolean runs = sprint && bot.motion.canSprint(p);
-        double step = alu.aiplayer.nav.Leaps.nextStep(Math.max(0, speed), runs, bot.motion.pace(p));
+        double step = Leaps.nextStep(Math.max(0, speed), runs, bot.motion.pace(p));
         double sx = ux * step, sz = uz * step;
         // Held by something beside it, the body does not go that way: floor that lies there is not ahead of it.
         if (p.isCollidedHorizontally) {
@@ -224,22 +220,19 @@ public final class HoldTask extends Task {
         if (!sneak || toward == null || !p.onGround || p.isCollidedHorizontally || p.capabilities.isFlying) return false;
         if (Double.isNaN(lastStep) || lastStep > 0.003) return false;
         double dx = toward[0] - p.posX, dz = toward[1] - p.posZ;
-        if (Math.sqrt(dx * dx + dz * dz) < 0.05) return false;
-        net.minecraft.world.World w = p.worldObj;
-        return Math.abs(dx) > 0.01 && w.getCollidingBoundingBoxes(p, p.boundingBox.getOffsetBoundingBox(Math.signum(dx) * 0.05, -1.0, 0))
-            .isEmpty()
-            || Math.abs(dz) > 0.01 && w.getCollidingBoundingBoxes(p, p.boundingBox.getOffsetBoundingBox(0, -1.0, Math.signum(dz) * 0.05))
-                .isEmpty();
+        if (across(dx, dz) < 0.05) return false;
+        return Math.abs(dx) > 0.01 && bot.motion.leavesFloor(p, Math.signum(dx), 0, 0.05, 1.0)
+            || Math.abs(dz) > 0.01 && bot.motion.leavesFloor(p, 0, Math.signum(dz), 0.05, 1.0);
     }
 
     /** The first block with a shape a player collides with inside the box: its place and id; null when none has. */
     private static JsonObject firstBlockIn(EntityPlayerMP p, AxisAlignedBB box) {
-        net.minecraft.world.World w = p.worldObj;
+        World w = p.worldObj;
         int x0 = MathHelper.floor_double(box.minX), x1 = MathHelper.floor_double(box.maxX);
         int z0 = MathHelper.floor_double(box.minZ), z1 = MathHelper.floor_double(box.maxZ);
         // From a cell lower: a fence or a wall is taller than its cell.
         int y0 = MathHelper.floor_double(box.minY) - 1, y1 = MathHelper.floor_double(box.maxY);
-        java.util.List<AxisAlignedBB> boxes = new java.util.ArrayList<>();
+        List<AxisAlignedBB> boxes = new ArrayList<>();
         for (int y = y0; y <= y1; y++) {
             for (int x = x0; x <= x1; x++) {
                 for (int z = z0; z <= z1; z++) {
@@ -247,9 +240,7 @@ public final class HoldTask extends Task {
                     boxes.clear();
                     w.getBlock(x, y, z).addCollisionBoxesToList(w, x, y, z, box, boxes, p);
                     if (boxes.isEmpty()) continue;
-                    JsonObject o = J.pos(x, y, z);
-                    o.addProperty("id", alu.aiplayer.util.Names.blockId(w.getBlock(x, y, z)));
-                    return o;
+                    return Json.put(J.pos(x, y, z), "id", Names.blockId(w.getBlock(x, y, z)));
                 }
             }
         }
@@ -262,14 +253,20 @@ public final class HoldTask extends Task {
         return stopped != null;
     }
 
-    private void stop(String why) {
-        stopped = why;
-        point(bot.player());
-        done();
+    /** Which of its limits the hold has met; null while none. */
+    private String ended(EntityPlayerMP p) {
+        if (!Double.isNaN(untilY) && (fromY < untilY ? p.posY >= untilY : p.posY <= untilY)) return "y";
+        double above = Double.isNaN(untilAbove) || fromAbove < 0 ? -1 : Bot.aboveGround(p);
+        if (above >= 0 && (fromAbove < untilAbove ? above >= untilAbove : above <= untilAbove)) return "above";
+        if (toward != null && flat(p) <= range) return "arrived";
+        return held >= ticks ? "ticks" : null;
     }
 
     private double flat(EntityPlayerMP p) {
-        double dx = toward[0] - p.posX, dz = toward[1] - p.posZ;
+        return across(toward[0] - p.posX, toward[1] - p.posZ);
+    }
+
+    private static double across(double dx, double dz) {
         return Math.sqrt(dx * dx + dz * dz);
     }
 
@@ -277,49 +274,48 @@ public final class HoldTask extends Task {
     private void point(EntityPlayerMP p) {
         if (tracked == held) return;
         tracked = held;
-        JsonObject o = J.pos(p.posX, p.posY, p.posZ);
-        o.addProperty("t", held);
+        track.add(Json.put(J.pos(p.posX, p.posY, p.posZ), "t", held, "above", aboveGround(p)));
+    }
+
+    /** Null when the ground is not known. */
+    private static Double aboveGround(EntityPlayerMP p) {
         double above = Bot.aboveGround(p);
-        if (above >= 0) o.addProperty("above", J.round(above));
-        track.add(o);
+        return above >= 0 ? J.round(above) : null;
     }
 
     @Override
     protected JsonObject summary() {
-        JsonObject o = new JsonObject();
-        if (bot == null || !bot.online() || every == 0) return o;
+        if (!online() || every == 0) return new JsonObject();
         EntityPlayerMP p = bot.player();
-        o.addProperty("held", held);
-        if (stopped != null) o.addProperty("stopped", stopped);
-        o.add("from", J.pos(fromX, fromY, fromZ));
-        o.add("pos", J.pos(p.posX, p.posY, p.posZ));
-        o.add("block", J.pos(bot.blockX(), bot.blockY(), bot.blockZ()));
-        o.addProperty("onGround", p.onGround);
-        o.addProperty("canFly", p.capabilities.allowFlying);
-        o.addProperty("flying", p.capabilities.isFlying);
-        double above = Bot.aboveGround(p);
-        if (above >= 0) o.addProperty("aboveGround", J.round(above));
-        o.add("motion", Bot.moved(p));
-        JsonObject pushing = pushingAgainst(p);
-        if (pushing != null) o.add("pushing", pushing);
-        JsonObject head = headAgainst(p);
-        if (head != null) o.add("headAgainst", head);
-        if (stoppedAtEdge(p)) o.addProperty("atEdge", true);
-        o.addProperty("lowest", J.round(lowest));
-        o.addProperty("highest", J.round(highest));
-        if (toward != null) o.addProperty("distance", J.round(flat(p)));
-        o.add("track", track);
         JsonArray tanks = new JsonArray();
         for (Map.Entry<String, FluidTank> e : ModClients.wornTanks(p)
             .entrySet()) {
             FluidTank t = e.getValue();
-            JsonObject j = Machines.tank(t.getFluid(), t.getCapacity());
             String key = e.getKey();
-            j.addProperty("slot", key.substring(0, key.indexOf('#')));
-            if (tanksBefore.containsKey(key)) j.addProperty("was", tanksBefore.get(key));
-            tanks.add(j);
+            tanks.add(
+                Json.put(
+                    Machines.tank(t.getFluid(), t.getCapacity()),
+                    "slot", key.substring(0, key.indexOf('#')),
+                    "was", tanksBefore.get(key)));
         }
-        if (tanks.size() > 0) o.add("tanks", tanks);
-        return o;
+        return Json.of(
+            "held", held,
+            "stopped", stopped,
+            "from", J.pos(fromX, fromY, fromZ),
+            "pos", J.pos(p.posX, p.posY, p.posZ),
+            "block", bot.block(),
+            "onGround", p.onGround,
+            "canFly", p.capabilities.allowFlying,
+            "flying", p.capabilities.isFlying,
+            "aboveGround", aboveGround(p),
+            "motion", Bot.moved(p),
+            "pushing", pushingAgainst(p),
+            "headAgainst", headAgainst(p),
+            "atEdge", Json.flag(stoppedAtEdge(p)),
+            "lowest", J.round(lowest),
+            "highest", J.round(highest),
+            "distance", toward == null ? null : J.round(flat(p)),
+            "track", track,
+            "tanks", Json.some(tanks));
     }
 }

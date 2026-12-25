@@ -1,9 +1,14 @@
 package alu.aiplayer.bot;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeSet;
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -14,14 +19,17 @@ import net.minecraft.util.StatCollector;
 import net.minecraftforge.fluids.FluidTank;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import alu.aiplayer.AiPlayerMod;
 import alu.aiplayer.act.Machines;
 import alu.aiplayer.act.Screens;
 import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
 import alu.aiplayer.util.Nbt;
+
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.network.internal.FMLProxyPacket;
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
@@ -40,60 +48,55 @@ public final class ModClients {
 
     private static final List<ModClient> ALL = load();
 
-    /** A mod's client parts: made when the mod is here, and what bots go without when they cannot be reached. */
-    private interface Maker {
-
-        ModClient make() throws ReflectiveOperationException;
+    private static List<ModClient> load() {
+        List<ModClient> out = new ArrayList<>();
+        load(out, "adventurebackpack", AdventureBackpackClient::new,
+            "Adventure Backpack is here but its client parts cannot be reached; bots cannot press its keys");
+        load(out, "betterquesting", BetterQuestingClient::new,
+            "BetterQuesting is here but its client parts cannot be reached; bots cannot use the quest book");
+        load(out, "cosmeticarmorreworked", CosmeticArmorClient::new,
+            "Cosmetic Armor is here but its client parts cannot be reached; bots cannot hide their armor, and what players show in place of theirs is not told");
+        load(out, "TConstruct", TinkersClient::new,
+            "Tinkers Construct is here but its stencil controls cannot be reached");
+        load(out, "ThaumicTinkerer", ThaumicTinkererClient::new,
+            "Thaumic Tinkerer is here but its client parts cannot be reached; bots cannot switch its awakened armor off and on");
+        load(out, "ae2fc", FluidCraftClient::new,
+            "AE2 Fluid Crafting is here but its client parts cannot be reached; bots cannot press the keys of its wireless universal terminal");
+        load(out, "ae2wct", WirelessCraftingTerminalClient::new,
+            "Wireless Crafting Terminal is here but its client parts cannot be reached; bots cannot press its key");
+        load(out, "StevesCarts", StevesCartsClient::new,
+            "Steve's Carts is here but its cart assembler's button cannot be reached");
+        return out;
     }
 
-    private static void add(List<ModClient> out, String modId, Maker maker, String without) {
-        if (!Loader.isModLoaded(modId)) return;
+    /** A mod's client parts, made when the mod is here; trouble says what bots go without when they cannot be reached. */
+    private static void load(List<ModClient> out, String modid, Callable<ModClient> client, String trouble) {
+        if (!Loader.isModLoaded(modid)) return;
         try {
-            out.add(maker.make());
+            out.add(client.call());
         } catch (Throwable t) {
-            AiPlayerMod.LOG.warn(without, t);
+            AiPlayerMod.LOG.warn(trouble, t);
         }
     }
 
-    private static List<ModClient> load() {
-        List<ModClient> out = new ArrayList<>();
-        add(
-            out,
-            "adventurebackpack",
-            AdventureBackpackClient::new,
-            "Adventure Backpack is here but its client parts cannot be reached; bots cannot press its keys");
-        add(
-            out,
-            "betterquesting",
-            BetterQuestingClient::new,
-            "BetterQuesting is here but its client parts cannot be reached; bots cannot use the quest book");
-        add(
-            out,
-            "cosmeticarmorreworked",
-            CosmeticArmorClient::new,
-            "Cosmetic Armor is here but its client parts cannot be reached; bots cannot hide their armor, and what players show in place of theirs is not told");
-        add(out, "TConstruct", TinkersClient::new, "Tinkers Construct is here but its stencil controls cannot be reached");
-        add(
-            out,
-            "ThaumicTinkerer",
-            ThaumicTinkererClient::new,
-            "Thaumic Tinkerer is here but its client parts cannot be reached; bots cannot switch its awakened armor off and on");
-        add(
-            out,
-            "ae2fc",
-            FluidCraftClient::new,
-            "AE2 Fluid Crafting is here but its client parts cannot be reached; bots cannot press the keys of its wireless universal terminal");
-        add(
-            out,
-            "ae2wct",
-            WirelessCraftingTerminalClient::new,
-            "Wireless Crafting Terminal is here but its client parts cannot be reached; bots cannot press its key");
-        add(
-            out,
-            "StevesCarts",
-            StevesCartsClient::new,
-            "Steve's Carts is here but its cart assembler's button cannot be reached");
-        return out;
+    private interface Part {
+
+        void of(ModClient m) throws Throwable;
+    }
+
+    /** Has every mod's client do its part; one that fails does not keep the others from theirs. */
+    private static void each(Part part, Consumer<Throwable> failed) {
+        for (ModClient m : ALL) {
+            try {
+                part.of(m);
+            } catch (Throwable t) {
+                failed.accept(t);
+            }
+        }
+    }
+
+    private static void each(Part part, String failure) {
+        each(part, t -> AiPlayerMod.LOG.debug(failure, t));
     }
 
     /** The quest book's buttons; not_found when the server has no quest book. */
@@ -113,48 +116,31 @@ public final class ModClients {
     public static JsonObject clientScreenOf(ItemStack held) {
         if (held == null) return null;
         String id = Names.itemId(held.getItem());
-        for (com.google.gson.JsonElement e : clientScreens()) {
-            JsonObject o = e.getAsJsonObject();
-            if (o.has("item") && id.equals(
-                o.getAsJsonObject("item")
-                    .get("id")
-                    .getAsString()))
-                return o;
-        }
+        return first(clientScreens(), o -> o.has("item") && id.equals(J.str(o.getAsJsonObject("item"), "id", null)));
+    }
+
+    /** The first of the objects that fits, or null. */
+    private static JsonObject first(JsonArray objects, Predicate<JsonObject> fits) {
+        for (JsonElement e : objects) if (fits.test(e.getAsJsonObject())) return e.getAsJsonObject();
         return null;
     }
 
-    /** Such a screen that this key opens in a client, or null. */
-    private static JsonObject clientScreenOfKey(String key) {
-        for (com.google.gson.JsonElement e : clientScreens()) {
-            JsonObject o = e.getAsJsonObject();
-            if (o.has("key") && key.equals(
-                o.get("key")
-                    .getAsString()))
-                return o;
-        }
-        return null;
+    private static Predicate<JsonObject> keyed(String key) {
+        return o -> key.equals(J.str(o, "key", null));
     }
 
     /** "the quest book (...) is drawn only by a game client ...; its buttons are quest.submit, ..." */
     public static String clientOnlyText(JsonObject screen) {
-        StringBuilder instead = new StringBuilder();
-        for (com.google.gson.JsonElement m : screen.getAsJsonArray("instead")) {
-            if (instead.length() > 0) instead.append(", ");
-            instead.append(m.getAsString());
-        }
+        List<String> instead = new ArrayList<>();
+        for (JsonElement m : screen.getAsJsonArray("instead")) instead.add(m.getAsString());
         return screen.get("screen")
             .getAsString() + " is a screen drawn only by a game client; the server has no such screen to open. What its buttons do: "
-            + instead;
+            + String.join(", ", instead);
     }
 
     /** One key of a mod as {key, name, category}: the game's name for the binding, and what a client shows for it. */
     static void key(JsonArray out, String key, String category) {
-        JsonObject o = new JsonObject();
-        o.addProperty("key", key);
-        o.addProperty("name", StatCollector.translateToLocal(key));
-        o.addProperty("category", StatCollector.translateToLocal(category));
-        out.add(o);
+        out.add(Json.of("key", key, "name", StatCollector.translateToLocal(key), "category", StatCollector.translateToLocal(category)));
     }
 
     /** Every key a bot can press: [{key, name, category}]. */
@@ -175,15 +161,10 @@ public final class ModClients {
         for (ModClient m : ALL) {
             JsonArray mine = new JsonArray();
             m.keys(mine);
-            for (int i = 0; i < mine.size(); i++) {
-                if (key.equals(mine.get(i)
-                    .getAsJsonObject()
-                    .get("key")
-                    .getAsString())) owner = m;
-            }
+            if (first(mine, keyed(key)) != null) owner = m;
         }
         if (owner == null) {
-            JsonObject screen = clientScreenOfKey(key);
+            JsonObject screen = first(clientScreens(), keyed(key));
             if (screen != null) {
                 throw RpcException.badRequest(
                     key + " (" + screen.get("keyName")
@@ -193,7 +174,7 @@ public final class ModClients {
         }
         EntityPlayerMP p = bot.player();
         Map<String, String> before = wornData(p);
-        boolean screenBefore = p.openContainer != p.inventoryContainer;
+        boolean screenBefore = bot.screenOpen();
         long mark = bot.heardMark();
         boolean was = p.isSneaking();
         if (sneak) p.setSneaking(true);
@@ -208,46 +189,31 @@ public final class ModClients {
             if (sneak && bot.online()) bot.player()
                 .setSneaking(was);
         }
-        JsonObject o = new JsonObject();
-        o.addProperty("key", key);
+        JsonObject o = Json.of("key", key);
         if (!bot.online()) return o;
-        p = bot.player();
-        boolean screenNow = p.openContainer != p.inventoryContainer;
-        if (screenNow || screenBefore) o.add("screen", Screens.look(bot));
-        JsonArray changed = changes(before, wornData(p));
-        if (changed.size() > 0) o.add("changed", changed);
-        JsonArray said = new JsonArray();
-        for (String line : bot.heardSince(mark)) said.add(new com.google.gson.JsonPrimitive(line));
-        if (said.size() > 0) o.add("said", said);
-        return o;
+        return Json.put(
+            o,
+            "screen", bot.screenOpen() || screenBefore ? Screens.look(bot) : null,
+            "changed", Json.some(changes(before, wornData(bot.player()))),
+            "said", Json.some(Json.strings(bot.heardSince(mark))));
     }
 
     /** After the bot used its held item in the air: the client half of that, for the mods that have one. */
     static void usedInAir(BotConnection conn, ItemStack held) {
         if (held == null) return;
-        for (ModClient m : ALL) {
-            try {
-                m.usedInAir(conn, held);
-            } catch (Throwable t) {
-                AiPlayerMod.LOG.warn("The client side of using {} failed", Names.itemId(held.getItem()), t);
-            }
-        }
+        each(
+            m -> m.usedInAir(conn, held),
+            t -> AiPlayerMod.LOG.warn("The client side of using {} failed", Names.itemId(held.getItem()), t));
     }
 
     /** Called inside every tick of a bot, after the mods' own handlers for that tick. */
     public static void tick(Bot bot, EntityPlayerMP p) {
-        for (ModClient m : ALL) {
-            try {
-                m.tick(bot, p);
-            } catch (Throwable t) {
-                AiPlayerMod.LOG.debug("A client stand-in failed this tick", t);
-            }
-        }
+        each(m -> m.tick(bot, p), "A client stand-in failed this tick");
     }
 
     /** The tanks of everything worn outside the armor slots, by "slot#index". */
     public static Map<String, FluidTank> wornTanks(EntityPlayerMP p) {
-        Map<String, FluidTank> out = new java.util.LinkedHashMap<>();
+        Map<String, FluidTank> out = new LinkedHashMap<>();
         for (ModClient.Worn w : wornThings(p)) {
             for (int i = 0; i < w.tanks.size(); i++) out.put(w.slot + "#" + i, w.tanks.get(i));
         }
@@ -257,13 +223,7 @@ public final class ModClients {
     /** What the player wears outside the armor slots. */
     static List<ModClient.Worn> wornThings(EntityPlayerMP p) {
         List<ModClient.Worn> out = new ArrayList<>();
-        for (ModClient m : ALL) {
-            try {
-                m.worn(p, out);
-            } catch (Throwable t) {
-                AiPlayerMod.LOG.debug("Cannot tell what a player wears", t);
-            }
-        }
+        each(m -> m.worn(p, out), "Cannot tell what a player wears");
         return out;
     }
 
@@ -278,14 +238,14 @@ public final class ModClients {
             o.addProperty("slot", w.slot);
             JsonArray tanks = new JsonArray();
             for (FluidTank t : w.tanks) tanks.add(Machines.tank(t.getFluid(), t.getCapacity()));
-            if (tanks.size() > 0) o.add("tanks", tanks);
+            Json.put(o, "tanks", Json.some(tanks));
             if (w.stack.hasTagCompound()) {
                 Nbt.Limits l = new Nbt.Limits();
                 l.depth = 5;
                 l.list = 12;
                 l.chars = 3000;
                 o.add("data", Nbt.json(w.stack.getTagCompound(), l));
-                if (l.cut) o.addProperty("dataCut", true);
+                Json.put(o, "dataCut", Json.flag(l.cut));
             }
             out.add(o);
         }
@@ -295,42 +255,30 @@ public final class ModClients {
     /** The open screen's buttons that only a mod's client draws. */
     public static JsonArray controls(Container c) {
         JsonArray out = new JsonArray();
-        for (ModClient m : ALL) {
-            try {
-                m.controls(c, out);
-            } catch (Throwable t) {
-                AiPlayerMod.LOG.debug("Cannot list a screen's buttons", t);
-            }
-        }
+        each(m -> m.controls(c, out), "Cannot list a screen's buttons");
         return out;
     }
 
     /** Presses one of those buttons; false when the open screen has none of that name. */
     public static boolean pressControl(Bot bot, Container c, String key) {
-        for (ModClient m : ALL) {
-            try {
-                if (m.pressControl(bot, c, key)) return true;
-            } catch (RpcException e) {
-                throw e;
-            } catch (Throwable t) {
-                throw new RpcException("invalid", "the screen did not take that: " + t);
-            }
-        }
-        return false;
+        return taken(m -> m.pressControl(bot, c, key));
     }
 
     /** Brings one of those buttons that has a state to a value; false when the open screen has none of that name. */
-    public static boolean setControl(Bot bot, Container c, String key, com.google.gson.JsonElement value) {
-        for (ModClient m : ALL) {
-            try {
-                if (m.setControl(bot, c, key, value)) return true;
-            } catch (RpcException e) {
-                throw e;
-            } catch (Throwable t) {
-                throw new RpcException("invalid", "the screen did not take that: " + t);
-            }
+    public static boolean setControl(Bot bot, Container c, String key, JsonElement value) {
+        return taken(m -> m.setControl(bot, c, key, value));
+    }
+
+    /** Offers the open screen's button to one mod's client after the other until one of them has it. */
+    private static boolean taken(Predicate<ModClient> offer) {
+        try {
+            return ALL.stream()
+                .anyMatch(offer);
+        } catch (RpcException e) {
+            throw e;
+        } catch (Throwable t) {
+            throw new RpcException("invalid", "the screen did not take that: " + t);
         }
-        return false;
     }
 
     /**
@@ -346,13 +294,7 @@ public final class ModClients {
     /** How mods have a player's armor drawn; null when none of them draws it other than as worn. */
     public static ArmorLook armorLook(EntityPlayer p) {
         ArmorLook look = new ArmorLook();
-        for (ModClient m : ALL) {
-            try {
-                m.armorLook(p, look);
-            } catch (Throwable t) {
-                AiPlayerMod.LOG.debug("Cannot tell how a player's armor is drawn", t);
-            }
-        }
+        each(m -> m.armorLook(p, look), "Cannot tell how a player's armor is drawn");
         for (int i = 0; i < look.hidden.length; i++) if (look.hidden[i] || look.instead[i] != null) return look;
         return null;
     }
@@ -382,7 +324,7 @@ public final class ModClients {
 
     /** Every value of what is worn, under "slot:path", to tell what a key changed. */
     private static Map<String, String> wornData(EntityPlayerMP p) {
-        Map<String, String> out = new java.util.LinkedHashMap<>();
+        Map<String, String> out = new LinkedHashMap<>();
         for (ModClient.Worn w : wornThings(p)) {
             out.put(w.slot + ":", Names.itemId(w.stack.getItem()) + "/" + w.stack.getItemDamage());
             if (!w.stack.hasTagCompound()) continue;
@@ -399,15 +341,10 @@ public final class ModClients {
         keys.addAll(after.keySet());
         for (String k : keys) {
             String was = before.get(k), now = after.get(k);
-            if (was == null ? now == null : was.equals(now)) continue;
+            if (Objects.equals(was, now)) continue;
             if (out.size() >= 30) break;
             int colon = k.indexOf(':');
-            JsonObject c = new JsonObject();
-            c.addProperty("slot", k.substring(0, colon));
-            c.addProperty("key", k.substring(colon + 1));
-            if (was != null) c.addProperty("was", was);
-            if (now != null) c.addProperty("now", now);
-            out.add(c);
+            out.add(Json.of("slot", k.substring(0, colon), "key", k.substring(colon + 1), "was", was, "now", now));
         }
         return out;
     }
