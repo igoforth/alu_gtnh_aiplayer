@@ -4,65 +4,29 @@ import zlib from 'node:zlib'
 import { PNG_SIGNATURE } from '../render/png.ts'
 import { pushTo } from '../util.ts'
 
-type Rgba = readonly [red: number, green: number, blue: number, alpha: number]
-/** What a pixel is made from: its samples (as stored below 8 bits, the high byte of 16) and the chunks beside them. */
-interface PixelSource {
-  sample(channel: number): number
-  /** From a grey sample to 0-255. */
-  scale: number
-  palette: Buffer
-  alphas: Buffer
-}
+/** Samples per pixel for each PNG color type: grey, color, palette index, and the first two again with alpha. */
+const CHANNELS: Readonly<Record<number, number>> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }
 
-/** For each PNG color type: its samples per pixel, and how they make a color. */
-const COLOR_TYPES: Readonly<Record<number, { channels: number; color(from: PixelSource): Rgba }>> = {
-  0: {
-    channels: 1,
-    color: ({ sample, scale, alphas }) => {
-      const grey = Math.round(sample(0) * scale)
-      return [grey, grey, grey, grey === alphas[1] ? 0 : 255]
-    },
-  },
-  2: {
-    channels: 3,
-    color: ({ sample, alphas }) => {
-      const [red, green, blue] = [sample(0), sample(1), sample(2)]
-      return [red, green, blue, red === alphas[1] && green === alphas[3] && blue === alphas[5] ? 0 : 255]
-    },
-  },
-  3: {
-    channels: 1,
-    color: ({ sample, palette, alphas }) => {
-      const index = sample(0)
-      const at = index * 3
-      return at + 2 < palette.length ? [palette[at]!, palette[at + 1]!, palette[at + 2]!, alphas[index] ?? 255] : [0, 0, 0, 0]
-    },
-  },
-  4: { channels: 2, color: ({ sample }) => [sample(0), sample(0), sample(0), sample(1)] },
-  6: { channels: 4, color: ({ sample }) => [sample(0), sample(1), sample(2), sample(3)] },
+/** What a byte is predicted to be from the ones left, above and above left of it: the nearest to left + up - corner. */
+function paeth(left: number, up: number, corner: number): number {
+  const toLeft = Math.abs(up - corner)
+  const toUp = Math.abs(left - corner)
+  const toCorner = Math.abs(left + up - 2 * corner)
+  return toLeft <= toUp && toLeft <= toCorner ? left : toUp <= toCorner ? up : corner
 }
-
-/** What a filter type predicts for a byte from the ones left, above and above left of it. */
-const FILTERS: readonly ((left: number, up: number, corner: number) => number)[] = [
-  () => 0,
-  (left) => left,
-  (_left, up) => up,
-  (left, up) => (left + up) >> 1,
-  (left, up, corner) => {
-    const [toLeft, toUp, toCorner] = [Math.abs(up - corner), Math.abs(left - corner), Math.abs(left + up - 2 * corner)]
-    return toLeft <= toUp && toLeft <= toCorner ? left : toUp <= toCorner ? up : corner
-  },
-]
 
 function unfilter(raw: Buffer, rows: number, stride: number, pixelBytes: number): Uint8Array {
   const out = new Uint8Array(rows * stride)
   for (let y = 0; y < rows; y++) {
-    const predict = FILTERS[raw[y * (stride + 1)]!]
-    if (!predict) throw new Error('unsupported PNG filter')
+    const filter = raw[y * (stride + 1)]!
+    if (filter > 4) throw new Error('unsupported PNG filter')
     for (let x = 0; x < stride; x++) {
       const at = y * stride + x
-      const left = x >= pixelBytes
-      out[at] = raw[at + y + 1]! + predict(left ? out[at - pixelBytes]! : 0, y > 0 ? out[at - stride]! : 0, left && y > 0 ? out[at - stride - pixelBytes]! : 0)
+      const left = x >= pixelBytes ? out[at - pixelBytes]! : 0
+      const up = y > 0 ? out[at - stride]! : 0
+      const corner = x >= pixelBytes && y > 0 ? out[at - stride - pixelBytes]! : 0
+      const predicted = filter === 0 ? 0 : filter === 1 ? left : filter === 2 ? up : filter === 3 ? (left + up) >> 1 : paeth(left, up, corner)
+      out[at] = raw[at + y + 1]! + predicted
     }
   }
   return out
@@ -91,31 +55,45 @@ export function decodePngTopTile(png: Buffer, tileSize: number): Uint8Array {
   const none = Buffer.alloc(0)
   const header = chunks.get('IHDR') ?? none
   const [width, height, depth] = [header.readUInt32BE(0), header.readUInt32BE(4), header[8]!]
-  const type = COLOR_TYPES[header[9]!]
-  if (!type || width === 0 || height === 0 || header[12] !== 0) throw new Error('unsupported kind of PNG')
-  const stride = Math.ceil((width * type.channels * depth) / 8)
+  const type = header[9]!
+  const channels = CHANNELS[type]
+  if (!channels || width === 0 || height === 0 || header[12] !== 0) throw new Error('unsupported kind of PNG')
+  const stride = Math.ceil((width * channels * depth) / 8)
   const [columns, rows] = [Math.min(width, tileSize), Math.min(height, tileSize)]
   const raw = zlib.inflateSync(chunks.get('IDAT') ?? none)
   if (raw.length < rows * (stride + 1)) throw new Error('truncated PNG image data')
-  const bytes = unfilter(raw, rows, stride, Math.max(1, (type.channels * depth) >> 3))
-  let row = 0
-  let first = 0
-  const pixel: PixelSource = {
-    sample: (channel) => {
-      const bit = (first + channel) * depth
-      const byte = bytes[row + (bit >> 3)]!
-      return depth < 8 ? (byte >> (8 - depth - (bit & 7))) & ((1 << depth) - 1) : byte
-    },
-    scale: depth < 8 ? 255 / ((1 << depth) - 1) : 1,
-    palette: chunks.get('PLTE') ?? none,
-    alphas: chunks.get('tRNS') ?? none,
+  const bytes = unfilter(raw, rows, stride, Math.max(1, (channels * depth) >> 3))
+  const palette = chunks.get('PLTE') ?? none
+  const alphas = chunks.get('tRNS') ?? none
+  const scale = type === 0 && depth < 8 ? 255 / ((1 << depth) - 1) : 1
+  // Of 16 bits the high byte is taken
+  const sample = (row: number, index: number): number => {
+    if (depth >= 8) return bytes[row + (index * depth) / 8]!
+    const bit = index * depth
+    return (bytes[row + (bit >> 3)]! >> (8 - depth - (bit & 7))) & ((1 << depth) - 1)
   }
+  // Every pixel of every sprite comes through here: no function per color type and no array per pixel
   const out = new Uint8Array(tileSize * tileSize * 4)
   for (let y = 0; y < rows; y++) {
-    row = y * stride
+    const row = y * stride
     for (let x = 0; x < columns; x++) {
-      first = x * type.channels
-      out.set(type.color(pixel), (y * tileSize + x) * 4)
+      const at = (y * tileSize + x) * 4
+      const first = x * channels
+      const value = sample(row, first)
+      if (type === 3) {
+        if (value * 3 + 2 >= palette.length) continue
+        for (let i = 0; i < 3; i++) out[at + i] = palette[value * 3 + i]!
+        out[at + 3] = alphas[value] ?? 255
+        continue
+      }
+      const red = Math.round(value * scale)
+      const green = channels < 3 ? red : sample(row, first + 1)
+      const blue = channels < 3 ? red : sample(row, first + 2)
+      out[at] = red
+      out[at + 1] = green
+      out[at + 2] = blue
+      if (channels % 2 === 0) out[at + 3] = sample(row, first + channels - 1)
+      else out[at + 3] = red === alphas[1] && (channels === 1 || (green === alphas[3] && blue === alphas[5])) ? 0 : 255
     }
   }
   return out
