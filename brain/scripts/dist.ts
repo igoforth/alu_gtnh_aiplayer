@@ -105,14 +105,9 @@ function locales(): ZipEntry[] {
 
 /** Every file below vendor/gtnh-planner that the sources name in an import or a URL (type-only imports aside). */
 export function plannerReferences(sources: readonly ZipEntry[]): string[] {
-  const found = new Set<string>()
-  for (const source of sources) {
-    for (const line of source.data.toString('utf8').split('\n')) {
-      if (/^\s*(?:import|export)\s+type\b/.test(line)) continue
-      for (const m of line.matchAll(/['"](?:\.\.\/)+vendor\/gtnh-planner\/([^'"]+)['"]/g)) found.add(m[1]!)
-    }
-  }
-  return [...found].sort()
+  const lines = sources.flatMap((source) => source.data.toString('utf8').split('\n')).filter((line) => !/^\s*(?:import|export)\s+type\b/.test(line))
+  const named = lines.flatMap((line) => [...line.matchAll(/['"](?:\.\.\/)+vendor\/gtnh-planner\/([^'"]+)['"]/g)].map((m) => m[1]!))
+  return [...new Set(named)].sort()
 }
 
 /** The package at the start of a path: `@scope/name` or `name`. */
@@ -125,22 +120,14 @@ function packageNameOf(rest: string): string {
  * ['./server/mcp.js', './types.js'] }`. Type-only imports are left out, since Node removes them.
  */
 export function importedPackages(sources: readonly ZipEntry[]): Map<string, string[]> {
-  const found = new Map<string, Set<string>>()
-  const add = (specifier: string) => {
-    if (/^(\.|\/|node:)/.test(specifier)) return
-    const name = packageNameOf(specifier)
-    const rest = specifier.slice(name.length)
-    const subpaths = found.get(name) ?? new Set<string>()
-    subpaths.add(rest === '' ? '.' : `.${rest}`)
-    found.set(name, subpaths)
-  }
-  for (const source of sources) {
-    if (!/\.(ts|js|mjs|cjs)$/.test(source.path)) continue
-    const text = source.data.toString('utf8')
-    for (const m of text.matchAll(/^[ \t]*(?:import|export)\s+(type\s)?(?:[^'";]*?\sfrom\s*)?['"]([^'"\n]+)['"]/gm)) if (!m[1]) add(m[2]!)
-    for (const m of text.matchAll(/\bimport\(\s*['"]([^'"\n]+)['"]\s*\)/g)) add(m[1]!)
-  }
-  return new Map([...found].sort(([a], [b]) => comparePaths(a, b)).map(([name, subpaths]) => [name, [...subpaths].sort()]))
+  const code = sources.filter((source) => /\.(ts|js|mjs|cjs)$/.test(source.path)).map((source) => source.data.toString('utf8'))
+  const specifiers = code.flatMap((text) => [
+    ...[...text.matchAll(/^[ \t]*(?:import|export)\s+(type\s)?(?:[^'";]*?\sfrom\s*)?['"]([^'"\n]+)['"]/gm)].filter((m) => !m[1]).map((m) => m[2]!),
+    ...[...text.matchAll(/\bimport\(\s*['"]([^'"\n]+)['"]\s*\)/g)].map((m) => m[1]!),
+  ])
+  const byName = Map.groupBy(specifiers.filter((specifier) => !/^(\.|\/|node:)/.test(specifier)), packageNameOf)
+  const subpaths = (name: string, list: string[]) => [...new Set(list.map((specifier) => `.${specifier.slice(name.length)}`))].sort()
+  return new Map([...byName].sort(([a], [b]) => comparePaths(a, b)).map(([name, list]) => [name, subpaths(name, list)]))
 }
 
 interface PackageInfo {
