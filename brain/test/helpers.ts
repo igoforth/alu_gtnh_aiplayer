@@ -53,7 +53,7 @@ export async function waitFor<T>(
     const value = await probe()
     if (value) return value
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
-    await new Promise((r) => setTimeout(r, Number(process.env.SLOW_POLL ?? intervalMs)))
+    await new Promise((r) => setTimeout(r, intervalMs))
   }
 }
 
