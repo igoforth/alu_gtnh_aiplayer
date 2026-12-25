@@ -53,6 +53,13 @@ public final class PathSearch {
      * running for the wider ones. However deep the gap.
      */
     public static final byte LEAP = 11;
+    /** A jump across a gap made on from the jump before it, without stopping. */
+    public static final byte LEAP_ON = 12;
+
+    /** Whether a move is a jump across a gap. */
+    public static boolean leaps(byte move) {
+        return move == LEAP || move == LEAP_ON;
+    }
 
     public static final class Step {
 
@@ -105,6 +112,9 @@ public final class PathSearch {
         Node parent;
         byte move;
         boolean closed;
+        /** When the way here ends in a jump across a gap: how that jump is made, and along which line. */
+        Leaps.Jump leap;
+        Leaps.Offset leapLine;
 
         Node(int x, int y, int z) {
             this.x = x;
@@ -379,6 +389,11 @@ public final class PathSearch {
             double rise = by + dy + nav.floorHeightFrom(lx, by + dy, lz, ux, uz) - y;
             Leaps.Ground ground = nav.ground(x, y, z, o);
             Leaps.Jump jump = Leaps.jump(o, rise, canRun, pace, ground);
+            // Come here by a jump along this same line, the body can go straight on into the next with the speed
+            // it came down with: that reaches where a jump from standing or from a short run does not.
+            if (jump == null && canRun && n.leap != null && n.leapLine.dx * o.dz == n.leapLine.dz * o.dx && n.leapLine.dx * o.dx + n.leapLine.dz * o.dz > 0) {
+                jump = Leaps.chain(o, rise, pace, ground, n.leap, n.leapLine.length);
+            }
             if (jump == null) {
                 notMade(n, lx, by + dy, lz, SHORT, null, o, rise, ground);
                 continue;
@@ -390,7 +405,11 @@ public final class PathSearch {
                 if (inTheWay != null) notMade(n, lx, by + dy, lz, IN_THE_WAY, inTheWay, o, rise, ground);
                 continue;
             }
-            relax(n, lx, by + dy, lz, LEAP, WALK * (o.length + 1 + jump.back * 2) + JUMP + LEAP_COST + FALL_PER_BLOCK * Math.max(0, -dy));
+            Node there = relax(n, lx, by + dy, lz, jump.chained ? LEAP_ON : LEAP, WALK * (o.length + 1 + jump.back * 2) + JUMP + LEAP_COST + FALL_PER_BLOCK * Math.max(0, -dy));
+            if (there != null) {
+                there.leap = jump;
+                there.leapLine = o;
+            }
         }
     }
 
@@ -646,7 +665,8 @@ public final class PathSearch {
         }
     }
 
-    private void relax(Node from, int x, int y, int z, byte move, double cost) {
+    /** Returns the node when this way to it is the best so far, null when it is not. */
+    private Node relax(Node from, int x, int y, int z, byte move, double cost) {
         long k = NavWorld.key(x, y, z);
         Node n = nodes.get(k);
         double g = from.g + cost;
@@ -655,12 +675,15 @@ public final class PathSearch {
             n.h = goal.heuristic(x, y, z);
             nodes.put(k, n);
         } else if (n.closed || g >= n.g) {
-            return;
+            return null;
         }
         n.g = g;
         n.f = g + n.h * HEURISTIC_WEIGHT;
         n.parent = from;
         n.move = move;
+        n.leap = null;
+        n.leapLine = null;
         open.add(new Entry(n));
+        return n;
     }
 }

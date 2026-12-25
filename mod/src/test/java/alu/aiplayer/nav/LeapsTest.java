@@ -197,4 +197,27 @@ class LeapsTest {
         assertEquals(0, Leaps.jump(three, 0, true, 1, wall).back);
     }
 
+    @Test
+    void aJumpMadeOnFromTheOneBeforeKeepsItsSpeedAndReachesFurther() {
+        Leaps.Offset three = Leaps.offset(4, 0);
+        Leaps.Jump before = Leaps.jump(three, 0, true, 0, 1);
+        Leaps.Ground floor = Leaps.Ground.flat(three, 0);
+        // Three across again: on from the first it comes down further onto the other floor than from standing.
+        Leaps.Jump on = Leaps.chain(three, 0, 1, floor, before, three.length);
+        assertNotNull(on);
+        assertTrue(on.chained);
+        assertTrue(on.spare > Leaps.jump(three, 0, true, 2, 1).spare);
+        // Three across and one up is out of reach from a run of two blocks, and reached on from a jump.
+        assertNull(Leaps.jump(three, 1, true, 2, 1));
+        assertNotNull(Leaps.chain(three, 1, 1, floor, before, three.length));
+        // A third jump is made on from the second in the same way.
+        assertNotNull(Leaps.chain(three, 0, 1, floor, on, three.length));
+        // Four across on the level stays out of reach after one jump.
+        Leaps.Offset four = Leaps.offset(5, 0);
+        assertNull(Leaps.chain(four, 0, 1, Leaps.Ground.flat(four, 0), before, three.length));
+        // Nothing is made on from a jump at a walk, or from one that with forward held comes down past its floor.
+        assertNull(Leaps.chain(three, 0, 1, floor, Leaps.jump(Leaps.offset(2, 0), 0, false, 0, 1), 2));
+        Leaps.Offset two = Leaps.offset(3, 0);
+        assertNull(Leaps.chain(three, 0, 1, floor, Leaps.jump(two, 0, true, 0, 1), two.length));
+    }
 }
