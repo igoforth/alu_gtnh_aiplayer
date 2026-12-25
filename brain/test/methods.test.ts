@@ -45,7 +45,13 @@ function setup(opts: { dir?: string; recipes?: Record<string, unknown>[] } = {})
     const res = await runTool(LINE_TOOLS[line], ctx(line), name, input)
     return { ok: res.isError !== true, text: res.content, lines: res.content.split('\n'), data: res.data as any }
   }
-  return { dir, methods, run, packdata }
+  /** What it says when an entry is not recorded. */
+  const refused = async (input: Record<string, unknown>) => {
+    const res = await run('work', 'set_base_method', input)
+    assert.equal(res.ok, false, res.text)
+    return res.text
+  }
+  return { dir, methods, run, refused, packdata }
 }
 
 /** The things the owner taught that evening, each recorded as an entry. */
@@ -109,25 +115,19 @@ describe('base methods', () => {
     ])
     assert.equal((await s.run('work', 'set_base_method', { remove: 'part:stick:Steel' })).text, `Removed from the base's methods: stick of Steel ← 有序合成 — your owner, ${DAY}: the extruder is taken [key part:stick:Steel]`)
     assert.deepEqual((await s.run('work', 'base_methods', { kind: 'part' })).data.entries.map((m: { key: string }) => m.key), ['part:plate'])
-    const gone = await s.run('work', 'set_base_method', { remove: 'part:gear' })
-    assert.deepEqual([gone.ok, gone.text], [false, 'The base\'s methods have no entry with the key "part:gear". base_methods shows the keys.'])
+    assert.equal(await s.refused({ remove: 'part:gear' }), 'The base\'s methods have no entry with the key "part:gear". base_methods shows the keys.')
   })
 
   it("What is wrong can't be recorded, and it says what is wrong: a way whose name isn't recognized or fits several, a recipe that doesn't make the thing, no such recipe, a material without such a part, two kinds given at once, or not saying who decided it", async ({ s }) => {
-    const refused = async (input: Record<string, unknown>) => {
-      const res = await s.run('work', 'set_base_method', input)
-      assert.equal(res.ok, false, res.text)
-      return res.text
-    }
-    assert.equal(await refused({ part: 'plate', way: '水力压裂', by: 'owner' }), 'no way of making is named "水力压裂": use a name as find_recipes lists the ways (e.g. "Bending Machine", "Shaped Crafting")')
-    assert.equal(await refused({ part: 'plate', way: '合成', by: 'owner' }), '"合成" fits several ways: 有序合成, 无序合成, AE 合成. Give the one you mean by its full name')
-    assert.equal(await refused({ part: 'plate', material: 'Stel', way: '卷板机', by: 'owner' }), 'No item is registered under the ore name plateStel: "material" is the rest of the ore name after the prefix, e.g. "Steel" in plateSteel.')
-    assert.equal(await refused({ ...P.pin, recipe: R.bendSteel, by: 'self' }), `Recipe #${R.bendSteel} (卷板机) does not make Steel Pin [demo:pin]: it is 1× Steel Ingot + circuit 1 → 1× Steel Plate.`)
-    assert.equal(await refused({ ...P.pin, recipe: 999, by: 'self' }), 'There is no recipe #999. Take the number from find_recipes (numbers change when the recipe book is re-exported).')
-    assert.equal(await refused({ ...P.pin, by: 'self' }), 'A particular thing needs "recipe": the # number of the recipe that makes it (from find_recipes).')
-    assert.match(await refused({ part: 'plate', way: '卷板机', order: ['有序合成'], by: 'owner' }), /^Give exactly one of: "part"/)
-    assert.equal(await refused({ part: 'plate', way: '卷板机' }), 'Say who decided it: by "owner" (your owner said so) or "self" (you decided).')
-    assert.equal(await refused({ machine: { x: 1, y: 2, z: 3 }, by: 'owner' }), 'A machine needs "does": what it is for, in a sentence.')
+    assert.equal(await s.refused({ part: 'plate', way: '水力压裂', by: 'owner' }), 'no way of making is named "水力压裂": use a name as find_recipes lists the ways (e.g. "Bending Machine", "Shaped Crafting")')
+    assert.equal(await s.refused({ part: 'plate', way: '合成', by: 'owner' }), '"合成" fits several ways: 有序合成, 无序合成, AE 合成. Give the one you mean by its full name')
+    assert.equal(await s.refused({ part: 'plate', material: 'Stel', way: '卷板机', by: 'owner' }), 'No item is registered under the ore name plateStel: "material" is the rest of the ore name after the prefix, e.g. "Steel" in plateSteel.')
+    assert.equal(await s.refused({ ...P.pin, recipe: R.bendSteel, by: 'self' }), `Recipe #${R.bendSteel} (卷板机) does not make Steel Pin [demo:pin]: it is 1× Steel Ingot + circuit 1 → 1× Steel Plate.`)
+    assert.equal(await s.refused({ ...P.pin, recipe: 999, by: 'self' }), 'There is no recipe #999. Take the number from find_recipes (numbers change when the recipe book is re-exported).')
+    assert.equal(await s.refused({ ...P.pin, by: 'self' }), 'A particular thing needs "recipe": the # number of the recipe that makes it (from find_recipes).')
+    assert.match(await s.refused({ part: 'plate', way: '卷板机', order: ['有序合成'], by: 'owner' }), /^Give exactly one of: "part"/)
+    assert.equal(await s.refused({ part: 'plate', way: '卷板机' }), 'Say who decided it: by "owner" (your owner said so) or "self" (you decided).')
+    assert.equal(await s.refused({ machine: { x: 1, y: 2, z: 3 }, by: 'owner' }), 'A machine needs "does": what it is for, in a sentence.')
     assert.deepEqual(s.methods.list(), [])
   })
 
@@ -214,17 +214,12 @@ describe('base methods', () => {
       (await s.run('talk', 'set_base_method', { use: '有序合成', over: '压模', noTools: true, by: 'owner', why: 'same materials, and by hand uses no power' })).text,
       `Recorded in the base's methods: same ingredients: 有序合成 over 压模机 (only when the 有序合成 recipe needs no tools) — your owner, ${DAY}: same materials, and by hand uses no power [key same:有序合成>压模机]`,
     )
-    const refused = async (input: Record<string, unknown>) => {
-      const res = await s.run('work', 'set_base_method', { by: 'owner', ...input })
-      assert.equal(res.ok, false, res.text)
-      return res.text
-    }
-    assert.equal(await refused({ ready: 'ingto' }), 'No ore name starts with "ingto": a prefix is the part of an ore name before the material, such as "ingot" in ingotSteel (find_item shows an item\'s ore names).')
-    assert.equal(await refused({ ready: 'x:y' }), 'No item x:y is known: give an item id as find_item shows it, or an ore-dictionary prefix such as "ingot".')
-    assert.equal(await refused({ use: '有序合成' }), '"use" and "over" go together: the way to use, and the way not to use, when both make a thing from the same ingredients.')
-    assert.equal(await refused({ use: '压模机', over: '压模' }), '"use" and "over" are the same way (压模机).')
-    assert.equal(await refused({ use: '水力压裂', over: '压模机' }), 'no way of making is named "水力压裂": use a name as find_recipes lists the ways (e.g. "Bending Machine", "Shaped Crafting")')
-    assert.match(await refused({ ready: 'ingot', part: 'plate', way: '卷板机' }), /^Give exactly one of: "part" \(a kind of part and the way that makes it\), "ready"/)
+    assert.equal(await s.refused({ ready: 'ingto', by: 'owner' }), 'No ore name starts with "ingto": a prefix is the part of an ore name before the material, such as "ingot" in ingotSteel (find_item shows an item\'s ore names).')
+    assert.equal(await s.refused({ ready: 'x:y', by: 'owner' }), 'No item x:y is known: give an item id as find_item shows it, or an ore-dictionary prefix such as "ingot".')
+    assert.equal(await s.refused({ use: '有序合成', by: 'owner' }), '"use" and "over" go together: the way to use, and the way not to use, when both make a thing from the same ingredients.')
+    assert.equal(await s.refused({ use: '压模机', over: '压模', by: 'owner' }), '"use" and "over" are the same way (压模机).')
+    assert.equal(await s.refused({ use: '水力压裂', over: '压模机', by: 'owner' }), 'no way of making is named "水力压裂": use a name as find_recipes lists the ways (e.g. "Bending Machine", "Shaped Crafting")')
+    assert.match(await s.refused({ ready: 'ingot', part: 'plate', way: '卷板机', by: 'owner' }), /^Give exactly one of: "part" \(a kind of part and the way that makes it\), "ready"/)
     // Looking up how steel ingots are made: it says that they are taken ready-made (by the entry for that prefix)
     assert.equal((await s.run('work', 'find_recipes', { ...P.steelIngot })).lines[1], `The base's methods take ingot parts ready-made (total_materials does not make them) — your owner, ${DAY}: counting from nothing, stop at ingots.`)
     assert.deepEqual((await s.run('work', 'base_methods', { kind: 'ready' })).lines.slice(1), [
@@ -335,12 +330,12 @@ describe('base methods: locations and setups', () => {
   })
 
   it('What cannot be recorded says why: no position, no line on what is there, a text that is too long, a name that is too long; nothing is cut silently', async ({ s }) => {
-    assert.equal((await s.run('work', 'set_base_method', { location: 'Ore storage', what: 'ores', by: 'self' })).text, 'A location needs "at": its position {x, y, z}; for an area, one corner in "at" and the opposite one in "to".')
-    assert.equal((await s.run('work', 'set_base_method', { location: 'Ore storage', at: { x: 1, y: 2, z: 3 }, by: 'self' })).text, 'A location needs "what": one line on what is there or what it is for.')
-    assert.match((await s.run('work', 'set_base_method', { location: 'Ore storage', at: { x: 1, y: 2, z: 3 }, what: 'x'.repeat(301), by: 'self' })).text, /^"what" is one line, at most 300 characters \(this is 301\)\. How the place is arranged and run goes into a setup\.$/)
-    assert.match((await s.run('work', 'set_base_method', { setup: 'Ore line', text: 'x'.repeat(1501), by: 'self' })).text, /^"text" is at most 1500 characters \(this is 1501\)\./)
-    assert.equal((await s.run('work', 'set_base_method', { setup: 'Ore line', by: 'self' })).text, 'A setup needs "text": how this part of the base is arranged and run.')
-    assert.match((await s.run('work', 'set_base_method', { location: 'Ore storage', setup: 'Ore line', by: 'self' })).text, /^Give exactly one of: /)
+    assert.equal(await s.refused({ location: 'Ore storage', what: 'ores', by: 'self' }), 'A location needs "at": its position {x, y, z}; for an area, one corner in "at" and the opposite one in "to".')
+    assert.equal(await s.refused({ location: 'Ore storage', at: { x: 1, y: 2, z: 3 }, by: 'self' }), 'A location needs "what": one line on what is there or what it is for.')
+    assert.match(await s.refused({ location: 'Ore storage', at: { x: 1, y: 2, z: 3 }, what: 'x'.repeat(301), by: 'self' }), /^"what" is one line, at most 300 characters \(this is 301\)\. How the place is arranged and run goes into a setup\.$/)
+    assert.match(await s.refused({ setup: 'Ore line', text: 'x'.repeat(1501), by: 'self' }), /^"text" is at most 1500 characters \(this is 1501\)\./)
+    assert.equal(await s.refused({ setup: 'Ore line', by: 'self' }), 'A setup needs "text": how this part of the base is arranged and run.')
+    assert.match(await s.refused({ location: 'Ore storage', setup: 'Ore line', by: 'self' }), /^Give exactly one of: /)
     assert.equal(s.methods.list().length, 0)
   })
 

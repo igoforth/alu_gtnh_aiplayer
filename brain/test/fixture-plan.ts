@@ -11,9 +11,8 @@
 // made into a die).
 // A recipe's number is its index in RECIPES.
 
-import fs from 'node:fs'
-import path from 'node:path'
 import type { FakeGame } from './agent-harness.ts'
+import { writeRecipeBook } from './fixture-recipes.ts'
 import type { MockBridge, MockCrafting, MockMachine, MockRecipeItem } from './mock-bridge.ts'
 
 const GT = 'gregtech:gt.metaitem.01'
@@ -233,12 +232,7 @@ export const RECIPES: Record<string, unknown>[] = [
   { h: 'appeng.NEIAEShapedRecipeHandler', in: [item(P.steelPlate, 1)], out: [item(P.pattern, 1)] },
 ]
 
-export function writePlanFixture(dir: string): void {
-  fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, 'items.jsonl'), `${ITEMS.map((i) => JSON.stringify(i)).join('\n')}\n`)
-  fs.writeFileSync(path.join(dir, 'handlers.json'), JSON.stringify(HANDLERS))
-  fs.writeFileSync(path.join(dir, 'recipes.jsonl'), `${RECIPES.map((r) => JSON.stringify(r)).join('\n')}\n`)
-}
+export const writePlanFixture = (dir: string): void => writeRecipeBook(dir, ITEMS, HANDLERS, RECIPES)
 
 // ── The fake base ──
 

@@ -323,6 +323,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     assert.equal(h.llm.requests.length, 0)
     answer!(reply(''))
     await waitFor('woken by the list after the talk line was done', () => nudges(h).length >= 1)
+    assert.equal(nudges(h).length, 1)
   })
 
   it("The brain restarts with something open on the list and nothing else for the work line to go on with: it is woken a little while after the start; when it is offline (the body says it isn't in the game) it isn't", async () => {
@@ -331,6 +332,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     await h.agent.stop()
     const again = h.restart({ now: () => T0, timing: {} })
     await waitFor('woken by the list after the restart', () => nudges(again).length >= 1)
+    assert.equal(nudges(again).length, 1)
     assert.equal(nudges(again)[0], '[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but 1 item on the todo list is not done and not marked as waiting on someone: #1 Repair blast furnace 2')
     await again.agent.whenIdle()
     // It is offline: the turn for which it was woken sees that it isn't online, and changes to the list don't wake it
@@ -347,6 +349,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
   it("After being stopped (three ways found in review): restarting the brain still doesn't wake it; the turn that was wrapping up when it was stopped (its job came before the stop) doesn't lift the stop when it ends; only finishing a turn for a job given after the stop lifts it", async ({ s: { h } }) => {
     h.todo.apply({ add: [{ text: 'Take down that old machine' }] }, 'owner', T0)
     await waitFor('woken by the list', () => nudges(h).length >= 1)
+    assert.equal(nudges(h).length, 1)
     await h.agent.whenIdle()
     await h.agent.stopWork('Leave it for now', 'panel')
     // The turn that was finishing when it was halted: it ran for something that came before the halt
@@ -364,6 +367,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     // again
     again.agent.handleEvent(told('Carry on then'))
     await waitFor('woken by the list after new work', () => nudges(again).length >= 2)
+    assert.equal(nudges(again).length, 2)
   })
 
   it("Something open was added to the list while offline: it isn't woken then (waking it could do nothing), but as soon as it is online (found in review: before, it was only looked at again when something else came in)", async ({ s: { h } }) => {
@@ -375,6 +379,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     h.game.online = true
     h.agent.handleEvent({ type: 'spawned', time: Date.now() })
     await waitFor('woken by the list after coming online', () => nudges(h).length >= 1)
+    assert.equal(nudges(h).length, 1)
   })
 
   it('Only adding to the list without handling it: reminders slow down with a note in the log, and past the former eight times it can still go on by itself', async () => {
@@ -416,6 +421,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     // items, so it is woken
     await lineCalls(h, 'talk', 'tell_worker', { text: 'Dig from the west' })
     await waitFor('woken by the list after the answer', () => nudges(h).length >= 1)
+    assert.equal(nudges(h).length, 1)
     await h.agent.whenIdle()
     // Halted: changes to the list don't wake it after that until something new is handed over
     await h.agent.stopWork('Leave it for now', 'panel')
@@ -425,6 +431,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     assert.equal(h.llm.requests.length, before)
     h.agent.handleEvent(told('Carry on then'))
     await waitFor('woken by the list after new work', () => nudges(h).length >= 2)
+    assert.equal(nudges(h).length, 2)
     assert.match(nudges(h)[1]!, /2 items on the todo list are not done and not marked as waiting on someone: #2 Finish the northern mine, #3 Place more torches$/)
   })
 })

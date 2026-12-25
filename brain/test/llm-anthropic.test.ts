@@ -5,7 +5,7 @@ import { createClient } from '../src/llm/index.ts'
 import type { Message, ToolSpec } from '../src/llm/index.ts'
 import { anthropicConfig, assistant, has, thinking, toolCall, toolResult, user } from './helpers.ts'
 import type { MockReply } from './mock-llm.ts'
-import { GO_TO, SAY, fails, mockLlm, request } from './llm-harness.ts'
+import { GO_TO, SAY, fails, foundBySearch, mockLlm, request } from './llm-harness.ts'
 
 describe('the Anthropic-compatible adapter', () => {
   const llm = mockLlm()
@@ -263,11 +263,7 @@ describe('the Anthropic-compatible adapter', () => {
       { name: 'dig_blocks', description: 'Dig', inputSchema: { type: 'object', properties: { blocks: { type: 'array' } } } },
       { name: 'fill_area', description: 'Fill', inputSchema: { type: 'object', properties: {} } },
     ]
-    const SEARCHED: Message[] = [
-      user('dig there'),
-      { role: 'assistant', content: [{ type: 'tool_call', id: 'tu_f', name: 'say', input: { message: 'looking' } }] },
-      { role: 'user', content: [{ type: 'tool_result', toolCallId: 'tu_f', content: 'Found 1 tool.\n\n## dig_blocks (terrain)…', toolReferences: ['dig_blocks'] }] },
-    ]
+    const SEARCHED = foundBySearch('tu_f', 'Found 1 tool.\n\n## dig_blocks (terrain)…')
 
     it('native: every deferred definition is sent with defer_loading after the loaded tools, the cache marker stays on the last loaded tool, and a search result goes as tool_reference blocks', async () => {
       llm.enqueue({ text: 'ok' })

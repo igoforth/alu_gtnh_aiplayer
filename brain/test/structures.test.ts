@@ -64,13 +64,9 @@ function setup(opts: { structures?: boolean; badLine?: boolean } = {}) {
    * runTool: found by name, tools and library functions alike).
    */
   const lib = (name: string, input: unknown = {}): Promise<ToolResult> => runTool(ALL_TOOLS, ctx, name, input, { maxResultChars: 20_000 })
-  const model = lib
   /** The model runs a program with run_program; when it fails, the test fails with its error. */
-  const program = async (code: string): Promise<string> => {
-    const res = await ok(model('run_program', { code }))
-    return res
-  }
-  return { game, said, packdata, put, lib, model, program }
+  const program = (code: string): Promise<string> => ok(lib('run_program', { code }))
+  return { game, said, packdata, put, lib, program }
 }
 
 /**
@@ -94,6 +90,20 @@ function buildFacingWest(put: (x: number, y: number, z: number, b: Block | null)
   )
 }
 
+/** That centrifuge with a hatch in its casing and a block missing, and part of what its second tier takes at hand. */
+function upgradeWaiting({ game, put }: ReturnType<typeof setup>): void {
+  buildFacingWest(put)
+  // The owner put a hatch at a corner of the back's upper layer ((0,1,0) in the data, (102,65,199) in the world);
+  // the other corner of the back's bottom layer, (2,0,0) → (102,64,201), is still empty
+  put(102, 65, 199, HATCH)
+  put(102, 64, 201, null)
+  // 3 Solid Steel Machine Casings are carried and 5 are in a chest nearby (asked at an offset in four directions, with
+  // the same chest counted only once)
+  const status = game.handlers['bot.status']!
+  game.handlers['bot.status'] = (p) => ({ ...(status(p) as object), inventory: [{ slot: 0, ...S.steel, count: 3 }] })
+  game.handlers['world.stock'] = (p) => ({ containersLookedInto: 1, items: (p.items as Block[]).map((q) => (q.id === S.steel.id && q.meta === S.steel.meta ? { ...q, total: 5, places: [{ x: 90, y: 64, z: 190, container: 'Chest', count: 5 }] } : { ...q, total: 0, places: [] })) })
+}
+
 describe('multiblock structures: local packdata', () => {
   it("structures.jsonl is loaded when it is there (lines that aren't recognized are skipped, which is said), and counts as absent when it isn't; the three library functions aren't in the tool list sent to the model, and can be called in programs (also in the query-only run_program)", () => {
     const s = setup({ badLine: true })
@@ -110,7 +120,7 @@ describe('multiblock structures: local packdata', () => {
   })
 
   it("Taken as data in a program: data.structure takes a machine by Chinese name or the controller's id/meta and gives the structure, materials and notes of each tier; when several share a name the id/meta is needed", async ({ s }) => {
-    const res = await ok(s.model('run_program', {
+    const res = await ok(s.lib('run_program', {
       code: `
         const m = data.structure('大型蒸汽离心机')
         const t2 = m.tier(2)
@@ -170,17 +180,9 @@ describe('multiblock structures: library functions (called in a program with awa
   })
 
   it('check_structure: it also matches when the controller in the world faces west (south in the data); positions where the preview has a machine casing and the world a hatch count as right; it lists which positions have to become what, and works out from the inventory and storage how much material is still missing', async ({ s }) => {
-    buildFacingWest(s.put)
-    // The owner put a hatch at a corner of the back's upper layer ((0,1,0) in the data, (102,65,199) in the world);
-    // the other corner of the back's bottom layer, (2,0,0) → (102,64,201), is still empty
-    s.put(102, 65, 199, HATCH)
-    s.put(102, 64, 201, null)
-    // The body recognizes this controller; 3 Solid Steel Machine Casings are carried and 5 are in a chest nearby
-    // (asked at an offset in four directions, with the same chest counted only once)
+    upgradeWaiting(s)
+    // The body recognizes this controller
     s.game.handlers['world.machines'] = () => ({ machines: [{ ...AT, name: 'Steam Separator', ...S.centrifuge, kind: 'multiblock', formed: true }], total: 1 })
-    const status = s.game.handlers['bot.status']!
-    s.game.handlers['bot.status'] = (p) => ({ ...(status(p) as object), inventory: [{ slot: 0, ...S.steel, count: 3 }] })
-    s.game.handlers['world.stock'] = (p) => ({ containersLookedInto: 1, items: (p.items as Block[]).map((q) => (q.id === S.steel.id && q.meta === S.steel.meta ? { ...q, total: 5, places: [{ x: 90, y: 64, z: 190, container: 'Chest', count: 5 }] } : { ...q, total: 0, places: [] })) })
 
     const res = await s.lib('check_structure', { at: AT, tier: 2 })
     assert.equal(res.isError, undefined, res.content)
@@ -213,12 +215,7 @@ describe('multiblock structures: library functions (called in a program with awa
   })
 
   it('The example program in the manual ("what has to be replaced to bring this machine to a tier") really runs: copied as it is into run_program, its conclusion is the same as check_structure\'s', async ({ s }) => {
-    buildFacingWest(s.put)
-    s.put(102, 65, 199, HATCH)
-    s.put(102, 64, 201, null)
-    const status = s.game.handlers['bot.status']!
-    s.game.handlers['bot.status'] = (p) => ({ ...(status(p) as object), inventory: [{ slot: 0, ...S.steel, count: 3 }] })
-    s.game.handlers['world.stock'] = (p) => ({ containersLookedInto: 1, items: (p.items as Block[]).map((q) => (q.id === S.steel.id && q.meta === S.steel.meta ? { ...q, total: 5, places: [{ x: 90, y: 64, z: 190, container: 'Chest', count: 5 }] } : { ...q, total: 0, places: [] })) })
+    upgradeWaiting(s)
     const manual = fs.readFileSync(path.join(DEFAULT_MANUALS_DIR, 'multiblocks.md'), 'utf8')
     const code = /```js\n([\s\S]*?)```/.exec(manual)![1]!
     // Tools called in run_program go through the brain (agent.ts); connected the same way here: only those that look

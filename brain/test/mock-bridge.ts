@@ -16,6 +16,7 @@ import crypto from 'node:crypto'
 import net from 'node:net'
 import readline from 'node:readline'
 import zlib from 'node:zlib'
+import { countBy, pick } from 'rambda'
 import type { BlockPos, SkinProperty, Tank, TaskInfo, TaskState, Vec3 } from '../src/bridge/protocol.ts'
 import { MockSquad } from './mock-squad.ts'
 import { MOCK_BRIDGE_DEFAULT_PORT, checkMockPort } from './ports.ts'
@@ -207,23 +208,15 @@ export type MockTank = Tank & { capacity: number }
 const describeTank = (t: MockTank): Json => ((t.amount ?? 0) > 0 ? { ...t } : { amount: 0, capacity: t.capacity })
 
 /** Gives out covers and fluid tanks in the protocol's form (in world.block, world.containers and world.machines). */
-function attachments(x: { covers?: MockCover[]; tanks?: MockTank[] }): Json {
-  return {
-    ...(x.covers && x.covers.length > 0
-      ? {
-          covers: x.covers.map((c) => ({
-            side: c.side,
-            id: c.id,
-            meta: c.meta,
-            name: c.name,
-            screen: true,
-            ...(c.slots !== undefined ? { slots: c.slots, usedSlots: (c.items ?? []).length, items: (c.items ?? []).map((i) => ({ ...i })), moreKinds: 0 } : {}),
-          })),
-        }
-      : {}),
-    ...(x.tanks && x.tanks.length > 0 ? { tanks: x.tanks.map(describeTank) } : {}),
-  }
-}
+const describeCover = (c: MockCover): Json => ({
+  ...pick(['side', 'id', 'meta', 'name'])(c),
+  screen: true,
+  ...(c.slots !== undefined ? { slots: c.slots, usedSlots: (c.items ?? []).length, items: (c.items ?? []).map((i) => ({ ...i })), moreKinds: 0 } : {}),
+})
+const attachments = (x: { covers?: MockCover[]; tanks?: MockTank[] }): Json => ({
+  ...(x.covers?.length ? { covers: x.covers.map(describeCover) } : {}),
+  ...(x.tanks?.length ? { tanks: x.tanks.map(describeTank) } : {}),
+})
 
 interface MockSlot {
   kind: 'in' | 'out' | 'ghost'
@@ -318,7 +311,17 @@ class RpcError extends Error {
   }
 }
 
-const TASK_TYPES = new Set(['goto', 'goto_player', 'follow', 'home', 'dig', 'place', 'clear', 'fill', 'flatten', 'deposit', 'withdraw', 'haul', 'collect', 'give', 'blueprint', 'craft', 'process', 'use', 'hold', 'wait'])
+/** What the body does with a type of task. One without anything here is only accepted, and ends with a sample result. */
+interface TaskRules {
+  /** What the real mod refuses with bad_request before a task exists. */
+  check?: (spec: Json) => void
+  /** Why the task is bound to fail from the start. */
+  doomed?: (bot: MockBot, p: Json) => Outcome | undefined
+  /** How a task ends that is over in its first moment; undefined when it goes on. */
+  begins?: (bot: MockBot, p: Json) => Outcome | undefined
+  /** How it ends naturally, worked out from the fake world. */
+  ends?: (bot: MockBot, p: Json) => Outcome
+}
 
 /** The keys the real mod reports on a server with Adventure Backpack (bot.keys). */
 export const MOCK_KEYS = [
@@ -413,6 +416,15 @@ function num(p: Json, key: string): number {
   return v
 }
 
+const isItem = (item: unknown): boolean => item !== null && typeof item === 'object' && typeof (item as Json).id === 'string'
+const outside = (n: unknown, most: number): boolean => typeof n !== 'number' || n < 1 || n > most
+/** Whether the container of deposit or withdraw is a carried bag: {item:{id, meta?}}. */
+function usesBag({ container }: Json): boolean {
+  const bag = (container as Json | undefined)?.item
+  if (bag !== undefined && !isItem(bag)) throw badRequest('container.item must be {id, meta?}')
+  return bag !== undefined
+}
+
 const position = (p: Json): BlockPos => ({ x: num(p, 'x'), y: num(p, 'y'), z: num(p, 'z') })
 
 /** Two opposite edges of a box, the lower one first. */
@@ -486,6 +498,8 @@ const total = (stacks: readonly { count: number }[]): number => stacks.reduce((n
 const stackOf = (i: MockStack, count = i.count): MockStack => ({ id: i.id, meta: i.meta, count, name: i.name })
 /** Whether an item is what a request or a recipe names: without a meta any variant is. */
 const matches = (want: Json | Kind) => (i: { id: unknown; meta?: unknown }): boolean => i.id === want.id && (typeof want.meta !== 'number' || i.meta === want.meta)
+/** Which item or block it is, with its name. */
+const kindOf = ({ id, meta, name }: Kind & { name: string }): Kind & { name: string } => ({ id, meta, name })
 const sameKind = (a: Kind) => (b: Kind): boolean => a.id === b.id && a.meta === b.meta
 /** id and meta as a request gave them. */
 const selector = (want: Json): Json => ({ id: want.id, ...(typeof want.meta === 'number' ? { meta: want.meta } : {}) })
@@ -669,6 +683,7 @@ const failed = (code: string, message: string, result?: Json, detail?: Json): Fa
   error: { code, message, ...(detail ? { detail } : {}) },
   ...(result ? { result } : {}),
 })
+const ifFailed = (outcome: object): Outcome | undefined => ('error' in outcome && outcome.error ? (outcome as Failure) : undefined)
 const badRequest = (message: string): RpcError => new RpcError('bad_request', message)
 const unknownMethod = (method: string): RpcError => new RpcError('unknown_method', `unknown method: ${method}`)
 
@@ -1022,15 +1037,7 @@ export class MockBridge {
     const bot = this.bot(botName)
     const task = bot.task
     if (!task) throw new Error(`no running task for ${botName}`)
-    return this.finishTask(botName, this.naturalEnd(bot, task))
-  }
-
-  private naturalEnd(bot: MockBot, task: MockTask): Outcome {
-    if (task.type === 'blueprint') return this.buildBlueprint(bot, task)
-    if (task.type === 'craft') return this.craft(bot, task)
-    if (task.type !== 'process') return { result: sampleResult(task) }
-    const device = findAt(this.devices, task.params.machine)
-    return device ? this.processOnDevice(bot, task, device, true) : this.process(bot, task)
+    return this.finishTask(botName, this.tasks[task.type].ends?.(bot, task.params) ?? { result: sampleResult(task) })
   }
 
   /**
@@ -1446,17 +1453,16 @@ export class MockBridge {
       if (here?.kind !== 'drawers' && here?.kind !== 'drawer_controller') throw badRequest('there are no drawers at that position')
       const managed = here.kind === 'drawer_controller' ? this.containers.filter((box) => box.kind === 'drawers') : [here]
       const below = numberOr(p.below, undefined)
-      const slots: Json[] = []
-      for (const box of managed) {
-        box.items.forEach((item, slot) => {
-          // front / hit: the side and position a player clicks for this compartment (the drawers here all face
-          // south, and a block's compartments are arranged from top to bottom)
-          const hit = { x: 0.5, y: Math.round((1 - (slot + 0.5) / box.slots) * 100) / 100, z: 1 }
-          if (below === undefined || item.count < below) slots.push({ ...posOf(box), slot, ...stackOf(item), room: Math.max(0, 2048 - item.count), front: 'south', hit })
-        })
+      // front / hit: the side and position a player clicks for this compartment (the drawers here all face south, and a
+      // block's compartments are arranged from top to bottom)
+      const hit = (box: MockContainer, slot: number): Vec3 => ({ x: 0.5, y: Math.round((1 - (slot + 0.5) / box.slots) * 100) / 100, z: 1 })
+      const slots = managed.flatMap((box) => [
+        ...box.items
+          .map((item, slot) => ({ ...posOf(box), slot, ...stackOf(item), room: Math.max(0, 2048 - item.count), front: 'south', hit: hit(box, slot) }))
+          .filter(({ count }) => below === undefined || count < below),
         // Empty compartments without an item assigned (only listed when not filtering by count)
-        if (below === undefined) for (let slot = box.items.length; slot < box.slots; slot++) slots.push({ ...posOf(box), slot, empty: true })
-      }
+        ...(below === undefined ? Array.from({ length: Math.max(0, box.slots - box.items.length) }, (_, n) => ({ ...posOf(box), slot: box.items.length + n, empty: true })) : []),
+      ])
       const offset = Math.max(0, numberOr(p.offset, 0))
       return {
         ...(here.kind === 'drawer_controller' ? { controller: at } : {}),
@@ -1514,7 +1520,7 @@ export class MockBridge {
         return filter === undefined ? perMachine[name] <= 2 : name.toLowerCase().includes(filter)
       })
       return {
-        item: { id: entry.id, meta: entry.meta, name: entry.name },
+        item: kindOf(entry),
         crafting,
         machines: shown.slice(0, clamped(p.machines, 0, 24, 8)),
         ...(all.length > 0 ? { machineRecipeCounts: perMachine } : {}),
@@ -1902,8 +1908,8 @@ export class MockBridge {
     const bot = this.onlineBot(p.bot)
     const spec = (p.task ?? {}) as Json
     const type = String(spec.type ?? '')
-    if (!TASK_TYPES.has(type)) throw badRequest(`unknown task type: ${type}`)
-    this.checkSpec(type, spec)
+    if (!Object.hasOwn(this.tasks, type)) throw badRequest(`unknown task type: ${type}`)
+    this.tasks[type].check?.(spec)
     const append = p.mode === 'append'
     if (append && bot.task && bot.queue.length >= MAX_QUEUE) throw new RpcError('too_large', `at most ${MAX_QUEUE} tasks may wait in the queue`)
     const task: MockTask = {
@@ -1926,61 +1932,117 @@ export class MockBridge {
     return { task: { ...task }, replaced }
   }
 
-  /** What the real mod refuses with bad_request before a task exists. */
-  private checkSpec(type: string, spec: Json): void {
-    const isItem = (item: unknown): boolean => item !== null && typeof item === 'object' && typeof (item as Json).id === 'string'
-    const outside = (n: unknown, most: number): boolean => typeof n !== 'number' || n < 1 || n > most
-    switch (type) {
-      case 'goto':
+  private readonly tasks: Record<string, TaskRules> = {
+    goto_player: {}, follow: {}, dig: {}, place: {}, clear: {}, flatten: {}, haul: {}, collect: {}, wait: {},
+    goto: {
+      check: (spec) => {
         num(spec, 'x')
         num(spec, 'z')
-        break
-      case 'process': {
-        const inputs = listOf(spec.inputs)
-        if (positions(spec.machine).length === 0) throw badRequest('missing or non-numeric field: machine')
-        if (inputs.length === 0 || inputs.length > 9) throw badRequest('inputs must list 1 to 9 items')
-        if (inputs.some((i) => typeof i.count !== 'number' || i.count <= 0)) throw badRequest('each input needs a count')
-        break
-      }
-      case 'use':
-        // Holds item (without it an empty hand, and then on is required); which side to click, where on it and how
-        // many times can be given
+      },
+      doomed: (bot, p) => {
+        const block = blockOf(bot.pos)
+        const far = Math.round(Math.hypot(Number(p.x) - block.x, Number(p.z) - block.z))
+        return far > MAX_TRAVEL ? failed('unreachable', `that is ${far} blocks away and the bot walks at most ${MAX_TRAVEL}; teleport closer first`, { block }) : undefined
+      },
+    },
+    home: {
+      begins: (bot, p) => {
+        const name = String(p.name ?? '')
+        if (bot.homes.includes(name)) return undefined
+        const message = `Unknown Home: '${name}'!`
+        this.emit('bot.message', { bot: bot.name, text: message })
+        return failed('invalid', message, { dim: bot.dim, block: blockOf(bot.pos) })
+      },
+    },
+    give: {
+      doomed: (bot, p) => {
+        const target = String(p.player ?? '')
+        if (![...this.players, ...this.onlineBots()].some((who) => who.name === target && who !== bot)) return failed('unreachable', `${target} is not here`, { dropped: 0 })
+        return listOf(p.items).some((w) => bot.inventory.some((i) => i.id === w.id)) ? undefined : failed('no_material', 'the bot carries none of those items', { dropped: 0 })
+      },
+    },
+    fill: {
+      begins: (bot, p) => {
+        // Like the real body: with meta, only that kind counts
+        const want = selector({ id: p.item, meta: p.meta })
+        if (typeof p.item !== 'string' || bot.inventory.some(matches(want))) return undefined
+        const name = want.meta === undefined ? p.item : `${p.item}:${want.meta}`
+        return failed('no_material', `out of ${name}; 1 more needed`, { removed: 0, placed: 0, freeSlots: freeSlots(bot) }, { item: want, missing: 1 })
+      },
+    },
+    hold: {
+      check: ({ ticks }) => {
+        if (outside(ticks, 1200)) throw badRequest('ticks is how long to hold the keys: 1 to 1200 (20 make a second)')
+      },
+    },
+    deposit: {
+      check: (spec) => {
+        if (usesBag(spec) && listOf(spec.items).length === 0) throw badRequest('items must list what goes into the bag')
+      },
+      begins: (bot, p) => this.moveItems(bot, p, true),
+    },
+    withdraw: { check: usesBag, begins: (bot, p) => this.moveItems(bot, p, false) },
+    use: {
+      // Holds item (without it an empty hand, and then on is required); which side to click, where on it and how
+      // many times can be given
+      check: (spec) => {
         if (spec.item !== undefined && !isItem(spec.item)) throw badRequest('item must be {id, meta?}')
         if (spec.item === undefined && positions(spec.on).length === 0) throw badRequest('an empty hand needs a block to click: give on')
         if (spec.side !== undefined && !Object.hasOwn(SIDES, String(spec.side))) throw badRequest(`side must be one of ${Object.keys(SIDES).join(', ')}`)
         if (spec.times !== undefined && outside(spec.times, 64)) throw badRequest('times must be 1 to 64')
-        break
-      case 'hold':
-        if (outside(spec.ticks, 1200)) throw badRequest('ticks is how long to hold the keys: 1 to 1200 (20 make a second)')
-        break
-      case 'deposit':
-      case 'withdraw': {
-        // A carried bag as the container: {item:{id, meta?}}; storing in it requires a list of what to store
-        const bag = (spec.container as Json | undefined)?.item
-        if (bag === undefined) break
-        if (!isItem(bag)) throw badRequest('container.item must be {id, meta?}')
-        if (type === 'deposit' && listOf(spec.items).length === 0) throw badRequest('items must list what goes into the bag')
-        break
-      }
-      case 'craft':
-        // The form in which the caller gives the layout: the 9 cells of the 3×3, row by row
-        if (spec.grid === undefined) {
-          if (!this.recipeBook.some((e) => e.id === spec.id)) throw badRequest(`unknown item id: ${String(spec.id)}`)
+      },
+      begins: (bot, p) => this.use(bot, p),
+    },
+    // A recipe that can't be read, missing materials, or no crafting table nearby when one is needed: the real mod
+    // fails in the first moment. The grid form (the caller gives the layout: the 9 cells of the 3×3, row by row) has
+    // checks of its own
+    craft: {
+      check: ({ grid, id }) => {
+        if (grid === undefined) {
+          if (!this.recipeBook.some((e) => e.id === id)) throw badRequest(`unknown item id: ${String(id)}`)
         } else {
-          if (!Array.isArray(spec.grid) || spec.grid.length !== 9) throw badRequest('grid must list the 9 cells of a 3x3 grid, row by row')
-          if (spec.grid.every((cell) => cell === null)) throw badRequest('the grid is empty')
+          if (!Array.isArray(grid) || grid.length !== 9) throw badRequest('grid must list the 9 cells of a 3x3 grid, row by row')
+          if (grid.every((cell) => cell === null)) throw badRequest('the grid is empty')
         }
-        break
-      case 'blueprint': {
-        // As with the real mod: wrong arguments, no such blueprint and an area beyond 64×64 columns are all refused
-        // at the start
+      },
+      begins: (bot, p) => ifFailed(Array.isArray(p.grid) ? this.craftGrid(bot, p, false) : this.craftPlan(bot, p)),
+      ends: (bot, p) => {
+        if (Array.isArray(p.grid)) return this.craftGrid(bot, p)
+        const plan = this.craftPlan(bot, p)
+        return 'error' in plan ? plan : this.make(bot, plan.entry, plan.recipe.ingredients, plan.recipe.gives * plan.rounds, plan.rounds)
+      },
+    },
+    // A machine the body doesn't know: tried as a player would; one that doesn't start (nothing changed inside for 10
+    // seconds) fails on the spot with the ingredients still carried.
+    // Otherwise: not a machine, ingredients not carried, or the machine didn't start (the real mod waits 3 seconds to
+    // see, here it is known at once)
+    process: {
+      check: (spec) => {
+        const inputs = listOf(spec.inputs)
+        if (positions(spec.machine).length === 0) throw badRequest('missing or non-numeric field: machine')
+        if (inputs.length === 0 || inputs.length > 9) throw badRequest('inputs must list 1 to 9 items')
+        if (inputs.some((i) => typeof i.count !== 'number' || i.count <= 0)) throw badRequest('each input needs a count')
+      },
+      begins: (bot, p) => {
+        const device = findAt(this.devices, p.machine)
+        return ifFailed(device ? this.processOnDevice(bot, p, device, false) : this.processPlan(bot, p))
+      },
+      ends: (bot, p) => {
+        const device = findAt(this.devices, p.machine)
+        return device ? this.processOnDevice(bot, p, device, true) : this.process(bot, p)
+      },
+    },
+    blueprint: {
+      // As with the real mod: wrong arguments, no such blueprint and an area beyond 64×64 columns are all refused at
+      // the start
+      check: (spec) => {
         const { from, to } = this.blueprintPlan(spec)
         const [wide, deep] = [to.x - from.x + 1, to.z - from.z + 1]
-        if (wide > BLUEPRINT_MAX_SIDE || deep > BLUEPRINT_MAX_SIDE) {
-          throw badRequest(`one task works on at most ${BLUEPRINT_MAX_SIDE}x${BLUEPRINT_MAX_SIDE} columns and this covers ${wide}x${deep}; give x1, x2, z1, z2 to take it a part at a time`)
-        }
-      }
-    }
+        if (wide <= BLUEPRINT_MAX_SIDE && deep <= BLUEPRINT_MAX_SIDE) return
+        throw badRequest(`one task works on at most ${BLUEPRINT_MAX_SIDE}x${BLUEPRINT_MAX_SIDE} columns and this covers ${wide}x${deep}; give x1, x2, z1, z2 to take it a part at a time`)
+      },
+      ends: (bot, p) => this.buildBlueprint(bot, p),
+    },
   }
 
   private markRunning(bot: MockBot, task: MockTask): void {
@@ -1995,7 +2057,8 @@ export class MockBridge {
     if (bot.task !== task || task.state !== 'queued') return
     // A task bound to fail from the start. The real mod then sends two task.updates with failed in a row, the first
     // without finishedAt.
-    const doomed = this.failsAtOnce(bot, task)
+    const rules = this.tasks[task.type]
+    const doomed = rules.doomed?.(bot, task.params)
     if (doomed) {
       Object.assign(task, { state: 'failed', startedAt: Date.now(), ...doomed })
       this.emit('task.update', { bot: bot.name, task: { ...task } })
@@ -2003,7 +2066,7 @@ export class MockBridge {
       return
     }
     this.markRunning(bot, task)
-    const outcome = this.endsAtOnce(bot, task)
+    const outcome = rules.begins?.(bot, task.params)
     if (outcome) {
       this.endTask(bot, task, outcome)
     } else if (this.autoFinishMs !== undefined && task.type !== 'follow') {
@@ -2013,66 +2076,8 @@ export class MockBridge {
     }
   }
 
-  private failsAtOnce(bot: MockBot, task: MockTask): Outcome | undefined {
-    const p = task.params
-    if (task.type === 'goto') {
-      const block = blockOf(bot.pos)
-      const far = Math.round(Math.hypot(Number(p.x) - block.x, Number(p.z) - block.z))
-      if (far > MAX_TRAVEL) return failed('unreachable', `that is ${far} blocks away and the bot walks at most ${MAX_TRAVEL}; teleport closer first`, { block })
-    }
-    if (task.type === 'give') {
-      const target = String(p.player ?? '')
-      if (![...this.players, ...this.onlineBots()].some((who) => who.name === target && who !== bot)) return failed('unreachable', `${target} is not here`, { dropped: 0 })
-      if (!listOf(p.items).some((w) => bot.inventory.some((i) => i.id === w.id))) return failed('no_material', 'the bot carries none of those items', { dropped: 0 })
-    }
-    return undefined
-  }
-
-  /** How a task ends that is over in its first moment; undefined when it goes on. */
-  private endsAtOnce(bot: MockBot, task: MockTask): Outcome | undefined {
-    const p = task.params
-    const ifFailed = (outcome: object): Outcome | undefined => ('error' in outcome && outcome.error ? (outcome as Failure) : undefined)
-    switch (task.type) {
-      case 'home': {
-        const name = String(p.name ?? '')
-        if (bot.homes.includes(name)) return undefined
-        const message = `Unknown Home: '${name}'!`
-        this.emit('bot.message', { bot: bot.name, text: message })
-        return failed('invalid', message, { dim: bot.dim, block: blockOf(bot.pos) })
-      }
-      case 'deposit':
-      case 'withdraw':
-        return this.moveItems(bot, task)
-      case 'use':
-        return this.use(bot, p)
-      case 'craft':
-        // A recipe that can't be read, missing materials, or no crafting table nearby when one is needed: the real
-        // mod fails in the first moment. The grid form (the caller gives the layout) has checks of its own
-        return ifFailed(Array.isArray(p.grid) ? this.craftGrid(bot, task, false) : this.craftPlan(bot, task))
-      case 'process': {
-        // A machine the body doesn't know: tried as a player would; one that doesn't start (nothing changed inside
-        // for 10 seconds) fails on the spot with the ingredients still carried.
-        // Otherwise: not a machine, ingredients not carried, or the machine didn't start (the real mod waits 3
-        // seconds to see, here it is known at once)
-        const device = findAt(this.devices, p.machine)
-        return ifFailed(device ? this.processOnDevice(bot, task, device, false) : this.processPlan(bot, task))
-      }
-      case 'fill': {
-        // Like the real body: with meta, only that kind counts
-        const want = selector({ id: p.item, meta: p.meta })
-        if (typeof p.item !== 'string' || bot.inventory.some(matches(want))) return undefined
-        const name = want.meta === undefined ? p.item : `${p.item}:${want.meta}`
-        return failed('no_material', `out of ${name}; 1 more needed`, { removed: 0, placed: 0, freeSlots: freeSlots(bot) }, { item: want, missing: 1 })
-      }
-      default:
-        return undefined
-    }
-  }
-
   /** The deposit and withdraw tasks: things really move between the inventory and the container. */
-  private moveItems(bot: MockBot, task: MockTask): Outcome {
-    const p = task.params
-    const storing = task.type === 'deposit'
+  private moveItems(bot: MockBot, p: Json, storing: boolean): Outcome {
     const box = this.storeFor(bot, (p.container ?? {}) as Json, storing, p.fromInputs === true)
     if ('error' in box) return box
     if (!storing) {
@@ -2445,23 +2450,12 @@ export class MockBridge {
 
   /** An ingredient of a recipe in the shape of the real mod's ingredients / missing; with a bot it has have. */
   private ingredientJson(ing: MockIngredient, count: number, bot?: MockBot): Json {
-    const out: Json = { count }
-    if (ing.ore !== undefined) {
-      const fits = this.recipeBook.filter((e) => e.ores?.includes(ing.ore!))
-      out.name = `${fits[0]?.name ?? '?'} (any ${ing.ore})`
-      out.ore = ing.ore
-      if (fits[0]) out.example = { id: fits[0].id, meta: fits[0].meta }
-      if (fits.length > 1) out.alternatives = fits.length
-    } else {
-      // No meta means that any variant will do
-      const name = this.recipeBook.find(this.fitsIngredient(ing))?.name ?? ing.id
-      out.name = ing.meta === undefined ? `${name} (any variant)` : name
-      out.id = ing.id
-      if (ing.meta !== undefined) out.meta = ing.meta
-    }
-    if (ing.tool) out.tool = true
-    if (bot) out.have = this.carried(bot, ing)
-    return out
+    const known = this.recipeBook.filter(this.fitsIngredient(ing))
+    // No meta means that any variant will do
+    const what = ing.ore === undefined
+      ? { name: `${known[0]?.name ?? ing.id}${ing.meta === undefined ? ' (any variant)' : ''}`, ...selector({ id: ing.id, meta: ing.meta }) }
+      : { name: `${known[0]?.name ?? '?'} (any ${ing.ore})`, ore: ing.ore, ...(known[0] ? { example: pick(['id', 'meta'])(known[0]) } : {}), ...(known.length > 1 ? { alternatives: known.length } : {}) }
+    return { count, ...what, ...(ing.tool ? { tool: true } : {}), ...(bot ? { have: this.carried(bot, ing) } : {}) }
   }
 
   /** Fails when the bot doesn't carry the ingredients for this many rounds; describe: how the result names each. */
@@ -2483,15 +2477,14 @@ export class MockBridge {
   private make(bot: MockBot, entry: MockRecipeItem, ingredients: MockIngredient[], crafted: number, rounds: number): Outcome {
     for (const ing of ingredients) if (!ing.tool) spend(bot, this.fitsIngredient(ing), ing.count * rounds)
     putInInventory(bot, { ...entry, count: crafted })
-    return { result: { crafted, item: { id: entry.id, meta: entry.meta, name: entry.name }, freeSlots: freeSlots(bot) } }
+    return { result: { crafted, item: kindOf(entry), freeSlots: freeSlots(bot) } }
   }
 
   /**
    * What the craft task does in the first moment: find the recipe, count the materials, find a crafting table.
    * Whichever step fails is the reason the task fails (in the real mod's words).
    */
-  private craftPlan(bot: MockBot, task: MockTask): { entry: MockRecipeItem; recipe: MockCrafting; rounds: number } | Failure {
-    const p = task.params
+  private craftPlan(bot: MockBot, p: Json): { entry: MockRecipeItem; recipe: MockCrafting; rounds: number } | Failure {
     const meta = Math.max(0, numberOr(p.meta, 0))
     const index = Math.max(0, numberOr(p.recipe, 0))
     const nothing = { crafted: 0, freeSlots: freeSlots(bot) }
@@ -2501,7 +2494,7 @@ export class MockBridge {
     if (!recipe) return failed('invalid', `it has ${entry.crafting.length} crafting recipes; there is no number ${index}`, nothing)
     if (recipe.unreadable) return failed('invalid', 'this recipe is of a kind the bot cannot lay out by itself', nothing)
     const rounds = Math.ceil(clamped(p.count, 1, 2304, 1) / recipe.gives)
-    const result = { ...nothing, item: { id: entry.id, meta: entry.meta, name: entry.name } }
+    const result = { ...nothing, item: kindOf(entry) }
     const lacking = this.lacking(bot, recipe.ingredients, rounds, result, (ing, count) => this.ingredientJson(ing, count))
     if (lacking) return lacking
     if (recipe.grid === '3x3') {
@@ -2519,8 +2512,7 @@ export class MockBridge {
    * of the item in gives; when they don't, it fails and the materials aren't touched.
    * With apply false it only checks (what the task does in the first moment) and doesn't touch the inventory.
    */
-  private craftGrid(bot: MockBot, task: MockTask, apply = true): Outcome {
-    const p = task.params
+  private craftGrid(bot: MockBot, p: Json, apply = true): Outcome {
     const cells = (p.grid as (Json | null)[]).flatMap((cell, g) => (cell === null ? [] : [{ cell, row: Math.floor(g / 3), column: g % 3 }]))
     const rounds = clamped(p.rounds, 1, 64, 1)
     const nothing = { crafted: 0, freeSlots: freeSlots(bot) }
@@ -2542,15 +2534,8 @@ export class MockBridge {
     const same = (a: MockIngredient, b: MockIngredient): boolean => (a.tool ? 1 : a.count) === b.count && (a.ore !== undefined ? b.ore === a.ore : b.id === a.id && (a.meta === undefined || b.meta === a.meta))
     const recipe = entry?.crafting?.find((r) => !r.unreadable && r.ingredients.length === ingredients.length && r.ingredients.every((ing) => ingredients.some((given) => same(ing, given))))
     if (!entry || !recipe) return failed('invalid', `laid out like this the crafting grid gives ${gives ? `something else than ${String(gives.id)}/${String(gives.meta ?? 0)}` : 'nothing; expected a product'}`, nothing)
-    if (!apply) return { result: { ...nothing, item: { id: entry.id, meta: entry.meta, name: entry.name } } }
+    if (!apply) return { result: { ...nothing, item: kindOf(entry) } }
     return this.make(bot, entry, ingredients, recipe.gives * rounds, rounds)
-  }
-
-  /** When the craft task is done. */
-  private craft(bot: MockBot, task: MockTask): Outcome {
-    if (Array.isArray(task.params.grid)) return this.craftGrid(bot, task)
-    const plan = this.craftPlan(bot, task)
-    return 'error' in plan ? plan : this.make(bot, plan.entry, plan.recipe.ingredients, plan.recipe.gives * plan.rounds, plan.rounds)
   }
 
   // ── Machines the body doesn't know, and GUIs in general ──
@@ -2606,16 +2591,16 @@ export class MockBridge {
    * With apply false it only looks at whether it starts (without touching anything). Nothing changing for 10 seconds
    * means that it didn't start: the ingredients are taken back and it fails with invalid.
    */
-  private processOnDevice(bot: MockBot, task: MockTask, d: MockDevice, apply: boolean): Outcome {
+  private processOnDevice(bot: MockBot, p: Json, d: MockDevice, apply: boolean): Outcome {
     // tried on a copy
     const trial = apply ? d : { ...d, slots: structuredClone(d.slots) }
     const pack = apply ? bot : { ...bot, inventory: structuredClone(bot.inventory) }
-    const wanted = listOf(task.params.inputs)
+    const wanted = listOf(p.inputs)
     const put = store(pack, this.deviceStore(trial, true, false), wanted).moved
     const rounds = put > 0 ? this.runDevice(trial) : 0
     // Leaving after loading: the body can't tell whether such a machine has started, so putting things in is enough;
     // the products stay in its output slot
-    if (task.params.leave === true && put > 0) {
+    if (p.leave === true && put > 0) {
       return { result: { put, left: true, note: 'the things are in and the task ended without waiting; whether this machine started cannot be read. What it makes stays in it until it is taken out', freeSlots: freeSlots(pack) } }
     }
     if (rounds === 0) {
@@ -2817,8 +2802,7 @@ export class MockBridge {
    * When it doesn't start, the ingredients are taken back and it fails with invalid, with the machine's state in
    * detail (in the real mod's words).
    */
-  private processPlan(bot: MockBot, task: MockTask): ProcessPlan | Failure {
-    const p = task.params
+  private processPlan(bot: MockBot, p: Json): ProcessPlan | Failure {
     const [at] = positions(p.machine)
     const machine = findAt(this.machines, at)
     const refused = (put: number, message: string, detail: Json): Failure => failed('invalid', message, { put, outputs: [], freeSlots: freeSlots(bot) }, detail)
@@ -2861,8 +2845,8 @@ export class MockBridge {
    * When the process task is done: the ingredients are used up and the products go into the inventory; circuits and
    * molds that weren't consumed and leftover ingredients are "taken back" too and count in outputs.
    */
-  private process(bot: MockBot, task: MockTask): Outcome {
-    const plan = this.processPlan(bot, task)
+  private process(bot: MockBot, p: Json): Outcome {
+    const plan = this.processPlan(bot, p)
     if ('error' in plan) return plan
     const { rounds } = plan
     const put = total(plan.given)
@@ -2874,7 +2858,7 @@ export class MockBridge {
       const used = need.notConsumed === true ? 0 : Number(need.count) * rounds
       return { loaded, used, left: recipeItem(need, loaded - used) }
     })
-    if (task.params.leave === true) return { result: this.processAndLeave(bot, task, plan, put, made, inputs) }
+    if (p.leave === true) return { result: this.processAndLeave(bot, p, plan, put, made, inputs) }
     for (const item of made) putInInventory(bot, item)
     for (const { left, used } of inputs) spend(bot, sameKind(left), used)
     // What was put in and not used is taken back unchanged when done
@@ -2889,7 +2873,7 @@ export class MockBridge {
    * machine in the result is the state at the moment it started (1 second into the first round); no time passes for
    * the machines here, so it is done whenever someone comes to fetch it.
    */
-  private processAndLeave(bot: MockBot, task: MockTask, { machine: m, recipe }: ProcessPlan, put: number, made: MockStack[], inputs: { loaded: number; left: MockStack }[]): Json {
+  private processAndLeave(bot: MockBot, p: Json, { machine: m, recipe }: ProcessPlan, put: number, made: MockStack[], inputs: { loaded: number; left: MockStack }[]): Json {
     for (const item of made) addTo((m.outputs ??= []), item)
     for (const { loaded, left } of inputs) {
       // Everything put in has left the inventory; what wasn't used stays in the input slots
@@ -2897,7 +2881,7 @@ export class MockBridge {
       if (left.count > 0) addTo((m.inputs ??= []), left)
     }
     const was = m.circuit ?? 0
-    const now = numberOr(task.params.circuit, undefined)
+    const now = numberOr(p.circuit, undefined)
     if (now !== undefined) m.circuit = now
     const ticks = Math.round(Number(recipe.seconds ?? 0) * 20)
     return {
@@ -2941,11 +2925,9 @@ export class MockBridge {
     return { blueprint, origin, from: { x: x1, y: y1, z: z1 }, to: { x: x2, y: y2, z: z2 }, only: ids('only'), clear: ids('clear') ?? new Set(), skip: ids('skip') ?? new Set() }
   }
 
-  /**
-   * The cells of the world the blueprint cares about, layer by layer: what it wants there (an index into kinds, 0 is
-   * "should be empty"), what is there, and whether that is already the right block.
-   */
-  private *planCells({ blueprint: b, origin, from, to, only, skip }: BlueprintPlan): Generator<{ at: BlockPos; want: number; kind: MockBlueprint['kinds'][number]; block: Json; right: boolean }> {
+  /** The cells of the world the blueprint cares about, layer by layer. */
+  private *planCells(plan: BlueprintPlan): Generator<PlanCell> {
+    const { blueprint: b, origin, from, to, only, skip } = plan
     for (let y = from.y; y <= to.y; y++) {
       for (let x = from.x; x <= to.x; x++) {
         for (let z = from.z; z <= to.z; z++) {
@@ -2954,7 +2936,13 @@ export class MockBridge {
           if (want === 0 ? only : (only && !only.has(kind.id)) || skip.has(kind.id)) continue
           const at = { x, y, z }
           const block = this.blockAt(at)
-          yield { at, want, kind, block, right: want !== 0 && sameKind(kind)(block as Json & Kind) }
+          const free = block.air === true
+          const is = block.loaded === false ? 'unloaded'
+            : want === 0 ? (free ? 'empty' : 'extra')
+            : sameKind(kind)(block as Json & Kind) ? 'done'
+            : !free ? 'blocked'
+            : kind.byHand === undefined ? 'toPlace' : 'byHand'
+          yield { at, want, kind, block, is, goes: (is === 'extra' || is === 'blocked') && mayRemove(plan, block) }
         }
       }
     }
@@ -2965,86 +2953,41 @@ export class MockBridge {
    * blueprint.check.
    */
   private surveyBlueprint(plan: BlueprintPlan, bot: MockBot | undefined, layers: boolean): Json {
-    const { kinds } = plan.blueprint
-    let unloaded = 0
-    let willRemove = 0
-    const need = new Array<number>(kinds.length).fill(0)
-    const hand = new Array<number>(kinds.length).fill(0)
-    type Tally = { id: string; name: string; count: number; removable: number; holdsData: number }
-    const blockedBy = new Map<string, Tally>()
-    const extras = new Map<string, Tally>()
-    /** Counts what is in the way; true when it will be dug. */
-    const tally = (into: Map<string, Tally>, block: Json): boolean => {
-      const id = String(block.id)
-      const t = into.get(id) ?? { id, name: String(block.name), count: 0, removable: 0, holdsData: 0 }
-      into.set(id, t)
-      t.count++
-      // Nobody touches blocks with data, even when clear names them
-      const goes = mayRemove(plan, block)
-      if (block.tileEntity === true) t.holdsData++
-      if (goes) {
-        t.removable++
-        willRemove++
-      }
-      return goes
-    }
-    const rows = new Map<number, number[]>() // y → [y, blocks of the blueprint, done, toPlace, blocked, extra]
-    for (const { at, want, kind, block, right } of this.planCells(plan)) {
-      const row = rows.get(at.y) ?? [at.y, 0, 0, 0, 0, 0]
-      rows.set(at.y, row)
-      if (want !== 0) row[1]++
-      if (block.loaded === false) {
-        unloaded++
-      } else if (want === 0) {
-        if (block.air === true) continue
-        row[5]++
-        tally(extras, block)
-      } else if (right) {
-        row[2]++
-      } else if (block.air !== true) {
-        row[4]++
-        // Once dug, this cell has to be placed too
-        if (tally(blockedBy, block) && kind.byHand === undefined) need[want]++
-      } else if (kind.byHand === undefined) {
-        row[3]++
-        need[want]++
-      } else {
-        hand[want]++
-      }
-    }
-    const perLayer = [...rows.values()].filter((row) => row[1] > 0 || row[5] > 0)
-    const [cells, done, toPlace, blocked, extra] = [1, 2, 3, 4, 5].map((n) => perLayer.reduce((sum, row) => sum + row[n], 0))
-
-    const byCount = (counts: number[]) =>
-      kinds
-        .map((k, i) => ({ ...k, count: counts[i] }))
-        .filter((e) => e.count > 0)
-        .sort((a, b) => b.count - a.count)
+    const cells = [...this.planCells(plan)]
+    const count = (some: PlanCell[], is: PlanCell['is']): number => some.filter((c) => c.is === is).length
+    const planned = (some: PlanCell[]): number => some.filter((c) => c.want !== 0).length
+    // [y, blocks of the blueprint, done, toPlace, blocked, extra]
+    const perLayer = [...Map.groupBy(cells, (c) => c.at.y)]
+      .map(([y, row]) => [y, planned(row), count(row, 'done'), count(row, 'toPlace'), count(row, 'blocked'), count(row, 'extra')])
+      .filter((row) => row[1] > 0 || row[5] > 0)
+    const listed = (some: PlanCell[]) => kindsOf(plan, some).sort((a, b) => b.count - a.count).slice(0, BLUEPRINT_LIST_LIMIT)
+    /** What is in the way, by the kind of block. */
+    const tallies = (is: PlanCell['is']): Json[] =>
+      [...Map.groupBy(cells.filter((c) => c.is === is), (c) => String(c.block.id))]
+        .sort(([, a], [, b]) => b.length - a.length)
         .slice(0, BLUEPRINT_LIST_LIMIT)
-    const tallies = (map: Map<string, Tally>) =>
-      [...map.values()]
-        .sort((a, b) => b.count - a.count)
-        .slice(0, BLUEPRINT_LIST_LIMIT)
-        .map(({ holdsData, ...t }) => ({ ...t, ...(holdsData > 0 ? { holdsData } : {}), ...(NATURAL_BLOCKS.has(t.id) ? { natural: true } : {}) }))
-    const byHandBlocks = byCount(hand).map(({ byHand: why, ...k }) => ({ ...k, why }))
+        .map(([id, same]) => {
+          const holdsData = same.filter((c) => c.block.tileEntity === true).length
+          return { id, name: String(same[0].block.name), count: same.length, removable: same.filter((c) => c.goes).length, ...(holdsData > 0 ? { holdsData } : {}), ...(NATURAL_BLOCKS.has(id) ? { natural: true } : {}) }
+        })
+    // Once what is in the way is dug, its cell has to be placed too
+    const need = listed(cells.filter((c) => c.is === 'toPlace' || (c.is === 'blocked' && c.goes && c.kind.byHand === undefined)))
+    const [unloaded, blockedBy, extraBlocks] = [count(cells, 'unloaded'), tallies('blocked'), tallies('extra')]
+    const byHandBlocks = listed(cells.filter((c) => c.is === 'byHand')).map(({ byHand: why, ...k }) => ({ ...k, why }))
     return {
       name: plan.blueprint.name,
       origin: plan.origin,
       box: { x1: plan.from.x, y1: plan.from.y, z1: plan.from.z, x2: plan.to.x, y2: plan.to.y, z2: plan.to.z },
-      cells,
-      done,
-      toPlace,
-      byHand: hand.reduce((a, b) => a + b, 0),
-      blocked,
-      extra,
-      willRemove,
+      cells: planned(cells),
+      ...Object.fromEntries((['done', 'toPlace', 'byHand', 'blocked', 'extra'] as const).map((is) => [is, count(cells, is)])),
+      willRemove: cells.filter((c) => c.goes).length,
       // left out when 0
       ...(unloaded > 0 ? { unloaded } : {}),
       // have only when a bot is given
-      materials: byCount(need).map((k) => ({ id: k.id, meta: k.meta, name: k.name, need: k.count, ...(bot ? { have: total(bot.inventory.filter(sameKind(k))) } : {}) })),
+      materials: need.map((k) => ({ ...kindOf(k), need: k.count, ...(bot ? { have: total(bot.inventory.filter(sameKind(k))) } : {}) })),
       ...(byHandBlocks.length > 0 ? { byHandBlocks } : {}),
-      ...(blockedBy.size > 0 ? { blockedBy: tallies(blockedBy) } : {}),
-      ...(extras.size > 0 ? { extraBlocks: tallies(extras) } : {}),
+      ...(blockedBy.length > 0 ? { blockedBy } : {}),
+      ...(extraBlocks.length > 0 ? { extraBlocks } : {}),
       ...(layers ? { layers: perLayer } : {}),
     }
   }
@@ -3057,92 +3000,74 @@ export class MockBridge {
    * now in the result comes from comparing once more afterwards. (Out of reach, no tool and a full inventory aren't
    * simulated here.)
    */
-  private buildBlueprint(bot: MockBot, task: MockTask): Outcome {
-    const plan = this.blueprintPlan(task.params)
-    const { kinds } = plan.blueprint
-    const supply = positions(task.params.supply).flatMap((at) => findAt(this.containers, at) ?? [])
+  private buildBlueprint(bot: MockBot, p: Json): Outcome {
+    const plan = this.blueprintPlan(p)
+    const supply = positions(p.supply).flatMap((at) => findAt(this.containers, at) ?? [])
     let removed = 0
-    let placed = 0
-    const starved = new Array<number>(kinds.length).fill(0)
-    for (const { at, block, right } of this.planCells(plan)) {
-      if (block.loaded === false || block.air === true || right || !mayRemove(plan, block)) continue
+    for (const { at, goes } of this.planCells(plan)) {
+      if (!goes) continue
       this.changedBlocks.set(cellKey(at), null)
       removed++
     }
-    for (const { at, want, kind, block } of this.planCells(plan)) {
-      if (want === 0 || kind.byHand !== undefined || block.air !== true) continue
-      if ([bot.inventory, ...supply.map((box) => box.items)].some((items) => takeItems(items, sameKind(kind), 1).length > 0)) {
-        this.changedBlocks.set(cellKey(at), { id: kind.id, meta: kind.meta, name: kind.name })
-        placed++
-      } else {
-        starved[want]++
-      }
-    }
+    const wanted = [...this.planCells(plan)].filter((c) => c.is === 'toPlace')
+    const starved = wanted.filter(({ at, kind }) => {
+      const had = [bot.inventory, ...supply.map((box) => box.items)].some((items) => takeItems(items, sameKind(kind), 1).length > 0)
+      if (had) this.changedBlocks.set(cellKey(at), kindOf(kind))
+      return !had
+    })
     dropEmpty(bot)
     for (const box of supply) box.items = box.items.filter((i) => i.count > 0)
 
     const survey = this.surveyBlueprint(plan, bot, false)
-    const pick = (keys: string[], of: (v: unknown) => unknown = (v) => v): Json => Object.fromEntries(keys.filter((k) => survey[k] !== undefined).map((k) => [k, of(survey[k])]))
+    const lists = Object.entries(pick(['materials', 'byHandBlocks', 'blockedBy', 'extraBlocks'])(survey)).map(([key, list]) => [key, listOf(list).slice(0, BLUEPRINT_SUMMARY_LIMIT)])
     const result = {
       removed,
-      placed,
+      placed: wanted.length - starved.length,
       freeSlots: freeSlots(bot),
-      now: pick(['cells', 'done', 'toPlace', 'byHand', 'blocked', 'extra', 'unloaded']),
-      ...pick(['materials', 'byHandBlocks', 'blockedBy', 'extraBlocks'], (v) => (v as unknown[]).slice(0, BLUEPRINT_SUMMARY_LIMIT)),
+      now: pick(['cells', 'done', 'toPlace', 'byHand', 'blocked', 'extra', 'unloaded'])(survey),
+      ...Object.fromEntries(lists),
     }
-    const missing = kinds.map((k, i) => ({ id: k.id, meta: k.meta, name: k.name, count: starved[i] })).filter((m) => m.count > 0)
+    const missing = kindsOf(plan, starved).map((k) => ({ ...kindOf(k), count: k.count }))
     if (missing.length === 0) return { result }
     return failed('no_material', `${total(missing)} blocks were left unplaced for want of material${supply.length === 0 ? '; no supply container was given' : ''}`, result, { missing })
   }
 }
 
-/** A task result in the real mod's shape, for automatic completion and a manual done. */
-export function sampleResult(task: MockTask): Json {
-  const p = task.params
-  switch (task.type) {
-    case 'flatten':
-      return {
-        removed: 37,
-        placed: 4,
-        skipped: { 'hole deeper than maxFillDepth (columns)': 1 },
-        skippedExamples: [{ x: Number(p.x1 ?? 0) + 1, y: Number(p.y ?? 64) - 4, z: Number(p.z1 ?? 0) + 1, reason: 'hole deeper than maxFillDepth (columns)' }],
-        freeSlots: 20,
-        level: Number(p.y ?? 64),
-      }
-    case 'clear':
-      return { removed: 120, placed: 0, freeSlots: 12, clearedDownTo: Math.min(Number(p.y1 ?? 0), Number(p.y2 ?? 0)) }
-    case 'fill':
-      // From which item the blocks were placed (the real body goes by the stack in hand while placing)
-      return { removed: 0, placed: 64, ...(typeof p.item === 'string' ? { placedItems: [{ id: p.item, meta: numberOr(p.meta, 0), count: 64 }] } : {}), freeSlots: 30 }
-    case 'place': {
-      const blocks = listOf(p.blocks)
-      const placedItems = [...Map.groupBy(blocks, (b) => `${String(b.item)}/${numberOr(b.meta, 0)}`).values()].map((same) => ({ id: String(same[0].item), meta: numberOr(same[0].meta, 0), count: same.length }))
-      return { removed: 0, placed: blocks.length, ...(blocks.length > 0 ? { placedItems } : {}), freeSlots: 30 }
-    }
-    case 'dig':
-      return { removed: listOf(p.blocks).length, placed: 0, freeSlots: 28 }
-    case 'deposit':
-      return { moved: 64, freeSlots: 30 }
-    case 'haul':
-      return { moved: 64, trips: 1 }
-    case 'collect':
-      return { pickedUpStacks: 2 }
-    case 'give':
-      return { dropped: listOf(p.items).reduce((n, i) => n + numberOr(i.count, 1), 0) }
-    case 'goto':
-      return { block: { x: Number(p.x ?? 0), y: Number(p.y ?? 64), z: Number(p.z ?? 0) } }
-    case 'home':
-      return { dim: 0, block: { x: 0, y: 64, z: 0 } }
-    case 'hold': {
-      // In the fake world pressing keys doesn't move it: it stands in place for the full time (the real body moves by
-      // the world and what it wears here)
-      const here = { x: 10.5, y: 64, z: -3.5 }
-      return { held: Number(p.ticks ?? 0), stopped: 'ticks', from: here, pos: here, block: { x: 10, y: 64, z: -4 }, onGround: true, aboveGround: 0, motion: { x: 0, y: 0, z: 0 }, lowest: 64, highest: 64, track: [{ ...here, t: 0, above: 0 }] }
-    }
-    default:
-      return {}
-  }
+/** Task results in the real mod's shape, from what the task was given. */
+const SAMPLE_RESULTS: Record<string, (p: Json) => Json> = {
+  flatten: (p) => ({
+    removed: 37,
+    placed: 4,
+    skipped: { 'hole deeper than maxFillDepth (columns)': 1 },
+    skippedExamples: [{ x: Number(p.x1 ?? 0) + 1, y: Number(p.y ?? 64) - 4, z: Number(p.z1 ?? 0) + 1, reason: 'hole deeper than maxFillDepth (columns)' }],
+    freeSlots: 20,
+    level: Number(p.y ?? 64),
+  }),
+  clear: (p) => ({ removed: 120, placed: 0, freeSlots: 12, clearedDownTo: Math.min(Number(p.y1 ?? 0), Number(p.y2 ?? 0)) }),
+  // From which item the blocks were placed (the real body goes by the stack in hand while placing)
+  fill: (p) => ({ removed: 0, placed: 64, ...(typeof p.item === 'string' ? { placedItems: [{ id: p.item, meta: numberOr(p.meta, 0), count: 64 }] } : {}), freeSlots: 30 }),
+  place: (p) => {
+    const blocks = listOf(p.blocks)
+    const placedItems = [...Map.groupBy(blocks, (b) => `${String(b.item)}/${numberOr(b.meta, 0)}`).values()].map((same) => ({ id: String(same[0].item), meta: numberOr(same[0].meta, 0), count: same.length }))
+    return { removed: 0, placed: blocks.length, ...(blocks.length > 0 ? { placedItems } : {}), freeSlots: 30 }
+  },
+  dig: (p) => ({ removed: listOf(p.blocks).length, placed: 0, freeSlots: 28 }),
+  deposit: () => ({ moved: 64, freeSlots: 30 }),
+  haul: () => ({ moved: 64, trips: 1 }),
+  collect: () => ({ pickedUpStacks: 2 }),
+  give: (p) => ({ dropped: listOf(p.items).reduce((n, i) => n + numberOr(i.count, 1), 0) }),
+  goto: (p) => ({ block: { x: Number(p.x ?? 0), y: Number(p.y ?? 64), z: Number(p.z ?? 0) } }),
+  home: () => ({ dim: 0, block: { x: 0, y: 64, z: 0 } }),
+  // In the fake world pressing keys doesn't move it: it stands in place for the full time (the real body moves by the
+  // world and what it wears here)
+  hold: (p) => {
+    const here = { x: 10.5, y: 64, z: -3.5 }
+    return { held: Number(p.ticks ?? 0), stopped: 'ticks', from: here, pos: here, block: { x: 10, y: 64, z: -4 }, onGround: true, aboveGround: 0, motion: { x: 0, y: 0, z: 0 }, lowest: 64, highest: 64, track: [{ ...here, t: 0, above: 0 }] }
+  },
 }
+
+/** A task result in the real mod's shape, for automatic completion and a manual done. */
+export const sampleResult = ({ type, params }: MockTask): Json => SAMPLE_RESULTS[type]?.(params) ?? {}
 
 /** Returned in a handler of on(), it means that this request gets no answer (for testing timeouts). */
 export const NO_REPLY = Symbol('no-reply')
@@ -3150,23 +3075,16 @@ export const NO_REPLY = Symbol('no-reply')
 // ── Machines ──
 
 /** What a machine looks like in world.machines, which is also the detail when a process task fails. */
-function describeMachine(m: MockMachine): Json {
-  return {
-    ...posOf(m),
-    name: m.name,
-    recipes: m.recipes,
-    tier: m.tier,
-    inputSlots: m.inputSlots,
-    active: m.active === true,
-    storedEU: m.storedEU,
-    inputVoltage: m.inputVoltage,
-    ...(m.switchedOff ? { switchedOff: true } : {}),
-    ...(m.id !== undefined ? { id: m.id, meta: m.meta ?? 0 } : {}),
-    ...(m.recipeKey !== undefined ? { recipeKey: m.recipeKey } : {}),
-    ...(m.more ?? {}),
-    ...attachments(m),
-  }
-}
+const describeMachine = (m: MockMachine): Json => ({
+  ...pick(['x', 'y', 'z', 'name', 'recipes', 'tier', 'inputSlots'])(m),
+  active: m.active === true,
+  ...pick(['storedEU', 'inputVoltage'])(m),
+  ...(m.switchedOff ? { switchedOff: true } : {}),
+  ...(m.id !== undefined ? { id: m.id, meta: m.meta ?? 0 } : {}),
+  ...pick(['recipeKey'])(m),
+  ...m.more,
+  ...attachments(m),
+})
 
 // ── Quest book ──
 
@@ -3238,62 +3156,41 @@ export function defaultRecipeBook(): MockRecipeItem[] {
   const setting = (item: MockStack): Json => ({ ...item, notConsumed: true })
   const recipe = (machine: string, tier: string, eut: number, seconds: number, inputs: object[], outputs: MockStack[]): Json => ({ machine, tier, eut, seconds, inputs, outputs })
   const byHand = (gives: number, grid: MockCrafting['grid'], ...ingredients: MockIngredient[]): MockCrafting[] => [{ gives, grid, ingredients }]
+  const item = (id: string, meta: number, name: string, more: Partial<MockRecipeItem> = {}): MockRecipeItem => ({ id, meta, name, ...more })
+  const circuit = setting({ id: 'gregtech:gt.integrated_circuit', meta: 2, name: 'Programmed Circuit', count: 0 })
+  const castScrew = (tier: string, eut: number): Json => ({
+    ...recipe('Fluid Solidifier', tier, eut, 1.6, [setting(gt(32307, 'Mold (Screw)', 0))], [gt(27305, 'Steel Screw', 1)]),
+    fluidInputs: [{ name: 'Molten Steel', mb: 18 }],
+  })
   return [
-    {
-      id: 'adventurebackpack:copterPack',
-      meta: 0,
-      name: 'Copter Pack',
+    item('adventurebackpack:copterPack', 0, 'Copter Pack', {
       crafting: byHand(1, '3x3', { count: 1, id: COPTER_PART, meta: 6 }, { count: 1, id: COPTER_PART, meta: 5 }, { count: 4, ore: 'plateSteel' }),
-    },
-    {
-      id: COPTER_PART,
-      meta: 6,
-      name: 'Copter Blades',
+    }),
+    item(COPTER_PART, 6, 'Copter Blades', {
       crafting: byHand(1, '3x3', { count: 4, id: 'IC2:itemRecipePart', meta: 12 }, { count: 3, ore: 'screwSteel' }, { count: 1, ore: 'craftingToolScrewdriver', tool: true }),
-    },
-    {
-      id: COPTER_PART,
-      meta: 5,
-      name: 'Copter Engine',
-      machines: [
-        recipe(
-          'Assembler', 'LV', 30, 10,
-          [gt(32600, 'Electric Motor (LV)', 2), gt(17305, 'Steel Plate', 4), setting({ id: 'gregtech:gt.integrated_circuit', meta: 2, name: 'Programmed Circuit', count: 0 })],
-          [{ id: COPTER_PART, meta: 5, name: 'Copter Engine', count: 1 }],
-        ),
-      ],
-    },
-    { id: 'IC2:itemRecipePart', meta: 12, name: 'Shaft (Refined Iron)' },
-    {
-      id: GT_ITEM,
-      meta: 27305,
-      name: 'Steel Screw',
+    }),
+    item(COPTER_PART, 5, 'Copter Engine', {
+      machines: [recipe('Assembler', 'LV', 30, 10, [gt(32600, 'Electric Motor (LV)', 2), gt(17305, 'Steel Plate', 4), circuit], [{ id: COPTER_PART, meta: 5, name: 'Copter Engine', count: 1 }])],
+    }),
+    item('IC2:itemRecipePart', 12, 'Shaft (Refined Iron)'),
+    item(GT_ITEM, 27305, 'Steel Screw', {
       ores: ['screwSteel'],
-      machines: [
-        recipe('Lathe', 'LV', 16, 2.5, [gt(26305, 'Steel Bolt', 1)], [gt(27305, 'Steel Screw', 1)]),
-        ...[8, 24, 30].map((eut) => ({
-          ...recipe('Fluid Solidifier', eut <= 8 ? 'ULV' : 'LV', eut, 1.6, [setting(gt(32307, 'Mold (Screw)', 0))], [gt(27305, 'Steel Screw', 1)]),
-          fluidInputs: [{ name: 'Molten Steel', mb: 18 }],
-        })),
-      ],
-    },
-    { id: GT_ITEM, meta: 17305, name: 'Steel Plate', ores: ['plateSteel'] },
-    { id: GT_ITEM, meta: 11305, name: 'Steel Ingot', ores: ['ingotSteel'] },
-    {
-      id: GT_ITEM,
-      meta: 23305,
-      name: 'Steel Rod',
+      machines: [recipe('Lathe', 'LV', 16, 2.5, [gt(26305, 'Steel Bolt', 1)], [gt(27305, 'Steel Screw', 1)]), castScrew('ULV', 8), castScrew('LV', 24), castScrew('LV', 30)],
+    }),
+    item(GT_ITEM, 17305, 'Steel Plate', { ores: ['plateSteel'] }),
+    item(GT_ITEM, 11305, 'Steel Ingot', { ores: ['ingotSteel'] }),
+    // The one verified in the real base: a lathe turns steel ingots into steel rods and gives two small piles of steel
+    // dust along with them
+    item(GT_ITEM, 23305, 'Steel Rod', {
       ores: ['stickSteel'],
-      // The one verified in the real base: a lathe turns steel ingots into steel rods and gives two small piles of
-      // steel dust along with them
       machines: [recipe('Lathe', 'LV', 16, 8, [gt(11305, 'Steel Ingot', 1)], [gt(23305, 'Steel Rod', 1), gt(1305, 'Small Pile of Steel Dust', 2)])],
-    },
-    { id: 'gregtech:gt.metatool.01', meta: 22, name: 'Screwdriver', ores: ['craftingToolScrewdriver'] },
-    { id: 'minecraft:log', meta: 0, name: 'Oak Wood', ores: ['logWood'] },
-    { id: 'minecraft:planks', meta: 0, name: 'Oak Wood Planks', ores: ['plankWood'], crafting: byHand(4, '2x2', { count: 1, ore: 'logWood' }) },
-    { id: 'minecraft:stick', meta: 0, name: 'Stick', ores: ['stickWood'], crafting: byHand(4, '2x2', { count: 2, ore: 'plankWood' }) },
-    { id: 'minecraft:iron_ingot', meta: 0, name: 'Iron Ingot', ores: ['ingotIron'], smeltedFrom: [{ id: 'minecraft:iron_ore', meta: 0, name: 'Iron Ore', count: 1 }] },
-    { id: 'minecraft:cobblestone', meta: 0, name: 'Cobblestone', ores: ['cobblestone'] },
+    }),
+    item('gregtech:gt.metatool.01', 22, 'Screwdriver', { ores: ['craftingToolScrewdriver'] }),
+    item('minecraft:log', 0, 'Oak Wood', { ores: ['logWood'] }),
+    item('minecraft:planks', 0, 'Oak Wood Planks', { ores: ['plankWood'], crafting: byHand(4, '2x2', { count: 1, ore: 'logWood' }) }),
+    item('minecraft:stick', 0, 'Stick', { ores: ['stickWood'], crafting: byHand(4, '2x2', { count: 2, ore: 'plankWood' }) }),
+    item('minecraft:iron_ingot', 0, 'Iron Ingot', { ores: ['ingotIron'], smeltedFrom: [{ id: 'minecraft:iron_ore', meta: 0, name: 'Iron Ore', count: 1 }] }),
+    item('minecraft:cobblestone', 0, 'Cobblestone', { ores: ['cobblestone'] }),
   ]
 }
 
@@ -3310,6 +3207,25 @@ interface BlueprintPlan {
   skip: Set<string>
   /** Ids of blocks, and the groups "natural" and "plants". */
   clear: Set<string>
+}
+
+/** A cell of the world the blueprint cares about. */
+interface PlanCell {
+  at: BlockPos
+  /** What the blueprint wants there: an index into its kinds, 0 is "should be empty". */
+  want: number
+  kind: MockBlueprint['kinds'][number]
+  /** What is there now. */
+  block: Json
+  is: 'unloaded' | 'empty' | 'extra' | 'done' | 'blocked' | 'toPlace' | 'byHand'
+  /** It is in the way and will be dug. */
+  goes: boolean
+}
+
+/** The kinds of the blueprint these cells want, with how many of each. */
+function kindsOf({ blueprint }: BlueprintPlan, cells: PlanCell[]): (MockBlueprint['kinds'][number] & { count: number })[] {
+  const counts = countBy((c: PlanCell) => c.want)(cells)
+  return blueprint.kinds.flatMap((k, i) => (counts[i] ? [{ ...k, count: counts[i] }] : []))
 }
 
 /** Whether a block that is in the way may be dug: nobody touches blocks with data, even when clear names them. */
@@ -3359,16 +3275,12 @@ function blockLabel(id: string): string {
  */
 export function hutBlueprint(name: string): MockBlueprint {
   const size = { x: 5, y: 4, z: 5 }
-  const cells = new Uint16Array(size.x * size.y * size.z)
-  for (let y = 0; y < size.y; y++) {
-    for (let z = 0; z < size.z; z++) {
-      for (let x = 0; x < size.x; x++) {
-        const shell = y === 0 || y === size.y - 1 || x === 0 || x === size.x - 1 || z === 0 || z === size.z - 1
-        const doorway = x === 2 && z === size.z - 1 && (y === 1 || y === 2)
-        if (shell && !doorway) cells[x + (y * size.z + z) * size.x] = 1
-      }
-    }
-  }
+  const cells = Uint16Array.from({ length: size.x * size.y * size.z }, (_, n) => {
+    const [x, z, y] = [n % size.x, Math.floor(n / size.x) % size.z, Math.floor(n / size.x / size.z)]
+    const shell = [[x, size.x], [y, size.y], [z, size.z]].some(([at, side]) => at === 0 || at === side - 1)
+    const doorway = x === 2 && z === size.z - 1 && (y === 1 || y === 2)
+    return shell && !doorway ? 1 : 0
+  })
   cells[1 + (1 * size.z + 1) * size.x] = 2
   return {
     name,
@@ -3453,14 +3365,9 @@ function readNbt(buf: Buffer): Json {
  * the material list.
  */
 export function readBlueprintAnswer(b: MockBlueprint, p: Json): Json {
-  const counts = new Array<number>(b.kinds.length).fill(0)
-  for (const index of b.cells) counts[index]!++
-  const kind = (k: MockBlueprint['kinds'][number]) => ({ id: k.id, meta: k.meta, name: k.name, ...(k.byHand !== undefined ? { byHand: k.byHand } : {}) })
-  const materials = b.kinds
-    .map((k, index) => ({ k, n: counts[index]! }))
-    .filter(({ n }, index) => index > 0 && n > 0)
-    .sort((x, y) => y.n - x.n)
-    .map(({ k, n }) => ({ ...kind(k), count: n }))
+  const counts = countBy(String)([...b.cells])
+  const kind = (k: MockBlueprint['kinds'][number]) => ({ ...kindOf(k), ...(k.byHand !== undefined ? { byHand: k.byHand } : {}) })
+  const materials = b.kinds.flatMap((k, n) => (n > 0 && counts[n] ? [{ ...kind(k), count: counts[n] }] : [])).sort((x, y) => y.count - x.count)
   const out: Json = { name: b.name, size: b.size, blocks: total(materials), materials }
   if (p.cells === false) return out
   const most = { x: b.size.x - 1, y: b.size.y - 1, z: b.size.z - 1 }
@@ -3516,34 +3423,24 @@ export function readSchematic(name: string, bytes: Buffer): MockBlueprint {
     const b = nibbles[i >> 1]!
     return ids[i]! | (((i & 1) === 0) === schematicaOrder ? b >> 4 : b & 0xf) << 8
   }
-  const allKnown = (order: boolean): boolean => {
-    for (let i = 0; i < volume; i++) if (!names.has(idAt(i, order))) return false
-    return true
-  }
-  let schematicaOrder = true
-  if (nibbles && !allKnown(true)) {
-    if (!allKnown(false)) throw badRequest('the block ids do not match the block names in the file')
-    schematicaOrder = false
-  }
+  const blockIds = (nibbles ? [true, false] : [true])
+    .map((order) => Array.from(ids, (_, i) => names.get(idAt(i, order))))
+    .find((all): all is string[] => !all.includes(undefined))
+  if (!blockIds) throw badRequest(nibbles ? 'the block ids do not match the block names in the file' : 'the file uses a block id it gives no name for')
 
   const kinds: MockBlueprint['kinds'] = [{ id: 'minecraft:air', meta: 0, name: 'Air' }]
-  const kindOf = new Map<string, number>()
-  const cells = new Uint16Array(volume)
-  for (let i = 0; i < volume; i++) {
-    const blockId = names.get(idAt(i, schematicaOrder))
-    if (blockId === undefined) throw badRequest('the file uses a block id it gives no name for')
-    if (blockId === 'minecraft:air') continue
+  const seen = new Map<string, number>()
+  const cells = Uint16Array.from(blockIds, (id, i) => {
+    if (id === 'minecraft:air') return 0
     const meta = data[i]! & 0xf
-    const key = `${blockId}/${meta}`
-    let index = kindOf.get(key)
-    if (index === undefined) {
-      index = kinds.length
-      const why = byHandReason(blockId)
-      kinds.push({ id: blockId, meta, name: blockLabel(blockId), ...(why ? { byHand: why } : {}) })
-      kindOf.set(key, index)
+    const index = seen.get(`${id}/${meta}`) ?? kinds.length
+    if (index === kinds.length) {
+      const why = byHandReason(id)
+      kinds.push({ id, meta, name: blockLabel(id), ...(why ? { byHand: why } : {}) })
+      seen.set(`${id}/${meta}`, index)
     }
-    cells[i] = index
-  }
+    return index
+  })
   return { name, size, kinds, cells }
 }
 

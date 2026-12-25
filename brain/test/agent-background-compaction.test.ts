@@ -93,6 +93,7 @@ async function startWriting(h: AgentHarness, line: LineName, pen = held()): Prom
   const writes = llm.writes.length
   h.agent.handleEvent(event(line, 6))
   await waitFor('the record is being written in the background', () => llm.writes.length >= writes + 1 && !h.agent.statusOf(line).busy)
+  assert.equal(llm.writes.length, writes + 1)
   return { snapshot: history.get().turns.map((t) => t.id), threshold: settings.historyTokenThreshold, pen }
 }
 
@@ -102,6 +103,7 @@ async function oneTurn(h: AgentHarness, line: LineName, n: number): Promise<void
   const before = history.get().turns.length
   h.agent.handleEvent(event(line, n))
   await waitFor(`turn ${n} of the ${line} line to end`, () => history.get().turns.length >= before + 1 && !h.agent.statusOf(line).busy)
+  assert.equal(history.get().turns.length, before + 1)
 }
 
 /** The text of this line's info and error entries in the activity log. */
@@ -288,6 +290,7 @@ describe('writing the handoff note in the background', () => {
     h.llm.enqueue(reply(`Long.${'话'.repeat(Math.round(threshold * 1.8))}`))
     h.agent.handleEvent(told('Do job 6'))
     await waitFor('the record is being written', () => h.llm.writes.length >= 1)
+    assert.equal(h.llm.writes.length, 1)
     assert.ok(logOf(h, 'work').some((text) => new RegExp(`^The context is about \\d+ tokens, more than 1\\.5 times the threshold \\(${Math.round(threshold * 1.5)} tokens\\), and no handoff note is being written in the background: compacting in place, and taking the next turn once that is done\\.$`).test(text)))
     // The line is occupied: what arrives now queues; the state doesn't say "writing in the background"
     const asked = turnCalls(h.llm).length

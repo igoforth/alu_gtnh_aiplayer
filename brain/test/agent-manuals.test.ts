@@ -205,19 +205,16 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     h.manuals.save({ name: 'base-layout', summary: 'When you need to find something in the base.', body: `The storage is in the east. ${'Rows and rows of chests. '.repeat(210)}` })
     h.manuals.save({ name: 'machine-list', summary: 'When you need to know which machines the base has.', body: `The lathe is on the second floor. ${'One machine after another. '.repeat(210)}` })
     h.llm.auto = (_seen, req) => (req.tools.length === 0 ? reply('<summary>The base-layout manual was read before.</summary>') : reply(''))
-    const say = async (text: string) => {
-      await hears(h, told(text))
-    }
     h.llm.enqueue(reply('', [{ name: 'read_manual', input: { name: 'base-layout' } }]), reply(''))
-    await say('Alu where is the storage')
-    await say('Alu got it?')
+    await hears(h, told('Alu where is the storage'))
+    await hears(h, told('Alu got it?'))
     assert.match(manualLine(h.llm.lastUserText(2)), /^Manuals: the text of base-layout is still in this conversation/)
     h.llm.enqueue(reply('', [{ name: 'read_manual', input: { name: 'machine-list' } }]), reply(''))
-    await say('Alu where is the lathe')
+    await hears(h, told('Alu where is the lathe'))
 
     // Now the history is over the limit: the turn with the earlier one (the base layout) was replaced by the handoff
     // note, and the machine list just read is still there
-    await say('Alu tell me again where the storage is')
+    await hears(h, told('Alu tell me again where the storage is'))
     const lastTurn = h.llm.requests.findLast((r) => r.tools.length > 0)!
     const lastIndex = h.llm.requests.indexOf(lastTurn)
     assert.equal(manualLine(h.llm.lastUserText(lastIndex)), 'Manuals: the text of machine-list is still in this conversation, so no need to read it again; read_manual the others before you use them.')

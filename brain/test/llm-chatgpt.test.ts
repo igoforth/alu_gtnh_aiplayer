@@ -13,7 +13,7 @@ import type { LlmClient, Message, ProviderConfig, ToolSpec, UsageRecord } from '
 import { FakeOpenAi, MODELS_URL, RESPONSES_URL, answer, apiError, completed, credentials, jsonResponse, messageItem, sse } from './fixture-chatgpt.ts'
 import { buildResponsesBody } from '../src/llm/responses.ts'
 import { assistant, has, thinking, tmpDir, toolCall, toolResult, user } from './helpers.ts'
-import { SAY, fails, request } from './llm-harness.ts'
+import { SAY, fails, foundBySearch, request } from './llm-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -105,11 +105,7 @@ describe('the ChatGPT plan adapter: the request', () => {
   it('Tools found by search: the tools are the same before and after a search, alone or in the namespace, no deferred definition is sent, and the search result goes as its text', ({ s }) => {
     assert.equal(s.client().loadsFoundTools, false)
     const deferredTools: ToolSpec[] = [{ name: 'dig_blocks', description: 'Dig', inputSchema: { type: 'object', properties: {} } }]
-    const searched: Message[] = [
-      user('dig there'),
-      { role: 'assistant', content: [{ type: 'tool_call', id: 'call_f', name: 'say', input: { message: 'looking' } }] },
-      { role: 'user', content: [{ type: 'tool_result', toolCallId: 'call_f', content: 'Found 1 tool.\n\n## dig_blocks (terrain)', toolReferences: ['dig_blocks'] }] },
-    ]
+    const searched = foundBySearch('call_f', 'Found 1 tool.\n\n## dig_blocks (terrain)')
     for (const namespace of [undefined, { name: 'player', description: 'The tools.' }]) {
       const opts = { model: 'gpt-test', opaqueProvider: 'chatgpt', replayReasoning: true, namespace }
       const before = buildResponsesBody(request([user('dig there')], { deferredTools }), opts)

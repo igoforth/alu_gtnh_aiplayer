@@ -146,13 +146,15 @@ export const RECIPE_LINES: (Record<string, unknown> | string)[] = [
   { h: 'gt.recipe.fakecuttingsaw', in: [{ id: 'minecraft:diamond_block', meta: 0, n: 1 }], out: [gt(17500, 9)], fin: [{ f: 'water', name: '水', mb: 720 }], eut: 30, ticks: 12960, fake: true },
 ]
 
-/** Writes this small recipe book into dir (items.jsonl, handlers.json, recipes.jsonl). */
-export function writeRecipeFixture(dir: string): void {
+/** Writes a recipe book into dir (items.jsonl, handlers.json, recipes.jsonl). */
+export function writeRecipeBook(dir: string, items: unknown[], handlers: unknown[], recipes: unknown[]): void {
+  const lines = (rows: unknown[]): string => rows.map((r) => `${typeof r === 'string' ? r : JSON.stringify(r)}\n`).join('')
   fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, 'items.jsonl'), `${ITEMS.map((i) => JSON.stringify(i)).join('\n')}\n`)
-  fs.writeFileSync(path.join(dir, 'handlers.json'), JSON.stringify(HANDLERS))
-  fs.writeFileSync(path.join(dir, 'recipes.jsonl'), `${RECIPE_LINES.map((r) => (typeof r === 'string' ? r : JSON.stringify(r))).join('\n')}\n`)
+  fs.writeFileSync(path.join(dir, 'items.jsonl'), lines(items))
+  fs.writeFileSync(path.join(dir, 'handlers.json'), JSON.stringify(handlers))
+  fs.writeFileSync(path.join(dir, 'recipes.jsonl'), lines(recipes))
 }
+export const writeRecipeFixture = (dir: string): void => writeRecipeBook(dir, ITEMS, HANDLERS, RECIPE_LINES)
 
 /**
  * Nearby machines (world.machines): a bending machine with power, a forge hammer without, and a blast furnace with a

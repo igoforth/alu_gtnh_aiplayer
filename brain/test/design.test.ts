@@ -38,10 +38,7 @@ function setup(opts: { packdata?: PackData; limits?: ConstructorParameters<typeo
   const ctx: ToolContext = toolContext(game, tmp.dir, { design, ...(opts.packdata ? { packdata: opts.packdata } : {}) })
   const run = (name: string, input: unknown = {}): Promise<ToolResult> => runTool(ALL_TOOLS, ctx, name, input, { maxResultChars: 30_000 })
   /** Runs a program; when it fails, the test fails with its error. */
-  const program = async (code: string): Promise<string> => {
-    const res = await ok(run('run_program', { code }))
-    return res
-  }
+  const program = (code: string): Promise<string> => ok(run('run_program', { code }))
   return { tmp, game, design, published, run, program }
 }
 

@@ -2,21 +2,17 @@
 // if it had been called by name.
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import type { GenerateRequest, ToolResultPart } from '../src/llm/index.ts'
 import { FIND_TOOLS, HELPER_TOOLS, LEGACY_TOOLS, LIBRARY_TOOLS, LINE_TOOLS, LOADED, TOOL_GROUPS, USE_TOOL, groupOf, lineToolSpecs, modelToolSpecs, squadTools, unwrapCall } from '../src/tools/index.ts'
 import type { ToolLine } from '../src/tools/index.ts'
 import { foundText, searchRoster } from '../src/tools/roster.ts'
 import type { RosterEntry } from '../src/tools/roster.ts'
 import { chat, helperCalls, lineCalls, makeAgent, modelCalls, reply, told } from './agent-harness.ts'
-import type { AgentHarness, MakeAgentOptions } from './agent-harness.ts'
 import { reachable } from './helpers.ts'
+import { fails, hears, ok, without } from './tool-harness.ts'
 
-function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts: MakeAgentOptions = {}): AgentHarness {
-  const h = makeAgent({ helper: true, ...opts })
-  t.onTestFinished(() => h.agent.stop())
-  return h
-}
+const it = base.extend('h', () => makeAgent({ helper: true }))
 
 const LISTS = { work: LINE_TOOLS.work, talk: LINE_TOOLS.talk, helper: HELPER_TOOLS } as const
 const LINES = ['work', 'talk', 'helper'] as const satisfies readonly ToolLine[]
@@ -160,15 +156,13 @@ describe('the roster: searching', () => {
 })
 
 describe('the roster: in a turn', () => {
-  it('The work line searches, gets the tool with its parameters, and runs it through use_tool: the log and the result are the tool\'s own, and the list it is sent never changes', async (t) => {
-    const h = setup(t)
+  it('The work line searches, gets the tool with its parameters, and runs it through use_tool: the log and the result are the tool\'s own, and the list it is sent never changes', async ({ h }) => {
     h.llm.enqueue(
       reply('', [{ id: 'f1', name: FIND_TOOLS, input: { query: 'dig_blocks' } }]),
       reply('', [{ id: 'u1', name: USE_TOOL, input: { name: 'dig_blocks', input: { blocks: [{ x: 1, y: 64, z: 1 }] } } }]),
       reply('Digging.'),
     )
-    h.agent.handleEvent(told('Dig the block at 1,64,1'))
-    await h.agent.whenIdle()
+    await hears(h, told('Dig the block at 1,64,1'))
     const [first, second, third] = h.llm.requests as [GenerateRequest, GenerateRequest, GenerateRequest]
     const result = (req: GenerateRequest, id: string) => req.messages.at(-1)!.content.find((p): p is ToolResultPart => p.type === 'tool_result' && p.toolCallId === id)!
     const found = result(second, 'f1')
@@ -191,31 +185,23 @@ describe('the roster: in a turn', () => {
     assert.deepEqual(stored.flatMap((m) => (m.role === 'assistant' ? m.content.flatMap((p) => (p.type === 'tool_call' ? [p.name] : [])) : [])), [FIND_TOOLS, USE_TOOL])
   })
 
-  it('What was found lasts with the history: a brain started again on the same data sends the search\'s result along, references and all', async (t) => {
-    const h = setup(t)
+  it('What was found lasts with the history: a brain started again on the same data sends the search\'s result along, references and all', async ({ h }) => {
     h.llm.enqueue(reply('', [{ id: 'f1', name: FIND_TOOLS, input: { query: 'computers' } }]), reply('Found them.'))
-    h.agent.handleEvent(told('Look at the computer tools'))
-    await h.agent.whenIdle()
+    await hears(h, told('Look at the computer tools'))
     await h.agent.stop()
     const again = makeAgent({ dir: h.dir })
-    t.onTestFinished(async () => {
-      await again.agent.stop()
-    })
     again.llm.enqueue(reply('Still here.'))
-    again.agent.handleEvent(told('Go on'))
-    await again.agent.whenIdle()
+    await hears(again, told('Go on'))
     const parts = again.llm.requests[0]!.messages.flatMap((m) => (m.role === 'user' ? m.content.filter((p): p is ToolResultPart => p.type === 'tool_result') : []))
     assert.deepEqual(parts.map((p) => p.toolReferences), [['computer_shell', 'computer_edit', 'computer_screen']])
     assert.match(parts[0]!.content, /^The computers group: 3 tools\./)
     assert.deepEqual(again.llm.requests[0]!.tools, h.llm.requests[0]!.tools)
   })
 
-  it('A model API that loads found tools itself gets the deferred definitions with every request, and find_tools tells the model to call what it found by name', async (t) => {
-    const h = setup(t)
+  it('A model API that loads found tools itself gets the deferred definitions with every request, and find_tools tells the model to call what it found by name', async ({ h }) => {
     h.llm.loadsFoundTools = true
     h.llm.enqueue(reply('', [{ id: 'f1', name: FIND_TOOLS, input: { query: 'terrain' } }]), reply('', [{ id: 'd1', name: 'fill_area', input: { x1: 0, y1: 64, z1: 0, x2: 1, y2: 64, z2: 1, item: 'minecraft:dirt' } }]), reply('Filling.'))
-    h.agent.handleEvent(told('Fill it'))
-    await h.agent.whenIdle()
+    await hears(h, told('Fill it'))
     const [first, second, third] = h.llm.requests as [GenerateRequest, GenerateRequest, GenerateRequest]
     const specs = lineToolSpecs(LINE_TOOLS.work, { canSee: false, line: 'work', foundBy: 'reference' })
     assert.deepEqual([first.tools, first.deferredTools], [specs.tools, specs.deferred])
@@ -224,61 +210,44 @@ describe('the roster: in a turn', () => {
     assert.match((third.messages.at(-1)!.content[0] as ToolResultPart).content, /^Task t1 \(fill\) started\./)
   })
 
-  it('A deferred tool called by name without a search runs all the same; with wrong arguments the error shows what it takes; the other line\'s business stays the other line\'s through use_tool too', async (t) => {
-    const h = setup(t)
-    const direct = await modelCalls(h, 'get_status')
-    assert.deepEqual([direct.isError, /^Alu: online/.test(direct.content)], [false, true])
-    const through = await modelCalls(h, USE_TOOL, { name: 'get_status' })
-    assert.equal(through.content, direct.content)
-    const wrong = await modelCalls(h, USE_TOOL, { name: 'dig_blocks', input: {} })
-    assert.equal(wrong.isError, true)
-    assert.match(wrong.content, /^Invalid arguments for dig_blocks: blocks is required\ndig_blocks's input schema: \{"type":"object","properties":\{"blocks":/)
+  it('A deferred tool called by name without a search runs all the same; with wrong arguments the error shows what it takes; the other line\'s business stays the other line\'s through use_tool too', async ({ h }) => {
+    const direct = await ok(modelCalls(h, 'get_status'), /^Alu: online/)
+    assert.equal(await ok(modelCalls(h, USE_TOOL, { name: 'get_status' })), direct)
+    await fails(modelCalls(h, USE_TOOL, { name: 'dig_blocks', input: {} }), /^Invalid arguments for dig_blocks: blocks is required\ndig_blocks's input schema: \{"type":"object","properties":\{"blocks":/)
     // A loaded tool's parameters are in the list already
-    const loaded = await modelCalls(h, 'go_to', {})
-    assert.doesNotMatch(loaded.content, /input schema/)
-    const nameless = await modelCalls(h, USE_TOOL, { input: {} })
-    assert.deepEqual([nameless.isError, nameless.content], [true, 'use_tool needs "name": the name of the tool to run, and "input": that tool\'s input.'])
-    const speaking = await modelCalls(h, USE_TOOL, { name: 'say', input: { text: 'hi' } })
-    assert.match(speaking.content, /^Not done: "say" is not yours\./)
-    const moving = await lineCalls(h, 'talk', USE_TOOL, { name: 'dig_blocks', input: { blocks: [{ x: 1, y: 64, z: 1 }] } }, 'Alu dig that')
-    assert.match(moving.content, /^Not done: "dig_blocks" acts with the body/)
+    await fails(modelCalls(h, 'go_to', {}), without(/input schema/))
+    assert.equal(await fails(modelCalls(h, USE_TOOL, { input: {} })), 'use_tool needs "name": the name of the tool to run, and "input": that tool\'s input.')
+    await fails(modelCalls(h, USE_TOOL, { name: 'say', input: { text: 'hi' } }), /^Not done: "say" is not yours\./)
+    await fails(lineCalls(h, 'talk', USE_TOOL, { name: 'dig_blocks', input: { blocks: [{ x: 1, y: 64, z: 1 }] } }, 'Alu dig that'), /^Not done: "dig_blocks" acts with the body/)
     assert.equal(h.game.callsOf('task.start').length, 0)
-    const unknown = await modelCalls(h, USE_TOOL, { name: 'fly_to_the_moon', input: {} })
-    assert.match(unknown.content, /^There is no tool named "fly_to_the_moon"\. Your tools: report, .*find_tools, use_tool\. By find_tools and use_tool: get_status, /)
+    await fails(modelCalls(h, USE_TOOL, { name: 'fly_to_the_moon', input: {} }), /^There is no tool named "fly_to_the_moon"\. Your tools: report, .*find_tools, use_tool\. By find_tools and use_tool: get_status, /)
   })
 
-  it('The talk line and a helper search their own rosters: each finds what its line has and nothing of another\'s', async (t) => {
-    const h = setup(t)
+  it('The talk line and a helper search their own rosters: each finds what its line has and nothing of another\'s', async ({ h }) => {
     const talk = await lineCalls(h, 'talk', FIND_TOOLS, { query: 'share_waypoint dig_blocks' }, 'Alu where is it')
     // dig_blocks is the work line's: the talk line's search does not know it
     assert.match(talk.content, /^Found 1 tool\.\n\n## share_waypoint \(chat\)/)
     assert.doesNotMatch(talk.content, /dig_blocks/)
     assert.match((await lineCalls(h, 'talk', FIND_TOOLS, { query: 'computer_shell' }, 'Alu where is it')).content, /^No tool matches "computer_shell"\./)
-    const waypoint = await lineCalls(h, 'talk', FIND_TOOLS, { query: 'waypoint' }, 'Alu where is it')
-    assert.match(waypoint.content, /^Found 1 tool\.\n\n## share_waypoint \(chat\)/)
-    const shared = await lineCalls(h, 'talk', USE_TOOL, { name: 'get_status' }, 'Alu how are you')
-    assert.match(shared.content, /^Alu: online/)
+    await ok(lineCalls(h, 'talk', FIND_TOOLS, { query: 'waypoint' }, 'Alu where is it'), /^Found 1 tool\.\n\n## share_waypoint \(chat\)/)
+    await ok(lineCalls(h, 'talk', USE_TOOL, { name: 'get_status' }, 'Alu how are you'), /^Alu: online/)
     // One word finds both tools that look into containers
     const containers = await modelCalls(h, FIND_TOOLS, { query: 'container' })
     for (const name of ['find_in_containers', 'list_containers']) assert.ok(containers.content.includes(`## ${name} (storage)`), `${name}: ${containers.content.slice(0, 200)}`)
     assert.equal(groupOf('find_in_containers'), groupOf('list_containers'))
-    const helper = await helperCalls(h, FIND_TOOLS, { query: 'quests' })
-    assert.match(helper.content, /^The quests group: 2 tools. Already in your tool list: read_guide\.\n\n## find_quests \(quests\)/)
+    await ok(helperCalls(h, FIND_TOOLS, { query: 'quests' }), /^The quests group: 2 tools. Already in your tool list: read_guide\.\n\n## find_quests \(quests\)/)
     // A helper's programs can call the library: a library function is found too, with how it is reached
-    const lib = await helperCalls(h, FIND_TOOLS, { query: 'list_stock' })
-    assert.match(lib.content, /## list_stock \(storage\)\nCall: in a program: await tool\("list_stock", \{…\}\)/)
-    const refused = await helperCalls(h, USE_TOOL, { name: 'remember', input: { key: 'a', text: 'b' } })
-    assert.match(refused.content, /^Not done: "remember" records something/)
+    await ok(helperCalls(h, FIND_TOOLS, { query: 'list_stock' }), /## list_stock \(storage\)\nCall: in a program: await tool\("list_stock", \{…\}\)/)
+    await fails(helperCalls(h, USE_TOOL, { name: 'remember', input: { key: 'a', text: 'b' } }), /^Not done: "remember" records something/)
   })
 
-  it('In the wrap-up step after the step limit, a speaking tool run through use_tool still runs and anything else is refused', async (t) => {
-    const h = setup(t, { talkSettings: { maxSteps: 1 } })
+  it('In the wrap-up step after the step limit, a speaking tool run through use_tool still runs and anything else is refused', async () => {
+    const h = makeAgent({ helper: true, talkSettings: { maxSteps: 1 } })
     h.talk.enqueue(
       reply('', [{ id: 'a', name: 'worker_status', input: {} }]),
       reply('', [{ id: 'b', name: USE_TOOL, input: { name: 'say', input: { text: 'The base is at 1,64,2' } } }, { id: 'c', name: USE_TOOL, input: { name: 'get_status' } }]),
     )
-    h.agent.handleEvent(chat('Steve', 'Alu where is the base'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu where is the base'))
     const results = h.log.recent(0, 200).filter((e) => e.agent === 'talk' && e.kind === 'tool_result').map((e) => [e.who, e.isError === true])
     assert.deepEqual(results, [['worker_status', false], ['say', false], ['get_status', true]])
   })

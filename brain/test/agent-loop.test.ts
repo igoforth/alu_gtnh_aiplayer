@@ -147,6 +147,7 @@ describe("a turn of the agent's decisions", () => {
 
     h.restart()
     await h.talk.asked(3)
+    assert.equal(h.talk.requests.length, 3)
     const text = h.talk.lastUserText(2)
     assert.match(text, /The brain has just restarted/)
     assert.match(text, /Steve says: Alu go to the storage/)
