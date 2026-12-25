@@ -466,8 +466,7 @@ describe('stopping', () => {
     assert.deepEqual([h.agent.state('work').turn, h.agent.state('work').pending], [null, 0])
     assert.equal(h.llm.requests.length, workCalls)
     // It doesn't think for another turn because of being halted, the routine's outcome or the cancelled task
-    await sleep(80)
-    assert.equal(h.llm.requests.length, workCalls)
+    await h.llm.staysAt(workCalls, 80)
     // The talk line knows what was stopped
     const result = h.talk.toolResult(1).content
     assert.equal(
@@ -509,8 +508,7 @@ describe('stopping', () => {
     await h.agent.whenIdle()
     assert.equal(first.aborted(), true)
     assert.equal(h.history.get().turns.length, 0)
-    await sleep(50)
-    assert.equal(h.llm.requests.length, 1, 'the stopped job is not started again')
+    await h.llm.staysAt(1, 50, 'the stopped job is not started again')
 
     // A step calls two tools, and it is halted in the middle of the first: the second isn't run, and its result says
     // why
@@ -544,8 +542,7 @@ describe('stopping', () => {
     assert.deepEqual(res, { tasks: ['t1'], dropped: 0, helpers: [] })
     const relay = relays(h, 'stop')[0]!
     assert.deepEqual([relay.agent, relay.relay, relay.text], [undefined, { type: 'stop', from: 'panel', to: 'work', quotes: 0 }, 'Panel → work line: stop (Slip of the hand); the work line was idle, canceled 1 task of the body.'])
-    await sleep(40)
-    assert.equal(h.llm.requests.length, 2, 'being stopped does not wake the worker')
+    await h.llm.staysAt(2, 40, 'being stopped does not wake the worker')
 
     h.game.connected = false
     const failed = await h.agent.stopWork('', 'panel')
@@ -825,8 +822,7 @@ describe('the two lines wake each other', () => {
     // normal
     assert.match(h.talk.lastUserText(h.talk.requests.length - 1), /^Delivered, but it does not wake the worker\. The two lines have now woken each other 12 times in a row with no one speaking and nothing happening in the game \(no task or routine ending\), so the program has stopped waking them for each other\./)
     assert.ok(h.log.recent(0, 300).some((e) => e.kind === 'error' && e.text.startsWith('The two lines have woken each other 12 times in a row with no one speaking and nothing happening in the game')))
-    await sleep(40)
-    assert.equal(h.llm.requests.length, 6)
+    await h.llm.staysAt(6, 40)
 
     // The owner speaks: back to normal, and the message that didn't wake it is visible in the background
     h.talk.auto = undefined
@@ -905,8 +901,7 @@ describe('the conversation window', () => {
       if (later) clock += 61_000
       h.talk.enqueue(...replies)
       await h.settle(event())
-      await sleep(30)
-      assert.equal(h.talk.requests.length, asked, `step ${n + 1}`)
+      await h.talk.staysAt(asked, 30, `step ${n + 1}`)
     }
     assert.deepEqual(h.game.said, ['OK', 'Got the iron, where does it go?', 'All put away'])
     assert.match(todo(h.talk.lastUserText(4)), /Steve says: Into the chest/)
@@ -920,8 +915,7 @@ describe('the conversation window', () => {
     clock += 7 * 60_000
     h.agent.handleEvent(chat('Steve', 'Check the chest for me', clock))
     h.agent.handleEvent(chat('Bob', 'Anyone here?', clock))
-    await sleep(30)
-    assert.equal(h.talk.requests.length, 2)
+    await h.talk.staysAt(2)
     const why = (text: string): string | undefined => h.log.recent(0, 100).find((e) => e.kind === 'chat' && e.text === text)?.detail
     assert.equal(why('Check the chest for me'), 'Did not wake the model: its name was not mentioned and the speaker is not within the conversation window (the window is 5 minutes; Steve last talked with it 7 minutes ago).')
     // Someone who hasn't talked with it: only the window is mentioned
@@ -1171,8 +1165,7 @@ describe('someone joins', () => {
     h.away.value = true
     h.agent.handleEvent({ type: 'despawned', time: Date.now(), reason: 'despawn' })
     join(h, 'Steve', Date.now())
-    await sleep(120)
-    assert.equal(h.talk.requests.length, 0, 'not before the body is online')
+    await h.talk.staysAt(0, 120, 'not before the body is online')
     // presence brought it online
     h.away.value = false
     h.agent.handleEvent({ type: 'spawned', time: Date.now() })
@@ -1185,8 +1178,7 @@ describe('someone joins', () => {
     h.away.value = true
     h.agent.handleEvent({ type: 'despawned', time: Date.now(), reason: 'despawn' })
     join(h, 'Alex', Date.now())
-    await sleep(700)
-    assert.equal(h.talk.requests.length, 1, 'still waiting for the body')
+    await h.talk.staysAt(1, 700, 'still waiting for the body')
     await h.talk.asked(2, 3000)
     assert.match(woken(h)[1]!, /\] Alex joined the server\n/)
     await h.agent.whenIdle()

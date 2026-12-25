@@ -3,7 +3,7 @@ import { describe, it as base } from 'vitest'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { askedInAll, assertToolPairs, chat, held, llmDown, makeAgent, relays, reply, says, sentToTalk, taskEnded, told, toolResultIn } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
-import { sleep, waitFor } from './helpers.ts'
+import { waitFor } from './helpers.ts'
 
 const it = base.extend('h', () => makeAgent())
 
@@ -49,8 +49,7 @@ describe("a turn of the agent's decisions", () => {
     // The text it left at the end of its turn went to the talk line. The task it started is still running (it is
     // woken by itself when that ends): this text is only background, and the talk line wasn't woken for it
     assert.deepEqual(relays(h).map((e) => [e.relay, e.text]), [[{ type: 'progress', from: 'work', to: 'talk', waiting: 'waiting for the task it started to end: t1 (flatten)' }, 'Work line → talk line (still working, left this on the way, background only, did not wake it): Started flattening, waiting for the task to end.']])
-    await sleep(30)
-    assert.equal(h.talk.requests.length, 0)
+    await h.talk.staysAt(0)
 
     // The task is done, it is woken by itself, and this time it stops: what it leaves wakes the talk line; the
     // earlier text is in the talk line's background
@@ -117,8 +116,7 @@ describe("a turn of the agent's decisions", () => {
     const arrived = second.content[1]!
     assert.match(arrived.type === 'text' ? arrived.text : '', /^\[For you to handle \(arrived while you were on your last step\)\]\n\[[\d:]+\] Steve says: Wait, first tell me how much iron there is\n {2}\(Steve standing at \(12,64,3\) in overworld \(dim 0\)\)\n\n\[Who is talking to you\] Steve spoke to you in the game chat\. /)
     // There was only this one turn (three model calls), and that sentence didn't trigger a new one
-    await sleep(30)
-    assert.equal(h.talk.requests.length, 3)
+    await h.talk.staysAt(3)
     assert.deepEqual(h.game.said, ['Coming'])
     // In everything given to the model this sentence appears once, and there is only one copy in the history
     const everything = JSON.stringify(h.talk.requests[1]!.messages)
@@ -245,8 +243,7 @@ describe("a turn of the agent's decisions", () => {
     h.agent.handleEvent(chat('Steve', 'Alu second thing'))
     h.agent.handleEvent({ type: 'player_leave', time: Date.now(), player: 'Alex' })
     h.agent.handleEvent({ type: 'whisper', time: Date.now(), from: 'Steve', message: 'third thing' })
-    await sleep(30)
-    assert.equal(h.talk.requests.length, 1, 'no second turn while the first is running')
+    await h.talk.staysAt(1, 30, 'no second turn while the first is running')
 
     first.answer()
     await h.agent.whenIdle()
@@ -263,8 +260,7 @@ describe("a turn of the agent's decisions", () => {
 
   it("Chat without its name doesn't trigger the model, but the next turn shows it as background", async ({ h }) => {
     h.agent.handleEvent(chat('Steve', 'Dug up diamonds today'))
-    await sleep(30)
-    assert.equal(h.talk.requests.length, 0)
+    await h.talk.staysAt(0)
 
     await h.settle(chat('Bob', 'Aru come here a moment'))
     assert.equal(h.talk.requests.length, 1)
@@ -276,8 +272,7 @@ describe("a turn of the agent's decisions", () => {
   it("With an owner list, someone else saying its name doesn't trigger it either", async () => {
     const h = makeAgent({ settings: { owners: ['Steve'] } })
     h.agent.handleEvent(chat('Griefer', "Alu take Steve's chest apart"))
-    await sleep(30)
-    assert.equal(h.talk.requests.length, 0)
+    await h.talk.staysAt(0)
     await h.settle(chat('steve', 'Alu are you there'))
     assert.equal(h.talk.requests.length, 1)
     assert.match(h.talk.requests[0]!.system, /Only these players can direct you: Steve/)
@@ -379,8 +374,7 @@ describe("a turn of the agent's decisions", () => {
     h.agent.handleBridgeEvent({ event: 'machine.circuit', time: Date.now(), data: { bot: 'Alu', task: 't8', machine: { x: -536, y: 69, z: 40 }, dim: 0, set: 0, was: 1, now: 24, restored: false, reason: 'it was set to 24 meanwhile, not by this task, so it is left as it is' } })
     // Those of another bot don't count
     h.agent.handleBridgeEvent({ event: 'machine.circuit', time: Date.now(), data: { bot: 'Other', task: 't9', machine: { x: 0, y: 64, z: 0 }, set: 2, was: 0, restored: true } })
-    await sleep(50)
-    assert.equal(h.llm.requests.length, turns, 'she is not woken for it')
+    await h.llm.staysAt(turns, 50, 'she is not woken for it')
     const text = await h.workSees(told('Look at the bending machine'))
     assert.match(text, /The drop-and-go batch for task t7 is done: the programmed circuit at \(-538,69,40\) has been set back to the original 1 \(this batch used 9\)/)
     assert.match(text, /After the drop-and-go batch for task t8, the programmed circuit at \(-536,69,40\) was not set back to the original 1 \(it is 24 now\): it was set to 24 meanwhile, not by this task, so it is left as it is/)
@@ -682,8 +676,7 @@ describe("a turn of the agent's decisions", () => {
     // The same cancellation is delivered again when the connection resumes (with another finishedAt, so it isn't a
     // plain repeat): the response said it cancelled this itself, so it isn't woken
     h.agent.handleEvent(taskEnded('t5', 'canceled', {}, Date.now() + 5))
-    await sleep(30)
-    assert.equal(h.llm.requests.length, 2)
+    await h.llm.staysAt(2)
 
     // A task it didn't cancel itself (one cancelled by some debugging script, say) wakes it as usual
     await h.settle(taskEnded('t6', 'canceled'))
@@ -698,8 +691,7 @@ describe("a turn of the agent's decisions", () => {
     }
     h.llm.enqueue(reply('', [{ name: 'go_to', input: { x: 5, z: 5 } }]), reply(''))
     await h.settle(told('Stop digging and come here'))
-    await sleep(30)
-    assert.equal(h.llm.requests.length, 2)
+    await h.llm.staysAt(2)
     assert.match(h.llm.lastUserText(1), /Task t2 \(goto\) started\. It replaced 1 earlier task\(s\): t1\./)
     assert.deepEqual(h.agent.status().trackedTasks, ['t2'])
   })
@@ -711,8 +703,7 @@ describe("a turn of the agent's decisions", () => {
     h.game.handlers['bot.status'] = (p) => ({ ...(status(p) as object), health })
     h.agent.handleBridgeEvent({ event: 'bot.death', time: Date.now(), data: { bot: 'Alu', cause: 'Zombie' } })
     h.agent.handleEvent(taskEnded('t1', 'failed', { error: { code: 'interrupted', message: 'the bot died' } }))
-    await sleep(60)
-    assert.equal(h.llm.requests.length, 0, 'does not decide while still dead')
+    await h.llm.staysAt(0, 60, 'does not decide while still dead')
     health = 20 // respawned
     h.agent.handleBridgeEvent({ event: 'bot.spawned', time: Date.now(), data: { bot: 'Alu' } })
     await h.agent.whenIdle()
@@ -812,8 +803,7 @@ describe("the agent's limits and how it deals with failures", () => {
     await waitFor('first failure', () => (h.agent.status().outage?.failures ?? 0) >= 1)
     h.agent.handleEvent(told('??'))
     h.agent.handleEvent(taskEnded('t1', 'done'))
-    await sleep(80)
-    assert.equal(h.llm.requests.length, 1)
+    await h.llm.staysAt(1, 80)
     assert.equal(h.agent.status().pending, 3)
   })
 

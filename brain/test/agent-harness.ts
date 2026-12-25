@@ -40,7 +40,7 @@ import { MemoryStore } from '../src/store/memory.ts'
 import { MethodStore } from '../src/store/methods.ts'
 import { TodoStore } from '../src/store/todo.ts'
 import type { LineName } from '../src/tools/index.ts'
-import { testEnd, tmpDir, waitFor } from './helpers.ts'
+import { sleep, testEnd, tmpDir, waitFor } from './helpers.ts'
 
 type Json = Record<string, unknown>
 
@@ -184,6 +184,12 @@ export class ScriptedLlm implements LlmClient {
   /** Waits until the model was called this many times (or more: a later event may already have woken it again). */
   asked(times: number, timeoutMs?: number): Promise<unknown> {
     return waitFor(`model call ${times}`, () => this.requests.length >= times, timeoutMs)
+  }
+
+  /** Nothing asks the model again: after a moment it still was called exactly this many times. */
+  async staysAt(times: number, afterMs = 30, why = ''): Promise<void> {
+    await sleep(afterMs)
+    if (this.requests.length !== times) throw new Error(`the model was called ${this.requests.length} times instead of ${times}${why && `: ${why}`}`)
   }
 
   /** All text of the last user message in the n-th request (counted from 0). */
