@@ -267,4 +267,14 @@ class LeapsTest {
         // Carried off the side of the floor it runs on before it has turned, it does not.
         assertTrue(Leaps.carries(o, 0, 1, Leaps.Ground.flat(o, 1), jump, 0, 0.7, 0, 0.3) < 0);
     }
+    @Test
+    void whatLiesPastTheMiddleOfTheCellItLandsInIsNotInTheWayOfAJump() {
+        // Three across to a floor half a block down: worked out with forward held, the body comes down past the
+        // middle of that floor. The cell behind it, where an island's stairs go on up, is not come over.
+        Leaps.Offset o = Leaps.offset(4, 0);
+        Leaps.Jump jump = Leaps.jump(o, -0.5, true, 0, 1);
+        assertTrue(jump.spare > 0.8);
+        assertFalse(jump.sweep.over(cell(o, 5, 0)));
+        assertTrue(jump.sweep.over(cell(o, 4, 0)));
+    }
 }

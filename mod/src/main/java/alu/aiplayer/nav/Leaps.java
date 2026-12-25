@@ -93,6 +93,9 @@ public final class Leaps {
         }
 
         private void at(double x, double c, double feetLow, double feetHigh) {
+            // No further than the middle of the cell it lands in: from there on it walks, and what lies past that
+            // (a step up, a wall it stops at) is the next step's to deal with, not in the way of the jump.
+            x = Math.min(x, o.length);
             double px = 0.5 + o.ux * x - o.uz * c, pz = 0.5 + o.uz * x + o.ux * c;
             for (int i = 0; i < low.length; i++) {
                 if (Math.abs(px - (o.cells[i][0] + 0.5)) >= 0.5 + BESIDE || Math.abs(pz - (o.cells[i][1] + 0.5)) >= 0.5 + BESIDE) continue;
