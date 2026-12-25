@@ -488,7 +488,7 @@ const PEEK_RESULT_CHARS = 600
  * It is told once, as background, in the next turn.
  */
 export const TEXT_NOT_SAID_NOTE = N_(
-  '[System] The brain has been upgraded: from now on, the text you write is no longer said in the game chat; only your owner sees it, on the panel. To speak in the game, use say (everyone sees it) or whisper (only that person sees it). In the earlier turns in your history, the text you wrote was what was said in public chat.',
+  '[System] The brain has been upgraded: from now on, the text you write is no longer said in the game chat; only your owner sees it. To speak in the game, use say (everyone sees it) or whisper (only that person sees it). In the earlier turns in your history, the text you wrote was what was said in public chat.',
 )
 
 // The sentence for not_addressed states whether a listen for that player had run out, so notAddressedNote writes it
@@ -497,7 +497,7 @@ const NOT_WOKEN_NOTES: Partial<Record<WakeDecision['reason'], string>> = {
   other_bot: N_('Did not wake the model: another bot said this.'),
   stale: N_('Did not wake the model: this is an old message from while the connection was down.'),
   bot_offline: N_('Did not wake the model: it is not online right now.'),
-  self_canceled: N_('Did not wake the model: this task was canceled by the bot itself (or by the owner on the panel).'),
+  self_canceled: N_('Did not wake the model: this task was canceled by the bot itself (or by the owner).'),
   failure_streak: N_('Did not wake the model: tasks have failed too many times in a row; waiting for someone to step in.'),
 }
 
@@ -804,7 +804,7 @@ export class Agent {
         const h = deps.history.get()
         this.textNotSaidTold = h.turns.length === 0 && h.summary.length === 0
         if (!this.textNotSaidTold) {
-          this.log.add({ kind: 'info', text: _('Brain upgrade: from this start on, the text the talk line writes is no longer said in the game chat; it is shown only to the owner, on the panel. To speak in the game it uses say or whisper. It will be told once, in its next turn.') })
+          this.log.add({ kind: 'info', text: _('Brain upgrade: from this start on, the text the talk line writes is no longer said in the game chat; it is shown only to the owner. To speak in the game it uses say or whisper. It will be told once, in its next turn.') })
         }
       }
     }
@@ -1337,13 +1337,13 @@ export class Agent {
     const modelName = this.deps.modelName()
     const canSee = this.deps.canSeeImages()
     if (!llm) {
-      this.log.add({ kind: 'error', text: _('{{line}} has no model service available yet, so these events cannot be handled. Add one and select it in the "Models" section of the panel\'s "Settings" page.', { line: t(LINE_SUBJECT[this.line]) }) })
+      this.log.add({ kind: 'error', text: _('{{line}} has no model service available yet, so these events cannot be handled. Add one and select it under Settings → Models.', { line: t(LINE_SUBJECT[this.line]) }) })
       if (!talk || humanTriggered) {
         await this.trouble(
           'no_model',
           fromGame(),
-          _("I'm not connected to a model yet, so I can't think right now. Someone needs to set one up on the panel."),
-          _('The work line has no model available yet (none is selected for it in the "Models" section of the panel\'s "Settings" page), so what was handed to it has not been handled and the body will not move.'),
+          _("I'm not connected to a model yet, so I can't think right now. Someone needs to set one up in my settings."),
+          _('The work line has no model available yet (none is selected for it in the settings), so what was handed to it has not been handled and the body will not move.'),
         )
       }
       giveBack()
@@ -1353,7 +1353,7 @@ export class Agent {
       this.log.add({ kind: 'error', text: _("Today's token usage has reached its limit ({{limit}}, the two lines together); these events were not handled.", { limit: settings.dailyTokenLimit }) })
       // The work line doesn't report it separately: the budget is shared by both lines, so the talk line can't think
       // now either
-      if (talk && humanTriggered) await this.trouble('budget', fromGame(), _("I've used up today's model allowance. Let's pick this up tomorrow, or ask my owner to raise the limit on the panel."), '')
+      if (talk && humanTriggered) await this.trouble('budget', fromGame(), _("I've used up today's model allowance. Let's pick this up tomorrow, or ask my owner to raise the limit."), '')
       giveBack()
       return
     }
@@ -1658,7 +1658,7 @@ export class Agent {
           turn: turnId,
           text:
             speaking.length > 0
-              ? _('Reached the {{max}}-step limit per turn; this turn is cut short. It gets one more step to wrap up (only {{tools}} will run, and the text it writes is for the owner on the panel), then the turn ends.', { max: settings.maxSteps, tools: speaking.join(_(', ')) })
+              ? _('Reached the {{max}}-step limit per turn; this turn is cut short. It gets one more step to wrap up (only {{tools}} will run, and the text it writes is for the owner), then the turn ends.', { max: settings.maxSteps, tools: speaking.join(_(', ')) })
               : _('Reached the {{max}}-step limit per turn; this turn is cut short. It gets one more step to wrap up (no tools can be called, and what it writes goes to the talk line), then the turn ends.', { max: settings.maxSteps }),
           detail: note,
         })
@@ -1836,9 +1836,9 @@ export class Agent {
     this.outage = { failures, since: this.outage?.since ?? now, nextRetryAt: now + delay, lastError: error }
     const advice =
       e.kind === 'auth'
-        ? _('Check the API key on the panel.')
+        ? _('Check the API key in the settings.')
         : e.kind === 'bad_request'
-          ? _('Check the model name and interface parameters; if this keeps happening since a provider change, you can clear the conversation history on the panel.')
+          ? _('Check the model name and interface parameters; if this keeps happening since a provider change, you can clear the conversation history.')
           : ''
     this.log.add({
       kind: 'error',
@@ -1848,10 +1848,10 @@ export class Agent {
       await this.trouble(
         'model_down',
         inGame,
-        e.retryable ? _("I can't reach my model interface right now. I'll rest a bit and carry on when it's back.") : _('Something seems wrong with my model interface settings. Someone needs to take a look on the panel.'),
+        e.retryable ? _("I can't reach my model interface right now. I'll rest a bit and carry on when it's back.") : _('Something seems wrong with my model interface settings. Someone needs to take a look at my settings.'),
         e.retryable
-          ? _("The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; if it stays broken, someone needs to look at the panel.", { error, seconds })
-          : _("The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; retrying is unlikely to help with this kind of error, so someone needs to look at its model settings on the panel.", { error, seconds }),
+          ? _("The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; if it stays broken, someone needs to look at its model settings.", { error, seconds })
+          : _("The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; retrying is unlikely to help with this kind of error, so someone needs to look at its model settings.", { error, seconds }),
       )
     }
   }
@@ -1876,7 +1876,7 @@ export class Agent {
     }
     const botName = this.deps.settings().botName
     if (!inGame) {
-      this.log.add({ kind: 'reply', who: botName, text: inChat, detail: _('The program said this for it, not the model. This turn was not woken by anyone in the game, so it is only written on the panel and was not said in the game') })
+      this.log.add({ kind: 'reply', who: botName, text: inChat, detail: _('The program said this for it, not the model. This turn was not woken by anyone in the game, so it is only shown to the owner and was not said in the game') })
       this.deps.chatLog?.add({ time: now, kind: 'replied', who: botName, text: inChat })
       return
     }
@@ -2054,7 +2054,7 @@ export class Agent {
     const res = job.result
     const waitedSec = Math.round((this.now() - job.startedAt) / 1000)
     if (this.deps.history.generation() !== job.generation) {
-      this.log.add({ kind: 'info', text: _("The handoff note written in the background was not used: in the {{seconds}} s it took to write, this line's history was replaced wholesale by another path (the history was cleared on the panel, or it was compacted elsewhere), and this note was written from the history before that. The history stays as it is now, untouched.", { seconds: waitedSec }) })
+      this.log.add({ kind: 'info', text: _("The handoff note written in the background was not used: in the {{seconds}} s it took to write, this line's history was replaced wholesale by another path (the history was cleared, or it was compacted elsewhere), and this note was written from the history before that. The history stays as it is now, untouched.", { seconds: waitedSec }) })
       return false
     }
     let retryMin: number | undefined
@@ -2095,7 +2095,7 @@ export class Agent {
         : why === 'overflow'
           ? _('The model says the context is too long')
           : why === 'panel'
-            ? _('The panel asked for compaction now')
+            ? _('The owner asked for compaction now')
             : _('The history is over the threshold (the context is about {{tokens}} tokens), compacting in the background', { tokens: res.tokensBefore })
     // When the background note wrote up no turn at all, nothing was swapped in, so the tidying doesn't count either
     const tidied = why === 'background' && !bg.swapped ? undefined : res.tidied
@@ -2232,7 +2232,7 @@ export class Agent {
           : res.error
             ? _('nothing written ({{error}})', { error: res.error })
             : _('nothing written: there are no turns to replace outside the most recent stretch')
-        this.log.add({ kind: res.error ? 'error' : 'info', text: _('Trial-wrote a handoff note from the panel (the history is untouched): {{what}}.', { what }) })
+        this.log.add({ kind: res.error ? 'error' : 'info', text: _('Trial-wrote a handoff note for the owner (the history is untouched): {{what}}.', { what }) })
         return compactedView(res, false)
       } finally {
         this.dryRun = undefined
@@ -2470,7 +2470,7 @@ export class Agent {
     const entry: ActivityInput =
       ev.type === 'chat' ? { kind: 'chat', who: ev.player, text: ev.message }
       : ev.type === 'whisper' ? { kind: 'whisper', who: ev.from, text: ev.message }
-      : ev.type === 'panel_command' ? { kind: 'command', who: _('Panel'), text: ev.text }
+      : ev.type === 'panel_command' ? { kind: 'command', who: _('Owner'), text: ev.text }
       : { kind: 'event', text: describeEvent(ev), ...(ev.type === 'task_ended' && ev.task.state === 'failed' ? { isError: true } : {}) }
     this.log.add({ ...entry, time: ev.time, ...defined({ detail }) })
   }

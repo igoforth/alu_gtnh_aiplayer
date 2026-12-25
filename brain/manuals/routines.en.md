@@ -3,7 +3,7 @@ Read this before writing a routine: a program that repeats the same steps many t
 # Two ways to run
 - run_program: the program runs to the end within this turn of yours, and the result comes back right away. A program can only call "query" tools (looking at status, storage, recipes and so on); it can't start tasks. Good for looking up a lot at once and summing it up.
 - start_routine: the program runs in the background and is called a "routine". It can call almost all your tools, and tools that start tasks return only once the task is done. After you start it, this turn ends; when it finishes, fails, is stopped or hits a limit, you are woken and see what it did at each step and its log. Good for a long series of actions.
-- Calling a tool in a routine is the same as calling it yourself: the same argument checks, every step recorded in the log, visible to the owner on the panel, who can stop it at any time.
+- Calling a tool in a routine is the same as calling it yourself: the same argument checks, every step recorded in the log, visible to the owner, who can stop it at any time.
 
 # Tools in a routine
 - How a program is written, how tool() is called and its result read, store and shape are in the programs manual: read that first.
@@ -67,7 +67,7 @@ Your inventory has only 36 slots: taking one thing and putting it away before th
 # Limits and stopping
 - There is no limit on how many tool calls or tasks: a job of thousands of calls, moving over ten thousand things in one go, can be done in one routine.
 - What keeps it in check is: how long it can run (the default and the maximum are set by the owner, and start_routine's result says how many minutes it can run this time; you can ask for minutes yourself, and more than the maximum gets the maximum); 3 tool failures in a row stop it automatically; the program's own computing time of 20 seconds (time waiting for tool results or in wait doesn't count, and an endless loop that calls no tools is stopped); the number of tool calls per second has a limit, and a call over it automatically waits a moment before going through, without counting as a failure.
-- Every step (arguments, full result, time taken) is recorded in this run's record, which the owner can go through step by step on the panel. When you are woken, you get the last 12 calls (one line each) and the last 40 lines of the program's log: put the numbers you need to bring back into return or log.
+- Every step (arguments, full result, time taken) is recorded in this run's record, which the owner can go through step by step. When you are woken, you get the last 12 calls (one line each) and the last 40 lines of the program's log: put the numbers you need to bring back into return or log.
 - Only one routine can run at a time. While it runs, other things still wake you: routine_status shows how far it has got, and stop_routine stops it.
 - While a routine runs, don't start tasks yourself: a new task knocks out the one it is doing, and the routine stops because of it. When the owner gives you something else urgent to do, stop_routine first.
 - When a routine stops, what it has already done isn't undone (things moved are still in their new place). Once woken, first look at the log and the site, then decide whether to carry on or tell the owner.

@@ -769,11 +769,11 @@ describe('the history after the agent has run for a long time', () => {
     const state = h.history.get()
     assert.deepEqual([state.summary, state.turns.length, state.summaryOf], ['The note from really compacting', 3, { from: ids[0], to: ids[5], turns: 6 }])
     assert.deepEqual(compactionLog(h).slice(-2), [
-      'The panel asked for compaction now, so first tidied up everything outside the last 3 turns: removed 6 old state snapshots (the "Current state" section at the start of each turn). The history went from N to N characters.',
+      'The owner asked for compaction now, so first tidied up everything outside the last 3 turns: removed 6 old state snapshots (the "Current state" section at the start of each turn). The history went from N to N characters.',
       `Tidied up; replaced 6 earlier turns (turns ${ids[0]}–${ids[5]}) with a handoff note (N characters, limit 2250), writing it took 1 model call, showing it N characters, waiting N s. The context went from about N to about N tokens.`,
     ])
     // The two trials have an entry each as well, stating that the history wasn't changed
-    assert.equal(compactionLog(h).filter((text) => text.startsWith('Trial-wrote a handoff note from the panel (the history is untouched): ')).length, 2)
+    assert.equal(compactionLog(h).filter((text) => text.startsWith('Trial-wrote a handoff note for the owner (the history is untouched): ')).length, 2)
   })
 
   it('When a model response has input_transformations (such as the server dropping thinking blocks that are no longer valid), it is noted in the activity log', async () => {

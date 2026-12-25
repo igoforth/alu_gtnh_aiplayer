@@ -33,7 +33,7 @@ function setup(opts: { line?: LineName; memoryLimit?: number; maxResultChars?: n
   add(at(11, 10, 9, 0, 9), { kind: 'model_text', agent: 'work', turn: 3, step: 2, text: 'The steel plates are in the chest at (12,64,-4), I leave the red one alone.' })
   add(at(11, 10, 9, 0, 10), { kind: 'model_call', agent: 'work', turn: 3, step: 2, text: 'Step 2: thought for 3 s', call: { state: 'done', purpose: 'turn', startedAt: at(11, 10, 9, 0, 7), step: 2 } })
   // Today
-  add(at(11, 11, 14, 30, 0), { kind: 'command', who: 'Panel', text: 'See what the blast furnace is missing' })
+  add(at(11, 11, 14, 30, 0), { kind: 'command', who: 'Owner', text: 'See what the blast furnace is missing' })
   add(at(11, 11, 14, 30, 2), { kind: 'say', agent: 'talk', turn: 7, step: 1, who: 'Alu', text: 'OK, I will have the body look at the blast furnace.' })
   add(at(11, 11, 14, 30, 3), { kind: 'relay', agent: 'talk', turn: 7, step: 1, text: 'Talk line → work line: See what the blast furnace is missing', relay: { type: 'tell', from: 'talk', to: 'work', quotes: 1 } })
   add(at(11, 11, 14, 30, 8), { kind: 'tool_call', agent: 'work', turn: 8, step: 1, source: 'model', who: 'inspect_block', text: '{"x":5,"y":64,"z":9,"detail":true}' })

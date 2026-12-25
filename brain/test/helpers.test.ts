@@ -459,7 +459,7 @@ describe('helpers: how they end', () => {
     const stop = h.log.recent(0, 500).filter((e) => e.kind === 'relay' && e.relay?.type === 'stop').map((e) => e.text)
     assert.equal(stop.length, 2)
     assert.doesNotMatch(stop[0]!, /helper/i)
-    assert.match(stop[1]!, /^Panel → work line: stop \(The owner clicked "Stop everything" on the panel\).*, also stopped helper h1\.$/)
+    assert.match(stop[1]!, /^Owner → work line: stop \(The owner clicked "Stop everything" on the panel\).*, also stopped helper h1\.$/)
   })
 
   it("The model API fails, the context is too long, today's usage reaches its limit: each ends it and hands back the last text it wrote, stating truthfully how it ended", async () => {

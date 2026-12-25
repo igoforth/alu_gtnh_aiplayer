@@ -1279,6 +1279,9 @@ msgstr "输出 token"
 msgid "Overworld"
 msgstr "主世界"
 
+msgid "Owner"
+msgstr "主人"
+
 msgid "Owners"
 msgstr "主人名单"
 

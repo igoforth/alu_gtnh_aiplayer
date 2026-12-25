@@ -193,7 +193,7 @@ describe('the talk line speaks: the text it writes is only for the owner on the 
     await h.agent.whenIdle()
     assert.deepEqual(h.game.said, [])
     const written = h.log.recent(0, 200).find((e) => e.kind === 'reply')!
-    assert.deepEqual([written.agent, written.text, written.detail], ['talk', "I can't reach my model interface right now. I'll rest a bit and carry on when it's back.", 'The program said this for it, not the model. This turn was not woken by anyone in the game, so it is only written on the panel and was not said in the game'])
+    assert.deepEqual([written.agent, written.text, written.detail], ['talk', "I can't reach my model interface right now. I'll rest a bit and carry on when it's back.", 'The program said this for it, not the model. This turn was not woken by anyone in the game, so it is only shown to the owner and was not said in the game'])
     assert.deepEqual(h.chatLog.recent().lines.filter((l) => l.kind === 'replied').map((l) => l.text), ["I can't reach my model interface right now. I'll rest a bit and carry on when it's back."])
     // The API recovers for a while and fails again, this time after being woken by someone in the game: the notice on
     // the panel doesn't keep it from speaking in the game (each has its own rate limit)
@@ -548,7 +548,7 @@ describe('stopping', () => {
     const res = await h.agent.stopWork('Slip of the hand', 'panel')
     assert.deepEqual(res, { tasks: ['t1'], dropped: 0, helpers: [] })
     const relay = relays(h, 'stop')[0]!
-    assert.deepEqual([relay.agent, relay.relay, relay.text], [undefined, { type: 'stop', from: 'panel', to: 'work', quotes: 0 }, 'Panel → work line: stop (Slip of the hand); the work line was idle, canceled 1 task of the body.'])
+    assert.deepEqual([relay.agent, relay.relay, relay.text], [undefined, { type: 'stop', from: 'panel', to: 'work', quotes: 0 }, 'Owner → work line: stop (Slip of the hand); the work line was idle, canceled 1 task of the body.'])
     await h.llm.staysAt(2, 40, 'being stopped does not wake the worker')
 
     h.game.connected = false

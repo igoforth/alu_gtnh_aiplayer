@@ -2237,7 +2237,7 @@ describe('panel: the two lines', () => {
     assert.deepEqual((await s.call('GET', '/api/status')).json.agents[1].ownTasks, [])
     assert.equal(lines.log.recent(0, 100).some((e) => e.kind === 'error'), false)
     const relay = relays(lines, 'stop')
-    assert.deepEqual([relay.length, relay[0]!.agent, relay[0]!.relay, relay[0]!.text], [1, undefined, { type: 'stop', from: 'panel', to: 'work', quotes: 0 }, `Panel → work line: stop (wrong way); interrupted turn ${turn} of the work line (at step 2), canceled 1 task of the body.`])
+    assert.deepEqual([relay.length, relay[0]!.agent, relay[0]!.relay, relay[0]!.text], [1, undefined, { type: 'stop', from: 'panel', to: 'work', quotes: 0 }, `Owner → work line: stop (wrong way); interrupted turn ${turn} of the work line (at step 2), canceled 1 task of the body.`])
   })
 })
 

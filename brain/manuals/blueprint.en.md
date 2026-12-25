@@ -1,7 +1,7 @@
 Read this before you start when the owner asks you to build from a schematic (a .schematic file).
 
 # Preparing
-- You can build the frame of a building from a Schematica schematic. Schematics are stored on the server; see which there are with list_designs (kind "blueprints"); the name is the file name without .schematic. If the one the owner wants isn't there, ask them to upload it on the "Schematics" page of the control panel. When the owner asks you to design it yourself, you draw the schematic with a program: see the design manual.
+- You can build the frame of a building from a Schematica schematic. Schematics are stored on the server; see which there are with list_designs (kind "blueprints"); the name is the file name without .schematic. If the one the owner wants isn't there, ask them to upload it. When the owner asks you to design it yourself, you draw the schematic with a program: see the design manual.
 - Schematics don't rotate or mirror. x y z is where in the world the schematic's lowest corner (the corner where x, y and z are all smallest) goes, the same as the origin Schematica shows. Where it goes is the owner's call: if they gave no coordinates, ask; don't guess.
 
 # Comparing: what the site lacks against the schematic
@@ -42,7 +42,7 @@ Read this before you start when the owner asks you to build from a schematic (a 
 # What is in a schematic
 - What materials a schematic needs and what every cell is, without needing to know where it is placed: the library function read_blueprint (not in the tool list; write the one line `return (await tool("read_blueprint", { name: "cabin" })).text` in run_program). The result is the bill of materials of the whole schematic: how many of each block, and which a person has to place. Use it for your own drafts too, with draft: true.
 - In a program, r.data is described under read_blueprint in the programs manual; a schematic of more than 262144 cells is read piece by piece with from and to (two corners inside the schematic, counting from 0).
-- To see what it looks like: view_draft with blueprint: true (the same as looking at a draft: a character drawing, and with picture when the model can see images; see the pictures manual). What the owner sees when clicking "View" on the "Schematics" page of the control panel is this kind of picture too.
+- To see what it looks like: view_draft with blueprint: true (the same as looking at a draft: a character drawing, and with picture when the model can see images; see the pictures manual). The owner sees this kind of picture too.
 - Blocks in a bill of materials with the same id and different metas (chisel:nucrete/7, /3, /11) are most likely different patterns of the same thing: when storage doesn't have that meta, it may be made with a chisel from another one in the same group. find_recipes on that block says which chisel group it is in; see "Chisel patterns" in the crafting manual.
 
 # Example programs

@@ -881,7 +881,7 @@ describe("the agent's limits and how it deals with failures", () => {
     h.talk.enqueue(says('OK', [{ name: 'tell_worker', input: { text: 'Go to the storage' } }]), reply(''), says('The half of me that works has no model yet; choose one for it on the panel.'), reply(''))
     await h.settle(chat('Steve', 'Alu go to the storage'))
     assert.equal(h.llm.requests.length, 0)
-    assert.match(h.talk.lastUserText(2), /Something went wrong with the work line \(the program reports this for it\): The work line has no model available yet \(none is selected for it in the "Models" section of the panel's "Settings" page\), so what was handed to it has not been handled and the body will not move\./)
+    assert.match(h.talk.lastUserText(2), /Something went wrong with the work line \(the program reports this for it\): The work line has no model available yet \(none is selected for it in the settings\), so what was handed to it has not been handled and the body will not move\./)
     assert.deepEqual(h.game.said, ['OK', 'The half of me that works has no model yet; choose one for it on the panel.'])
   })
 
@@ -971,7 +971,7 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     // the turn says that the limit was reached and which step was the wrap-up
     assert.deepEqual(
       h.log.recent(0, 500).filter((e) => e.kind === 'error' && e.agent === 'talk').map((e) => e.text),
-      ['Reached the 3-step limit per turn; this turn is cut short. It gets one more step to wrap up (only say, whisper, share_waypoint will run, and the text it writes is for the owner on the panel), then the turn ends.'],
+      ['Reached the 3-step limit per turn; this turn is cut short. It gets one more step to wrap up (only say, whisper, share_waypoint will run, and the text it writes is for the owner), then the turn ends.'],
     )
     assert.deepEqual(modelCalls(h, 'talk'), [[1, false, 'Step 1'], [2, false, 'Step 2'], [3, false, 'Step 3'], [4, true, 'Step 4 (wrap-up)']])
     assert.match(turnEnd(h, 'talk'), /^Turn \d+ ended \(4 model calls\): reached the 3-step limit per turn; step 4 was the wrap-up$/)

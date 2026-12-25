@@ -202,7 +202,7 @@ export class Presence {
     this.idleSince = undefined
     try {
       await this.deps.bridge.botDespawn(s.botName)
-      this.deps.log({ kind: 'info', text: _('{{bot}} went offline by itself: no real players on the server and nothing on its hands for {{minutes}} minutes. It comes back by itself when a real player joins, the owner sends an instruction from the panel, or one of its reminders is due.', { bot: s.botName, minutes: +s.idleMinutes.toFixed(2) }) })
+      this.deps.log({ kind: 'info', text: _('{{bot}} went offline by itself: no real players on the server and nothing on its hands for {{minutes}} minutes. It comes back by itself when a real player joins, the owner sends an instruction, or one of its reminders is due.', { bot: s.botName, minutes: +s.idleMinutes.toFixed(2) }) })
     } catch (e) {
       // The body refused: it didn't go offline. Disconnect or timeout: unknown whether it did. Assume it did (leave
       // the record alone); if it is in fact still online, the next check puts that right

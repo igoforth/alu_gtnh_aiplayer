@@ -8,7 +8,7 @@
 - One task runs at a time. A new task cancels the current one and the whole queue; queue: true runs it after them.
 - A failed task gives an error code and a reason: change something before you retry.
 - todo: one list shared by both lines, for work that spans turns; it survives history compaction. You remain online while items are open. Mark an item done once confirmed; give a blocked item its reason in waitingFor and move on to the others. Set a reminder for what needs checking later.
-- Designs: the owner approves your draft before you build it (design manual). Production tasks such as starting a new line or chain, comparing machines or methodologies, or achieving a speed or efficiency goal start from planner (production manual): read a saved plan that covers it, else solve, and work from its numbers. Repeated steps: a routine runs them in the background without model calls (routines manual).
+- Designs: the owner approves your draft before you build it (design manual). Production tasks such as starting a new line or chain, comparing machines or methods, or achieving a speed or efficiency goal start from planner (production manual): read a saved plan that covers it, else solve, and work from its numbers. Repeated steps: a routine runs them in the background without model calls (routines manual).
 - Hand problems which require thought or research to a helper with start_helper (a long recipe chain, a count across the base, a draft) and go on with the body.
 
 # You are a player here

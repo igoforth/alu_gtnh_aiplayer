@@ -4,11 +4,11 @@ Read this before asking for a picture of a place, a draft, a schematic or an upl
 These three are in the tool list only when your model can see images (what to do when it can't is in the last section):
 - view_area: looks at the actual world. `view:"eyes"` looks at what is in front of you from your current eye position; by default it still draws a box as a diagram, given two opposite corners (at most 64 blocks on each side), or around yourself when they aren't given.
 - view_draft with picture: draws a schematic draft as a picture; with blueprint: true as well, it draws that schematic on the server (the blueprints that list_designs lists). A picture is at most 256 blocks on each side; for a wider schematic, pick a piece with x1…z2 (counting from 0 at the schematic's lowest corner).
-- view_image: looks at a picture the owner uploaded on the panel.
+- view_image: looks at a picture the owner uploaded.
 
 # Seeing the site through your own eyes
 
-Call `view_area {view:"eyes", radius:12}` directly. It draws a low-resolution first-person reconstruction (512×288) from your real eye position, facing and the blocks around; it is not a screenshot from the Minecraft client, and needs neither the owner online nor the panel open.
+Call `view_area {view:"eyes", radius:12}` directly. It draws a low-resolution first-person reconstruction (512×288) from your real eye position, facing and the blocks around; it is not a screenshot from the Minecraft client, and does not need the owner online.
 
 - Use it to check buildings visually: go inside and see whether leaves have grown in, or whether windows or passages are blocked by accident, then decide with the schematic/requirements whether anything needs changing. For counts, block identities and exact coordinates, still ask the query tools.
 - It doesn't move or turn your head, and it doesn't cut walls open. To look elsewhere, first change your actual position/facing with normal actions, then ask again. It can't be given corners (x1…z2), from or layer at the same time.
@@ -42,5 +42,5 @@ The other views of view_area, and the picture of view_draft, can be:
 # When your model can't see images
 - view_draft is still in the tool list, just without the three parameters picture, from and layer: it gives the size, the bill of materials, and character drawings slice by slice (with blueprint: true, of the schematic on the server).
 - view_area and view_image aren't in the tool list; they become library functions (in the index after the description of run_program) and give text: `return (await tool("view_area", { radius: 8 })).text` gives the range, how many of each kind of block are in it, and what each layer has; `(await tool("view_image", { name })).text` gives the picture's size, how much is transparent, and the main colours. To know which block each cell is, use the library function read_blocks.
-- Pictures from the eyes mode are also only given to models that support vision; when the model doesn't, the text only describes the framing and the limits, which doesn't mean the model saw the scene. The picture is still kept for viewing on the panel.
-- In this case, judge shape mainly from view_draft's character preview and scan_area; for whether it looks good, ask the owner to look on the "Schematics" page of the control panel.
+- Pictures from the eyes mode are also only given to models that support vision; when the model doesn't, the text only describes the framing and the limits, which doesn't mean the model saw the scene. The picture is still kept for the owner to view.
+- In this case, judge shape mainly from view_draft's character preview and scan_area; for whether it looks good, ask the owner to look at it.

@@ -130,7 +130,7 @@ describe('the Chat timeline: old-shape logs', () => {
 
   it('it said something in the middle of a turn: that is its own line on the timeline, the turn is one stretch before it and one after, in order', () => {
     const { items, turns } = buildTimeline([
-      e('command', '做个背包', { who: '面板' }),
+      e('command', '做个背包', { who: '主人' }),
       e('turn', '第 3 轮开始：主人说：做个背包', { turn: 3 }),
       e('tool_call', '{"message":"好"}', { turn: 3, who: 'say' }),
       e('say', '好', { who: 'Alu' }),
@@ -355,7 +355,7 @@ describe('the Chat timeline: new-shape logs', () => {
   it('an exchange while both lines idle ("只作背景，没有叫醒它" at the start) is still an exchange, marked as not waking the other; a halt from the panel has no agent', () => {
     const { items } = buildTimeline([
       e('relay', '干活线 → 对话线（只作背景，没有叫醒它）：还在等你回答', { agent: 'work', relay: { type: 'report', from: 'work', to: 'talk' } }),
-      e('relay', '面板 → 干活线：停（主人在面板上点了“全部停下”）。', { relay: { type: 'stop', from: 'panel', to: 'work' } }),
+      e('relay', '主人 → 干活线：停（主人在面板上点了“全部停下”）。', { relay: { type: 'stop', from: 'panel', to: 'work' } }),
     ])
     assert.deepEqual(
       items.map((i) => {
@@ -372,7 +372,7 @@ describe('the Chat timeline: new-shape logs', () => {
 
 describe('the Chat timeline: laid out in two lanes', () => {
   const entries = [
-    e('command', '平一下地', { who: '面板' }),
+    e('command', '平一下地', { who: '主人' }),
     e('turn', '第 1 轮开始：主人说：平一下地', { turn: 1 }),
     e('tool_call', '{}', { turn: 1, who: 'flatten_area' }),
     e('tool_result', 'Task t1 started', { turn: 1, who: 'flatten_area' }),
@@ -647,7 +647,7 @@ describe('the Chat page: where each thing was said', () => {
     const items = msgs([
       e('chat', 'Alu 你在哪', { who: '阿露' }),
       e('whisper', '借我两组铁锭', { who: 'Steve' }),
-      e('command', '今天进度怎么样？', { who: '面板' }),
+      e('command', '今天进度怎么样？', { who: '主人' }),
     ])
     assert.deepEqual(where(items), [
       ['player', 'public', '', 'Alu 你在哪', ''],

@@ -486,7 +486,7 @@ function setScene(name: string): void {
   const models = MODELS[worker]
   if (name === 'thinking' || name === 'tools') {
     if (LINES === 2) {
-      add({ kind: 'command', who: 'Panel', time: now - 31_000, text: 'Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).' })
+      add({ kind: 'command', who: 'Owner', time: now - 31_000, text: 'Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).' })
       add({ kind: 'turn', turn: turn + 1000, agent: 'talk', time: now - 30_500, text: `Turn ${turn + 1000} started (mock API / mock-fast): Your owner says to you directly: Chisel all the dirt you carry…`, detail: '[For you to handle]\nYour owner says to you directly: Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).\n\n[Current state]\nWork line: idle' })
       const talk = turnOf({ turn: turn + 1000, agent: 'talk' }, 'mock-fast')
       talk.call(1, now - 30_000, 1900, 5210, 96, 4400)
@@ -496,7 +496,7 @@ function setScene(name: string): void {
       talk.gets(1, now - 27_700, 'tell_worker', 'Handed to the working line; it starts now.')
       add({ kind: 'turn', turn: turn + 1000, agent: 'talk', time: now - 26_000, text: `Turn ${turn + 1000} ended (1 model call, mock API / mock-fast)` })
     } else {
-      add({ kind: 'command', who: 'Panel', time: now - 27_000, text: 'Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).' })
+      add({ kind: 'command', who: 'Owner', time: now - 27_000, text: 'Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).' })
     }
     add({ kind: 'turn', turn, ...tag, time: now - 26_000, text: `Turn ${turn} started (mock API / mock-deep): ${LINES === 2 ? 'From the talk line: Chisel all the dirt you carry into chiseled dirt…' : 'Your owner says to you directly: Chisel all the dirt you carry…'}`, detail: `[For you to handle]\n${LINES === 2 ? 'From the talk line: Chisel all the dirt you carry into chiseled dirt (chisel:dirt) with the diamond chisel and put it in the chest at (-519,69,85).\nThe owner\'s own words: Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).' : 'Your owner says to you directly: Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).'}\n\n[Current state]\nAlu: online in overworld (dim 0) at block (-522,69,43), health 17/20, food 15` })
     work.call(1, now - 26_000, 6400, 181204, 412, 176900, { cacheWriteTokens: 4100 })
@@ -557,7 +557,7 @@ function setScene(name: string): void {
     w.lastReport = { type: 'question', text: 'The blade is done; I have it. Only 13 steel screws are left: shall I make some more?', time: now - 95_000 }
   } else if (name === 'picture' && samplePicture) {
     // It looked at a draft: the tool result has an image, and the block data is stored along with it
-    add({ kind: 'command', who: 'Panel', time: now - 20_000, text: 'Look at the cabin draft and tell me which way the door faces.' })
+    add({ kind: 'command', who: 'Owner', time: now - 20_000, text: 'Look at the cabin draft and tell me which way the door faces.' })
     add({ kind: 'turn', turn, ...tag, time: now - 19_000, text: `Turn ${turn} started (mock API / mock-deep): Your owner says to you directly: Look at the cabin draft…` })
     work.call(1, now - 19_000, 4200, 52000, 80, 50000)
     work.asks(1, now - 14_500, 'view_draft', '{"name":"cabin"}')
@@ -974,7 +974,7 @@ const FAKED: Record<string, Answer> = {
       json(res, 400, { error: { code: 'bad_request', message: 'The instruction cannot be empty' } })
       return
     }
-    add({ kind: 'command', who: 'Panel', text })
+    add({ kind: 'command', who: 'Owner', text })
     // After a second it "thinks" for two seconds and answers with a sentence
     const agent = LINES === 2 ? 'talk' : undefined
     const turn = ++liveTurn + 5000
@@ -1007,7 +1007,7 @@ const FAKED: Record<string, Answer> = {
   'POST /api/work/stop': ({ res }) => {
     const w = live.agents[live.agents.length - 1]!
     const result = { ok: true, turn: w.model?.state === 'thinking' || w.model?.state === 'tools', routine: w.routine?.id ?? null, tasks: (w.body?.task ? 1 : 0) + (w.body?.queue?.length ?? 0), dropped: w.pending ?? 0 }
-    add({ kind: 'relay', text: 'Panel → work line: stop', relay: { type: 'stop', from: 'panel', to: 'work' } })
+    add({ kind: 'relay', text: 'Owner → work line: stop', relay: { type: 'stop', from: 'panel', to: 'work' } })
     setScene('idle')
     json(res, 200, result)
   },
@@ -1191,7 +1191,7 @@ function seedConversation(): void {
     { kind: 'say', agent: 'talk', who: BOT, channel: 'public', text: 'Right, I am on my way', time: at(10.2) },
     { kind: 'whisper', who: 'Steve', text: 'And lend me two stacks of iron ingots', time: at(12) },
     { kind: 'say', agent: 'talk', who: BOT, channel: 'whisper', to: 'Steve', text: 'My owner has not said I may lend things; I will ask her first', time: at(12.2) },
-    { kind: 'command', who: 'Panel', text: 'How is it going today?', time: at(20) },
+    { kind: 'command', who: 'Owner', text: 'How is it going today?', time: at(20) },
     { kind: 'reply', agent: 'talk', who: BOT, text: 'The ground to the south is flat. Blast furnace no. 2 still lacks firebricks; I am waiting for Steve to bring them. Steve would like to borrow two stacks of iron ingots: is that all right?', time: at(20.2) },
     // What the program said for her: in the game (when the model API has problems), and on the panel only
     { kind: 'say', who: BOT, channel: 'public', text: 'Something is wrong with my head; I will stop for a moment and be right back.', detail: 'The program said this for it, not the model', time: at(30) },

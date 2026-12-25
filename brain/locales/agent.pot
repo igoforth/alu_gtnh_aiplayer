@@ -462,7 +462,7 @@ msgid "Brain upgrade: from this start on, the brain has a talk line and a work l
 msgstr ""
 
 #: src/agent/agent.ts:807
-msgid "Brain upgrade: from this start on, the text the talk line writes is no longer said in the game chat; it is shown only to the owner, on the panel. To speak in the game it uses say or whisper. It will be told once, in its next turn."
+msgid "Brain upgrade: from this start on, the text the talk line writes is no longer said in the game chat; it is shown only to the owner. To speak in the game it uses say or whisper. It will be told once, in its next turn."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
@@ -476,11 +476,11 @@ msgid "Cannot read the bridge token file {{file}} ({{code}}). The file appears o
 msgstr ""
 
 #: src/agent/agent.ts:1839
-msgid "Check the API key on the panel."
+msgid "Check the API key in the settings."
 msgstr ""
 
 #: src/agent/agent.ts:1841
-msgid "Check the model name and interface parameters; if this keeps happening since a provider change, you can clear the conversation history on the panel."
+msgid "Check the model name and interface parameters; if this keeps happening since a provider change, you can clear the conversation history."
 msgstr ""
 
 #. Keep the placeholders: {{cost}} {{count}} {{group}} {{label}} {{ore}} {{variants}}
@@ -558,7 +558,7 @@ msgid "Did not wake the model: this is an old message from while the connection 
 msgstr ""
 
 #: src/agent/agent.ts:500
-msgid "Did not wake the model: this task was canceled by the bot itself (or by the owner on the panel)."
+msgid "Did not wake the model: this task was canceled by the bot itself (or by the owner)."
 msgstr ""
 
 #. Keep the placeholders: {{result}}
@@ -698,11 +698,11 @@ msgid "I can't reach my model interface right now. I'll rest a bit and carry on 
 msgstr ""
 
 #: src/agent/agent.ts:1345
-msgid "I'm not connected to a model yet, so I can't think right now. Someone needs to set one up on the panel."
+msgid "I'm not connected to a model yet, so I can't think right now. Someone needs to set one up in my settings."
 msgstr ""
 
 #: src/agent/agent.ts:1356
-msgid "I've used up today's model allowance. Let's pick this up tomorrow, or ask my owner to raise the limit on the panel."
+msgid "I've used up today's model allowance. Let's pick this up tomorrow, or ask my owner to raise the limit."
 msgstr ""
 
 #: src/agent/compaction.ts:261
@@ -1088,17 +1088,17 @@ msgid "Only this way: a name from the summary, e.g. \"Bending Machine\"."
 msgstr ""
 
 #: src/agent/agent.ts:2473
-msgid "Panel"
+msgid "Owner"
 msgstr ""
 
 #. Keep the placeholders: {{reason}} {{what}}
 #: src/agent/lines.ts:914
-msgid "Panel → work line: stop ({{reason}}); {{what}}."
+msgid "Owner → work line: stop ({{reason}}); {{what}}."
 msgstr ""
 
 #. Keep the placeholders: {{what}}
 #: src/agent/lines.ts:917
-msgid "Panel → work line: stop; {{what}}."
+msgid "Owner → work line: stop; {{what}}."
 msgstr ""
 
 #: src/tools/computers.ts:446
@@ -1116,7 +1116,7 @@ msgstr ""
 
 #. Keep the placeholders: {{max}} {{tools}}
 #: src/agent/agent.ts:1661
-msgid "Reached the {{max}}-step limit per turn; this turn is cut short. It gets one more step to wrap up (only {{tools}} will run, and the text it writes is for the owner on the panel), then the turn ends."
+msgid "Reached the {{max}}-step limit per turn; this turn is cut short. It gets one more step to wrap up (only {{tools}} will run, and the text it writes is for the owner), then the turn ends."
 msgstr ""
 
 #. Keep the placeholders: {{players}}
@@ -1212,7 +1212,7 @@ msgid "Several lines run one after the other."
 msgstr ""
 
 #: src/agent/agent.ts:1851
-msgid "Something seems wrong with my model interface settings. Someone needs to take a look on the panel."
+msgid "Something seems wrong with my model interface settings. Someone needs to take a look at my settings."
 msgstr ""
 
 #. Keep the placeholders: {{text}}
@@ -1490,7 +1490,7 @@ msgstr ""
 
 #. Keep the placeholders: {{seconds}}
 #: src/agent/agent.ts:2057
-msgid "The handoff note written in the background was not used: in the {{seconds}} s it took to write, this line's history was replaced wholesale by another path (the history was cleared on the panel, or it was compacted elsewhere), and this note was written from the history before that. The history stays as it is now, untouched."
+msgid "The handoff note written in the background was not used: in the {{seconds}} s it took to write, this line's history was replaced wholesale by another path (the history was cleared, or it was compacted elsewhere), and this note was written from the history before that. The history stays as it is now, untouched."
 msgstr ""
 
 #. Keep the placeholders: {{error}}
@@ -1603,17 +1603,17 @@ msgstr ""
 msgid "The other way, e.g. \"Assembler\"."
 msgstr ""
 
+#: src/agent/agent.ts:2098
+msgid "The owner asked for compaction now"
+msgstr ""
+
 #: src/agent/prompt.ts:141
 msgid "The owner's rules for this world, in their own words:"
 msgstr ""
 
-#: src/agent/agent.ts:2098
-msgid "The panel asked for compaction now"
-msgstr ""
-
 #. Keep the placeholders: {{error}}
 #: src/agent/steps.ts:186
-msgid "The picture in the tool result could not be saved (the panel cannot show it): {{error}}"
+msgid "The picture in the tool result could not be saved (the owner will not see it): {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
@@ -1626,7 +1626,7 @@ msgid "The program said this for it, not the model"
 msgstr ""
 
 #: src/agent/agent.ts:1879
-msgid "The program said this for it, not the model. This turn was not woken by anyone in the game, so it is only written on the panel and was not said in the game"
+msgid "The program said this for it, not the model. This turn was not woken by anyone in the game, so it is only shown to the owner and was not said in the game"
 msgstr ""
 
 #. Keep the placeholders: {{routine}}
@@ -1738,7 +1738,7 @@ msgid "The work line asks (it is waiting for an answer; pass one to it with tell
 msgstr ""
 
 #: src/agent/agent.ts:1346
-msgid "The work line has no model available yet (none is selected for it in the \"Models\" section of the panel's \"Settings\" page), so what was handed to it has not been handled and the body will not move."
+msgid "The work line has no model available yet (none is selected for it in the settings), so what was handed to it has not been handled and the body will not move."
 msgstr ""
 
 #. Keep the placeholders: {{text}}
@@ -1765,12 +1765,12 @@ msgstr ""
 
 #. Keep the placeholders: {{error}} {{seconds}}
 #: src/agent/agent.ts:1853
-msgid "The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; if it stays broken, someone needs to look at the panel."
+msgid "The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; if it stays broken, someone needs to look at its model settings."
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{seconds}}
 #: src/agent/agent.ts:1854
-msgid "The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; retrying is unlikely to help with this kind of error, so someone needs to look at its model settings on the panel."
+msgid "The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; retrying is unlikely to help with this kind of error, so someone needs to look at its model settings."
 msgstr ""
 
 #: src/tools/design.ts:116
@@ -1851,7 +1851,7 @@ msgstr ""
 
 #. Keep the placeholders: {{what}}
 #: src/agent/agent.ts:2235
-msgid "Trial-wrote a handoff note from the panel (the history is untouched): {{what}}."
+msgid "Trial-wrote a handoff note for the owner (the history is untouched): {{what}}."
 msgstr ""
 
 #. Keep the placeholders: {{bot}} {{error}} {{reason}}
@@ -2235,7 +2235,7 @@ msgid "[Summary of earlier history: what happened in {{which}} was replaced by t
 msgstr ""
 
 #: src/agent/agent.ts:490
-msgid "[System] The brain has been upgraded: from now on, the text you write is no longer said in the game chat; only your owner sees it, on the panel. To speak in the game, use say (everyone sees it) or whisper (only that person sees it). In the earlier turns in your history, the text you wrote was what was said in public chat."
+msgid "[System] The brain has been upgraded: from now on, the text you write is no longer said in the game chat; only your owner sees it. To speak in the game, use say (everyone sees it) or whisper (only that person sees it). In the earlier turns in your history, the text you wrote was what was said in public chat."
 msgstr ""
 
 #. Keep the placeholders: {{max}} {{what}}
@@ -2914,7 +2914,7 @@ msgstr ""
 
 #. Keep the placeholders: {{bot}} {{minutes}}
 #: src/agent/presence.ts:205
-msgid "{{bot}} went offline by itself: no real players on the server and nothing on its hands for {{minutes}} minutes. It comes back by itself when a real player joins, the owner sends an instruction from the panel, or one of its reminders is due."
+msgid "{{bot}} went offline by itself: no real players on the server and nothing on its hands for {{minutes}} minutes. It comes back by itself when a real player joins, the owner sends an instruction, or one of its reminders is due."
 msgstr ""
 
 #. Keep the placeholders: {{bus}} {{machine}}
@@ -3035,7 +3035,7 @@ msgstr ""
 
 #. Keep the placeholders: {{line}}
 #: src/agent/agent.ts:1340
-msgid "{{line}} has no model service available yet, so these events cannot be handled. Add one and select it in the \"Models\" section of the panel's \"Settings\" page."
+msgid "{{line}} has no model service available yet, so these events cannot be handled. Add one and select it under Settings → Models."
 msgstr ""
 
 #. Keep the placeholders: {{line}}

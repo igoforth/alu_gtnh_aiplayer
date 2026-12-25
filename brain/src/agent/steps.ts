@@ -183,7 +183,7 @@ export async function runToolCall(call: ToolCallPart, { log, where, tools, ctx, 
       const scenes = entry.pictures.filter((_, n) => images[n]!.blocks !== undefined)
       if (scenes.length > 0) entry.scenes = scenes
     } catch (e) {
-      log.add({ kind: 'error', ...where, text: _('The picture in the tool result could not be saved (the panel cannot show it): {{error}}', { error: errorText(e) }) })
+      log.add({ kind: 'error', ...where, text: _('The picture in the tool result could not be saved (the owner will not see it): {{error}}', { error: errorText(e) }) })
     }
   }
   log.add(entry)

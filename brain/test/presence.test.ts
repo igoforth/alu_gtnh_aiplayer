@@ -92,7 +92,7 @@ describe('going online and offline automatically', () => {
     assert.deepEqual([s.calls, s.settings.away], [[], false])
     await s.after(0.1)
     assert.deepEqual([s.calls, s.world.online, s.settings.away], [['despawn'], false, true])
-    assert.deepEqual(s.log, ['info: Alu went offline by itself: no real players on the server and nothing on its hands for 5 minutes. It comes back by itself when a real player joins, the owner sends an instruction from the panel, or one of its reminders is due.'])
+    assert.deepEqual(s.log, ['info: Alu went offline by itself: no real players on the server and nothing on its hands for 5 minutes. It comes back by itself when a real player joins, the owner sends an instruction, or one of its reminders is due.'])
     // Once offline it doesn't go offline again
     await s.after(30)
     assert.deepEqual(s.calls, ['despawn'])

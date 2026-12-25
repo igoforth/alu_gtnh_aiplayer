@@ -1,7 +1,7 @@
 主人让你照图纸（.schematic 文件）盖建筑时，动手之前看。
 
 # 准备
-- 你能照 Schematica 的图纸把建筑的框体盖出来。图纸存在服务器上，用 list_designs 看有哪些（kind 给 "blueprints"）；名字就是文件名去掉 .schematic；没有主人要的那张，就请他在控制面板的“图纸”页上传。主人是让你自己设计的话，图纸由你写程序画出来：看 design 手册。
+- 你能照 Schematica 的图纸把建筑的框体盖出来。图纸存在服务器上，用 list_designs 看有哪些（kind 给 "blueprints"）；名字就是文件名去掉 .schematic；没有主人要的那张，就请他上传。主人是让你自己设计的话，图纸由你写程序画出来：看 design 手册。
 - 图纸不旋转、不镜像。x y z 是图纸最小角落（x、y、z 都最小的那个角）放在世界的哪里，和 Schematica 里显示的原点一致。放在哪由主人说了算：他没给坐标就问，不要自己猜。
 
 # 对比：现场和图纸差什么
@@ -42,7 +42,7 @@
 # 图纸里有什么
 - 一张图纸要哪些材料、每一格是什么，不用知道它放在哪：库函数 read_blueprint（不在工具清单里，run_program 写一行 `return (await tool("read_blueprint", { name: "cabin" })).text`）。结果是整张图纸的材料表：每种方块多少个、哪些得由人放。你自己的草稿也用它，加 draft: true。
 - 在程序里，r.data 的说明见 programs 手册的 read_blueprint；格子超过 262144 个的图纸用 from、to（图纸里面的两个角，从 0 数）一块块读。
-- 想看它长什么样：view_draft 加 blueprint: true（和看草稿一样：字符画，模型能看图时加 picture 画成图，见 pictures 手册）。主人在控制面板“图纸”页点“查看”看到的也是这种图。
+- 想看它长什么样：view_draft 加 blueprint: true（和看草稿一样：字符画，模型能看图时加 picture 画成图，见 pictures 手册）。主人看到的也是这种图。
 - 材料表里同一个 id、不同 meta 的方块（chisel:nucrete/7、/3、/11）多半是同一种东西的不同花纹：仓库里没有那个 meta 时，它可能是用凿子从同组的另一种变出来的。find_recipes 查那个方块会说它在凿子的哪一组，见 crafting 手册的“凿子的花纹”。
 
 # 示例程序

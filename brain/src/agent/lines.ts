@@ -911,10 +911,10 @@ export class Lines {
     const stopLine =
       reason
       ? by === 'panel'
-        ? _('Panel → work line: stop ({{reason}}); {{what}}.', { reason: firstLine(reason, 80), what })
+        ? _('Owner → work line: stop ({{reason}}); {{what}}.', { reason: firstLine(reason, 80), what })
         : _('Talk line → work line: stop ({{reason}}); {{what}}.', { reason: firstLine(reason, 80), what })
       : by === 'panel'
-        ? _('Panel → work line: stop; {{what}}.', { what })
+        ? _('Owner → work line: stop; {{what}}.', { what })
         : _('Talk line → work line: stop; {{what}}.', { what })
     this.deps.log.add({
       kind: 'relay',

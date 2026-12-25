@@ -250,7 +250,7 @@ describe('writing the handoff note in the background', () => {
     pen.open()
     await h.agent.whenIdle()
     assert.deepEqual(h.history.get(), now)
-    assert.ok(logOf(h, 'work').some((text) => /^The handoff note written in the background was not used: in the \d+ s it took to write, this line's history was replaced wholesale by another path \(the history was cleared on the panel, or it was compacted elsewhere\), and this note was written from the history before that\. The history stays as it is now, untouched\.$/.test(text)))
+    assert.ok(logOf(h, 'work').some((text) => /^The handoff note written in the background was not used: in the \d+ s it took to write, this line's history was replaced wholesale by another path \(the history was cleared, or it was compacted elsewhere\), and this note was written from the history before that\. The history stays as it is now, untouched\.$/.test(text)))
     assert.equal(logOf(h, 'work').some((text) => text.startsWith('This handoff note was written in the background')), false)
   })
 
