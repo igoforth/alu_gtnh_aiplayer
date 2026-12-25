@@ -19,6 +19,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createInstance } from 'i18next'
 import { po } from 'gettext-parser'
+import { filter, map, pipe } from 'rambda'
 
 export const LANGUAGES = ['eng', 'zho'] as const
 export type Language = (typeof LANGUAGES)[number]
@@ -46,15 +47,12 @@ export function languageOf(tags: string | undefined, fallback: Language): Langua
 
 /** One .po file → msgid → msgstr, translated entries only. */
 export function readCatalog(file: string): Record<string, string> {
-  const parsed = po.parse(fs.readFileSync(file))
-  const out: Record<string, string> = {}
-  for (const context of Object.values(parsed.translations)) {
-    for (const [msgid, entry] of Object.entries(context)) {
-      const text = entry.msgstr[0]
-      if (msgid !== '' && text) out[msgid] = text
-    }
-  }
-  return out
+  return pipe(
+    Object.values(po.parse(fs.readFileSync(file)).translations).flatMap((context) => Object.entries(context)),
+    map(([msgid, entry]) => [msgid, entry.msgstr[0] ?? ''] as const),
+    filter(([msgid, text]) => msgid !== '' && text !== ''),
+    Object.fromEntries<string>,
+  )
 }
 
 /** Every catalog under `dir`: `<lang>/<domain>.po`, plus any `<lang>/<domain>/*.po` parts. */
