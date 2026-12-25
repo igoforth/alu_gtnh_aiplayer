@@ -12,6 +12,7 @@ import type { BridgeErrorCode } from '../src/bridge/protocol.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { doorUrl } from '../src/panel/gateway.ts'
 import { PanelServer } from '../src/panel/server.ts'
+import { SkinPictures } from '../src/panel/skin.ts'
 import type { PanelDeps } from '../src/panel/server.ts'
 import { ActivityLog } from '../src/store/activity-log.ts'
 import { ConfigStore, overridesFromEnv } from '../src/store/config.ts'
@@ -22,10 +23,12 @@ import { MemoryStore } from '../src/store/memory.ts'
 import { SQUAD_GONE_MS, SquadStore } from '../src/store/squad.ts'
 import { UsageStore } from '../src/store/usage.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
-import { tmpDir, waitFor } from './helpers.ts'
+import { encodePng, tmpDir, waitFor } from './helpers.ts'
 import { MockSquad } from './mock-squad.ts'
 
 type T = { onTestFinished(fn: () => void | Promise<void>): void }
+
+const SKIN_PNG = encodePng({ width: 64, height: 64, rgba: Buffer.alloc(64 * 64 * 4, 0x80) })
 
 async function brain(t: T, shared: string, name: string, role: 'leader' | 'member', more: { identity?: string; managed?: boolean } = {}) {
   const tmp = tmpDir()
@@ -59,6 +62,7 @@ async function brain(t: T, shared: string, name: string, role: 'leader' | 'membe
       ownCancel: async (fn) => fn(),
     },
     reminders: { list: () => [], remove: () => false },
+    skinPictures: new SkinPictures({ fetch: (async () => new Response(SKIN_PNG, { headers: { 'content-type': 'image/png' } })) as typeof globalThis.fetch }),
     testConnection: async (p) => ({ ok: true, durationMs: 1, model: p.model, reply: 'pong' }),
     listModels: async () => ({ ok: true, models: [] }),
     now: () => Date.now() + clock.ahead,
@@ -133,6 +137,18 @@ describe("the leader's panel for the whole squad", () => {
     const wrong = await ask('GET', '/bots/id-Beta/api/feedback/view?id=f99', undefined, { 'x-panel-lang': 'zho' })
     assert.equal(wrong.status, 404)
     assert.match(wrong.json.error.message, /[一-鿿]/)
+  })
+
+  it("a member's face is sent once: a browser that says which picture it has is told it still has it", async (t) => {
+    const { beta, ask } = await pair(t)
+    const value = Buffer.from(JSON.stringify({ textures: { SKIN: { url: 'http://textures.minecraft.net/texture/b7' } } })).toString('base64')
+    beta.config.update((c) => {
+      c.bot.skin = { account: 'Notch', value, signature: 'c2ln' }
+    })
+    const first = await ask('GET', '/bots/id-Beta/api/bot/skin.png')
+    assert.deepEqual([first.status, first.headers.get('etag'), first.headers.get('cache-control')], [200, 'W/"b7"', 'private, no-cache'])
+    const again = await ask('GET', '/bots/id-Beta/api/bot/skin.png', undefined, { 'if-none-match': 'W/"b7"' })
+    assert.deepEqual([again.status, again.headers.get('etag'), again.text], [304, 'W/"b7"', ''])
   })
 
   it('without a login, or with a write from another site, nothing reaches the member', async (t) => {

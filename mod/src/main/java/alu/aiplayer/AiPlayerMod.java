@@ -126,6 +126,18 @@ public class AiPlayerMod {
             bridge.setPackVersion(pack.version);
             brainSettings.packVersion = pack.version;
         }
+        // Which world this is, for what the brains keep per world. Without it they keep everything as one.
+        try {
+            String worldId = alu.aiplayer.util.WorldId.of(net.minecraftforge.common.DimensionManager.getCurrentSaveRootDirectory());
+            String worldName = net.minecraft.server.MinecraftServer.getServer()
+                .getFolderName();
+            LOG.info("World {} ({})", worldName, worldId);
+            bridge.setWorld(worldId, worldName);
+            brainSettings.worldId = worldId;
+            brainSettings.worldName = worldName;
+        } catch (java.io.IOException | RuntimeException e) {
+            LOG.warn("The world's id could not be read or written, so the brains are not told which world this is", e);
+        }
         bridge.start();
         brains.start();
         // By now mods and scripts have finished changing recipes.

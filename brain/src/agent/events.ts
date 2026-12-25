@@ -5,6 +5,7 @@ import type { BridgeEvent, PlayerView, TaskInfo } from '../bridge/protocol.ts'
 import { N_, _, t } from '../i18n/agent.ts'
 import { compactJson, dimName, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
 import { waypointText } from '../tools/waypoints.ts'
+import { clockText, sameDate, wallTime } from '../time-zone.ts'
 import { firstLine } from '../util.ts'
 
 export type AgentEvent =
@@ -60,9 +61,10 @@ export type AgentEvent =
    * A job or message the talk line hands to the work line (tell_worker). text is written by the talk line itself;
    * said is what the people talking to the talk line at that time said, attached verbatim by the program (with
    * position and pointing), not retold. saidBefore: this turn's words were already attached to an earlier message and
-   * aren't repeated here.
+   * aren't repeated here. reports: which of the work line's reports wake the talk line from this message on (the talk
+   * line's choice for this job, stated to the work line with every message).
    */
-  | { type: 'told'; time: number; text: string; said: SaidEvent[]; saidBefore?: boolean }
+  | { type: 'told'; time: number; text: string; said: SaidEvent[]; saidBefore?: boolean; reports?: ReportsHeard }
   /**
    * The work line was halted (by the talk line's stop_work, or by the full stop the owner pressed on the panel). It
    * only tells it what happened and doesn't wake it.
@@ -72,9 +74,10 @@ export type AgentEvent =
    * From the work line to the talk line: a progress report, a question (waiting for an answer), the text it left when
    * it stopped, the text it left at the end of a turn while still going (waiting for its own task or routine), or
    * trouble (reported by the program on its behalf: a model API failure, hitting the step limit…). waiting: for
-   * progress, what it is still waiting for (a sentence the program writes).
+   * progress, what it is still waiting for (a sentence the program writes). heard: for a report, the talk line asked
+   * for every report of this job, so this one wakes it.
    */
-  | { type: 'worker'; time: number; kind: WorkerNote; text: string; waiting?: string }
+  | { type: 'worker'; time: number; kind: WorkerNote; text: string; waiting?: string; heard?: boolean }
   /**
    * The work line has stopped (no task on the body, no routine, no answer it is waiting for) but the to-do list still
    * has open items: the program wakes it once and lists them (agent/lines.ts).
@@ -109,6 +112,11 @@ export type SaidEvent = Extract<AgentEvent, { type: 'chat' | 'whisper' | 'panel_
  * running, and it is woken to carry on when that ends); background only, doesn't wake the talk line.
  */
 export type WorkerNote = 'report' | 'question' | 'result' | 'progress' | 'trouble'
+/**
+ * Which of the work line's report calls wake the talk line: every one, or only questions (a plain report is then
+ * background). The talk line chooses with tell_worker, for the job it hands over.
+ */
+export type ReportsHeard = 'all' | 'questions'
 
 function s(v: unknown, fallback = ''): string {
   return typeof v === 'string' ? v : fallback
@@ -337,7 +345,15 @@ export function describeEvent(ev: AgentEvent): string {
         ev.saidBefore === true
           ? _('(What people said this turn was attached to the previous message; it is not repeated here.)')
           : _('(Nothing said is attached this time: the talk line was not woken this turn by anyone speaking; this was its own decision.)')
-      return `${_('From the talk line (it wrote this sentence): {{text}}', { text: ev.text })}${saidBlock(ev.said, none)}`
+      const reports =
+        ev.reports === 'all'
+          ? `
+  ${_('(The talk line is listening to every report on this job: each report call wakes it at once.)')}`
+          : ev.reports === 'questions'
+            ? `
+  ${_('(The talk line is listening for questions only on this job: a plain report waits until it is next woken.)')}`
+            : ''
+      return `${_('From the talk line (it wrote this sentence): {{text}}', { text: ev.text })}${reports}${saidBlock(ev.said, none)}`
     }
     case 'halted': {
       const by = ev.by === 'panel' ? _('your owner pressed stop on the panel') : _('by the talk line')
@@ -468,24 +484,20 @@ function saidBlock(said: readonly SaidEvent[], none: string): string {
   return `\n  ${_('What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood):')}\n${lines.join('\n')}`
 }
 
+/** The time of day with seconds, on the clock the model reads (time-zone.ts). */
 export function clockTime(time: number): string {
-  const d = new Date(time)
-  const pad = (x: number) => String(x).padStart(2, '0')
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+  return clockText(time, true)
 }
 
 /** One line with the time; the date is added when it isn't today. */
 export function eventLine(ev: AgentEvent, now: number): string {
-  const d = new Date(ev.time)
-  const today = new Date(now)
-  const sameDay = d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() && d.getDate() === today.getDate()
-  const date = sameDay ? '' : `${_('{{month}}/{{day}}', { month: d.getMonth() + 1, day: d.getDate() })} `
+  const d = wallTime(ev.time)
+  const date = sameDate(ev.time, now) ? '' : `${_('{{month}}/{{day}}', { month: d.month, day: d.day })} `
   return `[${date}${clockTime(ev.time)}] ${describeEvent(ev)}`
 }
 
 /**
- * Whether this is an event of the kind "someone is talking to the bot". Both the fallback reply and the conversation
- * window look only at this kind.
+ * Whether this is an event of the kind "someone is talking to the bot". The fallback reply looks only at this kind.
  */
 export function isHumanInput(ev: AgentEvent): ev is SaidEvent {
   return ev.type === 'chat' || ev.type === 'whisper' || ev.type === 'panel_command'

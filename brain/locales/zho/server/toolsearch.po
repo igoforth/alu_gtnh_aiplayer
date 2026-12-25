@@ -1,0 +1,8 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "How tools found by search are loaded. native uses the API's deferred tool definitions (Claude 4.5 and later); call runs them through use_tool; auto is native on api.anthropic.com and call elsewhere"
+msgstr "搜到的工具怎么加载。native 用 API 自带的延迟加载工具定义（Claude 4.5 及以后）；call 通过 use_tool 运行；auto 在 api.anthropic.com 上是 native，其他地址是 call"

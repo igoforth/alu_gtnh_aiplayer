@@ -15,6 +15,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.IChatComponent;
+import net.minecraft.util.StatCollector;
 import net.minecraftforge.fluids.FluidTank;
 
 import com.google.gson.JsonArray;
@@ -49,20 +50,26 @@ public final class ModClients {
 
     private static List<ModClient> load() {
         List<ModClient> out = new ArrayList<>();
-        load(out, "adventurebackpack", () -> new AdventureBackpackClient(),
+        load(out, "adventurebackpack", AdventureBackpackClient::new,
             "Adventure Backpack is here but its client parts cannot be reached; bots cannot press its keys");
-        load(out, "betterquesting", () -> new BetterQuestingClient(),
+        load(out, "betterquesting", BetterQuestingClient::new,
             "BetterQuesting is here but its client parts cannot be reached; bots cannot use the quest book");
-        load(out, "cosmeticarmorreworked", () -> new CosmeticArmorClient(),
+        load(out, "cosmeticarmorreworked", CosmeticArmorClient::new,
             "Cosmetic Armor is here but its client parts cannot be reached; bots cannot hide their armor, and what players show in place of theirs is not told");
-        load(out, "TConstruct", () -> new TinkersClient(),
+        load(out, "TConstruct", TinkersClient::new,
             "Tinkers Construct is here but its stencil controls cannot be reached");
-        load(out, "StevesCarts", () -> new StevesCartsClient(),
+        load(out, "ThaumicTinkerer", ThaumicTinkererClient::new,
+            "Thaumic Tinkerer is here but its client parts cannot be reached; bots cannot switch its awakened armor off and on");
+        load(out, "ae2fc", FluidCraftClient::new,
+            "AE2 Fluid Crafting is here but its client parts cannot be reached; bots cannot press the keys of its wireless universal terminal");
+        load(out, "ae2wct", WirelessCraftingTerminalClient::new,
+            "Wireless Crafting Terminal is here but its client parts cannot be reached; bots cannot press its key");
+        load(out, "StevesCarts", StevesCartsClient::new,
             "Steve's Carts is here but its cart assembler's button cannot be reached");
         return out;
     }
 
-    /** The lambda keeps a client's class, which names its mod's, from being touched outside the try. */
+    /** A mod's client parts, made when the mod is here; trouble says what bots go without when they cannot be reached. */
     private static void load(List<ModClient> out, String modid, Callable<ModClient> client, String trouble) {
         if (!Loader.isModLoaded(modid)) return;
         try {
@@ -129,6 +136,11 @@ public final class ModClients {
         return screen.get("screen")
             .getAsString() + " is a screen drawn only by a game client; the server has no such screen to open. What its buttons do: "
             + String.join(", ", instead);
+    }
+
+    /** One key of a mod as {key, name, category}: the game's name for the binding, and what a client shows for it. */
+    static void key(JsonArray out, String key, String category) {
+        out.add(Json.of("key", key, "name", StatCollector.translateToLocal(key), "category", StatCollector.translateToLocal(category)));
     }
 
     /** Every key a bot can press: [{key, name, category}]. */
@@ -292,7 +304,11 @@ public final class ModClients {
      * handed to the server's handlers of that channel, on this thread, the way a packet from a client reaches them.
      */
     static void send(BotConnection conn, Object network, Object message) {
-        FMLProxyPacket out = (FMLProxyPacket) ((SimpleNetworkWrapper) network).getPacketFrom((IMessage) message);
+        deliver(conn, (FMLProxyPacket) ((SimpleNetworkWrapper) network).getPacketFrom((IMessage) message));
+    }
+
+    /** Hands the server a packet of a mod's channel as one arriving from this player's client, on this thread. */
+    static void deliver(BotConnection conn, FMLProxyPacket out) {
         FMLProxyPacket in = new FMLProxyPacket(
             out.payload()
                 .copy(),

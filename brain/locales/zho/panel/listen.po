@@ -1,0 +1,17 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Listen for a reply (seconds)"
+msgstr "等回话（秒）"
+
+msgid "When it asks someone a question, it can listen for their reply: for this long, or until it has answered that reply, what they say wakes it without its name. 0: it never listens, and only its name wakes it."
+msgstr "它问了谁问题，可以等那个人回话：在这么长的时间里，或者到它处理完那次回话为止，那个人说的话不带名字也叫醒它。0：从不等回话，只有名字叫醒它。"
+
+msgid "When its name is called, or it is listening for a reply"
+msgstr "叫到名字，或者它在等回话"
+
+msgid "“When its name is called”: a public chat message wakes it only if it mentions its name or an alias, or comes from someone whose reply it asked to hear (when it asks a question, it can listen for that person’s answer). Any other message is only background (it sees it the next time it wakes; on the Chat page, the message notes why it did not wake). Whispers to it and messages from the panel always wake it."
+msgstr "“叫到名字”：公屏的一句话提到了它的名字或别名，或者是它要求听回话的人说的（它问了谁问题，可以等那个人回答），才叫醒它。其余的话只作背景（它下次醒来看得到；“对话”页那句话下面写着没叫醒的原因）。私聊它的、面板上说的总叫醒它。"

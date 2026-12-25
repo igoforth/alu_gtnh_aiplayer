@@ -24,6 +24,8 @@ public final class FillTask extends AreaTask {
     private ItemFilter item;
     /** The meta every block must come out with (which way stairs or logs face), or -1 for any. */
     private final int want;
+    /** The neighbour every block is placed against and the way the bot looks as it clicks; -1 for any. */
+    private final int against, look;
     /** Whether the item's variant was left to the bot and is still to be chosen (with {@link #want}). */
     private boolean open;
     private int stage;
@@ -39,6 +41,9 @@ public final class FillTask extends AreaTask {
         item = new ItemFilter(J.reqStr(params, "item"), J.i(params, "meta", -1), -1);
         want = Params.blockMeta(params);
         open = want >= 0 && item.meta < 0;
+        against = choice(params, "against", Placer.AGAINST);
+        look = choice(params, "look", Placer.LOOKS);
+        refuseBoth(want, against, look);
     }
 
     private boolean inShape(int x, int y, int z) {
@@ -79,7 +84,7 @@ public final class FillTask extends AreaTask {
                 if (chosen == null) return;
                 item = chosen;
             }
-            Act a = placeCell(current, item, want);
+            Act a = placeCell(current);
             if (a == Act.BUSY || a == Act.FAILED) return;
             if (a == Act.NEED_MATERIAL) {
                 int missing = targets.size() + deferred.size() + 1;
@@ -90,6 +95,26 @@ public final class FillTask extends AreaTask {
             progressDone = placed;
         }
         if (!nextTarget()) stage = 2;
+    }
+
+    @Override
+    protected ItemFilter itemFor(int[] cell) {
+        return item;
+    }
+
+    @Override
+    protected int wantFor(int[] cell) {
+        return want;
+    }
+
+    @Override
+    protected int againstFor(int[] cell) {
+        return against;
+    }
+
+    @Override
+    protected int lookFor(int[] cell) {
+        return look;
     }
 
     @Override

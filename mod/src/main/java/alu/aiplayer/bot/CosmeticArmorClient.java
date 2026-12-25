@@ -79,7 +79,7 @@ final class CosmeticArmorClient implements ModClient {
 
     @Override
     public void keys(JsonArray out) {
-        out.add(ModClient.key(OPEN, "key.categories.inventory"));
+        ModClients.key(out, OPEN, "key.categories.inventory");
     }
 
     /** KeyHandler.handleEvent, and GuiCosArmorInventory.keyTyped for the same key on the mod's own screen. */

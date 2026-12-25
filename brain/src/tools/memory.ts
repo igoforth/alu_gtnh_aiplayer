@@ -6,10 +6,10 @@ import { errorText } from '../util.ts'
 export const remember: Tool = {
   name: 'remember',
   description:
-    'Save or overwrite a persistent note under a key. All notes are in your prompt on every turn, each with the date it was last saved, and share one size limit (a note that would exceed it is refused); they outlast restarts and the summarising of old history. Typical notes: places and what they are for, standing instructions from your owner, what you were in the middle of.',
+    "Save or overwrite a note of your own under a key, for the world you are in: the job you were given, what you are in the middle of, what to pick up next. Only you see your notes. All of them are in your prompt on every turn, each with the date it was last saved, and share one size limit (a note that would exceed it is refused); they outlast restarts and the summarising of old history, and another world has its own. Where things are and how they are arranged goes to the base's locations and setups (set_base_method), which the whole squad sees.",
   inputSchema: obj(
     {
-      key: str('Short name of the note, e.g. "home:base" or "job".', { maxLength: 64 }),
+      key: str('Short name of the note, e.g. "job" or "coke-oven".', { maxLength: 64 }),
       text: str('The note.', { maxLength: 1000 }),
     },
     ['key', 'text'],

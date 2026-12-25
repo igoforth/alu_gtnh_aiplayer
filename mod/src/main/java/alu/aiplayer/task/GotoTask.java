@@ -212,7 +212,12 @@ public final class GotoTask extends MoveTask {
     @Override
     protected JsonObject summary() {
         JsonObject o = super.summary();
-        if (o == null || y == null) return o;
+        if (o == null) return o;
+        // Arriving is being within range of what was asked for, not on it: say what that was and how far across the
+        // feet stopped from it, so that where the bot is cannot be taken for where it was sent.
+        double dx = bot.blockX() - x, dz = bot.blockZ() - z;
+        Json.put(o, "target", Json.of("x", x, "y", y, "z", z), "range", range, "distance", J.round(Math.sqrt(dx * dx + dz * dz)));
+        if (y == null) return o;
         // How far the feet are from the height asked for: above it is positive.
         return Json.put(o, "dy", bot.blockY() - y, "notTakenBack", toTakeBack == null ? null : Json.some(notReachedToTakeBack));
     }

@@ -120,6 +120,23 @@ class BridgeServerTest {
     }
 
     @Test
+    void helloSaysWhichWorldWhenItIsKnown() throws IOException {
+        JsonObject before = result(connect().hello(fileToken()));
+        assertFalse(before.has("worldId"));
+        assertFalse(before.has("worldName"));
+        server.setWorld("0b0e6c8e-6a2b-4b53-9d5c-3f2a8b1c7d10", "World");
+        JsonObject after = result(connect().hello(fileToken()));
+        assertEquals(
+            "0b0e6c8e-6a2b-4b53-9d5c-3f2a8b1c7d10",
+            after.get("worldId")
+                .getAsString());
+        assertEquals(
+            "World",
+            after.get("worldName")
+                .getAsString());
+    }
+
+    @Test
     void theFileTokenIsATool() throws IOException {
         Client c = connect();
         JsonObject hello = result(c.hello(fileToken()));

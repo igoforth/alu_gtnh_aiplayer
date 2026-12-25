@@ -32,7 +32,7 @@ export function firstLine(text: string, max: number): string {
   return line.length > max ? `${line.slice(0, max)}…` : line
 }
 
-/** The date in local time: 2026-11-12. */
+/** The date on the host's clock: 2026-11-12. For the names of the daily files; a date the model reads is dateText (time-zone.ts). */
 export function localDateKey(now: number): string {
   const d = new Date(now)
   const pad = (n: number) => String(n).padStart(2, '0')

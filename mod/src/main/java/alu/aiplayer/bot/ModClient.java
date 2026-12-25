@@ -6,28 +6,19 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.StatCollector;
 import net.minecraftforge.fluids.FluidTank;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 
 /**
  * What one mod's code in a player's game client does for that player: what its keys do, what its items do when
  * used in the air, what it does every tick, which of its buttons exist only in its drawing of a screen. A bot has no
  * client, so its body does these the way that mod's client code does them, sending the mod's own messages to the
- * server ({@link ModClients#send}). Each implementation names the client code it stands in for.
+ * server ({@link ModClients#send}). Each implementation names the client code it stands in for, and has only the
+ * parts its mod has.
  */
 interface ModClient {
-
-    /** One entry of {@link #keys}. */
-    static JsonObject key(String key, String category) {
-        return Json.of(
-            "key", key,
-            "name", StatCollector.translateToLocal(key),
-            "category", StatCollector.translateToLocal(category));
-    }
 
     /** A thing worn somewhere other than the armor slots, and the tanks it shows the player. */
     final class Worn {

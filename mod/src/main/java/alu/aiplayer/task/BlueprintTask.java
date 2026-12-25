@@ -25,8 +25,7 @@ import alu.aiplayer.world.BlueprintPlan;
 
 /**
  * Builds what a blueprint draws: first digs out the blocks that are in the way and that the caller offered up,
- * top layer first, then places the drawn blocks from the bottom up, fetching material from the supply containers
- * as it runs out. A block that faces one way or another by how it is placed (stairs, logs, slabs) is placed so that
+ * top layer first, then places the drawn blocks, fetching material from the supply containers as it runs out. A block that faces one way or another by how it is placed (stairs, logs, slabs) is placed so that
  * it comes out as drawn. Blocks that need a player's hand (anything with contents, a block whose placing code the
  * body cannot foresee) are left alone and reported, as is everything in the way that was not offered up.
  * <p>
@@ -46,9 +45,6 @@ public final class BlueprintTask extends ClearTask {
     private final Set<Integer> unavailable = new HashSet<>();
     /** Per kind, the cells left empty for want of material. */
     private final int[] starved;
-    private int failingLayer = Integer.MIN_VALUE;
-    private int layerFailures;
-    private boolean needsClimbingBlocks;
     private boolean relieved;
     private boolean finishing;
     /** Kinds there is no room to fetch for the moment, and the cells that wait for them. */
@@ -73,7 +69,6 @@ public final class BlueprintTask extends ClearTask {
         }
         setBox(plan.x1, plan.y1, plan.z1, plan.x2, plan.y2, plan.z2);
         rule = plan.breakRule();
-        placeFromAbove = true;
         materialIds = plan.materialIds();
         starved = new int[plan.blueprint.kinds.length];
     }
@@ -199,14 +194,14 @@ public final class BlueprintTask extends ClearTask {
                 } else {
                     int before = placed;
                     // A block that comes out one way or another by how it is placed is placed to come out as drawn.
-                    Act a = placeCell(current, kind.item, kind.facing ? kind.meta : -1);
+                    Act a = placeCell(current);
                     if (a == Act.BUSY || a == Act.FAILED) return;
                     if (a == Act.NEED_MATERIAL) {
                         needMaterial(kind);
                         return;
                     }
                     if (a == Act.OK) placedOrFound(w, x, y, z, placed > before);
-                    else if (a == Act.UNREACHABLE) tooFar(current);
+                    else if (a == Act.UNREACHABLE) skip(current, "unreachable");
                     else if (!gaveUp.contains(key(x, y, z))) deferred.add(current);
                 }
             } else if (s == BlueprintPlan.State.DONE) {
@@ -227,14 +222,40 @@ public final class BlueprintTask extends ClearTask {
             waiting = new ArrayList<>();
             postponed.clear();
         }
-        if (nextTarget()) note = "layer y=" + current[1];
-        else stage = 4;
+        if (!nextTarget()) stage = 4;
+        else if (current != null) note = "layer y=" + current[1];
+    }
+
+    @Override
+    protected ItemFilter itemFor(int[] cell) {
+        return plan.blueprint.kinds[cell[3]].item;
+    }
+
+    @Override
+    protected int wantFor(int[] cell) {
+        Blueprint.Kind kind = plan.blueprint.kinds[cell[3]];
+        return kind.facing ? kind.meta : -1;
+    }
+
+    /** Puts aside the cells of a kind there is none of, or no room to fetch for the moment, before choosing. */
+    @Override
+    protected int[] nextToPlace() {
+        for (int i = targets.size() - 1; i >= 0; i--) {
+            int[] t = targets.get(i);
+            if (unavailable.contains(t[3])) {
+                starved[t[3]]++;
+                gaveUp.add(key(t));
+            } else if (postponed.contains(t[3])) {
+                waiting.add(t);
+            } else continue;
+            take(targets, i);
+        }
+        return super.nextToPlace();
     }
 
     private void placedOrFound(World w, int x, int y, int z, boolean byThisBot) {
         if (plan.state(w, x, y, z) == BlueprintPlan.State.DONE) {
             progressSinceDeferral = true;
-            layerFailures = 0;
             return;
         }
         if (byThisBot) {
@@ -245,26 +266,6 @@ public final class BlueprintTask extends ClearTask {
         } else {
             skip(current, "something else is there");
         }
-    }
-
-    static final String LAYER_GIVEN_UP = "not tried: 3 cells of this layer in a row were unreachable";
-
-    private void tooFar(int[] cell) {
-        skip(cell, "unreachable");
-        if (nav.climbingBlocksWouldTake > 0 && Rules.scaffold(bot.player()) == null) needsClimbingBlocks = true;
-        if (cell[1] != failingLayer) {
-            failingLayer = cell[1];
-            layerFailures = 0;
-        }
-        if (++layerFailures < 3) return;
-        // Three in a row on one layer with nothing placed in between: the rest of it is most likely just as far
-        // out of reach, and finding that out cell by cell costs a path search each. Those cells were not tried,
-        // and the result says so: from somewhere else they may well be within reach.
-        targets.removeIf(t -> {
-            if (t[1] == failingLayer) skip(t, LAYER_GIVEN_UP);
-            return t[1] == failingLayer;
-        });
-        layerFailures = 0;
     }
 
     // ---- material -------------------------------------------------------------------------------------------

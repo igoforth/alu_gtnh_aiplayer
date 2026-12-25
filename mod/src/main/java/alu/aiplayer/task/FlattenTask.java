@@ -162,12 +162,11 @@ public final class FlattenTask extends ClearTask {
 
     private void fillTick() {
         if (current != null) {
-            ItemFilter material = material();
-            if (material == null) {
+            if (itemFor(current) == null) {
                 needMaterial();
                 return;
             }
-            Act a = placeCell(current, material, -1);
+            Act a = placeCell(current);
             if (a == Act.BUSY || a == Act.FAILED) return;
             if (a == Act.NEED_MATERIAL) {
                 needMaterial();
@@ -184,7 +183,8 @@ public final class FlattenTask extends ClearTask {
         return "nothing to place against";
     }
 
-    private ItemFilter material() {
+    @Override
+    protected ItemFilter itemFor(int[] cell) {
         EntityPlayerMP p = bot.player();
         for (String id : fillItems) {
             ItemFilter f = new ItemFilter(id, -1, -1);

@@ -2,7 +2,7 @@
 // full shapes.
 
 import type { Pos } from '@/lib/game'
-import type { Overview } from '@/lib/types'
+import type { Overview, WorldRef } from '@/lib/types'
 
 // ── Models: GET /api/providers and every endpoint that returns it ──
 
@@ -82,6 +82,7 @@ export interface Model {
   extraBody?: Record<string, unknown>
   options?: Options
   vision?: boolean
+  contextWindow?: number
 }
 
 /** A provider as the panel sees it: the key itself never comes back, only whether it is set and a mask. */
@@ -182,11 +183,21 @@ export interface ProfileOutcome {
   skin?: string | null
 }
 
+/** What is set once for the whole game server. timezone is an IANA name, empty for the host's zone, which hostTimezone names. */
+export interface ServerSettings {
+  timezone: string
+  hostTimezone: string
+}
+
 export interface BotData {
   bot: BotConfig
   defaultPersona: string
   /** Its place in a squad; null (or absent on older brains) for a bot in none. */
   squadRole?: 'leader' | 'member' | null
+  /** The world the game server has loaded, whose name and rules bot.environment holds; null (or absent on older brains) when the game's mod does not report it. */
+  world?: WorldRef | null
+  /** Absent on older brains, which read the host's clock. */
+  server?: ServerSettings
   /** Only in a save's answer that changed the name or the skin. */
   game?: ProfileOutcome
 }

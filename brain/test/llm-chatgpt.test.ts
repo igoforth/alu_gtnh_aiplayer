@@ -12,6 +12,7 @@ import { TOKEN_URL } from '../src/llm/chatgpt-auth.ts'
 import { LlmError, createClient, listAdapters, listRemoteModels, testConnection } from '../src/llm/index.ts'
 import type { GenerateRequest, LlmClient, Message, ProviderConfig, ToolSpec, UsageRecord } from '../src/llm/index.ts'
 import { FakeOpenAi, MODELS_URL, RESPONSES_URL, answer, apiError, completed, credentials, jsonResponse, messageItem, sse } from './fixture-chatgpt.ts'
+import { buildResponsesBody } from '../src/llm/responses.ts'
 import { tmpDir, user } from './helpers.ts'
 
 const TOOLS: ToolSpec[] = [
@@ -130,6 +131,25 @@ describe('the ChatGPT plan adapter: the request', () => {
       { type: 'function_call_output', call_id: 'call_b', output: [{ type: 'input_text', text: 'ERROR: no eyes' }, { type: 'input_image', image_url: 'data:image/jpeg;base64,VklFVw==' }] },
       { role: 'user', content: [{ type: 'input_text', text: 'task t1 ended' }] },
     ])
+  })
+
+  it('Tools found by search: the tools are the same before and after a search, alone or in the namespace, no deferred definition is sent, and the search result goes as its text', (t) => {
+    const s = setup(t)
+    assert.equal(s.client().loadsFoundTools, false)
+    const deferredTools: ToolSpec[] = [{ name: 'dig_blocks', description: 'Dig', inputSchema: { type: 'object', properties: {} } }]
+    const searched: Message[] = [
+      user('dig there'),
+      { role: 'assistant', content: [{ type: 'tool_call', id: 'call_f', name: 'say', input: { message: 'looking' } }] },
+      { role: 'user', content: [{ type: 'tool_result', toolCallId: 'call_f', content: 'Found 1 tool.\n\n## dig_blocks (terrain)', toolReferences: ['dig_blocks'] }] },
+    ]
+    for (const namespace of [undefined, { name: 'player', description: 'The tools.' }]) {
+      const opts = { model: 'gpt-test', opaqueProvider: 'chatgpt', replayReasoning: true, namespace }
+      const before = buildResponsesBody(request([user('dig there')], { deferredTools }), opts)
+      const after = buildResponsesBody(request(searched, { deferredTools }), opts)
+      assert.deepEqual(after.tools, before.tools)
+      assert.equal(JSON.stringify(after.tools).includes('dig_blocks'), false)
+      assert.deepEqual((after.input as unknown[]).at(-1), { type: 'function_call_output', call_id: 'call_f', output: 'Found 1 tool.\n\n## dig_blocks (terrain)' })
+    }
   })
 
   it('Leaves out what is not set: no instructions without a system prompt, no tools, no effort, no cache key', async (t) => {

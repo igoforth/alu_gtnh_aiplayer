@@ -15,12 +15,14 @@ import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.potion.PotionEffect;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.management.ServerConfigurationManager;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.FoodStats;
 import net.minecraft.util.IChatComponent;
 import net.minecraft.util.MathHelper;
+import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 
@@ -142,17 +144,57 @@ public final class Bot implements BotConnection.Listener {
         if (p.getHealth() <= 0.0F || p.isDead) return;
         motion.apply(p);
         step(scm, p);
+        // A client ends its flight when it touches the ground.
+        if (p == player() && p.onGround && p.capabilities.isFlying) fly(false);
         motion.clear();
+    }
+
+    /**
+     * Starts or ends the flight the game lets a player start by itself, as the second of two quick taps of jump does
+     * in a client: the client only tells the server, which allows flying to whoever may fly (creative mode, or
+     * something worn or carried that grants it). Returns whether the bot flies now.
+     */
+    public boolean fly(boolean flying) {
+        EntityPlayerMP p = player();
+        p.capabilities.isFlying = flying && p.capabilities.allowFlying;
+        return p.capabilities.isFlying;
+    }
+
+    /**
+     * Tells the game the body's fall, as a client's movement does, and for a landing, in the order a client's own
+     * simulation has it: what it lands on hears of the fall while the body still has the speed it came down with,
+     * and then of the body being in it, in the same tick. A block that throws a body back up (slime) works by those
+     * two calls together; the server's own move makes neither for a player.
+     */
+    private static void land(EntityPlayerMP p, double fromY, double falling) {
+        boolean landed = p.onGround && p.fallDistance > 0.0F && falling < 0;
+        if (!landed) {
+            p.handleFalling(p.posY - fromY, p.onGround);
+            return;
+        }
+        double rest = p.motionY;
+        p.motionY = falling;
+        p.handleFalling(p.posY - fromY, true);
+        p.motionY = rest;
+        net.minecraft.util.AxisAlignedBB box = p.boundingBox;
+        int y = MathHelper.floor_double(box.minY + 0.001);
+        for (int x = MathHelper.floor_double(box.minX + 0.001); x <= MathHelper.floor_double(box.maxX - 0.001); x++) {
+            for (int z = MathHelper.floor_double(box.minZ + 0.001); z <= MathHelper.floor_double(box.maxZ - 0.001); z++) {
+                if (p.worldObj.blockExists(x, y, z)) p.worldObj.getBlock(x, y, z).onEntityCollidedWithBlock(p.worldObj, x, y, z, p);
+            }
+        }
+        // Thrown back up: the tick's pull of gravity comes after that, as it does in a client.
+        if (p.motionY > rest) p.motionY = (p.motionY - 0.08) * 0.98;
     }
 
     /** One tick of player physics, standing in for the movement packets a client would send. */
     private void step(ServerConfigurationManager scm, EntityPlayerMP p) {
         if (!conn.confirmTeleport()) {
-            double ox = p.posX, oy = p.posY, oz = p.posZ;
+            double ox = p.posX, oy = p.posY, oz = p.posZ, falling = p.motionY;
             p.onUpdateEntity();
             if (p != player() || p.isDead) return;
             if (hunger) p.addMovementStat(p.posX - ox, p.posY - oy, p.posZ - oz);
-            p.handleFalling(p.posY - oy, p.onGround);
+            land(p, oy, falling);
         }
         scm.updatePlayerPertinentChunks(p);
         // Chunks queued here would be serialized for a client that does not exist.
@@ -162,7 +204,8 @@ public final class Bot implements BotConnection.Listener {
     private void applySettings() {
         EntityPlayerMP p = player();
         p.stepHeight = 0.5F;
-        p.capabilities.disableDamage = invulnerable;
+        // The setting adds immunity; a bot in creative mode keeps the immunity of that mode with the setting off.
+        p.capabilities.disableDamage = invulnerable || p.theItemInWorldManager.isCreative();
         FoodStats food = p.getFoodStats();
         if (!hunger && (food.getFoodLevel() < 20 || food.getSaturationLevel() < 2.0F)) {
             NBTTagCompound tag = new NBTTagCompound();
@@ -539,6 +582,15 @@ public final class Bot implements BotConnection.Listener {
         }
         JsonArray armor = new JsonArray();
         for (ItemStack s : p.inventory.armorInventory) armor.add(described(s));
+        JsonArray effects = new JsonArray();
+        for (Object e : p.getActivePotionEffects()) {
+            PotionEffect effect = (PotionEffect) e;
+            effects.add(
+                Json.of(
+                    "name", StatCollector.translateToLocal(effect.getEffectName()),
+                    "level", effect.getAmplifier() + 1,
+                    "seconds", effect.getDuration() / 20));
+        }
         double above = aboveGround(p);
         return Json.put(
             o,
@@ -548,12 +600,18 @@ public final class Bot implements BotConnection.Listener {
             "yaw", J.round(MathHelper.wrapAngleTo180_float(p.rotationYaw)),
             "pitch", J.round(p.rotationPitch),
             "onGround", p.onGround,
+            "canFly", Json.flag(p.capabilities.allowFlying),
+            "flying", Json.flag(p.capabilities.isFlying),
             "sprinting", p.isSprinting(),
             "inWater", p.isInWater(),
             "health", J.round(p.getHealth()),
             "maxHealth", J.round(p.getMaxHealth()),
             "food", p.getFoodStats().getFoodLevel(),
             "xpLevel", p.experienceLevel,
+            "effects", Json.some(effects),
+            // How fast it walks against a player with nothing acting on them: effects, what it wears and what mods add
+            // all end up in this one number. A run is on top of it.
+            "walkSpeed", J.round(motion.pace(p)),
             "heldSlot", p.inventory.currentItem,
             "held", described(p.inventory.getCurrentItem()),
             "inventory", inv,
@@ -591,9 +649,9 @@ public final class Bot implements BotConnection.Listener {
         return MathHelper.floor_double(player().posX);
     }
 
-    /** The cell the feet are in. The small offset keeps a bot standing exactly on a block top in the cell above. */
+    /** The cell the feet are in, by the rule the planner goes by. */
     public int blockY() {
-        return MathHelper.floor_double(player().posY + 0.01);
+        return NavWorld.feetCell(player().posY);
     }
 
     public int blockZ() {
@@ -612,9 +670,9 @@ public final class Bot implements BotConnection.Listener {
         return open;
     }
 
-    /** The cell the feet are in, {x, y, z}. */
+    /** The cell the feet are in by the rule the planner goes by, {x, y, z}. */
     public static int[] feet(EntityPlayerMP p) {
-        return new int[] { MathHelper.floor_double(p.posX), MathHelper.floor_double(p.posY + 0.01), MathHelper.floor_double(p.posZ) };
+        return new int[] { MathHelper.floor_double(p.posX), NavWorld.feetCell(p.posY), MathHelper.floor_double(p.posZ) };
     }
 
     /** The cell the feet are in, as JSON. */

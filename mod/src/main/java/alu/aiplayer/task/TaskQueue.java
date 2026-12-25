@@ -112,9 +112,16 @@ public final class TaskQueue {
     }
 
     public void tick() {
+        // A task that ends without using its tick hands the tick to the one behind it. Each round takes a task out of
+        // the queue, which holds at most MAX_QUEUED.
+        while (runActive() && !queue.isEmpty()) {}
+    }
+
+    /** One task's share of a tick. Returns whether that task ended and left the tick unused. */
+    private boolean runActive() {
         if (active == null) {
             active = queue.pollFirst();
-            if (active == null) return;
+            if (active == null) return false;
             active.state = Task.State.RUNNING;
             active.startedAt = System.currentTimeMillis();
             active.startDim = bot.player().dimension;
@@ -127,10 +134,11 @@ public final class TaskQueue {
             active.fail("interrupted", "the bot was moved to another dimension");
         }
         if (!active.finished()) attempt(active::tick, "Task {} crashed");
-        if (active.finished()) {
-            endActive();
-            listener.onQueueChanged(bot);
-        }
+        if (!active.finished()) return false;
+        boolean unused = active.state == Task.State.DONE && active.leftTickUnused();
+        endActive();
+        listener.onQueueChanged(bot);
+        return unused;
     }
 
     /** Runs a step of the active task, which fails when the step throws. */

@@ -1,5 +1,8 @@
 package alu.aiplayer.nav;
 
+import java.util.Arrays;
+import java.util.List;
+
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.MathHelper;
@@ -23,6 +26,9 @@ public abstract class Goal {
         return reached(feet[0], feet[1], feet[2]);
     }
 
+    /** How far from the middle of its last cell a walk may end. */
+    private static final double ARRIVAL = 0.3;
+
     /** Pickup uses the player's collision query, not the map destination's symmetric height slack. */
     public static Goal pickup(final EntityPlayerMP p, final AxisAlignedBB item) {
         final double half = p.width / 2.0;
@@ -30,8 +36,11 @@ public abstract class Goal {
 
             @Override
             public boolean reached(int x, int y, int z) {
+                // The cell the body is in counts as it stands there, which may be off the middle. Any other cell is
+                // one it walks to, and it ends a walk within ARRIVAL of the middle: in range from all of that.
+                if (Arrays.equals(new int[] { x, y, z }, Bot.feet(p))) return reached(p);
                 return AxisAlignedBB.getBoundingBox(x + 0.5 - half, y, z + 0.5 - half, x + 0.5 + half, y + p.height, z + 0.5 + half)
-                    .expand(1, 0.5, 1).intersectsWith(item);
+                    .expand(1 - ARRIVAL, 0.5, 1 - ARRIVAL).intersectsWith(item);
             }
 
             @Override
@@ -126,11 +135,8 @@ public abstract class Goal {
             int dy = by - y;
             // Reach extends about five blocks up from the feet and three down.
             int vert = dy > 5 ? dy - 5 : (dy < -3 ? -3 - dy : 0);
-            return flat(x, z) * WALK + vert * 6.0;
-        }
-
-        int flat(int x, int z) {
-            return Math.max(0, Math.abs(x - bx) + Math.abs(z - bz) - 4);
+            int flat = Math.max(0, Math.abs(x - bx) + Math.abs(z - bz) - 4);
+            return flat * WALK + vert * 6.0;
         }
     }
 
@@ -159,29 +165,27 @@ public abstract class Goal {
         };
     }
 
-    /**
-     * Somewhere to put a block from that is not below it: within reach, out of its cell, feet at its level or
-     * higher. Building this way a bot cannot close a floor or a roof over its own head.
-     */
-    public static Goal reachFromAbove(final int bx, final int by, final int bz) {
-        return new Touch(bx, by, bz) {
+    /** Any one of several goals: there once one of them is, and as far off as the nearest. */
+    public static Goal any(final List<Goal> goals) {
+        return new Goal() {
 
             @Override
-            boolean suits(EntityPlayerMP p) {
-                return p.posY >= by && !Placer.bodyIntersects(p, bx, by, bz);
+            public boolean reached(EntityPlayerMP p) {
+                for (Goal g : goals) if (g.reached(p)) return true;
+                return false;
             }
 
             @Override
-            boolean suits(int x, int y, int z) {
-                return y >= by && !(x == bx && z == bz && y == by);
+            public boolean reached(int x, int y, int z) {
+                for (Goal g : goals) if (g.reached(x, y, z)) return true;
+                return false;
             }
 
             @Override
             public double heuristic(int x, int y, int z) {
-                int dy = by - y;
-                // Every block of height still to gain costs a jump at the least; saying so keeps the search from
-                // wandering the ground when the only way is up.
-                return flat(x, z) * WALK + (dy > 0 ? dy * 9.0 : (dy < -3 ? (-3 - dy) * 2.0 : 0.0));
+                double least = Double.MAX_VALUE;
+                for (Goal g : goals) least = Math.min(least, g.heuristic(x, y, z));
+                return least;
             }
         };
     }

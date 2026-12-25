@@ -10,22 +10,27 @@ import alu.aiplayer.bot.Json;
 import alu.aiplayer.nav.Goal;
 import alu.aiplayer.nav.Navigator;
 import alu.aiplayer.nav.Rules;
+import alu.aiplayer.util.J;
 
 /** Base for tasks that are mostly about walking somewhere. */
 abstract class MoveTask extends Task {
 
     protected Navigator nav;
     protected final Travel travel;
+    /** False keeps a bot that may fly on foot. */
+    private final boolean fly;
 
     MoveTask(String type, JsonObject params) {
         super(type, params);
         travel = new Travel(params);
+        fly = J.bool(params, "fly", true);
     }
 
     @Override
     public void start(alu.aiplayer.bot.Bot bot) {
         super.start(bot);
         nav = travel.navigator(bot);
+        nav.flight(fly);
         // Not allowed to stack blocks, a walk that finds no way finds out whether stacking them would have done.
         nav.explainClimbing(!travel.climb);
     }
@@ -46,8 +51,9 @@ abstract class MoveTask extends Task {
             ? "; the bot carries none of the blocks it climbs with (" + String.join(", ", AiPlayerMod.config().fillerBlocks)
                 + ")"
             : "";
-        return "no way there without stacking blocks to climb on; one that stacks " + nav.climbingBlocksWouldTake
-            + " exists (climb: true allows stacking them)"
+        // What stops the walk on foot first: that is what was asked. That stacking blocks would do comes after.
+        return "no way to get there" + (nav.closest == null ? "" : ": " + nav.closest)
+            + "; a way that stacks " + nav.climbingBlocksWouldTake + " blocks to climb on exists (climb: true allows it)"
             + carry;
     }
 

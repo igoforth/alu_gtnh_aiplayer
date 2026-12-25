@@ -1,10 +1,12 @@
 package alu.aiplayer.task;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +28,7 @@ import alu.aiplayer.act.ContainerSession;
 import alu.aiplayer.act.Digger;
 import alu.aiplayer.act.Inventories;
 import alu.aiplayer.act.ItemFilter;
+import alu.aiplayer.act.Machines;
 import alu.aiplayer.act.Orientation;
 import alu.aiplayer.act.Placer;
 import alu.aiplayer.act.Reach;
@@ -110,12 +113,6 @@ abstract class AreaTask extends Task {
 
     /** Why the last trip to a supply container went wrong, if one did. */
     protected String supplyProblem;
-
-    /**
-     * Set by tasks that build upward: a block is then only placed from a footing at its own level or higher, so
-     * the bot ends up on top of what it builds instead of sealed in underneath.
-     */
-    protected boolean placeFromAbove;
 
     private ContainerTrip trip;
     private Runnable afterTrip;
@@ -415,6 +412,11 @@ abstract class AreaTask extends Task {
         return cellWhy.getOrDefault(key(c), plain);
     }
 
+    /** Keeps what a cell that is put off is waiting for, for the result if it is given up on in the end. */
+    protected void waitsFor(int[] c, String why) {
+        cellWhy.put(key(c), why);
+    }
+
     /** Placed blocks that came out with another meta than the one wanted: {x, y, z, want, got}. */
     private final JsonArray cameOut = new JsonArray();
     private int cameOutCount;
@@ -424,12 +426,73 @@ abstract class AreaTask extends Task {
         if (cameOut.size() < 12) cameOut.add(Json.put(Json.pos(c), "want", want, "got", got, "why", why));
     }
 
+    /** One of the names a parameter may have, as its index; -1 when it is not given. */
+    protected static int choice(JsonObject o, String key, String[] names) {
+        if (!J.has(o, key)) return -1;
+        int i = Arrays.asList(names)
+            .indexOf(J.reqStr(o, key));
+        if (i < 0) throw new IllegalArgumentException(key + " is one of " + String.join(", ", names));
+        return i;
+    }
+
+    protected static void refuseBoth(int want, int against, int look) {
+        if (want >= 0 && (against >= 0 || look >= 0)) {
+            throw new IllegalArgumentException(
+                "blockMeta makes the body choose the click and the look itself; give it, or against and look, not both");
+        }
+    }
+
+    /** How blocks placed against a chosen neighbour or with a chosen look turned out: {x, y, z, block, …}. */
+    private final JsonArray cameOutAs = new JsonArray();
+    private int cameOutAsCount;
+    private static final int CAME_OUT_AS_LISTED = 32;
+
+    private void cameOutAs(World w, int x, int y, int z) {
+        cameOutAsCount++;
+        if (cameOutAs.size() >= CAME_OUT_AS_LISTED) return;
+        JsonObject o = Json.put(J.pos(x, y, z), "block", Names.blockId(w.getBlock(x, y, z)) + "/" + w.getBlockMetadata(x, y, z));
+        JsonObject more = Machines.placedAs(w.getTileEntity(x, y, z));
+        cameOutAs.add(more == null ? o : Json.copy(more, o));
+    }
+
+    // What a cell is placed with, for the tasks that place.
+
+    /** The item that goes into the cell; null when the bot has none of what may go there. */
+    protected ItemFilter itemFor(int[] cell) {
+        return null;
+    }
+
+    /** The meta the block must come out with; -1 for any. */
+    protected int wantFor(int[] cell) {
+        return -1;
+    }
+
+    /** The neighbour to click, an index in {@link Placer#AGAINST}; -1 for any. */
+    protected int againstFor(int[] cell) {
+        return -1;
+    }
+
+    /** The way to look as it clicks, an index in {@link Placer#LOOKS}; -1 for any. */
+    protected int lookFor(int[] cell) {
+        return -1;
+    }
+
+    /** What the click for a cell is on, in words. */
+    private static String clicked(int against) {
+        return against >= 0 ? "the block " + Placer.AGAINST[against] + " it" : "a block beside it";
+    }
+
     /**
-     * Places one block that has to come out with meta {@code want} (-1: any): the bot stands where its look and
-     * the face it clicks give that meta. A cell where no click can give it is skipped with the reason.
+     * Places the block that goes into a cell. One that has to come out with a given meta is placed from where the
+     * bot's look and the face it clicks give that meta; one that names a neighbour to click or a way to look, by
+     * clicking that neighbour while looking that way, from a spot the bot finds for it. A cell where no click can do
+     * it is skipped with the reason.
      */
-    protected Act placeCell(int[] c, ItemFilter item, int want) {
+    protected Act placeCell(int[] c) {
         int x = c[0], y = c[1], z = c[2];
+        ItemFilter item = itemFor(c);
+        int want = wantFor(c), against = againstFor(c), look = lookFor(c);
+        boolean chosenClick = against >= 0 || look >= 0;
         World w = bot.player().worldObj;
         EntityPlayerMP p = bot.player();
         if (p.isInWater()) bot.motion.jump = true;
@@ -457,21 +520,16 @@ abstract class AreaTask extends Task {
         ItemStack using = from < 0 ? null : p.inventory.mainInventory[from].copy();
         Placer.Result r;
         Placer.Facing facing = new Placer.Facing();
-        if (want >= 0) {
+        if (chosenClick) {
+            r = Placer.placeBy(bot, x, y, z, item, against, look, facing);
+        } else if (want >= 0) {
             if (w.blockExists(x, y, z) && !Placer.isReplaceable(w, x, y, z)
                 && w.getBlockMetadata(x, y, z) != want
                 && using != null
                 && w.getBlock(x, y, z) == Orientation.blockOf(using.getItem())) {
                 return skipped(c, "the same block is already there, as /" + w.getBlockMetadata(x, y, z) + " (not /" + want + ")");
             }
-            r = Placer.placeAs(bot, x, y, z, item, want, facing, placeFromAbove && bot.blockY() < y);
-        } else if (placeFromAbove && bot.blockY() < y) {
-            // Standing too low. Find out what a walk up there would be for before setting off.
-            if (!w.blockExists(x, y, z)) r = Placer.Result.OUT_OF_REACH;
-            else if (!Placer.isReplaceable(w, x, y, z)) r = Placer.Result.OCCUPIED;
-            else if (Inventories.find(p, item) < 0) r = Placer.Result.NO_ITEM;
-            else if (!Placer.hasSupport(w, x, y, z)) r = Placer.Result.NO_SUPPORT;
-            else r = Placer.Result.OUT_OF_REACH;
+            r = Placer.placeAs(bot, x, y, z, item, want, facing);
         } else {
             r = Placer.place(bot, x, y, z, item);
         }
@@ -487,9 +545,11 @@ abstract class AreaTask extends Task {
             case PLACED:
             case WRONG:
                 placed++;
+                walksFailed = 0;
                 if (using != null) placedItems.add(using, 1);
                 cooldown = PLACE_COOLDOWN;
                 if (r == Placer.Result.WRONG) cameOut(c, want, facing.got, facing.why);
+                if (chosenClick) cameOutAs(w, x, y, z);
                 return Act.OK;
             case OCCUPIED: {
                 Block there = w.getBlock(x, y, z);
@@ -524,18 +584,29 @@ abstract class AreaTask extends Task {
                     : r == Placer.Result.OFF_CENTRE ? "could not align with the required placement position" : "out of reach from the current position");
                 if (bump(x, y, z) > MAX_ATTEMPTS_PER_CELL) return Act.UNREACHABLE;
                 Goal goal = null;
-                if (want >= 0 && using != null) {
-                    goal = Placer.facingGoal(w, x, y, z, using, want, placeFromAbove);
+                if (chosenClick) {
+                    if (!Placer.roomToClick(w, x, y, z, against, look)) {
+                        return skipped(c, "nowhere to stand for it: every place within reach from which the click is on " + clicked(against)
+                            + (look >= 0 ? " while looking " + Placer.LOOKS[look] : "") + " is taken up by blocks");
+                    }
+                    String noFooting = noFootingToClick(c);
+                    if (noFooting != null) return skipped(c, noFooting);
+                    goal = Placer.clickGoal(w, x, y, z, against, look);
+                    cellWhy.put(
+                        key(c),
+                        "unreachable: found nowhere to stand that is in reach of " + clicked(against)
+                            + (look >= 0 ? " and looks " + Placer.LOOKS[look] + " at it" : ""));
+                } else if (want >= 0 && using != null) {
+                    goal = Placer.facingGoal(w, x, y, z, using, want);
                     if (goal != null) {
-                        String look = Placer.lookNeeded(w, x, y, z, using, want);
+                        String needed = Placer.lookNeeded(w, x, y, z, using, want);
                         cellWhy.put(
                             key(c),
                             "unreachable: found nowhere to stand that is in reach and gives /" + want
-                                + (look == null ? "" : " (" + look + ")")
-                                + (placeFromAbove ? ", with the feet no lower than the block" : ""));
+                                + (needed == null ? "" : " (" + needed + ")"));
                     }
                 }
-                if (goal == null) goal = placeFromAbove ? Goal.reachFromAbove(x, y, z) : Goal.reach(x, y, z, true);
+                if (goal == null) goal = Goal.reach(x, y, z, true);
                 nav.go(goal, rule);
                 walking = true;
                 return Act.BUSY;
@@ -581,7 +652,10 @@ abstract class AreaTask extends Task {
         return why(cell, "nothing to place against");
     }
 
-    /** Makes the next cell to place the current one. False when there is none left that can be placed. */
+    /**
+     * Makes the next cell to place the current one; it stays null while the bot walks to where some can be placed.
+     * False when there is none left that can be placed.
+     */
     protected final boolean nextTarget() {
         if (targets.isEmpty()) {
             if (deferred.isEmpty() || !progressSinceDeferral) {
@@ -594,8 +668,172 @@ abstract class AreaTask extends Task {
             deferred = new ArrayList<>();
             progressSinceDeferral = false;
         }
-        current = takeNearest(targets, true);
+        current = nextToPlace();
         return true;
+    }
+
+    // ---- choosing the next cell to place --------------------------------------------------------------------
+
+    /** How many cells one walk is planned for: the search ends wherever the first of them can be placed from. */
+    private static final int WALK_CELLS = 24;
+    /** How many blocks of distance a layer of height counts for when choosing them: low work goes first. */
+    private static final double LAYER_WEIGHT = 6.0;
+    private static final int WALKS_BEFORE_GIVING_UP = 3;
+    static final String NOT_TRIED = "not tried: no way was found to any of the " + WALK_CELLS * WALKS_BEFORE_GIVING_UP
+        + " nearest and lowest cells before these";
+
+    /** On the way to where some of the cells still to do are within reach, and which cells the walk is for. */
+    private boolean walkingToWork;
+    private List<int[]> walkedFor;
+    private int walksFailed;
+    /** A way to cells was found that stacks blocks to climb on, and the bot carries none. */
+    protected boolean needsClimbingBlocks;
+
+    /**
+     * The next cell to place, taken out of the targets, chosen as a player builds: from where the bot stands,
+     * the lowest cell within reach that a try settles, and of those the nearest; and when nothing is within reach,
+     * a walk to wherever any of the nearest and lowest of the rest can be placed from, one search for many cells at
+     * once. Null while that walk goes on, and when it found no way: then the cells it was for are skipped, and
+     * after three such walks in a row with nothing placed in between, the rest too, untried. Cells with nothing to
+     * go against yet are deferred.
+     */
+    protected int[] nextToPlace() {
+        if (walkingToWork) {
+            Navigator.Status st = nav.tick();
+            if (st == Navigator.Status.WORKING) return null;
+            walkingToWork = false;
+            if (st == Navigator.Status.FAILED) {
+                noWayToAny();
+                return null;
+            }
+        }
+        int[] cell = takeWithinReach();
+        if (cell == null && walkedFor != null) {
+            // The walk ended and still nothing is within reach: take the cells it was for one at a time.
+            walkedFor.retainAll(targets);
+            cell = takeNearest(walkedFor, true);
+            targets.remove(cell);
+        }
+        walkedFor = null;
+        if (cell == null) walkToWork();
+        return cell;
+    }
+
+    private double eyesDistanceSq(int[] c) {
+        EntityPlayerMP p = bot.player();
+        return Reach.distanceSq(p.posX, p.posY + Reach.EYE_HEIGHT, p.posZ, c[0], c[1], c[2]);
+    }
+
+    /** Takes a cell out of a list whose order does not matter. */
+    protected static int[] take(List<int[]> cells, int i) {
+        int[] c = cells.get(i);
+        cells.set(i, cells.get(cells.size() - 1));
+        cells.remove(cells.size() - 1);
+        return c;
+    }
+
+    private int[] takeWithinReach() {
+        // A block is placed by clicking the one beside it: the cell itself may be a block further than the arm goes.
+        double far = (Reach.BLOCK_REACH + 1) * (Reach.BLOCK_REACH + 1);
+        int best = -1, lowest = 0;
+        double bestDist = 0;
+        for (int i = 0; i < targets.size(); i++) {
+            int[] t = targets.get(i);
+            double d = eyesDistanceSq(t);
+            if (d > far || best >= 0 && (t[1] > lowest || t[1] == lowest && d >= bestDist)) continue;
+            if (!Placer.settlesFromHere(bot, t[0], t[1], t[2], itemFor(t), wantFor(t), againstFor(t), lookFor(t))) continue;
+            best = i;
+            lowest = t[1];
+            bestDist = d;
+        }
+        return best < 0 ? null : take(targets, best);
+    }
+
+    /** Sets off to where the nearest and lowest cells that have something to go against can be placed from. */
+    private void walkToWork() {
+        if (targets.isEmpty()) return;
+        EntityPlayerMP p = bot.player();
+        World w = p.worldObj;
+        final Map<int[], Double> score = new IdentityHashMap<>();
+        for (int[] t : targets) score.put(t, t[1] * LAYER_WEIGHT + Math.sqrt(eyesDistanceSq(t)));
+        List<int[]> order = new ArrayList<>(targets);
+        order.sort(Comparator.comparing(score::get));
+        List<Goal> goals = new ArrayList<>();
+        List<int[]> cells = new ArrayList<>();
+        // Cells whose click no walk can end at, as things stand, and why. Looked into for the first few cells only.
+        Map<int[], String> noFooting = new LinkedHashMap<>();
+        int looked = 0;
+        for (int[] t : order) {
+            if (cells.size() >= WALK_CELLS) break;
+            Goal g = null;
+            ItemFilter item = itemFor(t);
+            int want = wantFor(t), against = againstFor(t), look = lookFor(t);
+            if (against >= 0 || look >= 0) {
+                g = Placer.clickGoal(w, t[0], t[1], t[2], against, look);
+                String why = g != null && looked++ < WALK_CELLS ? noFootingToClick(t) : null;
+                if (why != null) {
+                    noFooting.put(t, why);
+                    continue;
+                }
+            } else {
+                int slot = want >= 0 && item != null ? Inventories.find(p, item) : -1;
+                if (slot >= 0) g = Placer.facingGoal(w, t[0], t[1], t[2], p.inventory.mainInventory[slot], want);
+                if (g == null) g = Placer.supportGoal(w, t[0], t[1], t[2]);
+            }
+            if (g == null) continue;
+            goals.add(g);
+            cells.add(t);
+        }
+        if (cells.isEmpty()) {
+            // Nothing a walk could be for: cells no click can be made for are settled now. While other cells can be
+            // walked to they wait instead, since what is placed first may be what they are clicked from.
+            noFooting.forEach((c, why) -> {
+                targets.remove(c);
+                skip(c, why);
+            });
+            if (!noFooting.isEmpty()) return;
+            // None of what is left has anything to go against yet.
+            deferred.addAll(targets);
+            targets.clear();
+            return;
+        }
+        walkedFor = cells;
+        nav.go(Goal.any(goals), rule);
+        walkingToWork = true;
+    }
+
+    /**
+     * Why no walk can end where the click for a cell is made from: none of the cells with the eyes in reach of the
+     * face has a floor, and the bot stacks no blocks to stand on. Null when one has, or when it may stack blocks and
+     * carries some, which is then the search's to work out.
+     */
+    private String noFootingToClick(int[] c) {
+        EntityPlayerMP p = bot.player();
+        if (travel.climb && Rules.scaffold(p) != null) return null;
+        // A bot the game lets fly needs no floor.
+        if (p.capabilities.allowFlying) return null;
+        int look = lookFor(c);
+        Placer.Footing f = Placer.footingToClick(p.worldObj, p, c[0], c[1], c[2], againstFor(c), look);
+        if (f.any || f.cells == 0) return null;
+        return "nothing to stand on for it: the click on " + clicked(againstFor(c))
+            + (look >= 0 ? " while looking " + Placer.LOOKS[look] : "")
+            + " can only be made with the feet at y " + f.lowest + (f.highest > f.lowest ? " to " + f.highest : "")
+            + ", and no place within reach at those heights has a floor; "
+            + (travel.climb ? "the bot carries no blocks to stack and stand on" : "stacking blocks to stand on is off (climb)");
+    }
+
+    /** The search found no way to stand within reach of any cell the walk was for. */
+    private void noWayToAny() {
+        String why = nav.failCode + ": " + nav.failMessage;
+        if (nav.climbingBlocksWouldTake > 0 && Rules.scaffold(bot.player()) == null) needsClimbingBlocks = true;
+        for (int[] c : walkedFor) if (targets.remove(c)) skip(c, why);
+        walkedFor = null;
+        if (++walksFailed < WALKS_BEFORE_GIVING_UP) return;
+        // Further off and higher than all of those: most likely as far out of reach, and each search for a way
+        // costs time. Those cells were not tried, and the result says so.
+        for (int[] t : targets) skip(t, NOT_TRIED);
+        targets.clear();
+        walksFailed = 0;
     }
 
     /** What the placed blocks were placed from, by kind: the variants that actually went in. */
@@ -603,7 +841,6 @@ abstract class AreaTask extends Task {
 
     /** Removes and returns the target nearest to the bot's eyes; with {@code lowestFirst}, among the lowest layer. */
     protected int[] takeNearest(List<int[]> targets, boolean lowestFirst) {
-        EntityPlayerMP p = bot.player();
         int lowest = Integer.MAX_VALUE;
         if (lowestFirst) for (int[] t : targets) lowest = Math.min(lowest, t[1]);
         int best = -1;
@@ -611,18 +848,13 @@ abstract class AreaTask extends Task {
         for (int i = 0; i < targets.size(); i++) {
             int[] t = targets.get(i);
             if (lowestFirst && t[1] != lowest) continue;
-            double d = Reach.distanceSq(p.posX, p.posY + Reach.EYE_HEIGHT, p.posZ, t[0], t[1], t[2]);
+            double d = eyesDistanceSq(t);
             if (d < bestDist) {
                 bestDist = d;
                 best = i;
             }
         }
-        if (best < 0) return null;
-        int[] t = targets.get(best);
-        int last = targets.size() - 1;
-        targets.set(best, targets.get(last));
-        targets.remove(last);
-        return t;
+        return best < 0 ? null : take(targets, best);
     }
 
     // ---- errands --------------------------------------------------------------------------------------------
@@ -981,6 +1213,8 @@ abstract class AreaTask extends Task {
             "collectionProblem", collectionProblem,
             "collectionSweeps", Json.some(collectionSweeps),
             "placedItems", Json.some(placedItems.toJson()),
+            "cameOutAs", Json.some(cameOutAs),
+            "cameOutAsNotListed", Json.some(cameOutAsCount - cameOutAs.size()),
             "cameOutDifferent", Json.some(cameOutCount),
             "cameOutExamples", Json.some(cameOut));
         if (!skipCounts.isEmpty()) {
