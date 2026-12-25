@@ -210,4 +210,35 @@ describe('the player head', () => {
     view.rerender(<PlayerHead name="Alu" skin={null} scale={2} />)
     assert.ok(lastPicture(canvas).every((d) => d.op === 'fillRect'))
   })
+
+  it('a picture that could not be loaded is asked for again while the head is shown, and drawn once it loads', async () => {
+    vi.useFakeTimers()
+    try {
+      loads = 'error'
+      const src = '/api/bot/skin.png?bot=m1'
+      const view = render(<PlayerHead name="Beta" skin={src} scale={2} />)
+      const canvas = head(view.container)
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      assert.equal(images.length, 1)
+      assert.deepEqual(pictureOps(canvas), [])
+      // The second failure doubles the wait
+      await act(() => vi.advanceTimersByTimeAsync(2000))
+      assert.equal(images.length, 2)
+      await act(() => vi.advanceTimersByTimeAsync(2000))
+      assert.equal(images.length, 2)
+      loads = { width: 64, height: 64 }
+      await act(() => vi.advanceTimersByTimeAsync(2000))
+      assert.equal(images.length, 3)
+      assert.equal(pictureOps(canvas).length, 2)
+      // A head that is gone asks no more
+      loads = 'error'
+      const other = render(<PlayerHead name="Gamma" skin="/api/bot/skin.png?bot=m2" scale={2} />)
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      other.unmount()
+      await act(() => vi.advanceTimersByTimeAsync(120_000))
+      assert.equal(images.length, 4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
