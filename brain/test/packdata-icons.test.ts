@@ -62,17 +62,14 @@ describe('item icons: which number each thing has', () => {
 })
 
 describe("item icons: rather none than ones that don't match the item table", () => {
-  it('The number in the atlas differs from the lines of the item table (not from the same export): it counts as no icons, with the reason in the log', () => {
-    const p = pack({}, { items: [...ITEMS, { id: 'mod:new', meta: 0, name: '新加的' }] })
+  it.each([
+    ['The number in the atlas differs from the lines of the item table (not from the same export): it counts as no icons, with the reason in the log',
+      [...ITEMS, { id: 'mod:new', meta: 0, name: '新加的' }], /the atlas has 6 icons and the item table \(items\.jsonl\) 7 lines/],
+    ["The same number of lines in another order (itemsSha1 doesn't match): it counts as no icons", [ITEMS[1]!, ITEMS[0]!, ...ITEMS.slice(2)], /itemsSha1 differs/],
+  ])('%s', (_, items, reason) => {
+    const p = pack({}, { items })
     assert.equal(loadItemIcons(p.dir, (m) => p.logs.push(m)), undefined)
-    assert.match(p.logs.join('\n'), /the atlas has 6 icons and the item table \(items\.jsonl\) 7 lines/)
-  })
-
-  it("The same number of lines in another order (itemsSha1 doesn't match): it counts as no icons", () => {
-    const swapped = [ITEMS[1]!, ITEMS[0]!, ...ITEMS.slice(2)]
-    const p = pack({}, { items: swapped })
-    assert.equal(loadItemIcons(p.dir, (m) => p.logs.push(m)), undefined)
-    assert.match(p.logs.join('\n'), /itemsSha1 differs/)
+    assert.match(p.logs.join('\n'), reason)
   })
 
   it('No icons directory, a missing picture or a broken description file: all count as no icons, without an error', () => {
