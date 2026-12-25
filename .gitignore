@@ -31,3 +31,5 @@ __pycache__/
 /brain/panel/*.tsbuildinfo
 # the packed brain that `pnpm dist` writes
 /brain/dist/
+# the model's text in one file for editing (pnpm prompts:export), written back with pnpm prompts:apply
+/brain/prompt-book.md

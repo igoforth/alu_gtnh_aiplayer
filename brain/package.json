@@ -28,7 +28,9 @@
     "check:fix": "biome check --write .",
     "translations:collect": "node scripts/i18n/collect.ts",
     "translations:check": "node scripts/i18n/collect.ts --check",
-    "translations:add": "node scripts/i18n/add.ts"
+    "translations:add": "node scripts/i18n/add.ts",
+    "prompts:export": "node scripts/prompt-book.ts export",
+    "prompts:apply": "node scripts/prompt-book.ts apply"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",

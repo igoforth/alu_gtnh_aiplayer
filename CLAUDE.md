@@ -65,6 +65,8 @@ cd brain && pnpm translations:check         # every key translated, none called 
 cd brain && pnpm lint                       # Biome lint; the formatter is off so the code keeps upstream's hand formatting, except in panel/ (pnpm check:fix formats it)
 cd brain && pnpm translations:collect       # regenerate locales/*.pot after changing any _() / N_() text
 cd brain && pnpm translations:check         # templates current, every key translated, placeholders match, parts agree
+cd brain && pnpm prompts:export            # everything the model reads in English (prompts, manuals, tool descriptions, result formats) → brain/prompt-book.md, one file to edit
+cd brain && pnpm prompts:apply             # write the edited entries back to their files and source strings (--dry-run lists them); a changed catalog key keeps its Chinese
 cd mod && ./gradlew build                   # JDK 25; output in mod/build/libs/. Without -PbrainDist the jar carries no brain and says so when the server starts
 cd mod && ./gradlew build -PbrainDist=../brain/dist   # the jar with the packed brain inside (assets/aiplayer/brain.zip + runtime.json); what CI builds
 ```
