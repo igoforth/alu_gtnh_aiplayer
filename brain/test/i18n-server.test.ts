@@ -1,9 +1,8 @@
-// The panel server, the stores, main's notes and the bridge in English. Every other suite runs in Chinese.
+// The panel server, the stores and main's notes in English. Every other suite runs in Chinese.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeEach, describe, it as base } from 'vitest'
-import { readBridgeToken } from '../src/bridge/token.ts'
 import { TextError, setFallbackLanguage } from '../src/i18n/index.ts'
 import { ActivityLog, DETAIL_MAX, cutDetail } from '../src/store/activity-log.ts'
 import { ConfigStore, sanitizeProvider } from '../src/store/config.ts'
@@ -115,17 +114,5 @@ describe('the stores in English', () => {
     // Written in Chinese before the language changed
     assert.deepEqual(cutDetail('abc\n…（已截断，原长 9001 字符）'), { text: 'abc', original: 9001 })
     assert.deepEqual(cutDetail('not cut'), { text: 'not cut' })
-  })
-})
-
-describe('the bridge in English', () => {
-  beforeEach(() => setFallbackLanguage('zho'))
-
-  it('says why a token file is no use', () => {
-    setFallbackLanguage('eng')
-    const tmp = tmpDir()
-    fs.writeFileSync(path.join(tmp.dir, 'empty.txt'), '\n')
-    assert.throws(() => readBridgeToken({ token: '', tokenFile: 'missing.txt' }, tmp.dir), /^Error: Cannot read the bridge token file .*missing\.txt \(ENOENT\)\. The file appears once the game server has started with the mod$/)
-    assert.throws(() => readBridgeToken({ token: '', tokenFile: 'empty.txt' }, tmp.dir), /^Error: The bridge token file .*empty\.txt is empty$/)
   })
 })

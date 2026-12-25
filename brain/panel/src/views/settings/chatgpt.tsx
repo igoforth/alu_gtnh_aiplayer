@@ -43,7 +43,9 @@ function External({ href, children }: { href: string; children: string }) {
 function failureText(login: ChatGptLogin, _: Translate): string {
   switch (login.errorCode) {
     case 'plan_required':
-      return _('This ChatGPT plan does not include using it in other apps. OpenAI offers that with a paid plan (Go, Plus, Pro or Business).')
+      return _(
+        'ChatGPT registered this app but did not let it use your plan: its page says “A required permission is unavailable”. OpenAI offers this with a paid plan (Go, Plus, Pro or Business). After upgrading, continue below; the sign-in goes on with the same account. If you already pay, the browser was probably in another account or workspace: use a different account.',
+      )
     case 'plan_not_granted':
       return _('You signed in, but did not allow this app to use your ChatGPT plan. Without that it cannot call a model.')
     case 'declined':
@@ -81,26 +83,16 @@ function Notice({ owners }: { owners: string[] }) {
         <li>
           {withLink(
             _(
-              'OpenAI’s {{terms}} apply to you. They say: “Requests must be for the authenticated user and arise from their activity or expressly authorized automations or background processes. Obtain express consent before background use. Another user’s activity must not trigger requests to the authenticated user’s account.” And they forbid “Using one user’s subscription to fulfill another user’s requests.”',
+              'OpenAI’s {{terms}} apply to you. They say: “Requests must be for the authenticated user and arise from their activity or expressly authorized automations or background processes. Obtain express consent before background use. Another user’s activity must not trigger requests to the authenticated user’s account.” And they forbid “Using one user’s subscription to fulfill another user’s requests.” So put only your own player name in the owner list (Settings → Player).',
               { terms: LINK },
             ),
             <External href={TERMS_URL}>{_('Sign in with ChatGPT Terms')}</External>,
-          )}
-        </li>
-        <li>
-          {_(
-            'On a server with other players that means: put only your own player name in the owner list (Settings → Player). Then only you can direct the bot, and what others say never starts it thinking. With an empty list anyone who talks to it causes requests on your plan, and with other people on the list they do; the terms do not allow either.',
           )}{' '}
           <OwnersLine owners={owners} />
         </li>
         <li>
           {_(
             'The bot keeps working while you are away: tasks that end, reminders, watchers and squad members all make it think. The terms allow such background use only with your express consent, and agreeing below is that consent.',
-          )}
-        </li>
-        <li>
-          {_(
-            'The terms also want the brain to run on your own machine or on a server only you control, and the sign-in to be stored there. It is kept in the server’s aiplayer folder, readable by the account the server runs under, and goes nowhere else.',
           )}
         </li>
         <li>
@@ -136,18 +128,11 @@ function LoginSteps({ login }: { login: ChatGptLogin }) {
   }
   return (
     <div className="stack">
-      {login.leg === 2 ? (
-        <p className="notice warn" role="note">
-          {_(
-            'One more step. ChatGPT has registered this app for your account; the sign-in itself is the second page below. Open it and choose the same account.',
-          )}
-        </p>
-      ) : null}
       <ol>
         <li>
           {withLink(
             _('{{link}} in your browser, sign in and approve. ChatGPT asks what to call this app: keep “Alu AI Player”.', { link: LINK }),
-            <External href={login.url ?? ''}>{login.leg === 2 ? _('Open the second ChatGPT page') : _('Open the ChatGPT sign-in page')}</External>,
+            <External href={login.url ?? ''}>{_('Open the ChatGPT sign-in page')}</External>,
           )}
         </li>
         <li>

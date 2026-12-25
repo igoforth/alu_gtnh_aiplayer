@@ -75,11 +75,9 @@ export type LoginState = 'pending' | 'exchanging' | 'done' | 'failed' | 'cancell
 export interface LoginView {
   id: string
   state: LoginState
-  /** 1: the registration or a plain reauthorization; 2: the returning authorization after a refused registration code. */
-  leg: 1 | 2
-  /** The page the owner opens for this leg; absent once the sign-in is over. */
+  /** The page the owner opens; absent once the sign-in is over. */
   url?: string
-  /** The callback address of this leg, which the browser ends on. */
+  /** The callback address, which the browser ends on. */
   redirect?: string
   port?: number
   /** Whether this brain is listening on the callback address (it always tries to). */
@@ -120,7 +118,6 @@ export interface ChatGptAccountOptions {
 interface Pending {
   id: string
   state: LoginState
-  leg: 1 | 2
   attempt: AuthAttempt
   url: string
   port: number
@@ -128,7 +125,7 @@ interface Pending {
   timer: NodeJS.Timeout | undefined
   /** The account being reauthorized; the new sign-in must be the same one. */
   previous: ChatGptCredentials | undefined
-  /** A callback was taken for this leg: a second one is not. */
+  /** A callback was taken: a second one is not. */
   landed: boolean
   errorCode?: string
   error?: string
@@ -439,7 +436,6 @@ export class ChatGptAccount {
     return {
       id: login.id,
       state: login.state,
-      leg: login.leg,
       ...(open ? { url: login.url, redirect: login.attempt.redirect, port: login.port } : {}),
       listening: open && login.server !== undefined,
       ...(login.errorCode ? { errorCode: login.errorCode } : {}),
@@ -470,7 +466,6 @@ export class ChatGptAccount {
     const login: Pending = {
       id: crypto.randomBytes(8).toString('hex'),
       state: 'pending',
-      leg: 1,
       attempt: undefined as unknown as AuthAttempt,
       url: '',
       port: 0,
@@ -483,7 +478,7 @@ export class ChatGptAccount {
     }
     this.login = login
     try {
-      await this.openLeg(login, { clientId, previous })
+      await this.openPage(login, { clientId, previous })
     } catch (e) {
       if (this.login === login) this.login = undefined
       throw e
@@ -491,9 +486,9 @@ export class ChatGptAccount {
     return this.view(login)
   }
 
-  /** Starts one leg: a listener on a free port, a fresh state, nonce and verifier, and the page for it. */
-  private async openLeg(login: Pending, opts: { clientId?: string | undefined; previous?: ChatGptCredentials | undefined }): Promise<void> {
-    this.closeLeg(login)
+  /** A listener on a free port, a fresh state, nonce and verifier, and the page for them. */
+  private async openPage(login: Pending, opts: { clientId?: string | undefined; previous?: ChatGptCredentials | undefined }): Promise<void> {
+    this.closePage(login)
     const server = http.createServer((req, res) => this.answer(login, req, res))
     let port: number
     try {
@@ -514,7 +509,7 @@ export class ChatGptAccount {
     }
     // Given up while the listener was opening
     if (login.state === 'cancelled') {
-      this.closeLeg(login)
+      this.closePage(login)
       return
     }
     login.port = port
@@ -522,14 +517,14 @@ export class ChatGptAccount {
     login.attempt = newAttempt({ redirect: redirectUri(port), hostId: this.hostId(), clientId: opts.clientId, previous: opts.previous })
     login.url = authorizeUrl(login.attempt)
     login.state = 'pending'
-    this.log(`[chatgpt] sign-in leg ${login.leg} waits on ${login.attempt.redirect}; client_id ${isRegistering(login.attempt) ? 'dynamic_agent_client (first registration)' : login.attempt.clientId}`)
+    this.log(`[chatgpt] sign-in waits on ${login.attempt.redirect}; client_id ${isRegistering(login.attempt) ? 'dynamic_agent_client (first registration)' : login.attempt.clientId}`)
     login.timer = setTimeout(() => {
       if (login.state === 'pending' && !login.landed) void this.fail(login, new ChatGptAuthError('timeout', 'the browser did not come back in time'))
     }, this.opts.callbackTimeoutMs ?? CALLBACK_TIMEOUT_MS)
     login.timer.unref()
   }
 
-  private closeLeg(login: Pending): void {
+  private closePage(login: Pending): void {
     if (login.timer) clearTimeout(login.timer)
     login.timer = undefined
     const server = login.server
@@ -620,7 +615,7 @@ export class ChatGptAccount {
       }
       this.register({ client_id: clientId, email: credentials.email, subject: credentials.subject })
       this.clearLimit()
-      this.closeLeg(login)
+      this.closePage(login)
       if (planEnabled(credentials)) {
         login.state = 'done'
         this.log('[chatgpt] signed in; the plan may be used')
@@ -639,37 +634,23 @@ export class ChatGptAccount {
   private async fail(login: Pending, e: unknown): Promise<void> {
     if (login.state === 'cancelled') return
     const error = e instanceof ChatGptAuthError ? e : new ChatGptAuthError('internal', errorText(e))
-    const registered = this.registration()?.client_id
-    if (login.leg === 1 && isRegistering(login.attempt) && error.code === 'invalid_grant' && registered) {
-      // The registration callback's code was refused: the returning authorization under the issued client id is the
-      // leg that yields tokens (OpenAI's guide: "discard that code and start a fresh authorization with the issued
-      // client ID retained for this attempt")
-      this.log("[chatgpt] the registration leg's code was refused; starting the returning authorization")
-      login.leg = 2
-      try {
-        await this.openLeg(login, { clientId: registered })
-        return
-      } catch (inner) {
-        this.closeLeg(login)
-        login.state = 'failed'
-        login.errorCode = 'internal'
-        login.error = errorText(inner)
-        login.finish()
-        return
-      }
-    }
-    this.closeLeg(login)
+    const registration = this.registration()
+    const refused = isRegistering(login.attempt) && error.code === 'invalid_grant' && registration !== undefined
+    // A registration that no sign-in has completed yet, and the account could not finish the page for it either
+    const stuck = !isRegistering(login.attempt) && registration?.subject === '' && (error.code === 'access_denied' || error.code === 'timeout')
+    this.closePage(login)
     login.state = 'failed'
-    if (login.leg === 2 && (error.code === 'access_denied' || error.code === 'timeout')) {
-      // A registration whose code was refused, then a returning leg the account could not complete: the plan does
-      // not include use in other apps (seen on a Free account, which is shown the upgrade page instead)
+    if (refused || stuck) {
+      // ChatGPT registers the app for an account whose plan does not include use in other apps, but refuses the code
+      // of that page, and shows the upgrade page on the next (seen on Free accounts; a Plus account signs in at
+      // once). The registration is kept, so the next sign-in continues with the same account once the plan allows it
       login.errorCode = 'plan_required'
-      login.error = `this ChatGPT plan does not include using it in other apps (${error.message})`
+      login.error = `ChatGPT registered this app but did not let it use the plan (${error.message})`
     } else {
       login.errorCode = error.code === 'access_denied' ? 'declined' : error.code
       login.error = error.message
     }
-    this.log(`[chatgpt] sign-in failed (leg ${login.leg}): ${login.errorCode}: ${login.error}`)
+    this.log(`[chatgpt] sign-in failed: ${login.errorCode}: ${login.error}`)
     login.finish()
   }
 
@@ -680,7 +661,7 @@ export class ChatGptAccount {
     this.login = undefined
     if (login.state === 'pending' || login.state === 'exchanging') {
       login.state = 'cancelled'
-      this.closeLeg(login)
+      this.closePage(login)
       login.finish()
     }
   }

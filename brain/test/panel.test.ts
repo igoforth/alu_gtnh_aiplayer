@@ -456,8 +456,8 @@ describe('panel: the ChatGPT plan sign-in', () => {
     assert.deepEqual(s.log.recent(0, 50).filter((e) => e.text.includes('ChatGPT')).map((e) => e.text), ['The owner agreed on the panel to use their own ChatGPT plan for this bot, including while they are away.'])
 
     const started = await call('POST', '/api/chatgpt/login', {})
-    const login = started.json.login as { state: string; leg: number; url: string; redirect: string; port: number; listening: boolean }
-    assert.deepEqual({ state: login.state, leg: login.leg, listening: login.listening }, { state: 'pending', leg: 1, listening: true })
+    const login = started.json.login as { state: string; url: string; redirect: string; port: number; listening: boolean }
+    assert.deepEqual({ state: login.state, listening: login.listening }, { state: 'pending', listening: true })
     const asked = new URL(login.url).searchParams
     assert.deepEqual({ host: new URL(login.url).host, name: asked.get('agent_name_hint'), redirect: asked.get('redirect_uri') }, { host: 'auth.openai.com', name: 'Alu AI Player', redirect: login.redirect })
 

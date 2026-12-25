@@ -416,7 +416,7 @@ interface ProviderConfig {
 
 **ChatGPT 套餐的登录**（`/api/chatgpt…`，给 `chatgpt` 这种接口的服务商用；整个小队共用一个账号）。任何回答里都没有令牌、代码或校验码。
 
-- `GET /api/chatgpt` → `{ signedIn, planEnabled, email, consent: { agreedAt } | null, welcomed, registered: { email } | null, limit: { code, message, at } | null, login: { id, state: "pending" | "exchanging" | "done" | "failed" | "cancelled", leg: 1 | 2, url?, redirect?, port?, listening, errorCode?, error? } | null, owners: string[], usageUrl }`。下面每个端点都返回同样的内容。
+- `GET /api/chatgpt` → `{ signedIn, planEnabled, email, consent: { agreedAt } | null, welcomed, registered: { email } | null, limit: { code, message, at } | null, login: { id, state: "pending" | "exchanging" | "done" | "failed" | "cancelled", url?, redirect?, port?, listening, errorCode?, error? } | null, owners: string[], usageUrl }`。下面每个端点都返回同样的内容。
 - `POST /api/chatgpt/consent { agree: true }`：记下主人同意了那份说明（只记一次，带时间，日志里有一行）。`POST /api/chatgpt/welcomed`：记下第一次登录后的确认已经看过。
 - `POST /api/chatgpt/login { fresh?: true }`：开始一次登录（还没同意说明时是 409 `consent_required`），要打开的页面在 `login.url` 里；`fresh` 为另一个账号重新登记应用。`POST /api/chatgpt/login/complete { url }`：用主人浏览器最后停在的地址完成登录（400 `not_callback` / `state_mismatch`，409 `no_login`）。`POST /api/chatgpt/login/cancel`：放弃这次登录，或者清掉已经结束的那次。
 - `POST /api/chatgpt/logout`：结束 OpenAI 那边的会话并删除令牌；回答里多一个 `revoked: boolean`（OpenAI 是否确认）。

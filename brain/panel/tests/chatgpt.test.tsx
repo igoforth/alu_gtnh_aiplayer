@@ -18,10 +18,9 @@ beforeAll(() => useLanguage('eng'))
 
 const AUTHORIZE = 'https://auth.openai.com/api/accounts/authorize?client_id=dynamic_agent_client&state=s1'
 const REDIRECT = 'http://127.0.0.1:40123/auth/callback'
-const pending = (leg: 1 | 2 = 1): ChatGptStatus['login'] => ({
+const pending = (): ChatGptStatus['login'] => ({
   id: 'l1',
   state: 'pending',
-  leg,
   url: AUTHORIZE,
   redirect: REDIRECT,
   port: 40123,
@@ -80,7 +79,7 @@ describe('Settings → Models: the ChatGPT plan sign-in', () => {
             signedIn: true,
             planEnabled: true,
             email: 'owner@example.com',
-            login: { id: 'l1', state: 'done', leg: 1, listening: false },
+            login: { id: 'l1', state: 'done', listening: false },
           })
         : chatgptStatus({ consent: agreed }),
     )
@@ -107,13 +106,12 @@ describe('Settings → Models: the ChatGPT plan sign-in', () => {
     await waitFor(() => assert.deepEqual(brain.writes()[1], { method: 'POST', path: '/chatgpt/welcomed', body: {} }))
   })
 
-  it('a refused paste keeps the form and says why in the brain’s words; the second page is announced as one more step', async () => {
-    account(chatgptStatus({ consent: agreed, login: pending(2) }), () =>
+  it('a refused paste keeps the form and says why in the brain’s words', async () => {
+    account(chatgptStatus({ consent: agreed, login: pending() }), () =>
       Response.json({ error: { code: 'not_callback', message: 'That is not the address this sign-in ends on.' } }, { status: 400 }),
     )
     render(<ChatGptAccountBox />)
-    await screen.findByRole('link', { name: 'Open the second ChatGPT page' })
-    screen.getByText(/One more step\./)
+    await screen.findByRole('link', { name: 'Open the ChatGPT sign-in page' })
     fireEvent.change(screen.getByLabelText('The address the browser ended on'), { target: { value: 'https://chatgpt.com/' } })
     fireEvent.click(screen.getByRole('button', { name: 'Finish sign-in' }))
     await waitFor(() =>
@@ -130,11 +128,11 @@ describe('Settings → Models: the ChatGPT plan sign-in', () => {
       chatgptStatus({
         consent: agreed,
         registered: { email: 'owner@example.com' },
-        login: { id: 'l1', state: 'failed', leg: 2, listening: false, errorCode, error },
+        login: { id: 'l1', state: 'failed', listening: false, errorCode, error },
       })
-    const state = account(failed('plan_required', 'this ChatGPT plan does not include using it in other apps (access_denied)'))
+    const state = account(failed('plan_required', 'ChatGPT registered this app but did not let it use the plan (invalid_grant)'))
     const view = render(<ChatGptAccountBox />)
-    await screen.findByText(/This ChatGPT plan does not include using it in other apps\./)
+    await screen.findByText(/ChatGPT registered this app but did not let it use your plan/)
     assert.equal(screen.getByRole('link', { name: 'See plans' }).getAttribute('href'), 'https://chatgpt.com/#pricing')
     screen.getByText('Continues with owner@example.com, the account used here before.')
     // Another account registers the app anew

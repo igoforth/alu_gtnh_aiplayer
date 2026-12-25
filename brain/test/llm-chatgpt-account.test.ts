@@ -205,7 +205,7 @@ describe('The ChatGPT account: signing in', () => {
   it('Completes through the callback address: registers, exchanges with the same redirect, verifies, and saves an owner-only record', async (t) => {
     const s = setup(t)
     const login = await s.account.startLogin()
-    assert.deepEqual({ state: login.state, leg: login.leg, listening: login.listening }, { state: 'pending', leg: 1, listening: true })
+    assert.deepEqual({ state: login.state, listening: login.listening }, { state: 'pending', listening: true })
     assert.equal(login.redirect, `http://127.0.0.1:${login.port}/auth/callback`)
     assert.equal(params(login).get('client_id'), 'dynamic_agent_client')
     assert.equal(params(login).get('agent_name_hint'), 'Alu AI Player')
@@ -301,66 +301,58 @@ describe('The ChatGPT account: signing in', () => {
     assert.equal((await failure(s.account.completeLogin(callbackUrl(login, { client_id: ISSUED_CLIENT })))).code, 'no_login')
   })
 
-  it("A refused registration code runs the returning leg under the issued client id, and that leg's code signs in", async (t) => {
+  it('A refused registration code means the plan does not include use in other apps; the registration is kept and the next sign-in continues with it', async (t) => {
     const s = setup(t)
     const first = await s.account.startLogin()
     s.fake.tokens.push(jsonResponse(400, { error: 'invalid_grant' }))
-    const second = await s.account.completeLogin(callbackUrl(first, { client_id: ISSUED_CLIENT }))
-    // The issued id was kept before the exchange, and the second page is for it: no name, a fresh state and verifier
-    assert.deepEqual({ state: second.state, leg: second.leg, id: second.id }, { state: 'pending', leg: 2, id: first.id })
-    assert.deepEqual({ client: params(second).get('client_id'), name: params(second).get('agent_name_hint') }, { client: ISSUED_CLIENT, name: null })
-    assert.notEqual(params(second).get('state'), params(first).get('state'))
-    assert.notEqual(params(second).get('code_challenge'), params(first).get('code_challenge'))
-    assert.equal(params(second).get('redirect_uri'), second.redirect)
-    assert.ok(s.logs.some((l) => l.includes("registration leg's code was refused")))
-    // The first leg's address is no longer this sign-in's
-    assert.equal((await failure(s.account.completeLogin(callbackUrl(first, { client_id: ISSUED_CLIENT })))).code, first.redirect === second.redirect ? 'state_mismatch' : 'not_callback')
+    const refused = await s.account.completeLogin(callbackUrl(first, { client_id: ISSUED_CLIENT }))
+    assert.deepEqual({ state: refused.state, code: refused.errorCode, listening: refused.listening }, { state: 'failed', code: 'plan_required', listening: false })
+    assert.equal(s.account.status().signedIn, false)
+    // The issued id was kept before the exchange
+    assert.deepEqual(s.account.status().registered, { email: '' })
 
-    s.fake.tokens.push(() => s.fake.tokenResponse(params(second).get('nonce') ?? ''))
+    // After an upgrade: the page is for the issued id (no name, a fresh state and verifier), and its code signs in
+    const again = await s.account.startLogin()
+    assert.deepEqual({ client: params(again).get('client_id'), name: params(again).get('agent_name_hint') }, { client: ISSUED_CLIENT, name: null })
+    assert.notEqual(params(again).get('state'), params(first).get('state'))
+    assert.notEqual(params(again).get('code_challenge'), params(first).get('code_challenge'))
+    s.fake.tokens.push(() => s.fake.tokenResponse(params(again).get('nonce') ?? ''))
     // The returning callback may leave the client id out
-    const done = await s.account.completeLogin(callbackUrl(second, { code: 'code-2' }))
+    const done = await s.account.completeLogin(callbackUrl(again, { code: 'code-2' }))
     assert.equal(done.state, 'done')
-    const [refused, accepted] = s.fake.to(TOKEN_URL)
-    assert.deepEqual([refused?.body.client_id, accepted?.body.client_id, accepted?.body.code, accepted?.body.redirect_uri], [ISSUED_CLIENT, ISSUED_CLIENT, 'code-2', second.redirect])
+    const [first400, accepted] = s.fake.to(TOKEN_URL)
+    assert.deepEqual([first400?.body.client_id, accepted?.body.client_id, accepted?.body.code, accepted?.body.redirect_uri], [ISSUED_CLIENT, ISSUED_CLIENT, 'code-2', again.redirect])
     assert.equal(s.account.status().planEnabled, true)
   })
 
-  it('A second refusal fails the sign-in and keeps the registration, which the next attempt reauthorizes', async (t) => {
-    const s = setup(t)
-    const first = await s.account.startLogin()
-    s.fake.tokens.push(jsonResponse(400, { error: 'invalid_grant' }), jsonResponse(400, { error: 'invalid_grant' }))
-    const second = await s.account.completeLogin(callbackUrl(first, { client_id: ISSUED_CLIENT }))
-    const failed = await s.account.completeLogin(callbackUrl(second))
-    assert.deepEqual({ state: failed.state, code: failed.errorCode, listening: failed.listening }, { state: 'failed', code: 'invalid_grant', listening: false })
-    assert.equal(s.account.status().signedIn, false)
-    assert.deepEqual(s.account.status().registered, { email: '' })
-
-    const again = await s.account.startLogin()
-    assert.deepEqual({ leg: again.leg, client: params(again).get('client_id'), name: params(again).get('agent_name_hint') }, { leg: 1, client: ISSUED_CLIENT, name: null })
-    // "Use a different account" registers anew
-    s.account.cancelLogin()
-    assert.equal(params(await s.account.startLogin({ fresh: true })).get('client_id'), 'dynamic_agent_client')
-  })
-
-  it('A returning leg the account cannot finish means the plan does not include use in other apps', async (t) => {
+  it('While no sign-in has completed for the registration, a page the account cannot finish still means the plan; another refusal carries OpenAI’s code', async (t) => {
     const s = setup(t)
     const first = await s.account.startLogin()
     s.fake.tokens.push(jsonResponse(400, { error: 'invalid_grant' }))
-    const second = await s.account.completeLogin(callbackUrl(first, { client_id: ISSUED_CLIENT }))
+    await s.account.completeLogin(callbackUrl(first, { client_id: ISSUED_CLIENT }))
+    const second = await s.account.startLogin()
     const denied = await s.account.completeLogin(`${second.redirect}?error=access_denied&state=${params(second).get('state')}`)
     assert.deepEqual({ state: denied.state, code: denied.errorCode }, { state: 'failed', code: 'plan_required' })
     assert.equal(s.fake.to(TOKEN_URL).length, 1)
 
-    // The same when the browser never comes back from the second page (the upgrade page was shown instead)
+    const third = await s.account.startLogin()
+    s.fake.tokens.push(jsonResponse(400, { error: 'invalid_grant' }))
+    const failed = await s.account.completeLogin(callbackUrl(third))
+    assert.deepEqual({ state: failed.state, code: failed.errorCode }, { state: 'failed', code: 'invalid_grant' })
+    // "Use a different account" registers anew
+    assert.equal(params(await s.account.startLogin({ fresh: true })).get('client_id'), 'dynamic_agent_client')
+
+    // The same when the browser never comes back (the upgrade page was shown instead)
     const slow = setup(t, { callbackTimeoutMs: 40 })
     const one = await slow.account.startLogin()
     slow.fake.tokens.push(jsonResponse(400, { error: 'invalid_grant' }))
     await slow.account.completeLogin(callbackUrl(one, { client_id: ISSUED_CLIENT }))
+    await slow.account.startLogin()
     await slow.account.loginFinished()
     assert.deepEqual({ state: slow.account.status().login?.state, code: slow.account.status().login?.errorCode }, { state: 'failed', code: 'plan_required' })
   })
 
-  it('A declined first leg fails plainly without an exchange, a first leg nobody finishes times out, and a cancelled one stops listening', async (t) => {
+  it('A declined sign-in fails plainly without an exchange, one nobody finishes times out, and a cancelled one stops listening', async (t) => {
     const s = setup(t)
     const login = await s.account.startLogin()
     const denied = await s.account.completeLogin(`${login.redirect}?error=access_denied&error_description=no&state=${params(login).get('state')}`)

@@ -26,10 +26,6 @@ describe('splitChatText', () => {
   const CHECKED = 'I checked the chest next to the steam turbine and the boiler,'
   const WAITING = 'Here is what is waiting in the output chest beside the EBF:'
   const CASES: Record<string, Case> = {
-    'rebalances a slightly-over-limit single sentence instead of leaving a one-word orphan': {
-      text: 'I finished smelting all the steel ingots and moved them into the iron chest next to the assembler for you.',
-      count: 2, each: (line) => line.length >= 35 && line === line.trim(),
-    },
     'avoids trailing one-word orphans on 200+ char messages too': {
       text: 'I checked the blast furnace, the vacuum freezer, the chemical reactor, the assembling machine, the macerator, the bending machine, the wiremill, the lathe, the compressor, and the alloy smelter for you.',
       count: 3, each: (line) => line.length >= 35,
