@@ -103,9 +103,8 @@ describe('the clock of a zone', () => {
 })
 
 describe('the server settings', () => {
-  it('start with the host zone, keep a zone in the shared folder, and refuse a name that is no zone', (t) => {
+  it('start with the host zone, keep a zone in the shared folder, and refuse a name that is no zone', () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     const store = new ServerSettingsStore(tmp.dir)
     assert.deepEqual(store.get(), { timezone: '' })
     assert.equal(fs.existsSync(path.join(tmp.dir, 'server-settings.json')), false)
@@ -120,9 +119,8 @@ describe('the server settings', () => {
     assert.deepEqual(new ServerSettingsStore(tmp.dir).get(), { timezone: '' })
   })
 
-  it("another brain of the squad reads what one wrote, without restarting; a file that holds no zone is the host's", (t) => {
+  it("another brain of the squad reads what one wrote, without restarting; a file that holds no zone is the host's", () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     const leader = new ServerSettingsStore(tmp.dir)
     const member = new ServerSettingsStore(tmp.dir)
     assert.equal(member.get().timezone, '')
@@ -153,9 +151,8 @@ describe('what the model reads follows the server zone', () => {
     assert.equal(realTime(NOW), '2026-12-23 05:16 UTC (Wednesday)')
   })
 
-  it('a change of the setting shows at once', (t) => {
+  it('a change of the setting shows at once', () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     process.env.TZ = 'UTC'
     const store = new ServerSettingsStore(tmp.dir)
     useTimeZone(() => store.get().timezone)

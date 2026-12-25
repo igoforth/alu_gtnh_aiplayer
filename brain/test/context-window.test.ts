@@ -140,9 +140,8 @@ describe('a line whose model has a small window', () => {
 })
 
 describe('a helper whose model has a small window', () => {
-  it('writes up what it has when the next request would not fit, as at the step limit, and says why', async (t) => {
+  it('writes up what it has when the next request would not fit, as at the step limit, and says why', async () => {
     const h = makeAgent({ helper: true, helperWindow: { contextWindow: 16_000 } })
-    t.onTestFinished(() => h.agent.stop())
     h.manuals.save({ name: 'long-one', summary: 'A long manual.', body: 'chest '.repeat(3000) })
     h.helper!.enqueue(reply('', [{ id: 'a', name: 'read_manual', input: { name: 'long-one' } }]), reply('What I have so far.', [{ id: 'c', name: 'get_status', input: {} }]))
     h.talk.enqueue(reply('', [{ id: 'q', name: 'ask', input: { question: 'Read the long manual twice' } }]), reply(''))
