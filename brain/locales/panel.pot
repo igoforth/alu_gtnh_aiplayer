@@ -2225,7 +2225,7 @@ msgstr ""
 msgid "Hide materials"
 msgstr ""
 
-#: panel/src/shell/bar.tsx:84
+#: panel/src/shell/bar.tsx:82
 msgid "Hide the full status"
 msgstr ""
 
@@ -4612,7 +4612,7 @@ msgstr ""
 msgid "Show the default content (before your changes)"
 msgstr ""
 
-#: panel/src/shell/bar.tsx:84
+#: panel/src/shell/bar.tsx:82
 msgid "Show the full status"
 msgstr ""
 
