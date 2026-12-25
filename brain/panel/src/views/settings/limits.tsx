@@ -4,7 +4,7 @@
 // compacted, memory and tool result lengths, routine time limits. Changes apply at once.
 
 import { useEffect } from 'react'
-import { FormCard, InputField } from '@/components/form'
+import { Fields, FormCard } from '@/components/form'
 import { useTranslation } from '@/i18n'
 import { botStore, loadBot, useBotForm } from './bot'
 import type { Limits } from './types'
@@ -105,11 +105,7 @@ function LimitsForm({ limits }: { limits: Limits }) {
   return (
     <FormCard title={_('Limits')} busy={saving} onSubmit={(ev) => save(ev, { limits: Object.fromEntries(shown.map((f) => [f.name, Number(v[f.name])])) })}>
       <p className="muted">{_('Safeguards against it running away or spending too much. Changes apply at once, with no restart.')}</p>
-      <div className="fields">
-        {shown.map((f) => (
-          <InputField key={f.name} form={form} type="number" {...f} />
-        ))}
-      </div>
+      <Fields form={form} fields={shown.map((field) => ({ type: 'number', ...field }))} />
       <p className="hint">
         {_(
           'History compaction: what counts is roughly how many tokens the whole request will be the next time this line calls the model (the current figure is under “History and reminders”). It is checked at the end of each turn. When over, it first cuts overlong tool results in earlier turns and drops stale state, without calling the model; if it is still over 70%, it calls the model once to write the earlier events into a handoff note, keeping the latest quarter as it is. Writing the note takes a minute or two and tens of thousands of tokens, so do not set the threshold too low.',

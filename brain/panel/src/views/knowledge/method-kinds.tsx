@@ -2,7 +2,7 @@
 // its starting values, its fields and what it sends.
 
 import { Fragment, type ReactNode } from 'react'
-import { type Form, InputField, SelectField, TextField } from '@/components/form'
+import { type FieldList, type FieldSpec, Fields, type Form, FormField } from '@/components/form'
 import { Badge } from '@/components/ui'
 import { N_, _, t, useTranslation } from '@/i18n'
 import type { Pos } from '@/lib/game'
@@ -114,11 +114,6 @@ function phrase(text: string, nodes: Record<string, ReactNode>): ReactNode[] {
 /** The form's values, all text; `noTools` is "yes" or empty. */
 export type Values = Record<string, string>
 
-interface FieldsProps {
-  form: Form<Values>
-  m: MethodEntry | null
-}
-
 export interface Kind {
   title: string
   hint: string
@@ -129,7 +124,8 @@ export interface Kind {
   summary: (m: MethodEntry) => string
   /** The form's starting values (m null: a new entry). `picked` is the item a thing recorded as a class starts from. */
   start: (m: MethodEntry | null, picked: string | undefined) => Values
-  Fields: (props: FieldsProps) => ReactNode
+  /** The form's fields, their ids after "mf-". */
+  fields: (form: Form<Values>, m: MethodEntry | null) => FieldList<Values>
   /** What the form sends; `s` gives a value trimmed. Throws when the coordinates do not read. */
   payload: (s: (name: string) => string) => Record<string, unknown>
 }
@@ -177,10 +173,8 @@ const recipeRefOf = (m: MethodEntry): number | undefined => (typeof m.recipeNow 
 /** Only the values that are given: what goes in a request beside the ones that must be there. */
 const given = <T,>(values: Record<string, T | undefined>) => Object.fromEntries(Object.entries(values).filter(([, v]) => v))
 
-/** One of the form's text fields; its id is mf- and its name. */
-function Text({ name, ...rest }: Omit<Parameters<typeof InputField<Values>>[0], 'id'>) {
-  return <InputField name={name} id={`mf-${name}`} {...(rest.type ? {} : { autoComplete: 'off', spellCheck: false })} {...rest} />
-}
+/** Text fields for names and positions: nothing to complete or to spell-check in them. */
+const plain = (...fields: FieldSpec<Values>[]): FieldSpec<Values>[] => fields.map((field) => ({ autoComplete: 'off', spellCheck: false, ...field }))
 
 // ── A class of parts ──
 
@@ -208,50 +202,6 @@ function PartView({ m }: { m: MethodEntry }) {
   )
 }
 
-function PartFields({ form }: FieldsProps) {
-  const { _ } = useTranslation()
-  const prefix = form[0].prefix?.trim()
-  return (
-    <>
-      <Text
-        form={form}
-        name="prefix"
-        required
-        placeholder="plate"
-        label={
-          <>
-            {`${_('Which class of parts (ore dictionary prefix)')} `}
-            <span className="muted">{prefix ? `= ${prefixLabel(prefix)}` : ''}</span>
-          </>
-        }
-        hint={_('The part of an ore dictionary name before the material: the plate in plateSteel, stick, screw, wireGt01.')}
-      />
-      <Text
-        form={form}
-        name="material"
-        label={_('Only for which material')}
-        placeholder={_('Empty = all materials')}
-        hint={_('The second half of the ore dictionary name, such as Steel. Leave it empty for the whole class.')}
-      />
-      <Text
-        form={form}
-        name="way"
-        label={_('Which method')}
-        required
-        placeholder={t(WAYS.plateBender)}
-        hint={_('The recipe page name, as in NEI: {{examples}}…', { examples: wayExamples().join(_(', ')) })}
-      />
-      <Text
-        form={form}
-        name="from"
-        label={_('From which material')}
-        placeholder="ingot"
-        hint={_('Another ore dictionary prefix, such as ingot. Leave it empty to use the first recipe this method lists.')}
-      />
-    </>
-  )
-}
-
 const part: Kind = {
   title: N_('A class of parts'),
   hint: N_(
@@ -264,7 +214,40 @@ const part: Kind = {
       ? _('{{part}} ({{material}}) ← {{way}}', { part: prefixLabel(m.prefix), material: m.material, way: m.way })
       : `${prefixLabel(m.prefix)} ← ${m.way}`,
   start: (m) => ({ prefix: m?.prefix ?? '', material: m?.material ?? '', way: m?.way ?? '', from: m?.from ?? '' }),
-  Fields: PartFields,
+  fields: ([v]) =>
+    plain(
+      {
+        name: 'prefix',
+        required: true,
+        placeholder: 'plate',
+        label: (
+          <>
+            {`${_('Which class of parts (ore dictionary prefix)')} `}
+            <span className="muted">{v.prefix?.trim() ? `= ${prefixLabel(v.prefix.trim())}` : ''}</span>
+          </>
+        ),
+        hint: _('The part of an ore dictionary name before the material: the plate in plateSteel, stick, screw, wireGt01.'),
+      },
+      {
+        name: 'material',
+        label: _('Only for which material'),
+        placeholder: _('Empty = all materials'),
+        hint: _('The second half of the ore dictionary name, such as Steel. Leave it empty for the whole class.'),
+      },
+      {
+        name: 'way',
+        label: _('Which method'),
+        required: true,
+        placeholder: t(WAYS.plateBender),
+        hint: _('The recipe page name, as in NEI: {{examples}}…', { examples: wayExamples().join(_(', ')) }),
+      },
+      {
+        name: 'from',
+        label: _('From which material'),
+        placeholder: 'ingot',
+        hint: _('Another ore dictionary prefix, such as ingot. Leave it empty to use the first recipe this method lists.'),
+      },
+    ),
   payload: (s) => ({ part: s('prefix'), way: s('way'), ...given({ material: s('material'), from: s('from') }) }),
 }
 
@@ -321,19 +304,17 @@ const ready: Kind = {
   View: ReadyView,
   summary: (m) => _('{{what}} taken ready-made', { what: m.match === 'item' ? (m.name ?? m.text) : m.text }),
   start: (m) => ({ ready: m ? `${m.text}${m.meta !== undefined ? `/${m.meta}` : ''}` : '' }),
-  Fields: ({ form }) => (
-    <Text
-      form={form}
-      name="ready"
-      label={_('What to take ready-made')}
-      required
-      placeholder={_('ingot, ingotSteel or minecraft:stone/0')}
-      wide
-      hint={_(
+  fields: () =>
+    plain({
+      name: 'ready',
+      label: _('What to take ready-made'),
+      required: true,
+      placeholder: _('ingot, ingotSteel or minecraft:stone/0'),
+      wide: true,
+      hint: _(
         'An ore dictionary prefix (ingot: every ingot), an ore dictionary name (ingotSteel: steel ingot) or an item id (minecraft:stone/0; without /meta it means any meta). Click a slot in the inventory to see its id.',
-      )}
-    />
-  ),
+      ),
+    }),
   payload: (s) => ({ ready: s('ready') }),
 }
 
@@ -360,28 +341,6 @@ function SameView({ m }: { m: MethodEntry }) {
   )
 }
 
-function SameFields({ form }: FieldsProps) {
-  const { _ } = useTranslation()
-  const [v, edit] = form
-  return (
-    <>
-      <Text form={form} name="use" label={_('Use this one')} hint={_('The recipe page name, as in NEI.')} required placeholder={t(WAYS.shaped)} />
-      <Text form={form} name="over" label={_('Instead of this one')} hint={_('The name of the other method.')} required placeholder={t(WAYS.assembler)} />
-      <div className="field-wide">
-        <label className="check">
-          <input id="mf-notools" type="checkbox" checked={v.noTools === 'yes'} onChange={(ev) => edit({ noTools: ev.target.checked ? 'yes' : '' })} />
-          <span>{` ${_('Only when the recipe for {{way}} needs no tools', { way: v.use?.trim() || _('the one used') })}`}</span>
-        </label>
-        <p className="hint">
-          {_(
-            'Tools are things like hammers, files and wrenches that are not used up. When this is checked, the entry does not count when the one used needs tools.',
-          )}
-        </p>
-      </div>
-    </>
-  )
-}
-
 const same: Kind = {
   title: N_('When two cost the same'),
   hint: N_(
@@ -394,7 +353,23 @@ const same: Kind = {
       ? _('Same materials: use {{use}}, not {{over}} (only when {{use}} needs no tools)', { use: m.use, over: m.over })
       : _('Same materials: use {{use}}, not {{over}}', { use: m.use, over: m.over }),
   start: (m) => ({ use: m?.use ?? '', over: m?.over ?? '', noTools: m?.noTools ? 'yes' : '' }),
-  Fields: SameFields,
+  fields: ([v, edit]) => [
+    ...plain(
+      { name: 'use', label: _('Use this one'), hint: _('The recipe page name, as in NEI.'), required: true, placeholder: t(WAYS.shaped) },
+      { name: 'over', label: _('Instead of this one'), hint: _('The name of the other method.'), required: true, placeholder: t(WAYS.assembler) },
+    ),
+    <div key="noTools" className="field-wide">
+      <label className="check">
+        <input id="mf-notools" type="checkbox" checked={v.noTools === 'yes'} onChange={(ev) => edit({ noTools: ev.target.checked ? 'yes' : '' })} />
+        <span>{` ${_('Only when the recipe for {{way}} needs no tools', { way: v.use?.trim() || _('the one used') })}`}</span>
+      </label>
+      <p className="hint">
+        {_(
+          'Tools are things like hammers, files and wrenches that are not used up. When this is checked, the entry does not count when the one used needs tools.',
+        )}
+      </p>
+    </div>,
+  ],
   payload: (s) => ({ use: s('use'), over: s('over'), ...given({ noTools: s('noTools') === 'yes' }) }),
 }
 
@@ -422,19 +397,18 @@ const order: Kind = {
   View: OrderView,
   summary: (m) => (m.ways ?? []).join(' › '),
   start: (m) => ({ ways: (m?.ways ?? []).join('\n') }),
-  Fields: ({ form }) => (
-    <TextField
-      form={form}
-      name="ways"
-      id="mf-ways"
-      label={_('Methods, first choice first')}
-      hint={_('One per line, by recipe page name.')}
-      wide
-      rows={4}
-      required
-      placeholder={wayExamples().join('\n')}
-    />
-  ),
+  fields: () => [
+    {
+      control: 'textarea',
+      name: 'ways',
+      label: _('Methods, first choice first'),
+      hint: _('One per line, by recipe page name.'),
+      wide: true,
+      rows: 4,
+      required: true,
+      placeholder: wayExamples().join('\n'),
+    },
+  ],
   payload: (s) => ({
     order: s('ways')
       .split(/[\n›>]+/)
@@ -479,50 +453,6 @@ function thingItem(m: MethodEntry | null, picked: string | undefined): [string, 
   return cut > 0 ? [key.slice(0, cut), key.slice(cut + 1)] : [key, '']
 }
 
-function ThingFields({ form, m }: FieldsProps) {
-  const { _ } = useTranslation()
-  const fluid = form[0].what === 'fluid'
-  const stale = m !== null && staleOf(m)
-  return (
-    <>
-      <SelectField form={form} name="what" id="mf-what" label={_('Item or fluid')}>
-        <option value="item">{_('Item')}</option>
-        <option value="fluid">{_('Fluid')}</option>
-      </SelectField>
-      <div className="field-wide">
-        <div className="fields" hidden={fluid}>
-          <Text form={form} name="id" label={_('Item id')} hint={_('Click that slot in the inventory to see its id.')} placeholder="gregtech:gt.metaitem.01" />
-          <Text form={form} name="meta" label={_('Damage value (meta)')} hint={_('Empty means 0.')} type="number" min={0} placeholder="0" />
-        </div>
-        <Text
-          form={form}
-          name="fluid"
-          label={_('Fluid')}
-          hint={_('The fluid registry name (the one in brackets), or its name.')}
-          hidden={!fluid}
-          placeholder="molten.steel"
-        />
-      </div>
-      <Text
-        form={form}
-        name="recipe"
-        label={_('Which recipe (number)')}
-        type="number"
-        min={0}
-        required
-        placeholder={_('Recipe number')}
-        hint={
-          stale
-            ? _('The old one (#{{ref}}) can no longer be found: {{recipe}}. Use the current number.', { ref: m?.recipe?.ref, recipe: m?.recipe?.text })
-            : _(
-                'The #number before each recipe when it looks up methods (as find_recipes gives it). Numbers change when the recipe book is re-exported; what is recorded is what the recipe looks like.',
-              )
-        }
-      />
-    </>
-  )
-}
-
 const thing: Kind = {
   title: N_('Specific things'),
   hint: N_(
@@ -538,7 +468,58 @@ const thing: Kind = {
     const ref = m && !staleOf(m) ? recipeRefOf(m) : undefined
     return { what: fluid === undefined ? 'item' : 'fluid', id, meta, fluid: fluid ?? '', recipe: ref === undefined ? '' : String(ref) }
   },
-  Fields: ThingFields,
+  fields: (form, m) => {
+    const fluid = form[0].what === 'fluid'
+    return [
+      {
+        control: 'select',
+        name: 'what',
+        label: _('Item or fluid'),
+        children: (
+          <>
+            <option value="item">{_('Item')}</option>
+            <option value="fluid">{_('Fluid')}</option>
+          </>
+        ),
+      },
+      <div key="thing" className="field-wide">
+        <Fields
+          form={form}
+          ids="mf-"
+          hidden={fluid}
+          fields={[
+            ...plain({ name: 'id', label: _('Item id'), hint: _('Click that slot in the inventory to see its id.'), placeholder: 'gregtech:gt.metaitem.01' }),
+            { name: 'meta', label: _('Damage value (meta)'), hint: _('Empty means 0.'), type: 'number', min: 0, placeholder: '0' },
+          ]}
+        />
+        <FormField
+          form={form}
+          name="fluid"
+          id="mf-fluid"
+          autoComplete="off"
+          spellCheck={false}
+          label={_('Fluid')}
+          hint={_('The fluid registry name (the one in brackets), or its name.')}
+          hidden={!fluid}
+          placeholder="molten.steel"
+        />
+      </div>,
+      {
+        name: 'recipe',
+        label: _('Which recipe (number)'),
+        type: 'number',
+        min: 0,
+        required: true,
+        placeholder: _('Recipe number'),
+        hint:
+          m !== null && staleOf(m)
+            ? _('The old one (#{{ref}}) can no longer be found: {{recipe}}. Use the current number.', { ref: m?.recipe?.ref, recipe: m?.recipe?.text })
+            : _(
+                'The #number before each recipe when it looks up methods (as find_recipes gives it). Numbers change when the recipe book is re-exported; what is recorded is what the recipe looks like.',
+              ),
+      },
+    ]
+  },
   payload: (s) => ({
     ...(s('what') === 'fluid' ? { fluid: s('fluid') } : { id: s('id'), ...(s('meta') ? { meta: Number(s('meta')) } : {}) }),
     recipe: Number(s('recipe')),
@@ -588,27 +569,6 @@ function MachineView({ m }: { m: MethodEntry }) {
   )
 }
 
-function MachineFields({ form }: FieldsProps) {
-  const { _ } = useTranslation()
-  return (
-    <>
-      <Text form={form} name="at" label={_('Where the machine is (x y z)')} required placeholder="-510 70 84" />
-      <Text form={form} name="does" label={_('What it is dedicated to')} required maxLength={300} placeholder={_('Only makes steel plates')} />
-      <Text form={form} name="feed" label={_('Input container (x y z)')} hint={_('Optional.')} placeholder={_('Input chest')} />
-      <Text form={form} name="collect" label={_('Output container (x y z)')} hint={_('Optional.')} placeholder={_('Output chest')} />
-      <Text
-        form={form}
-        name="keep"
-        label={_('What about it to leave alone')}
-        hint={_('Optional.')}
-        wide
-        maxLength={300}
-        placeholder={_('Do not remove the covers on the sides')}
-      />
-    </>
-  )
-}
-
 const machine: Kind = {
   title: N_('Machine uses'),
   hint: N_('What a machine is dedicated to, where its input and output chests are, and what about it to leave alone.'),
@@ -618,7 +578,21 @@ const machine: Kind = {
     const pos = (p: Partial<Pos> | null | undefined) => (p ? `${p.x} ${p.y} ${p.z}` : '')
     return { at: pos(m), does: m?.does ?? '', feed: pos(m?.feed), collect: pos(m?.collect), keep: m?.keep ?? '' }
   },
-  Fields: MachineFields,
+  fields: () =>
+    plain(
+      { name: 'at', label: _('Where the machine is (x y z)'), required: true, placeholder: '-510 70 84' },
+      { name: 'does', label: _('What it is dedicated to'), required: true, maxLength: 300, placeholder: _('Only makes steel plates') },
+      { name: 'feed', label: _('Input container (x y z)'), hint: _('Optional.'), placeholder: _('Input chest') },
+      { name: 'collect', label: _('Output container (x y z)'), hint: _('Optional.'), placeholder: _('Output chest') },
+      {
+        name: 'keep',
+        label: _('What about it to leave alone'),
+        hint: _('Optional.'),
+        wide: true,
+        maxLength: 300,
+        placeholder: _('Do not remove the covers on the sides'),
+      },
+    ),
   payload: (s) => {
     const [at, feed, collect] = [parsePos(s('at')), parsePos(s('feed')), parsePos(s('collect'))]
     if (!at || feed === null || collect === null) throw new Error(_('Write coordinates as three integers, for example -510 70 84'))

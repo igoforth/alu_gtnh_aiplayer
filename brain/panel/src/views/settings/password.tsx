@@ -4,7 +4,7 @@
 // sign-in stops working. What is typed here stays in this form only (it is not kept as a draft).
 
 import type { SubmitEvent } from 'react'
-import { FormCard, InputField, useBusy, useFields } from '@/components/form'
+import { Fields, FormCard, useBusy, useFields } from '@/components/form'
 import { useTranslation } from '@/i18n'
 import { api } from '@/lib/api'
 import { toast } from '@/lib/toast'
@@ -33,11 +33,15 @@ export function PasswordTab() {
     <FormCard title={_('Panel password')} busy={saving} submitLabel={_('Change password')} onSubmit={submit}>
       {/* For password managers: which account these passwords belong to */}
       <input type="text" name="username" autoComplete="username" defaultValue="owner" hidden />
-      <div className="fields">
-        <InputField form={form} name="current" id="sf-pw-current" label={_('Current password')} type="password" autoComplete="current-password" required />
-        <InputField form={form} name="next" id="sf-pw-next" label={_('New password (at least 8 characters)')} {...fresh} />
-        <InputField form={form} name="repeat" id="sf-pw-repeat" label={_('New password again')} {...fresh} />
-      </div>
+      <Fields
+        form={form}
+        ids="sf-pw-"
+        fields={[
+          { name: 'current', label: _('Current password'), type: 'password', autoComplete: 'current-password', required: true },
+          { name: 'next', label: _('New password (at least 8 characters)'), ...fresh },
+          { name: 'repeat', label: _('New password again'), ...fresh },
+        ]}
+      />
       <p className="hint">
         {_(
           'The password is kept in config.json in the data directory. If you forget it, edit panel.password in that file and restart the brain. After a change, sign-ins in all other browsers stop working; this browser stays signed in.',

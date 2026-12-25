@@ -5,7 +5,7 @@
 // all of it from there: it is shown, with nothing to set.
 
 import { type SubmitEvent, useEffect } from 'react'
-import { FormCard, InputField } from '@/components/form'
+import { FormCard, FormField } from '@/components/form'
 import { Kv } from '@/components/ui'
 import { useTranslation } from '@/i18n'
 import { act, api } from '@/lib/api'
@@ -133,7 +133,7 @@ function BridgeForm({ data }: { data: GameSettings }) {
     <FormCard title={_('How to reach the game (bridge)')} busy={saving} submitLabel={_('Save and reconnect')} onSubmit={submit}>
       <div className="fields">
         <div>
-          <InputField
+          <FormField
             form={form}
             name="port"
             id="sf-port"
@@ -149,7 +149,7 @@ function BridgeForm({ data }: { data: GameSettings }) {
           <OverrideNote on={ov.bridgePort} name="AIPLAYER_BRIDGE_PORT" value={eff.port} />
         </div>
         <div className="field-wide">
-          <InputField
+          <FormField
             form={form}
             name="tokenFile"
             id="sf-token-file"

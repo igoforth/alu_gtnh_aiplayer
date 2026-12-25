@@ -8,7 +8,7 @@
 
 import { type ReactNode, type SubmitEvent, useState } from 'react'
 import { PlayerHead } from '@/components/sprites'
-import { FormCard, InputField, TextField, useBusy, useFields } from '@/components/form'
+import { Fields, FormCard, useBusy, useFields } from '@/components/form'
 import { ActButton, Badge, Empty } from '@/components/ui'
 import { useTranslation } from '@/i18n'
 import { api } from '@/lib/api'
@@ -184,45 +184,43 @@ function NewMember({ full }: { full: boolean }) {
           'A bot of its own in the game, with its own memory and to-do list. It starts with the models, owners, language and limits of the leader, which you can change on its own pages afterwards.',
         )}
       </p>
-      <div className="fields">
-        <InputField
-          form={form}
-          name="name"
-          id="sq-name"
-          label={_('Name')}
-          hint={_('Its player name in the game: 1–16 characters, no spaces.')}
-          maxLength={16}
-          required
-          spellCheck={false}
-        />
-        <InputField
-          form={form}
-          name="skin"
-          id="sq-skin"
-          label={_('Skin')}
-          hint={_('The name of a Minecraft account whose skin it wears. Empty: the default skin.')}
-          maxLength={16}
-          spellCheck={false}
-        />
-        <TextField
-          form={form}
-          name="job"
-          id="sq-job"
-          label={_('Job')}
-          hint={_('What it mainly does in the squad, in a sentence or two. It reads this every turn.')}
-          maxLength={600}
-          wide
-        />
-        <TextField
-          form={form}
-          name="style"
-          id="sq-style"
-          label={_('Speaking style')}
-          hint={_('Who it is and how it talks. Empty: the default style.')}
-          maxLength={2000}
-          wide
-        />
-      </div>
+      <Fields
+        form={form}
+        ids="sq-"
+        fields={[
+          {
+            name: 'name',
+            label: _('Name'),
+            hint: _('Its player name in the game: 1–16 characters, no spaces.'),
+            maxLength: 16,
+            required: true,
+            spellCheck: false,
+          },
+          {
+            name: 'skin',
+            label: _('Skin'),
+            hint: _('The name of a Minecraft account whose skin it wears. Empty: the default skin.'),
+            maxLength: 16,
+            spellCheck: false,
+          },
+          {
+            control: 'textarea',
+            name: 'job',
+            label: _('Job'),
+            hint: _('What it mainly does in the squad, in a sentence or two. It reads this every turn.'),
+            maxLength: 600,
+            wide: true,
+          },
+          {
+            control: 'textarea',
+            name: 'style',
+            label: _('Speaking style'),
+            hint: _('Who it is and how it talks. Empty: the default style.'),
+            maxLength: 2000,
+            wide: true,
+          },
+        ]}
+      />
     </FormCard>
   )
 }

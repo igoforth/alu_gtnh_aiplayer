@@ -5,7 +5,7 @@
 // persona prompt.
 
 import { type SubmitEvent, useEffect, useState } from 'react'
-import { FormCard, InputField, SelectField, TextField } from '@/components/form'
+import { Fields, FormCard } from '@/components/form'
 import { ActButton } from '@/components/ui'
 import { type Translate, useTranslation } from '@/i18n'
 import { act, api } from '@/lib/api'
@@ -35,35 +35,37 @@ function EnvironmentForm({ bot }: { bot: BotConfig }) {
           'Which server this brain is connected to. With two panels open at once (say one for the test server and one for production), this is how you tell them apart: the name shows at the top left and on the browser tab; a name with “prod” in it is red, one with “test” in it is green.',
         )}
       </p>
-      <div className="fields">
-        <InputField
-          form={form}
-          name="name"
-          id="bf-env-name"
-          label={_('Name')}
-          hint={
-            <>
-              {_('At the top left it will look like this: ')}
-              <span className={`env-band ${tone}`}>{tone === 'none' ? _('No name yet') : v.name.trim()}</span>
-            </>
-          }
-          maxLength={40}
-          placeholder={_('For example: Test server, Production server')}
-        />
-        <TextField
-          form={form}
-          name="rules"
-          id="bf-env-rules"
-          label={_('House rules')}
-          hint={_(
-            "Written for it: the text goes word for word into both lines' prompt every turn (before “Your memory”), marked as settings you wrote for this server, not something it noted down. It belongs to this server, not to its memory: it does not carry over to another server. Up to 4000 characters.",
-          )}
-          wide
-          rows={4}
-          maxLength={4000}
-          placeholder={_('For example: This is the test server. Use materials freely; taking things apart to try them is fine.')}
-        />
-      </div>
+      <Fields
+        form={form}
+        fields={[
+          {
+            name: 'name',
+            id: 'bf-env-name',
+            label: _('Name'),
+            hint: (
+              <>
+                {_('At the top left it will look like this: ')}
+                <span className={`env-band ${tone}`}>{tone === 'none' ? _('No name yet') : v.name.trim()}</span>
+              </>
+            ),
+            maxLength: 40,
+            placeholder: _('For example: Test server, Production server'),
+          },
+          {
+            control: 'textarea',
+            name: 'rules',
+            id: 'bf-env-rules',
+            label: _('House rules'),
+            hint: _(
+              "Written for it: the text goes word for word into both lines' prompt every turn (before “Your memory”), marked as settings you wrote for this server, not something it noted down. It belongs to this server, not to its memory: it does not carry over to another server. Up to 4000 characters.",
+            ),
+            wide: true,
+            rows: 4,
+            maxLength: 4000,
+            placeholder: _('For example: This is the test server. Use materials freely; taking things apart to try them is fine.'),
+          },
+        ]}
+      />
     </FormCard>
   )
 }
@@ -283,25 +285,23 @@ function IdentityForm({ bot }: { bot: BotConfig }) {
   }
   return (
     <FormCard title={_('Identity and who it listens to')} busy={saving} onSubmit={save}>
-      <div className="fields">
-        <InputField
-          form={form}
-          name="name"
-          id="bf-name"
-          label={_('Name (player name in the game)')}
-          hint={_(
-            'Renaming keeps the same player: the same inventory, position and homes. If it is online, it logs out and straight back in under the new name, and what it was doing is interrupted.',
-          )}
-          maxLength={16}
-          required
-        />
-        <InputField
-          form={form}
-          name="skin"
-          id="bf-skin"
-          label={_('Skin')}
-          hint={
-            wearing
+      <Fields
+        form={form}
+        ids="bf-"
+        fields={[
+          {
+            name: 'name',
+            label: _('Name (player name in the game)'),
+            hint: _(
+              'Renaming keeps the same player: the same inventory, position and homes. If it is online, it logs out and straight back in under the new name, and what it was doing is interrupted.',
+            ),
+            maxLength: 16,
+            required: true,
+          },
+          {
+            name: 'skin',
+            label: _('Skin'),
+            hint: wearing
               ? _(
                   'Now: the skin of {{account}}, as it was when you set it. Empty the field for the default skin; changing it while it is online makes it rejoin the game.',
                   {
@@ -310,52 +310,49 @@ function IdentityForm({ bot }: { bot: BotConfig }) {
                 )
               : _(
                   'Now: the default skin. Enter the name of a Minecraft account to wear the skin that account has now; changing it while it is online makes it rejoin the game.',
-                )
-          }
-          maxLength={16}
-          placeholder={_('For example: Notch')}
-        />
-        <InputField
-          form={form}
-          name="aliases"
-          id="bf-aliases"
-          label={_('Aliases')}
-          hint={_('Mentioning any of these in chat also counts as calling it.')}
-          placeholder={_('Separated by spaces, for example: alu lulu')}
-        />
-        <InputField
-          form={form}
-          name="owners"
-          id="bf-owners"
-          label={_('Owners')}
-          hint={_("When not empty, only players on the list can give it orders; anyone else's words are only background to it.")}
-          placeholder={_('Empty = anyone can give it work')}
-        />
-        <SelectField
-          form={form}
-          name="mode"
-          id="bf-mode"
-          label={_('When it answers chat')}
-          hint={_(
-            '“When its name is called”: a public chat message wakes it only if it mentions its name or an alias; within the conversation window, follow-ups need no name. A message after the window without its name does not wake it and is only background (it sees it the next time it wakes; on the Chat page, the message notes why it did not wake). Whispers to it and messages from the panel always wake it.',
-          )}
-        >
-          <option value="mention">{_('When its name is called, or someone just talked to it')}</option>
-          <option value="all">{_('Every chat message (uses tokens)')}</option>
-        </SelectField>
-        <InputField
-          form={form}
-          name="windowSec"
-          id="bf-window"
-          label={_('Conversation window (seconds)')}
-          hint={_(
-            "After someone's message wakes it, or after it speaks in that turn, that person can keep talking for this long without calling its name again; after that they must call it again.",
-          )}
-          type="number"
-          min={0}
-          max={3600}
-        />
-      </div>
+                ),
+            maxLength: 16,
+            placeholder: _('For example: Notch'),
+          },
+          {
+            name: 'aliases',
+            label: _('Aliases'),
+            hint: _('Mentioning any of these in chat also counts as calling it.'),
+            placeholder: _('Separated by spaces, for example: alu lulu'),
+          },
+          {
+            name: 'owners',
+            label: _('Owners'),
+            hint: _("When not empty, only players on the list can give it orders; anyone else's words are only background to it."),
+            placeholder: _('Empty = anyone can give it work'),
+          },
+          {
+            control: 'select',
+            name: 'mode',
+            label: _('When it answers chat'),
+            hint: _(
+              '“When its name is called”: a public chat message wakes it only if it mentions its name or an alias; within the conversation window, follow-ups need no name. A message after the window without its name does not wake it and is only background (it sees it the next time it wakes; on the Chat page, the message notes why it did not wake). Whispers to it and messages from the panel always wake it.',
+            ),
+            children: (
+              <>
+                <option value="mention">{_('When its name is called, or someone just talked to it')}</option>
+                <option value="all">{_('Every chat message (uses tokens)')}</option>
+              </>
+            ),
+          },
+          {
+            name: 'windowSec',
+            id: 'bf-window',
+            label: _('Conversation window (seconds)'),
+            hint: _(
+              "After someone's message wakes it, or after it speaks in that turn, that person can keep talking for this long without calling its name again; after that they must call it again.",
+            ),
+            type: 'number',
+            min: 0,
+            max: 3600,
+          },
+        ]}
+      />
       {notice.map((line) => (
         <p key={line} className="warn">
           {line}

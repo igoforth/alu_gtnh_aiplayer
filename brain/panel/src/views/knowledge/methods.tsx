@@ -9,7 +9,7 @@
 // backend, and its words are shown under the form as they are. What each kind is lives in method-kinds.tsx.
 
 import { type SubmitEvent, useEffect, useRef, useState } from 'react'
-import { SubmitRow, TextField, useFields } from '@/components/form'
+import { Fields, SubmitRow, useFields } from '@/components/form'
 import { ActButton, Badge, Empty, LoadError, Segmented } from '@/components/ui'
 import { _, useTranslation } from '@/i18n'
 import { api, errorText, sessionLost } from '@/lib/api'
@@ -161,20 +161,23 @@ function MethodForm({ kind, m, error, picked }: { kind: string; m: MethodEntry |
 
   return (
     <form ref={root} className="method-form" onSubmit={(ev) => void submit(ev)}>
-      <div className="fields">
-        <known.Fields form={form} m={m} />
-        <TextField
-          form={form}
-          name="why"
-          id="mf-why"
-          label={_('Why')}
-          hint={m?.by === 'self' ? _('It set this entry itself; once you save it, it counts as set by you.') : ''}
-          wide
-          rows={2}
-          maxLength={200}
-          placeholder={_('Why it is set this way (one sentence; it can see this)')}
-        />
-      </div>
+      <Fields
+        form={form}
+        ids="mf-"
+        fields={[
+          ...known.fields(form, m),
+          {
+            control: 'textarea',
+            name: 'why',
+            label: _('Why'),
+            hint: m?.by === 'self' ? _('It set this entry itself; once you save it, it counts as set by you.') : '',
+            wide: true,
+            rows: 2,
+            maxLength: 200,
+            placeholder: _('Why it is set this way (one sentence; it can see this)'),
+          },
+        ]}
+      />
       <p className="error" role="alert" hidden={!error}>
         {error}
       </p>

@@ -5,7 +5,7 @@
 // brain sends, and an empty key on save means "keep the one saved".
 
 import { type SubmitEvent, useState } from 'react'
-import { InputField, SubmitRow, TextField } from '@/components/form'
+import { Fields, SubmitRow } from '@/components/form'
 import { Field } from '@/components/ui'
 import { useTranslation } from '@/i18n'
 import { api, errorText } from '@/lib/api'
@@ -246,64 +246,65 @@ export function ProviderForm({ provider }: { provider: Provider | undefined }) {
 
   return (
     <form className="stack" onSubmit={(ev) => void submit(ev)}>
-      <div className="fields">
-        <Field label={_('API type')} htmlFor="pf-kind">
-          <select
-            id="pf-kind"
-            value={v.kind}
-            onChange={(ev) => {
-              const kind = ev.currentTarget.value
-              // Another type has other switches: they start over (the saved ones when back on the saved type)
-              edit({ kind, options: initialOptions(adapterOf(kind), 'provider', kind === p.kind ? p.options : undefined) })
-            }}
-          >
-            {adapters.map((a) => (
-              <option key={a.kind} value={a.kind}>
-                {a.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <InputField form={form} name="label" id="pf-label" label={_('Display name')} placeholder={_('A name for yourself, for example “Official API”')} />
-        <InputField
-          form={form}
-          name="baseUrl"
-          id="pf-url"
-          label={_('Base URL')}
-          wide
-          hidden={local}
-          type="url"
-          required={!local}
-          placeholder={adapter ? _('For example {{example}}', { example: adapter.baseUrlExample }) : ''}
-        />
-        <InputField
-          form={form}
-          name="apiKey"
-          id="pf-key"
-          label="API key"
-          hint={_('Write-only: once saved, only a mask is shown here.')}
-          hidden={local}
-          type="password"
-          autoComplete="off"
-          placeholder={provider?.apiKeySet ? _('Set ({{masked}}); leave empty to keep it', { masked: provider.apiKeyMasked }) : _('Not set yet')}
-        />
-        <p className="hint field-wide" hidden={!local}>
-          {adapter?.localHint}
-        </p>
-        {isNew ? <ModelNameField id="pf-model" value={v.model} onChange={(model) => edit({ model })} providerDraft={collect} /> : null}
-        <OptionFields adapter={adapter} scope="provider" values={v.options} onChange={(options) => edit({ options })} />
-        <TextField
-          form={form}
-          name="headers"
-          id="pf-headers"
-          label={_('Extra request headers (JSON object, optional)')}
-          wide
-          hidden={local}
-          className="mono"
-          rows={2}
-          placeholder={'{"anthropic-beta": "…"}'}
-        />
-      </div>
+      <Fields
+        form={form}
+        ids="pf-"
+        fields={[
+          <Field key="kind" label={_('API type')} htmlFor="pf-kind">
+            <select
+              id="pf-kind"
+              value={v.kind}
+              onChange={(ev) => {
+                const kind = ev.currentTarget.value
+                // Another type has other switches: they start over (the saved ones when back on the saved type)
+                edit({ kind, options: initialOptions(adapterOf(kind), 'provider', kind === p.kind ? p.options : undefined) })
+              }}
+            >
+              {adapters.map((a) => (
+                <option key={a.kind} value={a.kind}>
+                  {a.label}
+                </option>
+              ))}
+            </select>
+          </Field>,
+          { name: 'label', label: _('Display name'), placeholder: _('A name for yourself, for example “Official API”') },
+          {
+            name: 'baseUrl',
+            id: 'pf-url',
+            label: _('Base URL'),
+            wide: true,
+            hidden: local,
+            type: 'url',
+            required: !local,
+            placeholder: adapter ? _('For example {{example}}', { example: adapter.baseUrlExample }) : '',
+          },
+          {
+            name: 'apiKey',
+            id: 'pf-key',
+            label: 'API key',
+            hint: _('Write-only: once saved, only a mask is shown here.'),
+            hidden: local,
+            type: 'password',
+            autoComplete: 'off',
+            placeholder: provider?.apiKeySet ? _('Set ({{masked}}); leave empty to keep it', { masked: provider.apiKeyMasked }) : _('Not set yet'),
+          },
+          <p key="hint" className="hint field-wide" hidden={!local}>
+            {adapter?.localHint}
+          </p>,
+          isNew && <ModelNameField key="model" id="pf-model" value={v.model} onChange={(model) => edit({ model })} providerDraft={collect} />,
+          <OptionFields key="options" adapter={adapter} scope="provider" values={v.options} onChange={(options) => edit({ options })} />,
+          {
+            control: 'textarea',
+            name: 'headers',
+            label: _('Extra request headers (JSON object, optional)'),
+            wide: true,
+            hidden: local,
+            className: 'mono',
+            rows: 2,
+            placeholder: '{"anthropic-beta": "…"}',
+          },
+        ]}
+      />
       {isNew ? (
         <p className="hint">{_('Output limit, temperature and thinking settings belong to each model: set them on the model after adding it.')}</p>
       ) : null}
@@ -378,73 +379,53 @@ export function ModelForm({ provider, model, isNew }: { provider: Provider; mode
 
   return (
     <form className="stack" onSubmit={(ev) => void submit(ev)}>
-      <div className="fields">
-        <ModelNameField id="mf2-name" value={v.name} onChange={(name) => edit({ name })} required providerDraft={() => ({ id: provider.id })} />
-        <InputField
-          form={form}
-          name="label"
-          id="mf2-label"
-          label={_('Display name')}
-          hint={_('To keep two sets of settings for the same model (say, with thinking on and off) and compare them, tell them apart by this name.')}
-          maxLength={60}
-          placeholder={_('Optional; when empty, the model name is shown')}
-        />
-        <InputField
-          form={form}
-          name="maxOut"
-          id="mf2-max"
-          label={_('Output limit (tokens)')}
-          type="number"
-          min={1}
-          placeholder={_('Empty uses the API default')}
-        />
-        <InputField
-          form={form}
-          name="temp"
-          id="mf2-temp"
-          label={_('Temperature')}
-          type="number"
-          min={0}
-          max={2}
-          step={0.1}
-          placeholder={_('Empty uses the API default')}
-        />
-        <InputField
-          form={form}
-          name="timeout"
-          id="mf2-timeout"
-          label={_('Timeout (seconds)')}
-          hint={_('Give models that think for a long time more.')}
-          type="number"
-          min={1}
-          placeholder={_('Default 120')}
-        />
-        <div>
-          <label className="check">
-            <input id="mf2-vision" type="checkbox" checked={v.vision} onChange={(ev) => edit({ vision: ev.currentTarget.checked })} />
-            {` ${_('This model can see pictures')}`}
-          </label>
-          <p className="hint">
-            {_(
-              'On: the pictures it looks at (sketches of the world and of drafts, pictures you upload) are really sent to it. Off: it gets only text descriptions. Pictures cost much more than text; if the model does not actually accept pictures, “Test connection” reports it.',
-            )}
-          </p>
-        </div>
-        <OptionFields adapter={adapter} scope="model" values={v.options} onChange={(options) => edit({ options })} />
-        {adapter?.ignoresExtraBody === true ? null : (
-          <TextField
-            form={form}
-            name="extraBody"
-            id="mf2-body"
-            label={_('Extra request parameters (JSON object, shallow-merged into the request body, optional)')}
-            hint={adapter?.extraBodyHint ?? _('Add provider-specific request body fields as documented by the API.')}
-            wide
-            className="mono"
-            rows={3}
-            placeholder={adapter?.extraBodyPlaceholder ?? '{"key": "value"}'}
-          />
-        )}
-      </div>
+      <Fields
+        form={form}
+        ids="mf2-"
+        fields={[
+          <ModelNameField key="name" id="mf2-name" value={v.name} onChange={(name) => edit({ name })} required providerDraft={() => ({ id: provider.id })} />,
+          {
+            name: 'label',
+            label: _('Display name'),
+            hint: _('To keep two sets of settings for the same model (say, with thinking on and off) and compare them, tell them apart by this name.'),
+            maxLength: 60,
+            placeholder: _('Optional; when empty, the model name is shown'),
+          },
+          { name: 'maxOut', id: 'mf2-max', label: _('Output limit (tokens)'), type: 'number', min: 1, placeholder: _('Empty uses the API default') },
+          { name: 'temp', label: _('Temperature'), type: 'number', min: 0, max: 2, step: 0.1, placeholder: _('Empty uses the API default') },
+          {
+            name: 'timeout',
+            label: _('Timeout (seconds)'),
+            hint: _('Give models that think for a long time more.'),
+            type: 'number',
+            min: 1,
+            placeholder: _('Default 120'),
+          },
+          <div key="vision">
+            <label className="check">
+              <input id="mf2-vision" type="checkbox" checked={v.vision} onChange={(ev) => edit({ vision: ev.currentTarget.checked })} />
+              {` ${_('This model can see pictures')}`}
+            </label>
+            <p className="hint">
+              {_(
+                'On: the pictures it looks at (sketches of the world and of drafts, pictures you upload) are really sent to it. Off: it gets only text descriptions. Pictures cost much more than text; if the model does not actually accept pictures, “Test connection” reports it.',
+              )}
+            </p>
+          </div>,
+          <OptionFields key="options" adapter={adapter} scope="model" values={v.options} onChange={(options) => edit({ options })} />,
+          adapter?.ignoresExtraBody !== true && {
+            control: 'textarea',
+            name: 'extraBody',
+            id: 'mf2-body',
+            label: _('Extra request parameters (JSON object, shallow-merged into the request body, optional)'),
+            hint: adapter?.extraBodyHint ?? _('Add provider-specific request body fields as documented by the API.'),
+            wide: true,
+            className: 'mono',
+            rows: 3,
+            placeholder: adapter?.extraBodyPlaceholder ?? '{"key": "value"}',
+          },
+        ]}
+      />
       <SubmitRow busy={saving} label={isNew ? _('Add') : _('Save')}>
         <button type="button" disabled={testing} onClick={() => void test()}>
           {_('Test connection')}

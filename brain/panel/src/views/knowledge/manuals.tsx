@@ -5,7 +5,7 @@
 // write new ones, and it writes some itself.
 
 import { type ReactNode, type SubmitEvent, useState } from 'react'
-import { InputField, SubmitRow } from '@/components/form'
+import { Fields, SubmitRow } from '@/components/form'
 import { ActButton, Badge, Empty, LoadError } from '@/components/ui'
 import { _, useTranslation } from '@/i18n'
 import { act, api, errorText, sessionLost } from '@/lib/api'
@@ -95,35 +95,33 @@ function ManualForm({ manual, data, draft }: { manual: Manual | null; data: Manu
 
   return (
     <form className="stack" onSubmit={(ev) => void submit(ev)}>
-      <div className="fields">
-        <InputField
-          form={form}
-          name="name"
-          id="mf-name"
-          label={_('Name')}
-          hint={
-            fixedName
+      <Fields
+        form={form}
+        ids="mf-"
+        fields={[
+          {
+            name: 'name',
+            label: _('Name'),
+            hint: fixedName
               ? _('A default manual cannot be renamed.')
-              : _('It reads the manual by this name. Letters, digits, Chinese characters, underscores and hyphens; no spaces.')
-          }
-          maxLength={limits.nameMaxChars}
-          required
-          disabled={fixedName}
-          placeholder={_('e.g. base layout')}
-          spellCheck={false}
-        />
-        <InputField
-          form={form}
-          name="summary"
-          id="mf-summary"
-          label={_('When to read this manual (one sentence)')}
-          hint={_('This sentence always appears in the manual index it is given, and it decides from it whether to open this manual.')}
-          wide
-          maxLength={limits.summaryMaxChars}
-          required
-          placeholder={_('e.g. Read when looking for where the storage, machines and crafting tables are in the base.')}
-        />
-      </div>
+              : _('It reads the manual by this name. Letters, digits, Chinese characters, underscores and hyphens; no spaces.'),
+            maxLength: limits.nameMaxChars,
+            required: true,
+            disabled: fixedName,
+            placeholder: _('e.g. base layout'),
+            spellCheck: false,
+          },
+          {
+            name: 'summary',
+            label: _('When to read this manual (one sentence)'),
+            hint: _('This sentence always appears in the manual index it is given, and it decides from it whether to open this manual.'),
+            wide: true,
+            maxLength: limits.summaryMaxChars,
+            required: true,
+            placeholder: _('e.g. Read when looking for where the storage, machines and crafting tables are in the base.'),
+          },
+        ]}
+      />
       <div>
         <label htmlFor="mf-body">{_('Body text')}</label>
         <textarea

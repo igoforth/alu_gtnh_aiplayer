@@ -3,7 +3,7 @@
 // Form fields tied to a form's values by name. A form is the pair useDraft() gives (views/settings/forms.ts): its values
 // and what changes some of them; anything of that shape works.
 
-import { type ChangeEvent, type ComponentProps, type ReactNode, type SubmitEvent, useState } from 'react'
+import { type ComponentProps, type ElementType, type ReactElement, type ReactNode, type SubmitEvent, isValidElement, useState } from 'react'
 import { useTranslation } from '@/i18n'
 import { act } from '@/lib/api'
 import { Field } from './ui'
@@ -32,47 +32,51 @@ export function useBusy(): [boolean, <T>(fn: () => Promise<T>, ok?: string) => P
 }
 
 /** The names of T's values that are of type V. */
-type Names<T, V> = { [K in keyof T]-?: T[K] extends V ? K : never }[keyof T]
+type Names<T, V> = { [K in keyof T]-?: T[K] extends V ? K : never }[keyof T] & string
 
-interface FieldProps<T> {
-  form: Form<T>
+interface FieldBasics<T> {
   name: Names<T, string>
-  id: string
+  /** Its name after the form's `ids` when not given. */
+  id?: string
   label: ReactNode
   hint?: ReactNode
   /** It takes the whole width of the fields' grid. */
   wide?: boolean
   hidden?: boolean
 }
-type With<T, Tag extends 'input' | 'textarea' | 'select'> = FieldProps<T> & Omit<ComponentProps<Tag>, keyof FieldProps<T> | 'value' | 'onChange' | 'form'>
+type Attributes<Tag extends 'input' | 'textarea' | 'select'> = Omit<ComponentProps<Tag>, keyof FieldBasics<never> | 'value' | 'onChange' | 'form'>
 
-const bind = <T,>([values, edit]: Form<T>, name: Names<T, string>) => ({
-  value: values[name] as string,
-  onChange: (ev: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => edit({ [name]: ev.currentTarget.value } as Partial<T>),
-})
+/** One field of a form: which of its values it edits, its label and hint, and the control's own attributes (a select's options are its `children`). */
+export type FieldSpec<T> = FieldBasics<T> &
+  ((Attributes<'input'> & { control?: 'input' }) | (Attributes<'textarea'> & { control: 'textarea' }) | (Attributes<'select'> & { control: 'select' }))
 
-export function InputField<T>({ form, name, label, hint, wide, hidden, id, ...rest }: With<T, 'input'>) {
+/** One field. */
+export function FormField<T>({ form: [values, edit], ...spec }: { form: Form<T> } & FieldSpec<T>) {
+  const { control: Control = 'input', name, label, hint, wide, hidden, id = name, ...rest }: { control?: ElementType } & FieldBasics<T> = spec
   return (
     <Field label={label} htmlFor={id} hint={hint} wide={wide} hidden={hidden}>
-      <input id={id} type="text" {...rest} {...bind(form, name)} />
+      <Control
+        id={id}
+        type={Control === 'input' ? 'text' : undefined}
+        {...rest}
+        value={values[name] as string}
+        onChange={(ev: { currentTarget: { value: string } }) => edit({ [name]: ev.currentTarget.value } as Partial<T>)}
+      />
     </Field>
   )
 }
 
-export function TextField<T>({ form, name, label, hint, wide, hidden, id, ...rest }: With<T, 'textarea'>) {
-  return (
-    <Field label={label} htmlFor={id} hint={hint} wide={wide} hidden={hidden}>
-      <textarea id={id} {...rest} {...bind(form, name)} />
-    </Field>
-  )
-}
+/** What goes in a form's grid: a field, any other element (with its key), or false for one that does not apply. */
+export type FieldList<T> = readonly (FieldSpec<T> | ReactElement | false)[]
 
-/** Its children are the options. */
-export function SelectField<T>({ form, name, label, hint, wide, hidden, id, ...rest }: With<T, 'select'>) {
+/** The grid of a form's fields, from their descriptions. */
+export function Fields<T>({ form, ids = '', fields, hidden }: { form: Form<T>; ids?: string; fields: FieldList<T>; hidden?: boolean }) {
   return (
-    <Field label={label} htmlFor={id} hint={hint} wide={wide} hidden={hidden}>
-      <select id={id} {...rest} {...bind(form, name)} />
-    </Field>
+    <div className="fields" hidden={hidden}>
+      {fields.map((field) =>
+        field === false || isValidElement(field) ? field : <FormField key={field.name} form={form} id={`${ids}${field.name}`} {...field} />,
+      )}
+    </div>
   )
 }
 
