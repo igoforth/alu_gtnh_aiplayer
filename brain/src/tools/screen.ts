@@ -10,8 +10,8 @@
 // running.
 
 import { BridgeError } from '../bridge/protocol.ts'
-import type { ClientOnlyScreen, Item, ScreenControl, ScreenSlot, ScreenState } from '../bridge/protocol.ts'
-import { compactJson, fluidName, itemKey, nameOf, tankText, wornText } from './format.ts'
+import type { ClientOnlyScreen, Item, ScreenClosed, ScreenControl, ScreenSlot, ScreenState } from '../bridge/protocol.ts'
+import { compactJson, fluidName, formatPos, itemKey, nameOf, signText, tankText, wornText } from './format.ts'
 import { joined, parts } from './parts.ts'
 import { answered, refusal } from './refusals.ts'
 import { bool, int, must, num, obj, pos, str } from './schema.ts'
@@ -210,8 +210,23 @@ function layoutLine(slots: readonly ScreenSlot[]): string | undefined {
  * How the GUI looks now: its own slots (input, output, display-only) and those of your inventory listed separately,
  * with items by display name.
  */
+/** What a screen a player's client draws by itself is for, and what closing it does: by the screen's name. */
+const DRAWN_NOTES: Record<string, string> = {
+  SignEditor: 'A sign\'s editor: use_control with value sets a line (at most 15 characters), and close_screen writes the lines on the sign. It opens once, as the sign is placed.',
+  BookEditor: 'A book and quill: use_control with value sets a page (at most 256 characters, "\\n" breaks a line; the empty page after the last adds one) or the title; close_screen writes the pages and leaves the book open to more writing; pressing "sign" finishes it.',
+}
+
 export function formatScreen(state: ScreenState): string {
   if (state.open !== true) return 'No screen is open right now.'
+  if (state.drawn === true) {
+    const controls = state.controls ?? []
+    return joined(
+      '\n',
+      `Screen "${state.screen ?? 'unknown'}" is open. It has no slots: a player's game draws it by itself.`,
+      DRAWN_NOTES[state.screen ?? ''],
+      controls.length > 0 && controlLines(controls),
+    )
+  }
   const slots = [...(state.slots ?? [])].sort((a, b) => a.slot - b.slot)
   const theirs = slots.filter((s) => s.own !== true)
   const mine = slots.filter((s) => s.own === true)
@@ -302,26 +317,40 @@ const act = (run: () => Promise<ScreenState>, look?: () => Promise<ScreenState>)
     return { content: formatScreen(state), data: state, keepWhole: true }
   }, screenRefusal)
 
+const ENTITY_TARGET = obj({ uuid: must(str()), dim: must(int()) }, 'The entity to right-click, from list_entities; mutually exclusive with "at". With "item", clicked holding it.')
+
 export const openScreen: Tool = {
   name: 'open_screen',
   description:
-    'Open the screen of a block within your reach (any block with a screen, of any mod) or of an item you carry, and see its slots and its other controls. Which face is clicked, and whether sneaking, can change which screen opens (a cover on a machine\'s face has its own). Without arguments: the screen you already have open, as it is now. Works only while you have no task running, and does not walk. Details: screens manual.',
+    'Open the screen of a block within your reach (any block with a screen, of any mod), of an entity within reach (a villager\'s trades) or of an item you carry, and see its slots and its other controls. Which face is clicked, and whether sneaking, can change which screen opens (a cover on a machine\'s face has its own). Without arguments: the screen you already have open, as it is now. Works only while you have no task running, and does not walk. Details: screens manual.',
   inputSchema: obj({
     at: pos('The block to open.'),
+    entity: ENTITY_TARGET,
     item: obj({ id: must(str()), meta: int(undefined, { min: 0 }) }, 'Held item to use: with "at", click that block; alone, use in air.'),
     side: str('With "at": the face to click; you must already stand in front of it.', { enum: USE_SIDES }),
     hit: obj({ x: must(num(undefined, { min: 0, max: 1 })), y: must(num(undefined, { min: 0, max: 1 })), z: must(num(undefined, { min: 0, max: 1 })) }, 'With "at": the point to click, each 0 to 1 from the block\'s lowest corner.'),
     sneak: bool('Use while sneaking.'),
   }),
-  async run(ctx: ToolContext, i: { at?: { x: number; y: number; z: number }; item?: { id: string; meta?: number }; side?: string; hit?: { x: number; y: number; z: number }; sneak?: boolean }) {
+  async run(ctx: ToolContext, i: { at?: { x: number; y: number; z: number }; entity?: { uuid: string; dim: number }; item?: { id: string; meta?: number }; side?: string; hit?: { x: number; y: number; z: number }; sneak?: boolean }) {
     // Without any arguments: look at the GUI that is already open (one that appears a little while after a click, or
     // a machine that has been working for a while)
     const how = { ...(i.side !== undefined ? { side: i.side } : {}), ...(i.hit !== undefined ? { hit: i.hit } : {}), ...(i.sneak === true ? { sneak: true } : {}) }
     if (i.at === undefined && (i.side !== undefined || i.hit !== undefined)) return fail('"side" and "hit" say how to click a block: give the block as "at".')
-    if (i.at === undefined && i.item === undefined) return act(() => ctx.bridge.screenLook(ctx.botName))
-    const target = { ...i.at, ...(i.item ? { item: i.item } : {}), ...how }
+    if (i.entity !== undefined && i.at !== undefined) return fail('"entity" and "at" are mutually exclusive: a screen opens on one thing.')
+    if (i.at === undefined && i.entity === undefined && i.item === undefined) return act(() => ctx.bridge.screenLook(ctx.botName))
+    const target = { ...i.at, ...(i.entity ? { entity: i.entity } : {}), ...(i.item ? { item: i.item } : {}), ...how }
     return act(() => ctx.bridge.screenOpen(ctx.botName, target), () => ctx.bridge.screenLook(ctx.botName))
   },
+}
+
+/** What closing the screen did: a sign's editor wrote its lines, a book its pages. */
+export function closedText(closed: ScreenClosed): string {
+  if (closed.sign) return `The screen is closed. The sign at ${formatPos(closed.sign)} now reads ${signText(closed.sign.text) ?? '(it could not be read back)'}.`
+  if (closed.book) {
+    if (closed.book.written === true) return `The screen is closed. The book now holds ${closed.book.pages ?? 0} page(s); it is still a book and quill.`
+    return closed.book.notHeld === true ? 'The screen is closed. Nothing was written: the book and quill was no longer in your hand.' : 'The screen is closed. No page was changed.'
+  }
+  return 'The screen is closed.'
 }
 
 export const clickSlot: Tool = {
@@ -344,7 +373,7 @@ export const useControl: Tool = {
   inputSchema: obj({
     key: must(str('Its name as listed; the part before ":" alone works when unique.', { maxLength: 200 })),
     panel: str('Its panel, when two controls share a name.', { maxLength: 200 }),
-    value: str('Set it to this instead of pressing.', { maxLength: 200 }),
+    value: str('Set it to this instead of pressing.', { maxLength: 256 }),
     right: bool('Press with a right click.'),
     shift: bool('Press holding Shift.'),
   }),
@@ -357,7 +386,8 @@ export const useControl: Tool = {
         // switch wants true or false, a number wants a number, text and options want text)
         const text = i.value
         const value = text === 'true' ? true : text === 'false' ? false : /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : text
-        return act(() => ctx.bridge.screenSet(ctx.botName, { ...which, value }))
+        // typed is the value as written, sent when turning it into a number lost that (a sign's line "007" is not 7)
+        return act(() => ctx.bridge.screenSet(ctx.botName, { ...which, value, ...(String(value) === text ? {} : { typed: text }) }))
       }
       const pressed = await act(() => ctx.bridge.screenPress(ctx.botName, { ...which, ...(i.right === true ? { button: 1 } : {}), ...(i.shift === true ? { shift: true } : {}) }))
       return pressed.isError !== true && (pressed.data as ScreenState | undefined)?.open !== true ? closedBy(ctx, pressed) : pressed
@@ -387,8 +417,7 @@ export const closeScreen: Tool = {
   inputSchema: obj({}),
   async run(ctx: ToolContext) {
     return answered(async () => {
-      await ctx.bridge.screenClose(ctx.botName)
-      return 'The screen is closed.'
+      return closedText(await ctx.bridge.screenClose(ctx.botName))
     }, screenRefusal)
   },
 }

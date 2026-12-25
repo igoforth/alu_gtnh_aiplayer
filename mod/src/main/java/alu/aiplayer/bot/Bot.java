@@ -658,15 +658,41 @@ public final class Bot implements BotConnection.Listener {
         return MathHelper.floor_double(player().posZ);
     }
 
+    /** The screen a client would be drawing by itself for this bot now; null when none is open. */
+    private DrawnScreen drawn;
+
+    @Override
+    public void onDrawnScreen(DrawnScreen screen) {
+        closeDrawn(new JsonObject());
+        drawn = screen;
+    }
+
+    public DrawnScreen drawnScreen() {
+        if (drawn != null && drawn.closed()) drawn = null;
+        return drawn;
+    }
+
+    /** Closes the screen only a client draws, as the player closing it does; false when none was open. */
+    public boolean closeDrawn(JsonObject out) {
+        DrawnScreen was = drawnScreen();
+        if (was == null) return false;
+        drawn = null;
+        was.close(this, out);
+        return true;
+    }
+
     /** Whether a screen other than the player's own inventory is open. */
     public boolean screenOpen() {
-        return player().openContainer != player().inventoryContainer;
+        return drawnScreen() != null || player().openContainer != player().inventoryContainer;
     }
 
     /** Closes the open screen, if there is one, and says whether there was. */
     public boolean closeScreen() {
-        boolean open = screenOpen();
-        if (open) conn().closeWindow();
+        boolean open = closeDrawn(new JsonObject());
+        if (player().openContainer != player().inventoryContainer) {
+            conn().closeWindow();
+            open = true;
+        }
         return open;
     }
 
