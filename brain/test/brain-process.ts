@@ -10,7 +10,8 @@ import { testEnd, tmpDir, waitFor } from './helpers.ts'
 import type { Pending } from './helpers.ts'
 import { MockBridge } from './mock-bridge.ts'
 import type { MockBridgeOptions } from './mock-bridge.ts'
-import { MockLlm, talkRelay } from './mock-llm.ts'
+import { MockLlm, lastText, talkRelay } from './mock-llm.ts'
+import type { MockReply, RecordedLlmRequest } from './mock-llm.ts'
 import { panelClient } from './panel-harness.ts'
 
 export const BRAIN_ROOT = path.resolve(import.meta.dirname, '..')
@@ -76,6 +77,13 @@ export interface SceneStart {
   language?: 'eng' | 'zho'
 }
 
+/**
+ * What the work line's model does next, and at what sight: `sees` has to be in what it was sent last. Without
+ * `sees` it answers the very next request, which is safe only right after its own tool call. A game event may reach
+ * the model one request earlier or later, so what waits for one says so.
+ */
+export type SceneStep = MockReply & { sees?: RegExp }
+
 /** Everything around one brain: set up `bridge` and the data in `dir`, then start(). Cleaned up when the test ends. */
 export class Scene {
   readonly dir = tmpDir('aiplayer-e2e-').dir
@@ -88,6 +96,9 @@ export class Scene {
    * done; how the two lines exchange messages is in lines.test.ts and the first scenario of e2e.test.ts.
    */
   readonly talk = new MockLlm()
+  /** The steps the work line's model has taken: what it saw at each, and the request. */
+  readonly taken: { saw: string; request: RecordedLlmRequest }[] = []
+  private readonly steps: SceneStep[] = []
   brain!: Brain
   /** config.json as it was when the brain first started. */
   startConfig = ''
@@ -97,6 +108,12 @@ export class Scene {
   constructor(opts: MockBridgeOptions = { bots: ['Alu'] }) {
     this.bridge = new MockBridge(opts)
     this.talk.fallback = talkRelay({ whisperTo: 'Steve' })
+    this.llm.fallback = (request) => {
+      const saw = lastText(request)
+      if (!(this.steps[0]?.sees ?? /^/).test(saw) || this.steps.length === 0) return { text: '' }
+      this.taken.push({ saw, request })
+      return this.steps.shift()!
+    }
   }
 
   /** Starts the services and the brain, and waits until it is connected. */
@@ -153,9 +170,14 @@ export class Scene {
     return this.until(`the owner is told "${text}"`, () => this.bridge.commandLog.some((c) => c.command.includes(text)), timeoutMs).catch((e) => assert.fail(`${e.message}\n--- seen by the work line ---\n${this.allSeen()}`))
   }
 
-  /** Waits until the work line's model has been asked this many times. */
-  asked(times: number): Promise<unknown> {
-    return this.until(`the work line's model was asked ${times} times`, () => this.llm.requests.length === times)
+  /** Adds steps for the work line's model; at any sight that isn't the next one's it does nothing and stops. */
+  play(...steps: SceneStep[]): void {
+    this.steps.push(...steps)
+  }
+
+  /** Waits until the work line's model has taken all its steps. */
+  played(): Promise<unknown> {
+    return this.until('the work line to take all its steps', () => this.steps.length === 0).catch((e) => assert.fail(`${e.message}\n--- it still waits to see ${this.steps[0]?.sees} ---\n${this.allSeen()}`))
   }
 
   /** The parameters of the first task.start. */
@@ -163,18 +185,18 @@ export class Scene {
     return (await this.bridge.waitForRequest('task.start', () => true, 10_000).catch((e) => assert.fail(`${e.message}${this.diag()}`))).params
   }
 
-  /** The last message the work line's model sees in the n-th request (tool results or events), as JSON text. */
-  seenJson(n: number): string {
-    return JSON.stringify(this.llm.requests[n]!.body.messages.at(-1))
+  /** What the work line's model saw at its n-th step (tool results or events). */
+  saw(n: number): string {
+    return this.taken[n]!.saw
   }
 
-  /** The text of the last message the work line's model sees in the n-th request. */
-  seen(n: number): string {
-    return lastText(this.llm.requests[n]!)
+  /** What the work line's model was sent last at each request, whether it took a step or not. */
+  sights(): string[] {
+    return this.llm.requests.map(lastText)
   }
 
   allSeen(): string {
-    return this.llm.requests.map((_, n) => this.seen(n)).join('\n---\n')
+    return this.sights().join('\n---\n')
   }
 
   /** A request to the panel's API; the first one logs in. */
@@ -228,8 +250,3 @@ export class Scene {
   }
 }
 
-/** The text of the last message a model is shown, in the Anthropic wire format. */
-export function lastText(req: { body: any }): string {
-  const last = req.body.messages.at(-1)
-  return (last.content as { type: string; text?: string; content?: unknown }[]).map((b) => (typeof b.text === 'string' ? b.text : typeof b.content === 'string' ? b.content : JSON.stringify(b.content))).join('\n')
-}

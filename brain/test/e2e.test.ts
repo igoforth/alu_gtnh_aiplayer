@@ -12,11 +12,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { it as base } from 'vitest'
-import { BRAIN_ROOT, Scene, lastText } from './brain-process.ts'
+import { BRAIN_ROOT, Scene } from './brain-process.ts'
 import { buildFixturePackdata, pythonMissing } from './fixture-pack.ts'
 import { P, R, installMockBase, stack, writePlanFixture } from './fixture-plan.ts'
 import { encodePng, makeSchematic, sleep, tmpDir } from './helpers.ts'
 import { imagesInRequest, isTalkLine } from './mock-llm.ts'
+import type { MockReply } from './mock-llm.ts'
 
 /** Its brain is stopped at the end, and has to end normally. */
 const it = base.extend('s', ({}, { onCleanup }) => {
@@ -55,7 +56,7 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
 
   // 4. Configure an OpenAI-compatible provider and test the connection; configure another one for the talk line and
   //    switch only the talk line to it; bring the bot online
-  llm.enqueue({ text: 'pong' })
+  s.play({ text: 'pong' })
   const created = await s.ok('POST', '/providers', { kind: 'openai-chat', label: 'Mock OpenAI', baseUrl: llm.openaiBaseUrl, apiKey: 'sk-e2e-openai-key-0001', model: 'gpt-e2e' })
   const test = await s.ok('POST', '/providers/test', { id: created.provider.id, kind: 'openai-chat', label: 'Mock OpenAI', baseUrl: llm.openaiBaseUrl, apiKey: '', model: 'gpt-e2e' })
   assert.equal(test.ok, true)
@@ -70,7 +71,7 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
   // 5. Someone in the game asks it to work: in one step the talk line answers and hands the job over; the work line
   //    starts the task
   talk.enqueue({ toolCalls: [{ name: 'say', input: { text: 'OK, I will flatten it.' } }, { name: 'tell_worker', input: { text: 'Flatten (0,0)-(15,15) to y=64 and put what is dug out into the chest at (20,64,0)' } }] }, { text: '' })
-  llm.enqueue({ toolCalls: [{ name: 'flatten_area', input: { x1: 0, z1: 0, x2: 15, z2: 15, y: 64, dropoff: [{ x: 20, y: 64, z: 0 }] } }] }, { text: '' })
+  s.play({ toolCalls: [{ name: 'flatten_area', input: { x1: 0, z1: 0, x2: 15, z2: 15, y: 64, dropoff: [{ x: 20, y: 64, z: 0 }] } }] }, { text: '' })
   bridge.chat('Steve', 'Alu flatten the area from 0,0 to 15,15 to 64')
   const startReq = await s.taskStart()
   assert.deepEqual(startReq, {
@@ -78,7 +79,7 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
     task: { type: 'flatten', x1: 0, z1: 0, x2: 15, z2: 15, y: 64, dropoff: [{ x: 20, y: 64, z: 0 }], dig: false, climb: false, maxDrop: 3 },
     mode: 'replace',
   })
-  await s.until('first turns finished', () => llm.requests.length === 3 && talk.requests.length === 2)
+  await s.until('first turns finished', () => llm.requests.length >= 3 && talk.requests.length >= 2)
   assert.deepEqual(bridge.chatLog, [{ bot: 'Alu', message: 'OK, I will flatten it.' }])
   // What the talk line sees is that chat message and the current state (with how the work line is doing); its list
   // has the tools for handing over jobs and none for flattening
@@ -109,12 +110,12 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
 
   // 7. The task ends → only the work line is woken → it reports (background only), stops and leaves a sentence → that
   //    sentence wakes the talk line, which speaks in the game
-  llm.enqueue({ thinking: { thinking: 'The task is done, tell the talk line.', signature: 'sig-e2e' }, toolCalls: [{ name: 'report', input: { text: 'Flattened: 37 cells dug, 4 filled.' } }] }, { text: 'All of it is done.' })
+  s.play({ sees: /Task t1 \(flatten\) finished\./, thinking: { thinking: 'The task is done, tell the talk line.', signature: 'sig-e2e' }, toolCalls: [{ name: 'report', input: { text: 'Flattened: 37 cells dug, 4 filled.' } }] }, { text: 'All of it is done.' })
   talk.enqueue({ toolCalls: [{ name: 'say', input: { text: 'Flattened.' } }] }, { text: '' })
   bridge.finishTask('Alu', { result: { dug: 37, placed: 4, skipped: [] } })
-  await s.until('bot reported back', () => bridge.chatLog.length === 2)
+  await s.until('bot reported back', () => bridge.chatLog.length >= 2)
   assert.deepEqual(bridge.chatLog[1], { bot: 'Alu', message: 'Flattened.' })
-  await s.asked(5)
+  await s.played()
 
   const wake = llm.requests[3]!
   assert.equal(wake.api, 'anthropic')
@@ -132,7 +133,7 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
   assert.deepEqual(followUp.content[0], { type: 'thinking', thinking: 'The task is done, tell the talk line.', signature: 'sig-e2e' })
   // The talk line was woken by what the work line left when it stopped, with the report in the background; the end of
   // the task itself didn't reach it; it kept using the API of its own model throughout
-  await s.until('the talk line finished', () => talk.requests.length === 4)
+  await s.until('the talk line finished', () => talk.requests.length >= 4)
   const reported = JSON.parse(JSON.stringify(talk.requests[2]!.body.messages.at(-1).content.map((b: { text?: string }) => b.text ?? '').join('\n'))) as string
   assert.match(reported, /The work line has stopped \(no task of its own on the body, no routine running\); it left this: All of it is done\./)
   assert.match(reported.split('[Recent events')[1] ?? '', /The work line reports: Flattened: 37 cells dug, 4 filled\./)
@@ -169,7 +170,7 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
   const spawnsBefore = bridge.requestsOf('bot.spawn').length
   const oldEpoch = bridge.epoch
   bridge.restart()
-  await s.until('brain reconnected after the server restart', () => bridge.hellos.length === 2 && bridge.connectedClients === 1)
+  await s.until('brain reconnected after the server restart', () => bridge.hellos.length >= 2 && bridge.connectedClients === 1)
   assert.equal(bridge.hellos[1]!.serverEpoch, oldEpoch)
   // bot.spawned after the restart happened before the brain reconnected and arrives by being replayed
   await s.untilLogged(/You came online/)
@@ -184,7 +185,7 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
   await s.untilLogged(/Alu was taken offline \(Kicked by an operator\.\)\. It stays offline/)
   assert.equal((await s.ok('GET', '/bot')).bot.wantOnline, false)
   bridge.restart()
-  await s.until('brain reconnected again', () => bridge.hellos.length === 3 && bridge.connectedClients === 1)
+  await s.until('brain reconnected again', () => bridge.hellos.length >= 3 && bridge.connectedClients === 1)
   await sleep(400)
   assert.equal(bridge.bots.get('Alu')?.online, false, 'a kicked bot stays offline')
   assert.equal(bridge.requestsOf('bot.spawn').length, spawnsBefore, 'the brain does not bring a kicked bot back by itself')
@@ -217,31 +218,31 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
 })
 
 it('end to end: after the brain process restarts, a task that ended during the restart still wakes it', async ({ s }) => {
-  const { bridge, llm } = s
+  const { bridge } = s
   await s.start()
 
-  llm.enqueue({ toolCalls: [{ name: 'go_to', input: { x: 30, y: 64, z: 30 } }] }, { text: '' })
+  s.play({ toolCalls: [{ name: 'go_to', input: { x: 30, y: 64, z: 30 } }] }, { text: '' })
   bridge.whisper('Alu', 'Steve', 'Come to 30 64 30')
   await s.taskStart()
-  await s.asked(2)
+  await s.played()
 
   // Stop the brain; a task fails while it is away
   await s.stop()
   bridge.finishTask('Alu', { error: { code: 'unreachable', message: 'no path to 30,64,30' } })
 
   // Start again: resuming brings back the missed event, and the model is woken to deal with the failure
-  llm.enqueue({ text: 'I cannot get there, the way is blocked.' })
+  s.play({ sees: /Task t1 \(goto\) failed/, text: 'I cannot get there, the way is blocked.' })
   await s.launchAgain()
-  await s.until('brain told Steve', () => bridge.commandLog.length === 1, 15_000)
+  await s.until('brain told Steve', () => bridge.commandLog.length >= 1, 15_000)
   assert.deepEqual(bridge.commandLog[0], { bot: 'Alu', command: 'tell Steve I cannot get there, the way is blocked.' })
-  assert.match(JSON.stringify(llm.requests[2]!.body.messages.at(-1)), /Task t1 \(goto\) failed: unreachable/)
+  assert.match(JSON.stringify(s.saw(2)), /Task t1 \(goto\) failed: unreachable/)
   // The second handshake has the resume position that was saved
   assert.equal(bridge.hellos[1]!.serverEpoch, bridge.epoch)
   assert.equal(typeof bridge.hellos[1]!.lastSeq, 'number')
 })
 
 it('end to end: the owner uploads a blueprint on the panel → tells it to build from it → it compares first (a library function, called in a one-line program) and then starts → when the materials run out it is woken and sees how many of each are missing', async ({ s }) => {
-  const { bridge, llm } = s
+  const { bridge } = s
   await s.start()
 
   // 1. The owner logs in to the panel and uploads a blueprint on the "Blueprints" page: a 4×3×4 stone brick hut (a
@@ -265,7 +266,7 @@ it('end to end: the owner uploads a blueprint on the panel → tells it to build
 
   // 3. The owner asks it to build: it compares first (check_blueprint is a library function, called with a one-line
   //    program), then starts the task
-  llm.enqueue(
+  s.play(
     { toolCalls: [{ name: 'run_program', input: { code: 'return (await tool("check_blueprint", { name: "cabin", x: 30, y: 65, z: 30 })).text' } }] },
     { toolCalls: [{ name: 'build_blueprint', input: { name: 'cabin', x: 30, y: 65, z: 30, supply } }] },
     { text: '' },
@@ -273,19 +274,19 @@ it('end to end: the owner uploads a blueprint on the panel → tells it to build
   bridge.whisper('Alu', 'Steve', 'Build the cabin blueprint at 30 65 30, the stone bricks are in the chest next to you')
   const startReq = await s.taskStart()
   assert.deepEqual(startReq, { bot: 'Alu', task: { type: 'blueprint', name: 'cabin', x: 30, y: 65, z: 30, supply, dig: false, climb: false, maxDrop: 3 }, mode: 'replace' })
-  await s.asked(3)
+  await s.played()
   // The comparison: 40 stone bricks needed and none carried; the chest has to be placed by a person
-  const checked = JSON.stringify(llm.requests[1]!.body.messages.at(-1))
+  const checked = JSON.stringify(s.saw(1))
   assert.match(checked, /- toPlace: 40 empty spots you can fill/)
   assert.match(checked, /- 40× minecraft:stonebrick \\"Stonebrick\\" \(you carry 0\)/)
   assert.match(checked, /- 1× minecraft:chest\/3 \\"Chest\\" \(it holds contents or settings\)/)
 
   // 4. Having done what it can, the task fails with no_material: it is woken, sees what is missing and tells the
   //    owner
-  llm.enqueue({ text: '15 stone bricks are missing, and you have to place the chest yourself.' })
+  s.play({ sees: /Task t1 \(blueprint\) failed/, text: '15 stone bricks are missing, and you have to place the chest yourself.' })
   bridge.completeTask('Alu')
-  await s.until('brain told Steve', () => bridge.commandLog.length === 1)
-  const woken = JSON.stringify(llm.requests[3]!.body.messages.at(-1))
+  await s.until('brain told Steve', () => bridge.commandLog.length >= 1)
+  const woken = JSON.stringify(s.saw(3))
   assert.match(woken, /Task t1 \(blueprint\) failed: no_material — 15 blocks were left unplaced for want of material/)
   assert.match(woken, /missing \(left unplaced for want of material\): 15× minecraft:stonebrick/)
   assert.match(woken, /removed 0, placed 25, freeSlots \d+/)
@@ -294,7 +295,7 @@ it('end to end: the owner uploads a blueprint on the panel → tells it to build
 })
 
 it('end to end, in Chinese: the brain starts with a local recipe book, and the owner points at a chest and says "make a copter blade" in Chinese → it asks what he is pointing at → it finds the item by its Chinese name, sees all the ways of making it and which can be done nearby, and crafts by the number of the recipe (the brain gives the body the layout) → made', async ({ s }) => {
-  const { bridge, llm } = s
+  const { bridge } = s
   // A small recipe book: the blade is made by hand in a 3×3 (four shafts, three "any screwSteel", one screwdriver),
   // the same recipe as on the mock server
   const GT = 'gregtech:gt.metaitem.01'
@@ -314,7 +315,7 @@ it('end to end, in Chinese: the brain starts with a local recipe book, and the o
 
   // 1. In one turn: ask what the owner points at → find the item → look up how it is made → fetch → craft (the last
   //    two queued)
-  llm.enqueue(
+  s.play(
     { toolCalls: [{ name: 'inspect_entity', input: { player: 'Steve' } }] },
     { toolCalls: [{ name: 'find_item', input: { query: '直升机桨叶' } }] },
     { toolCalls: [{ name: 'find_recipes', input: { id: 'adventurebackpack:backpackComponent', meta: 6 } }] },
@@ -324,26 +325,26 @@ it('end to end, in Chinese: the brain starts with a local recipe book, and the o
         { name: 'craft_item', input: { recipe: 0, queue: true } },
       ],
     },
-    { text: '' },
+    { sees: /任务 t1（withdraw）完成了/, text: '' },
   )
   bridge.whisper('Alu', 'Steve', '做一个直升机桨叶')
-  await s.asked(5)
+  await s.played()
   // The sentence comes with where the owner stood and in which dimension, and nothing of what he pointed at
-  assert.match(s.seen(0), /Steve 私聊你：做一个直升机桨叶\n {6}（Steve 站在 \(12,64,3\) 在 overworld \(dim 0\)）\n/)
-  assert.doesNotMatch(s.seen(0), /面朝|箱子|Oak Drawers/)
+  assert.match(s.saw(0), /Steve 私聊你：做一个直升机桨叶\n {6}（Steve 站在 \(12,64,3\) 在 overworld \(dim 0\)）\n/)
+  assert.doesNotMatch(s.saw(0), /面朝|箱子|Oak Drawers/)
   // What he pointed at: asked from the body with inspect_entity (the chest is named by its display name in the
   // item table)
-  assert.deepEqual(s.seen(1).split('\n'), [
+  assert.deepEqual(s.saw(1).split('\n'), [
     'Steve is in overworld (dim 0) at (12,64,3), facing north.',
     'Crosshair on: 箱子 at (12,64,-4) (container), 8 blocks from them.',
     'Containers in front of them, most directly ahead first:',
     '- Oak Drawers 1x2 at (14,64,-4) (drawers), 8 blocks from them',
   ])
   // Finding the item: read from the local item table, without asking the server
-  assert.equal(s.seen(2), '"直升机桨叶" matches 1 item(s), most alike first.\n- 直升机桨叶 [adventurebackpack:backpackComponent/6]: 1 recipe(s) make it; used in none')
+  assert.equal(s.saw(2), '"直升机桨叶" matches 1 item(s), most alike first.\n- 直升机桨叶 [adventurebackpack:backpackComponent/6]: 1 recipe(s) make it; used in none')
   assert.equal(bridge.requestsOf('item.search').length + bridge.requestsOf('recipe.find').length, 0)
   // How it is made: the recipe in the recipe book, with a crafting table nearby
-  assert.deepEqual(s.seen(3).split('\n').slice(0, 3), [
+  assert.deepEqual(s.saw(3).split('\n').slice(0, 3), [
     "直升机桨叶 [adventurebackpack:backpackComponent/6] can be made 1 way(s), 1 recipe(s) in all. Listed by way of making, in the recipe book's order; what stands in your base for each way is stated, nothing is ranked or recommended:",
     '1. 有序合成 — 1 recipe(s); CAN CRAFT NOW (needs a crafting table, the nearest 2 block(s) from here; craft_item walks to the nearest one by itself); uses hand tools (may wear out or be consumed)',
     '   #0: 4× 精炼铁柄 [IC2:itemRecipePart/12] + 3× any screwSteel (e.g. 钢螺丝 [gregtech:gt.metaitem.01/27305]); needs tool any craftingToolScrewdriver (e.g. 螺丝刀 [gregtech:gt.metatool.01/22]) (may wear out or be consumed) → 1× 直升机桨叶 — needs a crafting table (3x3)',
@@ -358,15 +359,15 @@ it('end to end, in Chinese: the brain starts with a local recipe book, and the o
   // 2. Crafting comes right after the fetch (which the mock body does at once): the message that the fetch ended
   //    follows this step's tool results and is seen within this turn
   assert.equal(bridge.requestsOf('task.start').length, 2)
-  await s.asked(5)
-  assert.match(s.seen(4), /需要你处理的事（你做上一步的时候新到的）[\s\S]*任务 t1（withdraw）完成了。 结果：\{"moved":8\}/)
+  await s.played()
+  assert.match(s.saw(4), /需要你处理的事（你做上一步的时候新到的）[\s\S]*任务 t1（withdraw）完成了。 结果：\{"moved":8\}/)
   assert.equal(bridge.bots.get('Alu')?.task?.type, 'craft', `the craft task is running after the withdraw${s.diag()}`)
 
   // 3. The crafting is done: it is woken, and things in the result have their display names
-  llm.enqueue({ text: '直升机桨叶做好了。' })
+  s.play({ sees: /（craft）完成了/, text: '直升机桨叶做好了。' })
   bridge.completeTask('Alu')
   await s.told('直升机桨叶做好了', 10_000)
-  const ended = llm.requests.map((_, n) => s.seen(n)).find((text) => /（craft）完成了/.test(text))!
+  const ended = s.saw(5)
   assert.match(ended, /crafted 1× adventurebackpack:backpackComponent\/6 "直升机桨叶"/)
   // There really is one more in the inventory; the shafts and screws were used, and the screwdriver is still there
   assert.deepEqual([carried(s, { id: 'adventurebackpack:backpackComponent', meta: 6 }), carried(s, { id: 'IC2:itemRecipePart', meta: 12 }), carried(s, { id: GT, meta: 27305 }), carried(s, { id: 'gregtech:gt.metatool.01', meta: 22 })], [1, 0, 0, 1])
@@ -386,15 +387,15 @@ it('end to end: the owner writes a manual on the panel and then asks "what comes
 
   // 2. The owner asks what to do next: it reads the quest book manual first, then looks up the quests available to
   //    him now, reads the details of one of them and answers
-  llm.enqueue(
+  s.play(
     { toolCalls: [{ name: 'read_manual', input: { name: 'quests' } }] },
     { toolCalls: [{ name: 'find_quests', input: { state: 'available' } }] },
     { toolCalls: [{ name: 'get_quest', input: { id: '4a' } }] },
     { text: '3 can be done, the nearest is making a copter pack and handing it in.' },
   )
   bridge.whisper('Alu', 'Steve', 'What comes next in the quest book')
-  await s.until('brain told Steve', () => bridge.commandLog.length === 1)
-  await s.asked(4)
+  await s.until('brain told Steve', () => bridge.commandLog.length >= 1)
+  await s.played()
 
   // The prompt has only the table of manuals: the default ones and the one the owner just wrote; the bodies weren't
   // put in
@@ -403,50 +404,50 @@ it('end to end: the owner writes a manual on the panel and then asks "what comes
   assert.match(system, /- quests: [^\\]+/)
   assert.match(system, /- base-layout \(written by the owner\): When you need to find the storage, machines or crafting tables in the base\./)
   assert.equal(system.includes('The storage is the row of chests at (12,64,-4)'), false)
-  assert.match(s.seenJson(0), /Manuals: no manual's text is in this conversation right now/)
+  assert.match(JSON.stringify(s.saw(0)), /Manuals: no manual's text is in this conversation right now/)
   // What it read is the whole quest book manual
-  assert.match(s.seenJson(1), /Manual \\"quests\\": /)
-  assert.match(s.seenJson(1), /You have a local copy of the quest book's content in Chinese/)
+  assert.match(JSON.stringify(s.saw(1)), /Manual \\"quests\\": /)
+  assert.match(JSON.stringify(s.saw(1)), /You have a local copy of the quest book's content in Chinese/)
   // This brain started without local packdata (the log says so), so the quest book is asked from the server
   assert.match(s.brain.output(), /\[packdata\] No packdata \([^)]*no-packdata does not exist\): the quest book is asked of the server/)
   // No owner list is set: the progress looked at is that of whoever just spoke with it
   assert.deepEqual(bridge.requestsOf('quest.search'), [{ state: 'available', player: 'Steve' }])
-  assert.match(s.seenJson(2), /3 quest\(s\) match \(state available\) for Steve:/)
-  assert.match(s.seenJson(2), /- 43 \\"Wired, Weird\?!\\" \[Tier 0\.5 - Steam\]: available/)
-  assert.match(s.seenJson(2), /- 4a \\"Take to the Skies\\" \[Tier 0\.5 - Steam\]: available/)
-  assert.equal(/Basic Crafting: Motors/.test(s.seenJson(2)), false, 'a locked quest is not listed as available')
+  assert.match(JSON.stringify(s.saw(2)), /3 quest\(s\) match \(state available\) for Steve:/)
+  assert.match(JSON.stringify(s.saw(2)), /- 43 \\"Wired, Weird\?!\\" \[Tier 0\.5 - Steam\]: available/)
+  assert.match(JSON.stringify(s.saw(2)), /- 4a \\"Take to the Skies\\" \[Tier 0\.5 - Steam\]: available/)
+  assert.equal(/Basic Crafting: Motors/.test(JSON.stringify(s.saw(2))), false, 'a locked quest is not listed as available')
   assert.deepEqual(bridge.requestsOf('quest.get'), [{ id: '4a', player: 'Steve' }])
-  assert.match(s.seenJson(3), /Quest 4a \\"Take to the Skies\\", chapter \\"Tier 0\.5 - Steam\\"\. State for Steve: available/)
-  assert.match(s.seenJson(3), /- task 1: retrieval, not done, the items are kept: 1× adventurebackpack:copterPack \\"Copter Pack\\"/)
-  assert.match(s.seenJson(3), /- reward 1: item: 10× gregtech:gt\.metaitem\.01\/32000 \\"Copper Coin\\"/)
+  assert.match(JSON.stringify(s.saw(3)), /Quest 4a \\"Take to the Skies\\", chapter \\"Tier 0\.5 - Steam\\"\. State for Steve: available/)
+  assert.match(JSON.stringify(s.saw(3)), /- task 1: retrieval, not done, the items are kept: 1× adventurebackpack:copterPack \\"Copter Pack\\"/)
+  assert.match(JSON.stringify(s.saw(3)), /- reward 1: item: 10× gregtech:gt\.metaitem\.01\/32000 \\"Copper Coin\\"/)
   assert.deepEqual(bridge.commandLog[0], { bot: 'Alu', command: 'tell Steve 3 can be done, the nearest is making a copter pack and handing it in.' })
 })
 
 it.skipIf(pythonMissing())('end to end, in Chinese: the brain starts with local quest book data, and the owner asks "what comes next in the quest book" in Chinese → it looks in the local Chinese quest book and only asks the server who has completed what', async ({ s }) => {
-  const { bridge, llm } = s
+  const { bridge } = s
   // The data is made by the generator from a small client pack and is the same book as the one the mock bridge has
   // (Steve completed 1 and 2)
   const { packdata } = buildFixturePackdata(tmpDir().dir)
   await s.start({ language: 'zho', packdata })
   assert.match(s.brain.output(), /\[packdata\] Quest book: 12 quests, 3 chapters \(from Fixture-client\.zip/, s.diag())
 
-  llm.enqueue(
+  s.play(
     { toolCalls: [{ name: 'find_quests', input: { state: 'available' } }] },
     { toolCalls: [{ name: 'get_quest', input: { id: '4a' } }] },
     { text: '能做的有 6 个，比如“飞向天空”：做个直升机背包。' },
   )
   bridge.whisper('Alu', 'Steve', '任务书下一步做什么')
-  await s.until('brain told Steve', () => bridge.commandLog.length === 1)
-  await s.asked(3)
+  await s.until('brain told Steve', () => bridge.commandLog.length >= 1)
+  await s.played()
 
   // The 6 available ones follow from the prerequisites and from Steve having completed 1 and 2; quest and chapter
   // names are the local packdata's
-  assert.match(s.seenJson(1), /6 quest\(s\) match \(state available\) for Steve:/)
-  assert.match(s.seenJson(1), /- 43 \\"导线，奇怪？\\" \[第0\.5阶 - 蒸汽时代\] \(main\): available/)
-  assert.equal(/基础制作：马达/.test(s.seenJson(1)), false, 'a locked quest is not listed as available')
-  assert.match(s.seenJson(2), /Quest 4a \\"飞向天空\\" \(Take to the Skies\), chapters \\"游历四方……\\", \\"第0\.5阶 - 蒸汽时代\\"\. State for Steve: available/)
-  assert.match(s.seenJson(2), /- task 1: retrieval, the items are kept: 1× adventurebackpack:copterPack \[not done\]/)
-  assert.match(s.seenJson(2), /直升机背包能让你在基地上空悬停/)
+  assert.match(JSON.stringify(s.saw(1)), /6 quest\(s\) match \(state available\) for Steve:/)
+  assert.match(JSON.stringify(s.saw(1)), /- 43 \\"导线，奇怪？\\" \[第0\.5阶 - 蒸汽时代\] \(main\): available/)
+  assert.equal(/基础制作：马达/.test(JSON.stringify(s.saw(1))), false, 'a locked quest is not listed as available')
+  assert.match(JSON.stringify(s.saw(2)), /Quest 4a \\"飞向天空\\" \(Take to the Skies\), chapters \\"游历四方……\\", \\"第0\.5阶 - 蒸汽时代\\"\. State for Steve: available/)
+  assert.match(JSON.stringify(s.saw(2)), /- task 1: retrieval, the items are kept: 1× adventurebackpack:copterPack \[not done\]/)
+  assert.match(JSON.stringify(s.saw(2)), /直升机背包能让你在基地上空悬停/)
   // The server was asked for the progress (once for two lookups) and for how this quest looks for Steve when viewing
   // its details (whether its tasks are completed); it was never asked for chapters or searches
   assert.deepEqual(bridge.requestsOf('quest.progress'), [{ player: 'Steve' }])
@@ -486,31 +487,31 @@ it('end to end: the owner uploads an image on the panel and asks for pixel art �
     '}',
     "b.save('heart-art')",
   ].join('\n')
-  llm.enqueue(
+  s.play(
     { toolCalls: [{ name: 'list_images', input: {} }] },
     { toolCalls: [{ name: 'run_program', input: { code: program } }] },
     { text: 'Drawn: a 3×3 red heart, 6 red wool, standing at 40 65 40. Look at the draft on the schematics page of the panel, and I will build it if you like it.' },
   )
   bridge.whisper('Alu', 'Steve', 'Make pixel art of the heart image I uploaded, standing upright')
-  await s.until('brain asked Steve', () => bridge.commandLog.length === 1)
-  await s.asked(3)
+  await s.until('brain asked Steve', () => bridge.commandLog.length >= 1)
+  await s.played()
   // The prompt shows the way: design is in the table of manuals
   assert.match(JSON.stringify(llm.requests[0]!.body.messages[0]), /- design: [^\\]+/)
   // Neither name is in the tool list sent to it
   const offered = (llm.requests[0]!.body.tools as { function: { name: string } }[]).map((tool) => tool.function.name)
   assert.deepEqual([offered.includes('list_images'), offered.includes('check_blueprint'), offered.includes('list_designs'), offered.includes('build_blueprint')], [false, false, true, true])
-  assert.match(s.seenJson(1), /1 image\(s\) \(name: width×height in pixels\):\\n- heart: 3×3/)
-  assert.match(s.seenJson(2), /Saved draft \\"heart-art\\": 3×3×1 \(x east-west × y up × z north-south\), 6 block\(s\) of 1 kind\(s\)\./)
-  assert.match(s.seenJson(2), /- 6× minecraft:wool\/14 \\"Red Wool\\"/)
+  assert.match(JSON.stringify(s.saw(1)), /1 image\(s\) \(name: width×height in pixels\):\\n- heart: 3×3/)
+  assert.match(JSON.stringify(s.saw(2)), /Saved draft \\"heart-art\\": 3×3×1 \(x east-west × y up × z north-south\), 6 block\(s\) of 1 kind\(s\)\./)
+  assert.match(JSON.stringify(s.saw(2)), /- 6× minecraft:wool\/14 \\"Red Wool\\"/)
   // The preview is the whole picture seen from the south: like the image, two points at the top and a tip at the
   // bottom
-  assert.match(s.seenJson(2), /z=0:\\nA\.A\\nAAA\\n\.A\./)
+  assert.match(JSON.stringify(s.saw(2)), /z=0:\\nA\.A\\nAAA\\n\.A\./)
   // There is nothing in the game yet; the owner can see this draft on the panel
   assert.equal(bridge.requestsOf('blueprint.put').length, 0)
   assert.deepEqual((await s.call('GET', '/drafts')).json.drafts.map((d: { name: string }) => d.name), ['heart-art'])
 
   // 3. The owner agrees: publish as a blueprint → compare → start building
-  llm.enqueue(
+  s.play(
     { toolCalls: [{ name: 'publish_draft', input: { name: 'heart-art' } }] },
     { toolCalls: [{ name: 'check_blueprint', input: { name: 'heart-art', x: 40, y: 65, z: 40 } }] },
     { toolCalls: [{ name: 'build_blueprint', input: { name: 'heart-art', x: 40, y: 65, z: 40 } }] },
@@ -519,7 +520,7 @@ it('end to end: the owner uploads an image on the panel and asks for pixel art �
   bridge.whisper('Alu', 'Steve', 'Yes, build it')
   const startReq = await s.taskStart()
   assert.deepEqual(startReq, { bot: 'Alu', task: { type: 'blueprint', name: 'heart-art', x: 40, y: 65, z: 40, dig: false, climb: false, maxDrop: 3 }, mode: 'replace' })
-  await s.asked(7)
+  await s.played()
   // The blueprint the body received is, by its own reading, that very heart
   const blueprint = bridge.blueprints.get('heart-art')
   assert.ok(blueprint && !('error' in blueprint), s.diag())
@@ -527,9 +528,9 @@ it('end to end: the owner uploads an image on the panel and asks for pixel art �
   assert.deepEqual(blueprint.kinds.map((k) => `${k.id}/${k.meta}`), ['minecraft:air/0', 'minecraft:wool/14'])
   // The bottom layer (y=0) is the tip, the top layer (y=2) the two points
   assert.deepEqual([...blueprint.cells], [0, 1, 0, 1, 1, 1, 1, 0, 1])
-  assert.match(s.seenJson(4), /Published draft \\"heart-art\\" as blueprint \\"heart-art\\" on the server \(3×3×1, 6 blocks\)/)
+  assert.match(JSON.stringify(s.saw(4)), /Published draft \\"heart-art\\" as blueprint \\"heart-art\\" on the server \(3×3×1, 6 blocks\)/)
   // The comparison: all 6 red wool still have to be placed
-  assert.match(s.seenJson(5), /- 6× minecraft:wool\/14/)
+  assert.match(JSON.stringify(s.saw(5)), /- 6× minecraft:wool\/14/)
 })
 
 it('end to end: it notes something in the feedback book while working → the owner sees it on the panel with the words of that turn, the latest tool calls and the versions of both sides', async ({ s }) => {
@@ -538,7 +539,7 @@ it('end to end: it notes something in the feedback book while working → the ow
     providers: [{ id: 'mock', label: 'mock', kind: 'anthropic-messages', baseUrl: llm.anthropicBaseUrl, apiKey: 'sk-e2e-anthropic-key-0002', model: 'claude-e2e' }],
   }) })
 
-  llm.enqueue(
+  s.play(
     { toolCalls: [{ name: 'list_containers', input: { radius: 8 } }] },
     {
       toolCalls: [
@@ -551,8 +552,8 @@ it('end to end: it notes something in the feedback book while working → the ow
     { text: 'I cannot tell which one is Fortune, come and get it yourself' },
   )
   bridge.whisper('Alu', 'Steve', 'Give me the Fortune book from the chest')
-  await s.until('brain told Steve', () => bridge.commandLog.length === 1)
-  await s.asked(3)
+  await s.until('brain told Steve', () => bridge.commandLog.length >= 1)
+  await s.played()
 
   // The owner opens the panel: the navigation shows a 1, and the feedback book has this entry
   assert.deepEqual((await s.ok('GET', '/overview')).feedback, { unread: 1 })
@@ -591,11 +592,11 @@ it("end to end: each line has its own model, and the owner only switches the wor
 
   // 1. First turn: the talk line uses its own API (the one that only relays), the work line the chosen gpt-fast with
   //    its output limit
-  llm.enqueue({ text: 'Here' })
+  s.play({ text: 'Here' })
   bridge.whisper('Alu', 'Steve', 'Are you there')
-  await s.asked(1)
+  await s.played()
   assert.deepEqual([llm.requests[0]!.body.model, llm.requests[0]!.body.max_tokens, llm.requests[0]!.body.reasoning_effort], ['gpt-fast', 1111, undefined])
-  await s.until('the talk line passed the answer on', () => bridge.commandLog.length === 1)
+  await s.until('the talk line passed the answer on', () => bridge.commandLog.length >= 1)
 
   // 2. In the page header the owner switches the work line's model to the "thinking" one: everything that can be
   //    chosen is in the list; afterwards the overview has it for the work line, and the talk line's is unchanged
@@ -610,15 +611,15 @@ it("end to end: each line has its own model, and the owner only switches the wor
 
   // 3. The brain wasn't restarted; the next turn's request uses the new model with its own settings (the name of the
   //    output limit field, the thinking parameters)
-  llm.enqueue({ text: 'Yes, still here' })
+  s.play({ text: 'Yes, still here' })
   bridge.whisper('Alu', 'Steve', 'Still there?')
-  await s.asked(2)
+  await s.played()
   const second = llm.requests[1]!.body
   assert.deepEqual([second.model, second.max_completion_tokens, second.max_tokens, second.reasoning_effort], ['gpt-think', 2222, undefined, 'high'])
   assert.equal(llm.requests[1]!.headers.authorization, 'Bearer sk-e2e-switch-key-0003')
 
   // The talk line used its own model throughout and never sent anything to the work line's API
-  await s.until('the talk line passed the second answer on', () => bridge.commandLog.length === 2)
+  await s.until('the talk line passed the second answer on', () => bridge.commandLog.length >= 2)
   assert.ok(talk.requests.length >= 4 && talk.requests.every((r) => r.body.model === 'talk-e2e'))
   assert.equal(llm.requests.length, 2)
 
@@ -660,9 +661,9 @@ it("end to end: the owner tells it to look around → it asks for a sketch → a
   /** Has it look around and waits for the turn to finish; returns the requests this turn sent to the model. */
   const look = async (words: string, input: Record<string, unknown>) => {
     const before = llm.requests.length
-    llm.enqueue({ toolCalls: [{ name: 'view_area', input }] }, { text: 'I see it' })
+    s.play({ toolCalls: [{ name: 'view_area', input }] }, { text: 'I see it' })
     bridge.whisper('Alu', 'Steve', words)
-    await s.until(`turn "${words}" finished`, () => llm.requests.length === before + 2)
+    await s.until(`turn "${words}" finished`, () => llm.requests.length >= before + 2)
     return llm.requests.slice(before)
   }
 
@@ -770,7 +771,7 @@ it('end to end: the owner points at a chest and says "move everything under 128 
   //    controller with fewer than 128 → start the routine → end the turn.
   //    list_drawers is a library function and not in its tool list: following the index after run_program's
   //    description, it calls it with a one-line program
-  llm.enqueue(
+  s.play(
     { toolCalls: [{ name: 'inspect_entity', input: { player: 'Steve' } }] },
     { toolCalls: [{ name: 'list_containers', input: {} }] },
     { toolCalls: [{ name: 'run_program', input: { code: `return (await tool("list_drawers", ${JSON.stringify({ ...CONTROLLER, below: 128 })})).text` } }] },
@@ -778,16 +779,16 @@ it('end to end: the owner points at a chest and says "move everything under 128 
     { text: '' },
   )
   // 2. The routine finishes and wakes it: it tells the owner
-  llm.enqueue({ text: 'Done moving, two kinds.' })
+  s.play({ sees: /The routine you started has an outcome/, text: 'Done moving, two kinds.' })
   bridge.whisper('Alu', 'Steve', 'Move everything under 128 that the drawer controller manages into this chest')
   await s.told('Done moving, two kinds.', 20_000)
 
   // The message says where the owner stood, and nothing of what he pointed at
-  assert.match(s.seen(0), /Steve whispers to you: Move everything under 128 that the drawer controller manages into this chest\n {6}\(Steve standing at \(12,64,3\) in overworld \(dim 0\)\)\n/)
-  assert.doesNotMatch(s.seen(0), /facing north|Compressed Chest|Brass Item Pipe/)
+  assert.match(s.saw(0), /Steve whispers to you: Move everything under 128 that the drawer controller manages into this chest\n {6}\(Steve standing at \(12,64,3\) in overworld \(dim 0\)\)\n/)
+  assert.doesNotMatch(s.saw(0), /facing north|Compressed Chest|Brass Item Pipe/)
   // Asked with inspect_entity: the owner points at the near chest without a pipe; the other one has a pipe attached,
   // which the result states
-  assert.deepEqual(s.seen(1).split('\n'), [
+  assert.deepEqual(s.saw(1).split('\n'), [
     'Steve is in overworld (dim 0) at (12,64,3), facing north.',
     'Crosshair on: Compressed Chest at (12,64,-4) (container), 8 blocks from them.',
     'Containers in front of them, most directly ahead first:',
@@ -796,19 +797,19 @@ it('end to end: the owner points at a chest and says "move everything under 128 
     '- Oak Drawers 1x2 at (16,64,-6) (drawers), 10 blocks from them',
     '- Compressed Chest at (6,66,-6) (container), 12 blocks from them; AUTOMATED: Brass Item Pipe at (6,66,-7) feeds or drains it',
   ])
-  assert.match(s.seen(2), /\n- \(6,66,-6\) Compressed Chest \[IronChest:BlockIronChest\] 0\/243 slots used \(AUTOMATED: Brass Item Pipe at \(6,66,-7\) feeds or drains it\): empty/)
+  assert.match(s.saw(2), /\n- \(6,66,-6\) Compressed Chest \[IronChest:BlockIronChest\] 0\/243 slots used \(AUTOMATED: Brass Item Pipe at \(6,66,-7\) feeds or drains it\): empty/)
   // list_drawers isn't in the tool list it gets; it knows about the function from the library index after
   // run_program's description and from list_containers's result
   const offered = llm.requests[0]!.body.tools as { name: string; description: string }[]
   assert.equal(offered.some((tool) => tool.name === 'list_drawers'), false)
   assert.match(offered.find((tool) => tool.name === 'run_program')!.description, /\n- list_drawers \{x, y, z, below\?, page\?\}: /)
-  assert.match(s.seen(2), /\n- \(14,66,-6\) Drawer Controller \[StorageDrawers:controller\] \[drawer controller\] 4\/4 drawer slots used \(manages 2 drawer block\(s\); the library function list_drawers lists what they hold, given this position\)/)
-  assert.deepEqual(s.seen(3).split('\n').slice(1), [
+  assert.match(s.saw(2), /\n- \(14,66,-6\) Drawer Controller \[StorageDrawers:controller\] \[drawer controller\] 4\/4 drawer slots used \(manages 2 drawer block\(s\); the library function list_drawers lists what they hold, given this position\)/)
+  assert.deepEqual(s.saw(3).split('\n').slice(1), [
     'Returned: The drawer controller at (14,66,-6) manages 2 drawer block(s): 4 of 4 slots hold something. 2 slots holding fewer than 128:',
     '- (15,64,-6) slot 0: 40× Coal [minecraft:coal], room for 2008 more',
     '- (16,64,-6) slot 0: 7× Steel Ingot [gregtech:gt.metaitem.01/11305], room for 2041 more',
   ])
-  assert.match(s.seen(4), /^Routine r1 \("Sort the drawers"\) started in the background\. It may run for up to 120 minutes\. It runs on its own: when it finishes, fails or is stopped, its outcome and log come to you by themselves/)
+  assert.match(s.saw(4), /^Routine r1 \("Sort the drawers"\) started in the background\. It may run for up to 120 minutes\. It runs on its own: when it finishes, fails or is stopped, its outcome and log come to you by themselves/)
 
   // The routine did it step by step by itself, one fetched and one stored at a time. None of the four tasks woke the
   // model separately, and the model was only called for two turns in all
@@ -821,12 +822,12 @@ it('end to end: the owner points at a chest and says "move everything under 128 
       { type: 'deposit', container: CHEST, items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305 }], dig: false },
     ],
   )
-  await s.asked(6)
-  const woken = s.seen(5)
+  await s.played()
+  const woken = s.saw(5)
   assert.match(woken, /The routine you started has an outcome/)
   assert.match(woken, /Routine r1 \("Sort the drawers"\) finished: the program finished\. 5 tool call\(s\), 4 task\(s\), \d+ s in all\.\nIt returned: Moved 2 slots\n/)
   assert.match(woken, /Its log \(last 1 line\(s\)\):\n {2}To move: 2 slots/)
-  assert.equal(llm.requests.some((_, n) => /Task t\d+ \((withdraw|deposit)\)/.test(s.seen(n))), false, 'no task of the routine woke the model by itself')
+  assert.equal(/Task t\d+ \((withdraw|deposit)\)/.test(s.allSeen()), false, 'no task of the routine woke the model by itself')
 
   // In the game: the two kinds with fewer than 128 are in the chest the owner pointed at, the two with enough are
   // still in the drawers, and nothing is left on it
@@ -838,7 +839,7 @@ it('end to end: the owner points at a chest and says "move everything under 128 
 })
 
 it('end to end: the owner says "make a small backpack and put the cobblestone into it" → it crafts by hand from the local recipe book → right-clicks once to try the new bag → puts the cobblestone into the bag it carries (without walking to a chest) → tells the owner', async ({ s }) => {
-  const { bridge, llm } = s
+  const { bridge } = s
   const RING = { id: 'gregtech:gt.metaitem.01', meta: 28305 }
   // The storage has the materials for a small backpack; the recipe on the server is 5 tanned leather + 3 woven cotton
   // + 1 steel ring
@@ -869,7 +870,7 @@ it('end to end: the owner says "make a small backpack and put the cobblestone in
   const BAG = { id: 'Backpack:backpack' }
 
   // 1. Look up how it is made, fetch, craft (the last one queued)
-  llm.enqueue(
+  s.play(
     { toolCalls: [{ name: 'find_recipes', input: { id: 'Backpack:backpack' } }] },
     {
       toolCalls: [
@@ -877,21 +878,21 @@ it('end to end: the owner says "make a small backpack and put the cobblestone in
         { name: 'craft_item', input: { recipe: 0, queue: true } },
       ],
     },
-    { text: '' },
+    { sees: /Task t1 \(withdraw\) finished/, text: '' },
   )
   bridge.whisper('Alu', 'Steve', 'Make a small backpack and put the cobblestone into it')
-  await s.asked(3)
-  assert.match(s.seen(1), /\n {3}#0: 5× Tanned Leather \[Backpack:tannedLeather\] \+ 3× Woven Cotton \[harvestcraft:wovencottonItem\] \+ 1× Steel Ring \[gregtech:gt\.metaitem\.01\/28305\] → 1× Backpack — needs a crafting table \(3x3\)/)
+  await s.played()
+  assert.match(s.saw(1), /\n {3}#0: 5× Tanned Leather \[Backpack:tannedLeather\] \+ 3× Woven Cotton \[harvestcraft:wovencottonItem\] \+ 1× Steel Ring \[gregtech:gt\.metaitem\.01\/28305\] → 1× Backpack — needs a crafting table \(3x3\)/)
   assert.equal(bridge.bots.get('Alu')?.task?.type, 'craft', `the craft task is running${s.diag()}`)
 
   // 2. The crafting is done → right-click with the bag once (to see what it is) → learn that it can be opened → put
   //    the cobblestone into the bag → tell the owner.
   //    The mock body does both tasks at once: the results follow that step's tool results, and it goes on within one
   //    turn
-  llm.enqueue(
-    { toolCalls: [{ name: 'use_item', input: BAG }] },
-    { toolCalls: [{ name: 'deposit_items', input: { bag: BAG, items: [{ id: 'minecraft:cobblestone', count: 64 }] } }] },
-    { text: 'The backpack is done, and the cobblestone is in it.' },
+  s.play(
+    { sees: /Task t2 \(craft\) finished/, toolCalls: [{ name: 'use_item', input: BAG }] },
+    { sees: /Task t3 \(use\) finished/, toolCalls: [{ name: 'deposit_items', input: { bag: BAG, items: [{ id: 'minecraft:cobblestone', count: 64 }] } }] },
+    { sees: /Task t4 \(deposit\) finished/, text: 'The backpack is done, and the cobblestone is in it.' },
   )
   bridge.completeTask('Alu')
   await s.told('The backpack is done')
@@ -916,12 +917,12 @@ it('end to end: the owner says "make a small backpack and put the cobblestone in
 })
 
 it('end to end: while a routine runs in the background, the owner sees on the panel\'s overview which step it is on and clicks "stop routine" → the routine stops, the task it was on is canceled, and when woken it knows that the owner stopped it', async ({ s }) => {
-  const { bridge, llm } = s
+  const { bridge } = s
   await s.start()
 
   // 1. It starts a routine that walks somewhere (with the mock body a walking task ends only when someone says it is
   //    done, so the routine keeps waiting in this step)
-  llm.enqueue({ toolCalls: [{ name: 'start_routine', input: { code: `log('off we go'); await tool('go_to', { x: 40, z: 40 }); return 'arrived'`, name: 'A walk' } }] }, { text: '' })
+  s.play({ toolCalls: [{ name: 'start_routine', input: { code: `log('off we go'); await tool('go_to', { x: 40, z: 40 }); return 'arrived'`, name: 'A walk' } }] }, { text: '' })
   bridge.whisper('Alu', 'Steve', 'Take a walk over there')
   await s.until('the routine started walking', () => bridge.bots.get('Alu')?.task?.type === 'goto')
 
@@ -942,17 +943,17 @@ it('end to end: while a routine runs in the background, the owner sees on the pa
 
   // 3. The owner clicks "Stop routine": the routine stops and the task it was doing is cancelled; it is woken and
   //    knows that the owner stopped it
-  llm.enqueue({ text: 'OK, I will stay.' })
+  s.play({ sees: /The routine you started has an outcome/, text: 'OK, I will stay.' })
   assert.deepEqual((await s.call('POST', '/routine/stop', {})).json, { stopped: true })
   await s.told('OK, I will stay.', 10_000)
   assert.deepEqual(bridge.requestsOf('task.cancel'), [{ bot: 'Alu', id: 't1' }])
   assert.equal(bridge.bots.get('Alu')?.task, null)
-  await s.asked(3)
-  assert.match(s.seen(2), /The routine you started has an outcome/)
-  assert.match(s.seen(2), /Routine r1 \("A walk"\) was STOPPED: your owner stopped it on the control panel\. 1 tool call\(s\), 1 task\(s\)/)
+  await s.played()
+  assert.match(s.saw(2), /The routine you started has an outcome/)
+  assert.match(s.saw(2), /Routine r1 \("A walk"\) was STOPPED: your owner stopped it on the control panel\. 1 tool call\(s\), 1 task\(s\)/)
   // The cancelled task is only background and didn't wake it for another turn (three model calls in all is what was
   // waited for above)
-  assert.match(s.seen(2), /\[Recent events \(background only; no response needed\)\]\n\[[\d:]+\] Task t1 \(goto\) was canceled\./)
+  assert.match(s.saw(2), /\[Recent events \(background only; no response needed\)\]\n\[[\d:]+\] Task t1 \(goto\) was canceled\./)
   const after = (await s.call('GET', '/overview')).json.agent.routine
   assert.deepEqual([after.status, after.ending], ['stopped', 'your owner stopped it on the control panel'])
   // None is running any more
@@ -960,7 +961,7 @@ it('end to end: while a routine runs in the background, the owner sees on the pa
 })
 
 it('end to end: the owner says "make a copter blade" → it looks up recipes and stock layer by layer and chooses by itself → it finds neither stock nor a recipe for the extruder shape (rod) and is stuck: it hands the chain it found to the talk line as a question, which asks the owner → the owner says that there is one in the extruder, and this sentence goes back to it unchanged → it writes this into a manual of its own, takes the shape out of the extruder\'s input slots and finishes the job', async ({ s }) => {
-  const { bridge, llm, talk } = s
+  const { bridge, talk } = s
   bridge.autoFinishMs = 30
   // The base: the storage has steel ingots, dark steel plates, screws, gears, a screwdriver and a hammer, just no die
   // (rod); an extruder's input slot has one of the owner's
@@ -976,14 +977,13 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
   // make what is missing) and decides the next step after seeing each result.
   // The script lists "what it sees → what it does" in order; when what it sees isn't the next one expected, it does
   // nothing.
-  type Step = { toolCalls?: { name: string; input: unknown }[]; text?: string }
-  const call = (name: string, input: unknown): Step => ({ toolCalls: [{ name, input }] })
+  const call = (name: string, input: unknown): MockReply => ({ toolCalls: [{ name, input }] })
   // Telling the owner: stop and leave a sentence (which wakes the talk line; an ordinary report doesn't); what needs
   // an answer is sent as a question
-  const say = (message: string): Step => ({ text: message })
+  const say = (message: string): MockReply => ({ text: message })
   const ask = (message: string) => call('report', { text: message, question: true })
   const done = /Task \w+ \(\w+\) finished/
-  const script: [RegExp, Step][] = [
+  const script: [RegExp, MockReply][] = [
     [/Steve whispers to you: Make a copter blade/, call('find_recipes', P.blades)],
     // The blade: 4 wrought iron shafts + 3 steel screws + a steel gear, with a screwdriver → is there stock of these
     [/^Copter Blades \[/, call('find_in_storage', { items: [P.shaft, P.steelScrew, P.steelGear, { ore: 'craftingToolScrewdriver' }] })],
@@ -1008,15 +1008,7 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
     [done, call('craft_item', { recipe: R.blades })],
     [done, say('The copter blades are done.')],
   ]
-  const seen: string[] = []
-  let next = 0
-  llm.fallback = (req) => {
-    const last = req.body.messages.at(-1)
-    const text = (last.content as { type: string; text?: string; content?: unknown }[]).map((b) => (typeof b.text === 'string' ? b.text : typeof b.content === 'string' ? b.content : JSON.stringify(b.content))).join('\n')
-    seen.push(text)
-    if (next < script.length && script[next]![0].test(text)) return script[next++]![1]
-    return { text: '' }
-  }
+  s.play(...script.map(([sees, reply]) => ({ sees, ...reply })))
 
   // 1. It looks things up to the end by itself, gets stuck at the die (rod) and asks the owner; not a single task was
   //    started before that
@@ -1031,10 +1023,10 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
   // The work line sent this to the talk line as a question (it doesn't speak to players itself), and the talk line
   // said it to the owner for it
   assert.ok(talk.requests.some((r) => /The work line asks \(it is waiting for an answer; pass one to it with tell_worker\): This is what I found/.test(JSON.stringify(r.body.messages.at(-1)))))
-  assert.ok(seen.some((x) => x.startsWith('Sent to the talk line as a question.')))
+  assert.ok(s.sights().some((x) => x.startsWith('Sent to the talk line as a question.')))
   // The tools told it facts and chose nothing for it: at the shafts it says where the extruder is and what state it
   // is in
-  assert.match(seen.find((x) => x.startsWith('Shaft (Refined Iron) ['))!, /\n1\. 压模机 — 1 recipe\(s\); CAN RUN NOW on Advanced Extruder at \(18,64,-8\) MV\n/)
+  assert.match(s.sights().find((x) => x.startsWith('Shaft (Refined Iron) ['))!, /\n1\. 压模机 — 1 recipe\(s\); CAN RUN NOW on Advanced Extruder at \(18,64,-8\) MV\n/)
 
   // 2. The owner taught it with one sentence: it records it as a manual of its own, fetches accordingly and then
   //    finishes the rest
@@ -1042,7 +1034,7 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
   await s.told('The copter blades are done', 30_000)
   // The owner's answer was brought back by the talk line with the original words attached; the work line's context
   // continues, and it goes on from where it was stuck
-  assert.ok(seen.some((x) => /From the talk line \(it wrote this sentence\): There is one in the extruder, take it out and use it\n[^\n]*\n {4}\[[\d:]+\] Steve whispers to you: There is one in the extruder, take it out and use it/.test(x)), seen.join('\n---\n'))
+  assert.ok(s.sights().some((x) => /From the talk line \(it wrote this sentence\): There is one in the extruder, take it out and use it\n[^\n]*\n {4}\[[\d:]+\] Steve whispers to you: There is one in the extruder, take it out and use it/.test(x)), s.sights().join('\n---\n'))
   assert.deepEqual(bridge.requestsOf('task.start').map((p) => (p.task as { type: string }).type), ['withdraw', 'withdraw', 'craft', 'process', 'craft'])
   assert.deepEqual(bridge.requestsOf('task.start')[0]!.task, { type: 'withdraw', container: EXTRUDER_AT, items: [stack(P.rodShape, 1)], fromInputs: true, dig: false })
   assert.deepEqual([...bridge.bots.get('Alu')!.recent].reverse().map((task) => task.state), ['done', 'done', 'done', 'done', 'done'])
@@ -1054,7 +1046,7 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
 })
 
 it('end to end: the owner wants 4 refined iron shafts pressed without waiting at the machine → process_items with leave: the materials go in, the extruder starts and the task ends, telling it how long one round and all four take and that products and shape stay in the machine → meanwhile it presses 2 steel plates on the bending machine (put in and leave too, with circuit 1 not set back) → it comes back for the products in both machines, and the shape with fromInputs', async ({ s }) => {
-  const { bridge, llm } = s
+  const { bridge } = s
   bridge.autoFinishMs = 30
   installMockBase(bridge, [stack(P.steelIngot, 40), stack(P.shaftShape, 1)])
   const packdata = path.join(s.dir, 'packdata')
@@ -1065,10 +1057,9 @@ it('end to end: the owner wants 4 refined iron shafts pressed without waiting at
   const bender = bridge.machines.find((m) => m.name === 'Basic Bending Machine')!
   const CHEST_AT = at(bridge.containers[0]!)
 
-  type Step = { toolCalls?: { name: string; input: unknown }[]; text?: string }
-  const call = (name: string, input: unknown): Step => ({ toolCalls: [{ name, input }] })
+  const call = (name: string, input: unknown): MockReply => ({ toolCalls: [{ name, input }] })
   const done = /Task \w+ \(withdraw\) finished/
-  const script: [RegExp, Step][] = [
+  const script: [RegExp, MockReply][] = [
     [/Steve whispers to you: Press 4 refined iron shafts/, call('withdraw_items', { container: CHEST_AT, items: [stack(P.steelIngot, 38), stack(P.shaftShape, 1)] })],
     [done, call('process_items', { machine: at(extruder), recipe: R.shaft, rounds: 4, leave: true })],
     // The extruder was left after loading: while it runs, press two steel plates at the bending machine
@@ -1078,15 +1069,7 @@ it('end to end: the owner wants 4 refined iron shafts pressed without waiting at
     [done, call('withdraw_items', { container: at(extruder), items: [stack(P.shaftShape, 1)], fromInputs: true })],
     [done, { text: 'All fetched: 4 shafts and 2 steel plates.' }],
   ]
-  const seen: string[] = []
-  let next = 0
-  llm.fallback = (req) => {
-    const last = req.body.messages.at(-1)
-    const text = (last.content as { type: string; text?: string; content?: unknown }[]).map((b) => (typeof b.text === 'string' ? b.text : typeof b.content === 'string' ? b.content : JSON.stringify(b.content))).join('\n')
-    seen.push(text)
-    if (next < script.length && script[next]![0].test(text)) return script[next++]![1]
-    return { text: '' }
-  }
+  s.play(...script.map(([sees, reply]) => ({ sees, ...reply })))
 
   bridge.whisper('Alu', 'Steve', 'Press 4 refined iron shafts, do not wait at the machine')
   await s.told('All fetched', 30_000)
@@ -1098,13 +1081,13 @@ it('end to end: the owner wants 4 refined iron shafts pressed without waiting at
   assert.deepEqual(started[1], { type: 'process', machine: at(extruder), inputs: [stack(P.steelIngot, 36), { ...stack(P.shaftShape, 1), stays: true }], circuit: 0, expect: [stack(P.shaft, 4)], leave: true, recipe: { ref: R.shaft, rounds: 4, ticks: 1280 }, dig: false })
   // A round on the extruder is 1280 ticks (64 seconds), and at the moment of leaving the first had run 1 second: 63
   // seconds left in this round, and 4×64−1 = 255 seconds for all four
-  const left = seen.find((x) => /Result: put 37 item/.test(x))!
+  const left = s.sights().find((x) => /Result: put 37 item/.test(x))!
   assert.match(left, /put 37 item\(s\) into the machine; it started, and the task ended there without waiting for it\. On this machine a round takes 1 min 4 s; the one running has about 1 min 3 s left, all 4 rounds about 4 min 15 s from now\. Nothing reports when it finishes: find_machines or inspect_block shows whether it is still busy, and set_reminder wakes you after the minutes you give\./)
   // The circuit was cleared to 0 and was 0 before: nothing changed, so it isn't mentioned
   assert.doesNotMatch(left, /Programmed circuit/)
   assert.match(left, /withdraw_items with container \(18,64,-8\) takes the products \(a multiblock: from its output bus\), and with fromInputs: true what sits in its input slots; freeSlots \d+/)
   // The bending machine's circuit was set to 1 and not changed back
-  assert.match(seen.find((x) => /Result: put 2 item/.test(x))!, /a round takes 2\.8 s; the one running has about 1\.8 s left, all 2 rounds about 4\.6 s from now\..*Programmed circuit: now 1, it was 0 \(none\); it stays 1 until someone sets it again/)
+  assert.match(s.sights().find((x) => /Result: put 2 item/.test(x))!, /a round takes 2\.8 s; the one running has about 1\.8 s left, all 2 rounds about 4\.6 s from now\..*Programmed circuit: now 1, it was 0 \(none\); it stays 1 until someone sets it again/)
   assert.equal(bender.circuit, 1)
   // Everything was in the machine when it came back to fetch it: the products in the output slot, the die in the
   // input slot
@@ -1186,7 +1169,7 @@ it('end to end: going online and offline automatically is on → with no real pe
 })
 
 it("end to end: the owner has it smelt steel ingots in the furnace nearby (a machine the body doesn't know) → find_machines recognises it by the recipe book → process_items simply tries, and nothing starts without fuel → it opens the furnace's screen, looks at the slots, shift-clicks the charcoal in and closes it → the next try smelts them", async ({ s }) => {
-  const { bridge, llm } = s
+  const { bridge } = s
   bridge.autoFinishMs = 30
   const alu = bridge.bots.get('Alu')!
   const FURNACE = { x: Math.floor(alu.pos.x) + 2, y: Math.floor(alu.pos.y), z: Math.floor(alu.pos.z) }
@@ -1211,33 +1194,25 @@ it("end to end: the owner has it smelt steel ingots in the furnace nearby (a mac
   writePlanFixture(packdata)
   await s.start({ packdata })
 
-  const seen: string[] = []
-  // Telling the owner: leave a sentence when it stops (which wakes the talk line; an ordinary report doesn't)
-  const say = (message: string) => ({ text: message })
   const smelt = { name: 'process_items', input: { machine: FURNACE, recipe: R.furnaceSteel, rounds: 2 } }
-  llm.fallback = (req) => {
-    const text = lastText(req)
-    seen.push(text)
-    if (/Steve whispers to you: Use the furnace nearby/.test(text)) return { toolCalls: [{ name: 'find_machines', input: {} }] }
+  s.play(
+    { sees: /Steve whispers to you: Use the furnace nearby/, toolCalls: [{ name: 'find_machines', input: {} }] },
     // The furnace was recognized: try it right away by the recipe
-    if (/other machine\(s\)/.test(text)) return { toolCalls: [smelt] }
+    { sees: /other machine\(s\)/, toolCalls: [smelt] },
     // It didn't start: open the GUI and look
-    if (/Task \w+ \(process\) failed/.test(text)) return { toolCalls: [{ name: 'open_screen', input: { at: FURNACE } }] }
-    if (/^Screen "Furnace" is open/.test(text)) {
-      // The charcoal is still in its own inventory: Shift-click it into the furnace; once it is in, close the GUI
-      const mine = /^- slot (\d+): \d+× Charcoal /m.exec(text.slice(text.indexOf('Your own inventory')))
-      return mine ? { toolCalls: [{ name: 'click_slot', input: { slot: Number(mine[1]), shift: true } }] } : { toolCalls: [{ name: 'close_screen', input: {} }] }
-    }
-    if (text === 'The screen is closed.') return { toolCalls: [smelt] }
-    if (/Task \w+ \(process\) finished/.test(text)) return say('The steel ingots are done.')
-    return { text: '' }
-  }
+    { sees: /Task \w+ \(process\) failed/, toolCalls: [{ name: 'open_screen', input: { at: FURNACE } }] },
+    // The charcoal is still in its own inventory: Shift-click it into the furnace; once it is in, close the GUI
+    { sees: /^Screen "Furnace" is open[\s\S]*Your own inventory[\s\S]*\n- slot 7: \d+× Charcoal /, toolCalls: [{ name: 'click_slot', input: { slot: 7, shift: true } }] },
+    { sees: /^Screen "Furnace" is open(?![\s\S]*Your own inventory[\s\S]*Charcoal)/, toolCalls: [{ name: 'close_screen', input: {} }] },
+    { sees: /^The screen is closed\.$/, toolCalls: [smelt] },
+    { sees: /Task \w+ \(process\) finished/, text: 'The steel ingots are done.' },
+  )
 
   bridge.whisper('Alu', 'Steve', 'Use the furnace nearby to smelt the steel dust into ingots')
   await s.told('The steel ingots are done', 30_000)
 
   // find_machines: the body has none, and this furnace was recognized by the recipe book
-  const found = seen.find((x) => /other machine\(s\)/.test(x))!
+  const found = s.sights().find((x) => /other machine\(s\)/.test(x))!
   assert.match(found, new RegExp(`\\n- \\(${FURNACE.x},${FURNACE.y},${FURNACE.z}\\) "Furnace": runs "烧制" recipes$`))
   // Two process tasks: the body is given the machine's position and the ingredients worked out from the recipe,
   // without a programmed circuit
@@ -1249,10 +1224,10 @@ it("end to end: the owner has it smelt steel ingots in the furnace nearby (a mac
   assert.deepEqual([...alu.recent].reverse().map((task) => [task.type, task.state]), [['process', 'failed'], ['process', 'done']])
   // The reason it was given when the first one failed is the body's wording for "machines it doesn't know": nothing
   // inside changed
-  assert.match(seen.find((x) => /\(process\) failed/.test(x))!, /nothing inside it changed in 10 seconds/)
+  assert.match(s.sights().find((x) => /\(process\) failed/.test(x))!, /nothing inside it changed in 10 seconds/)
   // The GUI: it sees the furnace's own three slots (two that accept things, one output) and what is in its inventory;
   // it clicks the charcoal slot of its own inventory
-  const opened = seen.find((x) => x.startsWith('Screen "Furnace" is open'))!
+  const opened = s.sights().find((x) => x.startsWith('Screen "Furnace" is open'))!
   assert.deepEqual(opened.split('\n').slice(1, 8), [
     'Its slots (3):',
     '- slots 0–1: empty (2)',
@@ -1292,7 +1267,7 @@ it('end to end: the data the panel gets: while the model is thinking the state s
   // The routine: look at itself → a step with wrong arguments (an error) → walk somewhere (which the mock body ends
   // only when told, so it stays in this step)
   const code = `await tool('get_status')\nlog('had a look')\nawait tool('withdraw_items', { container: { x: 1 } })\nawait tool('go_to', { x: 40, z: 40 })\nreturn 'arrived'`
-  llm.enqueue(
+  s.play(
     // Step 1 thinks a little longer: meanwhile the state shows "thinking"
     { toolCalls: [{ name: 'get_status', input: {} }], usage: { input: 200, output: 20, cacheRead: 800 }, delayMs: 700 },
     { toolCalls: [{ name: 'start_routine', input: { code, name: 'A walk' } }], usage: { input: 300, output: 30 } },
@@ -1369,7 +1344,7 @@ it('end to end: the data the panel gets: while the model is thinking the state s
 
   // 4. It arrived: the routine finishes. The summary becomes final in place (with the same id), and there is another
   //    entry for the end
-  llm.enqueue({ text: '', usage: { input: 400, output: 3 } })
+  s.play({ sees: /Routine r1/, text: '', usage: { input: 400, output: 3 } })
   bridge.completeTask('Alu')
   const done = await until('the routine finished', (a) => a.lastRoutine?.status === 'done' && a.model.state === 'idle' && a.turn === null && a.model.lastCall?.inputTokens === 400)
   assert.deepEqual([done.routine, done.lastRoutine.calls, done.lastRoutine.tasks, done.lastRoutine.errors, done.lastRoutine.ending, done.lastRoutine.endingText, done.body.task], [null, 3, 1, 1, 'the program finished', 'the program ran to its end', null])

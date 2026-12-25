@@ -413,6 +413,12 @@ function lastUserTurn(req: RecordedLlmRequest): { text: string; afterTool: boole
   return { text: textOf(blocks), afterTool: blocks.some((b) => b.type === 'tool_result') }
 }
 
+/** The text of the last message a model is shown: tool results and what came with them. */
+export function lastText(req: RecordedLlmRequest): string {
+  const content = messagesOf(req).at(-1)?.content
+  return typeof content === 'string' ? content : listOf(content).map((b) => b.text ?? (typeof b.content === 'string' ? b.content : JSON.stringify(b.content))).join('\n')
+}
+
 /** The system prompt of a request (in both wire formats). */
 function systemOf(req: RecordedLlmRequest): string {
   if (req.api === 'anthropic') return typeof req.body?.system === 'string' ? req.body.system : JSON.stringify(req.body?.system ?? '')
