@@ -157,13 +157,8 @@ final class AdventureBackpackClient implements ModClient {
 
     @Override
     public void keys(JsonArray out) {
-        for (String k : new String[] { OPEN, ACTION }) {
-            JsonObject o = new JsonObject();
-            o.addProperty("key", k);
-            o.addProperty("name", StatCollector.translateToLocal(k));
-            o.addProperty("category", StatCollector.translateToLocal("keys.adventureBackpack.category"));
-            out.add(o);
-        }
+        ModClients.key(out, OPEN, "keys.adventureBackpack.category");
+        ModClients.key(out, ACTION, "keys.adventureBackpack.category");
     }
 
     /** KeyInputEventHandler.onInput, and GuiWithTanks.keyTyped for the inventory key on the mod's own screen. */

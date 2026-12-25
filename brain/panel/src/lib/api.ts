@@ -2,7 +2,7 @@
 // error messages come back in it. A 401 anywhere but the login means the session is gone: the shell shows the login.
 
 import { _, currentLanguage } from '@/i18n'
-import { apiUrl, shownBot } from './bot'
+import { apiUrl, botShows, isAboutBot, shownBot } from './bot'
 import { createStore } from './store'
 import { toast } from './toast'
 
@@ -18,22 +18,32 @@ export class ApiError extends Error {
 }
 
 /** Counts session losses (a 401 from any request but the login): the shell watches it and shows the login. */
-export const authLost = createStore(0)
+export const authLost = createStore(0, 'shared')
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
-/** Asks the brain of the bot the panel shows; `bot` names another of the squad (null: the one whose panel this is). */
+/** Never settles: what waits for it is dropped with the pages of the bot it asked about. */
+const never = <T>(): Promise<T> => new Promise<T>(() => {})
+
+/**
+ * Asks the brain of the bot the panel shows; `bot` names another of the squad (null: the one whose panel this is).
+ * When the panel shows another bot before the answer about the one shown comes, the answer (or the failure) is not
+ * given to anyone: the caller would put it under the wrong bot.
+ */
 // biome-ignore lint/suspicious/noExplicitAny: answers are JSON of many shapes; each caller states the one it reads
-export async function api<T = any>(method: Method, path: string, body?: unknown, bot: string | null = shownBot()): Promise<T> {
+export async function api<T = any>(method: Method, path: string, body?: unknown, bot?: string | null): Promise<T> {
+  const shows = botShows()
+  const late = (): boolean => bot === undefined && isAboutBot(path) && botShows() !== shows
   let res: Response
   try {
-    res = await fetch(apiUrl(path, bot), {
+    res = await fetch(apiUrl(path, bot === undefined ? shownBot() : bot), {
       method,
       credentials: 'same-origin',
       headers: { 'X-Panel-Lang': currentLanguage(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
   } catch {
+    if (late()) return never()
     throw new ApiError(0, 'network', _('Cannot reach the brain process (it may not be running)'))
   }
   type Answer = { error?: { code?: string; message?: string } } | null
@@ -43,6 +53,7 @@ export async function api<T = any>(method: Method, path: string, body?: unknown,
   } catch {
     /* no body */
   }
+  if (late()) return never()
   if (res.status === 401 && path !== '/login') {
     authLost.set((n) => n + 1)
     throw new ApiError(401, 'unauthorized', _('Your session has expired; please log in again'))

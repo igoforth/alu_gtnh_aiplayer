@@ -51,6 +51,11 @@ public final class BridgeApi {
             if (J.bool(p, "detail", false) || J.has(p, "path")) return WorldQueries.blockDetail(w, x, y, z, J.str(p, "path", null));
             return WorldQueries.block(w, x, y, z);
         });
+        bridge.register("world.wiring", p -> {
+            WorldServer w = world(p);
+            int limit = Math.max(1, Math.min(alu.aiplayer.world.wiring.Wiring.MAX_PIECES, J.i(p, "limit", alu.aiplayer.world.wiring.Wiring.DEFAULT_PIECES)));
+            return alu.aiplayer.world.wiring.Wiring.trace(w, J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z"), J.str(p, "kind", null), limit);
+        });
         bridge.register("world.stacks", p -> {
             java.util.List<Integer> slots = alu.aiplayer.world.Stacks.slots(J.array(p, "slots"));
             String path = J.str(p, "path", null);
@@ -256,7 +261,10 @@ public final class BridgeApi {
                 Math.max(0, J.i(p, "radius", 12)),
                 Math.max(0, J.i(p, "offset", 0)),
                 Math.max(1, Math.min(100, J.i(p, "limit", 40))),
-                Math.max(1, Math.min(2000, J.i(p, "kinds", 60))),
+                new WorldQueries.Kinds(
+                    Math.max(1, Math.min(2000, J.i(p, "kinds", 60))),
+                    Math.max(0, J.i(p, "kindsOffset", 0)),
+                    J.str(p, "match", null)),
                 areas(p));
         });
         bridge.register(
@@ -672,6 +680,10 @@ public final class BridgeApi {
         o.addProperty("isDay", worldTime % 24000L < 12500L);
         o.addProperty("raining", overworld.isRaining());
         o.addProperty("difficulty", overworld.difficultySetting.getDifficultyId());
+        if (bridge.worldId() != null) {
+            o.addProperty("worldId", bridge.worldId());
+            if (bridge.worldName() != null) o.addProperty("worldName", bridge.worldName());
+        }
         JsonArray players = new JsonArray();
         for (Object e : server.getConfigurationManager().playerEntityList) {
             EntityPlayerMP pl = (EntityPlayerMP) e;

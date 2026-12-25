@@ -66,7 +66,7 @@ for (const c of changes) {
 }
 const list = [...need.values()]
 const carried = (await tool('get_status')).data.inventory
-const stored = list.length > 0 ? (await tool('find_in_storage', { items: list.map((b) => ({ id: b.id, meta: b.meta })), radius: 64 })).data.items : []
+const stored = list.length > 0 ? (await tool('find_in_containers', { items: list.map((b) => ({ id: b.id, meta: b.meta })), radius: 64 })).data.items : []
 const lines = list.map((b, i) => {
   const mine = carried.filter((it) => it.id === b.id && (it.meta ?? 0) === b.meta).reduce((n, it) => n + it.count, 0)
   const short = Math.max(0, b.n - mine - stored[i].total)

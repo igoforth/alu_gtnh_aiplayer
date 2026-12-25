@@ -8,7 +8,7 @@ import { BridgeError, SQUAD_JOB_MAX_CHARS, SQUAD_STYLE_MAX_CHARS } from '../brid
 import type { SquadCustomization, SquadIdentity, SquadListResult } from '../bridge/protocol.ts'
 import { isAccountName, isValidPlayerName } from '../store/config.ts'
 import type { SquadRole } from '../store/squad.ts'
-import { say, whisper } from './chat.ts'
+import { WHISPER_LISTEN, say, whisper } from './chat.ts'
 import { WHISPER_FAILED_RE, WHISPER_MAX_CHARS } from './commands.ts'
 import { answered, refusal } from './refusals.ts'
 import { bool, obj, str } from './schema.ts'
@@ -226,10 +226,12 @@ async function whisperToMate(ctx: ToolContext, mate: string, message: string): P
 const squadWhisper: Tool = {
   name: whisper.name,
   description: `${whisper.description} To another bot of your squad it can be long (up to ${MATE_WHISPER_MAX_CHARS} characters, line breaks kept) and arrives at once. That bot is another player with its own memory and context: it knows only what you write. It must be in the game to get it.`,
-  inputSchema: obj({ player: str('Exact name of the player or the bot.'), message: str('What to tell them.') }, ['player', 'message']),
-  async run(ctx, i: { player: string; message: string }) {
+  inputSchema: obj({ player: str('Exact name of the player or the bot.'), message: str('What to tell them.'), listen: bool(`${WHISPER_LISTEN} For players only: what a bot says in chat wakes nobody.`) }, ['player', 'message']),
+  async run(ctx, i: { player: string; message: string; listen?: boolean }) {
     const mate = ctx.squad?.mate(i.player)
-    return mate !== undefined ? whisperToMate(ctx, mate, i.message) : whisper.run(ctx, i)
+    if (mate === undefined) return whisper.run(ctx, i)
+    const res = await whisperToMate(ctx, mate, i.message)
+    return typeof res === 'string' && i.listen === true ? `${res} Not listening for its chat lines: ${mate} is a bot, and what a bot says in chat wakes nobody. Its whispers reach you as before.` : res
   },
 }
 

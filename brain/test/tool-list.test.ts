@@ -21,8 +21,9 @@ import type { AgentSettings } from '../src/agent/agent.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
-import { LIBRARY_INDEX_HEAD, LINE_TOOLS, modelToolSpecs } from '../src/tools/index.ts'
+import { FIND_TOOLS, LIBRARY_INDEX_HEAD, LINE_TOOLS, USE_TOOL, modelToolSpecs } from '../src/tools/index.ts'
 import type { LineName } from '../src/tools/index.ts'
+import { arr, bool, int, obj, pos, str, validate } from '../src/tools/schema.ts'
 import { DEFAULT_MANUALS_DIR, chat, lineCalls, makeAgent, modelCalls, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { writeRecipeFixture } from './fixture-recipes.ts'
@@ -85,22 +86,26 @@ async function program(h: AgentHarness, code: string): Promise<any> {
 async function offered(h: AgentHarness, line: LineName = 'work'): Promise<{ name: string; description: string; inputSchema: { properties: Record<string, unknown> } }[]> {
   const llm = line === 'talk' ? h.talk : h.llm
   const before = llm.requests.length
+  // As for a model API that is sent the deferred definitions too, so that they can be read here
+  llm.loadsFoundTools = true
   h.agent.handleEvent(line === 'talk' ? chat('Steve', 'Alu are you there') : told('Take a look'))
   await waitFor('the model was asked', () => llm.requests.length > before)
   await h.agent.whenIdle()
-  return llm.requests[before]!.tools as never
+  // Everything the line has: the tools in its list (without find_tools and use_tool) and the ones it finds by searching
+  const req = llm.requests[before]!
+  return [...req.tools.filter((tool) => tool.name !== FIND_TOOLS && tool.name !== USE_TOOL), ...(req.deferredTools ?? [])] as never
 }
 
 // Tools that only look things up: the work line has them all. view_area and view_image only for models that can see
 // images.
 const LOOKUPS = [
-  'get_status', 'look_around', 'scan_area', 'view_area', 'inspect_block', 'inspect_item', 'find_blocks', 'list_containers', 'inspect_entity',
+  'get_status', 'look_around', 'scan_area', 'view_area', 'inspect_block', 'trace_network', 'inspect_item', 'find_blocks', 'list_containers', 'inspect_entity',
   'list_designs', 'view_image', 'view_draft',
-  'find_item', 'find_recipes', 'find_in_storage', 'find_machines', 'find_quests', 'get_quest', 'read_guide', 'task_status',
+  'find_item', 'find_recipes', 'find_in_containers', 'find_machines', 'find_quests', 'get_quest', 'read_guide', 'task_status',
 ]
 // The lookups the talk line keeps: where the body is and what is around it, where a player is, what an item is called
 // and where the stock of it lies, the body's tasks, the chat and the log. The rest it puts to ask.
-const TALK_LOOKUPS = ['get_status', 'look_around', 'inspect_entity', 'find_item', 'find_in_storage', 'task_status', 'recent_chat', 'read_log']
+const TALK_LOOKUPS = ['get_status', 'look_around', 'inspect_entity', 'find_item', 'find_in_containers', 'task_status', 'recent_chat', 'read_log']
 // What the talk line leaves to helpers: the other lookups and programs.
 const ASKED_FOR = [...LOOKUPS.filter((name) => !TALK_LOOKUPS.includes(name)), 'run_program']
 // Those that record: memory, reminders, base methods, manuals, feedback book. Both lines have them (a reminder wakes
@@ -252,10 +257,69 @@ describe('the list of tools the model gets', () => {
     assert.deepEqual(fill.required, ['x1', 'y1', 'z1', 'x2', 'y2', 'z2', 'item'])
     assert.deepEqual([fill.properties.y1, fill.properties.shape!.enum], [{ type: 'integer', minimum: 0, maximum: 255 }, ['solid', 'hollow', 'walls']])
     const empty = await modelCalls(h, 'fill_area', { x1: 0, y1: 64, z1: 0, x2: 1, y2: 64, z2: 1, item: '' })
-    assert.deepEqual([empty.isError, empty.content], [true, 'Invalid arguments for fill_area: item must not be empty'])
+    // fill_area is found by searching, so its error comes with what it takes; withdraw_items is in the list
+    assert.equal(empty.isError, true)
+    assert.match(empty.content, /^Invalid arguments for fill_area: item must not be empty\nfill_area's input schema: \{"type":"object","properties":\{"x1":/)
     const missing = await modelCalls(h, 'withdraw_items', { container: { x: 1, y: 64 }, items: [{ count: 3 }] })
     assert.deepEqual([missing.isError, missing.content], [true, 'Invalid arguments for withdraw_items: container.z is required; items[0].id is required'])
     assert.equal(h.game.callsOf('task.start').length, 0)
+  })
+
+  it('An object, array, number or boolean written as a string where the schema takes no string is read as what it stands for, at any depth; the tool runs with that and the log shows it; a string where a string is taken stays one, and one that does not parse gets the ordinary error', async (t) => {
+    const h = setup(t)
+    h.game.handlers['world.stock'] = (p) => ({ containersLookedInto: 1, items: (p.items as { id: string }[]).map((q) => ({ ...q, total: 0, places: [] })) })
+    // The two calls seen on the live server
+    const found = await modelCalls(h, 'find_in_containers', { items: '[{"id":"IC2:itemCellEmpty"}]', radius: '32' })
+    const plain = await modelCalls(h, 'find_in_containers', { items: [{ id: 'IC2:itemCellEmpty' }], radius: 32 })
+    assert.deepEqual([found.isError, found.content], [false, plain.content])
+    const [asString, asArray] = h.game.callsOf('world.stock')
+    assert.deepEqual(asString, asArray)
+    assert.deepEqual((asString as { items: unknown }).items, [{ id: 'IC2:itemCellEmpty' }])
+    const listed = await modelCalls(h, 'list_containers', { at: '{"x":190,"y":58,"z":-619}', radius: '0' })
+    assert.doesNotMatch(listed.content, /^Invalid arguments/)
+    // What the log and the panel show is the call that ran
+    const logged = h.log.recent().filter((e) => e.kind === 'tool_call').map((e) => [e.who, e.text])
+    assert.deepEqual(logged[0], ['find_in_containers', '{"items":[{"id":"IC2:itemCellEmpty"}],"radius":32}'])
+    assert.deepEqual(logged[2], ['list_containers', '{"at":{"x":190,"y":58,"z":-619},"radius":0}'])
+    // Through use_tool: the inner input as a string, and strings inside it
+    const through = await modelCalls(h, USE_TOOL, { name: 'find_in_containers', input: '{"items":"[{\\"id\\":\\"IC2:itemCellEmpty\\"}]","radius":32}' })
+    assert.deepEqual([through.isError, through.content], [false, plain.content])
+    assert.deepEqual(h.log.recent().filter((e) => e.kind === 'tool_call').at(-1)!.text, '{"items":[{"id":"IC2:itemCellEmpty"}],"radius":32}')
+    // A string that does not stand for an array: the ordinary error
+    const bad = await modelCalls(h, 'find_in_containers', { items: 'IC2:itemCellEmpty' })
+    assert.deepEqual([bad.isError, bad.content.split('\n')[0]], [true, 'Invalid arguments for find_in_containers: items must be an array'])
+    const wrongKind = await modelCalls(h, 'find_in_containers', { items: '{"id":"IC2:itemCellEmpty"}' })
+    assert.equal(wrongKind.content.split('\n')[0], 'Invalid arguments for find_in_containers: items must be an array')
+
+    const schema = obj({
+      where: obj({ at: pos(), sides: arr(undefined, str()), deep: bool() }, ['at']),
+      rows: arr(undefined, obj({ id: str(), count: int(), spots: arr(undefined, pos()) }, ['id'])),
+      note: str(),
+      payload: { type: 'object', properties: {}, additionalProperties: true },
+    })
+    const nested = validate(schema, {
+      where: '{"at":"{\\"x\\":\\"1\\",\\"y\\":2,\\"z\\":3}","sides":"[\\"up\\"]","deep":"true"}',
+      rows: ['{"id":"a","count":"4","spots":"[{\\"x\\":1,\\"y\\":2,\\"z\\":3}]"}', { id: 'b', spots: ['{"x":4,"y":5,"z":6}'] }],
+      // Strings where a string is taken: JSON text, a number and a boolean stay as written
+      note: '{"x":1}',
+      payload: '{"note":"[1,2]","n":"7"}',
+    })
+    assert.deepEqual(nested, {
+      ok: true,
+      value: {
+        where: { at: { x: 1, y: 2, z: 3 }, sides: ['up'], deep: true },
+        rows: [{ id: 'a', count: 4, spots: [{ x: 1, y: 2, z: 3 }] }, { id: 'b', spots: [{ x: 4, y: 5, z: 6 }] }],
+        note: '{"x":1}',
+        payload: { note: '[1,2]', n: '7' },
+      },
+    })
+    assert.deepEqual(validate(obj({ name: str(), tags: arr(undefined, str()) }), { name: '12', tags: ['[1]', 'true', '3'] }), { ok: true, value: { name: '12', tags: ['[1]', 'true', '3'] } })
+    // The whole input as a string
+    assert.deepEqual(validate(pos(), '{"x":1,"y":"2","z":3}'), { ok: true, value: { x: 1, y: 2, z: 3 } })
+    assert.deepEqual(validate(schema, { where: '{"at":{"x":1,"y":2}', rows: '[1,' }), { ok: false, errors: ['where must be an object', 'rows must be an array'] })
+    assert.deepEqual(validate(schema, { where: '[1]', rows: '{}' }), { ok: false, errors: ['where must be an object', 'rows must be an array'] })
+    assert.deepEqual(validate(pos(), { x: '1.5', y: 'two', z: '' }), { ok: false, errors: ['x must be an integer', 'y must be a number', 'z must be a number'] })
+    assert.deepEqual(validate(obj({ on: bool() }), { on: 'yes' }), { ok: false, errors: ['on must be true or false'] })
   })
 
   it('Every name the manuals teach it to call in a program can really be called', () => {
@@ -288,7 +352,7 @@ describe('the list of tools the model gets', () => {
   //   Talk line: 20,951 in fact (28 tools), less than half of the work line's; the limit leaves about 2%. It carries
   //   this list with every sentence it answers, so how fast it answers depends on it.
   //           The largest are those it uses to answer questions itself: run_program with the library index (2,7xx),
-  //           find_in_storage, report_problem, find_recipes.
+  //           find_in_containers, report_problem, find_recipes.
   //           After the sixth batch 22,479 in fact (29 tools), limit from 21,400 to 22,800 (+1,400): the same two,
   //           read_guide and the line for read_log.
   //   After item tooltips: work line 48,710 in fact, limit 48,700 → 49,000; talk line 22,769 in fact, limit 22,800 →
@@ -315,7 +379,7 @@ describe('the list of tools the model gets', () => {
   //   work line 53,133 in fact, limit 53,000 → 53,600; talk line 26,373 in fact, limit 26,200 → 26,800.
   //           Added: set_base_method (about +500: the parameters ready, use, over and noTools and two sentences in
   //           the description), and the radius
-  //           descriptions of find_in_storage and list_containers say that the maximum is 160 (a few dozen each).
+  //           descriptions of find_in_containers and list_containers say that the maximum is 160 (a few dozen each).
   //   After the to-do list: work line 54,386 in fact, limit 53,600 → 54,800; talk line 27,259 in fact, limit 26,800 →
   //   27,600.
   //           Added: todo (about 890, in both lines, since both have to be able to write and change the list); about
@@ -424,8 +488,28 @@ describe('the list of tools the model gets', () => {
   // work 69,109 (ceiling 66,200 → 69,150); the talk line has none of them and is unchanged.
   // computer_shell gains background, for a command that takes long (+87 chars, the parameter and its few words).
   // work 69,196 (ceiling 69,150 → 69,200).
-  for (const [line, ceiling] of [['work', 69_200], ['talk', 22_750]] as const) {
-    it(`Against growing back: the list of tools ${line === 'work' ? 'the work line' : 'the talk line'} gets every turn (for a model that cannot see pictures) is at most ${ceiling.toLocaleString('en-US')} characters`, () => {
+  // The tool search (tools/roster.ts): what a line is sent every turn is now its loaded tools with find_tools and
+  // use_tool, and the rest is found by searching. Those lists have ceilings of their own in tool-roster.test.ts
+  // (work 69,196 → 19,302 characters, talk 22,653 → 8,580). The two ceilings here stay on the whole of a line's tools:
+  // a model API that loads definitions on demand is still sent every one, a found tool's definition enters the
+  // conversation at this size, and the advice in the message below holds for a deferred tool as it did before.
+  // Worlds: the base methods gain locations and setups, and each of the three stores says its scope. base_methods
+  // (query by name, text or near a position), set_base_method (seven more parameters), write_manual and remember grew
+  // by 2,366 characters together, the same on both lines. work 71,562 (ceiling 69,200 → 71,600), talk 25,019 (ceiling
+  // 22,750 → 25,050).
+  // The talk line chooses what it listens to: reports on tell_worker, listen on say and whisper (+934 on the talk
+  // line), and report's description of what a plain note does under either choice (+196 on the work line).
+  // work 71,758 (ceiling 71,600 → 71,800), talk 25,953 (ceiling 25,050 → 26,000).
+  // The neighbour clicked and the way faced, per block, on place_blocks and fill_area (against, look): what a
+  // machine's front and a pipe's first connection come from, which before only use_item could choose (+313).
+  // work 72,071 (ceiling 71,800 → 72,100).
+  // trace_network: a new lookup that follows a cable, pipe or conduit along its real joins and names the places
+  // where two pieces side by side are not joined (+776: the tool and its name in find_tools).
+  // work 72,847 (ceiling 72,100 → 72,850).
+  // hold_keys heads for an exact point as well as a column's middle (+17: the two numbers and the few words).
+  // work 72,867 (ceiling 72,850 → 72,900).
+  for (const [line, ceiling] of [['work', 72_900], ['talk', 26_000]] as const) {
+    it(`Against growing back: all the tools ${line === 'work' ? 'the work line' : 'the talk line'} has, those in its list and those it finds (for a model that cannot see pictures), are at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))
         .sort((a, b) => b.chars - a.chars)
@@ -433,7 +517,7 @@ describe('the list of tools the model gets', () => {
       assert.ok(
         total <= ceiling,
         `The list of tools sent to ${line === 'work' ? 'the work line' : 'the talk line'} is now ${total} characters (${sizes.length} tools), over the limit of ${ceiling}.\n` +
-          'These characters are sent every turn. First see whether what was added can be a library function (LIBRARY_TOOLS in src/tools/index.ts, only one line in the index), ' +
+          'A loaded tool (LOADED in src/tools/roster.ts) is sent every turn, and a deferred one enters the conversation whole when it is found. First see whether what was added can be a library function (LIBRARY_TOOLS in src/tools/index.ts, only one line in the index), ' +
           'whether it can be merged into an existing tool, and whether the description can keep only "what is needed to call it right" (how to use it well goes into a manual, what matters only after a wrong call into the error); when it really has to be added, raise the limit in this test.\n' +
           `Size of each tool (largest first):\n${sizes.map((s) => `  ${String(s.chars).padStart(5)}  ${s.name}`).join('\n')}`,
       )
@@ -505,7 +589,9 @@ describe('library functions: not in the list, called in programs', () => {
     assert.match(inProgram.check_blueprint!, /^Blueprint "hut" with its lowest corner at \(0,64,0\)\.\nBlueprint blocks in this range \(cells\): 10\n- done: 4 already in place\n- toPlace: 6 empty spots you can fill\n/)
     // Wrong arguments go through the same validation
     const bad = await modelCalls(h, 'list_drawers', { x: 1 })
-    assert.deepEqual([bad.isError, bad.content], [true, 'Invalid arguments for list_drawers: y is required; z is required'])
+    // With what it takes, since its parameters are not in the list the model has
+    assert.equal(bad.isError, true)
+    assert.match(bad.content, /^Invalid arguments for list_drawers: y is required; z is required\nlist_drawers's input schema: \{"type":"object","properties":\{"x":/)
   })
 
   it("haul_items starts a task: called in a routine it waits until the task is done and gets its outcome; in run_program it can't be called and points to start_routine; called by the model directly it starts the task as usual", async (t) => {
@@ -531,12 +617,13 @@ describe('library functions: not in the list, called in programs', () => {
 
   it("Calling a name that doesn't exist: the work line's error lists what can be called in two groups, its tools and the library functions, with the two for pictures grouped by whether it can see pictures; the talk line's lists its tools alone", async (t) => {
     const blind = (await modelCalls(setup(t, { vision: false }), 'fly_to_the_moon')).content
-    assert.match(blind, /^There is no tool named "fly_to_the_moon"\. Your tools: report, get_status, .*, report_problem\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, list_drawers, list_entities, find_uses, list_quest_lines, probe_block, check_blueprint, read_blueprint, haul_items, read_blocks, find_structure, check_structure, total_materials, planner, view_area, view_image\.$/)
+    assert.match(blind, /^There is no tool named "fly_to_the_moon"\. Your tools: report, inspect_block, .*, find_tools, use_tool\. By find_tools and use_tool: get_status, .*, report_problem\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, list_drawers, list_entities, find_uses, list_quest_lines, probe_block, check_blueprint, read_blueprint, haul_items, read_blocks, find_structure, check_structure, total_materials, planner, view_area, view_image\.$/)
     assert.doesNotMatch(/Your tools: (.*)\. Library functions/.exec(blind)![1]!, /view_area|view_image|\bsay\b|whisper/)
+    // The names it finds by searching are a group of their own: +58 characters
     // Include the new calculator's name in this one-off diagnostic; per-turn tool/index budgets are unchanged.
     // start_helper and helper_status are among the work line's tools: 1181 characters
     // The three computer tools are too: 1238 characters
-    assert.ok(blind.length < 1250, `${blind.length} characters`)
+    assert.ok(blind.length < 1310, `${blind.length} characters`)
     for (const old of OLD_NAMES) assert.equal(blind.includes(old), false, old)
 
     const seeing = (await modelCalls(setup(t, { vision: true }), 'fly_to_the_moon')).content
@@ -544,7 +631,8 @@ describe('library functions: not in the list, called in programs', () => {
 
     // Talk line: what is listed are its own tools; it runs no programs, so no library functions follow
     const talk = (await lineCalls(setup(t, { vision: false }), 'talk', 'fly_to_the_moon')).content
-    assert.equal(talk, `There is no tool named "fly_to_the_moon". Your tools: ${TALK_TOOLS_LISTED.join(', ')}.`)
+    const inList = ['say', 'whisper', 'tell_worker', 'worker_status', 'stop_work', 'ask', 'find_item', 'remember', 'set_reminder', 'base_methods', 'todo', 'read_manual', 'find_tools', 'use_tool']
+    assert.equal(talk, `There is no tool named "fly_to_the_moon". Your tools: ${inList.join(', ')}. By find_tools and use_tool: ${TALK_TOOLS_LISTED.filter((name) => !inList.includes(name)).join(', ')}.`)
   })
 
   it("For a model that can't see pictures, the text and data of view_area and view_image can be had in a program: the range, how many of each block, what is on each layer; the size and main colors of an image", async (t) => {
@@ -602,6 +690,19 @@ describe('the merged tools', () => {
       throw new BridgeError('disconnected', 'bridge is not connected to the game server')
     }
     assert.deepEqual((await modelCalls(h, 'list_designs')).content.split('\n').slice(0, 2), ['The blueprints on the game server could not be listed (disconnected: bridge is not connected to the game server).', '1 draft(s), newest first:'])
+  })
+
+  it('find_in_storage, the name find_in_containers had, still runs: called by the work line, by the talk line, through use_tool and in a run_program program; it is in no list and no index', async (t) => {
+    const h = setup(t)
+    h.game.handlers['world.stock'] = (p) => ({ containersLookedInto: 1, items: (p.items as { id: string }[]).map((q) => ({ ...q, total: 0, places: [] })) })
+    const input = { items: [{ id: 'minecraft:dirt' }], radius: 32 }
+    const now = await modelCalls(h, 'find_in_containers', input)
+    assert.deepEqual([now.isError, /^Looked into 1 container\(s\) within 32 blocks of you/.test(now.content)], [false, true])
+    for (const old of [await modelCalls(h, 'find_in_storage', input), await modelCalls(h, USE_TOOL, { name: 'find_in_storage', input }), await lineCalls(h, 'talk', 'find_in_storage', input, 'Alu where is the dirt')]) {
+      assert.deepEqual([old.isError, old.content], [false, now.content])
+    }
+    assert.deepEqual(await program(h, `return [(await tool('find_in_storage', ${JSON.stringify(input)})).data.items.length, (await tool('find_in_containers', ${JSON.stringify(input)})).data.items.length]`), [1, 1])
+    for (const line of ['work', 'talk'] as const) assert.equal(JSON.stringify(modelToolSpecs(LINE_TOOLS[line], { canSee: true, line })).includes('find_in_storage'), false, line)
   })
 
   it('The old names set_home, list_homes and join_team still work in programs: listing homes only looks, so run_program will do; setting a home and joining a team go in a routine', async (t) => {

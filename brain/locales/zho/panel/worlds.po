@@ -1,0 +1,125 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "A named spot in this world: its position and dimension, or two corners for an area, and one line on what is there. Recording one creates no home and no map waypoint."
+msgstr "这个世界里起了名字的一个地方：它的坐标和维度（一片区域就写两个对角），加一句那里有什么。记下它不会设家，也不会在地图上加路径点。"
+
+msgid "Chests of raw ores, sorted by metal"
+msgstr "放原矿的箱子，按金属分好"
+
+msgid "Dimension"
+msgstr "维度"
+
+msgid "For example: Test world, Production world"
+msgstr "例如：测试世界、正式世界"
+
+msgid "For example: This is the test world. Use materials freely; taking things apart to try them is fine."
+msgstr "例如：这是测试世界，材料随便用，可以拆东西试。"
+
+msgid "How it is arranged and run"
+msgstr "怎么布置、怎么运转"
+
+msgid "How one part of the base is arranged and run: a short text naming the locations it involves, what feeds what, and the settings that matter."
+msgstr "基地的某一部分怎么布置、怎么运转：一段短文字，写它用到哪些地点（写名字）、什么供给什么、要紧的设置。"
+
+msgid "Its number: 0 is the overworld, -1 the Nether."
+msgstr "填编号：0 是主世界，-1 是下界。"
+
+msgid "Kept for this world, {{world}}. Another world the server loads has its own."
+msgstr "这是这个世界（{{world}}）的。服务器加载别的世界时，那个世界有它自己的一份。"
+
+msgid "Loaded now: the world {{id}}"
+msgstr "现在加载的是：世界 {{id}}"
+
+msgid "Loaded now: {{save}} ({{id}})"
+msgstr "现在加载的是：{{save}}（{{id}}）"
+
+msgid "Locations"
+msgstr "地点"
+
+msgid "Manuals are instructions it opens only when it is about to do a certain kind of work; they are not given to the model every time, and the prompt lists only the name of each manual and its \"when to read\" sentence. The default manuals ship with the program. You can edit them (yours is used from then on, and you can restore the default at any time) or write new ones, such as \"ore processing\" or \"how I want farms built\"; complete methods it learns by itself are written down as manuals too."
+msgstr "手册是它要干某一类活时才去翻的说明，不是每次都塞给模型的；提示词里只列每本的名字和“什么时候看”那一句。默认手册随程序发布，你可以改（改完用你的，随时能恢复默认），也可以自己新写，比如“矿石处理”“农场我要怎么建”；它自己学会的成套做法也会写成手册。"
+
+msgid "Manuals hold in every world the server loads. What belongs to one world (where things are, how its base is arranged) goes into the base methods."
+msgstr "手册在服务器加载的每个世界里都一样。只属于某个世界的东西（什么在哪、基地怎么布置）记到基地的做法里。"
+
+msgid "Name this world under “Settings → Player” (say “Test world” or “Production world”), so two open panels are never mixed up"
+msgstr "到“设置 → 玩家”给这个世界起个名字（比如“测试世界”“正式世界”），同时开着两个面板时不会认错"
+
+msgid "One line."
+msgstr "一句话。"
+
+msgid "Opposite corner (x y z)"
+msgstr "对角（x y z）"
+
+msgid "Optional: for an area, the corner across from the position."
+msgstr "可以不填：是一片区域的话，填和坐标相对的那个角。"
+
+msgid "Ore processing line"
+msgstr "矿石处理线"
+
+msgid "Ore storage"
+msgstr "矿石仓库"
+
+msgid "Ores from “Ore storage” go into the macerator, its dust into the washer; the washer needs water from the tank behind it."
+msgstr "“矿石仓库”的矿石进研磨机，磨出的粉进洗矿机；洗矿机要用它后面那个储罐里的水。"
+
+msgid "Position (x y z)"
+msgstr "坐标（x y z）"
+
+msgid "Records of how this base makes things, where things are and how its parts are arranged: what you taught it and what it decided itself, {{n}} in all. It follows them when working out how much material a thing needs (what plates are made with, what is taken ready-made instead of being made, which recipe steel rods use, which machine is dedicated to what), and it also sees the relevant entry when looking up methods or machines; locations and setups are what it looks up to find a place or to run a part of the base. Entries added or changed here count as set by you, and the next use follows the new version."
+msgstr "这个基地怎么做东西、什么在哪、各部分怎么布置的记录：你教它的，和它自己定过的，一共 {{n}} 条。它算一样东西要多少材料时照这些走（板用什么做、什么拿现成的不往下做、钢杆用哪条配方、哪台机器专门干什么），查做法、看机器时也会看到相关的那一条；要找一个地方、要运转基地的某一部分时，它查的是地点和布局。在这里加的、改过的都算你定的，下一次用就是新的。"
+
+msgid "Setups"
+msgstr "布局"
+
+msgid "The game's mod does not say which world it has loaded, so one name and one set of rules are kept for the whole server."
+msgstr "游戏里的模组没有报它加载的是哪个世界，所以整个服务器只存一个名字和一套规矩。"
+
+msgid "The locations it involves, by name; what feeds what; the settings that matter. Up to 1500 characters."
+msgstr "它用到的地点（写名字）、什么供给什么、要紧的设置。最多 1500 字。"
+
+msgid "The world the game server has loaded. Each world has its own name and rules: they are kept when the server loads another world, and are back when it returns to this one."
+msgstr "游戏服务器现在加载的世界。每个世界有自己的名字和规矩：服务器换到别的世界时它们留着，换回这个世界就又回来。"
+
+msgid "The world this panel shows (change its name under “Settings → Player”)"
+msgstr "这个面板显示的世界（名字在“设置 → 玩家”里改）"
+
+msgid "This world"
+msgstr "这个世界"
+
+msgid "This world has no name yet"
+msgstr "这个世界还没起名字"
+
+msgid "What is there"
+msgstr "那里有什么"
+
+msgid "What you and it call this part of the base. Another entry with the same name is replaced."
+msgstr "你和它怎么叫基地的这一部分。同名的那一条会被换掉。"
+
+msgid "What you and it call this spot. Another entry with the same name is replaced."
+msgstr "你和它怎么叫这个地方。同名的那一条会被换掉。"
+
+msgid "With two panels open at once (say one for a test world and one for production), the name is how you tell them apart: it shows at the top left and on the browser tab; a name with “prod” in it is red, one with “test” in it is green."
+msgstr "同时开着两个面板（比如测试世界一个、正式世界一个）时靠名字认：它在左上角和浏览器标签页上；名字里有“正式”的是红色，有“测试”的是绿色。"
+
+msgid "Write the dimension as a whole number: 0 is the overworld"
+msgstr "维度写成整数：0 是主世界"
+
+msgid "Written for it: the text goes word for word into both lines' prompt every turn (before “Your memory”), marked as settings you wrote for this world, not something it noted down. It belongs to this world: another world has its own rules, and the squad's bots all read the same. Up to 4000 characters."
+msgstr "写给它看的，原话放进两条线每一轮的提示词（在“你的记忆”前面），标明是你给这个世界写的设置、不是它记下来的。它是这个世界的设置：别的世界有自己的规矩，小队里的机器人读到的都是同一份。最多 4000 字。"
+
+msgid "e.g. Read before setting up or running an ore processing line."
+msgstr "例如：要搭矿石处理线、或者要开它之前看。"
+
+msgid "e.g. ore processing"
+msgstr "例如：矿石处理"
+
+msgid "{{from}} to {{to}}"
+msgstr "{{from}} 到 {{to}}"
+
+msgid "{{name}} {{pos}}, dimension {{dim}}: {{what}}"
+msgstr "{{name}} {{pos}}，维度 {{dim}}：{{what}}"

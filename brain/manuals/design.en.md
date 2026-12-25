@@ -4,7 +4,7 @@ Read this when the owner asks you to design a building yourself or turn a pictur
 - The owner says "build a…" or "design a…" and there is no ready-made schematic on the server (list_designs shows them); or they uploaded a picture for you to make pixel art from: write JavaScript with run_program and let the program draw the schematic. Don't lay blocks one by one with place_blocks.
 - You can also write a program to do arithmetic, count things, or look things up in bulk in the quest book and the item table.
 - The program itself only computes; it can't touch the game world. What it draws is a "draft", kept on the brain's side; to build it, publish it as a schematic first, then build from the schematic.
-- In a program you can also call your tools with tool() (look up many storage containers or recipes at once and sum them up; move or make things step by step in the background): that is a different matter; see the routines manual.
+- In a program you can also call your tools with tool() (look up many storage containers or recipes at once and sum them up; move or make things step by step in the background): see the programs manual, and the routines manual for the background.
 
 # The process
 1. First be clear about what to make, how big, which blocks to use, and where to build it. Whether pixel art stands upright or lies flat on the ground: if the owner said, do as they said; if not, ask. See the names and sizes of pictures with list_designs (kind "images"; drafts are "drafts").
@@ -15,7 +15,7 @@ Read this when the owner asks you to design a building yourself or turn a pictur
 6. Delete drafts you don't need with delete_draft.
 
 # How to write the program
-- code is the body of an async function: write statements directly; return a value to see it, and log(...) writes to the log. There is no import, require, file access, network or timers.
+- code is the body of an async function: write statements directly; return a value to see it, and log(...) writes to the log. What else a program can use (calling tools, local packdata, keeping values, limits) is in the programs manual.
 - By default it runs for at most 10 seconds (timeout can be at most 30), and memory is limited. When it fails, the result has the error and the line number; fix it and run it again.
 - Coordinates all count from 0: x goes east, y up, z south. Once published, the (0, 0, 0) corner is the position x y z refer to in check_blueprint / build_blueprint.
 - Write a block as "registry name" or "registry name/meta", such as "minecraft:planks" or "minecraft:wool/14"; null is empty. If you aren't sure of a registry name, look it up with find_item first.
@@ -35,10 +35,6 @@ Read this when the owner asks you to design a building yourself or turn a pictur
 - img.resize(width, height): shrink it to a small picture (each cell takes the average colour); without height, it keeps the proportions. First shrink it to the size you will build, then one block per cell.
 - palette(): the blocks that can be used for colours, [{ id, meta, name, color: [r, g, b] }].
 - nearestBlock(r, g, b) or nearestBlock([r, g, b]): the block closest in colour, which can go straight to b.set. Add a list after it to choose only among those blocks, such as nearestBlock(r, g, b, ["minecraft:wool"]).
-
-## Packdata
-- data.available() shows which kinds are there now. data.items() and data.item(id, meta) are the item table; data.quests() and data.questLines() are the quest book.
-- data.chiselGroups() is every chisel group [{ group, ore?, variants: [{ id, meta, name }] }]: blocks in the same group can be turned into each other with a chisel. data.chiselGroupsOf(id, meta) is the groups a thing is in (with one more field, member: whether it is itself one of the group, or only carries the ore dictionary name that group accepts); if it is in no group, it is [].
 
 # Example: a cabin
 ```js

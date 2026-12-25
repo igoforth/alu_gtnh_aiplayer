@@ -32,7 +32,10 @@ export interface SandboxLimits {
    * them. Only effective on Linux.
    */
   rssMb: number
-  /** Limit on the child process's standard output (bytes): drafts come back this way. */
+  /**
+   * Limit on the child process's standard output (bytes): drafts come back this way. The lines of requests this side
+   * answers are left out up to an ordinary size each (see REQUEST_LINE_FREE_CHARS).
+   */
   outputBytes: number
   /** How many characters of log are kept in total. */
   logChars: number
@@ -104,6 +107,9 @@ export interface ProgramCallResult {
   data?: unknown
 }
 
+/** One operation on the values kept between programs. */
+export type StoreRequest = { op: 'get' | 'delete'; key: string } | { op: 'set'; key: string; value: string } | { op: 'keys' }
+
 /** What this side can do while the program runs. */
 export interface SandboxHooks {
   /**
@@ -115,9 +121,15 @@ export interface SandboxHooks {
    * The program wants to wait ms milliseconds (wait, setTimeout): answers ok when done, or the reason when it isn't
    * allowed (longer than the time left, or stopped). Like waiting for a tool result, this doesn't count toward the
    * computing limit.
-   * Without this hook the program can't wait (run_program programs run within a turn of the model).
+   * Without this hook the program can't wait.
    */
   onWait?(ms: number): Promise<{ ok: boolean; text: string }>
+  /**
+   * The program reads or changes what is kept between programs (store.get, set, delete, keys); value is JSON text.
+   * Answers with the text the program gets back, or the reason it can't be done. Without this hook programs have no
+   * store. It is answered on the spot: the program stands still and its computing clock runs on.
+   */
+  onStore?(request: StoreRequest): { ok: true; text: string } | { ok: false; error: string }
   /** The program logged a line. */
   onLog?(text: string): void
   /** The program's log is full (logChars): nothing logged after this is kept. Reported only once. */
@@ -136,9 +148,11 @@ export type SandboxOutcome = {
   /**
    * valueLength: how long the program's return value originally was; present only when it is longer than the value
    * handed back (it was cut).
+   * unawaited: how many tool calls the program made and never awaited; their results were lost to it.
+   * unawaitedCalls: the first few of them, each as the tool's name and its input (shortened).
    */
-  | { status: 'ok'; value?: string; valueLength?: number; drafts: unknown[] }
-  | { status: 'error'; error: ProgramError }
+  | { status: 'ok'; value?: string; valueLength?: number; drafts: unknown[]; unawaited?: number; unawaitedCalls?: string[] }
+  | { status: 'error'; error: ProgramError; unawaited?: number }
   /**
    * timeout: it computed too long; memory: it used too much memory; output: too much output; stopped: it was stopped
    * from this side; crashed: the child process died by itself (detail is the last thing it said).
@@ -153,6 +167,10 @@ const RUNNER = path.join(SCRIPT_DIR, 'runner.mjs')
 /** When vm's own timeout doesn't stop it (say, it is stuck wrapping up), this side kills it after this long. */
 const KILL_GRACE_MS = 1500
 const RSS_POLL_MS = 25
+/** How much of a line that asks this side for something (a tool call, a wait, packdata) is left out of the output limit. */
+const REQUEST_LINE_FREE_CHARS = 4096
+/** The same for a store request: a value the store takes (it has limits of its own) doesn't stay in memory here. */
+const STORE_LINE_FREE_CHARS = 256 * 1024
 const PAGE_BYTES = 4096
 
 /**
@@ -222,7 +240,7 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
     imagesDir,
     data,
     remoteDataKeys,
-    limits: { ...input.program, timeoutMs: limits.timeoutMs, logChars: limits.logChars, tools: hooks.onCall !== undefined, waits: hooks.onWait !== undefined },
+    limits: { ...input.program, timeoutMs: limits.timeoutMs, logChars: limits.logChars, tools: hooks.onCall !== undefined, waits: hooks.onWait !== undefined, store: hooks.onStore !== undefined },
   })
 
   return new Promise((resolve) => {
@@ -246,6 +264,8 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
     let armedAt = Date.now()
     let timer: NodeJS.Timeout | undefined = setTimeout(() => kill('timeout'), computeLeft)
     let waitingCalls = 0
+    /** Tool calls this side hasn't answered yet: id → name and input, shortened. */
+    const open = new Map<number, string>()
     const pauseClock = (): void => {
       if (timer === undefined) return
       clearTimeout(timer)
@@ -275,9 +295,10 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
     }
     const base = () => ({ logs, logDropped, durationMs: Date.now() - started })
 
-    const answer = (message: object): void => {
+    const write = (message: unknown): void => {
       if (!settled && !child.stdin.destroyed) child.stdin.write(`${JSON.stringify(message)}\n`)
     }
+    const answer = (reply: Answer): void => write({ t: 'answer', ...reply })
     /**
      * The program called a tool or wants to wait a while: the clock stops, and once run is over the result is written
      * to its standard input and the clock goes on.
@@ -288,21 +309,9 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
         .catch((e: unknown): ProgramCallResult => ({ ok: false, text: `${failed}: ${errorText(e)}` }))
         .then((result) => {
           if (--waitingCalls === 0) resumeClock()
-          answer({ t: 'result', id, ok: result.ok, text: result.text, ...(result.data !== undefined ? { data: result.data } : {}) })
+          open.delete(id)
+          write({ t: 'result', id, ok: result.ok, text: result.text, ...(result.data !== undefined ? { data: result.data } : {}) })
         })
-    }
-    /** The text of a data table the brain reads for the program. */
-    const dataReply = (key: string): object => {
-      const failed = (error: string): object => ({ t: 'dataResult', ok: false, error })
-      const missing = `the ${key} data is not loaded on this brain; data.available() says what is`
-      const reader = remoteData[key]
-      if (!reader) return failed(missing)
-      try {
-        const text = reader()
-        return text === undefined ? failed(missing) : { t: 'dataResult', ok: true, text }
-      } catch {
-        return failed('the sandbox could not do that')
-      }
     }
 
     const onLine = (line: string): void => {
@@ -314,6 +323,10 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
       }
       if (message === null || typeof message !== 'object') return
       const m = message as Record<string, unknown>
+      // A request this side answers doesn't count toward the output limit up to an ordinary size: a routine that calls
+      // tools for hours sends a line per call, which is no flood. What a line has beyond that still counts, so a
+      // program can't park large inputs here in calls it never awaits
+      if (m.t === 'call' || m.t === 'wait' || m.t === 'data' || m.t === 'store') received -= Math.min(line.length + 1, m.t === 'store' ? STORE_LINE_FREE_CHARS : REQUEST_LINE_FREE_CHARS)
       if (m.t === 'log' && typeof m.text === 'string') {
         logs.push(m.text)
         hooks.onLog?.(m.text)
@@ -322,12 +335,30 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
       } else if (m.t === 'done') {
         done = m
       } else if (m.t === 'data' && typeof m.key === 'string') {
-        answer(dataReply(m.key))
+        const reader = remoteData[m.key]
+        const missing = `the ${m.key} data is not loaded on this brain; data.available() says what is`
+        let reply: Answer
+        try {
+          const text = reader?.()
+          reply = text === undefined ? { ok: false, error: missing } : { ok: true, text }
+        } catch {
+          reply = { ok: false, error: 'the sandbox could not do that' }
+        }
+        answer(reply)
+      } else if (m.t === 'store' && typeof m.op === 'string') {
+        let reply: Answer
+        try {
+          reply = hooks.onStore ? hooks.onStore(storeRequest(m)) : { ok: false, error: 'nothing can be kept between programs on this brain' }
+        } catch (e) {
+          reply = { ok: false, error: `the store could not do that: ${errorText(e)}` }
+        }
+        answer(reply)
       } else if (m.t === 'wait' && typeof m.id === 'number' && typeof m.ms === 'number') {
         const { ms } = m
         whilePaused(m.id, () => hooks.onWait?.(Math.max(0, ms)) ?? Promise.resolve({ ok: false, text: 'this program cannot wait' }), 'the wait could not be done')
       } else if (m.t === 'call' && typeof m.id === 'number' && typeof m.name === 'string') {
         const call: ProgramCall = { id: m.id, name: m.name, input: m.input }
+        open.set(call.id, `${call.name} ${shortJson(call.input)}`)
         whilePaused(m.id, () => hooks.onCall?.(call) ?? Promise.resolve({ ok: false, text: 'this program cannot call tools' }), 'the tool could not be run')
       }
     }
@@ -362,10 +393,12 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
           ...(typeof done.value === 'string' ? { value: done.value } : {}),
           ...(typeof done.value === 'string' && typeof done.valueLength === 'number' && done.valueLength > done.value.length ? { valueLength: done.valueLength } : {}),
           drafts: Array.isArray(done.drafts) ? done.drafts : [],
+          ...unawaited(done),
+          ...(unawaited(done).unawaited !== undefined && open.size > 0 ? { unawaitedCalls: [...open.values()].slice(0, UNAWAITED_SHOWN) } : {}),
         })
       }
       if (done?.timedOut === true) return finish({ ...base(), status: 'timeout' })
-      if (done !== undefined) return finish({ ...base(), status: 'error', error: programError(done.error) })
+      if (done !== undefined) return finish({ ...base(), status: 'error', error: programError(done.error), ...unawaited(done) })
       // Gone before it could hand over a result: V8 aborts the process itself when the heap overflows
       if (/heap out of memory|Allocation failed/i.test(stderr)) return finish({ ...base(), status: 'memory' })
       const last = stderr.trim().split('\n').filter((l) => l.trim().length > 0).slice(-3).join(' / ')
@@ -375,6 +408,33 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
     child.stdin.write(`${request}\n`)
     child.on('close', () => child.stdin.destroy())
   })
+}
+
+/** How many of the calls a program never awaited are named. */
+const UNAWAITED_SHOWN = 5
+
+function shortJson(value: unknown): string {
+  let text: string
+  try {
+    text = JSON.stringify(value) ?? ''
+  } catch {
+    text = ''
+  }
+  return text.length > 120 ? `${text.slice(0, 120)}…` : text
+}
+
+type Answer = { ok: true; text: string } | { ok: false; error: string }
+
+function unawaited(done: Record<string, unknown>): { unawaited?: number } {
+  return typeof done.unawaited === 'number' && done.unawaited > 0 ? { unawaited: done.unawaited } : {}
+}
+
+function storeRequest(m: Record<string, unknown>): StoreRequest {
+  const key = typeof m.key === 'string' ? m.key : ''
+  if (m.op === 'keys') return { op: 'keys' }
+  if (m.op === 'set') return { op: 'set', key, value: typeof m.value === 'string' ? m.value : 'null' }
+  if (m.op === 'get' || m.op === 'delete') return { op: m.op, key }
+  throw new Error('no such operation')
 }
 
 function programError(raw: unknown): ProgramError {

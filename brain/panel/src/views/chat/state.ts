@@ -4,7 +4,7 @@
 
 import type { Scene } from '@/components/viewer3d'
 import { LEVEL, type Level, type Timeline, type WorkItem } from '@/lib/logmodel'
-import { createStore } from '@/lib/store'
+import { aboutBot, createStore } from '@/lib/store'
 import type { AgentView, Routine, StatusView } from '@/lib/types'
 
 // ── Open and closed ──
@@ -126,6 +126,11 @@ export interface RunRecords {
 }
 
 const runRecords = new Map<string, RunRecords>()
+
+aboutBot(() => {
+  openState.clear()
+  runRecords.clear()
+})
 
 export function recordsOf(id: string): RunRecords {
   let data = runRecords.get(id)

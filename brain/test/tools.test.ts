@@ -7,6 +7,7 @@ import { ManualStore } from '../src/store/manuals.ts'
 import { MemoryStore } from '../src/store/memory.ts'
 import { ALL_TOOLS, LEGACY_TOOLS, LIBRARY_TOOLS, programTools, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
+import { holdResultLines } from '../src/tools/format.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
 
@@ -360,15 +361,15 @@ describe('observing', () => {
     assert.equal((await s.run('list_stock')).content, `No containers within 16 blocks of you.${hint}`)
     assert.equal((await s.run('find_blocks', { ids: ['minecraft:chest'] })).content, `No minecraft:chest within 24 blocks of you.${hint}`)
     assert.match((await s.run('find_machines')).content, /^No GregTech machine within 32 blocks of you .* give "at"\.$/)
-    // Without a range find_in_storage looks at the whole base (160 blocks around it, in parts the body can look at in
+    // Without a range find_in_containers looks at the whole base (160 blocks around it, in parts the body can look at in
     // one go): it sees the chest fifty blocks away
-    assert.match((await s.run('find_in_storage', { items: [{ id: 'minecraft:dirt' }] })).content, /^Looked into 1 container\(s\) within 160 blocks of you \(looked in 18 piece\(s\) of 129×129×129 blocks covering x -183\.\.203, y 0\.\.241, z -197\.\.189\)\.[^\n]*\n- minecraft:dirt \(any meta\): 27 in total\n  - \(61,64,-4\) Chest: 27$/)
+    assert.match((await s.run('find_in_containers', { items: [{ id: 'minecraft:dirt' }] })).content, /^Looked into 1 container\(s\) within 160 blocks of you \(looked in 18 piece\(s\) of 129×129×129 blocks covering x -183\.\.203, y 0\.\.241, z -197\.\.189\)\.[^\n]*\n- minecraft:dirt \(any meta\): 27 in total\n  - \(61,64,-4\) Chest: 27$/)
     // A large radius for list_containers and list_stock works the same: in parts of 32 blocks in each direction (100
     // blocks each way: 201 blocks in x and z make 4 parts, 0–164 vertically makes 3)
     assert.match((await s.run('list_containers', { radius: 100 })).content, /^Within 100 blocks of you \(looked in 48 piece\(s\) of 65×65×65 blocks covering x -119\.\.140, y 0\.\.179, z -133\.\.126\): 1 container\(s\)\.\n- \(61,64,-4\) Chest/)
     assert.match((await s.run('list_stock', { radius: 100 })).content, /^Looked into 1 chest\(s\) and drawer\(s\) within 100 blocks of you \(looked in 48 piece\(s\) of 65×65×65 blocks covering x -119\.\.140, y 0\.\.179, z -133\.\.126\): 1 kind\(s\) of item\./)
     // With a radius only that far around it: nothing, and it says that another center can be given
-    assert.match((await s.run('find_in_storage', { items: [{ id: 'minecraft:dirt' }], radius: 32 })).content, /^There is no container within 32 blocks of you .*give "at" \(the position of a chest or drawer controller there, or where your owner stands\), or go there\.$/)
+    assert.match((await s.run('find_in_containers', { items: [{ id: 'minecraft:dirt' }], radius: 32 })).content, /^There is no container within 32 blocks of you .*give "at" \(the position of a chest or drawer controller there, or where your owner stands\), or go there\.$/)
     assert.match((await s.run('look_around')).content, /\nContainers: none near you \(to look around another place, give "at"\)\n/)
 
     // Around the drawer controller: all of it is visible, and the result states that it is around that place
@@ -377,7 +378,7 @@ describe('observing', () => {
     assert.match((await s.run('list_stock', { at: AT })).content, /^Looked into 1 chest\(s\) and drawer\(s\) within 16 blocks of \(60,64,-4\): 1 kind\(s\) of item\. 1 item\(s\), most first:\n- 27× /)
     assert.equal((await s.run('find_blocks', { ids: ['minecraft:chest'], at: AT })).content, 'Found 1, nearest to (60,64,-4) first:\n(61,64,-4) minecraft:chest/3 — 1 away')
     assert.match((await s.run('find_machines', { at: AT })).content, /^1 GregTech machine\(s\) within 32 blocks of \(60,64,-4\), nearest first\.[^\n]*\n- \(62,64,-4\) "Basic Lathe"/)
-    assert.deepEqual((await s.run('find_in_storage', { items: [{ id: 'minecraft:dirt' }], at: AT })).content.split('\n').map((l) => l.replace(/\. withdraw_items takes things out.*$/, '.')), ['Looked into 1 container(s) within 32 blocks of (60,64,-4).', '- minecraft:dirt: 27 in total', '  - (61,64,-4) Chest: 27'])
+    assert.deepEqual((await s.run('find_in_containers', { items: [{ id: 'minecraft:dirt' }], at: AT })).content.split('\n').map((l) => l.replace(/\. withdraw_items takes things out.*$/, '.')), ['Looked into 1 container(s) within 32 blocks of (60,64,-4).', '- minecraft:dirt: 27 in total', '  - (61,64,-4) Chest: 27'])
     const around = await s.run('look_around', { at: AT })
     assert.match(around.content, /^You are at \(10,64,-4\) in overworld \(dim 0\)\. Within 16 blocks of \(60,64,-4\):\n/)
     assert.match(around.content, /\nContainers \(1\):\n- \(61,64,-4\) Chest /)
@@ -782,14 +783,14 @@ describe('task tools', () => {
         },
         {
           id: 't2', type: 'goto', state: 'failed', finishedAt: 90,
-          error: { code: 'unreachable', message: 'no way there without stacking blocks to climb on; one that stacks 2 exists (climb: true allows stacking them)', detail: { climbingBlocksWouldTake: 2 } },
+          error: { code: 'unreachable', message: 'no way to get there: the nearest a way gets is (-623,69,131); a way that stacks 2 blocks to climb on exists (climb: true allows it)', detail: { climbingBlocksWouldTake: 2 } },
           result: { block: { x: -623, y: 69, z: 131 }, dy: -4 },
         },
       ],
     })
     const text = (await s.run('task_status')).content
     assert.match(text, /t3 goto \[done\]; result: at \(-622,78,132\), feet at the height asked for; climbing blocks put down on the way: 2, still standing 1: \(-622,69,127\) minecraft:dirt, \(-622,70,127\) minecraft:dirt \(gone\); not taken back[^;]*: 1; dug out of the way: \(-625,68,128\) minecraft:grass/)
-    assert.match(text, /t2 goto \[failed\] error=unreachable: no way there without stacking blocks to climb on; one that stacks 2 exists \(climb: true allows stacking them\).*partial result: at \(-623,69,131\), feet 4 below the height asked for/)
+    assert.match(text, /t2 goto \[failed\] error=unreachable: no way to get there: the nearest a way gets is \(-623,69,131\); a way that stacks 2 blocks to climb on exists \(climb: true allows it\).*partial result: at \(-623,69,131\), feet 4 below the height asked for/)
   })
 
   it('Placing blocks without a meta means 0 (feedback book: the description said 0 by default while the body got "any kind will do", and steel pipe casings got mixed into the steel machine casings): every cell fill_area and place_blocks hand to the body has a meta, and a given one is used as it is', async (t) => {
@@ -819,6 +820,40 @@ describe('task tools', () => {
     ])
     const bad = await s.run('place_blocks', { blocks: [{ x: 1, y: 65, z: 1, item: 'minecraft:spruce_stairs', blockMeta: 16 }] })
     assert.equal(bad.content, 'Invalid arguments for place_blocks: blocks[0].blockMeta must be <= 15')
+  })
+
+  it('place_blocks and fill_area can say which neighbour is clicked and which way the bot faces as it clicks (a machine takes its front from the look, a pipe its first connection from the block clicked): against and look reach the body as given, and the result says what each such block came out as', async (t) => {
+    const s = setup(t)
+    await s.run('place_blocks', { blocks: [{ x: 5, y: 65, z: 5, item: 'gregtech:gt.blockmachines', meta: 1000, look: 'south' }, { x: 6, y: 65, z: 5, item: 'gregtech:gt.blockmachines', meta: 5122, against: 'west' }] })
+    await s.run('fill_area', { x1: 0, y1: 66, z1: 0, x2: 3, y2: 66, z2: 0, item: 'gregtech:gt.blockmachines', meta: 5122, against: 'below', look: 'east' })
+    const tasks = s.game.callsOf('task.start').map((p) => p.task as Record<string, unknown>)
+    assert.deepEqual(tasks[0]!.blocks, [
+      { x: 5, y: 65, z: 5, item: 'gregtech:gt.blockmachines', meta: 1000, look: 'south' },
+      { x: 6, y: 65, z: 5, item: 'gregtech:gt.blockmachines', meta: 5122, against: 'west' },
+    ])
+    assert.deepEqual([tasks[1]!.against, tasks[1]!.look], ['below', 'east'])
+    const bad = await s.run('place_blocks', { blocks: [{ x: 1, y: 65, z: 1, item: 'minecraft:stone', look: 'sideways' }] })
+    assert.match(bad.content, /^Invalid arguments for place_blocks: blocks\[0\]\.look /)
+
+    s.game.handlers['task.list'] = () => ({
+      active: null,
+      queue: [],
+      recent: [
+        {
+          id: 't3', type: 'place', state: 'done', finishedAt: 300,
+          result: {
+            removed: 0, placed: 2, freeSlots: 30,
+            cameOutAs: [
+              { x: 5, y: 65, z: 5, block: 'gregtech:gt.blockmachines/0', front: 'north' },
+              { x: 6, y: 65, z: 5, block: 'gregtech:gt.blockmachines/1', connections: ['west'] },
+            ],
+            cameOutAsNotListed: 3,
+          },
+        },
+      ],
+    })
+    const text = (await s.run('task_status')).content
+    assert.ok(text.includes('cameOutAs (what the blocks placed with against/look are now): (5,65,5) gregtech:gt.blockmachines/0, front north; (6,65,5) gregtech:gt.blockmachines/1, connected west; 3 more not listed'), text)
   })
 
   it("fill_area can say which meta the blocks should have once placed too (a whole row of stairs facing the same way, logs lying down): blockMeta is handed to the body as it is, with it and no meta it isn't filled in with 0; with neither it is 0 as before", async (t) => {
@@ -1426,7 +1461,7 @@ describe('blueprints', () => {
           id: 't8', type: 'blueprint', state: 'done', finishedAt: 100,
           result: {
             removed: 26, placed: 20, freeSlots: 21,
-            skipped: { unreachable: 3, 'not tried: 3 cells of this layer in a row were unreachable': 45 },
+            skipped: { unreachable: 3, 'not tried: no way was found to any of the 72 nearest and lowest cells before these': 45 },
             climbingBlocksLeftStanding: 2,
             climbingBlocksLeft: [{ x: -590, y: 75, z: 105 }, { x: -563, y: 87, z: 99 }],
             unloaded: [{ id: 'minecraft:dirt', meta: 0, name: 'Dirt', count: 287 }],
@@ -1438,7 +1473,7 @@ describe('blueprints', () => {
     const text = (await s.run('task_status')).content
     // Reasons for skipping have a line each (as written since the change for orientation), with those not tried
     // separate from those that really can't be reached
-    assert.match(text, /skipped 48 cell\(s\), by reason:; - 3× unreachable; - 45× not tried: 3 cells of this layer in a row were unreachable/)
+    assert.match(text, /skipped 48 cell\(s\), by reason:; - 3× unreachable; - 45× not tried: no way was found to any of the 72 nearest and lowest cells before these/)
     assert.match(text, /climbingBlocksLeftStanding 2 at \(-590,75,105\), \(-563,87,99\)/)
     assert.match(text, /left in the drop-off containers: 287× minecraft:dirt "Dirt"/)
     assert.doesNotMatch(text, /other:/)
@@ -1647,7 +1682,7 @@ describe('items, recipes, stock, crafting', () => {
     assert.match(unknown.content, /No item gregtech:gt\.metaitem\.01 is known on this server\. Use find_item to get the exact id and meta/)
   })
 
-  it('find_in_storage: how many of each item in all and in which places (coordinates, container, whether it is a drawer, count, which item exactly); missing ones are stated too', async (t) => {
+  it('find_in_containers: how many of each item in all and in which places (coordinates, container, whether it is a drawer, count, which item exactly); missing ones are stated too', async (t) => {
     const s = setup(t)
     // Like the body: only what is within radius blocks around the center is visible. These chests are all around
     // (-51..-45, 99, -87..-83)
@@ -1667,7 +1702,7 @@ describe('items, recipes, stock, crafting', () => {
       ],
       containersLookedInto: 37,
     })
-    const res = await s.run('find_in_storage', { items: [{ id: 'IC2:itemRecipePart', meta: 12 }, { ore: 'screwSteel' }, { id: 'minecraft:wool' }] })
+    const res = await s.run('find_in_containers', { items: [{ id: 'IC2:itemRecipePart', meta: 12 }, { ore: 'screwSteel' }, { id: 'minecraft:wool' }] })
     assert.equal(res.isError, undefined)
     // Without where or how far: the whole base is looked at. It stands at (10,64,-4), with 160 blocks in each
     // direction. The body looks at no more than 64 blocks at a time, so it is cut into parts of 129 blocks:
@@ -1693,7 +1728,7 @@ describe('items, recipes, stock, crafting', () => {
     ])
   })
 
-  it('find_in_storage with a radius larger than the body sees at once (100): it is cut into pieces of 64 blocks per direction and the counts are added up; the same item in two chests at the two ends is listed for both', async (t) => {
+  it('find_in_containers with a radius larger than the body sees at once (100): it is cut into pieces of 64 blocks per direction and the counts are added up; the same item in two chests at the two ends is listed for both', async (t) => {
     const s = setup(t)
     // It stands at (10,64,-4). One chest is in the west (-60,64,-4), one in the east (80,70,0): 100 blocks in each
     // direction, with x cut into -118..10 and 11..139,
@@ -1709,7 +1744,7 @@ describe('items, recipes, stock, crafting', () => {
       const seen = boxes.filter((b) => Math.max(Math.abs(b.x - Number(p.x)), Math.abs(b.y - Number(p.y)), Math.abs(b.z - Number(p.z))) <= Number(p.radius))
       return { containersLookedInto: seen.length, items: [{ id: 'minecraft:dirt', total: seen.reduce((n, b) => n + b.count, 0), places: seen.slice(0, 1), ...(seen.length > 1 ? { morePlaces: seen.length - 1 } : {}) }] }
     }
-    const res = await s.run('find_in_storage', { items: [{ id: 'minecraft:dirt' }], radius: 100 })
+    const res = await s.run('find_in_containers', { items: [{ id: 'minecraft:dirt' }], radius: 100 })
     assert.deepEqual(res.content.split('\n'), [
       'Looked into 3 container(s) within 100 blocks of you (looked in 8 piece(s) of 129×129×129 blocks covering x -118..139, y 0..211, z -132..125). withdraw_items takes things out (container = the position, items = the exact id/meta).',
       '- minecraft:dirt (any meta): 35 in total',
@@ -1720,13 +1755,13 @@ describe('items, recipes, stock, crafting', () => {
     assert.equal(s.game.callsOf('world.stock').length, 8)
   })
 
-  it('find_in_storage: with no container nearby it suggests going to the storage first; each entry can only be one of an item id or an ore dictionary name', async (t) => {
+  it('find_in_containers: with no container nearby it suggests going to the storage first; each entry can only be one of an item id or an ore dictionary name', async (t) => {
     const s = setup(t)
     s.game.handlers['world.stock'] = () => ({ items: [{ ore: 'screwSteel', total: 0, places: [] }], containersLookedInto: 0 })
-    const nothing = await s.run('find_in_storage', { items: [{ ore: 'screwSteel' }], radius: 48 })
+    const nothing = await s.run('find_in_containers', { items: [{ ore: 'screwSteel' }], radius: 48 })
     assert.match(nothing.content, /no container within 48 blocks of you.*Look around where the storage is instead: give "at"/)
     for (const bad of [{}, { id: 'minecraft:wool', ore: 'blockWool' }, { meta: 3 }]) {
-      const res = await s.run('find_in_storage', { items: [{ ore: 'screwSteel' }, bad] })
+      const res = await s.run('find_in_containers', { items: [{ ore: 'screwSteel' }, bad] })
       assert.equal(res.isError, true)
       assert.match(res.content, /items\[1\] needs exactly one of "id" .* or "ore"/)
     }
@@ -2308,5 +2343,71 @@ describe('inspect_entity', () => {
     const former = await h.run('get_player_position', { player: 'Steve' })
     assert.match(now.content, /^Steve is in overworld \(dim 0\) at \(12,64,3\), facing north\.\n[\s\S]*\nWearing: head: /)
     assert.deepEqual([former.isError, former.content], [now.isError, now.content])
+  })
+})
+
+describe('trace_network: a cable, pipe or conduit followed along its real joins', () => {
+  it('says how large the network is, what it is joined to and where two pieces side by side are not joined; inspect_block names the joined sides of one piece', async (t) => {
+    const s = await setup(t)
+    s.game.handlers['world.wiring'] = (p) => ({
+      x: p.x, y: p.y, z: p.z, piece: true,
+      networks: [{
+        kind: 'GregTech cable', pieces: 12, whole: true, names: [{ name: '1x Tin Cable', count: 12 }],
+        min: { x: 0, y: 64, z: 0 }, max: { x: 11, y: 64, z: 0 }, branches: 0,
+        ends: [{ x: -1, y: 64, z: 0, name: 'Basic Steam Turbine', face: 'east' }],
+        notJoined: [{ a: { x: 11, y: 64, z: 0 }, b: { x: 12, y: 64, z: 0 }, side: 'east', reachedAnotherWay: false }],
+        loose: [{ x: 5, y: 64, z: 0, side: 'up' }, { x: 6, y: 64, z: 0, side: 'down', next: 'Dirt' }],
+        deadEnds: [{ x: 11, y: 64, z: 0 }],
+      }],
+    })
+    const traced = await s.run('trace_network', { x: 3, y: 64, z: 0 })
+    assert.deepEqual(s.game.callsOf('world.wiring').at(-1), { bot: 'Alu', x: 3, y: 64, z: 0 })
+    assert.match(traced.content, /^GregTech cable: 12 piece\(s\) joined together \(12× 1x Tin Cable\), from \(0,64,0\) to \(11,64,0\), 0 branch point\(s\)\.\nJoined to: Basic Steam Turbine at \(-1,64,0\) \(entered on its east face\)\nSide by side but NOT joined \(a = the first, b = the second\): \(11,64,0\) and \(12,64,0\) \(east of the first\)\nOpened toward nothing that takes a join \(a loose end left on that side\): \(5,64,0\) up; \(6,64,0\) down \(onto Dirt\)\nEnds joined to nothing: \(11,64,0\)$/)
+
+    s.game.handlers['world.wiring'] = (p) => ({ x: p.x, y: p.y, z: p.z, piece: false })
+    const not = await s.run('trace_network', { x: 3, y: 70, z: 0 })
+    assert.equal(not.isError, true)
+    assert.match(not.content, /is not a cable, pipe or conduit of a kind this reads/)
+
+    s.game.handlers['world.block'] = () => ({
+      id: 'EnderIO:blockConduitBundle', meta: 0, name: 'Conduit Bundle', air: false, solid: true, hardness: 1.5, tileEntity: true, inventory: false,
+      wiring: [{ kind: 'EnderIO item conduit', name: 'Item Conduit', joined: ['west', 'up'], notes: { up: 'mode input' } }],
+    })
+    const block = await s.run('inspect_block', { x: 3, y: 64, z: 0 })
+    assert.match(block.content, /\nItem Conduit \(EnderIO item conduit\): joined west, up \(mode input\)$/)
+  })
+})
+
+describe('what the body says about itself and about being stopped', () => {
+  it('get_status lists the effects on the bot and how fast it walks when that is not the usual speed', async (t) => {
+    const s = await setup(t)
+    s.game.handlers['bot.status'] = () => ({
+      name: 'Alu', online: true, dim: 0, pos: { x: 0.5, y: 64, z: 0.5 }, block: { x: 0, y: 64, z: 0 }, onGround: true, health: 2, maxHealth: 20, food: 20,
+      effects: [{ name: 'Slowness', level: 2, seconds: 45 }], walkSpeed: 0.7, inventory: [], task: null, queue: [],
+    })
+    const status = await s.run('get_status', {})
+    assert.match(status.content, /\nEffects: Slowness 2 \(45 s left\); you walk at 70% of a player's usual speed\n/)
+  })
+
+  it('get_status says how fast the bot walks at the usual speed too', async (t) => {
+    const s = await setup(t)
+    s.game.handlers['bot.status'] = () => ({
+      name: 'Alu', online: true, dim: 0, pos: { x: 0.5, y: 64, z: 0.5 }, block: { x: 0, y: 64, z: 0 }, onGround: true, health: 20, maxHealth: 20, food: 20,
+      walkSpeed: 1, inventory: [], task: null, queue: [],
+    })
+    const status = await s.run('get_status', {})
+    assert.match(status.content, /\nEffects: none; you walk at 100% of a player's usual speed\n/)
+  })
+
+  it('a hold says what the body ended against: a block beside it, one above its head, the edge of the floor while sneaking', () => {
+    const base = { held: 40, stopped: 'ticks', pos: { x: 3.7, y: 64, z: 0.5 }, onGround: true, motion: { x: 0, y: 0, z: 0 } }
+    const where = (more: Record<string, unknown>): string => holdResultLines({ ...base, ...more }, { sneak: true, toward: { x: 9, z: 0 } })[1]!
+    assert.match(where({ atEdge: true }), /^now at \(3\.7, 64, 0\.5\): on the ground.*, stopped where the floor ends ahead \(the game keeps a sneaking player from stepping off\)$/)
+    assert.match(where({ headAgainst: { x: 3, y: 66, z: 0, id: 'minecraft:stone' } }), /, head against minecraft:stone at \(3,66,0\)$/)
+    assert.match(
+      where({ pushing: { x: 4, y: 64, z: 0, id: 'minecraft:fence' }, headAgainst: { x: 3, y: 66, z: 0, id: 'minecraft:stone' } }),
+      /, pressed against minecraft:fence at \(4,64,0\), head against minecraft:stone at \(3,66,0\)$/,
+    )
+    assert.doesNotMatch(where({}), /head against|floor ends/)
   })
 })

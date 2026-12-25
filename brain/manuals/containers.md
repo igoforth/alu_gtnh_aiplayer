@@ -19,7 +19,7 @@
 - 存取任务对付不了的界面（要放进指定的某一格、要一格格点的）：open_screen 打开自己点，见 screens 手册。
 
 # ME 网络（Applied Energistics）
-- ME 终端是贴在电缆某个面上的一块屏。list_containers 里它标着 [ME terminal on the … face]：列的不是它自己的格子，是它那个网络里存着的全部物品，数量是真实的。find_in_storage、list_stock 也把网络算进去，那一处写着 ME network。
+- ME 终端是贴在电缆某个面上的一块屏。list_containers 里它标着 [ME terminal on the … face]：列的不是它自己的格子，是它那个网络里存着的全部物品，数量是真实的。find_in_containers、list_stock 也把网络算进去，那一处写着 ME network。
 - 取和存跟箱子一样：withdraw_items / deposit_items 的 container 给终端所在方块的坐标，不用给 side，身体自己认出终端在哪一面、走到它正面去点。数量精确到个；网络里不够时照样算“完成”，看 missing。
 - 同一个网络的几个终端看到的是同一批东西：只有离得最近的那个列出内容，其余写着 the same ME network as the terminal at …，不是空的。从哪个终端取都一样，挑顺路的。
 - 写着 dark 的终端是黑的：网络没电，或者这个终端没分到频道。里面有什么看不到，也存取不了，不等于网络是空的；这要主人去修。
@@ -30,7 +30,7 @@
 
 # 覆盖板里的东西
 - 覆盖板是 GregTech 贴在机器或管道某个面上的一块板（传送带、泵、槽位扩展……）。其中“槽位扩展”自带 9 格，主人常把模具、编程电路这类东西放在里面。
-- 这些东西不在机器自己的格子里：list_containers、find_machines、inspect_block 把每个面的覆盖板和它装着什么单独列出来；find_in_storage 搜得到，那一处写着“in the cover … on its west face”，后面跟着取它用的容器。
+- 这些东西不在机器自己的格子里：list_containers、find_machines、inspect_block 把每个面的覆盖板和它装着什么单独列出来；find_in_containers 搜得到，那一处写着“in the cover … on its west face”，后面跟着取它用的容器。
 - 取和放：容器位置带上 side（哪个面）和 sneak: true。`withdraw_items { container: { x: -525, y: 70, z: 41, side: "west", sneak: true }, items: [{ id: "gregtech:gt.metaitem.01", meta: 32322, count: 1 }] }`。身体走过去、蹲着点那个面，打开的是覆盖板自己的界面，就往那个界面里存取。
 - 这是通用的：有的方块点不同的面、蹲不蹲，打开的界面不一样。side 和 sneak 就是告诉身体怎么点；自己开来看用 open_screen 的 side、sneak（见 screens 手册）。
 
@@ -40,10 +40,12 @@
 
 # 看仓库
 - **主人说的是某个地方的东西，就以那个地方为中心看，不要以自己为中心。**下面这几个工具（还有 look_around、find_blocks、find_machines）默认看的是你身边；给 at（一个坐标）就改成看那个地方的周围。“我这边的箱子”：先 inspect_entity 找到主人，at 给他的位置。“抽屉管理器旁边那个箱子”：at 给抽屉管理器的坐标。你站在几十格外时，以自己为中心什么也看不到，这不等于没有。
-- 只想知道某几样东西放在哪：find_in_storage，可以按 id 或矿辞名一次查好几样。机器上覆盖板里的东西它也搜（见下面“覆盖板里的东西”）。
+- 只想知道某几样东西放在哪：find_in_containers，可以按 id 或矿辞名一次查好几样。机器上覆盖板里的东西它也搜（见下面“覆盖板里的东西”）。
 - 想知道这片仓库一共有什么：库函数 list_stock，把范围里所有箱子和抽屉的东西合成一张总表，多的在前；contains 按名字筛，below 只看少于某个数的。库函数不在工具清单里，用 run_program 写一行程序调：`return (await tool("list_stock", { contains: "钢" })).text`；要接着算就用 r.data.items（见 routines 手册的“库函数”）。
 - 一个个容器看：list_containers，由近到远一页 20 个。一页里每个容器只列前 30 种东西，行尾写着“… and N more kinds”的就是还有没列的。
-- 把一个容器看全（大箱子里上百种东西）：list_containers 给 at（那个容器的坐标）和 radius: 0，它里面的每一种都列出来。在程序里，r.data.containers 里每个容器的 items 一直是全的。
+- 只看一个容器（大箱子或 ME 网络里上百种东西）：list_containers 给 at（那个容器的坐标）和 radius: 0。它的种类一页 60 种（ME 网络数量多的在前），用 page 往后翻。
+- 只看其中一些种类：加 query，写名字、id 或矿物词典名里的词（query: "steel plate"）；每个词都能找到的种类才列出来，那一行会写匹配了多少种、一共多少种。在周围一片里也能用，对这一页的每个容器都生效。用你自己语言的名字时，只在一个容器的前 2000 种里匹配。
+- 在程序里，列出好几个容器时 r.data.containers 里每个容器的 items 是全的；radius 0 时是这一页的。
 - 抽屉管理器（[drawer controller]）自己不装东西，它管着一片抽屉：库函数 list_drawers 给它的坐标，列出它管的每一格是什么、真实有多少、在哪个抽屉方块；below 只列少于某个数的。一样用 run_program 调：`return (await tool("list_drawers", { x, y, z, below: 128 })).text`。从抽屉取货时，容器坐标用那一格所在的抽屉方块。
 - 这些结果都是分页的，开头写着一共多少、这是第几到第几个。要看全就翻页，不要把一页当成全部。
 - 抽屉的数量是真实库存（一格可以上万）。

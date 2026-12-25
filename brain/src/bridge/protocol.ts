@@ -165,12 +165,20 @@ export interface BotStatus {
   yaw?: number
   pitch?: number
   onGround?: boolean
+  /** The game lets it start flying by itself (creative mode, or something worn or carried grants it); absent when not. */
+  canFly?: boolean
+  /** It is in that flight; absent when not. */
+  flying?: boolean
   sprinting?: boolean
   inWater?: boolean
   health?: number
   maxHealth?: number
   food?: number
   xpLevel?: number
+  /** The effects on it now (potions and what mods put on a player); absent when there are none. */
+  effects?: { name: string; level: number; seconds: number }[]
+  /** How fast it walks against a player with nothing acting on them (0.5: half as fast; 1: as fast). An older body leaves it out when it is 1, or always. */
+  walkSpeed?: number
   heldSlot?: number
   held?: Item | null
   inventory?: InventoryItem[]
@@ -276,6 +284,70 @@ export interface ServerInfo {
   difficulty?: string | number
   players?: PlayerInfo[]
   bots?: string[]
+  /** The loaded world's id and the save's name, as in the hello result. */
+  worldId?: string
+  worldName?: string
+}
+
+/** One piece of one network in one block, and the sides it is joined on. */
+export interface WiringPiece {
+  /** The kind of network: pieces join only within one kind ("GregTech cable", "EnderIO item conduit"). */
+  kind: string
+  name: string
+  joined: string[]
+  /** Per side, something about that join ("mode input", "input disabled: …"). */
+  notes?: Record<string, string>
+  /** Per face, a device that sits on the piece inside the block itself (an ME terminal on a cable). */
+  parts?: Record<string, string>
+  /** The network does not serve this piece now (no power, no channel). */
+  idle?: boolean
+}
+
+/** One network followed from one piece along its real joins. */
+export interface WiringNetwork {
+  kind: string
+  pieces: number
+  /** False when the walk stopped short: at its limit (beyond) or at chunks that are not loaded (unloaded). */
+  whole: boolean
+  names: { name: string; count: number }[]
+  min: BlockPos
+  max: BlockPos
+  /** Pieces joined to three or more other pieces. */
+  branches: number
+  idle?: number
+  /** What the network is joined to that is not a piece of it: the block and the face entered, or a device on a piece's own face. */
+  ends?: (BlockPos & { name: string; face?: string; onFace?: string; note?: string })[]
+  endsNotListed?: number
+  /**
+   * Two pieces of this kind side by side that are not joined. reachedAnotherWay: the walk reached b all the same, along
+   * other pieces; absent when b was not reached and the walk was not whole.
+   */
+  notJoined?: { a: BlockPos; b: BlockPos; side: string; reachedAnotherWay?: boolean; why?: string }[]
+  notJoinedNotListed?: number
+  /** A piece's side that is not joined to the block next to it though it could be. */
+  open?: (BlockPos & { side: string; next: string })[]
+  openNotListed?: number
+  /** A piece's side that is set to join, with no block there that can take a join (air, or next: a plain block). */
+  loose?: (BlockPos & { side: string; next?: string })[]
+  looseNotListed?: number
+  deadEnds?: BlockPos[]
+  deadEndsNotListed?: number
+  notes?: (BlockPos & { side: string; note: string })[]
+  notesNotListed?: number
+  beyond?: BlockPos[]
+  beyondNotListed?: number
+  unloaded?: BlockPos[]
+  unloadedNotListed?: number
+}
+
+export interface WiringTrace extends BlockPos {
+  /** False when the block is not a cable, pipe or conduit the body reads. Absent with loaded:false. */
+  piece?: boolean
+  /** Only loaded:false, when the block's chunk is not loaded. */
+  loaded?: boolean
+  networks?: WiringNetwork[]
+  /** Kinds the block also holds that "kind" left out. */
+  notTraced?: string[]
 }
 
 export interface BlockInfo {
@@ -295,6 +367,8 @@ export interface BlockInfo {
   inventory?: boolean
   covers?: Cover[]
   tanks?: Tank[]
+  /** Present when the block is a piece of a network (cable, pipe, conduit): one entry per piece it holds. */
+  wiring?: WiringPiece[]
   // ── Present only when world.block is called with detail:true (or path): everything the block knows about itself,
   // with no assumptions by kind ──
   /** A block without data of its own (an ordinary block): one sentence saying so. */
@@ -519,8 +593,10 @@ export interface ContainerInfo {
    * is empty (to avoid counting twice).
    */
   sameNetworkAs?: BlockPos
-  /** ME terminal: how many kinds of things the network stores in total. */
+  /** How many kinds of things it holds in total: always for an ME network, otherwise when kinds were matched or paged. */
   kinds?: number
+  /** With a match: how many of its kinds the match found. moreKinds then counts among those. */
+  matched?: number
   /** A container with this field is most likely part of automation: what is put in may be pulled out right away. */
   attached?: AttachedBlock[]
   /** Drawer: the drawer controller that manages it. */
@@ -1402,6 +1478,13 @@ export interface HelloResult {
   managed?: boolean
   /** Which stored identity the mod started this brain as. */
   identity?: string
+  /**
+   * Which world the server has loaded: an id the body keeps inside the save (it stays the same when the save is
+   * renamed, moved or restored). Bodies from before world ids don't send it.
+   */
+  worldId?: string
+  /** The name of the save, for people to read. Only with worldId. */
+  worldName?: string
 }
 
 export type BridgeRole = 'leader' | 'member' | 'tool'

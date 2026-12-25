@@ -3,7 +3,6 @@ package alu.aiplayer.bot;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.List;
 import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -11,7 +10,6 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.StatCollector;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -81,11 +79,7 @@ final class CosmeticArmorClient implements ModClient {
 
     @Override
     public void keys(JsonArray out) {
-        JsonObject o = new JsonObject();
-        o.addProperty("key", OPEN);
-        o.addProperty("name", StatCollector.translateToLocal(OPEN));
-        o.addProperty("category", StatCollector.translateToLocal("key.categories.inventory"));
-        out.add(o);
+        ModClients.key(out, OPEN, "key.categories.inventory");
     }
 
     /** KeyHandler.handleEvent, and GuiCosArmorInventory.keyTyped for the same key on the mod's own screen. */
@@ -195,8 +189,4 @@ final class CosmeticArmorClient implements ModClient {
             throw new IllegalStateException(e);
         }
     }
-
-    @Override public void usedInAir(BotConnection conn, ItemStack held) {}
-    @Override public void tick(Bot bot, EntityPlayerMP p) {}
-    @Override public void worn(EntityPlayerMP p, List<Worn> out) {}
 }

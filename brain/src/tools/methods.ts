@@ -1,5 +1,6 @@
 // The tool side of the "base methods" (store/methods.ts):
-//   - base_methods: look; set_base_method: record, change or delete an entry. Both lines have them (what the owner
+//   - base_methods: look (all, one kind, by text, or what is near a position); set_base_method: record, change or
+//     delete an entry. Both lines have them (what the owner
 //     teaches in chat, the talk line can record directly).
 //   - Whether an entry is right is checked here: whether the method's name is known, whether the recipe makes that
 //     thing; the panel's write endpoint uses the same check (buildMethod).
@@ -16,7 +17,7 @@ import type { ItemTable } from '../packdata/items.ts'
 import { ANY_META } from '../packdata/index.ts'
 import { isCertain, isProduct } from '../packdata/recipes.ts'
 import { gameName } from '../packdata/names.ts'
-import { METHOD_TEXT_MAX_CHARS, METHOD_WHY_MAX_CHARS, ORDER_KEY, machineKey, partKey, readyKey, sameKey, thingKey } from '../store/methods.ts'
+import { METHOD_NAME_MAX_CHARS, METHOD_TEXT_MAX_CHARS, METHOD_WHY_MAX_CHARS, ORDER_KEY, SETUP_TEXT_MAX_CHARS, distanceTo, locationKey, machineKey, partKey, readyKey, sameKey, setupKey, thingKey } from '../store/methods.ts'
 import type { MachineMethod, Method, MethodBy, MethodPos, OrderMethod, PartMethod, ReadyMethod, RecipeMark, ThingMethod } from '../store/methods.ts'
 import { serves, thingKeyOfFluid, thingKeyOfSlot } from './material-tree.ts'
 import { circuitOf, fluidOptions, fluidLabel, fluidNamed, fluidText, isTool, lookAround, mergedSlots, namer, productName, quantity, slotName } from './recipe-book.ts'
@@ -25,7 +26,8 @@ import { N_, _ } from '../i18n/agent.ts'
 import { arr, bool, int, obj, pos, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext } from './types.ts'
-import { errorText, localDateKey, trimmedText } from '../util.ts'
+import { dateText } from '../time-zone.ts'
+import { errorText, trimmedText } from '../util.ts'
 
 /** Access to the base methods: MethodStore satisfies it. */
 export interface MethodAccess {
@@ -47,7 +49,7 @@ const ORDER_MAX = 40
 
 const formatPos = (p: MethodPos): string => `(${p.x},${p.y},${p.z})`
 /** Who decided it, when, and why: follows every entry. */
-export const methodSource = (m: Method): string => `${m.by === 'owner' ? 'your owner' : 'you'}, ${localDateKey(m.at)}${m.why ? `: ${m.why}` : ''}`
+export const methodSource = (m: Method): string => `${m.by === 'owner' ? 'your owner' : 'you'}, ${dateText(m.at)}${m.why ? `: ${m.why}` : ''}`
 
 // ── Names of methods ──
 
@@ -290,7 +292,7 @@ const machineUse = (m: MachineMethod): string => [m.does, ...(m.feed ? [`feed: $
 export function methodLine(m: Method, env: { book?: RecipeBook | undefined; items?: ItemTable | undefined } = {}): string {
   const tail = ` — ${methodSource(m)} [key ${m.key}]`
   // The method's name, the item or the ore dictionary name can't be found now: say so truthfully
-  const gone = m.kind !== 'thing' && m.kind !== 'machine' && methodState(m, env).stale === true ? ` [NOT FOUND ANY MORE in this ${m.kind === 'ready' ? 'item table' : 'recipe book'}]` : ''
+  const gone = m.kind !== 'thing' && m.kind !== 'machine' && m.kind !== 'location' && m.kind !== 'setup' && methodState(m, env).stale === true ? ` [NOT FOUND ANY MORE in this ${m.kind === 'ready' ? 'item table' : 'recipe book'}]` : ''
   if (m.kind === 'part') return `${m.prefix}${m.material ? ` of ${m.material}` : ''} ← ${m.way}${m.from ? `, from ${m.from}` : ''}${gone}${tail}`
   if (m.kind === 'order') return `${m.ways.join(' > ')}${gone}${tail}`
   if (m.kind === 'ready') return `${readyWhat(m)}: taken ready-made, not made${gone}${tail}`
@@ -298,6 +300,8 @@ export function methodLine(m: Method, env: { book?: RecipeBook | undefined; item
   if (m.kind === 'machine') {
     return `${m.name ?? 'machine'} at ${formatPos(m)}: ${machineUse(m)}${tail}`
   }
+  if (m.kind === 'location') return `${m.name} at ${formatPos(m)}${m.to ? ` to ${formatPos(m.to)}` : ''}, dimension ${m.dim}${m.what ? `: ${m.what}` : ''}${tail}`
+  if (m.kind === 'setup') return `${m.name}: ${m.text.replace(/\s*\n\s*/g, ' / ')}${tail}`
   // Recipe: match it back to its current number; say so truthfully when that fails
   const book = env.book
   const now = book ? resolveMark(m.recipe, book, env.items) : undefined
@@ -330,6 +334,13 @@ export interface MethodInput {
   feed?: MethodPos
   collect?: MethodPos
   keep?: string
+  location?: string
+  at?: MethodPos
+  to?: MethodPos
+  dim?: number
+  what?: string
+  setup?: string
+  text?: string
   why?: string
   by?: MethodBy
 }
@@ -341,6 +352,8 @@ export interface MethodEnv {
   now: number
   /** What this machine is called (when it can be found). */
   machineName?: string
+  /** The dimension the bot is in (when it can be found): a location given without one is taken to be there. */
+  dim?: number
 }
 
 const isPos = (v: unknown): v is MethodPos => typeof v === 'object' && v !== null && ['x', 'y', 'z'].every((k) => Number.isInteger((v as Record<string, unknown>)[k]))
@@ -353,8 +366,8 @@ const PREFIX_RE = /^[a-z][A-Za-z0-9]{1,30}$/
  * order (the overall order), machine (a machine).
  */
 export function buildMethod(input: MethodInput, env: MethodEnv): { entry: Method } | { error: string } {
-  const kinds = [input.part !== undefined, input.ready !== undefined, input.use !== undefined || input.over !== undefined, input.id !== undefined || input.fluid !== undefined, input.order !== undefined, input.machine !== undefined].filter(Boolean).length
-  if (kinds !== 1) return { error: 'Give exactly one of: "part" (a kind of part and the way that makes it), "ready" (what is taken ready-made), "use" with "over" (which of two ways, when they take the same ingredients), "id" or "fluid" with "recipe" (one particular thing), "order" (ways, the first to use first), "machine" (what a machine is for).' }
+  const kinds = [input.part !== undefined, input.ready !== undefined, input.use !== undefined || input.over !== undefined, input.id !== undefined || input.fluid !== undefined, input.order !== undefined, input.machine !== undefined, input.location !== undefined, input.setup !== undefined].filter(Boolean).length
+  if (kinds !== 1) return { error: 'Give exactly one of: "part" (a kind of part and the way that makes it), "ready" (what is taken ready-made), "use" with "over" (which of two ways, when they take the same ingredients), "id" or "fluid" with "recipe" (one particular thing), "order" (ways, the first to use first), "machine" (what a machine is for), "location" (a named spot of this world), "setup" (how a part of the base is arranged and run).' }
   if (input.by !== 'owner' && input.by !== 'self') return { error: 'Say who decided it: by "owner" (your owner said so) or "self" (you decided).' }
   const common = { by: input.by, at: env.now, why: trimmedText(input.why, METHOD_WHY_MAX_CHARS) }
   const book = env.book
@@ -437,6 +450,41 @@ export function buildMethod(input: MethodInput, env: MethodEnv): { entry: Method
     }
   }
 
+  if (input.location !== undefined) {
+    const name = trimmedText(input.location, METHOD_NAME_MAX_CHARS + 1).replace(/\s+/g, ' ')
+    if (name.length === 0 || name.length > METHOD_NAME_MAX_CHARS) return { error: `"location" is the name of the spot, at most ${METHOD_NAME_MAX_CHARS} characters.` }
+    if (!isPos(input.at)) return { error: 'A location needs "at": its position {x, y, z}; for an area, one corner in "at" and the opposite one in "to".' }
+    if (input.to !== undefined && !isPos(input.to)) return { error: '"to" is the opposite corner of an area: {x, y, z}.' }
+    const dim = input.dim ?? env.dim
+    if (dim === undefined || !Number.isInteger(dim)) return { error: 'Which dimension you are in cannot be found right now: give "dim" with the location.' }
+    const what = (input.what ?? '').trim()
+    if (what.length === 0) return { error: 'A location needs "what": one line on what is there or what it is for.' }
+    if (what.length > METHOD_TEXT_MAX_CHARS) return { error: `"what" is one line, at most ${METHOD_TEXT_MAX_CHARS} characters (this is ${what.length}). How the place is arranged and run goes into a setup.` }
+    return {
+      entry: {
+        ...common,
+        kind: 'location',
+        key: locationKey(name),
+        name,
+        x: input.at.x,
+        y: input.at.y,
+        z: input.at.z,
+        dim,
+        ...(input.to ? { to: { x: input.to.x, y: input.to.y, z: input.to.z } } : {}),
+        what: what.replace(/\s*\n\s*/g, ' '),
+      },
+    }
+  }
+
+  if (input.setup !== undefined) {
+    const name = trimmedText(input.setup, METHOD_NAME_MAX_CHARS + 1).replace(/\s+/g, ' ')
+    if (name.length === 0 || name.length > METHOD_NAME_MAX_CHARS) return { error: `"setup" is the name of the setup, at most ${METHOD_NAME_MAX_CHARS} characters.` }
+    const text = (input.text ?? '').trim()
+    if (text.length === 0) return { error: 'A setup needs "text": how this part of the base is arranged and run.' }
+    if (text.length > SETUP_TEXT_MAX_CHARS) return { error: `"text" is at most ${SETUP_TEXT_MAX_CHARS} characters (this is ${text.length}). Record the places as locations and name them here, or split it into two setups.` }
+    return { entry: { ...common, kind: 'setup', key: setupKey(name), name, text } }
+  }
+
   // A specific thing → a recipe
   if (input.id !== undefined && input.fluid !== undefined) return { error: 'Give "id" (an item) or "fluid", not both.' }
   if (!book) return { error: 'There is no recipe book on this brain, so a recipe cannot be recorded.' }
@@ -494,7 +542,10 @@ export function methodNoteForMachine(methods: MethodAccess | undefined, at: Meth
 // ── Tools ──
 
 const NO_STORE = "The base's methods are not available on this brain."
-const KINDS: Method['kind'][] = ['part', 'ready', 'same', 'order', 'thing', 'machine']
+const KINDS: Method['kind'][] = ['part', 'ready', 'same', 'order', 'thing', 'machine', 'location', 'setup']
+/** How far around a position "near" looks when no distance is given, and the farthest it may be asked to. */
+const NEAR_DEFAULT = 64
+const NEAR_MAX = 100_000
 const KIND_HEAD: Record<Method['kind'], string> = {
   part: 'Kinds of parts (ore-dictionary prefix ← the way that makes it)',
   ready: 'Taken ready-made (not made)',
@@ -502,25 +553,44 @@ const KIND_HEAD: Record<Method['kind'], string> = {
   order: 'Order of ways when nothing more specific applies',
   thing: 'Particular things (thing ← its recipe)',
   machine: 'Machines (what each is for)',
+  location: 'Locations (named spots in this world)',
+  setup: 'Setups (how a part of the base is arranged and run)',
 }
 
 export const baseMethods: Tool = {
   name: 'base_methods',
   description:
-    "The base's methods: the record of how this base makes things, what your owner taught and what you decided — the way that makes a kind of part, the recipe for a particular thing, the order of ways when nothing more specific applies, what a machine is for. total_materials follows it. Lists the entries: who decided each, when, why, and its key.",
+    'Look up the base\'s methods, the squad\'s shared record of this base in this world: (1) how it makes things: the way for a kind of part, the recipe for a particular thing, the order of ways, what a machine is for (total_materials follows these); (2) locations: named spots, each with its position and one line on what is there; (3) setups: how a part of the base is arranged and run. Every entry shows who set it, when, why, and its key. Narrow with "kind", "query" (name or text) or "near" (locations and machines around a position, nearest first). Use it to answer "where is X" before searching the world.',
   inputSchema: obj({
     kind: str('Only this kind.', { enum: KINDS }),
     query: str('Only entries containing this text.', { maxLength: 80 }),
+    near: pos('Only locations and machines around this position, nearest first.'),
+    within: int(`With "near": how many blocks around (default ${NEAR_DEFAULT}).`, { min: 1, max: NEAR_MAX }),
+    dim: int('With "near": the dimension (default: the one you are in).'),
   }),
-  async run(ctx, i: { kind?: Method['kind']; query?: string }) {
+  async run(ctx, i: { kind?: Method['kind']; query?: string; near?: MethodPos; within?: number; dim?: number }) {
     const methods = ctx.methods
     if (!methods) return fail(NO_STORE)
     const all = methods.list()
     const env = { book: ctx.packdata?.recipes, items: ctx.packdata?.items }
     const wanted = (i.query ?? '').trim().toLowerCase()
-    const shown = all.filter((m) => (i.kind === undefined || m.kind === i.kind) && (wanted.length === 0 || methodLine(m, env).toLowerCase().includes(wanted)))
-    if (all.length === 0) return { content: "The base's methods are empty: nothing has been recorded yet. set_base_method records an entry.", data: { total: 0, entries: [] } }
-    const lines = [`The base's methods: ${all.length} entr${all.length === 1 ? 'y' : 'ies'}${shown.length !== all.length ? `, ${shown.length} shown` : ''} (how this base makes things: what your owner taught and what you decided; total_materials follows them).`]
+    if (all.length === 0) return { content: "The base's methods are empty: nothing has been recorded in this world yet. set_base_method records an entry.", data: { total: 0, entries: [] } }
+    let shown = all.filter((m) => (i.kind === undefined || m.kind === i.kind) && (wanted.length === 0 || methodLine(m, env).toLowerCase().includes(wanted)))
+    const head = `The base's methods: ${all.length} entr${all.length === 1 ? 'y' : 'ies'}`
+    if (i.near !== undefined) {
+      const dim = i.dim ?? (await currentDim(ctx))
+      const within = i.within ?? NEAR_DEFAULT
+      const around = shown
+        .map((m) => ({ m, far: distanceTo(m, i.near!, dim) }))
+        .filter((e): e is { m: Method; far: number } => e.far !== undefined && e.far <= within)
+        .sort((a, b) => a.far - b.far)
+      const where = `${formatPos(i.near)}${dim !== undefined ? `, dimension ${dim}` : ' (which dimension you are in could not be found, so every dimension is included)'}`
+      const lines = [`${head}; ${around.length} with a place within ${within} blocks of ${where}, nearest first.`]
+      for (const { m, far } of around) lines.push(`- ${far < 0.5 ? 'here' : `${Math.round(far)} blocks`}: ${methodLine(m, env)}`)
+      if (around.length === 0) lines.push('Nothing is recorded there.')
+      return { content: lines.join('\n'), data: { total: all.length, entries: around.map((e) => ({ ...e.m, distance: Math.round(e.far) })) } }
+    }
+    const lines = [`${head}${shown.length !== all.length ? `, ${shown.length} shown` : ''} (the squad's shared record of this base in this world; total_materials follows the ways of making things).`]
     for (const kind of KINDS) {
       const of = shown.filter((m) => m.kind === kind)
       if (of.length === 0) continue
@@ -532,10 +602,19 @@ export const baseMethods: Tool = {
   },
 }
 
+/** The dimension the bot is in; undefined when it is offline or the body cannot be asked. */
+async function currentDim(ctx: ToolContext): Promise<number | undefined> {
+  try {
+    return (await ctx.bridge.botStatus(ctx.botName)).dim
+  } catch {
+    return undefined
+  }
+}
+
 export const setBaseMethod: Tool = {
   name: 'set_base_method',
   description:
-    'Record, change or remove one entry of the base\'s methods (kept across restarts; the same key replaces). What you give tells the kind: "part" + "way": a kind of part is made this way; "ready": taken ready-made, not made; "use" + "over": when both ways make a thing from the same ingredients (tools not counted), "use" is used; "id" or "fluid" + "recipe": this particular thing is made by that recipe; "order": ways, in the order to use them when nothing more specific applies; "machine" + "does": what the machine there is for. "remove": the key of an entry to delete.',
+    'Record, change or remove one entry of the base\'s methods, the squad\'s shared record of this base in this world (the same key replaces). Give exactly one kind. How things are made: "part" + "way" (a kind of part is made this way); "ready" (taken ready-made, not made); "use" + "over" (when both ways make a thing from the same ingredients, tools not counted, "use" is used); "id" or "fluid" + "recipe" (this particular thing is made by that recipe); "order" (ways, in the order to use them when nothing more specific applies); "machine" + "does" (what the machine there is for). Where things are and how they are arranged: "location" + "at" + "what" (a named spot; add "to" for an area, and "dim" when it is not in the dimension you are in); "setup" + "text" (how a part of the base is arranged and run: its locations by name, what feeds what, the settings that matter). "remove": the key of an entry to delete.',
   inputSchema: obj({
     part: str('Ore-dictionary prefix of a kind of part: "plate", "stick", "screw", "wireGt01".'),
     material: str('With "part": only this material, e.g. "Steel".'),
@@ -555,6 +634,13 @@ export const setBaseMethod: Tool = {
     feed: pos('The container that feeds it.'),
     collect: pos('Where its products end up.'),
     keep: str('What to leave alone on it.'),
+    location: str('Name of a spot in this world, e.g. "ore storage".', { maxLength: METHOD_NAME_MAX_CHARS }),
+    at: pos('With "location": its position; for an area, one corner.'),
+    to: pos('With "location": the opposite corner of an area.'),
+    dim: int('With "location": its dimension (default: the one you are in).'),
+    what: str('With "location": what is there or what it is for, in one line.'),
+    setup: str('Name of a setup, e.g. "ore processing line".', { maxLength: METHOD_NAME_MAX_CHARS }),
+    text: str('With "setup": which locations it involves, what feeds what, the settings that matter.'),
     by: str('"owner": your owner said so; "self": you decided.', { enum: ['owner', 'self'] }),
     why: str('The reason, in a sentence.'),
     remove: str('Key of an entry to delete.'),
@@ -576,7 +662,8 @@ export const setBaseMethod: Tool = {
       const info = seen?.id !== undefined ? ctx.packdata?.items?.get(seen.id, seen.meta ?? 0) : undefined
       machineName = (info ? gameName(info) : undefined) ?? seen?.name
     }
-    const built = buildMethod(i, { ...env, fluids: ctx.packdata?.fluids, now: ctx.now(), ...(machineName ? { machineName } : {}) })
+    const dim = i.location !== undefined && i.dim === undefined ? await currentDim(ctx) : undefined
+    const built = buildMethod(i, { ...env, fluids: ctx.packdata?.fluids, now: ctx.now(), ...(machineName ? { machineName } : {}), ...(dim !== undefined ? { dim } : {}) })
     if ('error' in built) return fail(built.error)
     const before = methods.get(built.entry.key)
     try {

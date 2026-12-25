@@ -22,6 +22,14 @@ import alu.aiplayer.nav.PathSearch.Step;
  * Walks a path by pressing movement keys, so the body moves under ordinary player physics. Before each step it
  * looks at the world as it is now and digs away whatever blocks the way, if allowed; when a step does not work out
  * within its time it reports BLOCKED and the navigator plans again from wherever the bot ended up.
+ * <p>
+ * A path is a chain of cells in the four directions, so a way across open ground comes as a staircase. On level
+ * ground the follower does not walk it cell by cell: it looks along the path for the furthest step it can walk to in
+ * a straight line over floor, and goes there, running when that is far enough off.
+ * <p>
+ * Steps of flight start the flight of creative mode as two taps of jump do and steer it with jump and sneak, aiming
+ * at the furthest step of the flight that lies in a straight open line; the flight is ended before any other kind
+ * of step and at the end of the way.
  */
 public final class PathFollower {
 
@@ -34,6 +42,8 @@ public final class PathFollower {
         FAILED
     }
 
+    /** How far above a ladder cell's floor level the feet may be when the bot pushes off the ladder sideways. */
+    private static final double LADDER_LEAVE_HEIGHT = 0.2;
     /** Level steps in a line that must lie ahead before the bot runs: room to slow down again. */
     private static final int SPRINT_CLEAR_STEPS = 3;
 
@@ -57,6 +67,31 @@ public final class PathFollower {
     private int doorWait;
     private int doorTries;
     private int rideWait;
+    /** The step last looked from for a straight way on foot (-1 before any), and how long ago. */
+    private int walkLookedFrom = -1;
+    private int walkLooked;
+    /** Ticks the step in hand is given beyond its own limit, for the length of a straight way to it. */
+    private int longWayTicks;
+    /** Whether the step in hand was chosen as the end of a straight way over floor. */
+    private boolean straightWay;
+    /** The step of a flight being flown to (-1 before any), and what was so when it was chosen. */
+    private int flyAim = -1;
+    private int flyLooked;
+    private boolean flyThrough;
+    private double flyFromY, flyFromAcross;
+    /** Where a jump across a gap has got to: lining up, running at the edge, in the air. */
+    private int leapStage;
+    private int leapAirTicks;
+    /** How the jump across in hand is made, settled when it starts. */
+    private Leaps.Jump leapJump;
+    /** How the jump in hand left the floor, in words, for a miss to tell and for the jump log. */
+    private String leapTookOff;
+    /** Whether the jump in hand was gone into from a run, without lining up first. */
+    private boolean leapFromRun;
+    /** A jump across a gap that did not make it: the cell it left and the cell it was for; null when none. */
+    public int[] missedLeap;
+    /** Set with -Daiplayer.dev.logJumps=true: every jump across a gap is written to the server log as it ends. */
+    private static final boolean LOG_JUMPS = Boolean.getBoolean("aiplayer.dev.logJumps");
 
     public String failCode;
     public String failMessage;
@@ -125,6 +160,10 @@ public final class PathFollower {
                 return "climb down";
             case PathSearch.SWIM:
                 return "swim";
+            case PathSearch.FLY:
+                return "fly";
+            case PathSearch.LEAP:
+                return "jump across";
             default:
                 return "move";
         }
@@ -163,6 +202,7 @@ public final class PathFollower {
             return Status.MOVING;
         }
 
+        if (straighten(p, s)) return tick();
         if (arrived(p, s)) {
             index++;
             stepsDone++;
@@ -170,20 +210,33 @@ public final class PathFollower {
             pushTicks = 0;
             doorTries = 0;
             rideWait = 0;
+            if (leapTookOff != null) logJump(p, s, "landed");
+            leapStage = 0;
+            leapAirTicks = 0;
+            leapTookOff = null;
+            leapFromRun = false;
+            leapJump = null;
+            longWayTicks = 0;
+            straightWay = false;
             // Go straight on to the next step. Ending the tick here would leave the bot without input for it:
             // one tick of braking in every block, and a run that breaks off and starts again each time.
             return tick();
         }
-        if (++stepTicks > limit(s)) {
+        if (++stepTicks > limit(s) + longWayTicks) {
             return blocked(
-                "not completed within " + limit(s)
+                "not completed within " + (limit(s) + longWayTicks)
                     + " ticks"
                     + (p.isCollidedHorizontally ? ", pushing against something" : ""),
                 null);
         }
 
+        if (settling(p, s)) return Status.MOVING;
+        if (s.move == PathSearch.FLY) return fly(p);
+        // Walking is done on the ground: let go of the flight and come down the little that is left.
+        if (p.capabilities.isFlying) bot.fly(false);
         NavWorld nav = new NavWorld(p, rule, gentle, bot.scaffoldCells(), bot.shutDoors());
         if (s.move == PathSearch.ELEVATOR) return ride(p, s, px, py, pz);
+        if (s.move == PathSearch.LEAP) return leap(nav, p, s, px, py, pz);
         int[] blocked = firstBlocked(nav, s, px, py, pz);
         if (blocked != null) {
             if (blocked.length == 3 && nav.cls(blocked[0], blocked[1], blocked[2]) == NavWorld.DOOR) {
@@ -208,6 +261,18 @@ public final class PathFollower {
             return Status.MOVING;
         }
 
+        // Leaving a ladder sideways on the way down. A ladder cell counts as reached as soon as the feet are in it,
+        // near its top, where the body still stands a block higher than the cells this step was planned through;
+        // pushing against whatever is beside that block makes a player on a ladder climb, back up to where it came
+        // from. So slide on until the body is down in the cell, and only then push off.
+        if (index > 0 && steps.get(index - 1).move == PathSearch.CLIMB_DOWN
+            && s.move != PathSearch.CLIMB_UP
+            && s.move != PathSearch.CLIMB_DOWN
+            && p.isOnLadder()
+            && p.posY > py + LADDER_LEAVE_HEIGHT) {
+            if (!centered(p, px, pz, 0.15)) bot.motion.moveToward(p, px + 0.5, pz + 0.5);
+            return Status.MOVING;
+        }
         if (p.isInWater()) bot.motion.jump = !swim || p.posY < s.y + 0.1;
         switch (s.move) {
             case PathSearch.SWIM:
@@ -238,7 +303,8 @@ public final class PathFollower {
                 } else {
                     pushTicks = 0;
                 }
-                bot.motion.sprint = pushTicks == 0 && p.onGround && straightAhead(p, SPRINT_CLEAR_STEPS);
+                bot.motion.sprint = pushTicks == 0 && p.onGround
+                    && (straightAhead(p, SPRINT_CLEAR_STEPS) || (straightWay && sprintRoom(p, s)));
                 break;
         }
         return Status.MOVING;
@@ -260,6 +326,364 @@ public final class PathFollower {
         if (p.onGround) bot.motion.jump = true;
         return Status.MOVING;
     }
+
+    /**
+     * Speed along the line of a jump from which a body counts as already coming at it. Read between ticks, after
+     * the floor has taken its share: a walk leaves 0.12 of its 0.22 blocks a tick, a run 0.15 of its 0.28.
+     */
+    private static final double LEAP_RUNNING = 0.1;
+
+    /**
+     * Jumps across a gap, as a player does: stands on the line of the jump and still (further back along it when the
+     * jump needs a run), goes at the edge, at a walk or a run as {@link Leaps} worked out for this jump, jumps on the
+     * last tick it still stands on the floor it leaves, and in the air holds forward only for as long as its speed
+     * would not carry it past the middle of the floor it lands on. That floor may lie at an angle, higher or lower.
+     * A jump that comes down anywhere else is told to the navigator, with how it left the floor and where it came down.
+     */
+    private Status leap(NavWorld nav, EntityPlayerMP p, Step s, int px, int py, int pz) {
+        int ox = s.x - px, oz = s.z - pz;
+        Leaps.Offset o = Leaps.offset(ox, oz);
+        if (o == null) return blocked("the jump across is not one the body makes", null);
+        double length = o.length, ux = ox / length, uz = oz / length;
+        double pace = bot.motion.pace(p);
+        // How the jump is made is settled once, before it starts: what changes on the way (food spent by the jump
+        // itself) does not unmake a jump that is under way.
+        if (leapJump == null) {
+            double rise = s.y + nav.floorHeightFrom(s.x, s.y, s.z, ux, uz) - py;
+            leapJump = Leaps.jump(o, rise, bot.motion.canSprint(p), pace, nav.ground(px, py, pz, o));
+        }
+        Leaps.Jump jump = leapJump;
+        if (jump == null) {
+            return blocked("the jump across cannot be made as things are now (no run, or less floor to run on)", null);
+        }
+        boolean run = jump.run;
+        double last = jump.last;
+        double rx = p.posX - (px + 0.5), rz = p.posZ - (pz + 0.5);
+        double along = rx * ux + rz * uz;
+        double speed = p.motionX * ux + p.motionZ * uz;
+        // Coming at the gap already, on its line and at speed: that is the run. Stopping to line up is for a body
+        // that comes from the side or stands, and for a jump that has to start further back.
+        double aside = Math.abs(rx * uz - rz * ux);
+        if (leapStage == 0 && jump.level && jump.back == 0 && p.onGround && aside <= 0.2 && speed >= LEAP_RUNNING && along <= 0.3) {
+            leapStage = 1;
+            leapFromRun = true;
+        }
+        if (leapStage == 0) {
+            // The start is on the line of the jump, which is not the middle of a cell when the line is slanted.
+            double fx = px + 0.5 - jump.back * ux, fz = pz + 0.5 - jump.back * uz;
+            double dx = p.posX - fx, dz = p.posZ - fz;
+            if (!p.onGround || dx * dx + dz * dz > 0.1 * 0.1) {
+                bot.motion.moveToward(p, fx, fz);
+                return Status.MOVING;
+            }
+            // Still, and facing the way it goes, before the run starts.
+            bot.motion.lookAt(p, s.x + 0.5, p.posY + p.getEyeHeight(), s.z + 0.5);
+            if (p.motionX * p.motionX + p.motionZ * p.motionZ > 0.03 * 0.03) return Status.MOVING;
+            leapStage = 1;
+            stepTicks = 0;
+        }
+        if (leapStage == 1) {
+            bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+            bot.motion.sprint = run;
+            // The last tick on the floor: the next step would carry the body off it, or off whatever it stands on.
+            // A step down within half a block is still floor to go on over.
+            if (p.onGround && (along + Leaps.nextStep(speed, run, pace) > last || bot.motion.leavesFloor(p, ux, uz, Leaps.nextStep(speed, run, pace), 0.6))) {
+                bot.motion.jump = true;
+                leapStage = 2;
+                leapAirTicks = 0;
+                leapTookOff = String.format(
+                    java.util.Locale.ROOT,
+                    "left the floor %.2f along and %.2f beside the line of the jump, at %.3f a tick along it and %.3f across, %s, %s, after %d ticks of the step",
+                    along,
+                    aside,
+                    speed,
+                    Math.abs(p.motionX * uz - p.motionZ * ux),
+                    p.isSprinting() ? "running" : "walking",
+                    leapFromRun ? "without stopping to line up" : "after lining up and standing still",
+                    stepTicks);
+            }
+            return Status.MOVING;
+        }
+        if (p.onGround || p.isInWater()) {
+            // Still on the floor it left: the jump has not happened yet (something overhead, a tick late).
+            if (p.onGround && along < last + 0.1 && p.posY > py - 0.75) {
+                bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+                bot.motion.sprint = run;
+                bot.motion.jump = true;
+                return Status.MOVING;
+            }
+            // Down on the lip of the floor it jumped for, short of that cell: the jump is made, walk on to the middle.
+            if (p.onGround && Math.abs(p.posY - s.y) <= 0.75
+                && Math.abs(p.posX - (s.x + 0.5)) < 0.8
+                && Math.abs(p.posZ - (s.z + 0.5)) < 0.8) {
+                bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+                return Status.MOVING;
+            }
+            missedLeap = new int[] { px, py, pz, s.x, s.y, s.z };
+            String how = String.format(
+                java.util.Locale.ROOT,
+                "came down at (%.2f, %.2f, %.2f)%s",
+                p.posX,
+                p.posY,
+                p.posZ,
+                leapTookOff == null ? "" : "; it " + leapTookOff);
+            logJump(p, s, "missed");
+            return blocked("the jump across did not reach the other side: " + how, null);
+        }
+        // With the keys let go a body in the air goes its speed in the next tick and 0.91 of the last in each after:
+        // how far that still takes it in the ticks left of the jump.
+        double glide = (1 - Math.pow(0.91, Math.max(0, jump.airTicks - ++leapAirTicks))) / 0.09;
+        if (along + speed * glide < length) {
+            bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+            bot.motion.sprint = run;
+        }
+        return Status.MOVING;
+    }
+
+    private void logJump(EntityPlayerMP p, Step s, String outcome) {
+        if (!LOG_JUMPS) return;
+        Leaps.Jump j = leapJump;
+        alu.aiplayer.AiPlayerMod.LOG.info(
+            String.format(
+                java.util.Locale.ROOT,
+                "jump %s to (%d,%d,%d): %s; planned %s, %d back, %.2f to spare, %d ticks in the air; %s at (%.2f, %.2f, %.2f) after %d ticks in the air",
+                p.getCommandSenderName(),
+                s.x,
+                s.y,
+                s.z,
+                leapTookOff,
+                j == null ? "nothing" : j.run ? "a run" : "a walk",
+                j == null ? 0 : j.back,
+                j == null ? 0 : j.spare,
+                j == null ? 0 : j.airTicks,
+                outcome,
+                p.posX,
+                p.posY,
+                p.posZ,
+                leapAirTicks));
+    }
+
+    /**
+     * Whether the body, close to the middle of the cell its walk ends in, is let roll to a stop there: pushing on
+     * until the middle would carry it past by as much as its speed.
+     */
+    private boolean settling(EntityPlayerMP p, Step s) {
+        if (index + 1 < steps.size() || !p.onGround || Math.abs(p.posY - s.y) > 0.75) return false;
+        double dx = p.posX - (s.x + 0.5), dz = p.posZ - (s.z + 0.5);
+        double dist = Math.sqrt(dx * dx + dz * dz);
+        double speed = Math.sqrt(p.motionX * p.motionX + p.motionZ * p.motionZ);
+        // With the keys let go, a body on plain ground still goes about 1.2 times what it went in the last tick.
+        return dist <= 0.3 && dist <= 1.2 * speed + 0.1;
+    }
+
+    /** How many steps of the path past the one in hand are looked at for a straight way on foot, and how often. */
+    private static final int WALK_LOOK_AHEAD = 12;
+    private static final int WALK_LOOK_EVERY = 4;
+    /** Half the body's width, and a little: what has to be open beside the line walked. */
+    private static final double WALK_ROOM_BESIDE = 0.35;
+    /** A straight way is run along until this close to its end, and walked from there. */
+    private static final double WALK_RUN_UNTIL = 2.0;
+    /** Ticks a block of a straight way is given at a walk, with some to spare. */
+    private static final int WALK_TICKS_PER_BLOCK = 6;
+
+    /**
+     * On level ground, makes the furthest step of the path that can be walked to in a straight line the step in
+     * hand, passing over the ones between. Only along a stretch of plain walking at one height, and only where there is
+     * floor under the line, with no lava or fire by it, and every cell the body's width touches is open: so it
+     * never cuts across a drop, water, a door or a corner of a wall, and may run along the edge of one. Returns whether the step in hand changed.
+     */
+    private boolean straighten(EntityPlayerMP p, Step s) {
+        if (s.move != PathSearch.TRAVERSE || !p.onGround || p.isInWater() || Math.abs(p.posY - s.y) > 0.1) return false;
+        if (walkLookedFrom == index && ++walkLooked < WALK_LOOK_EVERY) return false;
+        walkLookedFrom = index;
+        walkLooked = 0;
+        if ((index == 0 ? oy : steps.get(index - 1).y) != s.y || !plainGround(p, s)) return false;
+        int last = index;
+        while (last + 1 < steps.size() && last < index + WALK_LOOK_AHEAD) {
+            Step next = steps.get(last + 1);
+            if (next.move != PathSearch.TRAVERSE || next.y != s.y || !plainGround(p, next)) break;
+            last++;
+        }
+        if (last == index) return false;
+        NavWorld nav = new NavWorld(p, rule, gentle, bot.scaffoldCells(), bot.shutDoors());
+        for (int j = last; j > index; j--) {
+            Step to = steps.get(j);
+            if (!floorAllTheWay(nav, p, to)) continue;
+            stepsDone += j - index;
+            index = j;
+            walkLookedFrom = j;
+            stepTicks = 0;
+            pushTicks = 0;
+            straightWay = true;
+            longWayTicks = (int) (across(p, to) * WALK_TICKS_PER_BLOCK);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Whether the body can walk in a straight line from where it stands to the middle of the step's cell: floor
+     * under the line it walks, with no lava or fire by it, and every cell its width touches on the way open. Floor
+     * under its middle is enough, as it is for a player: how near an edge the line runs does not count.
+     */
+    private static boolean floorAllTheWay(NavWorld nav, EntityPlayerMP p, Step s) {
+        double dx = s.x + 0.5 - p.posX, dz = s.z + 0.5 - p.posZ;
+        int n = Math.max(1, (int) Math.ceil(Math.sqrt(dx * dx + dz * dz) * 4));
+        for (int i = 0; i <= n; i++) {
+            double x = p.posX + dx * i / n, z = p.posZ + dz * i / n;
+            int mx = MathHelper.floor_double(x), mz = MathHelper.floor_double(z);
+            if (nav.cls(mx, s.y - 1, mz) != NavWorld.SOLID || nav.nearHazard(mx, s.y, mz)) return false;
+            int x0 = MathHelper.floor_double(x - WALK_ROOM_BESIDE), x1 = MathHelper.floor_double(x + WALK_ROOM_BESIDE);
+            int z0 = MathHelper.floor_double(z - WALK_ROOM_BESIDE), z1 = MathHelper.floor_double(z + WALK_ROOM_BESIDE);
+            for (int cx = x0; cx <= x1; cx++) {
+                for (int cz = z0; cz <= z1; cz++) {
+                    if (nav.cls(cx, s.y, cz) != NavWorld.OPEN || nav.cls(cx, s.y + 1, cz) != NavWorld.OPEN) return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Whether to run on along a straight way: its end is still far off, or it ends at a gap to run and jump. */
+    private boolean sprintRoom(EntityPlayerMP p, Step s) {
+        if (!bot.manager()
+            .config().sprint) return false;
+        if (across(p, s) > WALK_RUN_UNTIL) return true;
+        if (index + 1 >= steps.size()) return false;
+        Step next = steps.get(index + 1);
+        if (next.move != PathSearch.LEAP) return false;
+        Leaps.Offset o = Leaps.offset(next.x - s.x, next.z - s.z);
+        Leaps.Jump jump = o == null ? null : Leaps.jump(o, next.y - s.y, true, 0, 1);
+        // Run on into a jump that is itself made at a run from where the body comes off this way.
+        return jump != null && jump.run;
+    }
+
+    /** Whether the flight ends in this step's cell: no step of flight follows it. */
+    private boolean landing() {
+        return index + 1 >= steps.size() || steps.get(index + 1).move != PathSearch.FLY;
+    }
+
+    /** The last step of the flight the current step belongs to: where it lands. */
+    private int lastOfFlight() {
+        int last = index;
+        while (last + 1 < steps.size() && steps.get(last + 1).move == PathSearch.FLY) last++;
+        return last;
+    }
+
+    /**
+     * Flies toward the step's cell. Off the ground first, as the first of a player's two taps of jump takes it, then
+     * the flight is started.
+     * <p>
+     * It does not fly from cell to cell: every few ticks it looks along the flight for the furthest step it can
+     * reach in a straight line with room around the body, and makes that the step in hand. Height follows the line
+     * from where that step was chosen to its cell, going by where the present upward speed will leave the body once
+     * it has glided out. Toward a step it has to stop or turn at it lets the speed fall with the distance left,
+     * since a flying body glides on for about ten times its speed. Over the cell the flight ends in, and slow, it
+     * sinks until it stands, which ends the flight.
+     */
+    private Status fly(EntityPlayerMP p) {
+        Step s = steps.get(index);
+        boolean lands = landing();
+        if (!p.capabilities.isFlying) {
+            // Down already, beside the middle of the cell the flight ends in: the rest is a step on foot.
+            if (lands && p.onGround && MathHelper.floor_double(p.posX) == s.x && MathHelper.floor_double(p.posZ) == s.z) {
+                bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+                return Status.MOVING;
+            }
+            if (!p.capabilities.allowFlying) return blocked("the bot may no longer fly", null);
+            if (p.onGround) {
+                bot.motion.jump = true;
+                return Status.MOVING;
+            }
+            bot.fly(true);
+        }
+        if (flyAim != index || ++flyLooked >= FLY_LOOK_EVERY) {
+            flyLooked = 0;
+            int last = lastOfFlight();
+            int furthest = Math.min(last, index + FLY_LOOK_AHEAD);
+            int aim = index;
+            NavWorld nav = new NavWorld(p, rule, gentle, bot.scaffoldCells(), bot.shutDoors());
+            for (int j = furthest; j > index; j--) {
+                if (clearFlight(nav, p, steps.get(j))) {
+                    aim = j;
+                    break;
+                }
+            }
+            // Past the step aimed at the way goes on in sight only when the look-ahead, not a wall, ended the look.
+            flyThrough = aim == furthest && aim < last;
+            if (aim != flyAim) {
+                stepsDone += aim - index;
+                index = aim;
+                flyAim = aim;
+                stepTicks = 0;
+                s = steps.get(index);
+                lands = landing();
+                flyFromY = p.posY;
+                flyFromAcross = across(p, s);
+            }
+        }
+        double across = across(p, s);
+        double toY = s.y + FLY_HEIGHT_IN_CELL;
+        double lineY = flyFromAcross < 0.5 ? toY : toY + (flyFromY - toY) * Math.min(1.0, across / flyFromAcross);
+        double settles = p.posY + p.motionY * FLY_GLIDE;
+        double speed = Math.sqrt(p.motionX * p.motionX + p.motionZ * p.motionZ);
+        boolean over = across <= 0.3;
+        if (lands && over) {
+            if (speed < FLY_SLOWEST) bot.motion.sneak = true;
+            return Status.MOVING;
+        }
+        if (settles < lineY - FLY_HEIGHT_SLACK) bot.motion.jump = true;
+        else if (settles > lineY + FLY_HEIGHT_SLACK) bot.motion.sneak = true;
+        // Far off the line in height, the body waits where it is across until it is back on it.
+        if (over || Math.abs(p.posY - lineY) > 1.0) return Status.MOVING;
+        double toward = (p.motionX * (s.x + 0.5 - p.posX) + p.motionZ * (s.z + 0.5 - p.posZ)) / across;
+        double fastest = flyThrough ? Double.MAX_VALUE : Math.max(FLY_SLOWEST, across * FLY_SLOWING);
+        if (toward < fastest) bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+        return Status.MOVING;
+    }
+
+    private static double across(EntityPlayerMP p, Step s) {
+        double dx = s.x + 0.5 - p.posX, dz = s.z + 0.5 - p.posZ;
+        return Math.sqrt(dx * dx + dz * dz);
+    }
+
+    /**
+     * Whether the body can fly in a straight line from where it is into the step's cell: at every half block of the
+     * way, the cells its box would be in, with a margin beside and above it, are open.
+     */
+    private static boolean clearFlight(NavWorld nav, EntityPlayerMP p, Step s) {
+        double dx = s.x + 0.5 - p.posX, dy = s.y + FLY_HEIGHT_IN_CELL - p.posY, dz = s.z + 0.5 - p.posZ;
+        int n = Math.max(1, (int) Math.ceil(Math.sqrt(dx * dx + dy * dy + dz * dz) * 2));
+        for (int i = 1; i <= n; i++) {
+            double x = p.posX + dx * i / n, y = p.posY + dy * i / n, z = p.posZ + dz * i / n;
+            int x0 = MathHelper.floor_double(x - FLY_ROOM_BESIDE), x1 = MathHelper.floor_double(x + FLY_ROOM_BESIDE);
+            int z0 = MathHelper.floor_double(z - FLY_ROOM_BESIDE), z1 = MathHelper.floor_double(z + FLY_ROOM_BESIDE);
+            int y0 = MathHelper.floor_double(y + 0.05), y1 = MathHelper.floor_double(y + FLY_ROOM_ABOVE);
+            for (int cx = x0; cx <= x1; cx++) {
+                for (int cz = z0; cz <= z1; cz++) {
+                    for (int cy = y0; cy <= y1; cy++) {
+                        if (nav.cls(cx, cy, cz) != NavWorld.OPEN) return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /** How many times its present upward speed a flying body still rises once the keys are let go (it keeps 0.6 a tick). */
+    private static final double FLY_GLIDE = 2.5;
+    /** How many steps of the flight past the one in hand are looked at for a straight way, and how often in ticks. */
+    private static final int FLY_LOOK_AHEAD = 6;
+    private static final int FLY_LOOK_EVERY = 4;
+    /** Where in a cell's height the feet are flown to, and how far from the line they may settle before a key is pressed. */
+    private static final double FLY_HEIGHT_IN_CELL = 0.5;
+    private static final double FLY_HEIGHT_SLACK = 0.25;
+    /** Half the body's width with a margin, and its height with one: the room a straight way needs. */
+    private static final double FLY_ROOM_BESIDE = 0.45;
+    private static final double FLY_ROOM_ABOVE = 2.1;
+    /** Speed across allowed per block still to go toward a step to stop or turn at, and the least it is let fall to. */
+    private static final double FLY_SLOWING = 0.12;
+    private static final double FLY_SLOWEST = 0.12;
 
     /** Right-clicks a closed door in the way. One that stays shut after two tries is remembered as a wall. */
     private Status openDoor(EntityPlayerMP p, int[] door) {
@@ -371,12 +795,19 @@ public final class PathFollower {
 
     private boolean arrived(EntityPlayerMP p, Step s) {
         if (MathHelper.floor_double(p.posX) != s.x || MathHelper.floor_double(p.posZ) != s.z) return false;
+        // Passing through in flight: there once the body is within the cell's height. A flight that ends here has
+        // arrived as any step has, standing.
+        if (s.move == PathSearch.FLY && !landing()) return p.posY > s.y - 0.05 && p.posY < s.y + 1.0;
         if (!(p.onGround || p.isInWater())) {
             // Holding on to a ladder: there once the feet are in the step's cell.
-            return p.isOnLadder() && MathHelper.floor_double(p.posY + 0.01) == s.y && index + 1 < steps.size();
+            return p.isOnLadder() && NavWorld.feetCell(p.posY) == s.y && index + 1 < steps.size();
         }
         if (Math.abs(p.posY - s.y) > (swim && p.isInWater() ? 0.25 : 0.75)) return false;
-        return !needsCentering() || centered(p, s.x, s.z, 0.3);
+        if (!needsCentering()) return true;
+        if (!centered(p, s.x, s.z, 0.3)) return false;
+        // Where the walk ends the body is there once it stands still: it stops near the middle whichever side it
+        // came from, and what is done next starts from a body at rest.
+        return index + 1 < steps.size() || !p.onGround || p.motionX * p.motionX + p.motionZ * p.motionZ <= 0.03 * 0.03;
     }
 
     /**
@@ -428,6 +859,8 @@ public final class PathFollower {
     private boolean needsCentering() {
         if (index + 1 >= steps.size()) return true;
         Step s = steps.get(index);
+        // Down from a jump across a gap anywhere on the floor is there; the next step lines itself up.
+        if (s.move == PathSearch.LEAP) return false;
         Step next = steps.get(index + 1);
         if (next.move == PathSearch.PILLAR || next.move == PathSearch.DIG_DOWN) return true;
         if (s.move == PathSearch.PILLAR || s.move == PathSearch.DIG_DOWN) return false;
@@ -436,8 +869,13 @@ public final class PathFollower {
             || next.move == PathSearch.CLIMB_DOWN) return false;
         int px = index == 0 ? ox : steps.get(index - 1).x;
         int pz = index == 0 ? oz : steps.get(index - 1).z;
-        // Keep walking through cells that lie on a straight line.
-        return next.x - s.x != s.x - px || next.z - s.z != s.z - pz;
+        // Keep walking through cells that lie on a straight line, and on into a jump that lies on it.
+        int nx = next.x - s.x, nz = next.z - s.z;
+        if (next.move == PathSearch.LEAP) {
+            nx = Integer.signum(nx);
+            nz = Integer.signum(nz);
+        }
+        return nx != s.x - px || nz != s.z - pz;
     }
 
     private static boolean centered(EntityPlayerMP p, int x, int z, double tolerance) {
@@ -451,6 +889,10 @@ public final class PathFollower {
                 return 80;
             case PathSearch.PILLAR:
                 return 70;
+            case PathSearch.FLY:
+                return 240;
+            case PathSearch.LEAP:
+                return 120;
             default:
                 return 50;
         }

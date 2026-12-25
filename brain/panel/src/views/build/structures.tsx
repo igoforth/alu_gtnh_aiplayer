@@ -11,6 +11,7 @@ import { ApiError, api } from '@/lib/api'
 import { num } from '@/lib/format'
 import { errorMessage, sizeText, structureProblem } from './text'
 import type { Machine, StructureList, StructureModel } from './types'
+import { aboutBot } from '@/lib/store'
 
 /** The machine shown under the list: its structure at one tier, or why it did not load. */
 type Detail = { machine: Machine; model: StructureModel } | { error: string }
@@ -26,6 +27,9 @@ interface Shown {
 
 /** The list does not change while the brain runs: it is loaded once, and kept with the machine shown while the page is left. */
 let kept: Shown | undefined
+aboutBot(() => {
+  kept = undefined
+})
 
 const machineKey = (m: Machine): string => `${m.id}/${m.meta}`
 

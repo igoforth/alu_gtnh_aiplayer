@@ -27,6 +27,8 @@ public final class FillTask extends AreaTask {
     private ItemFilter item;
     /** The meta every block must come out with (which way stairs or logs face), or -1 for any. */
     private final int want;
+    /** The neighbour every block is placed against and the way the bot looks as it clicks; -1 for any. */
+    private final int against, look;
     /** Whether the item's variant was left to the bot and is still to be chosen (with {@link #want}). */
     private boolean open;
     private int stage;
@@ -58,6 +60,12 @@ public final class FillTask extends AreaTask {
         want = J.i(params, "blockMeta", -1);
         if (J.has(params, "blockMeta") && (want < 0 || want > 15)) throw new IllegalArgumentException("blockMeta is 0 to 15");
         open = want >= 0 && item.meta < 0;
+        against = choice(params, "against", Placer.AGAINST);
+        look = choice(params, "look", Placer.LOOKS);
+        if (want >= 0 && (against >= 0 || look >= 0)) {
+            throw new IllegalArgumentException(
+                "blockMeta makes the body choose the click and the look itself; give it, or against and look, not both");
+        }
     }
 
     private boolean inShape(int x, int y, int z) {
@@ -113,7 +121,7 @@ public final class FillTask extends AreaTask {
                 open = false;
                 if (!chooseVariant(current)) return;
             }
-            Act a = placeCell(current[0], current[1], current[2], item, want);
+            Act a = placeCell(current[0], current[1], current[2], item, want, against, look);
             if (a == Act.BUSY || a == Act.FAILED) return;
             if (a == Act.NEED_MATERIAL) {
                 int missing = targets.size() + deferred.size() + 1;
@@ -143,8 +151,31 @@ public final class FillTask extends AreaTask {
                 return;
             }
         }
-        current = takeNearest(targets, true);
+        current = nextToPlace(targets, deferred, how);
     }
+
+    private final Placing how = new Placing() {
+
+        @Override
+        public ItemFilter item(int[] cell) {
+            return item;
+        }
+
+        @Override
+        public int want(int[] cell) {
+            return want;
+        }
+
+        @Override
+        public int against(int[] cell) {
+            return against;
+        }
+
+        @Override
+        public int look(int[] cell) {
+            return look;
+        }
+    };
 
     /**
      * The blocks must come out as {@link #want} and the variant of the item was not given: the one whose clicks can

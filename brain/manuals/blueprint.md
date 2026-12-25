@@ -2,7 +2,7 @@
 
 # 要的是什么，你手上有什么
 - 要的是：图纸上的建筑，在主人说的位置，照图纸的样子立起来；剩下得他自己放的东西，他清楚是哪些。
-- 你能知道的：图纸里有什么（read_blueprint：尺寸、材料表、每一格）；它放在某个位置时现场差什么（check_blueprint：已经对上的、要放的、挡着的、得由人放的）；材料在哪（find_in_storage、list_stock），没有的怎么来（find_recipes；同一种东西的不同花纹见 crafting 手册的“凿子的花纹”）。
+- 你能知道的：图纸里有什么（read_blueprint：尺寸、材料表、每一格）；它放在某个位置时现场差什么（check_blueprint：已经对上的、要放的、挡着的、得由人放的）；材料在哪（find_in_containers、list_stock），没有的怎么来（find_recipes；同一种东西的不同花纹见 crafting 手册的“凿子的花纹”）。
 - 你能做的：build_blueprint 是现成的办法，替你把一片范围里的普通方块照图纸放好（走位、清障、取料都是它的事）。它放不了的、或者你想换个做法的，你有通用的手：place_blocks、fill_area、use_item，重复多的写成例程。用哪个、先做哪块由你定。
 
 # 准备
@@ -33,7 +33,7 @@
 
 # 大图纸
 - build_blueprint 的一次任务最多覆盖 64×64 列：这是身体一次任务的上限，不是图纸的上限。更大的图纸分几次做：x1,x2 和 z1,z2 圈出一块不超过 64×64 的，y1,y2 圈出哪几层；几块可以排队（queue: true），也可以写成例程一块块做、每块做完看一眼结果。这几个范围用的是世界坐标，成对给。
-- 任务先从上往下挖掉允许挖的挡路方块，再由低到高放。楼板和屋顶要求从同层或更高的位置铺，避免把自己封在里面；是否能上到那里取决于现有路径和允许的挖垫。收尾可能换站位，最后位置看任务结果。
+- 任务先从上往下挖掉允许挖的挡路方块，再像玩家那样放：站在哪儿，就把够得着、旁边有方块可点的都放了，先放低的，然后走到能够着剩下的里面最近最低的那些的地方。站在地上能砌四五格高的墙；更高的要有地方站（现有的楼板、梯子、楼梯，或者带填充方块给 climb:true）。它可能把你围在屋里：最后位置看任务结果。
 - 用同样的参数再执行会接着做：已经对的格子不动。
 
 # 看懂结果
@@ -41,7 +41,7 @@
 - toPlace 不是 0 就是还没盖完。任务“完成”也要看一眼 byHand 和 blocked，把剩下的告诉主人。
 - 以 no_material 失败时，能放的已经先放了，missing 列出每种材料还缺多少：取够了或者请主人补上，再用同样的参数重跑。
 - 结果里有 needsClimbingBlocks 时，找到了需要垫脚的路线而身上没有填料。决定采用这条路线后，准备泥土或圆石并给 climb:true；不想垫就换已有站位。
-- skipped 里的 unreachable 是试过、走不到的格子；not tried: 3 cells of this layer in a row were unreachable 是同一层连着 3 格走不到后、这一层剩下没去试的格子。换个地方站再跑一次（比如先 go_to 到屋顶或那一层旁边），它们多半够得着。
+- skipped 里的 unreachable 是找不到路站到够得着的地方的格子；not tried: no way was found to any of the 72 nearest and lowest cells before these 是连着 3 次寻路都找不到路之后、剩下没去试的格子。换个地方站再跑一次（比如先 go_to 到屋顶或那些格子旁边），或者带填充方块给 climb:true。
 - 垫脚：任务结束前尝试把自己垫的拆回并捡掉落（以前的任务留下的不动，除非它正好占着图纸要用的格子）；拆脚下支撑也遵守 maxDrop。拆掉不等于已入包。collectionSweeps 保留各次工作掉落/垫脚清理结束时的范围、时点和剩余原因，前次未收不会因后次成功而消失；旧位置是当时观察，不是当前全任务余量。remainingDrops 仅兼容最后一次。先腾空间或选择安全站位，再决定是否继续回收。结果里逐块列着这次垫的（在哪、还在不在、是不是它自己拆的），掉落物没捡回来的块数也写着；拆不掉的个数在 climbingBlocksLeftStanding、坐标在 climbingBlocksLeft。removed 不算拆掉的垫脚。卸货时只留一组垫脚方块，多带的泥土会被卸进 dropoff（结果里的 unloaded），要用再去取。
 
 # 图纸里有什么
@@ -60,10 +60,10 @@ const name = "cabin"                                // 图纸名（list_designs 
 const bp = (await tool("read_blueprint", { name })).data
 const mine = (await tool("get_status")).data.inventory
 const lines = []
-for (let i = 0; i < bp.materials.length; i += 24) {  // find_in_storage 一次最多查 24 样
+for (let i = 0; i < bp.materials.length; i += 24) {  // find_in_containers 一次最多查 24 样
   const part = bp.materials.slice(i, i + 24)
   const items = part.map((m) => m.item ?? { id: m.id, meta: m.meta })   // 放它用的物品和方块不同名时在 m.item 里
-  const stock = (await tool("find_in_storage", { items })).data.items
+  const stock = (await tool("find_in_containers", { items })).data.items
   part.forEach((m, n) => {
     if (m.byHand) return lines.push(`${m.count}× ${m.name}：得主人自己放（${m.byHand}）`)
     const carried = mine.filter((it) => it.id === items[n].id && (it.meta ?? 0) === (items[n].meta ?? 0)).reduce((sum, it) => sum + it.count, 0)

@@ -331,10 +331,13 @@ export function formatItems(items: readonly (Item | InventoryItem)[], limit: num
 
 /** What is listed of a store of items: limit kinds at most, and how many more there are (moreKinds: those the body itself left out). */
 function contentsText(c: { items?: readonly (Item | InventoryItem)[]; moreKinds?: number }, limit: number, opts: { dataSlots?: boolean } = {}): string {
+  return kindsListed(c, limit, 'more kinds', opts) || 'empty'
+}
+
+function kindsListed(c: { items?: readonly (Item | InventoryItem)[]; moreKinds?: number }, limit: number, more: string, opts: { dataSlots?: boolean }): string {
   const merged = mergeItems(c.items ?? [])
   const hidden = Math.max(0, merged.length - limit) + count(c.moreKinds)
-  const listed = merged.slice(0, limit).map((m) => formatItem(m, opts))
-  return [...listed, ...(hidden > 0 ? [`… and ${hidden} more kinds`] : [])].join(', ') || 'empty'
+  return joined(', ', merged.slice(0, limit).map((m) => formatItem(m, opts)), hidden > 0 && `… and ${hidden} ${more}`)
 }
 
 export const SKIPPED_EXAMPLES_SHOWN = 5
@@ -416,8 +419,8 @@ const ERROR_LAYOUTS: Record<string, Layout> = {
 const layoutArea: Layout = (r) => (Array.isArray(r.placedItems) || hasTerrainLines(r) ? areaResultLines(r) : undefined)
 // A place or fill that placed nothing also goes there: the reasons for skipping are whole sentences and would be cut
 // inside JSON
-const layoutPlacing: Layout = (r) => (isRecord(r.skipped) || count(r.cameOutDifferent) > 0 ? areaResultLines(r) : layoutArea(r))
-const layoutMove: Layout = (r) => (isRecord(r.block) ? moveResultLines(r) : undefined)
+const layoutPlacing: Layout = (r) => (isRecord(r.skipped) || count(r.cameOutDifferent) > 0 || Array.isArray(r.cameOutAs) ? areaResultLines(r) : layoutArea(r))
+const layoutMove: Layout = (r, params) => (isRecord(r.block) ? moveResultLines(r, params) : undefined)
 
 const RESULT_LAYOUTS: Record<string, Layout> = {
   blueprint: (r) => (isFilled(r) ? blueprintResultLines(r) : undefined),
@@ -432,8 +435,8 @@ const RESULT_LAYOUTS: Record<string, Layout> = {
   dig: layoutArea,
   clear: layoutArea,
   goto: layoutMove,
-  goto_player: layoutMove,
-  follow: layoutMove,
+  goto_player: (r) => layoutMove(r),
+  follow: (r) => layoutMove(r),
   use: (r, params) => (typeof r.used === 'string' || Array.isArray(r.gained) ? useResultLines(r, params) : undefined),
   hold: (r, params) => (typeof r.held === 'number' ? holdResultLines(r, params) : undefined),
 }
@@ -454,6 +457,7 @@ export function formatStatus(status: BotStatus, opts: { itemLimit?: number } = {
   const armor = (status.armor ?? []).filter((a): a is Item => a !== null && a !== undefined)
   const queue = status.queue ?? []
   const settings = Object.entries(status.settings ?? {})
+  const effects = (status.effects ?? []).map((e) => `${e.name}${e.level > 1 ? ` ${e.level}` : ''} (${e.seconds} s left)`)
   return joined(
     '\n',
     joined(
@@ -462,7 +466,10 @@ export function formatStatus(status: BotStatus, opts: { itemLimit?: number } = {
       `health ${status.health ?? '?'}/${status.maxHealth ?? '?'}, food ${status.food ?? '?'}`,
       status.inWater && 'in water',
       status.onGround === false && airText(status.aboveGround, status.motion),
+      status.flying === true ? 'flying (hold_keys: jump climbs, sneak sinks, fly: false ends it)' : status.canFly === true && 'able to fly (hold_keys with fly: true starts it)',
     ),
+    (effects.length > 0 || typeof status.walkSpeed === 'number') &&
+      `Effects: ${effects.join(', ') || 'none'}${typeof status.walkSpeed === 'number' ? `; you walk at ${Math.round(status.walkSpeed * 100)}% of a player's usual speed` : ''}`,
     status.held && `Holding: ${formatItem(mergeItems([status.held])[0]!)}`,
     `Tools: ${tools.length > 0 ? formatItems(tools, 12) : 'none'}`,
     `Inventory (${status.freeSlots ?? '?'} of 36 slots free): ${formatItems(others, opts.itemLimit ?? 40)}`,
@@ -583,7 +590,7 @@ export function mergeStockPlaces(lists: readonly (readonly StockPlace[] | undefi
 /** Kinds of storage whose name isn't simply the word the body uses. */
 const STORE_KINDS: Record<string, string> = { deep_storage: 'bulk storage', drawer_controller: 'drawer controller', me_terminal: 'ME terminal' }
 
-export function formatContainer(c: ContainerInfo, itemLimit: number): string {
+export function formatContainer(c: ContainerInfo, itemLimit: number, opts: { dataSlots?: boolean } = {}): string {
   // Drawers (Storage Drawers) are marked: their "slots" are drawer compartments, the counts are real stock, and one
   // compartment can hold over ten thousand
   const drawers = c.kind === 'drawers' || c.kind === 'drawer_controller'
@@ -631,7 +638,13 @@ export function formatContainer(c: ContainerInfo, itemLimit: number): string {
   // Kinds that aren't listed are counted together: only the first itemLimit are listed here, plus those the body
   // itself didn't give (moreKinds). How to see everything is for the calling tool to say in its result
   // One container listed whole: the stacks that carry data of their own are marked with their slots
-  return `${head}${note}: ${contentsText(c, itemLimit, { dataSlots: itemLimit === Number.POSITIVE_INFINITY })}${covers}`
+  const listing = { dataSlots: opts.dataSlots ?? itemLimit === Number.POSITIVE_INFINITY }
+  // Only the kinds a query found are here: say how many of how many, so that none found is not read as empty
+  if (typeof c.matched === 'number') {
+    const of = typeof c.kinds === 'number' ? `its ${c.kinds} kinds` : 'its kinds'
+    return `${head}${note}: ${c.matched === 0 ? `none of ${of} match` : `${c.matched} of ${of} match: ${kindsListed(c, itemLimit, 'more that match', listing)}`}${covers}`
+  }
+  return `${head}${note}: ${contentsText(c, itemLimit, listing)}${covers}`
 }
 
 /**
@@ -987,7 +1000,16 @@ export function formatBlueprintCheck(c: BlueprintCheck, opts: { clearGiven: bool
   const blockedBy = c.blockedBy ?? []
   const extraBlocks = c.extraBlocks ?? []
   const standing = count(c.blocked) + count(c.extra)
-  const short = sum(materials.map((m) => Math.max(0, count(m.need) - count(m.have))))
+  // Kinds placed with one item (stairs that face different ways) share what is carried of it
+  const perItem = new Map<string, { need: number; have: number }>()
+  for (const m of materials) {
+    const key = isRecord(m.item) && typeof m.item.id === 'string' ? itemKey({ id: m.item.id, meta: typeof m.item.meta === 'number' ? m.item.meta : 0 }) : itemKey({ id: m.id, meta: m.meta ?? 0 })
+    const known = perItem.get(key) ?? { need: 0, have: count(m.have) }
+    known.need += count(m.need)
+    perItem.set(key, known)
+  }
+  const lacking = [...perItem].filter(([, v]) => v.need > v.have)
+  const short = sum(lacking.map(([, v]) => v.need - v.have))
   // What would be dug and isn't natural terrain: it may have been built by someone, so it is pointed out separately
   const built = [...blockedBy, ...extraBlocks].filter((o) => o.natural !== true && count(o.removable) > 0)
   return joined(
@@ -1013,7 +1035,7 @@ export function formatBlueprintCheck(c: BlueprintCheck, opts: { clearGiven: bool
     kindSection('Materials to place (taken from your inventory, then from the supply containers):', materials, BLUEPRINT_MATERIALS_SHOWN, materialText, 'need'),
     materials.length > 0 &&
       materials.every((m) => typeof m.have === 'number') &&
-      (short > 0 ? `You are ${short} blocks short in total; they have to come from supply containers or the owner.` : 'You carry enough of all of them.'),
+      (short > 0 ? `You are ${short} blocks short in total (${joined(', ', lacking.slice(0, 8).map(([k, v]) => `${v.need - v.have}× [${k}]`), lacking.length > 8 && '…')}); they have to come from supply containers or the owner.` : 'You carry enough of all of them.'),
     kindSection('A player has to place these (you cannot place them):', c.byHandBlocks ?? [], BLUEPRINT_KINDS_SHOWN, byHandText),
     kindSection('In the way of blueprint blocks (blockedBy):', blockedBy, BLUEPRINT_KINDS_SHOWN, obstacleText),
     kindSection('Standing where the blueprint is empty (extraBlocks):', extraBlocks, BLUEPRINT_KINDS_SHOWN, obstacleText),
@@ -1057,6 +1079,8 @@ const BLUEPRINT_RESULT_KEYS = [
   'skippedExamples',
   'cameOutDifferent',
   'cameOutExamples',
+  'cameOutAs',
+  'cameOutAsNotListed',
   'needsClimbingBlocks',
   ...TERRAIN_KEYS,
   'now',
@@ -1130,6 +1154,19 @@ function cameOutLines(result: Record<string, unknown>): string[] {
   return [`cameOutDifferent ${n} (placed, but not as the blockMeta asked): ${shown.join('; ')}${n > shown.length ? `; ${n - shown.length} more` : ''}`]
 }
 
+/** How the blocks placed against a chosen neighbour or with a chosen look turned out: what stands there now. */
+function cameOutAsLines(result: Record<string, unknown>): string[] {
+  const cells = Array.isArray(result.cameOutAs) ? result.cameOutAs.filter(isRecord) : []
+  if (cells.length === 0) return []
+  const shown = cells.map((c) => {
+    const front = typeof c.front === 'string' ? `, front ${c.front}` : ''
+    const joined = Array.isArray(c.connections) ? `, connected ${c.connections.length > 0 ? c.connections.join(' ') : 'nowhere'}` : ''
+    return `${cellText(c)} ${String(c.block)}${front}${joined}`
+  })
+  const more = count(result.cameOutAsNotListed)
+  return [`cameOutAs (what the blocks placed with against/look are now): ${shown.join('; ')}${more > 0 ? `; ${more} more not listed` : ''}`]
+}
+
 /**
  * The result of an area task: how much was dug and placed and so on stays compact JSON; which kinds were placed, what
  * was skipped (by reason), which came out facing the wrong way, scaffolding and what was dug on the way, and what was
@@ -1137,8 +1174,8 @@ function cameOutLines(result: Record<string, unknown>): string[] {
  * each get a line of their own (coordinates and reasons in whole sentences must not be cut).
  */
 export function areaResultLines(result: Record<string, unknown>): string[] {
-  const rest = without(result, ['placedItems', 'skipped', 'skippedExamples', 'cameOutDifferent', 'cameOutExamples', ...TERRAIN_KEYS])
-  return parts(compactJson(withLocalNames(trimTaskResult(rest)), 600), placedFromText(result.placedItems), skippedLines(result), cameOutLines(result), terrainLines(result))
+  const rest = without(result, ['placedItems', 'skipped', 'skippedExamples', 'cameOutDifferent', 'cameOutExamples', 'cameOutAs', 'cameOutAsNotListed', ...TERRAIN_KEYS])
+  return parts(compactJson(withLocalNames(trimTaskResult(rest)), 600), placedFromText(result.placedItems), skippedLines(result), cameOutLines(result), cameOutAsLines(result), terrainLines(result))
 }
 
 /**
@@ -1232,11 +1269,26 @@ function sweepLines(sweep: Record<string, unknown>, index: number): string[] {
  * The result of a walking task: where it is, how many blocks off the wanted height, plus what was done to the terrain
  * on the way.
  */
-export function moveResultLines(result: Record<string, unknown>): string[] {
+/**
+ * How far across from the block column it was sent to a goto stopped. Arriving is being within range of it, so
+ * where the bot is is not where it was sent: said whenever the two differ. From the body's own figures, or for a
+ * body that gives none, from what the task was asked.
+ */
+function shortOfTarget(result: Record<string, unknown>, block: { x: number; z: number }, params: Record<string, unknown> | undefined): string {
+  const target = isRecord(result.target) ? result.target : params
+  if (!target || typeof target.x !== 'number' || typeof target.z !== 'number') return ''
+  const distance = typeof result.distance === 'number' ? result.distance : Math.round(Math.hypot(block.x - target.x, block.z - target.z) * 10) / 10
+  if (distance === 0) return ''
+  const range = typeof result.range === 'number' ? result.range : typeof params?.range === 'number' ? params.range : undefined
+  const within = range !== undefined && distance <= range ? `, within the range asked for (${range})` : ''
+  return `, ${distance} block${distance === 1 ? '' : 's'} short of (${target.x}, ${target.z})${within}`
+}
+
+export function moveResultLines(result: Record<string, unknown>, params?: Record<string, unknown>): string[] {
   const block = result.block as { x: number; y: number; z: number }
-  let head = `at ${formatPos(block)}`
+  let head = `at ${formatPos(block)}${shortOfTarget(result, block, params)}`
   if (typeof result.dy === 'number') head += result.dy === 0 ? ', feet at the height asked for' : `, feet ${Math.abs(result.dy)} ${result.dy > 0 ? 'above' : 'below'} the height asked for`
-  return [head, ...terrainLines(result), ...restLines(without(result, ['block', 'dy', ...TERRAIN_KEYS]), 300)]
+  return [head, ...terrainLines(result), ...restLines(without(result, ['block', 'dy', 'target', 'range', 'distance', ...TERRAIN_KEYS]), 300)]
 }
 
 /** detail of a failed blueprint task: missing is how many of each material are lacking. */
@@ -1541,6 +1593,23 @@ export function useResultLines(result: Record<string, unknown>, params?: Record<
 
 export const HOLD_TRACK_SHOWN = 12
 
+/**
+ * What became of the flight a player starts with two taps of jump, when the task tapped or the bot is in it. A body
+ * that does not know that flight says nothing of it.
+ */
+function flightLine(result: Record<string, unknown>, fly: unknown): string | undefined {
+  if (typeof result.flying !== 'boolean') {
+    return typeof fly === 'boolean' ? 'jump was not tapped twice: the body on the game server is older than that flight' : undefined
+  }
+  if (fly === true) {
+    if (result.flying) return 'flying: jump climbs, sneak sinks, with neither you stay at this height'
+    if (result.canFly !== true) return 'not flying: the two taps of jump did nothing, because nothing you wear or carry lets you fly that way now'
+    return 'not flying now, though you may fly: a flight ends when you touch the ground'
+  }
+  if (fly === false) return result.flying ? 'still flying' : 'not flying'
+  return result.flying ? 'flying' : undefined
+}
+
 /** Why the keys were released (stopped in a hold task's result). */
 const HOLD_STOPS: Record<string, string> = {
   ticks: 'the time was up',
@@ -1551,24 +1620,29 @@ const HOLD_STOPS: Record<string, string> = {
 
 /**
  * The result of a hold task: which keys were held, for how long, why they were released, where it is now, how high
- * above the ground, how it is moving, a few points on the way, and the tanks of what it wears.
+ * above the ground, how it is moving, what it is against (a block beside it, one above its head, the edge of the floor
+ * while sneaking), a few points on the way, and the tanks of what it wears.
  * What it did is decided by the world and by what it wears; only what is visible is reported here.
  */
 export function holdResultLines(result: Record<string, unknown>, params?: Record<string, unknown>): string[] {
   const toward = isRecord(params?.toward) ? params.toward : undefined
-  const keys = joined(' + ', params?.jump === true && 'jump', params?.sneak === true && 'sneak', toward && `forward toward (${String(toward.x)}, ${String(toward.z)})`)
+  const keys = joined(' + ', params?.jump === true && 'jump', params?.sneak === true && 'sneak', params?.sprint === true && 'sprint', params?.jumpAtEdge === true && 'jump where the floor ends', toward && `forward toward (${String(toward.x)}, ${String(toward.z)})`)
   const held = typeof result.held === 'number' ? result.held : 0
   const why = typeof result.stopped === 'string' ? (HOLD_STOPS[result.stopped] ?? result.stopped) : undefined
   const at = isRecord(result.pos) ? exactPos(result.pos as unknown as Vec3) : '(?)'
   const motion = isRecord(result.motion) ? (result.motion as unknown as Vec3) : undefined
   const above = typeof result.aboveGround === 'number' ? result.aboveGround : undefined
+  const pushing = isRecord(result.pushing) ? `, pressed against ${String(result.pushing.id)} at ${formatPos(result.pushing as unknown as Vec3)}` : ''
+  const head = isRecord(result.headAgainst) ? `, head against ${String(result.headAgainst.id)} at ${formatPos(result.headAgainst as unknown as Vec3)}` : ''
+  const edge = result.atEdge === true ? ', stopped where the floor ends ahead (the game keeps a sneaking player from stepping off)' : ''
   const track = recordsIn(result.track)
   const step = Math.max(1, Math.ceil(track.length / HOLD_TRACK_SHOWN))
   const shown = track.filter((_, n) => n % step === 0 || n === track.length - 1)
   const tanks = recordsIn(result.tanks)
   return parts(
     `held ${keys || 'no key'} for ${held / 20} s (${held} ticks)${why ? `, let go because ${why}` : ''}${typeof result.distance === 'number' ? ` (${result.distance} blocks from it now)` : ''}`,
-    `now at ${at}: ${result.onGround === true ? `on the ground${motion ? `, ${motionText(motion)}` : ''}` : airText(above, motion)}`,
+    `now at ${at}: ${result.onGround === true ? `on the ground${motion ? `, ${motionText(motion)}` : ''}` : airText(above, motion)}${pushing}${head}${edge}`,
+    flightLine(result, params?.fly),
     isRecord(result.from) && `started at ${exactPos(result.from as unknown as Vec3)}; lowest y ${String(result.lowest)}, highest y ${String(result.highest)}`,
     track.length > 1 && `on the way: ${shown.map((p) => `${Number(p.t) / 20}s ${exactPos(p as unknown as Vec3)}${typeof p.above === 'number' ? ` ${p.above} up` : ''}`).join('; ')}`,
     tanks.length > 0 && `tanks of what you wear: ${tanks.map((t) => `${tankText(t as Tank)}${typeof t.was === 'number' ? ` (was ${t.was})` : ''}`).join('; ')}`,

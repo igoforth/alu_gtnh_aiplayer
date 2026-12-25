@@ -719,7 +719,9 @@ describe('the history after the agent has run for a long time', () => {
     // This model's tokens are half as many again as the "characters ÷ 3" estimate (two characters per token), and
     // each time it truthfully reports the input tokens of the whole request
     const real = (req: GenerateRequest): number => Math.round((req.system.length + JSON.stringify(req.tools).length + JSON.stringify(req.messages).length) / 2)
-    const h = makeAgent({ settings: { historyTokenThreshold: 60_000 } })
+    // The threshold was 60,000 while the prompt and the tool list were 44,000 of it; with the tool search they are
+    // 20,000, and the same dozen turns reach 40,000
+    const h = makeAgent({ settings: { historyTokenThreshold: 40_000 } })
     t.onTestFinished(h.cleanup)
     let summaries = 0
     const respond = (i: number) => (req: GenerateRequest) => {
@@ -734,25 +736,14 @@ describe('the history after the agent has run for a long time', () => {
     h.llm.enqueue(respond(1))
     h.agent.handleEvent(told('Start'))
     await h.agent.whenIdle()
-    // After one call: prompt and tool list alone are over 25,000 tokens, while the history itself is only a little
+    // After one call: prompt and tool list alone are over 15,000 tokens, while the history itself is only a little
     // over 2,000 by characters
     const one = h.history.get()
     assert.ok(historyTokens(one.summary, one.turns) < 2500)
-    // Upper bound 32,000 → 34,000: the tool list and the prompts have kept growing (the to-do list's todo, the base
-    // methods, …), about 32,400;
-    // 34,000 → 35,000: the parameters for viewing blueprints, the quest book, facing and walking grew by over a
-    // thousand characters more (the guard against growth in tool-list.test.ts records each item), now about 34,100
-    // About 36,222 after the third batch of general movement choices and the self-check before starting; the check
-    // against real token calibration stays, and the old size of the tool list isn't treated as a requirement.
-    // 37,000 → 38,000: the watch tool, now about 37,050
-    // All of those are the Chinese text's; the English text is longer, about 41,600, with an upper bound of 42,500
-    // → 42,900: the work line sends helpers too (start_helper, helper_status and a sentence on them), now 42,826 with inspect_item
-    // → 43,000: dig on go_to_player and follow_player, now 42,927
-    // → 43,200: get_player_position became inspect_entity (one tool for a player or a creature, with what they hold
-    // and wear), and the prompt says that chat lines carry only the speaker's position and dimension, now 43,092
-    // → 44,700: the three tools for OpenComputers computers and the line for their manual, now 44,657
-    // → 44,750: computer_shell's background parameter, now 44,701
-    assert.ok(h.agent.contextTokens('work') > 25_000 && h.agent.contextTokens('work') < 44_750, `context ${h.agent.contextTokens('work')}`)
+    // The upper bound is a round one that only catches a number of the wrong kind: how large the tool list, the
+    // prompts and the table of manuals may get is limited where each is measured (tool-list.test.ts,
+    // agent-manuals.test.ts), not a second time here. About 21,200 now
+    assert.ok(h.agent.contextTokens('work') > 15_000 && h.agent.contextTokens('work') < 30_000, `context ${h.agent.contextTokens('work')}`)
     for (let i = 2; i <= 12; i++) {
       h.llm.enqueue(respond(i), respond(i))
       h.agent.handleEvent(taskEnded(`t${i}`, 'done'))
@@ -760,11 +751,11 @@ describe('the history after the agent has run for a long time', () => {
       if (summaries > 0) break
     }
     // When it compacts, the history by characters is less than half the threshold (by that alone it wouldn't); by
-    // what the API reports it is already past 60,000
+    // what the API reports it is already past 40,000
     assert.equal(summaries, 1)
     const line = h.log.recent(0, 500).find((e) => e.agent === 'work' && e.text.startsWith('The history is over the threshold'))!
     const reported = Number(/the context is about (\d+) tokens/.exec(line.text)![1])
-    assert.ok(reported > 60_000 && reported < 66_000, line.text)
+    assert.ok(reported > 40_000 && reported < 46_000, line.text)
     const state = h.history.get()
     assert.ok(state.summary === 'Note' && state.turns.length >= 2 && state.turns.length < 8, `${state.turns.length} turns left`)
   })

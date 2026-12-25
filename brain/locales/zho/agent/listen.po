@@ -1,0 +1,26 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "(The talk line is listening for questions only on this job: a plain report waits until it is next woken.)"
+msgstr "（这件事上对话线只听提问：普通汇报要等它下次被叫醒才看到。）"
+
+msgid "(The talk line is listening to every report on this job: each report call wakes it at once.)"
+msgstr "（这件事上对话线每次汇报都听：你每调一次 report 都马上叫醒它。）"
+
+msgid "Did not wake the model: its name was not mentioned, and it was no longer listening for a reply from {{player}} (it listened for {{span}}, which ran out {{ago}} ago)."
+msgstr "没有叫醒模型：没提到它的名字，它等 {{player}} 的回话也已经过了时间（等了 {{span}}，{{ago}}前到的时间）。"
+
+msgid "Did not wake the model: its name was not mentioned, and it was not listening for a reply from {{player}}."
+msgstr "没有叫醒模型：没提到它的名字，它也没在等 {{player}} 的回话。"
+
+msgid "Listening for a reply (their chat lines wake you without your name): {{who}}."
+msgstr "正在等回话（他们在聊天里说的话不带你的名字也会叫醒你）：{{who}}。"
+
+msgid "You are listening to every report on this job: each of its report calls wakes you."
+msgstr "这件事上你每次汇报都听：它每调一次 report 都叫醒你。"
+
+msgid "{{player}} (for {{left}} more)"
+msgstr "{{player}}（还有 {{left}}）"

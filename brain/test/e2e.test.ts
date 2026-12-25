@@ -16,7 +16,7 @@ import path from 'node:path'
 import { it } from 'vitest'
 import { buildFixturePackdata, pythonMissing } from './fixture-pack.ts'
 import { P, R, installMockBase, stack, writePlanFixture } from './fixture-plan.ts'
-import { encodePng, makeSchematic, sleep, tmpDir, waitFor } from './helpers.ts'
+import { encodePng, makeSchematic, reachable, sleep, tmpDir, waitFor } from './helpers.ts'
 import { MockBridge } from './mock-bridge.ts'
 import { MockLlm, imagesInRequest, isTalkLine, talkRelay } from './mock-llm.ts'
 
@@ -172,7 +172,8 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
   assert.match(firstUser.content, /From the talk line \(it wrote this sentence\): Flatten \(0,0\)-\(15,15\) to y=64 and put what is dug out into the chest at \(20,64,0\)/)
   assert.match(firstUser.content, /Steve says: Alu flatten the area from 0,0 to 15,15 to 64/)
   assert.match(firstUser.content, /Alu: online in overworld/)
-  const workTools = (firstTurn.body.tools as { function: { name: string } }[]).map((x) => x.function.name)
+  // flatten_area is one it finds by searching: it is named in find_tools' description, and called by name all the same
+  const workTools = reachable((firstTurn.body.tools as { function: { name: string; description: string } }[]).map((x) => x.function))
   assert.ok(workTools.includes('flatten_area') && workTools.includes('report') && !workTools.includes('say') && !workTools.includes('whisper') && !workTools.includes('tell_worker'), workTools.join(' '))
   // The task is running, and the model wasn't called again
   assert.equal(bridge.bots.get('Alu')?.task?.type, 'flatten')
@@ -484,7 +485,7 @@ it('end to end: the owner gives only the goal (make a Copter Blades) → it look
   llm.enqueue(
     { toolCalls: [{ name: 'find_item', input: { query: 'copter blades' } }] },
     { toolCalls: [{ name: 'find_recipes', input: blades }] },
-    { toolCalls: [{ name: 'find_in_storage', input: { items: [{ id: 'IC2:itemRecipePart', meta: 12 }, { ore: 'screwSteel' }, { ore: 'craftingToolScrewdriver' }] } }] },
+    { toolCalls: [{ name: 'find_in_containers', input: { items: [{ id: 'IC2:itemRecipePart', meta: 12 }, { ore: 'screwSteel' }, { ore: 'craftingToolScrewdriver' }] } }] },
     {
       toolCalls: [
         {
@@ -892,7 +893,7 @@ it('end to end: the owner uploads an image on the panel and asks for pixel art �
   // The prompt shows the way: design is in the table of manuals
   assert.match(JSON.stringify(llm.requests[0]!.body.messages[0]), /- design: [^\\]+/)
   // Neither name is in the tool list sent to it
-  const offered = (llm.requests[0]!.body.tools as { function: { name: string } }[]).map((tool) => tool.function.name)
+  const offered = reachable((llm.requests[0]!.body.tools as { function: { name: string; description: string } }[]).map((tool) => tool.function))
   assert.deepEqual([offered.includes('list_images'), offered.includes('check_blueprint'), offered.includes('list_designs'), offered.includes('build_blueprint')], [false, false, true, true])
   assert.match(seen(1), /1 image\(s\) \(name: width×height in pixels\):\\n- heart: 3×3/)
   assert.match(seen(2), /Saved draft \\"heart-art\\": 3×3×1 \(x east-west × y up × z north-south\), 6 block\(s\) of 1 kind\(s\)\./)
@@ -1199,7 +1200,7 @@ it("end to end: the owner tells it to look around → it asks for a sketch → a
   assert.deepEqual(Buffer.from(await shown.arrayBuffer()), sent.bytes)
 
   // For a model that can see images the tool list has all three picture tools
-  const namesIn = (request: (typeof first)[number]): string[] => (request.body.tools as { name?: string; function?: { name: string } }[]).map((tool) => tool.name ?? tool.function!.name)
+  const namesIn = (request: (typeof first)[number]): string[] => reachable((request.body.tools as { name?: string; description?: string; function?: { name: string; description: string } }[]).map((tool) => tool.function ?? { name: tool.name!, description: tool.description! }))
   assert.deepEqual(['view_area', 'view_image', 'view_draft'].map((name) => namesIn(first[0]!).includes(name)), [true, true, true])
 
   // 4. The work line is switched to a model that can't see images (OpenAI-compatible): view_area and view_image
@@ -1451,7 +1452,7 @@ it('end to end: the owner points at a chest and says "move everything under 128 
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('end to end: the owner points at a compressed chest with 102 kinds of things and asks "what is all in there" → it looks at the containers nearby, where that line lists only the first 30 kinds and says how to see all → it looks again centered on that chest with radius 0, and not one of the 102 kinds is missing', async (t) => {
+it('end to end: the owner points at a compressed chest with 102 kinds of things and asks "what is all in there" → it looks at the containers nearby, where that line lists only the first 30 kinds and says how to see all → it looks again centered on that chest with radius 0, and gets its kinds a page at a time', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -1495,16 +1496,16 @@ it('end to end: the owner points at a compressed chest with 102 kinds of things 
   // end of the result says how to see everything
   const around = seen(1).split('\n')
   assert.match(around.find((line) => line.includes('Compressed Chest'))!, /102\/243 slots used: 200× demo:thing "Thing 0", .*, 171× demo:thing\/29 "Thing 29", … and 72 more kinds$/)
-  assert.equal(around.at(-1), 'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 lists everything in it (in a program, r.data.containers has every kind).')
-  // The second time only this one: all 102 kinds are there, without "more not listed"
+  assert.equal(around.at(-1), 'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 goes through all of it a page at a time, and "query" lists only the kinds that match (in a program, r.data.containers has every kind).')
+  // The second time only this one: its first 60 kinds, how many come after, and how to go on
   const whole = seen(2).split('\n')
-  assert.deepEqual([whole.length, whole[0]], [2, 'Within 0 blocks of (14,64,-6): 1 container(s).'])
-  assert.equal(whole[1]!.split(': ')[1]!.split(', ').length, 102)
-  assert.match(whole[1]!, /, 99× demo:thing\/101 "Thing 101"$/)
-  assert.doesNotMatch(seen(2), /more kinds/)
-  // What the body was asked: both times for everything in each container (kinds), the second time around that chest
-  // with radius 0
-  assert.deepEqual(bridge.requestsOf('world.containers').map((p) => [p.radius, p.kinds, p.x ?? p.bot]), [[16, 2000, 'Alu'], [0, 2000, 14]])
+  assert.deepEqual([whole.length, whole[0]], [3, 'Within 0 blocks of (14,64,-6): 1 container(s).'])
+  assert.equal(whole[1]!.split(': ')[1]!.split(', ').length, 61)
+  assert.match(whole[1]!, /, … and 42 more kinds$/)
+  assert.match(whole[2]!, /^Kinds 1 on, 60 a page: "page" 2 goes on, and "query" lists only the kinds/)
+  // What the body was asked: around the bot for everything in each container, then around that chest with radius 0
+  // for a page of its kinds; this mock body is one from before kinds were paged, so it was asked once more for all
+  assert.deepEqual(bridge.requestsOf('world.containers').map((p) => [p.radius, p.kinds, p.x ?? p.bot]), [[16, 2000, 'Alu'], [0, 60, 14], [0, 2000, 14]])
 
   brain.child.kill('SIGTERM')
   assert.equal(await brain.exited, 0, diag())
@@ -1748,14 +1749,14 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
   const script: [RegExp, Step][] = [
     [/Steve whispers to you: Make a copter blade/, call('find_recipes', P.blades)],
     // The blade: 4 wrought iron shafts + 3 steel screws + a steel gear, with a screwdriver → is there stock of these
-    [/^Copter Blades \[/, call('find_in_storage', { items: [P.shaft, P.steelScrew, P.steelGear, { ore: 'craftingToolScrewdriver' }] })],
+    [/^Copter Blades \[/, call('find_in_containers', { items: [P.shaft, P.steelScrew, P.steelGear, { ore: 'craftingToolScrewdriver' }] })],
     // No shafts → look up how shafts are made
     [/IC2:itemRecipePart\/12[^\n]*: none in storage here/, call('find_recipes', P.shaft)],
     // Extruder, 9 steel ingots each, needs a die (shaft) → check steel ingots and the die (shaft)
-    [/^Shaft \(Refined Iron\) \[/, call('find_in_storage', { items: [P.steelIngot, P.shaftShape] })],
+    [/^Shaft \(Refined Iron\) \[/, call('find_in_containers', { items: [P.steelIngot, P.shaftShape] })],
     [/miscutils:MU-metaitem\.01\/32040[^\n]*: none in storage here/, call('find_recipes', P.shaftShape)],
     // Die (shaft): by hand, 4 dark steel plates + die (rod), needs a hammer → check these three
-    [/^Extruder Shape \(Shaft\) \[/, call('find_in_storage', { items: [P.darkPlate, P.rodShape, { ore: 'craftingToolHardHammer' }] })],
+    [/^Extruder Shape \(Shaft\) \[/, call('find_in_containers', { items: [P.darkPlate, P.rodShape, { ore: 'craftingToolHardHammer' }] })],
     // No die (rod) in stock → look up how it is made
     [/gregtech:gt\.metaitem\.01\/32351[^\n]*: none in storage here/, call('find_recipes', P.rodShape)],
     // No recipe. Stuck: it sends the chain it found and where it is stuck to the talk line as a question (and waits
@@ -1804,7 +1805,7 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
   await waitFor('it reported the blades done', () => bridge.commandLog.some((c) => c.command.includes('The copter blades are done')), 30_000).catch((e) => assert.fail(`${e.message}\n(script stopped at step ${next})\n${seen.at(-1)}${diag()}`))
   // The owner's answer was brought back by the talk line with the original words attached; the work line's context
   // continues, and it goes on from where it was stuck
-  assert.ok(seen.some((x) => /From the talk line \(it wrote this sentence\): There is one in the extruder, take it out and use it\n[^\n]*\n {4}\[[\d:]+\] Steve whispers to you: There is one in the extruder, take it out and use it/.test(x)), seen.join('\n---\n'))
+  assert.ok(seen.some((x) => /From the talk line \(it wrote this sentence\): There is one in the extruder, take it out and use it\n[^\n]*\n[^\n]*\n {4}\[[\d:]+\] Steve whispers to you: There is one in the extruder, take it out and use it/.test(x)), seen.join('\n---\n'))
   assert.deepEqual(bridge.requestsOf('task.start').map((p) => (p.task as { type: string }).type), ['withdraw', 'withdraw', 'craft', 'process', 'craft'])
   assert.deepEqual(bridge.requestsOf('task.start')[0]!.task, { type: 'withdraw', container: EXTRUDER_AT, items: [stack(P.rodShape, 1)], fromInputs: true, dig: false })
   assert.deepEqual([...bridge.bots.get('Alu')!.recent].reverse().map((task) => task.state), ['done', 'done', 'done', 'done', 'done'])
@@ -1984,8 +1985,8 @@ it('end to end: going online and offline automatically is on → with no real pe
   assert.equal(alu().online, true)
   await waitFor('the command reached the talk line', () => talk.requests.some((r) => JSON.stringify(r.body.messages).includes('See how many steel ingots the storage still has')), 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   await untilLogged('Alu came online by itself: The owner sent an instruction from the panel.')
-  // "This server" from the settings is in the prompt of its turn
-  assert.ok(talk.requests.some((r) => JSON.stringify(r.body).includes('The owner calls the server you are on now \\"Test server\\"') && JSON.stringify(r.body).includes('Use materials freely.')))
+  // "This world" from the settings is in the prompt of its turn
+  assert.ok(talk.requests.some((r) => JSON.stringify(r.body).includes('You are in the world \\"Test server\\".') && JSON.stringify(r.body).includes('Use materials freely.')))
   // The entry just recorded on the panel is there too: the prompt says that 1 machine has a recorded purpose
   assert.ok(talk.requests.some((r) => JSON.stringify(r.body).includes('# Base methods') && JSON.stringify(r.body).includes('Also recorded: what 1 machine is for')))
   // The job is done and still nobody is there: offline again
@@ -2487,7 +2488,7 @@ it('end to end: the owner says that the mold is in a cover of the fluid solidifi
   }
 
   llm.enqueue(
-    { toolCalls: [{ name: 'find_in_storage', input: { items: [{ id: GT, meta: 32322 }], radius: 32 } }] },
+    { toolCalls: [{ name: 'find_in_containers', input: { items: [{ id: GT, meta: 32322 }], radius: 32 } }] },
     // The container to fetch from is written as in the line that was found
     { toolCalls: [{ name: 'withdraw_items', input: { container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: GT, meta: 32322, count: 1 }] } }] },
     { toolCalls: [{ name: 'inspect_block', input: SOLIDIFIER }, { name: 'inspect_block', input: { ...SOLIDIFIER, detail: true } }] },

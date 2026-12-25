@@ -40,7 +40,7 @@ public final class PlayerView {
         JsonObject o = new JsonObject();
         o.addProperty("dim", p.dimension);
         o.add("pos", J.pos(p.posX, p.posY, p.posZ));
-        o.add("block", J.pos((int) Math.floor(p.posX), (int) Math.floor(p.posY), (int) Math.floor(p.posZ)));
+        o.add("block", J.pos((int) Math.floor(p.posX), alu.aiplayer.nav.NavWorld.feetCell(p.posY), (int) Math.floor(p.posZ)));
         o.addProperty("yaw", J.round(wrap(p.rotationYaw)));
         o.addProperty("pitch", J.round(p.rotationPitch));
         o.addProperty("facing", p.rotationPitch < -60 ? "up" : p.rotationPitch > 60 ? "down" : compass(p.rotationYaw));
