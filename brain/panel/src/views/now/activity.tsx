@@ -44,7 +44,7 @@ export function TodoCard() {
       {pending.length === 0 ? (
         <p className="muted">{_('Nothing to do on the todo list.')}</p>
       ) : (
-        <ul className="todo-list">
+        <ul className="todo-list max-h-90 overflow-y-auto">
           {pending.slice(0, TODO_SHOWN).map((i) => (
             <TodoRow key={i.id} item={i} compact />
           ))}
@@ -70,11 +70,11 @@ export function TodoCard() {
 /** Each kind of row's tag: its label (a key: show it with t(); empty for the row's own) and color. */
 const FEED_TAGS: Record<string, [string, string]> = {
   say: ['', 'say'],
-  heard: ['', 'heard'],
+  heard: ['', '[--tone:var(--accent)] [--tone-bg:var(--accent-bg)]'],
   step: [N_('Model'), 'model'],
   tool: ['', 'model'],
   run: ['', 'routine'],
-  relay: ['', 'relay'],
+  relay: ['', 'model'],
   error: [N_('Error'), 'bad'],
 }
 
@@ -117,7 +117,7 @@ export function Feed() {
                   <span className="feed-tool">{r.label}</span>
                 ) : (
                   <span
-                    className={`tag ${tone}${r.channel ? ` at-${r.channel}` : ''}`}
+                    className={`tag max-w-[11em] overflow-hidden text-ellipsis ${tone}${r.channel ? ` at-${r.channel}` : ''}`}
                     title={r.program ? _('The program said this for it; the model did not write it') : ''}
                   >
                     {r.program ? _('{{label}} · said by the program', { label: label || r.label }) : label || r.label}

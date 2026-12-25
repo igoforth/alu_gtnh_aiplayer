@@ -13,11 +13,12 @@ import { ModelPicker } from '@/shell/side'
 import { type PanelState, actions, agentLabel, bodyAgent, refresh, serverNow, usePanel } from '@/lib/data'
 import { clock, compact, duration, num, when } from '@/lib/format'
 import { taskName, taskState } from '@/lib/game'
-import { CLOSING_HINT, type Step, closingNow, describeArgs } from '@/lib/logmodel'
+import { CLOSING_HINT, type Step, closingNow } from '@/lib/logmodel'
 import { useTimeline } from '@/lib/logstore'
-import { itemName, useItemNames } from '@/lib/names'
+import { useItemNames } from '@/lib/names'
 import { STALE_TASK_MS, modelState, taskProgress, taskStaleMs } from '@/lib/status'
 import type { Outage } from '@/lib/types'
+import { NowCard, NowRow, ToolLine, ToolWords } from './parts'
 import type { HelpersStatus, LastCall, LineHistory, NowAgent, NowOverview, RoutineView, TaskView } from './types'
 
 /** How a routine ended (keys: show them with t()). */
@@ -163,18 +164,18 @@ function LastCallText({ lc }: { lc: LastCall | undefined }) {
 }
 
 /** The tools a step called, one line each: the name, the arguments in words, the result's first line. */
-function ToolLines({ step }: { step: Step }) {
-  const { _ } = useTranslation()
-  return step.tools.map((tool) => (
-    <div key={tool.key} className={`now-tool flex gap-2 items-baseline min-w-0 ${tool.isError ? 'is-error' : ''}${tool.pending ? ' pending' : ''}`}>
-      <span className="feed-tool">{tool.name}</span>
-      <span className="truncate flex-[0_1_auto] min-w-0">{describeArgs(tool.argsDetail ?? tool.args, itemName) ?? tool.args ?? ''}</span>
-      <span className="truncate flex-[1_1_30%] min-w-0 text-muted text-md in-[.now-tool.is-error]:text-bad in-[.now-tool.pending]:text-warn">
-        {tool.pending ? _('(not back yet)') : `→ ${tool.result ?? ''}`}
-      </span>
-    </div>
+const ToolLines = ({ step }: { step: Step }) =>
+  step.tools.map((tool) => (
+    <ToolLine
+      key={tool.key}
+      name={tool.name}
+      args={tool.argsDetail ?? tool.args}
+      short={tool.args}
+      result={tool.pending ? undefined : (tool.result ?? '')}
+      isError={tool.isError}
+      pending={tool.pending}
+    />
   ))
-}
 
 /** The running turn: what started it, how long it has run, what the last step called, the step now. */
 function TurnCard({ agent, many }: { agent: NowAgent; many: boolean }) {
@@ -191,56 +192,46 @@ function TurnCard({ agent, many }: { agent: NowAgent; many: boolean }) {
   const done = steps.filter((x) => x !== nowStep && x.tools.length > 0)
   const prev = done[done.length - 1]
   return (
-    <div className="card now-card py-3 px-4">
-      <div className="now-card-head">
-        <span className={`tag ${agent.agent === 'talk' ? 'talk' : 'model'}`}>{many ? agentLabel(agent) : _('Model')}</span>
-        <strong>{_('Turn {{n}}', { n: turn.id })}</strong>
-        <span className="muted">{stepsSoFar(turn.steps ?? 0, turn.maxSteps)}</span>
-        {closingNow(turn) ? (
-          <span className="chip warn" title={t(CLOSING_HINT)}>
-            {_('At the limit, wrapping up')}
-          </span>
-        ) : null}
-        {turn.startedAt ? <Since since={turn.startedAt} label={_('This turn has run for')} className="muted" /> : null}
-      </div>
-      {about ? (
-        <div className="now-row">
-          <span className="now-key">{_('Trigger')}</span>
-          <span className="now-val">{about}</span>
-        </div>
-      ) : null}
-      {prev ? (
-        <div className="now-row">
-          <span className="now-key">{prev.n !== undefined ? _('Step {{n}}', { n: prev.n }) : _('Previous step')}</span>
-          <div className="now-val">
-            <ToolLines step={prev} />
-          </div>
-        </div>
-      ) : null}
-      <div className="now-row">
-        <span className="now-key">{_('Now')}</span>
-        <div className="now-val">
-          {st.since !== undefined ? (
-            <Since since={st.since} label={st.text} className={`state ${st.tone}`} title={st.hint ?? ''} />
-          ) : (
-            <span className={`state ${st.tone}`} title={st.hint ?? ''}>
-              {st.text}
+    <NowCard
+      tag={many ? agentLabel(agent) : _('Model')}
+      tone={agent.agent === 'talk' ? 'talk' : 'model'}
+      title={_('Turn {{n}}', { n: turn.id })}
+      head={
+        <>
+          <span className="muted">{stepsSoFar(turn.steps ?? 0, turn.maxSteps)}</span>
+          {closingNow(turn) ? (
+            <span className="chip warn" title={t(CLOSING_HINT)}>
+              {_('At the limit, wrapping up')}
             </span>
-          )}
-          {m.state === 'tools' && nowStep ? <ToolLines step={nowStep} /> : null}
-        </div>
-      </div>
-      {agent.pending > 0 ? (
-        <div className="now-row">
-          <span className="now-key">{_('Queue')}</span>
-          <span className="now-val">
-            {agent.pending === 1
-              ? _('1 more thing is waiting for it (it sees it after this step)')
-              : _('{{n}} more things are waiting for it (it sees them after this step)', { n: agent.pending })}
-          </span>
-        </div>
+          ) : null}
+          {turn.startedAt ? <Since since={turn.startedAt} label={_('This turn has run for')} className="muted" /> : null}
+        </>
+      }
+    >
+      {about ? <NowRow label={_('Trigger')}>{about}</NowRow> : null}
+      {prev ? (
+        <NowRow label={prev.n !== undefined ? _('Step {{n}}', { n: prev.n }) : _('Previous step')}>
+          <ToolLines step={prev} />
+        </NowRow>
       ) : null}
-    </div>
+      <NowRow label={_('Now')}>
+        {st.since !== undefined ? (
+          <Since since={st.since} label={st.text} className={`state ${st.tone}`} title={st.hint ?? ''} />
+        ) : (
+          <span className={`state ${st.tone}`} title={st.hint ?? ''}>
+            {st.text}
+          </span>
+        )}
+        {m.state === 'tools' && nowStep ? <ToolLines step={nowStep} /> : null}
+      </NowRow>
+      {agent.pending > 0 ? (
+        <NowRow label={_('Queue')}>
+          {agent.pending === 1
+            ? _('1 more thing is waiting for it (it sees it after this step)')
+            : _('{{n}} more things are waiting for it (it sees them after this step)', { n: agent.pending })}
+        </NowRow>
+      ) : null}
+    </NowCard>
   )
 }
 
@@ -250,12 +241,14 @@ function WaitingCard({ agent }: { agent: NowAgent }) {
   const w = agent.waitingAnswer
   if (!w) return null
   return (
-    <div className="card now-card py-3 px-4 waiting-card border-[#6a531d] bg-[#1d190e]" role="status">
-      <div className="now-card-head">
-        <span className="tag work">{agentLabel(agent)}</span>
-        <strong>{_('It is asking')}</strong>
-        <Since since={w.since} label={_('waiting for')} className="state warn" />
-      </div>
+    <NowCard
+      className="waiting-card border-[#6a531d] bg-[#1d190e]"
+      role="status"
+      tag={agentLabel(agent)}
+      tone="work"
+      title={_('It is asking')}
+      head={<Since since={w.since} label={_('waiting for')} className="state warn" />}
+    >
       <p className="waiting-question text-lg leading-[1.5] mt-1 mb-2.5 wrap-anywhere whitespace-pre-wrap">{w.text}</p>
       <div className="row">
         <button
@@ -270,20 +263,7 @@ function WaitingCard({ agent }: { agent: NowAgent }) {
         </button>
         <span className="hint">{_('Reply on the Chat page (or in the input box below); the talk line passes it on.')}</span>
       </div>
-    </div>
-  )
-}
-
-/** "withdraw_items {…}" → the tool's name and its arguments in words. */
-function WaitingText({ waiting }: { waiting: string }) {
-  const at = waiting.indexOf(' ')
-  const tool = at > 0 ? waiting.slice(0, at) : waiting
-  const raw = at > 0 ? waiting.slice(at + 1) : ''
-  return (
-    <>
-      <span className="feed-tool">{tool}</span>
-      <span className="truncate flex-[0_1_auto] min-w-0">{describeArgs(raw, itemName) ?? raw}</span>
-    </>
+    </NowCard>
   )
 }
 
@@ -300,49 +280,53 @@ function RoutineCard({ agent }: { agent: NowAgent }) {
   const { _ } = useTranslation()
   const r = agent.routine
   if (!r) return null
-  const forLabel = _('for')
+  // "withdraw_items {…}": the tool, then its arguments
+  const [waitTool = '', ...waitArgs] = (r.waiting ?? '').split(' ')
   const stuck = typeof r.waitingSince === 'number' && serverNow() - r.waitingSince > STALE_TASK_MS
   return (
-    <div className="card now-card py-3 px-4">
-      <div className="now-card-head">
-        <span className="tag routine">{_('Routine')}</span>
-        <strong>
+    <NowCard
+      tag={_('Routine')}
+      tone="routine"
+      title={
+        <>
           <span className="mono">{`${r.id} `}</span>
           {r.name || _('(no name)')}
-        </strong>
-        <Since since={r.startedAt} label={_('Running for')} className="state routine" />
-        {typeof r.limitMs === 'number' ? <span className="muted">{_('Up to {{duration}}', { duration: duration(r.limitMs) })}</span> : null}
-        <span className="flex-1" />
-        <ActButton
-          className="small danger"
-          title={_('Stops it and cancels the task it is doing; the model is woken to see the result')}
-          run={actions.stopRoutine}
-          ok={_('Routine stopped')}
-          after={() => void refresh()}
-        >
-          {_('Stop the routine')}
-        </ActButton>
-      </div>
+        </>
+      }
+      head={
+        <>
+          <Since since={r.startedAt} label={_('Running for')} className="state routine" />
+          {typeof r.limitMs === 'number' ? <span className="muted">{_('Up to {{duration}}', { duration: duration(r.limitMs) })}</span> : null}
+          <span className="flex-1" />
+          <ActButton
+            className="small danger"
+            title={_('Stops it and cancels the task it is doing; the model is woken to see the result')}
+            run={actions.stopRoutine}
+            ok={_('Routine stopped')}
+            after={() => void refresh()}
+          >
+            {_('Stop the routine')}
+          </ActButton>
+        </>
+      }
+    >
       <div className="flex gap-5.5 mt-0.5 mb-2">
         <Counter value={num(r.calls)} label={r.calls === 1 ? _('tool call') : _('tool calls')} />
         <Counter value={num(r.tasks)} label={r.tasks === 1 ? _('task') : _('tasks')} />
         <Counter value={num(r.errors ?? 0)} label={r.errors === 1 ? _('error') : _('errors')} tone={(r.errors ?? 0) > 0 ? 'bad' : ''} />
       </div>
       {r.waiting ? (
-        <div className="now-row">
-          <span className="now-key">{_('Waiting on')}</span>
-          <div className="now-val now-tool flex gap-2 items-baseline min-w-0">
-            <WaitingText waiting={r.waiting} />
-            {typeof r.waitingSince === 'number' ? (
-              <Since
-                since={r.waitingSince}
-                label={forLabel}
-                className={stuck ? 'state warn' : 'muted'}
-                title={stuck ? _('This step has waited a long time; it may be stuck') : ''}
-              />
-            ) : null}
-          </div>
-        </div>
+        <NowRow label={_('Waiting on')} className="now-tool flex gap-2 items-baseline">
+          <ToolWords name={waitTool} args={waitArgs.join(' ')} />
+          {typeof r.waitingSince === 'number' ? (
+            <Since
+              since={r.waitingSince}
+              label={_('for')}
+              className={stuck ? 'state warn' : 'muted'}
+              title={stuck ? _('This step has waited a long time; it may be stuck') : ''}
+            />
+          ) : null}
+        </NowRow>
       ) : null}
       <p className="hint">
         {withLink(
@@ -350,7 +334,7 @@ function RoutineCard({ agent }: { agent: NowAgent }) {
           <a href="#chat">{_('Chat page')}</a>,
         )}
       </p>
-    </div>
+    </NowCard>
   )
 }
 
@@ -378,15 +362,19 @@ function BodyCard({ agent }: { agent: NowAgent }) {
   const p = task?.progress
   const stuck = stale > STALE_TASK_MS
   return (
-    <div className="card now-card py-3 px-4">
-      <div className="now-card-head">
-        <span className="tag body">{_('Body')}</span>
-        {task ? <strong>{taskLine(task)}</strong> : <strong>{queue.length === 1 ? _('1 task queued') : _('{{n}} tasks queued', { n: queue.length })}</strong>}
-        {task ? <span className="mono muted">{`${task.type} · ${task.id}`}</span> : null}
-        {task?.startedAt ? <Since since={task.startedAt} label={_('for')} className="muted" /> : null}
-        <span className="flex-1" />
-        <CancelButton label={queue.length > 0 ? _('Cancel all') : _('Cancel')} />
-      </div>
+    <NowCard
+      tag={_('Body')}
+      tone="body"
+      title={task ? taskLine(task) : queue.length === 1 ? _('1 task queued') : _('{{n}} tasks queued', { n: queue.length })}
+      head={
+        <>
+          {task ? <span className="mono muted">{`${task.type} · ${task.id}`}</span> : null}
+          {task?.startedAt ? <Since since={task.startedAt} label={_('for')} className="muted" /> : null}
+          <span className="flex-1" />
+          <CancelButton label={queue.length > 0 ? _('Cancel all') : _('Cancel')} />
+        </>
+      }
+    >
       {task ? <ProgressBar ratio={taskProgress(task)} tone={stuck ? 'warn' : 'body'} /> : null}
       {task && (stuck || p?.phase || p?.note) ? (
         <p className={stuck ? 'warn' : 'muted'} title={stuck ? _('The progress the body reports has stayed at the same number') : ''}>
@@ -411,7 +399,7 @@ function BodyCard({ agent }: { agent: NowAgent }) {
           </ul>
         </>
       ) : null}
-    </div>
+    </NowCard>
   )
 }
 
@@ -470,7 +458,7 @@ function DetailsFold({ s, agents, owner }: { s: PanelState; agents: NowAgent[]; 
         setOpen(moreWasOpen)
       }}
     >
-      <summary>{_('Models, last routine, recently finished tasks')}</summary>
+      <summary className="in-[[open]]:mb-1.5">{_('Models, last routine, recently finished tasks')}</summary>
       {agents.map((a) => {
         const m = a.model ?? {}
         const report = a.lastReport
@@ -566,18 +554,21 @@ function WatchersNowCard({ watchers, two }: { watchers: NonNullable<PanelState['
   const active = (watchers ?? []).filter((w) => w.trigger.kind !== 'time' || !w.enabled)
   if (active.length === 0) return null
   return (
-    <div className="card now-card py-3 px-4 now-watchers">
-      <div className="now-card-head">
-        <span className="tag routine">{_('Watchers')}</span>
-        <strong>{_('{{count}} active', { count: active.filter((w) => w.enabled).length })}</strong>
-        {active.some((w) => !w.enabled) ? <span className="muted">{_('{{count}} disabled', { count: active.filter((w) => !w.enabled).length })}</span> : null}
-      </div>
+    <NowCard
+      className="now-watchers"
+      tag={_('Watchers')}
+      tone="routine"
+      title={_('{{count}} active', { count: active.filter((w) => w.enabled).length })}
+      head={
+        active.some((w) => !w.enabled) ? <span className="muted">{_('{{count}} disabled', { count: active.filter((w) => !w.enabled).length })}</span> : null
+      }
+    >
       <ul className="plain">
         {active.map((w) => (
           <WatcherRow key={w.id} w={w} two={two} compact />
         ))}
       </ul>
-    </div>
+    </NowCard>
   )
 }
 
@@ -600,8 +591,8 @@ export function Work() {
   return (
     <>
       <div className={`now-head pt-0.5 px-0.5 ${head.tone}`}>
-        <div className="now-headline flex items-baseline gap-2.5 flex-wrap narrow:block">
-          <span className={`pulse ${head.tone}`} aria-hidden="true" />
+        <div className="flex items-baseline gap-2.5 flex-wrap narrow:block">
+          <span className={`pulse narrow:inline-block narrow:mr-2 narrow:align-middle ${head.tone}`} aria-hidden="true" />
           <span className="now-text text-[24px] font-bold leading-[1.25] in-[.now-head.bad]:text-bad narrow:text-[19px]">{head.text}</span>
           {head.since !== undefined ? (
             <Since since={head.since} label={_('for')} className="now-since text-[15px] text-muted tabular-nums narrow:ml-2" />

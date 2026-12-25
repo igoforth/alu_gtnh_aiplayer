@@ -39,6 +39,13 @@ export interface SquadView {
   managed?: { max: number; running: number; identities: SquadIdentity[] }
 }
 
+/** What a bot is doing, in a few words; hint has the rest of it. */
+export interface BotDoing {
+  tone: string
+  text: string
+  hint?: string
+}
+
 /** The squad; null until the first answer, and for a bot that leads none. */
 export const squadStore = createStore<SquadView | null>(null)
 export const useSquad = (): SquadView | null => squadStore.use()
@@ -94,8 +101,7 @@ const DOING: Record<SquadBot['doing']['state'], { tone: string; text: string }> 
   stuck: { tone: 'bad', text: N_('API outage') },
 }
 
-/** What a bot is doing, in a few words; hint has the rest of it. */
-export function doingOf(bot: SquadBot): { tone: string; text: string; hint?: string } {
+export function doingOf(bot: SquadBot): BotDoing {
   if (!bot.running) return { tone: 'bad', text: _('Its brain is not running') }
   const { state, detail } = bot.doing
   const known = DOING[state] ?? DOING.idle
@@ -133,7 +139,7 @@ const PROCESS: Record<SquadIdentity['state'], { tone: string; text: string }> = 
 }
 
 /** Whether a member's brain runs, in a few words; hint: why it failed. */
-export function processOf(m: SquadIdentity): { tone: string; text: string; hint?: string } {
+export function processOf(m: SquadIdentity): BotDoing {
   const known = PROCESS[m.state] ?? PROCESS.stopped
   return { tone: known.tone, text: t(known.text), ...(m.error ? { hint: m.error } : {}) }
 }

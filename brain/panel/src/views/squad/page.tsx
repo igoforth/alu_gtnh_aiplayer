@@ -6,7 +6,7 @@
 //   A new member, when the game server runs the squad: its name, and what it does, how it speaks and what it wears.
 //   A line to the leader: that is who tells the others what to do.
 
-import { type SubmitEvent, useState } from 'react'
+import { type ReactNode, type SubmitEvent, useState } from 'react'
 import { PlayerHead } from '@/components/sprites'
 import { FormCard, InputField, TextField, useBusy, useFields } from '@/components/form'
 import { ActButton, Badge, Empty } from '@/components/ui'
@@ -14,6 +14,7 @@ import { useTranslation } from '@/i18n'
 import { api } from '@/lib/api'
 import { botHref } from '@/lib/bot'
 import {
+  type BotDoing,
   type SquadBot,
   type SquadIdentity,
   type SquadView,
@@ -68,6 +69,40 @@ function ProcessButton({ member, full }: { member: SquadIdentity; full: boolean 
   )
 }
 
+interface FrameProps {
+  name: string
+  skin?: ReturnType<typeof skinOf>
+  /** Its own "Now" page. */
+  href?: string
+  role: SquadBot['role']
+  doing: BotDoing
+  job: string | undefined
+  children: ReactNode
+}
+
+/** A bot's card: its face, what it is doing and its job, with its buttons under them. */
+function BotFrame({ name, skin, href, role, doing, job, children }: FrameProps) {
+  const { _ } = useTranslation()
+  return (
+    <section className={`card flex flex-col justify-between ${role}`} aria-label={name}>
+      <div className="flex gap-3">
+        <PlayerHead name={name} skin={skin} scale={5} />
+        <div className="fill">
+          <h3 className="flex items-center gap-2 text-[15px]">
+            {href ? <a href={href}>{name}</a> : name}
+            {role === 'leader' ? <Badge text={_('Leader')} /> : null}
+          </h3>
+          <span className={`state ${doing.tone}`} title={doing.hint}>
+            {doing.text}
+          </span>
+          {job ? <p className="mt-1.5 text-muted text-xs wrap-anywhere">{job}</p> : null}
+        </div>
+      </div>
+      <div className="row">{children}</div>
+    </section>
+  )
+}
+
 function BotCard({ bot, squad }: { bot: SquadBot; squad: SquadView }) {
   const { _ } = useTranslation()
   const member = identityOf(squad, bot)
@@ -76,33 +111,18 @@ function BotCard({ bot, squad }: { bot: SquadBot; squad: SquadView }) {
   const outside = bot.doing.state === 'offline'
   const full = squad.managed !== undefined && squad.managed.running >= squad.managed.max
   return (
-    <section className={`card squad-bot flex flex-col justify-between ${bot.role}`} aria-label={bot.name}>
-      <div className="flex gap-3">
-        <PlayerHead name={bot.name} skin={skinOf(bot)} scale={5} />
-        <div className="fill">
-          <h3>
-            <a href={botHref(addressOf(bot), '#now')}>{bot.name}</a>
-            {bot.role === 'leader' ? <Badge text={_('Leader')} /> : null}
-          </h3>
-          <span className={`state ${doing.tone}`} title={doing.hint}>
-            {doing.text}
-          </span>
-          {member?.job ? <p className="mt-1.5 text-muted text-xs wrap-anywhere">{member.job}</p> : null}
-        </div>
-      </div>
-      <div className="row">
-        <ActButton
-          className="small danger"
-          disabled={!isBusy(bot)}
-          run={() => stop(bot, _('The owner clicked "Stop everything" on the panel'))}
-          ok={_('{{name}} stopped', { name: bot.name })}
-          after={() => void refreshSquad()}
-        >
-          {_('Stop')}
-        </ActButton>
-        {member ? <ProcessButton member={member} full={full} /> : <OnlineButton bot={bot} outside={outside} />}
-      </div>
-    </section>
+    <BotFrame name={bot.name} skin={skinOf(bot)} href={botHref(addressOf(bot), '#now')} role={bot.role} doing={doing} job={member?.job}>
+      <ActButton
+        className="small danger"
+        disabled={!isBusy(bot)}
+        run={() => stop(bot, _('The owner clicked "Stop everything" on the panel'))}
+        ok={_('{{name}} stopped', { name: bot.name })}
+        after={() => void refreshSquad()}
+      >
+        {_('Stop')}
+      </ActButton>
+      {member ? <ProcessButton member={member} full={full} /> : <OnlineButton bot={bot} outside={outside} />}
+    </BotFrame>
   )
 }
 
@@ -129,23 +149,10 @@ function OnlineButton({ bot, outside }: { bot: SquadBot; outside: boolean }) {
 
 /** A member the game server keeps whose brain has not joined the squad yet: only that it exists, and starting it. */
 function KeptCard({ member, full }: { member: SquadIdentity; full: boolean }) {
-  const state = processOf(member)
   return (
-    <section className="card squad-bot flex flex-col justify-between member" aria-label={member.name}>
-      <div className="flex gap-3">
-        <PlayerHead name={member.name} scale={5} />
-        <div className="fill">
-          <h3>{member.name}</h3>
-          <span className={`state ${state.tone}`} title={state.hint}>
-            {state.text}
-          </span>
-          {member.job ? <p className="mt-1.5 text-muted text-xs wrap-anywhere">{member.job}</p> : null}
-        </div>
-      </div>
-      <div className="row">
-        <ProcessButton member={member} full={full} />
-      </div>
-    </section>
+    <BotFrame name={member.name} role="member" doing={processOf(member)} job={member.job}>
+      <ProcessButton member={member} full={full} />
+    </BotFrame>
   )
 }
 

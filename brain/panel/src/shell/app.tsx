@@ -86,7 +86,7 @@ export function App({ route, tone, onLogout }: { route: Route; tone: string; onL
       <button
         id="logout"
         type="button"
-        className="quiet small"
+        className="quiet small self-start pl-0"
         onClick={async () => {
           await act(() => api('POST', '/logout', {}))
           onLogout()
@@ -97,7 +97,11 @@ export function App({ route, tone, onLogout }: { route: Route; tone: string; onL
     </div>
   )
   return (
-    <div id="app" className={`app${squad ? ' with-squad' : ''}${s.lostAt !== null ? ' stale' : ''}`} data-env={tone}>
+    <div
+      id="app"
+      className={`app grid grid-cols-[var(--side)_minmax(0,1fr)] h-screen narrow:grid-cols-[minmax(0,1fr)] narrow:h-[var(--visible-height,100dvh)] ${squad ? 'with-squad narrow:grid-rows-[auto_auto_minmax(0,1fr)_auto]' : 'narrow:grid-rows-[auto_minmax(0,1fr)_auto]'}${s.lostAt !== null ? ' stale' : ''}`}
+      data-env={tone}
+    >
       {squad && narrow ? <Roster squad={squad} route={route} /> : null}
       <aside
         id="side"
@@ -115,11 +119,16 @@ export function App({ route, tone, onLogout }: { route: Route; tone: string; onL
           {narrow && !open ? null : <SideStatus sheet={narrow} route={route} />}
           {narrow && open ? bottom : null}
         </div>
-        <nav id="nav" className="nav" aria-label={_('Pages')}>
+        <nav
+          id="nav"
+          className={`nav flex flex-col gap-px border-t border-t-line pt-2.5 narrow:flex-row narrow:gap-0 narrow:bg-panel narrow:p-[0_env(safe-area-inset-right)_env(safe-area-inset-bottom)_env(safe-area-inset-left)] narrow:in-[:root[data-keyboard]]:hidden ${squad ? 'narrow:row-4' : 'narrow:row-3'}`}
+          aria-label={_('Pages')}
+        >
           {BOT_PAGES.map((page) => (
             <button
               key={page}
               type="button"
+              className="flex items-center gap-2.25 border-0 bg-transparent text-left py-1.75 px-2 rounded-md text-muted text-base hover:bg-raised hover:text-text aria-[current=page]:bg-raised aria-[current=page]:text-text aria-[current=page]:font-semibold narrow:flex-[1_1_0] narrow:relative narrow:flex-col narrow:justify-center narrow:min-w-0 narrow:min-h-13.5 narrow:py-0 narrow:px-0.5 narrow:gap-0.5 narrow:rounded-none narrow:text-[11px] narrow:leading-[1.2] narrow:not-hover:aria-[current=page]:bg-transparent narrow:not-hover:aria-[current=page]:text-accent max-[359px]:px-0 max-[359px]:text-[9.5px] max-[359px]:tracking-[-0.02em]"
               data-page={page}
               aria-current={page === route.page ? 'page' : 'false'}
               onClick={() => {
@@ -136,7 +145,10 @@ export function App({ route, tone, onLogout }: { route: Route; tone: string; onL
         </nav>
         {narrow ? null : bottom}
       </aside>
-      <main id="main" className="main">
+      <main
+        id="main"
+        className={`main min-w-0 min-h-0 overflow-y-auto narrow:col-1 narrow:flex narrow:flex-col narrow:p-[0_env(safe-area-inset-right)_0_env(safe-area-inset-left)] ${squad ? 'narrow:row-3' : 'narrow:row-2'}`}
+      >
         <View key={route.page} sub={route.sub} />
       </main>
     </div>

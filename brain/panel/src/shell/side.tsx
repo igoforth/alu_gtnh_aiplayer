@@ -154,15 +154,15 @@ function PlayerCard({ s }: { s: PanelState }) {
     <div className="pcard flex gap-2.5 items-start pt-0.5 pb-1 px-0.5">
       <PlayerHead name={name} skin={botSkin(o)} scale={5} />
       <div className="flex-1 min-w-0">
-        <div className="pcard-name flex items-center gap-2 text-lg font-[650] leading-[1.3]">
-          <span>{name}</span>
+        <div className="flex items-center gap-2 text-lg font-[650] leading-[1.3]">
+          <span className="flex-1 min-w-0 overflow-hidden text-ellipsis">{name}</span>
           {toggle}
         </div>
         <div className="flex flex-wrap gap-x-2 gap-y-0.5 items-center text-sm">{state}</div>
         {!online && why === 'idle' ? <div className="text-xs text-muted mt-0.25">{_('Back when someone comes')}</div> : null}
         {online && live?.online ? (
           <div
-            className="pcard-vitals flex items-center gap-1 mt-0.75 text-sm tabular-nums"
+            className="[&_span]:mr-2 flex items-center gap-1 mt-0.75 text-sm tabular-nums"
             title={_('Health {{health}} / {{maxHealth}}, food {{food}} / 20', {
               health: live.health ?? '?',
               maxHealth: live.maxHealth ?? 20,
@@ -360,12 +360,14 @@ function WaitingRow({ agent }: { agent: AgentView }) {
   const w = agent.waitingAnswer
   if (!w) return null
   return (
-    <div className="waiting" role="status">
-      <div className="waiting-head">
+    <div className="mt-0.5 mb-1.75 py-1.75 px-2.25 border border-[#6a531d] rounded-md bg-[#1d190e]" role="status">
+      <div>
         <Since since={w.since} label={_('Waiting for an answer')} className="state warn" />
       </div>
       <div className="text-md wrap-anywhere my-0.5">{w.text}</div>
-      <div className="hint">{withLink(_('Reply on the {{page}} and the talk line passes it on.', { page: LINK }), <a href="#chat">{_('Chat page')}</a>)}</div>
+      <div className="hint m-0">
+        {withLink(_('Reply on the {{page}} and the talk line passes it on.', { page: LINK }), <a href="#chat">{_('Chat page')}</a>)}
+      </div>
     </div>
   )
 }
@@ -415,7 +417,7 @@ function LineCard({ agent, ownsBody, alone, s }: { agent: AgentView; ownsBody: b
     extra.push(
       <a
         key="helpers"
-        className="lane-note helper-note"
+        className="lane-note block text-model no-underline hover:underline"
         href="#now"
         title={helpers.map((r) => _('{{id}}: {{task}}', { id: r.id, task: r.task.split('\n', 1)[0] ?? '' })).join('\n')}
       >
@@ -499,10 +501,10 @@ export function StopAll({ s, short = false }: { s: PanelState; short?: boolean }
 function LostBanner({ lostAt }: { lostAt: number }) {
   const { _ } = useTranslation()
   return (
-    <div className="lost py-2 px-2.5 border border-[#7a2e2a] rounded-lg bg-bad-bg text-[#ffd0cc] text-md" role="alert">
-      <strong>{_('Cannot reach the brain process')}</strong>
+    <div className="py-2 px-2.5 border border-[#7a2e2a] rounded-lg bg-bad-bg text-[#ffd0cc] text-md" role="alert">
+      <strong className="mr-2 text-white">{_('Cannot reach the brain process')}</strong>
       <Since since={lostAt} label={_('for')} />
-      <p>
+      <p className="mt-1 mb-0 text-xs text-[#f0b3ae]">
         {_(
           'It may not be running, or the network between this computer and it is down. Below is how things looked just before the connection dropped; it recovers by itself once reconnected.',
         )}
@@ -576,16 +578,16 @@ export function SideFoot() {
   return (
     <div className="side-foot flex flex-col gap-0.5 text-xs">
       <div
-        className="foot-row flex gap-2 items-center whitespace-nowrap overflow-hidden"
+        className="flex gap-2 items-center whitespace-nowrap overflow-hidden"
         title={b.lastError && b.state !== 'connected' ? b.lastError : (b.address ?? '')}
       >
         <span className="muted">{_('Game')}</span>
-        <span className={`state ${b.state === 'connected' ? 'ok' : b.state === 'connecting' ? 'warn' : 'bad'}`}>{bridgeText}</span>
+        <span className={`state text-xs ${b.state === 'connected' ? 'ok' : b.state === 'connecting' ? 'warn' : 'bad'}`}>{bridgeText}</span>
         {o.server?.tps !== undefined && o.server?.tps !== null ? <span className="muted">{`TPS ${o.server.tps}`}</span> : null}
       </div>
       {u ? (
         <div
-          className="foot-row flex gap-2 items-center whitespace-nowrap overflow-hidden"
+          className="flex gap-2 items-center whitespace-nowrap overflow-hidden"
           title={
             limit > 0
               ? _('Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}; daily limit {{limit}}', usage)

@@ -76,7 +76,7 @@ export function TodoPage(_props: PageProps) {
           </span>
         </div>
         {intro}
-        <div className="card">
+        <div className="card mb-3.5">
           <h2>{_('Still to do ({{n}})', { n: pending.length })}</h2>
           <AddForm full />
           <OrphanErrors items={items} />
@@ -91,15 +91,15 @@ export function TodoPage(_props: PageProps) {
           )}
         </div>
         <details
-          className="card todo-done"
+          className="card todo-done group mb-3.5"
           open={doneOpen}
           onToggle={(ev) => {
             doneWasOpen = ev.currentTarget.open
             setDoneOpen(doneWasOpen)
           }}
         >
-          <summary>
-            <h2>{_('Done ({{n}})', { n: done.length })}</h2>
+          <summary className="cursor-pointer flex gap-2 items-baseline list-none [&::-webkit-details-marker]:hidden before:content-['▸'] before:text-faint group-open:before:content-['▾']">
+            <h2 className="m-0">{_('Done ({{n}})', { n: done.length })}</h2>
             <span className="muted">{_('(most recent first; only the last 20 are kept)')}</span>
           </summary>
           {done.length === 0 ? (
@@ -116,7 +116,7 @@ export function TodoPage(_props: PageProps) {
     )
   }
   return (
-    <section id="page-todo" className="page page-todo max-w-245" aria-label={_('Todo')}>
+    <section id="page-todo" className="page max-w-245" aria-label={_('Todo')}>
       {body}
     </section>
   )

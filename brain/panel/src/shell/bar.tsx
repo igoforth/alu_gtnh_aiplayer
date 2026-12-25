@@ -59,7 +59,7 @@ export function StatusBar({ open, onToggle }: { open: boolean; onToggle: () => v
         onClick={onToggle}
       >
         <PlayerHead name={name} skin={botSkin(s.overview)} scale={4} />
-        <span className="status-text flex-1 min-w-0 flex flex-col">
+        <span className="flex-1 min-w-0 flex flex-col">
           <span className="flex items-center gap-2 min-w-0">
             <span className="truncate text-[15px] font-[650] leading-[1.35]">{name}</span>
             {env.tone !== 'none' ? (
@@ -69,9 +69,11 @@ export function StatusBar({ open, onToggle }: { open: boolean; onToggle: () => v
                 {env.name}
               </span>
             ) : null}
-            {summary.since !== undefined ? <Since since={summary.since} className="status-since" /> : null}
+            {summary.since !== undefined ? (
+              <Since since={summary.since} className="flex-none ml-auto text-sm text-muted tabular-nums max-[359px]:hidden" />
+            ) : null}
           </span>
-          <span className={`state ${summary.tone}`}>
+          <span className={`state text-md min-w-0 ${summary.tone}`}>
             <span className="overflow-hidden text-ellipsis">{summary.text}</span>
           </span>
         </span>
