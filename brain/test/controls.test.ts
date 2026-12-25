@@ -119,7 +119,7 @@ async function opens(h: AgentHarness, view?: Record<string, unknown>, at: object
   return (await ok(modelCalls(h, 'open_screen', { at }))).split('\n')
 }
 
-const CONTROLS_HEAD = "Its controls besides slots (12; the names are the screen's own, use_control works them):"
+const CONTROLS_HEAD = "Its controls besides slots (12; use_control works them by name):"
 
 describe('controls on a screen besides the slots', () => {
   it("Opening a machine's screen: switches, display-only ones, tabs, fluid slots, choices, numbers, texts and buttons are all listed as they are: the names the screen itself gives them, with their kind and current value, and fluids by their display name in the game; the data a program gets has all of them", async ({ h }) => {
@@ -237,9 +237,9 @@ describe('controls on a screen besides the slots', () => {
       return assembler()
     }
     const opened = await opens(h)
-    assert.ok(opened.includes('- item_slot:ghost_circuit:0 [programmed circuit]: 1; use_control with value 0 (none) or 1–24 picks one, as clicking a number in its window does'), opened.join('\n'))
+    assert.ok(opened.includes('- item_slot:ghost_circuit:0 [programmed circuit]: 1; use_control with value 0 (none) or 1–24 sets it'), opened.join('\n'))
     const set = (await modelCalls(h, 'use_control', { key: 'item_slot:ghost_circuit:0', value: 0 })).content.split('\n')
-    assert.ok(set.includes('- item_slot:ghost_circuit:0 [programmed circuit]: none; use_control with value 0 (none) or 1–24 picks one, as clicking a number in its window does'), set.join('\n'))
+    assert.ok(set.includes('- item_slot:ghost_circuit:0 [programmed circuit]: none; use_control with value 0 (none) or 1–24 sets it'), set.join('\n'))
     assert.deepEqual(h.game.callsOf('screen.set'), [{ bot: 'Alu', key: 'item_slot:ghost_circuit:0', value: 0 }])
   })
 
@@ -395,11 +395,11 @@ describe('values on GregTech single-block machine screens that are only for draw
     const idle = await opens(h, assembler(0, 'NaN'))
     const at = idle.indexOf(`on panel "${ASM}":`)
     assert.deepEqual(idle.slice(at - 1, at + 4), [
-      "Its controls besides slots (3; the names are the screen's own, use_control works them):",
+      "Its controls besides slots (3; use_control works them by name):",
       `on panel "${ASM}":`,
       '- powerfail:0 [switch, display only]: off',
       `- auto_sync:${ASM}:0 [number, display only]: no value now`,
-      `- auto_sync:${ASM}:2 [programmed circuit]: none; use_control with value 0 (none) or 1–24 picks one, as clicking a number in its window does`,
+      `- auto_sync:${ASM}:2 [programmed circuit]: none; use_control with value 0 (none) or 1–24 sets it`,
     ])
     h.game.handlers['screen.open'] = () => assembler(5, '0.11333333333333333')
     const running = await modelCalls(h, 'open_screen', { at: EXTRACTOR })

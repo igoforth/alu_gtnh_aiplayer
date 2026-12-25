@@ -49,7 +49,7 @@ export const NO_VISION_NOTE =
 
 /** The sentence that follows both a picture and its text description: this is a schematic. */
 export const SCHEMATIC_NOTE =
-  'This is a schematic drawing made from block colours, not what the game looks like. Use it for shape, layout and looks; for exact ids, counts and positions trust the query tools.'
+  'A schematic drawing made from block colours, not what the game looks like: for exact ids, counts and positions trust the query tools.'
 
 export function canSee(ctx: ToolContext): boolean {
   return ctx.canSeeImages?.() === true

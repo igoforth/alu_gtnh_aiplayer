@@ -109,7 +109,7 @@ export function spokenTrouble(s: Spoken): string | undefined {
 export const LISTEN_MAX_PLAYERS = 5
 
 const SAY_LISTEN =
-  'Listen for a reply: the players named here wake you with their next chat lines even without your name. Use it when this message asks them something or you expect them to continue. It is used up once you have taken a turn on their reply (listen again there if needed) and lapses after the wait your owner set.'
+  'Players whose reply you are waiting for: their next chat lines wake you without your name, for one reply or until the wait your owner set runs out.'
 export const WHISPER_LISTEN = "true: also listen for this player's reply in public chat, as say's listen does."
 
 /**
@@ -136,7 +136,7 @@ function listenNote(ctx: ToolContext, players: readonly string[]): string {
  */
 export const say: Tool = {
   name: 'say',
-  description: `Say something in public chat: everyone on the server sees it. (Text you write without a tool is seen only by your owner on the control panel.) A chat line holds at most ${SAY_LINE_CHARS} characters: longer text goes out as several lines, about one a second, at most ${SAY_MAX_CHARS} characters at a time. Markdown marks are removed.`,
+  description: `Say something in public chat: everyone on the server sees it. A chat line holds at most ${SAY_LINE_CHARS} characters: longer text goes out as several lines, about one a second, at most ${SAY_MAX_CHARS} characters at a time. Markdown marks are removed.`,
   inputSchema: obj({ text: must(str('What to say.')), listen: arr(SAY_LISTEN, str('Exact player name.'), { max: LISTEN_MAX_PLAYERS }) }),
   async run(ctx, input: { text: string; listen?: string[] }) {
     const spoken = await speakInChat(ctx.bridge, ctx.botName, input.text)

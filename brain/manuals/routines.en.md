@@ -1,4 +1,4 @@
-Read this when the same steps have to be repeated many times (moving dozens of kinds of things one by one, making a series of intermediate parts, checking a batch of containers one after another) and you want a program to do them in the background: routines.
+Read this before writing a routine: a program that repeats the same steps many times in the background.
 
 # Two ways to run
 - run_program: the program runs to the end within this turn of yours, and the result comes back right away. A program can only call "query" tools (looking at status, storage, recipes and so on); it can't start tasks. Good for looking up a lot at once and summing it up.
@@ -13,9 +13,9 @@ Read this when the same steps have to be repeated many times (moving dozens of k
 - To carry on after a stop or a restart, keep how far it got in store (store.set after each finished part) and have the program skip what is done.
 
 # Waiting a while (waiting for a machine to finish a batch before taking it)
-- In a routine, `await wait(seconds)` pauses that long before going on; decimals work. JavaScript's `setTimeout` works too (in milliseconds): `await new Promise((r) => setTimeout(r, 5000))` and `await wait(5)` are the same thing. There is no `setInterval`; to repeat, write a loop.
+- In a routine, `await wait(seconds)` pauses that long before going on (programs manual).
 - Waiting counts towards how long the routine can run (start_routine's result says how many minutes it got this time; for a long one, give minutes when starting it), not towards the program's own 20 seconds of computing time; nor does it count as a tool call (no rate limit, not a failure). A wait that would go past the remaining time isn't allowed at all: wait throws (with setTimeout the program fails), and the message says how many seconds are left; a program that catches it can return by itself.
-- In run_program a wait has to fit into the 90 seconds that program has. Without a routine, a task ending wakes you, and set_reminder wakes you at the time you set.
+- Without a routine, a task ending wakes you, and set_reminder wakes you at the time you set.
 - No message comes when a machine finishes: look every so often (each machine in find_machines's data.machines has x, y, z, active, progress, maxProgress; for the container the products are sent to, look with list_containers), and if it isn't done, wait again. Each look is one tool call; looking every few seconds is enough.
 - While it waits, routine_status says it is waiting and for how long; the message that wakes you when it ends says how many times it waited in all and for how long.
 

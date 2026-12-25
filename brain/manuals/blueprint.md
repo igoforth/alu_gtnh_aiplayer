@@ -1,17 +1,12 @@
 主人让你照图纸（.schematic 文件）盖建筑时，动手之前看。
 
-# 要的是什么，你手上有什么
-- 要的是：图纸上的建筑，在主人说的位置，照图纸的样子立起来；剩下得他自己放的东西，他清楚是哪些。
-- 你能知道的：图纸里有什么（read_blueprint：尺寸、材料表、每一格）；它放在某个位置时现场差什么（check_blueprint：已经对上的、要放的、挡着的、得由人放的）；材料在哪（find_in_containers、list_stock），没有的怎么来（find_recipes；同一种东西的不同花纹见 crafting 手册的“凿子的花纹”）。
-- 你能做的：build_blueprint 是现成的办法，替你把一片范围里的普通方块照图纸放好（走位、清障、取料都是它的事）。它放不了的、或者你想换个做法的，你有通用的手：place_blocks、fill_area、use_item，重复多的写成例程。用哪个、先做哪块由你定。
-
 # 准备
 - 你能照 Schematica 的图纸把建筑的框体盖出来。图纸存在服务器上，用 list_designs 看有哪些（kind 给 "blueprints"）；名字就是文件名去掉 .schematic；没有主人要的那张，就请他在控制面板的“图纸”页上传。主人是让你自己设计的话，图纸由你写程序画出来：看 design 手册。
 - 图纸不旋转、不镜像。x y z 是图纸最小角落（x、y、z 都最小的那个角）放在世界的哪里，和 Schematica 里显示的原点一致。放在哪由主人说了算：他没给坐标就问，不要自己猜。
 
 # 对比：现场和图纸差什么
 - 库函数 check_blueprint（参数和 build_blueprint 一样）只看不动，告诉你：已经对上多少、要放哪些材料（各要多少、你身上有多少）、哪些得由人来放、有什么挡着、按你给的 clear 会挖掉什么。它不在工具清单里，用 run_program 写一行程序调：`return (await tool("check_blueprint", { name: "cabin", x: 30, y: 65, z: 30, clear: ["natural"] })).text`。
-- 动手之前对比一次，开工后的意外（挖了不该挖的、材料不够停在半路）大多能提前看到。主人关心的通常是这四件事：要清掉什么、有什么挡着不会动、缺什么材料、哪些得他自己放。没有需要他先点头的事（见下面 clear 那一条）时，说一声就可以开工，不用等他回话。
+- 动手之前对比一次。主人关心的通常是这四件事：要清掉什么、有什么挡着不会动、缺什么材料、哪些得他自己放。没有需要他先点头的事（见下面 clear 那一条）时，说一声就可以开工，不用等他回话。
 - 检查结果开头写着 INCOMPLETE（有格子所在的区块没加载）时，数字不完整：走到工地跟前再查，区块就加载了。
 
 # clear：图纸占位的清障
@@ -28,7 +23,7 @@
 - 要清掉的东西多时给 dropoff；建筑材料会留在身上，不会被卸掉。
 
 # 施工站位
-- dig / climb / maxDrop 和地形施工工具相同：默认不额外挖路、不自动垫脚、单次规划落差最多 3 格。补料、卸货和收尾走路也遵守这些选择。需要自动垫脚才给 climb:true，并准备填料；允许挖天然方块开路才给 dig:true。clear 指定的清障仍照做。
+- dig / climb / maxDrop 和地形施工工具相同（terrain 手册），补料、卸货和收尾走路时也一样；clear 指定的清障仍照做。
 - 悬空中段或高层够不着时，先选已有梯子、台阶、楼板，或计划临时站位。工具不会替你规划飞行。详见 terrain 手册。
 
 # 大图纸
@@ -42,13 +37,12 @@
 - 以 no_material 失败时，能放的已经先放了，missing 列出每种材料还缺多少：取够了或者请主人补上，再用同样的参数重跑。
 - 结果里有 needsClimbingBlocks 时，找到了需要垫脚的路线而身上没有填料。决定采用这条路线后，准备泥土或圆石并给 climb:true；不想垫就换已有站位。
 - skipped 里的 unreachable 是找不到路站到够得着的地方的格子；not tried: no way was found to any of the 72 nearest and lowest cells before these 是连着 3 次寻路都找不到路之后、剩下没去试的格子。换个地方站再跑一次（比如先 go_to 到屋顶或那些格子旁边），或者带填充方块给 climb:true。
-- 垫脚：任务结束前尝试把自己垫的拆回并捡掉落（以前的任务留下的不动，除非它正好占着图纸要用的格子）；拆脚下支撑也遵守 maxDrop。拆掉不等于已入包。collectionSweeps 保留各次工作掉落/垫脚清理结束时的范围、时点和剩余原因，前次未收不会因后次成功而消失；旧位置是当时观察，不是当前全任务余量。remainingDrops 仅兼容最后一次。先腾空间或选择安全站位，再决定是否继续回收。结果里逐块列着这次垫的（在哪、还在不在、是不是它自己拆的），掉落物没捡回来的块数也写着；拆不掉的个数在 climbingBlocksLeftStanding、坐标在 climbingBlocksLeft。removed 不算拆掉的垫脚。卸货时只留一组垫脚方块，多带的泥土会被卸进 dropoff（结果里的 unloaded），要用再去取。
+- 垫脚、collectionSweeps 和在 dropoff 卸货，见 terrain 手册的“看懂结果”；以前的任务留下的垫脚不动，除非它正好占着图纸要用的格子。
 
 # 图纸里有什么
 - 一张图纸要哪些材料、每一格是什么，不用知道它放在哪：库函数 read_blueprint（不在工具清单里，run_program 写一行 `return (await tool("read_blueprint", { name: "cabin" })).text`）。结果是整张图纸的材料表：每种方块多少个、哪些得由人放。你自己的草稿也用它，加 draft: true。
-- 在程序里，r.data.materials 是 [{ id, meta, name, count, item?, byHand? }]（item 是放它用的物品和方块不同名时的那个物品，byHand 是得由人放的原因），r.data.palette 和 r.data.cells 是每一格：`palette[cells[(y * sz + z) * sx + x]]` 是图纸里 (x, y, z) 那一格，palette[0] 是空。格子超过 262144 个的大图纸一次读不完，结果里会说；用 from、to（图纸里面的两个角，从 0 数）一块块读。
+- 在程序里，r.data 的说明见 programs 手册的 read_blueprint；格子超过 262144 个的图纸用 from、to（图纸里面的两个角，从 0 数）一块块读。
 - 想看它长什么样：view_draft 加 blueprint: true（和看草稿一样：字符画，模型能看图时加 picture 画成图，见 pictures 手册）。主人在控制面板“图纸”页点“查看”看到的也是这种图。
-- check_blueprint 回答的是另一件事：图纸放在某个位置时，现场已经对上多少、还要放什么、有什么挡着。它要原点。
 - 材料表里同一个 id、不同 meta 的方块（chisel:nucrete/7、/3、/11）多半是同一种东西的不同花纹：仓库里没有那个 meta 时，它可能是用凿子从同组的另一种变出来的。find_recipes 查那个方块会说它在凿子的哪一组，见 crafting 手册的“凿子的花纹”。
 
 # 示例程序

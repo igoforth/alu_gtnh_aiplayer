@@ -217,8 +217,8 @@ msgstr "电脑上没有文件 {{path}}。"
 msgid "Typed as it is; no Enter is added."
 msgstr "原样敲进去；不加回车。"
 
-msgid "Typed, and left running in the background as {{id}}. When it ends, its exit status, stdout and stderr come to you by themselves and wake you (after {{minutes}} min at the latest, with what there is by then), so there is nothing to wait or poll for. Until then this computer's shell takes nothing else from computer_shell or computer_edit. computer_screen shows its screen; ctrl+alt+c there ends the command."
-msgstr "已经敲进去，留在后台运行，编号 {{id}}。它结束时，退出状态、stdout 和 stderr 会自己送到你这里并叫醒你（最迟 {{minutes}} 分钟后，届时有多少给多少），所以不用等，也不用轮询。在那之前，这台电脑的 shell 不接 computer_shell 和 computer_edit 的别的东西。computer_screen 能看它的屏幕；在那里按 ctrl+alt+c 可以结束这条命令。"
+msgid "Typed, and left running in the background as {{id}}. When it ends, its exit status, stdout and stderr come to you by themselves and wake you (after {{minutes}} min at the latest, with what there is by then). Until then this computer's shell takes nothing else from computer_shell or computer_edit. computer_screen shows its screen; ctrl+alt+c there ends the command."
+msgstr "已经敲进去，留在后台运行，编号 {{id}}。它结束时，退出状态、stdout 和 stderr 会自己送到你这里并叫醒你（最迟 {{minutes}} 分钟后，届时有多少给多少）。在那之前，这台电脑的 shell 不接 computer_shell 和 computer_edit 的别的东西。computer_screen 能看它的屏幕；在那里按 ctrl+alt+c 可以结束这条命令。"
 
 msgid "View or edit a file on an OpenComputers computer, with the commands of a text editor tool. view reads from its disk (a directory is listed). create, str_replace (old_str must occur exactly once) and insert write the whole file back through the keyboard, at a shell prompt and from within reach, then read it back to confirm."
 msgstr "查看或编辑 OpenComputers 电脑上的文件，命令和文本编辑器工具一样。view 从它的盘上读（目录会列出来）。create、str_replace（old_str 必须恰好出现一次）和 insert 把整个文件经键盘写回去，要在 shell 提示符下、够得着，然后读回来核对。"

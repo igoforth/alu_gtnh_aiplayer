@@ -273,7 +273,7 @@ function readPage(guide: GuideBook, i: { path: string; book?: string; offset?: n
 export const readGuide: Tool = {
   name: 'read_guide',
   description:
-    'The in-game guide of this pack (GuideNH: the book players open with G; your owner reads the same pages): what machines are for, how multiblocks are built and run, power, AE2, Thaumcraft, what a version changed. People wrote it; recipes and structures as exported from the game are in find_recipes and find_structure. ' +
+    'The in-game guide of this pack (GuideNH: the book players open with G; your owner reads the same pages): what machines are for, how multiblocks are built and run, power, AE2, Thaumcraft, what a version changed. ' +
     'No arguments: its books. book: its pages. query: search titles, text and item names. id: the pages about an item. path: read a page.',
   inputSchema: obj({
     path: str('A page, "book:path" as listed; "#heading" starts at that section.', { maxLength: 300 }),

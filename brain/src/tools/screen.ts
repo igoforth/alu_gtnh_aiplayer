@@ -75,7 +75,7 @@ function controlLine(c: ScreenControl): string {
     case 'button':
       return `- ${c.key} [button]${c.label ? `: "${c.label}"` : ''}`
     case 'circuit':
-      return `- ${c.key} [programmed circuit]: ${c.value === 0 ? 'none' : shown(c.value)}; use_control with value 0 (none) or 1–24 picks one, as clicking a number in its window does`
+      return `- ${c.key} [programmed circuit]: ${c.value === 0 ? 'none' : shown(c.value)}; use_control with value 0 (none) or 1–24 sets it`
     case 'value':
       return `- ${c.key} [shown value${c.type ? `, ${c.type}` : ''}]: ${shown(c.value)}`
     default:
@@ -99,7 +99,7 @@ function controlLines(all: readonly ScreenControl[]): string[] {
     for (const c of kept) hidden.delete(c)
   }
   const controls = all.filter((c) => !hidden.has(c))
-  const lines: string[] = [`Its controls besides slots (${controls.length}; the names are the screen's own, use_control works them):`]
+  const lines: string[] = [`Its controls besides slots (${controls.length}; use_control works them by name):`]
   let panel: string | undefined
   for (const c of controls.slice(0, CONTROLS_SHOWN)) {
     if (c.panel !== panel) {
@@ -327,7 +327,7 @@ export const openScreen: Tool = {
 export const clickSlot: Tool = {
   name: 'click_slot',
   description:
-    'Click one slot of the open screen, exactly as a player would, and see the screen afterwards. Shift-click one of your own slots: the stack goes where the screen wants it (a machine\'s input, a furnace\'s fuel slot). Shift-click one of its slots: the stack comes to your inventory. Plain left click picks up or puts down a whole stack, right click half a stack or a single item.',
+    'Click one slot of the open screen, exactly as a player would, and see the screen afterwards. Shift-click moves the whole stack to the other side: from your slots to where the screen wants it (a machine\'s input, a furnace\'s fuel slot), from its slots to your inventory.',
   inputSchema: obj({
     slot: must(int('The slot number, as open_screen lists it.', { min: 0 })),
     right: bool('true: right click (pick up half, or put down one). Default: left click.'),

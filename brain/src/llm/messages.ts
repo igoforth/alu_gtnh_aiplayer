@@ -13,7 +13,7 @@ export const MISSING_RESULT_TEXT = 'No result was recorded for this tool call.'
 
 /** The sentence left in place of an image that is no longer attached. */
 export function imagePlaceholder(image: ImageAttachment): string {
-  return `[picture seen earlier, no longer attached: ${image.label}. Ask for it again if you need to look at it once more.]`
+  return `[picture seen earlier, no longer attached: ${image.label}]`
 }
 
 /** How many images the messages carry in total. */

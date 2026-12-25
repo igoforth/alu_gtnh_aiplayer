@@ -44,7 +44,7 @@ function facts(label: string, entries: unknown[], section: string): string[] {
 function summaryText(summary: PlannerRecordSummaryView): string {
   return [
     `Analysis ${summary.id}: ${summary.status} (execution: ${summary.outcome}).`,
-    'Static calculation only; no game action was requested. External supply, machine availability and settings are assumptions, not observed world facts.',
+    'Static calculation only: external supply, machine availability and settings are assumptions, not observed world facts.',
     ...(summary.forcedFlows.length > 0
       ? ['NOT MET AS DRAWN: the solver added supply or removal at a machine port. Target rates assume the forced boundary flows listed below.'] : []),
     ...(summary.outcome !== 'calculated' || summary.status === 'failed' || summary.status === 'invalid'
@@ -61,7 +61,7 @@ function summaryText(summary: PlannerRecordSummaryView): string {
     ...facts('Forced boundary flows', summary.forcedFlows, 'flows'),
     ...facts('Diagnostics (errors and warnings first)', summary.issues, 'diagnostics'),
     ...facts('Assumptions', summary.assumptions, 'assumptions'),
-    'Read nodes/machines for loads and integer build counts, energy for voltage/amps/hatches/steam, flows for material rates, and diagnostics before drawing conclusions. Native report and original project are complete in export.',
+    'Sections: nodes/machines (loads, build counts), energy, flows, diagnostics; the full report and project are in export.',
   ].join('\n')
 }
 
@@ -145,7 +145,7 @@ export const productionPlan: Tool = {
           })
           const summary = plannerRecordSummary(record)
           return {
-            content: `${summaryText(summary)}\nSaved a new immutable analysis. Earlier analyses are unchanged. All original project, binding snapshots and native result fields are in data and export.`,
+            content: `${summaryText(summary)}\nSaved as a new analysis; the full record is in data and export.`,
             data: record, keepWhole: true,
             ...(record.outcome !== 'calculated' || summary.status === 'failed' || summary.status === 'invalid' ? { isError: true } : {}),
           }
@@ -160,14 +160,14 @@ export const productionPlan: Tool = {
         case 'list': {
           const data = await planner.list({ offset: input.offset, limit: input.limit })
           return {
-            content: `Saved static analyses (newest first): ${data.items.length} item(s), offset ${data.offset}, total ${data.total}; more=${data.more}; nextOffset=${data.nextOffset}.\n${pageText(data.items, data.offset)}\nUse read summary for unmet goals and external input assumptions; a saved record is not proof of a satisfied plan.`,
+            content: `Saved static analyses (newest first): ${data.items.length} item(s), offset ${data.offset}, total ${data.total}; more=${data.more}; nextOffset=${data.nextOffset}.\n${pageText(data.items, data.offset)}\nA saved record is not proof of a satisfied plan: read its summary.`,
             data, keepWhole: true,
           }
         }
         case 'export': {
           const data = await planner.export(requireId(input))
           return {
-            content: `${summaryText(plannerRecordSummary(data.record))}\nComplete JSON export: ${data.filename} (${Buffer.byteLength(data.json)} UTF-8 bytes). data.record is the complete structured artifact; data.json is its full JSON text. Nothing was truncated. No caller-selected filesystem path is read or written.`,
+            content: `${summaryText(plannerRecordSummary(data.record))}\nComplete JSON export: ${data.filename} (${Buffer.byteLength(data.json)} UTF-8 bytes). data.record is the structure, data.json its JSON text.`,
             data, keepWhole: true,
           }
         }

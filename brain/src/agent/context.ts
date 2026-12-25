@@ -105,17 +105,17 @@ export function talkClosing(events: readonly AgentEvent[]): string {
   const whisperers = unique(events.flatMap((e) => (e.type === 'whisper' ? [e.from] : [])))
   const panel = events.some((e) => e.type === 'panel_command')
   const inGame = [
-    chatters.length > 1 && _('{{names}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write.', { names: chatters.join(_(', ')) }),
-    chatters.length === 1 && _('{{name}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write.', { name: chatters[0]! }),
-    whisperers.length > 1 && _('{{names}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write.', { names: whisperers.join(_(', ')) }),
-    whisperers.length === 1 && _('{{name}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write.', { name: whisperers[0]! }),
+    chatters.length > 1 && _('{{names}} spoke to you in the game chat: answer with say or whisper, not plain text.', { names: chatters.join(_(', ')) }),
+    chatters.length === 1 && _('{{name}} spoke to you in the game chat: answer with say or whisper, not plain text.', { name: chatters[0]! }),
+    whisperers.length > 1 && _('{{names}} whispered to you in the game: answer with whisper or say, not plain text.', { names: whisperers.join(_(', ')) }),
+    whisperers.length === 1 && _('{{name}} whispered to you in the game: answer with whisper or say, not plain text.', { name: whisperers[0]! }),
   ]
   const nobody = chatters.length + whisperers.length === 0
   return joined(' ', [
     _('[Who is talking to you]'),
     ...inGame,
     panel && (nobody ? _('Your owner said this on the panel and can see the text you write.') : _('The message on the panel is from your owner, who can see the text you write.')),
-    nobody && !panel && _('No one spoke to you this turn. Only your owner, on the panel, sees the text you write; people in the game do not. To speak in the game, use say or whisper.'),
+    nobody && !panel && _('No one spoke to you this turn; only your owner, on the panel, sees the text you write.'),
   ])
 }
 
@@ -183,10 +183,10 @@ export function manualsInContext(messages: readonly Message[], manuals: readonly
 export function manualStatusLine(manuals: readonly Manual[], inContext: readonly string[], line: 'talk' | 'work' = 'work'): string {
   if (manuals.length === 0) return ''
   const names = inContext.join(_(', '))
-  if (line === 'talk') return inContext.length > 0 ? _('Manuals: the text of {{names}} is still in this conversation.', { names }) : ''
-  if (inContext.length === 0) return _("Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job.")
-  if (inContext.length === manuals.length) return _('Manuals: the text of every manual is still in this conversation; no need to read them again.')
-  return _('Manuals: the text of {{names}} is still in this conversation, so no need to read it again; read_manual the others before you use them.', { names })
+  if (line === 'talk') return inContext.length > 0 ? _('Manuals in this conversation: {{names}}.', { names }) : ''
+  if (inContext.length === 0) return _("Manuals in this conversation: none; read_manual before you start a kind of job.")
+  if (inContext.length === manuals.length) return _('Manuals in this conversation: all of them.')
+  return _('Manuals in this conversation: {{names}}; read_manual the others before you use them.', { names })
 }
 
 /** How many saved plans "current state" names, and how much of each name. */
@@ -210,8 +210,8 @@ export async function savedPlansLine(store: Pick<PlannerStore, 'summaries' | 'la
     const whole = plans.map((plan) => (plan.namePreview ?? '').replace(/[\s\p{Cc}]+/gu, ' ').replaceAll('"', "'").trim())
     const cut = whole.map((name) => (name.length > SAVED_PLAN_NAME_CHARS ? `${name.slice(0, SAVED_PLAN_NAME_CHARS - 1)}…` : name))
     const names = [...new Set(cut.filter((name) => name.length > 0))].slice(0, SAVED_PLAN_NAMES)
-    if (names.length === 0) return _('Saved production plans: {{count}}. planner list shows them all with ids, read opens one.', { count })
-    return _('Saved production plans: {{count}}. Newest: {{names}}. planner list shows them all with ids, read opens one.', { count, names: names.map((name) => `"${name}"`).join(_(', ')) })
+    if (names.length === 0) return _('Saved production plans: {{count}} (planner list, read).', { count })
+    return _('Saved production plans: {{count}}, newest {{names}} (planner list, read).', { count, names: names.map((name) => `"${name}"`).join(_(', ')) })
   } catch {
     return ''
   }

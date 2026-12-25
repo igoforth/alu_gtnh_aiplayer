@@ -58,7 +58,7 @@ export function todoStateText(items: readonly TodoItem[], now: number): string {
   const done = doneLatest(items).slice(0, TODO_DONE_IN_STATE).map(line)
   return joined(
     '\n',
-    `To-do list (todo; the same list for both lines and your owner): ${countsText(items)}`,
+    `To-do list (todo): ${countsText(items)}`,
     items.filter((i) => i.state !== 'done').map(line),
     done.length > 0 && 'Latest done:',
     done,
@@ -77,9 +77,9 @@ export function todoChangesText(items: readonly TodoItem[], changed: readonly To
   }
   return joined(
     '\n',
-    `To-do list (todo; the same list for both lines and your owner): not done ${of('open')}, waiting ${of('waiting')}, done ${of('done')}`,
-    changed.length === 0 && gone.length === 0 && 'Nothing on it changed since it was last shown to you in this conversation; todo without input shows all of it.',
-    changed.length > 0 && 'New or changed since it was last shown to you in this conversation (todo without input shows all of it):',
+    `To-do list (todo): not done ${of('open')}, waiting ${of('waiting')}, done ${of('done')}`,
+    changed.length === 0 && gone.length === 0 && 'Unchanged since it was last shown to you; todo without input shows all of it.',
+    changed.length > 0 && 'New or changed since it was last shown to you:',
     changed.map((i) => todoLine(i, now)),
     gone.length > 0 && `No longer on it: ${ids(gone)}`,
   )

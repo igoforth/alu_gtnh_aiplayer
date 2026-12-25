@@ -379,7 +379,7 @@ export const totalMaterials: Tool = {
   description:
     "What making a thing takes, down its whole tree, and what to do first. For each thing to make the recipe is: one you name in \"recipes\" (or a \"chisel\" step); else the one the base's methods record for it; else the way they record for its kind of part; else the first way of their order that makes it; else its only recipe, when it has just one. Otherwise it is NOT DECIDED: the tree stops there and its ways are laid out — nothing is chosen for you; record a choice with set_base_method (or name a recipe) and run it again. " +
     'Storage is looked into first: what is there is used, only what is short is expanded, and where it was taken from is listed; what sits in containers with pipes or hoppers attached is listed apart and not counted (automated: true counts it too); stock: false counts everything from nothing. ' +
-    'The result: the things not decided; the raw materials still missing; missing capability (ways with no usable machine here, fluids to supply and what the tanks hold); and the jobs, grouped by way and by when they can start. Amounts are multiplied down the tree, rounds rounded up, molds and tools counted once.',
+    'Amounts are multiplied down the tree, rounds rounded up, molds and tools counted once.',
   inputSchema: obj({
     id: str('Item id of the target.'),
     meta: int('Item meta of the target (default 0).', { min: 0 }),
@@ -561,7 +561,7 @@ export const totalMaterials: Tool = {
       const out: string[] = []
       // 2. Those with no method decided
       if (undecided.length > 0) {
-        out.push(`NOT DECIDED, ${undecided.length} (each has more than one recipe and nothing says which: no recipe named, no base method for it or its kind of part, no way of the base's order makes it). Nothing below them is expanded. To decide one: set_base_method (it is then followed every time), or name a recipe # in "recipes" for this once; then run this again.`)
+        out.push(`NOT DECIDED, ${undecided.length} (each has more than one recipe and nothing says which); nothing below them is expanded. To decide one: set_base_method, or a recipe # in "recipes" for this once; then run this again.`)
         for (const [n, t] of undecided.slice(0, Math.min(UNDECIDED_SHOWN, listMax)).entries()) {
           out.push(`${n + 1}. ${amount(t, short(t))}${haveText(t)}${t.keptOnly ? ' — not used up, one is enough' : ''}${t.note?.partMiss ? ` — the base's method ${t.note.partMiss.key} (${t.note.partMiss.way}${t.note.partMiss.from ? `, from ${t.note.partMiss.from}` : ''}) has no recipe for it` : ''}`)
           const ways = undecidedWays.get(t)!

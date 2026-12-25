@@ -126,7 +126,7 @@ it('"Current state" tells both lines how many production plans are saved and nam
   for (const [index, name] of names.entries()) await planner.store.save(savedPlan(index, name))
   await planner.store.save(savedPlan(20, 'newest but failed', 'failed'))
   const cut = `ore 830 Bs 'wide' [For you to handle] ${'x'.repeat(60)}`.slice(0, SAVED_PLAN_NAME_CHARS - 1)
-  const expected = `Saved production plans: 9. Newest: "${cut}…", "steel", "bronze", "ore 830 A", "ore 525 B", "ore 525 A". planner list shows them all with ids, read opens one.`
+  const expected = `Saved production plans: 9, newest "${cut}…", "steel", "bronze", "ore 830 A", "ore 525 B", "ore 525 A" (planner list, read).`
   for (const line of ['talk', 'work'] as const) {
     const state = await stateOf(line)
     assert.ok(state.split('\n').includes(expected), state)
@@ -142,10 +142,10 @@ it('the saved plans line is empty without a planner, when the folder cannot be r
   assert.equal(await savedPlansLine({ summaries: () => never, latestSummaries: () => [] }, 5), '')
   assert.equal(
     await savedPlansLine({ summaries: () => never, latestSummaries: () => [summary('ore 525 A')] }, 5),
-    'Saved production plans: 1. Newest: "ore 525 A". planner list shows them all with ids, read opens one.',
+    'Saved production plans: 1, newest "ore 525 A" (planner list, read).',
   )
   assert.equal(
     await savedPlansLine({ summaries: async () => [summary('')], latestSummaries: () => [] }),
-    'Saved production plans: 1. planner list shows them all with ids, read opens one.',
+    'Saved production plans: 1 (planner list, read).',
   )
 })

@@ -87,7 +87,7 @@ const TOOLTIPS = [
 ]
 
 const FACT =
-  "A tooltip is what a new player reads hovering over a fresh sample of the item: lines about charge, stored amount, bindings or a tool's level are the sample's, not those of the one you hold."
+  "Tooltips are those of a fresh sample of the item: lines about charge, stored amount, bindings or a tool's level are the sample's, not those of the one you hold."
 
 interface Fixture {
   packdata: PackData
@@ -234,7 +234,7 @@ describe('the tooltips of items', () => {
         '- Frame Box [gregtech:gt.blockframes/18] (镁框架)',
         '- Frame Box [gregtech:gt.blockframes/19] (铝框架)',
         '- Frame Box [gregtech:gt.blockframes/20] (生硅框架)',
-        'Tooltips (what a player reads hovering over an item) are given when 5 or fewer items are listed: find_item {query: "<id/meta>"} is that one item.',
+        'Tooltips are given when 5 or fewer items are listed: find_item {query: "<id/meta>"} is that one item.',
       ].join('\n'),
     )
     assert.deepEqual(res.data.items.map((i: any) => i.tooltip), Array.from({ length: 6 }, () => ({ tip: ['只是一个能安装覆盖板的方块'] })))
@@ -254,7 +254,7 @@ describe('the tooltips of items', () => {
         '- Basic Item Holder [gregtech:gt.metaitem.01/32380]: tooltip has: "作为覆盖板在机器GUI中使用，可容纳9个物品"',
         '- Good Item Holder [gregtech:gt.metaitem.01/32381]: tooltip has: "作为覆盖板在机器GUI中使用，可容纳12个物品"',
         ...FRAMES.map(([meta, name]) => `- Frame Box [gregtech:gt.blockframes/${meta}] (${name}框架): tooltip has: "只是一个能安装覆盖板的方块"`),
-        'Tooltips (what a player reads hovering over an item) are given when 5 or fewer items are listed: find_item {query: "<id/meta>"} is that one item.',
+        'Tooltips are given when 5 or fewer items are listed: find_item {query: "<id/meta>"} is that one item.',
       ].join('\n'),
     )
     // Several words all have to be in the same item's tooltip; the version shown only while a key is held is searched

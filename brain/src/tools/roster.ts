@@ -331,7 +331,7 @@ export function findToolsSpec(deferred: readonly string[], foundBy: FoundBy, sch
 export function useToolSpec(schema: object): ToolSpec {
   return {
     name: USE_TOOL,
-    description: 'Run a tool that is not in your tool list, by name: any tool named in find_tools\' description. It runs exactly as if you had called that tool, and its result is that tool\'s result. Get the tool\'s input schema from find_tools first.',
+    description: 'Run a tool named in find_tools\' description, by name, exactly as if you had called it. Get its input schema from find_tools first.',
     inputSchema: schema,
   }
 }

@@ -2,7 +2,6 @@ Read this when a task failed and you can't tell what to do about it, or after yo
 
 # First tell ordinary difficulties apart from real faults
 - Not meeting an action's preconditions is not a bug. Check the facts that the failure reason points to: free inventory space, whether the target is still there, materials and tools, how far you stand, which faces are visible, protection, and the machine's state; fix the condition, then try again, without going through the whole list every time.
-- When you can't take or pick something up, look at your inventory in particular: new items, returned items and splitting stacks can all need extra room. If you are short of room, tidy up first by storing what you don't need for now; retry only for the amount you still haven't got. When the path is already known to be unreachable, it can't simply be put down to a full inventory.
 - Only when it still breaks the game's rules after you have dealt with the normal conditions, or the receipt conflicts with what actually happened (for example, asked for 2 but put in 8, or took 0 but said it was all done), record it as a fault with report_problem. Record the request, the actual result, the state before and after, and what you tried; when the evidence is thin, say so, and don't write a guessed cause as a conclusion. When a tool doesn't offer an action or information you need, you can also record it as a missing capability.
 
 # Error codes

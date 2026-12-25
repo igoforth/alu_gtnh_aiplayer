@@ -1734,7 +1734,7 @@ export class Agent {
     const waiting = this.stillGoing()
     const now = waiting !== undefined ? _('It is still working ({{waiting}}); when these end it is woken by itself and carries on.', { waiting })
       : this.deps.todo?.list().some((i) => i.state === 'open') ? _('It has stopped; the todo list still has open items, so it will be woken automatically to carry on.')
-      : _('It has stopped (no task of its own on the body, no routine running); to have it carry on, pass it a message (tell_worker).')
+      : _('It has stopped; to have it carry on, pass it a message (tell_worker).')
     return _('The work line reached the {{max}}-step limit per turn this turn and was cut short. {{said}}\n{{now}}', { max, said, now })
   }
 
@@ -2291,7 +2291,7 @@ export class Agent {
         // got
         const time = res.asked !== undefined ? `It may run for ${res.minutes} minutes, the longest your owner allows (you asked for ${res.asked}).` : `It may run for up to ${res.minutes} minutes.`
         return {
-          started: `Routine ${res.view.id} ("${res.view.name}") started in the background. ${time} It runs on its own: when it finishes, fails or is stopped, its outcome and log come to you by themselves (waking you if your turn has ended), so there is nothing to wait or poll for; looking at its progress with routine_status is one model call each time. stop_routine stops it.`,
+          started: `Routine ${res.view.id} ("${res.view.name}") started in the background. ${time} Its outcome and log come to you by themselves when it ends; there is nothing to poll for. stop_routine stops it.`,
         }
       },
       status: () => {
@@ -2346,7 +2346,7 @@ export class Agent {
     const s2 = Math.round(ms / 1000)
     const span = s2 < 90 ? `${s2} second(s)` : `${Math.round(s2 / 60)} minutes`
     return [
-      ...(heard.length > 0 ? [`Listening for a reply from ${heard.join(', ')}: their chat lines wake you without your name for the next ${span}, or until the turn their reply wakes has ended.`] : []),
+      ...(heard.length > 0 ? [`Listening for a reply from ${heard.join(', ')} for the next ${span}, or until the turn their reply wakes has ended.`] : []),
       ...(others.length > 0 ? [`Not listening for ${others.join(', ')}: not on your owner list, so what they say does not wake you.`] : []),
     ].join(' ')
   }
@@ -2368,7 +2368,7 @@ export class Agent {
     const active = [...this.listens.values()].filter((l) => now <= l.until)
     if (active.length === 0) return undefined
     const who = active.map((l) => _('{{player}} (for {{left}} more)', { player: l.player, left: agoText(Math.max(1000, l.until - now)) })).join(_(', '))
-    return _('Listening for a reply (their chat lines wake you without your name): {{who}}.', { who })
+    return _('Listening for a reply from: {{who}}.', { who })
   }
 
   private toolContext(botName: string, canSee = false, signal?: AbortSignal): ToolContext {

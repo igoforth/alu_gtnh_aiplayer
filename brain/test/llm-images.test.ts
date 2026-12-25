@@ -120,7 +120,7 @@ describe('showing pictures to the model', () => {
     assert.equal(countImages(none), 0)
     assert.deepEqual(none[4], { role: 'user', content: [toolResult('t2', `${imagePlaceholder(c)}\none picture`), { type: 'text', text: imagePlaceholder(a) }] })
     assert.equal(JSON.stringify(none).includes(a.data), false)
-    assert.match(imagePlaceholder(a), /^\[picture seen earlier, no longer attached: first look\. /)
+    assert.match(imagePlaceholder(a), /^\[picture seen earlier, no longer attached: first look\]$/)
     assert.deepEqual(messages, before)
   })
 

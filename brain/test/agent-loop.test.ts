@@ -58,7 +58,7 @@ describe("a turn of the agent's decisions", () => {
     assert.deepEqual(relays(h).map((e) => e.relay!.type), ['progress', 'result'])
     assert.equal(h.talk.requests.length, 1)
     const seen = h.talk.lastUserText(0)
-    assert.match(seen.split('\n\n[')[0]!, /The work line has stopped \(no task of its own on the body, no routine running\); it left this: Flattened\./)
+    assert.match(seen.split('\n\n[')[0]!, /The work line has stopped; it left this: Flattened\./)
     assert.match(seen.slice(seen.indexOf('[Recent events')), /The work line is still working \(waiting for the task it started to end: t1 \(flatten\)\); this is what it left on the way: Started flattening, waiting for the task to end\./)
     assert.deepEqual(sentToTalk(h).at(-1), 'Flattened.')
   })
@@ -114,7 +114,7 @@ describe("a turn of the agent's decisions", () => {
     const second = h.talk.requests[1]!.messages.at(-1)!
     assert.deepEqual(second.content.map((p) => p.type), ['tool_result', 'text'])
     const arrived = second.content[1]!
-    assert.match(arrived.type === 'text' ? arrived.text : '', /^\[For you to handle \(arrived while you were on your last step\)\]\n\[[\d:]+\] Steve says: Wait, first tell me how much iron there is\n {2}\(Steve standing at \(12,64,3\) in overworld \(dim 0\)\)\n\n\[Who is talking to you\] Steve spoke to you in the game chat\. /)
+    assert.match(arrived.type === 'text' ? arrived.text : '', /^\[For you to handle \(arrived while you were on your last step\)\]\n\[[\d:]+\] Steve says: Wait, first tell me how much iron there is\n {2}\(Steve standing at \(12,64,3\) in overworld \(dim 0\)\)\n\n\[Who is talking to you\] Steve spoke to you in the game chat: /)
     // There was only this one turn (three model calls), and that sentence didn't trigger a new one
     await h.talk.staysAt(3)
     assert.deepEqual(h.game.said, ['Coming'])
@@ -616,7 +616,7 @@ describe("a turn of the agent's decisions", () => {
     const GT = 'gregtech:gt.metaitem.01'
     const lathe = { x: 16, y: 64, z: -4, name: 'Advanced Lathe', recipes: 'Lathe', tier: 'MV', inputSlots: 2, active: true, storedEU: 51200, inputVoltage: 128 }
     const note = 'the machine has started and the task ended without waiting for it. What it makes stays in it until it is taken out (withdraw with the machine as the container); what was put in and is not used up, such as a mould, stays in it too'
-    const howToTake = 'Nothing reports when it finishes: find_machines or inspect_block shows whether it is still busy, and set_reminder wakes you after the minutes you give. What it makes stays in the machine, and so does what was put in and is not used up (a mold): withdraw_items with container (16,64,-4) takes the products (a multiblock: from its output bus), and with fromInputs: true what sits in its input slots'
+    const howToTake = 'Nothing reports when it finishes (find_machines shows whether it is still busy; set_reminder can wake you). Products and what is not used up (a mold) stay in the machine: withdraw_items with container (16,64,-4) takes the products (a multiblock: from its output bus), and with fromInputs: true what sits in its input slots'
     // A run measured on the test server: 8 steel ingots into a lathe, and the task ended after 1.2 seconds. This
     // lathe takes 80 ticks (4 seconds) per round, and at that moment the first round was at 24 ticks:
     // 56 ticks = 2.8 seconds left in this round; 8 rounds are 640 ticks, with 616 ticks ≈ 31 seconds left
@@ -643,7 +643,7 @@ describe("a turn of the agent's decisions", () => {
     )
     assert.match(
       h.llm.lastUserText(1),
-      /put 36 item\(s\) into the machine; it started, and the task ended there without waiting for it\. On this machine a round takes 1 min 4 s; the one running has about 1 min 4 s left \(how many rounds these inputs make is not known here\)\. Nothing reports when it finishes: .* what sits in its input slots\. Programmed circuit: now 2, it was 24; it stays 2 until someone sets it again; freeSlots 29/,
+      /put 36 item\(s\) into the machine; it started, and the task ended there without waiting for it\. On this machine a round takes 1 min 4 s; the one running has about 1 min 4 s left \(how many rounds these inputs make is not known here\)\. Nothing reports when it finishes \(.* what sits in its input slots\. Programmed circuit: now 2, it was 24; it stays 2 until someone sets it again; freeSlots 29/,
     )
 
     // A machine the body can't read (another mod's): without a machine state there is no telling whether it started;
@@ -657,7 +657,7 @@ describe("a turn of the agent's decisions", () => {
     )
     assert.match(
       h.llm.lastUserText(2),
-      /put 4 item\(s\) into the machine; the task ended there without waiting, and whether this machine started cannot be read \(it is not a machine the body knows\)\. By the recipe book a round takes 10 s, 4 rounds 40 s\. Nothing reports when it finishes: .* withdraw_items with container \(14,64,-2\) takes the products/,
+      /put 4 item\(s\) into the machine; the task ended there without waiting, and whether this machine started cannot be read \(it is not a machine the body knows\)\. By the recipe book a round takes 10 s, 4 rounds 40 s\. Nothing reports when it finishes \(.* withdraw_items with container \(14,64,-2\) takes the products/,
     )
     // The body's English note says the same thing and isn't repeated
     assert.doesNotMatch(h.llm.lastUserText(2), /other:/)
@@ -954,7 +954,7 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     assert.ok(
       seen.endsWith(
         '[System] This turn has reached the 3-step limit per turn. You get one more step to wrap up; the turn ends after it, and anything unfinished has to wait until you are woken next time. In this step only say, whisper, share_waypoint will run (spoken in the game as usual); the text you write is still only for your owner, on the panel. Any other tool you call will not run.\n' +
-          '[Who is talking to you] Steve spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write.',
+          '[Who is talking to you] Steve spoke to you in the game chat: answer with say or whisper, not plain text.',
       ),
       seen,
     )
@@ -1057,6 +1057,6 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 2)
     assert.match(turnEnd(h, 'work'), /^Turn \d+ ended \(2 model calls\): reached the 2-step limit per turn; no wrap-up$/)
-    assert.deepEqual(sentToTalk(h), ["The work line reached the 2-step limit per turn this turn and was cut short. It was given no wrap-up step (today's model usage reached its limit); the last thing it wrote this turn: Checked the state twice, all normal\nIt has stopped (no task of its own on the body, no routine running); to have it carry on, pass it a message (tell_worker)."])
+    assert.deepEqual(sentToTalk(h), ["The work line reached the 2-step limit per turn this turn and was cut short. It was given no wrap-up step (today's model usage reached its limit); the last thing it wrote this turn: Checked the state twice, all normal\nIt has stopped; to have it carry on, pass it a message (tell_worker)."])
   })
 })

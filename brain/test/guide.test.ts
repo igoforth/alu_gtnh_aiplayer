@@ -447,12 +447,12 @@ describe.skipIf(skip)('the in-game guide: the work line and helpers', () => {
     const h = agents()
     await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
     const section =
-      '# In-game guide\nThis modpack comes with an in-game guide (the book players open with G in the game, 7 pages), and what read_guide reads is the same text the owner sees. It is a human-written guide for version 2.9, from around May 2026; for recipes and multiblock structures, the data exported from this client is what counts (find_recipes, find_structure).'
+      '# In-game guide\nThe in-game guide (the book players open with G, 7 pages; read_guide) was written by people for version 2.9, around May 2026; for recipes and multiblock structures, the data exported from this client is what counts (find_recipes, find_structure).'
     for (const llm of [h.llm, h.talk]) assert.ok(llm.requests[0]!.system.includes(`\n\n${section}\n\n`), llm.requests[0]!.system.slice(-600))
 
     const bare = agents({ guide: false })
     bare.llm.enqueue(reply('OK'))
     await hears(bare, told('Go to the storage'))
-    assert.equal(bare.llm.requests[0]!.system.includes('the in-game guide'), false)
+    assert.equal(bare.llm.requests[0]!.system.includes('# In-game guide'), false)
   })
 })

@@ -252,8 +252,8 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
     assert.equal(last({ canFly: true, flying: true }), 'flying')
     assert.equal(last({}, true), 'jump was not tapped twice: the body on the game server is older than that flight')
     assert.ok(last({})!.startsWith('started at'))
-    assert.ok(formatStatus({ name: 'Alu', online: true, canFly: true } as BotStatus).includes('able to fly (hold_keys with fly: true starts it)'))
-    assert.ok(formatStatus({ name: 'Alu', online: true, canFly: true, flying: true, onGround: false, aboveGround: 4 } as BotStatus).includes('flying (hold_keys: jump climbs, sneak sinks, fly: false ends it)'))
+    assert.ok(formatStatus({ name: 'Alu', online: true, canFly: true } as BotStatus).includes('able to fly (hold_keys)'))
+    assert.ok(formatStatus({ name: 'Alu', online: true, canFly: true, flying: true, onGround: false, aboveGround: 4 } as BotStatus).includes('flying (hold_keys)'))
   })
 
   it('hold_keys passes sprint and jumpAtEdge to the hold task and the result names them; go_to passes fly: false, which keeps a bot that may fly on foot, and nothing when it is not given', async ({ h }) => {
@@ -377,7 +377,7 @@ describe('the Cosmetic Armor screen: hiding worn armor', () => {
     assert.match((await modelCalls(h, 'press_key', {})).content, /- cos\.key\.openCosArmorInventory "Open Cosmetic Armor Inventory" \(Inventory\)/)
     const opened = await modelCalls(h, 'press_key', { key: COS })
     assert.match(opened.content, /^Pressed cos\.key\.openCosArmorInventory\.\nScreen "ContainerCosArmor" is open/)
-    assert.match(opened.content, /Its controls besides slots \(4; the names are the screen's own, use_control works them\):\n- hideArmor:head \[switch\]: off\n- hideArmor:chest \[switch\]: off\n- hideArmor:legs \[switch\]: off\n- hideArmor:feet \[switch\]: off/)
+    assert.match(opened.content, /Its controls besides slots \(4; use_control works them by name\):\n- hideArmor:head \[switch\]: off\n- hideArmor:chest \[switch\]: off\n- hideArmor:legs \[switch\]: off\n- hideArmor:feet \[switch\]: off/)
 
     await ok(modelCalls(h, 'use_control', { key: 'hideArmor:head' }), /- hideArmor:head \[switch\]: on\n- hideArmor:chest \[switch\]: off/)
     await ok(modelCalls(h, 'use_control', { key: 'hideArmor:feet', value: 'true' }), /- hideArmor:head \[switch\]: on\n- hideArmor:chest \[switch\]: off\n- hideArmor:legs \[switch\]: off\n- hideArmor:feet \[switch\]: on/)

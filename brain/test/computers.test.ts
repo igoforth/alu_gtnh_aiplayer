@@ -534,7 +534,7 @@ describe('a command left in the background', () => {
     const bg = await leaves({ pc, ctx })
     assert.equal(
       await ok(bg.res),
-      "Typed, and left running in the background as k3f9. When it ends, its exit status, stdout and stderr come to you by themselves and wake you (after 30 min at the latest, with what there is by then), so there is nothing to wait or poll for. Until then this computer's shell takes nothing else from computer_shell or computer_edit. computer_screen shows its screen; ctrl+alt+c there ends the command.",
+      "Typed, and left running in the background as k3f9. When it ends, its exit status, stdout and stderr come to you by themselves and wake you (after 30 min at the latest, with what there is by then). Until then this computer's shell takes nothing else from computer_shell or computer_edit. computer_screen shows its screen; ctrl+alt+c there ends the command.",
     )
     assert.deepEqual(bg.res.data, { finished: false, background: true, id: 'k3f9' })
     assert.deepEqual(bg.waitingFor, ['the command k3f9 left running on the computer at (4,64,9)'])

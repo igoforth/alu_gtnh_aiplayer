@@ -81,7 +81,7 @@ describe('prompts in English', () => {
     assert.equal(CJK.test(talk), false)
     const work = corePrompt('work', 'Alu')
     assert.ok(work.startsWith(`${commonPrompt('Alu')}\n\n# You are the work line\n`))
-    assert.match(work, /To the people in the game there is only one Alu\./)
+    assert.match(work, /each has its own conversation history, and neither can see the other's\./)
     assert.equal(work.includes('# Speaking style'), false)
     assert.equal(CJK.test(work), false)
     // A custom speaking style replaces the default one, and its {{name}} is filled too
@@ -122,7 +122,7 @@ describe('prompts in English', () => {
       '# Manuals\nHow each kind of job is done is written in the manuals, not here.',
       '\n- crafting: Read before making things.\n- base-layout (written by the owner): Read to find things in the base.\n- my-notes (written by you): What I learned about the furnace row.\n',
       "the owner's manuals win.",
-      '# In-game guide\nThis modpack comes with an in-game guide (the book players open with G in the game, 7 pages)',
+      '# In-game guide\nThe in-game guide (the book players open with G, 7 pages; read_guide)',
       '# Your name\nYour in-game name is Alu. Other names people may use for you: Lulu, Al.',
       '# Owners\nOnly these players can direct you: Steve, Alex.',
       '# This world\nYou are in the world "Test server". What follows was written by the owner for this world on the control panel',
@@ -145,7 +145,7 @@ describe('prompts in English', () => {
     const alone = buildSystemPrompt({ line: 'talk', persona: '', botName: 'Alu', aliases: [], owners: [], memory: [{ key: 'base', line: '- base: at (0,64,0)' }], guide: { pages: 1 }, environment: { name: '', rules: '' }, methods: [] })
     assert.match(alone, /\n# Your name\nYour in-game name is Alu\.\n/)
     assert.match(alone, /\n# Owners\nNo owner list is set: any player on the server can ask you for help\./)
-    assert.match(alone, /open with G in the game, 1 page\)/)
+    assert.match(alone, /open with G, 1 page; read_guide\)/)
     assert.match(alone, /\n# Base methods\n.*\n\(Nothing recorded yet\.\)\n/)
     assert.equal(alone.includes('# This world'), false)
     assert.equal(CJK.test(alone), false)
@@ -157,7 +157,7 @@ describe('prompts in English', () => {
     assert.match(system, /^You are the part of Alu's mind that she sent out to think about one thing\. Alu is a player/)
     assert.match(system, /Your step limit is 40 \(each model call is one step\)\./)
     assert.match(system, /For drawing drafts, see the design manual; for what a program can use and how it calls tools, see the programs manual\./)
-    assert.match(system, /what she decided herself\), .*You can only read it here; put anything that should be recorded or changed into the text you hand back\./)
+    assert.match(system, /You can only read memory, the todo list, manuals and base methods, not record anything; write whatever is worth recording into the text you hand back\./)
     assert.match(system, /- plate ← Bending Machine, from ingot \(set by the owner: one ingot per plate\)/)
     assert.match(system, /# Her memory \(read-only: this is the same one both lines see every turn\)\n\(Nothing remembered yet\)$/)
     assert.equal(CJK.test(system), false)
@@ -197,10 +197,10 @@ describe('prompts in English', () => {
       const part = summaryMessage('the note', range).content[0]!
       return part.type === 'text' ? part.text : ''
     }
-    assert.match(head({ from: 3, to: 9, turns: 7 }), /^\[Handoff note for earlier history: what happened in turns 3 to 9 \(7 turns\) was replaced by the note below, .* history\. This note covers events up to the end of turn 9, and every turn that follows the note is newer\. What you looked up .* keeping the last 14 days that have entries\), .*they are always there\.\]\nthe note$/)
+    assert.match(head({ from: 3, to: 9, turns: 7 }), /^\[Handoff note for earlier history: what happened in turns 3 to 9 \(7 turns\) was replaced by the note below\. This note covers events up to the end of turn 9, and every turn that follows the note is newer\. What you looked up .* \(the last 14 days that have entries\), .*by turn number, time or keyword\.\]\nthe note$/)
     assert.match(head({ from: 5, to: 5, turns: 1 }), /what happened in turn 5 \(a single turn\) was replaced/)
     assert.match(head({ from: 3, to: 9, turns: 7, unknownBefore: true }), /what happened in some earlier turns \(exactly which was not recorded at the time\), plus turns 3 to 9 \(7 turns\) was replaced/)
-    assert.match(head(), /what happened in some earlier turns \(exactly which was not recorded at the time\) was replaced .* history\. Every turn that follows the note is newer\. What you/)
+    assert.match(head(), /what happened in some earlier turns \(exactly which was not recorded at the time\) was replaced by the note below\. Every turn that follows the note is newer\. What you/)
     assert.equal(CJK.test(head({ from: 3, to: 9, turns: 7, unknownBefore: true })), false)
 
     // The record sent to the model that writes the note, and the note left when turns had to be dropped

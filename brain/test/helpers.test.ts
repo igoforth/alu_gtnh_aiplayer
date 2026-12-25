@@ -94,14 +94,14 @@ describe('helpers: the talk line asks', () => {
     await waitFor('the talk turn ended', () => h.talk.requests.length >= 2 && h.agent.talk.idle())
     assert.match(
       h.talk.toolResult(1, 'c1').content,
-      /^No answer yet: it has not finished after 0 s\. Helper h1 goes on with it \([01] of at most 40 steps so far\), and what it hands back comes to you as an event that wakes you\. Until then you do not have the answer: say so if someone is waiting, and do not guess it\. helper_status with id "h1" shows how far it is\.$/,
+      /^No answer yet: it has not finished after 0 s\. Helper h1 goes on with it \([01] of at most 40 steps so far\), and what it hands back comes to you as an event that wakes you\. helper_status with id "h1" shows how far it is\.$/,
     )
     await second.asked
     // From here on it is one of those thinking in the background
     assert.match(h.agent.helpers.access('talk').status(undefined, false), /^Thinking now \(1 of at most 3\):\n- h1: /)
     h.agent.handleEvent(chat('Steve', 'Alu well?'))
     await h.talk.asked(3)
-    assert.match(h.talk.lastUserText(2), /\nHelpers \(the ones you sent out to think things through; at most 3 think at once, and what each hands back when it is done wakes you\):\n {2}h1: thinking about step 2 /)
+    assert.match(h.talk.lastUserText(2), /\nHelpers thinking \(at most 3 at once; what each hands back wakes you\):\n {2}h1: thinking about step 2 /)
     await waitFor('the talk turn ended', () => h.agent.talk.idle())
     assert.equal(sawHelperEvent(h.talk), false)
 
@@ -111,7 +111,7 @@ describe('helpers: the talk line asks', () => {
     assert.match(seen, /\[For you to handle\]\n\[[\d:]+\] Helper h1, which you sent out, finished thinking \(2 steps, \d+ seconds?\)\.\n/)
     assert.ok(seen.includes(`  What you gave it (as you wrote it then): ${TASK}\n`))
     assert.ok(seen.includes(`  What it handed back (verbatim; only you can see it):\n${answer}\n`))
-    assert.match(seen, /\[Who is talking to you\] No one spoke to you this turn\./)
+    assert.match(seen, /\[Who is talking to you\] No one spoke to you this turn; /)
     await h.agent.whenIdle()
     assert.deepEqual([h.helperStore.get('h1')!.asked, h.helperStore.get('h1')!.status, h.llm.requests.length, h.talk.requests.length], [true, 'done', 0, 4])
   })
@@ -172,7 +172,7 @@ describe('helpers: the work line sends one out', () => {
 
     // After sending it off the work line's turn ends as usual, while the helper is still thinking
     await waitFor('the work turn ended', () => h.llm.requests.length >= 2 && h.agent.work.idle())
-    assert.match(h.llm.toolResult(1, 'c1').content, /^Helper h1 is thinking about it now \(at most 40 steps\)\. There is nothing to wait for: when it ends, what it wrote last comes to you whole, as an event that wakes you\. 1 of 3 helpers are thinking now\.$/)
+    assert.match(h.llm.toolResult(1, 'c1').content, /^Helper h1 is thinking about it now \(at most 40 steps\)\. What it wrote last comes to you when it ends, as an event that wakes you\. 1 of 3 helpers are thinking now\.$/)
     await first.asked
     assert.equal(h.agent.helpers.busy(), true)
     const req = h.helper!.requests[0]!
@@ -181,7 +181,7 @@ describe('helpers: the work line sends one out', () => {
     assert.ok(opening.type === 'text' && opening.text.startsWith(`[Your task] (written by the work line)\n${TASK}\n\n[Current state] (when you were sent out)\n`), JSON.stringify(opening))
 
     // The work line's "current state" lists the helper it sent; the talk line's doesn't
-    const HELPERS_LINE = /\nHelpers \(the ones you sent out to think things through; at most 3 think at once, and what each hands back when it is done wakes you\):\n {2}h1: thinking about step 1 \(40-step limit\), \d+ seconds so far: "The owner Steve wants 64 steel plates and asks whether the s…"\n/
+    const HELPERS_LINE = /\nHelpers thinking \(at most 3 at once; what each hands back wakes you\):\n {2}h1: thinking about step 1 \(40-step limit\), \d+ seconds so far: "The owner Steve wants 64 steel plates and asks whether the s…"\n/
     h.agent.handleEvent(told('Fetch the steel ingots meanwhile'))
     await h.llm.asked(3)
     assert.match(h.llm.lastUserText(2), HELPERS_LINE)
@@ -189,7 +189,7 @@ describe('helpers: the work line sends one out', () => {
     h.agent.handleEvent(chat('Steve', 'Alu what are you doing'))
     await h.talk.asked(1)
     await waitFor('the talk turn ended', () => h.agent.talk.idle())
-    assert.ok(h.talk.requests.every((_, n) => !h.talk.lastUserText(n).includes('Helpers (the ones you sent out')))
+    assert.ok(h.talk.requests.every((_, n) => !h.talk.lastUserText(n).includes('Helpers thinking (')))
 
     assert.equal(h.llm.requests.length, 3)
     first.answer()
@@ -198,7 +198,7 @@ describe('helpers: the work line sends one out', () => {
     assert.match(seen, /\[[\d:]+\] Helper h1, which you sent out, finished thinking \(2 steps, \d+ seconds?\)\.\n/)
     assert.ok(seen.includes(`  What you gave it (as you wrote it then): ${TASK}\n`))
     assert.ok(seen.includes(`  What it handed back (verbatim; only you can see it):\n${answer}\n`), 'the text handed back is there in full')
-    assert.equal(seen.includes('Helpers (the ones you sent out'), false)
+    assert.equal(seen.includes('Helpers thinking ('), false)
     await h.agent.whenIdle()
     assert.deepEqual([h.agent.helpers.busy(), h.llm.requests.length], [false, 4])
     // It went to the line that sent it: the talk line never got the event, and not a sentence was said in the game

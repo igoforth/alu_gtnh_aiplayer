@@ -57,7 +57,7 @@ describe('agent: showing images to the model', () => {
       assert.equal(JSON.stringify(req.messages).includes(image.data), false)
       const old = toolResults(req).find((r) => r.toolCallId === 'look')!
       assert.equal(old.images, undefined)
-      assert.match(old.content, /^\[picture seen earlier, no longer attached: iso view from the southeast corner of the world at x 6\.\.14, y 61\.\.72, z -8\.\.0\. Ask for it again if you need to look at it once more\.\]\nPicture of x 6\.\.14/)
+      assert.match(old.content, /^\[picture seen earlier, no longer attached: iso view from the southeast corner of the world at x 6\.\.14, y 61\.\.72, z -8\.\.0\]\nPicture of x 6\.\.14/)
     }
     // The history on disk has no picture content either (so it isn't sent after a restart)
     const saved = fs.readFileSync(path.join(h.dir, 'history.json'), 'utf8')

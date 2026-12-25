@@ -9,10 +9,8 @@
 # 怎么查
 - 库函数 list_quest_lines：各章节有多少任务，主人完成了多少、现在能做的有多少。看整体进度用它。它不在工具清单里，用 run_program 写一行程序调：`return (await tool("list_quest_lines", {})).text`。
 - find_quests：按词搜（任务名或说明里出现的词）、按章节筛（line 给章节名的一部分）、按状态筛，三样可以混着用，也可以只给状态。state 是 "available"（已经解锁还没完成，也就是现在能做的）、"complete"（做完的）、"locked"（前置没满足的）、"unclaimed"（做完了、奖励还没领的）。结果一次一页，开头写着一共多少个、这是第几页，要往后看就传 page。标着 (main) 的是主线任务。
-- get_quest：一个任务的详情：所在章节、前置任务（完成没）、每个子任务要什么、奖励、说明。id 用搜索结果里的。
 - 进度默认看主人的。要看别人的就传 player；看你自己的，player 写你自己的名字。
 - get_quest 给了 player 时，每个子任务后面写着它对这个人做完没有、数到几个（[not done; so far 3/9, 0/5] 这样，一样物品一个数）；挑一样的奖励写着他现在选了第几样。子任务是 task 1、task 2……，挑一样的奖励的选项是 option 1、option 2……，quest_book 用的就是这些编号。
-- find_quests 的结果里，行尾的 {hand in}、{tick}、{pick one} 是这个任务有要在书里亲手按的：要交东西（按“检测/提交”才会被收走）、要打勾、奖励要挑一样。
 
 # 你自己的任务书
 - 任务书的界面只在玩家的游戏客户端里画，服务器上没有，所以拿着任务书 open_screen 打不开，press_key 里也没有它的键。它上面的按钮你用 quest_book 按，按的都是你自己的：

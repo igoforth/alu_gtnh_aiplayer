@@ -192,7 +192,7 @@ const NOTE_WORD: Record<WorkerNote, string> = {
  * The work line carries on by itself: both the result of handing over a job and the state say this fact, so the talk
  * line needn't come back to urge it.
  */
-const SELF_WAKE = 'When a task or routine it started ends, the worker is woken by itself and carries on; nothing has to remind it.'
+const SELF_WAKE = 'It is woken by itself when its task or routine ends.'
 const MIGRATION_NOTE = N_(
   'The brain has been upgraded: "talking to people" and "operating the body" are now two separate lines, and you are the work line. The history before this point was left from before the upgrade, when there was only one line, so it has records of you speaking to players directly with say and whisper. Now the talk line is the one that speaks to players: what you want people to know, send with report, or leave in the text at the end of a turn.',
 )
@@ -827,8 +827,8 @@ export class Lines {
     this.work.handleEvent(ev, spinning ? { background: true } : {})
     const listening =
       heard === 'all'
-        ? `You are listening to every report on this job${reports === undefined ? ' (as chosen earlier)' : ''}: each report call of the worker wakes you, as do its questions and what it leaves when it has stopped. That lasts until it has stopped, or a tell_worker says reports: "questions".`
-        : 'You are listening for questions only: its questions, and what it leaves when it has stopped, wake you; its plain reports reach you as background.'
+        ? `Every report on this job wakes you${reports === undefined ? ' (as chosen earlier)' : ''}, until the worker has stopped or a tell_worker says reports: "questions".`
+        : 'Only its questions and what it leaves when it has stopped wake you; plain reports are background.'
     if (spinning) return `Delivered, but it does not wake the worker. ${SPINNING} ${listening}`
     const when = before.model.outage
       ? `The worker's model interface is failing (${before.model.outage.lastError}); it takes this up when the interface works again.`
@@ -839,7 +839,7 @@ export class Lines {
           : 'The worker was idle and starts on it now.'
     const quotes =
       said.length > 0
-        ? `Attached as they were said: ${said.length} line(s) from the people who woke you this turn, with where they stood.`
+        ? `Attached verbatim: ${said.length} line(s) said to you this turn, with where the speakers stood.`
         : saidBefore
           ? 'What was said to you this turn went with your earlier tell_worker; it was not attached again.'
           : 'Nothing was attached: no one spoke to you this turn.'
@@ -977,10 +977,10 @@ export class Lines {
     this.saveLinks({ ...this.links, ...(kind === 'question' ? { waiting: { text, since: now } } : {}), lastReport: { type: kind, text, time: now } })
     this.talk.handleEvent({ type: 'worker', time: now, kind, text, ...(progress && waiting !== undefined ? { waiting } : {}), ...(heard ? { heard: true } : {}) }, spinning ? { background: true } : {})
     if (spinning) return `Sent, but it does not wake the talk line. ${SPINNING}`
-    if (heard) return 'Sent, and it wakes the talk line now: it is listening to every report on this job, and can act on this while you carry on. Nothing comes back unless it has something to tell you; when you need an answer, send a question.'
-    if (kind === 'report') return 'Sent. It does not wake the talk line, which is listening for questions only on this job: it reads this the next time it is woken (someone speaks to it, you ask a question, you stop and leave a note). When you need an answer, or it has to act on this now, send a question.'
+    if (heard) return 'Sent, and it wakes the talk line now (it is listening to every report on this job). When you need an answer, send a question.'
+    if (kind === 'report') return 'Sent as background: the talk line is listening for questions only on this job and reads this when it is next woken. When you need an answer, or it has to act on this now, send a question.'
     return kind === 'question'
-      ? 'Sent to the talk line as a question. The answer comes back as a message from the talk line: at your next step if you are still working, or by waking you if your turn has ended. It can take a while when your owner has to be asked.'
+      ? 'Sent to the talk line as a question. The answer comes back as a message from the talk line; it can take a while when your owner has to be asked.'
       : 'Sent to the talk line.'
   }
 
@@ -1075,8 +1075,8 @@ export class Lines {
       // as that ends it is woken by itself, a fact written here for the talk line
       const waitingFor =
         own.length > 0
-          ? _('Work line: still at work, not thinking right now — waiting for a task it started to end. Once the task ends (done, failed or canceled) it is woken by itself and carries on; no reminder is needed.')
-          : _('Work line: still at work, not thinking right now — waiting for a routine it started to end. Once the routine ends (done, failed or canceled) it is woken by itself and carries on; no reminder is needed.')
+          ? _('Work line: at work, waiting for a task it started to end (it is woken by itself then).')
+          : _('Work line: at work, waiting for a routine it started to end (it is woken by itself then).')
       const pending = state.pending === 0 ? '' : state.pending === 1 ? _('1 event has just arrived; it starts thinking right away.') : _('{{count}} events have just arrived; it starts thinking right away.', { count: state.pending })
       lines.push(sentences(waitingFor, pending))
     } else {
@@ -1091,7 +1091,7 @@ export class Lines {
               ? _('its last turn (turn {{turn}}) broke off on a model interface error {{ago}}', { turn: last.id, ago: ago(now, last.endedAt) })
               : _('its last turn (turn {{turn}}) ended {{ago}}', { turn: last.id, ago: ago(now, last.endedAt) })
       const pending = state.pending === 0 ? '' : state.pending === 1 ? _('1 event has just arrived; it starts right away.') : _('{{count}} events have just arrived; it starts right away.', { count: state.pending })
-      lines.push(sentences(_('Work line: idle, not thinking ({{how}}); no task of its own is on the body and no routine is running.', { how }), pending))
+      lines.push(sentences(_('Work line: idle ({{how}}).', { how }), pending))
     }
     if (state.turn && state.pending > 0) {
       lines.push(`  ${state.pending === 1 ? _('It sees 1 newly arrived event at its next step.') : _('It sees {{count}} newly arrived events at its next step.', { count: state.pending })}`)

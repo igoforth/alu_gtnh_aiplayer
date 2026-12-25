@@ -10,16 +10,16 @@
 
 在小队里，保存的分析放在共享目录：`list` 和 `read` 能看到每个机器人的。
 
-需要规划“每秒生产多少、要几台机器、各路物品/流体流量和耗电多少”，或比较几种配置时看。用库函数 `planner`，两条线、查想子思维和 `run_program` 都能调。它保存的是大脑端的静态分析，不是游戏任务；构图、求解、查看和导出都不会放机器、拿材料、改基地做法或启动身体任务。无需客户端，不需要先让主人画图或导入文件。
+用库函数 `planner`，两条线、查想子思维和 `run_program` 都能调。它保存的是大脑端的静态分析：里面没有一样会放机器、拿材料、改基地做法或启动身体任务，无需客户端，也不用导入文件。
 
 # 从目标到方案
 
 1. 用 `find_recipes` 自己选配方和路线。这里不自动搜索整条最优路线。
 2. `planner {action:"describe", refs:[配方编号,…]}` 取得本地配方的原版英文数据、稳定来源签名、端口、机型选项和必要设置。省略 refs 则看能力说明和完整可计算的原生示例。
 3. 用返回的 `data.projectTemplate` 起步，或自行构造原生 `FactoryProject`：配方放在 `recipes`，机器放在 `nodes`，原料来源/产物目标放在 `storages`，流量连线放在 `edges`。自己确定目标、原料供给上限、机器上限、共享机器和机型参数。模板没有替你连好所有原料和产物。
-4. `planner {action:"solve", project:原生对象}`。读摘要中的状态、未满足目标、shortfalls、外部输入假设、forced flows 和诊断，再看机器和流量详情。保存成功只说明分析记录落盘，不表示目标已满足，更不是现场已经有产能。
+4. `planner {action:"solve", project:原生对象}`。读摘要中的状态、未满足目标、shortfalls、外部输入假设、forced flows 和诊断，再看机器和流量详情。
 5. 复制/修改图和约束，再 solve；可带 `parentId:旧记录ID`。每次得到新记录，旧图和旧结果保留，不能通过这个工具覆盖或修改旧方案。
-6. 给主人的解释用中文；内部计算继续用原版英文标识、字段和数据。确定方案后另查现场、库存、供电/供汽、管路与机器成型，再走已有材料/执行工具。静态预测不代替现场验收。
+6. 给主人的解释用中文；内部计算继续用原版英文标识、字段和数据。确定方案后另查现场、库存、供电/供汽、管路与机器成型，再走已有材料/执行工具。
 
 # 调用与完整数据
 
@@ -42,10 +42,10 @@ return {
 ```
 
 - `describe`：可选 `refs`（一次最多 50 个）、`machineHandlerId`（准确的原版标识）。`data.recipes` 每项含 `recipe`、`nodeTemplate`、`ports`、`prerequisites`、`provenance`、`machineOptions` 和 `issues`；`data.projectTemplate` 能直接拿来改。
-- `solve`：给完整 `project` 对象，不是路径。可选 `parentId`、`timeoutMs`（默认 30000，最多 120000；输入检查、本地绑定准备、排队和求解共用这一个时限）、`allowStaleBindings`（默认 false）。data 是保存的完整记录：原图 `project`、实际校验输入 `preparedProject`、本地配方/数据版本快照 `provenance`、引擎来源和本次运行凭据 `engine`、原生结果 `report`、解释 `explanation`、诊断和错误。过大、JSON/结构预算不合格、调用前已取消的请求会在准备之前拒绝，不保存大载荷；已有安全快照后发生的超时/取消/拒绝会保存失败经过。若返回了记录 ID，失败经过能重读，不把它当成功计算。
+- `solve`：给完整 `project` 对象，不是路径。可选 `parentId`、`timeoutMs`（默认 30000，最多 120000；输入检查、本地绑定准备、排队和求解共用这一个时限）、`allowStaleBindings`（默认 false）。data 是保存的完整记录：原图 `project`、实际校验输入 `preparedProject`、本地配方/数据版本快照 `provenance`、引擎来源和本次运行凭据 `engine`、原生结果 `report`、解释 `explanation`、诊断和错误。过大、JSON/结构预算不合格、调用前已取消的请求会在准备之前拒绝，不保存大载荷；已有安全快照后发生的超时/取消/拒绝会保存失败经过。返回了记录 ID 的失败经过能重读。
 - `read`：给 `id`，可选 `section`（默认 summary）、`offset`（默认 0）、`limit`（默认 25，最多 200）。返回 `items/total/more/nextOffset`。只要 more 为 true，就用 nextOffset 继续读。摘要在每一页重复安全相关事实，即使那一页已没有条目。
 - `list`：同样用 offset/limit 翻页，最新记录在前。目录只返回状态、目标/未满足/外部流/诊断计数、能耗数字与有标记的名称/错误预览，不带整张图或完整 explanation；详情用 read/export。
-- `export`：给 `id`。`data.record` 是完整结构，`data.json` 是完整 JSON 文本，`data.filename` 是下载建议名。没有任意本地路径参数，也不会偷偷导入文件。
+- `export`：给 `id`。`data.record` 是完整结构，`data.json` 是完整 JSON 文本，`data.filename` 是下载建议名。
 
 可读的 section：
 
@@ -63,7 +63,7 @@ return {
 | project / preparedProject | 原图 / 交给引擎的图 |
 | native / record | 完整原生报告 / 完整记录 |
 
-`project/preparedProject/native/record/summary` 是 JSON-pointer 叶子分页：每条 `{path,value}`，空对象/数组也保留。想直接操作原来的嵌套对象，用 export 的 data.record；不必自己拼叶子。文字预览太长会明确说明哪些条目只在 data 中，原始 data 和磁盘结果不会截尾。程序应取需要的字段返回，避免 `run_program` 自己的返回文字上限；尤其不要只看一长段 JSON 的开头而漏掉最后的警告。
+`project/preparedProject/native/record/summary` 是 JSON-pointer 叶子分页：每条 `{path,value}`，空对象/数组也保留。想直接操作原来的嵌套对象，用 export 的 data.record；不必自己拼叶子。文字预览太长会说明哪些条目只在 data 中。程序应取需要的字段返回，避免 `run_program` 的返回文字上限。
 
 # 查原版英文参数
 
@@ -94,9 +94,9 @@ return {
 - 负载 0.35 台表示这条工艺用到一台的 35% 产能，不是可以造 0.35 台。整数建造需求是容量建议，不是现场可用台数；多方块成型和供电仍要查。
 - 能耗看清口径：`averageEuT` 是按负载加权的实际平均；`buildPeakEuT` 是建议整数设备满速运行所需的总功率，共享机组取节中最大运行功率，调度可能降低同时峰值。保留的原版 `totalEuT` 在 Build 模式是名牌总值，在 Solve/Plan 模式按原版缩放，不能通当平均值。`energy` 页保留每节原生 voltage/amps/hatches 和蒸汽报告；`averageSteamMbPerSecond/buildPeakSteamMbPerSecond` 是平均/整数设备满速汽耗，蒸汽机 0 EU/t 不表示不用能源。
 - 概率产物是长期期望产量，短批次不会保证收齐。实际有限批次备料用 `total_materials` 等工具；产线计算与有限材料树互补。
-- `satisfied` 是在列出的静态假设下满足目标；`needs-external-supply` 还依赖外部供料；`requires-forced-flow` 表示求解器在机器端口补料或排料，检查 `forcedFlows` 并在图中补上来源或去向；`unmet/infeasible/unanchored/invalid/failed` 按摘要和诊断处理。求解 Promise 正常返回、原生 `solved:true`、保存了 ID，都不足以替代这些条件检查。
+- `satisfied` 是在列出的静态假设下满足目标；`needs-external-supply` 还依赖外部供料；`requires-forced-flow` 表示求解器在机器端口补料或排料，检查 `forcedFlows` 并在图中补上来源或去向；`unmet/infeasible/unanchored/invalid/failed` 按摘要和诊断处理。光有保存的 ID 或原生 `solved:true`，不说明这些条件已满足。
 - 本地 ref 是当前配方文件的行号。绑定记录保留完整配方签名和数据版本，再算时会核对；变更后重新 describe 更新绑定，或明确设置 allowStaleBindings 按旧快照假设算。原版/自写配方也能算，但标为 `declared-unverified`，不声称与本服匹配。
-- 超时、引擎忙、取消或错误：看错误码；没有报告就没有计算结论。减少图规模、改约束或合理增大时限后再算，得到的是另一条记录。run_program 也有自己的时限；长计算可直接调 planner，不要误把程序超时当引擎成功。
+- 超时、引擎忙、取消或错误：看错误码；没有报告就没有计算结论。减少图规模、改约束或合理增大时限后再算，得到的是另一条记录。run_program 有自己的时限；长计算可直接调 planner。
 
 给主人汇报：先说目标是否达到、还缺哪路持续输入或哪项约束；再给机器数量、稳态流量、耗电和主要假设；最后给你建议的下一步现场核查。中文名只作显示附注，原版计算身份保留。
 

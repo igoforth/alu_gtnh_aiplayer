@@ -543,7 +543,7 @@ function entityText(e: EntityInfo): string {
 export const inspectEntity: Tool = {
   name: 'inspect_entity',
   description:
-    'One player or creature right now: where it is, what it holds and the armor it wears. For a player also which way they face, the block their crosshair is on and the containers in front of them: what "this", "that chest", "in front of me" point at. Chat carries only where the speaker stood. "entity": a creature from list_entities; "detail" adds its saved data.',
+    'One player or creature right now: where it is, what it holds and the armor it wears. For a player also which way they face, the block their crosshair is on and the containers in front of them (chat carries only where the speaker stood). "entity": a creature from list_entities; "detail" adds its saved data.',
   inputSchema: obj({
     player: str('Player name.'),
     entity: obj({ uuid: must(str()), dim: must(int()) }),

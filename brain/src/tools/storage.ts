@@ -138,10 +138,10 @@ function pages(total: number, size: number): number {
 }
 
 /** Said under a page of several containers when some have more kinds than a line shows. */
-const MORE_KINDS_NOTE = 'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 goes through all of it a page at a time, and "query" lists only the kinds that match (in a program, r.data.containers has every kind).'
+const MORE_KINDS_NOTE = 'Where a line ends in "… more kinds": list_containers with "at" that container and radius 0 goes through all of it a page at a time, and "query" lists only the kinds that match (in a program, r.data.containers has every kind).'
 
 /** Said under a whole container whose listing marks stacks with data. */
-export const DATA_SLOTS_NOTE = '<data: slot N> marks stacks that carry data of their own (a tool\'s parts and statistics, what a stick or cell holds): inspect_item with "at" this container and those slots reads it.'
+export const DATA_SLOTS_NOTE = '<data: slot N> marks stacks that carry data of their own: inspect_item with "at" this container and those slots reads it.'
 
 export const listContainers: Tool = {
   name: 'list_containers',

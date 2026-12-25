@@ -14,7 +14,7 @@ const it = base.extend('h', () => makeAgent())
 
 /** The line for the model that says "which manuals' contents are still in this conversation". */
 function manualLine(userText: string): string {
-  return userText.split('\n').find((l) => l.startsWith('Manuals:')) ?? ''
+  return userText.split('\n').find((l) => l.startsWith('Manuals in this conversation:')) ?? ''
 }
 
 describe('manuals: the prompt lists only a table, and they are read when needed', () => {
@@ -33,9 +33,9 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
       assert.equal(system.includes('The storage is around (100,64,200)'), false)
       assert.equal(/needsClimbingBlocks|maxFillDepth|craftingTool|Tinkers/.test(system), false)
     }
-    assert.match(work, /read it with read_manual first, then act/)
+    assert.match(work, /Before one of the kinds of things below, read its manual with read_manual, unless "Current state" says its text is still in this conversation\./)
     assert.match(talk, /the work line reads them itself before it acts\. When you need to answer questions about such things, or want to give the work line clearer instructions, you can read them with read_manual\./)
-    assert.equal(talk.includes('read it with read_manual first, then act'), false)
+    assert.equal(talk.includes('read its manual with read_manual'), false)
   })
 
   it('How long the Chinese system prompts may get: the core of each line, and the whole prompt with the table of manuals', async () => {
@@ -89,12 +89,12 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
     const talk = h.talk.requests[0]!.system ?? ''
     const facts =
-      "- If a step only writes text and calls no tool, the turn ends there. If you said \"I'll check\" but called no tool in that step and handed nothing to the work line, nobody will follow up afterwards."
+      "- A step that only writes text ends the turn: if you said \"I'll check\" without calling a tool or handing work off, nobody follows up."
     const steps =
-      "- When an answer takes longer than the wait, ask returns saying so; the helper goes on, and what it hands back wakes you. Until then you do not have the answer: tell whoever is waiting that you are finding out, say only what you hold, and let that helper finish (helper_status shows how far it is or stops it). Work that needs hands goes to the work line with tell_worker, and so does a lookup that is part of a job it already has. Your step limit per turn is 12 (at the limit you get one more step to wrap up, talking only), and the work line's is 80."
+      "- Until a late answer arrives you do not have it: tell whoever is waiting that you are finding out, and say only what you hold. Work that needs hands goes to the work line with tell_worker, and so does a lookup that is part of a job it already has. Your step limit per turn is 12 (at the limit you get one more step to wrap up, talking only), and the work line's is 80."
     assert.ok(talk.includes(facts), talk.slice(0, 1800))
     assert.ok(talk.includes(steps), talk.slice(0, 3600))
-    assert.equal((h.llm.requests[0]!.system ?? '').includes('the turn ends there'), false)
+    assert.equal((h.llm.requests[0]!.system ?? '').includes('ends the turn'), false)
     // When nobody gives these two numbers the defaults are used: 20 and 60
     assert.match(corePrompt('talk', 'Alu'), /Your step limit per turn is 20 \(at the limit you get one more step to wrap up, talking only\), and the work line's is 60\./)
   })
@@ -133,7 +133,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     assert.ok(
       talk.slice(common.length).startsWith(
         '\n\n# You are the talk line\n- **The text you write is seen only by the owner, on the panel**; nobody in the game sees it. When the owner talks to you from the panel, writing text is how you reply to them.\n' +
-          '- To speak in the game, use say (public chat, everyone sees it), whisper (only that person sees it) or share_waypoint (a place, posted in public chat, which people save to their map with one click). When a person needs to find a place (where you are, where you built or left something, a place the work line reported to you), share it once with share_waypoint, named as they would look for it; its note can be your whole answer, and afterwards you call the place by its name. A place meant for one person only goes by whisper, with the coordinates. Other bots have no map: whisper them the coordinates and the dimension.\n' +
+          '- To speak in the game, use say (public chat, everyone sees it), whisper (only that person sees it) or share_waypoint (a place, posted in public chat, which people save to their map with one click). When a person needs to find a place (where you are, where you built or left something, a place the work line reported to you), share it once with share_waypoint, named as they would look for it. A place meant for one person only goes by whisper, with the coordinates. Other bots have no map: whisper them the coordinates and the dimension.\n' +
           "- The work line can't see the text you write either: to reply to it, hand it a job or answer its questions, use tell_worker.\n",
       ),
     )
@@ -143,14 +143,14 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     assert.match(talk, /stop_work stops everything at once/)
     assert.equal(talk.includes('# Work is done through tasks'), false)
     assert.ok(work.slice(common.length).startsWith('\n\n# You are the work line\n- You operate the body with tools. The talk line is the one that talks to players'))
-    assert.match(work, /The text you leave at the end of a turn goes to the talk line automatically/)
+    assert.match(work, /The text you leave at the end of a turn goes to the talk line, which passes it on to people/)
     // Both lines are told the same fact (not an order): when a task or routine the work line started ends, it goes on
     // by itself; what it leaves while still working is only background, and only what it leaves once it has stopped
     // wakes the talk line
-    assert.match(talk, /When a task or routine the work line started ends, the work line is woken automatically to carry on; nobody needs to remind it\. Messages it leaves while it is still working reach you only as background, and so do its plain reports, unless you handed the job over with reports: "all" \(tell_worker\): then each report wakes you, for a job where you act on what it finds as it goes\. When it stops or asks a question, that shows up under "For you to handle" either way\./)
+    assert.match(talk, /When a task or routine the work line started ends, it is woken automatically to carry on; nobody needs to remind it\. Its questions and what it leaves when it stops show up under "For you to handle"; its plain reports and what it leaves midway are background, unless you handed the job over with reports: "all"\./)
     // When public chat wakes it, and that listening for a reply is its own choice
-    assert.match(talk, /\n- Chat wakes you when it has your name in it\. When a say or whisper of yours asks a player something, or you expect them to continue, add listen to it: then their reply wakes you without your name\. A listen covers one reply: it ends with the turn that reply wakes, or when the wait your owner set runs out, so add it again each time you ask\. "Current state" shows who you are listening for\. Whispers from your owners and panel messages always wake you\.\n/)
-    assert.match(work, /A message you leave while a task or routine you started is still running reaches the talk line only as background and does not wake it; only a message you leave once you have stopped \(no task of yours on the body and no routine running\) wakes it\./)
+    assert.match(talk, /\n- Chat wakes you when it has your name in it\. When a say or whisper of yours asks a player something, or you expect them to continue, add listen to it: then their reply wakes you without your name\. A listen covers one reply, or lasts until the wait your owner set runs out: add it again each time you ask\. Whispers from your owners and panel messages always wake you\.\n/)
+    assert.match(work, /It wakes the talk line only once you have stopped \(no task of yours on the body, no routine running\); for anything worth saying midway, use report, /)
     assert.match(work, /# Work is done through tasks/)
     assert.equal(work.includes('# Speaking style'), false)
     // The prompt doesn't present tools only the other line has as "yours": the work line's doesn't mention
@@ -173,17 +173,17 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
   it('A manual that was read: the "Current state" of every later turn says that its text is still in the conversation; once the owner changes that manual it no longer counts as read', async ({ h }) => {
     h.llm.enqueue(reply('', [{ name: 'read_manual', input: { name: 'blueprint' } }]), reply(''))
     await hears(h, told('Build a house by the blueprint'))
-    assert.equal(manualLine(h.llm.lastUserText(0)), "Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job.")
+    assert.equal(manualLine(h.llm.lastUserText(0)), 'Manuals in this conversation: none; read_manual before you start a kind of job.')
     // The tool result is the whole manual
     assert.match(h.llm.lastUserText(1), /^Manual "blueprint": /)
 
     await hears(h, told('Put it at 100 64 200'))
-    assert.equal(manualLine(h.llm.lastUserText(2)), 'Manuals: the text of blueprint is still in this conversation, so no need to read it again; read_manual the others before you use them.')
+    assert.equal(manualLine(h.llm.lastUserText(2)), 'Manuals in this conversation: blueprint; read_manual the others before you use them.')
 
     // The owner changed this manual on the panel: the copy the model has is the old one
     h.manuals.save({ name: 'blueprint', summary: 'Before building a house (the rules of our server).', body: 'Always ask me first, no clearing on your own.' })
     await hears(h, told('Go ahead'))
-    assert.equal(manualLine(h.llm.lastUserText(3)), "Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job.")
+    assert.equal(manualLine(h.llm.lastUserText(3)), 'Manuals in this conversation: none; read_manual before you start a kind of job.')
   })
 
   it('The talk line can read manuals too; it doesn\'t act, so its state doesn\'t have the sentence "read before you start", and only mentions the ones it read that are still there', async ({ h }) => {
@@ -192,10 +192,10 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     assert.equal(manualLine(h.talk.lastUserText(0)), '')
     assert.match(h.talk.lastUserText(1), /^Manual "crafting": /)
     await hears(h, chat('Steve', 'Alu in more detail'))
-    assert.equal(manualLine(h.talk.lastUserText(2)), 'Manuals: the text of crafting is still in this conversation.')
+    assert.equal(manualLine(h.talk.lastUserText(2)), 'Manuals in this conversation: crafting.')
     // Each line has a context of its own: the talk line having read it doesn't mean the work line has
     await hears(h, told('Make a blade'))
-    assert.equal(manualLine(h.llm.lastUserText(0)), "Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job.")
+    assert.equal(manualLine(h.llm.lastUserText(0)), 'Manuals in this conversation: none; read_manual before you start a kind of job.')
   })
 
   it("Once history compaction has folded an earlier manual's text into the handoff note, it no longer counts as read, while the one read most recently is still there", async () => {
@@ -208,7 +208,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     h.llm.enqueue(reply('', [{ name: 'read_manual', input: { name: 'base-layout' } }]), reply(''))
     await hears(h, told('Alu where is the storage'))
     await hears(h, told('Alu got it?'))
-    assert.match(manualLine(h.llm.lastUserText(2)), /^Manuals: the text of base-layout is still in this conversation/)
+    assert.match(manualLine(h.llm.lastUserText(2)), /^Manuals in this conversation: base-layout/)
     h.llm.enqueue(reply('', [{ name: 'read_manual', input: { name: 'machine-list' } }]), reply(''))
     await hears(h, told('Alu where is the lathe'))
 
@@ -217,7 +217,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     await hears(h, told('Alu tell me again where the storage is'))
     const lastTurn = h.llm.requests.findLast((r) => r.tools.length > 0)!
     const lastIndex = h.llm.requests.indexOf(lastTurn)
-    assert.equal(manualLine(h.llm.lastUserText(lastIndex)), 'Manuals: the text of machine-list is still in this conversation, so no need to read it again; read_manual the others before you use them.')
+    assert.equal(manualLine(h.llm.lastUserText(lastIndex)), 'Manuals in this conversation: machine-list; read_manual the others before you use them.')
     const sent = JSON.stringify(lastTurn.messages)
     assert.equal(sent.includes('Rows and rows of chests'), false, 'the old manual text is gone from what the model sees')
     assert.ok(sent.includes('The base-layout manual was read before.'))

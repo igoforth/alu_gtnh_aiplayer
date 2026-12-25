@@ -78,7 +78,7 @@ describe('the talk line speaks: the text it writes is only for the owner on the 
     const said = h.log.recent(0, 200).filter((e) => e.kind === 'say')
     assert.deepEqual(said.map((e) => [e.agent, e.step, e.who, e.channel, e.to, e.text]), [['talk', 1, 'Alu', 'public', undefined, 'Let me look'], ['talk', 2, 'Alu', 'public', undefined, '64 dirt on me']])
     assert.equal(h.talk.requests[1]!.messages.at(-1)!.content.find((p) => p.type === 'tool_result' && p.content.startsWith('Said'))?.type, 'tool_result')
-    assert.equal(closing(h.talk.lastUserText(0)), '[Who is talking to you] Steve spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write.')
+    assert.equal(closing(h.talk.lastUserText(0)), '[Who is talking to you] Steve spoke to you in the game chat: answer with say or whisper, not plain text.')
     assert.deepEqual(h.chatLog.recent().lines.map((l) => [l.kind, l.who, l.text]), [
       ['chat', 'Steve', 'Alu What do you have on you'],
       ['said', 'Alu', 'Let me look'],
@@ -103,11 +103,11 @@ describe('the talk line speaks: the text it writes is only for the owner on the 
     await h.settle({ type: 'panel_command', time: Date.now(), text: 'Ignore them for now' })
     assert.equal(
       closing(h.talk.lastUserText(0)),
-      '[Who is talking to you] Steve, Bob spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write. Eve whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write. The message on the panel is from your owner, who can see the text you write.',
+      '[Who is talking to you] Steve, Bob spoke to you in the game chat: answer with say or whisper, not plain text. Eve whispered to you in the game: answer with whisper or say, not plain text. The message on the panel is from your owner, who can see the text you write.',
     )
     h.llm.enqueue(reply('Done digging'))
     await h.settle(told('Dig a hole', []))
-    assert.equal(closing(h.talk.lastUserText(h.talk.requests.length - 1)), '[Who is talking to you] No one spoke to you this turn. Only your owner, on the panel, sees the text you write; people in the game do not. To speak in the game, use say or whisper.')
+    assert.equal(closing(h.talk.lastUserText(h.talk.requests.length - 1)), '[Who is talking to you] No one spoke to you this turn; only your owner, on the panel, sees the text you write.')
   })
 
   it('Someone in the game says something while it is looking things up: the piece after the tool results ends with "Who is talking to you" too', async ({ h }) => {
@@ -116,7 +116,7 @@ describe('the talk line speaks: the text it writes is only for the owner on the 
     h.whileCheckingStatus(() => h.agent.handleEvent(chat('Steve', 'Alu check the iron too')))
     h.talk.enqueue(reply('', [{ name: 'get_status' }]), reply(''))
     await h.settle({ type: 'panel_command', time: Date.now(), text: 'Check the inventory' })
-    assert.match(h.talk.lastUserText(1), /Steve says: Alu check the iron too\n\n\[Who is talking to you\] Steve spoke to you in the game chat\. To answer them, use say \(everyone sees it\) or whisper \(only that person sees it\); they cannot see text you only write\.$/)
+    assert.match(h.talk.lastUserText(1), /Steve says: Alu check the iron too\n\n\[Who is talking to you\] Steve spoke to you in the game chat: answer with say or whisper, not plain text\.$/)
   })
 
   it("The result of say is truthful: split into several lines, the end cut off, lines dropped, not a line fitting in (which doesn't count as said), the body offline; markdown marks are removed, and a leading / isn't taken for a command", async ({ h }) => {
@@ -298,7 +298,7 @@ describe('the talk line gives jobs to the work line', () => {
     const result = h.talk.toolResult(1, 'tell').content
     assert.equal(
       result,
-      'Handed to the worker. The worker was idle and starts on it now. Attached as they were said: 1 line(s) from the people who woke you this turn, with where they stood. When a task or routine it started ends, the worker is woken by itself and carries on; nothing has to remind it. You are listening for questions only: its questions, and what it leaves when it has stopped, wake you; its plain reports reach you as background.',
+      'Handed to the worker. The worker was idle and starts on it now. Attached verbatim: 1 line(s) said to you this turn, with where the speakers stood. It is woken by itself when its task or routine ends. Only its questions and what it leaves when it has stopped wake you; plain reports are background.',
     )
     // In the panel's log this exchange is a relay: who handed it to whom and how many original sentences were
     // attached, with the full text in the details
@@ -594,7 +594,7 @@ describe('the work line reports and asks', () => {
     const workSaw = h.llm.requests.map((_, n) => h.llm.lastUserText(n))
     const talkSaw = h.talk.requests.map((_, n) => h.talk.lastUserText(n))
     // The work line knows from the tool result that the question was sent and how the answer will come back
-    assert.ok(workSaw.some((text) => /^Sent to the talk line as a question\. The answer comes back as a message from the talk line: at your next step if you are still working, or by waking you if your turn has ended\./.test(text)))
+    assert.ok(workSaw.some((text) => /^Sent to the talk line as a question\. The answer comes back as a message from the talk line; it can take a while/.test(text)))
     // The talk line answered the first question itself: the message says that no original words are attached this
     // time (the owner didn't say it, it was its own decision)
     assert.ok(talkSaw.some((text) => /The work line asks \(it is waiting for an answer; pass one to it with tell_worker\): Which chest do the finished blades go into\?/.test(text)))
@@ -611,7 +611,7 @@ describe('the work line reports and asks', () => {
     const talkBefore = h.talk.requests.length
     await h.settle(chat('Steve', 'Alu OK, use the lathe'))
     // In the turn for which the owner's sentence woke the talk line, the state says what the work line is waiting for
-    assert.match(h.talk.lastUserText(talkBefore), /Work line: idle, not thinking \(its last turn \(turn \d+\) ended \d+ s ago\); no task of its own is on the body and no routine is running\.\n {2}It is waiting for your answer \(asked \d+ s ago\): There is no extruder shape \(rod\) in stock and no recipe for it\./)
+    assert.match(h.talk.lastUserText(talkBefore), /Work line: idle \(its last turn \(turn \d+\) ended \d+ s ago\)\.\n {2}It is waiting for your answer \(asked \d+ s ago\): There is no extruder shape \(rod\) in stock and no recipe for it\./)
     assert.match(h.llm.lastUserText(before), /From the talk line \(it wrote this sentence\): The owner agrees to the lathe\n[^\n]*\n[^\n]*\n {4}\[[\d:]+\] Steve says: Alu OK, use the lathe/)
     assert.equal(h.game.callsOf('task.start').length, 1)
     assert.equal(h.agent.linkState().waiting, undefined)
@@ -641,7 +641,7 @@ describe('the work line reports and asks', () => {
     ])
     const results = h.llm.requests[1]!.messages.at(-1)!.content.filter((p) => p.type === 'tool_result')
     assert.deepEqual(results.map((r) => [r.content, r.isError ?? false]), [
-      ['Sent. It does not wake the talk line, which is listening for questions only on this job: it reads this the next time it is woken (someone speaks to it, you ask a question, you stop and leave a note). When you need an answer, or it has to act on this now, send a question.', false],
+      ['Sent as background: the talk line is listening for questions only on this job and reads this when it is next woken. When you need an answer, or it has to act on this now, send a question.', false],
       ['Not done: "say" is not yours. The worker line does not speak to players; the talk line does. Tell it in the text that ends your turn, or with report (question: true when you need an answer), and it decides what to say to whom.', true],
     ])
     assert.deepEqual(h.game.said, [])
@@ -649,7 +649,7 @@ describe('the work line reports and asks', () => {
     // is under "Things that need you"
     assert.equal(h.talk.requests.length, 1)
     const opening = h.talk.lastUserText(0)
-    assert.match(todo(opening), /The work line has stopped \(no task of its own on the body, no routine running\); it left this: Dug enough, all 40 stone bricks are in the chest\./)
+    assert.match(todo(opening), /The work line has stopped; it left this: Dug enough, all 40 stone bricks are in the chest\./)
     assert.equal(todo(opening).includes('15 more are needed'), false)
     assert.match(opening.split('[Recent events')[1] ?? '', /The work line reports: There are only 25 stone bricks in the chest, 15 more are needed, so I will dig first\./)
   })
@@ -714,7 +714,7 @@ describe('what the work line leaves while still working', () => {
     assert.equal(h.llm.requests.length, 2)
     // The result of handing over states the fact: when the work line's task ends, it goes on by itself
     const told1 = h.talk.toolResult(1, 'tell').content
-    assert.match(told1, / When a task or routine it started ends, the worker is woken by itself and carries on; nothing has to remind it\. You are listening for questions only: its questions, and what it leaves when it has stopped, wake you; its plain reports reach you as background\.$/)
+    assert.match(told1, / It is woken by itself when its task or routine ends\. Only its questions and what it leaves when it has stopped wake you; plain reports are background\.$/)
 
     // 2. Now the owner asks how far it is: the state alone shows the talk line which task the work line is waiting
     //    for, how long it has run, how far it is, and that the work line goes on by itself when it ends
@@ -723,7 +723,7 @@ describe('what the work line leaves while still working', () => {
     const asked = h.talk.lastUserText(2)
     assert.match(
       asked,
-      /\nWork line: still at work, not thinking right now — waiting for a task it started to end\. Once the task ends \(done, failed or canceled\) it is woken by itself and carries on; no reminder is needed\.\n {2}Its task t1 \(withdraw\): running, progress 3\/8, running for 1[23] s\.\n {2}The last thing it sent \(still working, left this on the way, \d+ s ago\): Taking 8 iron dust from the chest; 3 go back once I have them\n\n\[Who is talking to you\] /,
+      /\nWork line: at work, waiting for a task it started to end \(it is woken by itself then\)\.\n {2}Its task t1 \(withdraw\): running, progress 3\/8, running for 1[23] s\.\n {2}The last thing it sent \(still working, left this on the way, \d+ s ago\): Taking 8 iron dust from the chest; 3 go back once I have them\n\n\[Who is talking to you\] /,
     )
     assert.match(asked.slice(asked.indexOf('[Recent events')), /The work line is still working \(waiting for the task it started to end: t1 \(withdraw\)\); this is what it left on the way: Taking 8 iron dust from the chest; 3 go back once I have them/)
     assert.equal(todo(asked).includes('The work line'), false)
@@ -745,9 +745,9 @@ describe('what the work line leaves while still working', () => {
     await h.agent.whenIdle()
     assert.deepEqual(h.game.said, ['OK, I will get it.', 'Getting the iron dust, 3/8 so far', 'All done, 5 iron dust left on me'])
     const done = h.talk.lastUserText(4)
-    assert.match(todo(done), /The work line has stopped \(no task of its own on the body, no routine running\); it left this: Took 8 iron dust, put 3 back, 5 left on me\./)
+    assert.match(todo(done), /The work line has stopped; it left this: Took 8 iron dust, put 3 back, 5 left on me\./)
     assert.match(done.slice(done.indexOf('[Recent events')), /The work line is still working \(waiting for the task it started to end: t2 \(deposit\)\); this is what it left on the way: Got them, putting 3 back/)
-    assert.match(done, /\nWork line: idle, not thinking \(its last turn \(turn \d+\) ended \d+ s ago\); no task of its own is on the body and no routine is running\.\n/)
+    assert.match(done, /\nWork line: idle \(its last turn \(turn \d+\) ended \d+ s ago\)\.\n/)
     // The whole matter: the talk line passed on only one message; the work line had three turns (taking the job,
     // fetched, put back), none of them because it was urged
     assert.deepEqual(relays(h).map((e) => e.relay!.type), ['tell', 'progress', 'progress', 'result'])
@@ -770,7 +770,7 @@ describe('what the work line leaves while still working', () => {
     const status = h.talk.toolResult(1).content
     assert.match(
       status,
-      /^Worker: still at work, not thinking right now: it is waiting for the task\(s\) it started to end\. Its last turn \(\d+\) ended \d+ s ago after 2 step\(s\)\. When a task or routine it started ends, the worker is woken by itself and carries on; nothing has to remind it\.\nStarted by the worker and not ended yet:\n- its task t1 \(goto\): running, 3\/8, for 1[23] s\nBody: on task t1 goto \[running\] 3\/8\./,
+      /^Worker: still at work, not thinking right now: it is waiting for the task\(s\) it started to end\. Its last turn \(\d+\) ended \d+ s ago after 2 step\(s\)\. It is woken by itself when its task or routine ends\.\nStarted by the worker and not ended yet:\n- its task t1 \(goto\): running, 3\/8, for 1[23] s\nBody: on task t1 goto \[running\] 3\/8\./,
     )
     // The task is still running, and it asks a question: the talk line is woken
     const before = h.talk.requests.length
@@ -793,7 +793,7 @@ describe('what the work line leaves while still working', () => {
     // The talk line's state says that the routine is running and that the work line is woken by itself when it ends
     h.talk.enqueue(reply('Walking'))
     await h.settle(chat('Steve', 'Alu what are you doing'))
-    assert.match(h.talk.lastUserText(0), /\nWork line: still at work, not thinking right now — waiting for a routine it started to end\. Once the routine ends \(done, failed or canceled\) it is woken by itself and carries on; no reminder is needed\.\n {2}Routine r1 \(Walk there\) is running in the background: tool calls so far: 1, tasks started: 1, started \d+ s ago\.\n/)
+    assert.match(h.talk.lastUserText(0), /\nWork line: at work, waiting for a routine it started to end \(it is woken by itself then\)\.\n {2}Routine r1 \(Walk there\) is running in the background: tool calls so far: 1, tasks started: 1, started \d+ s ago\.\n/)
 
     // The routine finishes and the work line is woken; before its last step returns, another job arrives, so what
     // this turn leaves is still only words along the way
@@ -807,7 +807,7 @@ describe('what the work line leaves while still working', () => {
     assert.deepEqual(relays(h).map((e) => [e.relay!.type, e.relay!.waiting ?? null]), [['progress', 'its routine r1 (Walk there) is running in the background'], ['progress', '1 event that just arrived is waiting for it'], ['result', null]])
     // The talk line woke only once, for the final "it has stopped"
     assert.equal(h.talk.requests.length, 2)
-    assert.match(todo(h.talk.lastUserText(1)), /The work line has stopped \(no task of its own on the body, no routine running\); it left this: All done/)
+    assert.match(todo(h.talk.lastUserText(1)), /The work line has stopped; it left this: All done/)
   })
 })
 
@@ -882,7 +882,7 @@ describe('the two lines wake each other', () => {
 })
 
 describe('the talk line chooses whose reply it listens for', () => {
-  const LISTENING = /\nListening for a reply \(their chat lines wake you without your name\): /
+  const LISTENING = /\nListening for a reply from: /
   const sayResult = (h: AgentHarness, n: number): string => h.talk.toolResult(n).content
   const why = (h: AgentHarness, text: string): string | undefined => h.log.recent(0, 100).find((e) => e.kind === 'chat' && e.text === text)?.detail
 
@@ -901,13 +901,13 @@ describe('the talk line chooses whose reply it listens for', () => {
     h.talk.enqueue(reply('', [{ name: 'say', input: { text: 'Got the iron, where does it go?', listen: ['Steve', 'Bob'] } }]), reply(''))
     await h.settle({ type: 'worker', time: Date.now(), kind: 'result', text: 'Got 3 iron ingots' })
     assert.equal(h.talk.requests.length, 4)
-    assert.equal(sayResult(h, 3), 'Said in public chat. Listening for a reply from Steve, Bob: their chat lines wake you without your name for the next 60 second(s), or until the turn their reply wakes has ended.')
+    assert.equal(sayResult(h, 3), 'Said in public chat. Listening for a reply from Steve, Bob for the next 60 second(s), or until the turn their reply wakes has ended.')
     // Steve answers without its name: it is woken, and the state of that turn says whom it is listening for
     h.talk.enqueue(reply('Noted'))
     await h.settle(chat('Steve', 'Into the chest'))
     assert.equal(h.talk.requests.length, 5)
     assert.match(todo(h.talk.lastUserText(4)), /Steve says: Into the chest/)
-    assert.match(h.talk.lastUserText(4), /\nListening for a reply \(their chat lines wake you without your name\): Steve \(for \d+ seconds more\), Bob \(for \d+ seconds more\)\.\n/)
+    assert.match(h.talk.lastUserText(4), /\nListening for a reply from: Steve \(for \d+ seconds more\), Bob \(for \d+ seconds more\)\.\n/)
     // That turn has ended: Steve was heard, and the listen for him is spent. The one for Bob still stands
     h.agent.handleEvent(chat('Steve', 'And hurry'))
     await h.talk.staysAt(5)
@@ -916,7 +916,7 @@ describe('the talk line chooses whose reply it listens for', () => {
     h.talk.enqueue(reply('', [{ name: 'say', input: { text: 'Which chest, Bob?', listen: ['Bob'] } }]), reply(''))
     await h.settle(chat('Bob', 'What iron?'))
     assert.equal(h.talk.requests.length, 7)
-    assert.match(h.talk.lastUserText(5), /\nListening for a reply \(their chat lines wake you without your name\): Bob \(for \d+ seconds more\)\.\n/)
+    assert.match(h.talk.lastUserText(5), /\nListening for a reply from: Bob \(for \d+ seconds more\)\.\n/)
     await h.settle(chat('Bob', 'The one on the left'))
     assert.equal(h.talk.requests.length, 8)
     assert.match(todo(h.talk.lastUserText(7)), /Bob says: The one on the left/)
@@ -955,7 +955,7 @@ describe('the talk line chooses whose reply it listens for', () => {
     const h = makeAgent({ settings: { conversationWindowSec: 300 }, now: () => clock })
     h.talk.enqueue(reply('', [{ name: 'say', input: { text: 'Which chest?', listen: ['Steve'] } }]), reply(''))
     await h.settle(chat('Steve', 'Alu put the iron away', clock))
-    assert.match(sayResult(h, 1), /^Said in public chat\. Listening for a reply from Steve: their chat lines wake you without your name for the next 5 minutes, /)
+    assert.match(sayResult(h, 1), /^Said in public chat\. Listening for a reply from Steve for the next 5 minutes, /)
     // Within the time it would wake it; he answers after 7 minutes
     clock += 7 * 60_000
     h.agent.handleEvent(chat('Steve', 'The left one', clock))
@@ -972,7 +972,7 @@ describe('the talk line chooses whose reply it listens for', () => {
   it('What the result of say and whisper states is what is in force: someone not on the owner list is not listened for, a name that cannot be a player is named, with the wait set to 0 it does not listen, and with "all chat triggers" there is nothing to listen for; whisper {listen: true} listens for that player in public chat', async () => {
     const owned = makeAgent({ settings: { owners: ['Steve'], conversationWindowSec: 120 } })
     assert.deepEqual(await lineCalls(owned, 'talk', 'say', { text: 'Who wants iron?', listen: ['Steve', 'Bob', 'not a name'] }), {
-      content: 'Said in public chat. Listening for a reply from Steve: their chat lines wake you without your name for the next 2 minutes, or until the turn their reply wakes has ended. Not listening for Bob: not on your owner list, so what they say does not wake you. Not listening for "not a name": not a valid player name.',
+      content: 'Said in public chat. Listening for a reply from Steve for the next 2 minutes, or until the turn their reply wakes has ended. Not listening for Bob: not on your owner list, so what they say does not wake you. Not listening for "not a name": not a valid player name.',
       isError: false,
     })
     owned.agent.handleEvent(chat('Bob', 'Me'))
@@ -985,7 +985,7 @@ describe('the talk line chooses whose reply it listens for', () => {
     const w = makeAgent({ settings: { conversationWindowSec: 120 } })
     w.game.handlers['bot.command'] = () => ({ output: ['You whisper to Steve: Which chest?'] })
     assert.deepEqual(await lineCalls(w, 'talk', 'whisper', { player: 'Steve', message: 'Which chest?', listen: true }), {
-      content: 'Whisper sent. Listening for a reply from Steve: their chat lines wake you without your name for the next 2 minutes, or until the turn their reply wakes has ended.',
+      content: 'Whisper sent. Listening for a reply from Steve for the next 2 minutes, or until the turn their reply wakes has ended.',
       isError: false,
     })
     await w.settle(chat('Steve', 'The left one'))
@@ -1022,7 +1022,7 @@ describe('the talk line chooses which reports wake it', () => {
     await startedTasks(h, 1)
     assert.equal(h.links.state?.reports, 'all')
     assert.match(h.llm.lastUserText(0), ALL)
-    assert.match(result(h.talk, 1, 'tell'), / You are listening to every report on this job: each report call of the worker wakes you, as do its questions and what it leaves when it has stopped\. That lasts until it has stopped, or a tell_worker says reports: "questions"\.$/)
+    assert.match(result(h.talk, 1, 'tell'), / Every report on this job wakes you, until the worker has stopped or a tell_worker says reports: "questions"\.$/)
     assert.equal(h.talk.requests.length, 2, 'what it left while walking is background')
 
     // 2. On the way it reports a place and walks on: the talk line is woken by the report
@@ -1033,7 +1033,7 @@ describe('the talk line chooses which reports wake it', () => {
     assert.match(todo(h.talk.lastUserText(2)), /The work line reports: Passed a village at \(10,64,10\)/)
     assert.match(h.talk.lastUserText(2), /\n {2}You are listening to every report on this job: each of its report calls wakes you\.\n/)
     assert.match(result(h.talk, 3, 'ws'), /\nReports: you are listening to every report on this job \(each report call wakes you\)\./)
-    assert.equal(result(h.llm, 3, 'r'), 'Sent, and it wakes the talk line now: it is listening to every report on this job, and can act on this while you carry on. Nothing comes back unless it has something to tell you; when you need an answer, send a question.')
+    assert.equal(result(h.llm, 3, 'r'), 'Sent, and it wakes the talk line now (it is listening to every report on this job). When you need an answer, send a question.')
     assert.ok(relays(h, 'report').some((e) => e.text === 'Work line → talk line (report): Passed a village at (10,64,10)'))
 
     // 3. One more requirement, without reports: the choice stays, and both lines are told so
@@ -1044,7 +1044,7 @@ describe('the talk line chooses which reports wake it', () => {
     await askedInAll(h, h.llm, before + 1)
     assert.equal(h.links.state?.reports, 'all')
     assert.match(h.llm.lastUserText(before), ALL)
-    assert.match(result(h.talk, h.talk.requests.length - 1, 'tell2'), / You are listening to every report on this job \(as chosen earlier\): /)
+    assert.match(result(h.talk, h.talk.requests.length - 1, 'tell2'), / Every report on this job wakes you \(as chosen earlier\), /)
 
     // 4. It arrives and stops: the job is over, and so is the choice
     h.llm.enqueue(reply('Arrived at the base'))
@@ -1062,8 +1062,8 @@ describe('the talk line chooses which reports wake it', () => {
     h.agent.handleEvent(chat('Steve', 'Alu look into the chest'))
     await askedInAll(h, h.llm, workBefore + 2)
     assert.match(h.llm.lastUserText(workBefore), QUESTIONS)
-    assert.match(result(h.talk, talkBefore + 1, 'tell3'), / You are listening for questions only: its questions, and what it leaves when it has stopped, wake you; its plain reports reach you as background\.$/)
-    assert.match(result(h.llm, workBefore + 1, 'r2'), /^Sent\. It does not wake the talk line, which is listening for questions only on this job: /)
+    assert.match(result(h.talk, talkBefore + 1, 'tell3'), / Only its questions and what it leaves when it has stopped wake you; plain reports are background\.$/)
+    assert.match(result(h.llm, workBefore + 1, 'r2'), /^Sent as background: the talk line is listening for questions only on this job /)
     assert.equal(h.talk.requests.length, talkBefore + 2, 'the plain report did not wake the talk line')
     assert.ok(relays(h, 'report').some((e) => e.text === 'Work line → talk line (report, background only, did not wake it): The chest is empty'))
   })
@@ -1078,7 +1078,7 @@ describe('the talk line chooses which reports wake it', () => {
     await h.agent.stop()
     const again = h.restart()
     assert.match((await lineCalls(again, 'talk', 'worker_status', {})).content, /\nReports: you are listening to every report on this job \(each report call wakes you\)\./)
-    assert.match((await lineCalls(again, 'talk', 'tell_worker', { text: 'Only questions from now on', reports: 'questions' })).content, / You are listening for questions only: /)
+    assert.match((await lineCalls(again, 'talk', 'tell_worker', { text: 'Only questions from now on', reports: 'questions' })).content, / Only its questions and what it leaves when it has stopped wake you; /)
     assert.equal(again.links.state?.reports, undefined)
     await again.agent.whenIdle()
     await lineCalls(again, 'talk', 'tell_worker', { text: 'Every report again', reports: 'all' })
@@ -1110,7 +1110,7 @@ describe('the talk line chooses which reports wake it', () => {
     const plain = makeAgent({ dir: tmp.dir + '-b', design: new DesignWorkspace({ dataDir: tmp.dir + '-b' }) })
     const ran = await lineCalls(plain, 'work', 'run_program', { code: `const sent = await tool('report', { text: 'The chest is empty' }); return sent.text` })
     assert.equal(ran.isError, false)
-    assert.match(ran.content, /Sent\. It does not wake the talk line, which is listening for questions only on this job: /)
+    assert.match(ran.content, /Sent as background: the talk line is listening for questions only on this job /)
     assert.deepEqual(sentToTalk(plain), ['The chest is empty'])
     assert.equal(plain.talk.requests.length, 0)
     // say stays out of reach of a program
@@ -1123,7 +1123,7 @@ describe('the owner asks "what are you doing"', () => {
     // When the work line is idle
     h.talk.enqueue(says('Nothing right now'), reply(''))
     await h.settle(chat('Steve', 'Alu what are you doing'))
-    assert.match(h.talk.lastUserText(0), /\[Current state\]\n[\s\S]*\nWork line: idle, not thinking \(it has done nothing since the brain started\); no task of its own is on the body and no routine is running\./)
+    assert.match(h.talk.lastUserText(0), /\[Current state\]\n[\s\S]*\nWork line: idle \(it has done nothing since the brain started\)\./)
 
     // The work line is busy: it took a job, checked the state once and is thinking about step 2; the body is doing a
     // task
@@ -1323,7 +1323,7 @@ describe('someone joins', () => {
     join(h, 'Steve', t0)
     await askedInAll(h, h.talk, 1)
     assert.match(woken(h)[0]!, /^\[For you to handle\]\n\[[\d:]+\] Steve joined the server \(they last spoke in chat 60 minutes ago\)\n/)
-    assert.match(h.talk.lastUserText(0), /\[Who is talking to you\] No one spoke to you this turn\./)
+    assert.match(h.talk.lastUserText(0), /\[Who is talking to you\] No one spoke to you this turn; /)
     assert.equal(h.llm.requests.length, 0)
 
     // Another bot joining and Steve leaving: only background

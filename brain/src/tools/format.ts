@@ -195,7 +195,7 @@ export function tanksText(tanks: readonly Tank[] | undefined): string {
 
 /** How to get at what is in a cover: several results end with this same sentence. */
 export const COVER_NOTE =
-  'What a cover holds is not in the block\'s own slots: it is behind the cover\'s own screen, opened by sneaking and right-clicking that face. deposit_items / withdraw_items reach it with container {x, y, z, side, sneak: true}; open_screen with "at", "side" and sneak: true shows it.'
+  'What a cover holds is behind the cover\'s own screen, opened by sneaking and right-clicking that face: deposit_items / withdraw_items reach it with container {x, y, z, side, sneak: true}, open_screen with "at", "side" and sneak: true.'
 
 /** A cover as one sentence: which side, what it is, and for those that hold things, what is in it. */
 export function coverText(c: Cover, itemLimit = 12): string {
@@ -466,7 +466,7 @@ export function formatStatus(status: BotStatus, opts: { itemLimit?: number } = {
       `health ${status.health ?? '?'}/${status.maxHealth ?? '?'}, food ${status.food ?? '?'}`,
       status.inWater && 'in water',
       status.onGround === false && airText(status.aboveGround, status.motion),
-      status.flying === true ? 'flying (hold_keys: jump climbs, sneak sinks, fly: false ends it)' : status.canFly === true && 'able to fly (hold_keys with fly: true starts it)',
+      status.flying === true ? 'flying (hold_keys)' : status.canFly === true && 'able to fly (hold_keys)',
     ),
     (effects.length > 0 || typeof status.walkSpeed === 'number') &&
       `Effects: ${effects.join(', ') || 'none'}${typeof status.walkSpeed === 'number' ? `; you walk at ${Math.round(status.walkSpeed * 100)}% of a player's usual speed` : ''}`,
@@ -1444,7 +1444,7 @@ export function formatStock(res: StockResult, radius: number, from: { of: string
   }
   return joined(
     '\n',
-    `Looked into ${containers} container(s) within ${radius} blocks of ${from.of}${looked}. withdraw_items takes things out (container = the position, items = the exact id/meta).`,
+    `Looked into ${containers} container(s) within ${radius} blocks of ${from.of}${looked}.`,
     items.flatMap((it) => {
       // Those named with a meta get the name (those with any meta don't: it would be meta 0's name, and each place
       // below says exactly which kinds they are)
@@ -1453,7 +1453,7 @@ export function formatStock(res: StockResult, radius: number, from: { of: string
       return parts(`- ${what}: ${it.total} in total`, (it.places ?? []).map(stockPlaceLine), count(it.morePlaces) > 0 && `  - … and ${it.morePlaces} more place(s) holding less`)
     }),
     items.some((it) => count(it.total) !== 0 && (it.places ?? []).some((p) => p.kind === 'cover')) &&
-      `A place "in the cover … on its … face" is not the block's own slots: the cover has a screen of its own, opened by sneaking and right-clicking that face. withdraw_items / deposit_items take the container written after it.`,
+      `A place "in the cover … on its … face" is behind the cover's own screen: withdraw_items / deposit_items take the container written after it.`,
   )
 }
 
@@ -1877,7 +1877,7 @@ type GuideLine = (m: { x?: number; y?: number; z?: number; id?: string; meta?: n
 function otherMachineLines(others: readonly OtherMachineLine[], radius: number, guide?: GuideLine): string[] {
   if (others.length === 0) return []
   return parts(
-    `${others.length} other machine(s) within ${Math.min(radius, 32)} blocks (other mods' machines, furnaces: recognised from the recipe book; their state cannot be read. process_items can try normal container operations; special slots or controls may require separate actions or support):`,
+    `${others.length} other machine(s) within ${Math.min(radius, 32)} blocks (other mods' machines, furnaces, recognised from the recipe book; their state cannot be read, process_items can try them):`,
     others.slice(0, 30).flatMap((o) => {
       const auto = attachedText(o.attached)
       const page = guide?.(o)
@@ -1929,7 +1929,7 @@ export function formatMachines(
   return joined(
     '\n',
     `${machines.length} GregTech machine(s)${filter} within ${asked.radius} blocks of ${of}${more}, nearest first. ` +
-      `A machine can run a recipe when it runs that kind of recipe, its tier is at least the recipe's, it has power and is idle:`,
+      `A machine can run a recipe of its kind when its tier covers it, it has power and is idle:`,
     lines,
     others,
     machines.some(holdsCoverItems) && COVER_NOTE,
@@ -2002,7 +2002,7 @@ export function processLeftLines(result: Record<string, unknown>, params: Record
     !started && typeof batch.ticks === 'number' && batch.ticks > 0 && `By the recipe book a round takes ${ticksText(batch.ticks)}${rounds !== undefined && rounds > 1 ? `, ${rounds} rounds ${ticksText(rounds * batch.ticks)}` : ''}`,
     joined(
       '; ',
-      `Nothing reports when it finishes: find_machines or inspect_block shows whether it is still busy, and set_reminder wakes you after the minutes you give. What it makes stays in the machine, and so does what was put in and is not used up (a mold): withdraw_items with ${at ? `container ${at}` : 'the machine as the container'} takes the products (a multiblock: from its output bus), and with fromInputs: true what sits in its input slots`,
+      `Nothing reports when it finishes (find_machines shows whether it is still busy; set_reminder can wake you). Products and what is not used up (a mold) stay in the machine: withdraw_items with ${at ? `container ${at}` : 'the machine as the container'} takes the products (a multiblock: from its output bus), and with fromInputs: true what sits in its input slots`,
       makingText(making, params),
     ),
     // The body changes it back once this batch is done (the machine isn't running a recipe any more and the input

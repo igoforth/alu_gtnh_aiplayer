@@ -762,7 +762,7 @@ export function summaryMessage(summary: string, range?: TurnRange): Message {
   }
   const after = range ? _('This note covers events up to the end of turn {{turn}}, and every turn that follows the note is newer.', { turn: range.to }) : _('Every turn that follows the note is newer.')
   const what = _(
-    '[Handoff note for earlier history: what happened in {{which}} was replaced by the note below, and the original text of those turns is no longer in your conversation history. {{after}} What you looked up or saw then is not here unless this note mentions it; the original records are still in the activity log (stored by day, keeping the last {{days}} days that have entries), and read_log can page back through them by turn number, time or keyword. Your notes and manuals are not part of this note; they are always there.]',
+    '[Handoff note for earlier history: what happened in {{which}} was replaced by the note below. {{after}} What you looked up or saw then is not here unless this note mentions it; the original records are still in the activity log (the last {{days}} days that have entries), and read_log pages back through them by turn number, time or keyword.]',
     { which, after, days: LOG_KEEP_DAYS },
   )
   return { role: 'user', content: [{ type: 'text', text: `${what}\n${summary}` }] }

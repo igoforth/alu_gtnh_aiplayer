@@ -87,7 +87,7 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
   assert.equal(talkTurn.headers['x-api-key'], 'sk-ant-e2e-talk-key-0009')
   const talkSaw = JSON.stringify(talkTurn.body.messages.at(-1))
   assert.match(talkSaw, /Steve says: Alu flatten the area from 0,0 to 15,15 to 64/)
-  assert.match(talkSaw, /Work line: idle, not thinking \(it has done nothing since the brain started\); no task of its own is on the body and no routine is running\./)
+  assert.match(talkSaw, /Work line: idle \(it has done nothing since the brain started\)\./)
   const talkTools = (talkTurn.body.tools as { name: string }[]).map((x) => x.name)
   assert.ok(talkTools.includes('tell_worker') && talkTools.includes('ask') && !talkTools.includes('find_recipes') && !talkTools.includes('flatten_area') && talkTools.includes('say'), talkTools.join(' '))
   // The first thing the work line sees is the job handed over (a sentence by the talk line, and the owner's original
@@ -136,7 +136,7 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
   // the task itself didn't reach it; it kept using the API of its own model throughout
   await s.until('the talk line finished', () => talk.requests.length >= 4)
   const reported = JSON.parse(JSON.stringify(talk.requests[2]!.body.messages.at(-1).content.map((b: { text?: string }) => b.text ?? '').join('\n'))) as string
-  assert.match(reported, /The work line has stopped \(no task of its own on the body, no routine running\); it left this: All of it is done\./)
+  assert.match(reported, /The work line has stopped; it left this: All of it is done\./)
   assert.match(reported.split('[Recent events')[1] ?? '', /The work line reports: Flattened: 37 cells dug, 4 filled\./)
   assert.equal(talk.requests.some((r) => /Task t1 \(flatten\) finished\./.test(JSON.stringify(r.body.messages))), false)
   assert.ok(talk.requests.every((r) => r.api === 'anthropic' && r.body.model === 'claude-talk'))
@@ -399,7 +399,7 @@ it('end to end, in Chinese: the brain starts with a local recipe book, and the o
   assert.equal(bridge.requestsOf('item.search').length + bridge.requestsOf('recipe.find').length, 0)
   // How it is made: the recipe in the recipe book, with a crafting table nearby
   assert.deepEqual(s.saw(3).split('\n').slice(0, 3), [
-    "直升机桨叶 [adventurebackpack:backpackComponent/6] can be made 1 way(s), 1 recipe(s) in all. Listed by way of making, in the recipe book's order; what stands in your base for each way is stated, nothing is ranked or recommended:",
+    "直升机桨叶 [adventurebackpack:backpackComponent/6] can be made 1 way(s), 1 recipe(s) in all. By way of making, in the recipe book's order (not ranked):",
     '1. 有序合成 — 1 recipe(s); CAN CRAFT NOW (needs a crafting table, the nearest 2 block(s) from here; craft_item walks to the nearest one by itself); uses hand tools (may wear out or be consumed)',
     '   #0: 4× 精炼铁柄 [IC2:itemRecipePart/12] + 3× any screwSteel (e.g. 钢螺丝 [gregtech:gt.metaitem.01/27305]); needs tool any craftingToolScrewdriver (e.g. 螺丝刀 [gregtech:gt.metatool.01/22]) (may wear out or be consumed) → 1× 直升机桨叶 — needs a crafting table (3x3)',
   ])
@@ -458,7 +458,7 @@ it('end to end: the owner writes a manual on the panel and then asks "what comes
   assert.match(system, /- quests: [^\\]+/)
   assert.match(system, /- base-layout \(written by the owner\): When you need to find the storage, machines or crafting tables in the base\./)
   assert.equal(system.includes('The storage is the row of chests at (12,64,-4)'), false)
-  assert.match(JSON.stringify(s.saw(0)), /Manuals: no manual's text is in this conversation right now/)
+  assert.match(JSON.stringify(s.saw(0)), /Manuals in this conversation: none/)
   // What it read is the whole quest book manual
   assert.match(JSON.stringify(s.saw(1)), /Manual \\"quests\\": /)
   assert.match(JSON.stringify(s.saw(1)), /You have a local copy of the quest book's content in Chinese/)
@@ -686,7 +686,7 @@ it("end to end: each line has its own model, and the owner only switches the wor
   turnStart('talk', /^Turn \d+ started \(talk \/ talk-e2e\): Steve whispers to you: Are you there/, /Steve whispers to you: Are you there/)
   turnStart('work', /^Turn \d+ started \(Mock API \/ gpt-fast\): From the talk line: Are you there[^\n]*$/, /From the talk line \(it wrote this sentence\): Are you there/)
   turnStart('work', /^Turn \d+ started \(Mock API \/ Thinking\): From the talk line: Still there\?$/, /From the talk line \(it wrote this sentence\): Still there\?/)
-  turnStart('talk', /^Turn \d+ started \(talk \/ talk-e2e\): From the work line: Yes, still here/, /The work line has stopped \(no task of its own on the body, no routine running\); it left this: Yes, still here/)
+  turnStart('talk', /^Turn \d+ started \(talk \/ talk-e2e\): From the work line: Yes, still here/, /The work line has stopped; it left this: Yes, still here/)
   assert.ok(log.includes("The work line's model was switched to Mock API / Thinking on the panel; it takes effect from the next turn."))
 
   // 5. When adding a model, the API can be asked which ones it has: with the key that is stored
@@ -748,7 +748,7 @@ it("end to end: the owner tells it to look around → it asks for a sketch → a
   assert.deepEqual(llm.rejected, [], s.diag())
   assert.deepEqual(second.map((r) => imagesInRequest(r).length), [0, 1])
   assert.equal(JSON.stringify(second[0]!.body).includes(sent.bytes.toString('base64').slice(0, 300)), false)
-  assert.match(JSON.stringify(second[0]!.body), /\[picture seen earlier, no longer attached: iso view from the southeast corner of the world at x 4\.\.16, y 61\.\.72, z -10\.\.2\./)
+  assert.match(JSON.stringify(second[0]!.body), /\[picture seen earlier, no longer attached: iso view from the southeast corner of the world at x 4\.\.16, y 61\.\.72, z -10\.\.2\]/)
 
   // 3. On the panel: these two results in the conversation log each have a picture, which can be fetched by its id
   //    and is the one sent to the model
@@ -863,7 +863,7 @@ it('end to end: the owner points at a chest and says "move everything under 128 
     '- (15,64,-6) slot 0: 40× Coal [minecraft:coal], room for 2008 more',
     '- (16,64,-6) slot 0: 7× Steel Ingot [gregtech:gt.metaitem.01/11305], room for 2041 more',
   ])
-  assert.match(s.saw(4), /^Routine r1 \("Sort the drawers"\) started in the background\. It may run for up to 120 minutes\. It runs on its own: when it finishes, fails or is stopped, its outcome and log come to you by themselves/)
+  assert.match(s.saw(4), /^Routine r1 \("Sort the drawers"\) started in the background\. It may run for up to 120 minutes\. Its outcome and log come to you by themselves when it ends; /)
 
   // The routine did it step by step by itself, one fetched and one stored at a time. None of the four tasks woke the
   // model separately, and the model was only called for two turns in all
@@ -915,7 +915,7 @@ it('end to end: the owner points at a compressed chest with 102 kinds of things 
   // end of the result says how to see everything
   const around = s.saw(1).split('\n')
   assert.match(around.find((line) => line.includes('Compressed Chest'))!, /102\/243 slots used: 200× demo:thing "Thing 0", .*, 171× demo:thing\/29 "Thing 29", … and 72 more kinds$/)
-  assert.equal(around.at(-1), 'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 goes through all of it a page at a time, and "query" lists only the kinds that match (in a program, r.data.containers has every kind).')
+  assert.equal(around.at(-1), 'Where a line ends in "… more kinds": list_containers with "at" that container and radius 0 goes through all of it a page at a time, and "query" lists only the kinds that match (in a program, r.data.containers has every kind).')
   // The second time only this one: its first 60 kinds, how many come after, and how to go on
   const whole = s.saw(2).split('\n')
   assert.deepEqual([whole.length, whole[0]], [3, 'Within 0 blocks of (14,64,-6): 1 container(s).'])
@@ -1171,7 +1171,7 @@ it('end to end: the owner wants 4 refined iron shafts pressed without waiting at
   // A round on the extruder is 1280 ticks (64 seconds), and at the moment of leaving the first had run 1 second: 63
   // seconds left in this round, and 4×64−1 = 255 seconds for all four
   const left = s.sights().find((x) => /Result: put 37 item/.test(x))!
-  assert.match(left, /put 37 item\(s\) into the machine; it started, and the task ended there without waiting for it\. On this machine a round takes 1 min 4 s; the one running has about 1 min 3 s left, all 4 rounds about 4 min 15 s from now\. Nothing reports when it finishes: find_machines or inspect_block shows whether it is still busy, and set_reminder wakes you after the minutes you give\./)
+  assert.match(left, /put 37 item\(s\) into the machine; it started, and the task ended there without waiting for it\. On this machine a round takes 1 min 4 s; the one running has about 1 min 3 s left, all 4 rounds about 4 min 15 s from now\. Nothing reports when it finishes \(find_machines shows whether it is still busy; set_reminder can wake you\)\./)
   // The circuit was cleared to 0 and was 0 before: nothing changed, so it isn't mentioned
   assert.doesNotMatch(left, /Programmed circuit/)
   assert.match(left, /withdraw_items with container \(18,64,-8\) takes the products \(a multiblock: from its output bus\), and with fromInputs: true what sits in its input slots; freeSlots \d+/)

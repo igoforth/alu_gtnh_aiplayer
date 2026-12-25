@@ -250,8 +250,8 @@ msgstr "你派出去的子思维 {{id}} {{ending}}（{{steps}}，{{spent}}）。
 msgid "Helper {{id}}, which you sent out, {{ending}} ({{steps}}, {{spent}}). {{note}}"
 msgstr "你派出去的子思维 {{id}} {{ending}}（{{steps}}，{{spent}}）。{{note}}"
 
-msgid "Helpers (the ones you sent out to think things through; at most {{max}} think at once, and what each hands back when it is done wakes you):"
-msgstr "子思维（你派出去想事的，最多 {{max}} 个同时在想；想完了交回的话会叫醒你）："
+msgid "Helpers thinking (at most {{max}} at once; what each hands back wakes you):"
+msgstr "在想的子思维（最多 {{max}} 个同时在想；交回的话会叫醒你）："
 
 msgid "I can't reach my model interface right now. I'll rest a bit and carry on when it's back."
 msgstr "我这边模型接口连不上了，先歇一会儿，好了再继续。"
@@ -277,11 +277,11 @@ msgstr "它在这一步还要调 {{count}} 个工具，没有执行。"
 msgid "It had not finished when the brain restarted; everything it had thought of is lost."
 msgstr "大脑重启时它还没想完，想到的都没了。"
 
-msgid "It has stopped (no task of its own on the body, no routine running); to have it carry on, pass it a message (tell_worker)."
-msgstr "它停下来了（身体上没有它开的任务，也没有例程在跑）；要它接着做，带话给它（tell_worker）。"
-
 msgid "It has stopped; the todo list still has open items, so it will be woken automatically to carry on."
 msgstr "它停下来了，工作清单里还有待办，会自动叫醒它继续处理。"
+
+msgid "It has stopped; to have it carry on, pass it a message (tell_worker)."
+msgstr "它停下来了；要它接着做，带话给它（tell_worker）。"
 
 msgid "It is still working ({{waiting}}); when these end it is woken by itself and carries on."
 msgstr "它还在干（{{waiting}}），这些结束时它自己会被叫醒接着做。"
@@ -334,17 +334,17 @@ msgstr "它开的任务 {{task}}：排着队，还没开始。"
 msgid "Its task {{task}}: running{{progress}}{{phase}}{{time}}."
 msgstr "它开的任务 {{task}}：在跑{{progress}}{{phase}}{{time}}。"
 
-msgid "Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job."
-msgstr "手册：这段对话里现在没有任何一本手册的内容，要做某类事之前先 read_manual。"
+msgid "Manuals in this conversation: all of them."
+msgstr "这段对话里的手册：全部。"
 
-msgid "Manuals: the text of every manual is still in this conversation; no need to read them again."
-msgstr "手册：每一本的内容都还在这段对话里，不用重看。"
+msgid "Manuals in this conversation: none; read_manual before you start a kind of job."
+msgstr "这段对话里的手册：没有；要做某类事之前先 read_manual。"
 
-msgid "Manuals: the text of {{names}} is still in this conversation, so no need to read it again; read_manual the others before you use them."
-msgstr "手册：{{names}} 的内容还在这段对话里，不用重看；其余的要用之前先 read_manual。"
+msgid "Manuals in this conversation: {{names}}."
+msgstr "这段对话里的手册：{{names}}。"
 
-msgid "Manuals: the text of {{names}} is still in this conversation."
-msgstr "手册：{{names}} 的内容还在这段对话里。"
+msgid "Manuals in this conversation: {{names}}; read_manual the others before you use them."
+msgstr "这段对话里的手册：{{names}}；其余的要用之前先 read_manual。"
 
 msgid "Monday"
 msgstr "周一"
@@ -352,8 +352,8 @@ msgstr "周一"
 msgid "My tasks have failed several times in a row, so I'm stopping for now until someone takes a look."
 msgstr "我这边任务连着失败好几次了，先停下，等人来看看。"
 
-msgid "No one spoke to you this turn. Only your owner, on the panel, sees the text you write; people in the game do not. To speak in the game, use say or whisper."
-msgstr "这一轮没有人跟你说话。你写的字只有主人在面板上看得到，游戏里的人看不到；要在游戏里说话用 say 或 whisper。"
+msgid "No one spoke to you this turn; only your owner, on the panel, sees the text you write."
+msgstr "这一轮没有人跟你说话；你写的字只有主人在面板上看得到。"
 
 msgid "No tools can be called in this step (any you call will not run); the text you write goes to the talk line, the same as what you leave at the end of a turn."
 msgstr "这一步调不了工具（调了也不会执行）；写的字和一轮结束时留下的话一样，送给对话线。"
@@ -397,11 +397,11 @@ msgstr "例程 {{id}} 停下时没能取消它的任务 {{task}}：{{error}}"
 msgid "Saturday"
 msgstr "周六"
 
-msgid "Saved production plans: {{count}}. Newest: {{names}}. planner list shows them all with ids, read opens one."
-msgstr "存好的产线方案：{{count}} 个。最新的：{{names}}。planner list 列出全部和 id，read 打开一个。"
+msgid "Saved production plans: {{count}} (planner list, read)."
+msgstr "存好的产线方案：{{count}} 个（planner list、read）。"
 
-msgid "Saved production plans: {{count}}. planner list shows them all with ids, read opens one."
-msgstr "存好的产线方案：{{count}} 个。planner list 列出全部和 id，read 打开一个。"
+msgid "Saved production plans: {{count}}, newest {{names}} (planner list, read)."
+msgstr "存好的产线方案：{{count}} 个，最新的 {{names}}（planner list、read）。"
 
 msgid "Send out a new one if you still need it."
 msgstr "要的话重新派一个。"
@@ -627,8 +627,8 @@ msgstr "干活线提问（它在等回答，用 tell_worker 带话给它）：{{
 msgid "The work line has no model available yet (none is selected for it in the \"Models\" section of the panel's \"Settings\" page), so what was handed to it has not been handled and the body will not move."
 msgstr "干活线还没有可用的模型（面板“设置”里的“模型”页里没有给它选上），交给它的事没有处理，身体不会动。"
 
-msgid "The work line has stopped (no task of its own on the body, no routine running); it left this: {{text}}"
-msgstr "干活线停下来了（身体上没有它开的任务，也没有例程在跑），它留下的话：{{text}}"
+msgid "The work line has stopped; it left this: {{text}}"
+msgstr "干活线停下来了，它留下的话：{{text}}"
 
 msgid "The work line is still working ({{waiting}}); this is what it left on the way: {{text}}"
 msgstr "干活线还在干（{{waiting}}），这是它中途留下的话：{{text}}"
@@ -743,20 +743,20 @@ msgstr "干活线 → 对话线（{{kind}}）：{{text}}"
 msgid "Work line → talk line ({{kind}}, background only, did not wake it): {{text}}"
 msgstr "干活线 → 对话线（{{kind}}，只作背景，没有叫醒它）：{{text}}"
 
+msgid "Work line: at work, waiting for a routine it started to end (it is woken by itself then)."
+msgstr "干活线：还在干，在等它自己开的例程结束（到时它自己会被叫醒）。"
+
+msgid "Work line: at work, waiting for a task it started to end (it is woken by itself then)."
+msgstr "干活线：还在干，在等它自己开的任务结束（到时它自己会被叫醒）。"
+
 msgid "Work line: busy. Turn {{turn}} (started {{ago}}, because of: {{about}}); {{steps}} thought through, now {{doing}}."
 msgstr "干活线：在忙。第 {{turn}} 轮（{{ago}}开始，起因：{{about}}），已经想完 {{steps}}，{{doing}}。"
 
-msgid "Work line: idle, not thinking ({{how}}); no task of its own is on the body and no routine is running."
-msgstr "干活线：空闲，没有在想（{{how}}）；身体上没有它开的任务，也没有例程在跑。"
+msgid "Work line: idle ({{how}})."
+msgstr "干活线：空闲（{{how}}）。"
 
 msgid "Work line: model interface failing ({{failed}}: {{error}}); {{pending}}it tries again by itself in a while."
 msgstr "干活线：模型接口故障（{{failed}}：{{error}}），{{pending}}过一会儿自动再试。"
-
-msgid "Work line: still at work, not thinking right now — waiting for a routine it started to end. Once the routine ends (done, failed or canceled) it is woken by itself and carries on; no reminder is needed."
-msgstr "干活线：还在干，这会儿没有在想——在等它自己开的例程结束。例程一结束（做完、失败或被取消）它自己会被叫醒接着做，不需要提醒。"
-
-msgid "Work line: still at work, not thinking right now — waiting for a task it started to end. Once the task ends (done, failed or canceled) it is woken by itself and carries on; no reminder is needed."
-msgstr "干活线：还在干，这会儿没有在想——在等它自己开的任务结束。任务一结束（做完、失败或被取消）它自己会被叫醒接着做，不需要提醒。"
 
 msgid "You came online"
 msgstr "你上线了"
@@ -833,11 +833,11 @@ msgstr "[系统] 到了 {{steps}} 步的上限，这一步调不了工具了（�
 msgid "[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the talk line as it is: what you have found and thought so far, and what you have not finished looking into."
 msgstr "[系统] 到了 {{steps}} 步的上限，这一步调不了工具了（调了也不会执行）。这一步写的话会原样交回给对话线：到现在为止查到的、想到的，和还没查完的。"
 
-msgid "[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but 1 item on the todo list is not done and not marked as waiting on someone: {{items}}"
-msgstr "[系统] 你停下来了（身体上没有在跑或排着的任务、没有例程、也没有在等的回答），工作清单上还有 1 件没做完、也没标成在等人：{{items}}"
+msgid "[System] You have stopped, but 1 item on the todo list is not done and not marked as waiting: {{items}}"
+msgstr "[系统] 你停下来了，工作清单上还有 1 件没做完、也没标成在等：{{items}}"
 
-msgid "[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but {{count}} items on the todo list are not done and not marked as waiting on someone: {{items}}"
-msgstr "[系统] 你停下来了（身体上没有在跑或排着的任务、没有例程、也没有在等的回答），工作清单上还有 {{count}} 件没做完、也没标成在等人：{{items}}"
+msgid "[System] You have stopped, but {{count}} items on the todo list are not done and not marked as waiting: {{items}}"
+msgstr "[系统] 你停下来了，工作清单上还有 {{count}} 件没做完、也没标成在等：{{items}}"
 
 msgid "[Who is talking to you]"
 msgstr "[谁在跟你说话]"
@@ -1240,17 +1240,17 @@ msgstr "{{minutes}} 分钟前"
 msgid "{{month}}/{{day}}"
 msgstr "{{month}}月{{day}}日"
 
-msgid "{{names}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write."
-msgstr "{{names}} 是在游戏聊天里对你说的；要回他们得用 say（所有人都看到）或 whisper（只有那个人看到），只写字他们看不到。"
+msgid "{{names}} spoke to you in the game chat: answer with say or whisper, not plain text."
+msgstr "{{names}} 是在游戏聊天里对你说的：要回他们得用 say 或 whisper，不能只写字。"
 
-msgid "{{names}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write."
-msgstr "{{names}} 是在游戏里悄悄对你说的；要回他们得用 whisper 或 say，只写字他们看不到。"
+msgid "{{names}} whispered to you in the game: answer with whisper or say, not plain text."
+msgstr "{{names}} 是在游戏里悄悄对你说的：要回他们得用 whisper 或 say，不能只写字。"
 
-msgid "{{name}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write."
-msgstr "{{name}} 是在游戏聊天里对你说的；要回他得用 say（所有人都看到）或 whisper（只有那个人看到），只写字他看不到。"
+msgid "{{name}} spoke to you in the game chat: answer with say or whisper, not plain text."
+msgstr "{{name}} 是在游戏聊天里对你说的：要回他得用 say 或 whisper，不能只写字。"
 
-msgid "{{name}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write."
-msgstr "{{name}} 是在游戏里悄悄对你说的；要回他得用 whisper 或 say，只写字他看不到。"
+msgid "{{name}} whispered to you in the game: answer with whisper or say, not plain text."
+msgstr "{{name}} 是在游戏里悄悄对你说的：要回他得用 whisper 或 say，不能只写字。"
 
 msgid "{{name}} {{position}}"
 msgstr "{{name}} {{position}}"

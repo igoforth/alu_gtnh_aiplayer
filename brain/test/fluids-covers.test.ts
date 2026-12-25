@@ -153,7 +153,7 @@ async function program(h: AgentHarness, code: string): Promise<any> {
 }
 
 const COVER_NOTE =
-  'What a cover holds is not in the block\'s own slots: it is behind the cover\'s own screen, opened by sneaking and right-clicking that face. deposit_items / withdraw_items reach it with container {x, y, z, side, sneak: true}; open_screen with "at", "side" and sneak: true shows it.'
+  'What a cover holds is behind the cover\'s own screen, opened by sneaking and right-clicking that face: deposit_items / withdraw_items reach it with container {x, y, z, side, sneak: true}, open_screen with "at", "side" and sneak: true.'
 const WEST = 'cover on its west face: Basic Item Holder [gregtech:gt.metaitem.01/32380], 1/9 slots used: 1× gregtech:gt.metaitem.01/32322 "Mold (Ring)"'
 const SOUTH = 'cover on its south face: Basic Item Holder [gregtech:gt.metaitem.01/32380], 0/9 slots used: empty'
 
@@ -161,10 +161,10 @@ describe('what is inside covers', () => {
   it('Finding a mold that is in a cover on some face of a machine: find_in_containers says which machine, which face and which cover, and how to write the container to take it from; taken that way, the container the body gets has the face and "sneaking"', async ({ h }) => {
     const found = await modelCalls(h, 'find_in_containers', { items: [{ id: GT, meta: 32322 }], radius: 32 })
     assert.deepEqual(found.content.split('\n'), [
-      'Looked into 7 container(s) within 32 blocks of you. withdraw_items takes things out (container = the position, items = the exact id/meta).',
+      'Looked into 7 container(s) within 32 blocks of you.',
       '- gregtech:gt.metaitem.01/32322 "Mold (Ring)": 1 in total',
       '  - (-525,70,41) Basic Fluid Solidifier, in the cover "Basic Item Holder" on its west face: 1 — container {x: -525, y: 70, z: 41, side: "west", sneak: true}',
-      'A place "in the cover … on its … face" is not the block\'s own slots: the cover has a screen of its own, opened by sneaking and right-clicking that face. withdraw_items / deposit_items take the container written after it.',
+      'A place "in the cover … on its … face" is behind the cover\'s own screen: withdraw_items / deposit_items take the container written after it.',
     ])
     // Fetch it as written, then put it back: container reaches the body unchanged with side and sneak
     const container = { ...SOLIDIFIER, side: 'west', sneak: true }
@@ -290,7 +290,7 @@ describe('fluids', () => {
   it("Looking up recipes by fluid: how molten steel is made: which machine, what it takes, and how much is in the tank of the machine nearby now; of two fluids with the same name it has to choose; asked with NEI's fluid display item, the answer is about that fluid; recipes in which another mod draws the fluid as an item count too", async ({ h }) => {
     const made = (await modelCalls(h, 'find_recipes', { fluid: 'molten.steel' })).content.split('\n')
     assert.deepEqual(made.slice(0, 3), [
-      "Molten Steel [fluid molten.steel] can be made 1 way(s), 1 recipe(s) in all. Listed by way of making, in the recipe book's order; what stands in your base for each way is stated, nothing is ranked or recommended:",
+      "Molten Steel [fluid molten.steel] can be made 1 way(s), 1 recipe(s) in all. By way of making, in the recipe book's order (not ranked):",
       '1. 流体提取机 — 1 recipe(s); CAN RUN NOW on Basic Fluid Extractor at (-527,70,41) LV',
       '   #0: 1× Steel Plate [gregtech:gt.metaitem.01/17305] → 144 mB Molten Steel — LV (30 EU/t), 1.2 s',
     ])
@@ -300,7 +300,7 @@ describe('fluids', () => {
     // Asked with the id of the fluid display item (which is what searching the English name finds): the answer is
     // about that fluid
     const light = (await modelCalls(h, 'find_recipes', { id: NEI, meta: 137 })).content.split('\n')
-    assert.equal(light[0], "Sulfuric Light Fuel [fluid liquid_sufluriclight_fuel] can be made 1 way(s), 3 recipe(s) in all. (Sulfuric Light Fuel [NotEnoughItems:neiFluidDisplay/137] is NEI's picture of this fluid, not an item you can hold: this is about the fluid itself.) Listed by way of making, in the recipe book's order; what stands in your base for each way is stated, nothing is ranked or recommended:")
+    assert.equal(light[0], "Sulfuric Light Fuel [fluid liquid_sufluriclight_fuel] can be made 1 way(s), 3 recipe(s) in all. (Sulfuric Light Fuel [NotEnoughItems:neiFluidDisplay/137] is NEI's picture of this fluid, not an item you can hold: this is about the fluid itself.) By way of making, in the recipe book's order (not ranked):")
     // Oil: GregTech's pages have no recipe that makes it, and another mod's page draws it as an item; it is found all
     // the same
     const oil = (await modelCalls(h, 'find_recipes', { fluid: '石油' })).content.split('\n')

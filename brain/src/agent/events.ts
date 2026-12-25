@@ -366,8 +366,8 @@ export function describeEvent(ev: AgentEvent): string {
     case 'todo': {
       const items = ev.open.map((i) => `#${i.id} ${i.text.length > TODO_TEXT_SHOWN ? `${i.text.slice(0, TODO_TEXT_SHOWN)}…` : i.text}`).join(_(', '))
       return ev.open.length === 1
-        ? _('[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but 1 item on the todo list is not done and not marked as waiting on someone: {{items}}', { items })
-        : _('[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but {{count}} items on the todo list are not done and not marked as waiting on someone: {{items}}', { count: ev.open.length, items })
+        ? _('[System] You have stopped, but 1 item on the todo list is not done and not marked as waiting: {{items}}', { items })
+        : _('[System] You have stopped, but {{count}} items on the todo list are not done and not marked as waiting: {{items}}', { count: ev.open.length, items })
     }
     case 'worker':
       if (ev.kind === 'progress') return _('The work line is still working ({{waiting}}); this is what it left on the way: {{text}}', { waiting: ev.waiting ?? _('its work is not finished yet'), text: ev.text })
@@ -470,7 +470,7 @@ const TODO_TEXT_SHOWN = 80
 const WORKER_NOTE_HEAD: Record<Exclude<WorkerNote, 'progress'>, string> = {
   report: N_('The work line reports: {{text}}'),
   question: N_('The work line asks (it is waiting for an answer; pass one to it with tell_worker): {{text}}'),
-  result: N_('The work line has stopped (no task of its own on the body, no routine running); it left this: {{text}}'),
+  result: N_('The work line has stopped; it left this: {{text}}'),
   trouble: N_('Something went wrong with the work line (the program reports this for it): {{text}}'),
 }
 

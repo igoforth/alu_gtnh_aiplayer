@@ -590,7 +590,7 @@ export const baseMethods: Tool = {
       if (around.length === 0) lines.push('Nothing is recorded there.')
       return { content: lines.join('\n'), data: { total: all.length, entries: around.map((e) => ({ ...e.m, distance: Math.round(e.far) })) } }
     }
-    const lines = [`${head}${shown.length !== all.length ? `, ${shown.length} shown` : ''} (the squad's shared record of this base in this world; total_materials follows the ways of making things).`]
+    const lines = [`${head}${shown.length !== all.length ? `, ${shown.length} shown` : ''}.`]
     for (const kind of KINDS) {
       const of = shown.filter((m) => m.kind === kind)
       if (of.length === 0) continue
@@ -614,7 +614,7 @@ async function currentDim(ctx: ToolContext): Promise<number | undefined> {
 export const setBaseMethod: Tool = {
   name: 'set_base_method',
   description:
-    'Record, change or remove one entry of the base\'s methods, the squad\'s shared record of this base in this world (the same key replaces). Give exactly one kind. How things are made: "part" + "way" (a kind of part is made this way); "ready" (taken ready-made, not made); "use" + "over" (when both ways make a thing from the same ingredients, tools not counted, "use" is used); "id" or "fluid" + "recipe" (this particular thing is made by that recipe); "order" (ways, in the order to use them when nothing more specific applies); "machine" + "does" (what the machine there is for). Where things are and how they are arranged: "location" + "at" + "what" (a named spot; add "to" for an area, and "dim" when it is not in the dimension you are in); "setup" + "text" (how a part of the base is arranged and run: its locations by name, what feeds what, the settings that matter). "remove": the key of an entry to delete.',
+    'Record, change or remove one entry of the base\'s methods (the same key replaces). Give exactly one kind. How things are made: "part" + "way" (a kind of part is made this way); "ready" (taken ready-made, not made); "use" + "over" (when both ways make a thing from the same ingredients, tools not counted, "use" is used); "id" or "fluid" + "recipe" (this particular thing is made by that recipe); "order" (ways, in the order to use them when nothing more specific applies); "machine" + "does" (what the machine there is for). Where things are and how they are arranged: "location" + "at" + "what" (a named spot; add "to" for an area, and "dim" when it is not in the dimension you are in); "setup" + "text" (how a part of the base is arranged and run: its locations by name, what feeds what, the settings that matter). "remove": the key of an entry to delete.',
   inputSchema: obj({
     part: str('Ore-dictionary prefix of a kind of part: "plate", "stick", "screw", "wireGt01".'),
     material: str('With "part": only this material, e.g. "Steel".'),

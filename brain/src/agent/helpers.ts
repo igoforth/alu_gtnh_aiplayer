@@ -274,7 +274,7 @@ export class Helpers {
   stateLines(now: number, line: LineName): string {
     const mine = [...this.running.values()].filter((r) => sender(r.record) === line && !r.waited)
     if (mine.length === 0) return ''
-    const lines = [_('Helpers (the ones you sent out to think things through; at most {{max}} think at once, and what each hands back when it is done wakes you):', { max: HELPERS_MAX })]
+    const lines = [_('Helpers thinking (at most {{max}} at once; what each hands back wakes you):', { max: HELPERS_MAX })]
     for (const r of mine) {
       const rec = r.record
       const doing =
@@ -343,7 +343,7 @@ export class Helpers {
       }
     })
     const count = [...this.running.values()].filter((x) => !x.waited).length
-    return { running: r, text: `Helper ${id} is thinking about it now (at most ${record.maxSteps} steps). There is nothing to wait for: when it ends, what it wrote last comes to you whole, as an event that wakes you. ${count} of ${HELPERS_MAX} helpers are thinking now.` }
+    return { running: r, text: `Helper ${id} is thinking about it now (at most ${record.maxSteps} steps). What it wrote last comes to you when it ends, as an event that wakes you. ${count} of ${HELPERS_MAX} helpers are thinking now.` }
   }
 
   /**
@@ -367,7 +367,7 @@ export class Helpers {
     // Still thinking (or the brain is stopping): from here on it is one of those thinking in the background
     delete r.waited
     if (this.closed) return `Helper ${id} was looking into it when the brain began shutting down; it did not finish.`
-    return `No answer yet: ${why ?? `it has not finished after ${Math.round(waitMs / 1000)} s`}. Helper ${id} goes on with it (${r.record.steps} of at most ${r.record.maxSteps} steps so far), and what it hands back comes to you as an event that wakes you. Until then you do not have the answer: say so if someone is waiting, and do not guess it. helper_status with id "${id}" shows how far it is.`
+    return `No answer yet: ${why ?? `it has not finished after ${Math.round(waitMs / 1000)} s`}. Helper ${id} goes on with it (${r.record.steps} of at most ${r.record.maxSteps} steps so far), and what it hands back comes to you as an event that wakes you. helper_status with id "${id}" shows how far it is.`
   }
 
   // ── One helper, from start to finish ──

@@ -35,7 +35,7 @@ const STORE: Box[] = [
   inside(BENDER, [stack(P.steelIngot, 50)]),
 ]
 const UNDECIDED_HEAD =
-  'NOT DECIDED, {n} (each has more than one recipe and nothing says which: no recipe named, no base method for it or its kind of part, no way of the base\'s order makes it). Nothing below them is expanded. To decide one: set_base_method (it is then followed every time), or name a recipe # in "recipes" for this once; then run this again.'
+  'NOT DECIDED, {n} (each has more than one recipe and nothing says which); nothing below them is expanded. To decide one: set_base_method, or a recipe # in "recipes" for this once; then run this again.'
 const LOOKED = 'Storage was looked into (3 container(s); what you carry counts too): what is there is used first, only what is short is expanded. Things inside machines do not count.'
 const TABLE = 'CAN CRAFT NOW (needs a crafting table, the nearest 2 block(s) from here; craft_item walks to the nearest one by itself); uses hand tools (may wear out or be consumed)'
 const AUTOMATED = "In containers with pipes or hoppers attached (your owner's automation: not counted, not used): 64× Steel Ingot [gregtech:gt.metaitem.01/11305] ((14,64,-4), Hopper)"
@@ -350,8 +350,8 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     s.limit(2800)
     const first = await s.total({ ...P.blades, count: 3 })
     assert.ok(first.text.length <= 2800, `${first.text.length} characters`)
-    assert.equal(first.lines.find((line) => line.startsWith('Jobs, ')), 'Jobs, 7, by when they can start and by way (jobs 1–2 of 7; the rest: the same call with from: 3; data has all of them):')
-    assert.equal(first.lines.at(-1), `  - #${R.mixDark} × 2 → 6× Dark Steel Dust [gregtech:gt.metaitem.01/2364]; 2 left over [base order: 搅拌机]`)
+    assert.equal(first.lines.find((line) => line.startsWith('Jobs, ')), 'Jobs, 7, by when they can start and by way (jobs 1–3 of 7; the rest: the same call with from: 4; data has all of them):')
+    assert.equal(first.lines.at(-1), `  - #${R.smeltDark} × 4 → 4× Dark Steel [EnderIO:itemAlloy/6] [base order: 工业高炉]`)
     // What doesn't fit into the list is truthfully counted too
     assert.match(first.text, /2× Coal Dust \[gregtech:gt\.metaitem\.01\/2535\] \(need 2, none in storage\), … and 1 more \(all of them are in data\)/)
     assert.deepEqual([first.data.jobs.length, first.data.missing.length], [7, 5])

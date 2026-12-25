@@ -463,8 +463,8 @@ export function talkRelay(opts: { whisperTo?: string } = {}): Responder {
     const toolCalls: MockToolCall[] = []
     for (const thing of thingsToHandle(text)) {
       // In both languages the bot can speak
-      const fromWorker = /^(?:The work line reports|The work line asks \([^)]*\)|The work line has stopped \([^)]*\); it left this|Something went wrong with the work line \([^)]*\)): ([\s\S]*)$/.exec(thing)
-        ?? /^干活线(?:汇报：|提问（[^）]*）：|停下来了（[^）]*），它留下的话：|出了状况（[^）]*）：)([\s\S]*)$/.exec(thing)
+      const fromWorker = /^(?:The work line reports|The work line asks \([^)]*\)|The work line has stopped(?: \([^)]*\))?; it left this|Something went wrong with the work line \([^)]*\)): ([\s\S]*)$/.exec(thing)
+        ?? /^干活线(?:汇报：|提问（[^）]*）：|停下来了(?:（[^）]*）)?，它留下的话：|出了状况（[^）]*）：)([\s\S]*)$/.exec(thing)
       const said = /^(?:\S+(?: \(another bot\))? says|\S+ whispers to you|Your owner says to you from the panel): ([^\n]*)/.exec(thing)
         ?? /^(?:\S+(?:（另一个 bot）)? 说：|\S+ 私聊你：|主人通过控制面板对你说：)([^\n]*)/.exec(thing)
       if (fromWorker) {

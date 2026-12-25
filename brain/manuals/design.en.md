@@ -16,7 +16,7 @@ Read this when the owner asks you to design a building yourself or turn a pictur
 
 # How to write the program
 - code is the body of an async function: write statements directly; return a value to see it, and log(...) writes to the log. What else a program can use (calling tools, local packdata, keeping values, limits) is in the programs manual.
-- By default it runs for at most 10 seconds (timeout can be at most 30), and memory is limited. When it fails, the result has the error and the line number; fix it and run it again.
+- Limits and errors: programs manual.
 - Coordinates all count from 0: x goes east, y up, z south. Once published, the (0, 0, 0) corner is the position x y z refer to in check_blueprint / build_blueprint.
 - Write a block as "registry name" or "registry name/meta", such as "minecraft:planks" or "minecraft:wool/14"; null is empty. If you aren't sure of a registry name, look it up with find_item first.
 
@@ -65,7 +65,7 @@ b.save("cat-art")
 Lying flat on the ground (the top of the picture facing north): change the schematic to blueprint(img.width, 1, img.height), and placing blocks to b.set(x, 0, y, …).
 
 # Current limits
-- Building from a schematic only places ordinary full blocks. Blocks with a facing or with contents, such as stairs, slabs, logs, doors, torches and chests, are skipped and left for a person to place. So when designing, use only full blocks where you can (planks, stone, bricks, wool, glass…); for those you can't do without, tell the owner in advance which ones they will have to place themselves.
+- What build_blueprint places and what it leaves for a person (blocks with contents, doors, signs) is in the blueprint manual; tell the owner in advance which ones they will have to place themselves.
 - Schematics don't rotate or mirror: settle which way it faces in the program.
 - A schematic can be at most 256 blocks on each side. One build covers at most 64×64 columns; bigger ones have to be split into pieces (see the blueprint manual).
 - When there aren't many blocks to pick colours from (only wool and stained clay), the colours of a photo come out off; pictures with few colours, such as icons and cartoons, work well.

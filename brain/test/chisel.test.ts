@@ -97,7 +97,7 @@ describe('chisel groups', () => {
 
   it('The one that has a recipe: the recipe is listed as usual, and the chisel comes last as another way (without ranking); a group that takes an ore name says so', async ({ h }) => {
     const made = (await modelCalls(h, 'find_recipes', { id: 'chisel:nucrete' })).content.split('\n')
-    assert.equal(made[0], "Nucrete [chisel:nucrete] can be made 1 way(s), 1 recipe(s) in all, and with a chisel (last entry). Listed by way of making, in the recipe book's order; what stands in your base for each way is stated, nothing is ranked or recommended:")
+    assert.equal(made[0], "Nucrete [chisel:nucrete] can be made 1 way(s), 1 recipe(s) in all, and with a chisel (last entry). By way of making, in the recipe book's order (not ranked):")
     assert.match(made[1]!, /^1\. 有序合成 — 1 recipe\(s\); /)
     assert.equal(made[2], '   #0: 4× Gravel [minecraft:gravel] → 2× Nucrete (per Nucrete: 2 Gravel) — fits your 2x2 grid')
     assert.deepEqual(made.slice(3, 6), [
@@ -208,7 +208,7 @@ describe('chisel groups', () => {
   it("Without these data (carving.jsonl isn't there): everything is as before, looking up how to make something doesn't mention the chisel, and in a program there are no groups", async () => {
     const h = setup({ carving: false })
     assert.equal(h.loaded.some((line) => /chisel/i.test(line)), false)
-    assert.equal((await modelCalls(h, 'find_recipes', { id: 'chisel:nucrete', meta: 3 })).content, "The recipe book has no recipe that makes Nucrete [chisel:nucrete/3] (the recipe book is what this client's NEI shows, exported). The library function find_uses shows what it is used for.")
+    assert.equal((await modelCalls(h, 'find_recipes', { id: 'chisel:nucrete', meta: 3 })).content, "The recipe book has no recipe that makes Nucrete [chisel:nucrete/3]. The library function find_uses shows what it is used for.")
     assert.deepEqual(await program(h, `return [data.available(), data.chiselGroups(), data.chiselGroupsOf('chisel:nucrete', 3)]`), [['items'], [], []])
     const sum = await program(h, `const r = await tool('total_materials', { id: 'chisel:nucrete', meta: 3, chisel: [{ id: 'chisel:nucrete', meta: 3, from: { id: 'chisel:nucrete' } }] }); return [r.ok, r.text]`)
     assert.deepEqual(sum, [false, 'There is no chisel data on this brain, so a chisel step cannot be checked.'])

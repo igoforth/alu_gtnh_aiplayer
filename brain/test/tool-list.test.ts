@@ -572,7 +572,7 @@ describe('library functions: not in the list, called in programs', () => {
     await h.agent.whenIdle()
 
     const direct = await modelCalls(h, 'haul_items', haul)
-    assert.deepEqual([direct.isError, direct.content], [false, 'Task t2 (haul) started. It runs in the game on its own: when it ends, the outcome comes to you by itself (waking you if your turn has ended), so there is nothing to wait or poll for; a look at its progress is one model call each time.'])
+    assert.deepEqual([direct.isError, direct.content], [false, 'Task t2 (haul) started. Its outcome comes to you by itself when it ends; there is nothing to poll for.'])
     assert.deepEqual(h.agent.status().trackedTasks, ['t2'])
   })
 

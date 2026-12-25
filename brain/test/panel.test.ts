@@ -976,7 +976,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.match(added.json.items[0].line, /^- #1 not done: Repair blast furnace 2 \(your owner on the panel, \d\d:\d\d\) — note: no hurry$/)
     // The work line is idle: the list has something new to do, so it is woken and sees which items
     await waitFor('the worker was woken by the list', () => lines.llm.requests.length >= 1)
-    assert.match(lines.llm.lastUserText(0), /2 items on the todo list are not done and not marked as waiting on someone: #1 Repair blast furnace 2, #2 Finish the northern mine/)
+    assert.match(lines.llm.lastUserText(0), /2 items on the todo list are not done and not marked as waiting: #1 Repair blast furnace 2, #2 Finish the northern mine/)
     const changed = await s.call('POST', '/api/todo', { change: [{ id: 1, state: 'done' }, { id: 2, waitingFor: 'Steve to come back' }] })
     assert.deepEqual([changed.status, changed.json.changed, changed.json.counts], [200, [1, 2], { open: 0, waiting: 1, done: 1 }])
     assert.deepEqual(changed.json.items.map((i: { changedBy?: string; waitingFor?: string }) => [i.changedBy, i.waitingFor ?? null]), [['owner', null], ['owner', 'Steve to come back']])

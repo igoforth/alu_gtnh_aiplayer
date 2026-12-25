@@ -42,11 +42,11 @@ describe('agent text in English', () => {
         '[For you to handle]\n[12:00:00] Steve says: come here',
         '[Recent events (background only; no response needed)]\n[12:00:00] Alex left the server',
         '[Current state]\nAlu: online',
-        '[Who is talking to you] Steve spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write.',
+        '[Who is talking to you] Steve spoke to you in the game chat: answer with say or whisper, not plain text.',
       ].join('\n\n'),
     )
     assert.match(composeArrivals([chat], NOW), /^\[For you to handle \(arrived while you were on your last step\)\]\n/)
-    assert.equal(manualStatusLine([{ name: 'build' }, { name: 'craft' }] as never, ['build']), 'Manuals: the text of build is still in this conversation, so no need to read it again; read_manual the others before you use them.')
+    assert.equal(manualStatusLine([{ name: 'build' }, { name: 'craft' }] as never, ['build']), 'Manuals in this conversation: build; read_manual the others before you use them.')
   })
 
   it('writes the activity-log lines the panel parses', () => {

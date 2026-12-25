@@ -1,4 +1,4 @@
-Read this when you want to see what a place, a draft or a schematic on the server looks like, or need to look at a picture the owner uploaded: which kinds of pictures there are, how to ask for them, and how far to trust them.
+Read this before asking for a picture of a place, a draft, a schematic or an uploaded image: which kinds there are and how far to trust them.
 
 # Which pictures there are
 These three are in the tool list only when your model can see images (what to do when it can't is in the last section):
@@ -8,7 +8,7 @@ These three are in the tool list only when your model can see images (what to do
 
 # Seeing the site through your own eyes
 
-Call `view_area {view:"eyes", radius:12}` directly. In this one request the body records your real eye position, facing and the blocks around, and the brain draws the frozen snapshot as a low-resolution 512×288 JPEG. It is a first-person reconstruction from the site data, not a design drawing, and not a screenshot from the Minecraft client. It works even when the owner isn't online and hasn't opened the panel.
+Call `view_area {view:"eyes", radius:12}` directly. It draws a low-resolution first-person reconstruction (512×288) from your real eye position, facing and the blocks around; it is not a screenshot from the Minecraft client, and needs neither the owner online nor the panel open.
 
 - Use it to check buildings visually: go inside and see whether leaves have grown in, or whether windows or passages are blocked by accident, then decide with the schematic/requirements whether anything needs changing. For counts, block identities and exact coordinates, still ask the query tools.
 - It doesn't move or turn your head, and it doesn't cut walls open. To look elsewhere, first change your actual position/facing with normal actions, then ask again. It can't be given corners (x1…z2), from or layer at the same time.
@@ -16,7 +16,7 @@ Call `view_area {view:"eyes", radius:12}` directly. In this one request the body
 - The picture carries the collection time, tick, dimension, eye position and facing. The world may keep changing while it renders; the picture shows the moment of collection, not a live feed.
 - Magenta stands in for unknown chunks or missing textures; it is not a colour actually on site. The list of what is missing and approximated is in the result and in data.diagnostics.
 - Pipes/machines may be drawn as full blocks, and the shapes and open/closed state of doors, stairs, glass panes and the like may be inaccurate; simplified shapes can also block more of the view. Don't judge exact gaps, machine models or wiring from these stand-in shapes. Entities, moving machine details, animations and real lighting aren't rendered yet.
-- The first use has to start the local renderer, which can take from over ten to over twenty seconds; later uses reuse it. Missing Chrome/Chromium or textures, being busy, being cancelled and timing out all give a clear error, and it never quietly switches to a diagram. The default total time limit is 45 seconds, which the deployer can change with AIPLAYER_VIEW_TIMEOUT_MS.
+- The first use has to start the local renderer, which can take from over ten to over twenty seconds; later uses reuse it. Missing Chrome/Chromium or textures, being busy, being cancelled and timing out all give a clear error, and it never quietly switches to a diagram. The total time limit is 45 seconds by default.
 - For the picture to reach the model's messages, call view_area directly. tool() in run_program is for reading text/data; pictures from it don't count as seen by the model.
 
 # The four views of a diagram

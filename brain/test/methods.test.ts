@@ -66,7 +66,7 @@ async function teach(s: ReturnType<typeof setup>) {
 }
 
 const TAUGHT = [
-  "The base's methods: 5 entries (the squad's shared record of this base in this world; total_materials follows the ways of making things).",
+  "The base's methods: 5 entries.",
   'Kinds of parts (ore-dictionary prefix ← the way that makes it) (2):',
   `- plate ← 卷板机, from ingot — your owner, ${DAY}: one ingot per plate [key part:plate]`,
   `- stick of Steel ← 压模机, from ingot — your owner, ${DAY}: two rods per ingot [key part:stick:Steel]`,
@@ -88,7 +88,7 @@ describe('base methods', () => {
     assert.deepEqual((await s.run('work', 'base_methods', {})).lines, TAUGHT)
     // Only one kind, and search by words
     assert.deepEqual((await s.run('work', 'base_methods', { kind: 'part', query: 'steel' })).lines, [
-      "The base's methods: 5 entries, 1 shown (the squad's shared record of this base in this world; total_materials follows the ways of making things).",
+      "The base's methods: 5 entries, 1 shown.",
       'Kinds of parts (ore-dictionary prefix ← the way that makes it) (1):',
       TAUGHT[3],
     ])
@@ -284,7 +284,7 @@ describe('base methods: locations and setups', () => {
     const line = 'Ore storage feeds the macerator row.\nDusts go to the dust chests; keep circuit 2 in the centrifuge.'
     assert.equal((await s.run('work', 'set_base_method', { setup: 'Ore line', text: line, by: 'self', why: 'built today' })).text, `Recorded in the base's methods: Ore line: Ore storage feeds the macerator row. / Dusts go to the dust chests; keep circuit 2 in the centrifuge. — you, ${DAY}: built today [key setup:ore line]`)
     assert.deepEqual((await s.run('talk', 'base_methods', {})).lines, [
-      "The base's methods: 3 entries (the squad's shared record of this base in this world; total_materials follows the ways of making things).",
+      "The base's methods: 3 entries.",
       'Locations (named spots in this world) (2):',
       `- Nether hub at (10,60,10) to (20,70,20), dimension -1: portal room — you, ${DAY} [key location:nether hub]`,
       `- Ore storage at (-510,70,233), dimension 0: double chests of raw ores, sorted by tier — your owner, ${DAY}: the owner showed it [key location:ore storage]`,
@@ -370,10 +370,10 @@ describe('what goes where: manuals and memory', () => {
   it('The three descriptions each say their own scope and send the rest to the right tool', () => {
     const tool = (name: string) => LINE_TOOLS.work.find((x) => x.name === name)!.description
     assert.match(tool('write_manual'), /holds in any world/)
-    assert.match(tool('write_manual'), /location or setup \(set_base_method\)/)
+    assert.match(tool('write_manual'), /goes to set_base_method/)
     assert.match(tool('remember'), /for the world you are in/)
     assert.match(tool('remember'), /Only you see your notes/)
-    assert.match(tool('remember'), /locations and setups \(set_base_method\)/)
+    assert.match(tool('remember'), /Places and arrangements of the base go to set_base_method/)
     assert.match(tool('base_methods'), /"where is X"/)
     assert.equal(/standing instructions|places and what they are for/.test(tool('remember')), false)
   })

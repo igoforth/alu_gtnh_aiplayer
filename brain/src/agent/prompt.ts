@@ -105,7 +105,7 @@ export function methodsSection(methods: readonly Method[], opts: { readOnly?: bo
   return joined('\n', [
     _('# Base methods'),
     opts.readOnly
-      ? _("The squad's shared record of this base in this world: how it makes things (what the owner taught, and what she decided herself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it. You can only read it here; put anything that should be recorded or changed into the text you hand back.")
+      ? _("The squad's shared record of this base in this world: how it makes things (what the owner taught, and what she decided herself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it.")
       : _("The squad's shared record of this base in this world: how it makes things (what the owner taught, and what you decided yourself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry."),
     methods.length === 0 && _('(Nothing recorded yet.)'),
     parts.length > 0 && (parts.length === 1 ? _('How each kind of part is made (1 entry, by ore dictionary prefix):') : _('How each kind of part is made ({{n}} entries, by ore dictionary prefix):', { n: parts.length })),
@@ -146,7 +146,7 @@ export function environmentSection(environment: { name: string; rules: string })
  */
 export function guideSection(pages: number): string {
   const size = pages === 1 ? _('1 page') : _('{{n}} pages', { n: pages })
-  return `${_('# In-game guide')}\n${_('This modpack comes with an in-game guide (the book players open with G in the game, {{pages}}), and what read_guide reads is the same text the owner sees. It is a human-written guide for version 2.9, from around May 2026; for recipes and multiblock structures, the data exported from this client is what counts (find_recipes, find_structure).', { pages: size })}`
+  return `${_('# In-game guide')}\n${_('The in-game guide (the book players open with G, {{pages}}; read_guide) was written by people for version 2.9, around May 2026; for recipes and multiblock structures, the data exported from this client is what counts (find_recipes, find_structure).', { pages: size })}`
 }
 
 /** One line in the manuals' table of contents. */
@@ -170,7 +170,7 @@ export function manualSection(manuals: readonly ManualListing[], line: ToolLine 
       ? _('How each kind of job is done is written in the manuals, and the work line reads them itself before it acts. When you need to answer questions about such things, or want to give the work line clearer instructions, you can read them with read_manual.')
       : line === 'helper'
         ? _('How each kind of job is done and how to use the tools and programs are written in the manuals, not here; read them with read_manual. For drawing drafts, see the design manual; for what a program can use and how it calls tools, see the programs manual.')
-        : _('How each kind of job is done is written in the manuals, not here. Before you do one of the kinds of things below, if you have not read the matching manual in this conversation yet, read it with read_manual first, then act; "Current state" says which manuals\' text is still in this conversation, and you don\'t need to read those again.')
+        : _('How each kind of job is done is written in the manuals, not here. Before one of the kinds of things below, read its manual with read_manual, unless "Current state" says its text is still in this conversation.')
   return joined('\n', [
     _('# Manuals'),
     head,

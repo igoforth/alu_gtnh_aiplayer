@@ -400,7 +400,7 @@ interface ProcessInput {
 export const processItems: Tool = {
   name: 'process_items',
   description:
-    'Run one batch through a machine (task): walks to it, puts the inputs in, waits for it to finish and takes the products out — the task holds you at the machine for as long as it runs. With leave: true it ends once the machine has started: the products stay inside, to be taken out later with withdraw_items. Tries readable container slots; special interfaces may need other actions (a multiblock: give its controller). Give "recipe" and "rounds", or "inputs" yourself. Everything it consumes, and a mold or shape, must be in your inventory; the programmed circuit is set on the machine, not carried. Details: crafting manual.',
+    'Run one batch through a machine (task): walks to it, puts the inputs in, waits for it to finish and takes the products out; the task holds you at the machine meanwhile. With leave: true it ends once the machine has started, and the products stay inside for withdraw_items. Give "recipe" and "rounds", or "inputs" yourself. Everything it consumes, and a mold or shape, must be in your inventory; the programmed circuit is set on the machine, not carried. Details: crafting manual.',
   inputSchema: obj({
     machine: must(pos('Position of the machine (a multiblock: its controller).')),
     recipe: int('Recipe # from find_recipes: the inputs, the circuit and the products to expect are taken from it.', { min: 0 }),

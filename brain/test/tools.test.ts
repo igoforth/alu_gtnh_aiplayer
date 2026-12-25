@@ -1447,7 +1447,7 @@ describe('items, recipes, stock, crafting', () => {
     }
     const res = await s.run('find_in_containers', { items: [{ id: 'minecraft:dirt' }], radius: 100 })
     assert.deepEqual(res.content.split('\n'), [
-      'Looked into 3 container(s) within 100 blocks of you (looked in 8 piece(s) of 129×129×129 blocks covering x -118..139, y 0..211, z -132..125). withdraw_items takes things out (container = the position, items = the exact id/meta).',
+      'Looked into 3 container(s) within 100 blocks of you (looked in 8 piece(s) of 129×129×129 blocks covering x -118..139, y 0..211, z -132..125).',
       '- minecraft:dirt (any meta): 35 in total',
       '  - (-60,64,-4) Chest: 27',
       '  - (80,70,0) Iron Chest: 5',

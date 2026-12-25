@@ -128,10 +128,10 @@ export async function startTask(
   // The body's response always reports queued, even when it starts right away; so the wording goes by "how it was
   // started" and not by the state in the response.
   if (mode === 'append') {
-    return `Task ${t.id} (${t.type}) added to the end of your queue. It runs after the tasks before it (right away if there are none). The outcome of each task comes to you by itself when it ends.`
+    return `Task ${t.id} (${t.type}) added to the end of your queue. The outcome of each task comes to you by itself when it ends.`
   }
   const dropped = replaced.length > 0 ? ` It replaced ${replaced.length} earlier task(s): ${replaced.join(', ')}.` : ''
-  return `Task ${t.id} (${t.type}) started.${dropped} It runs in the game on its own: when it ends, the outcome comes to you by itself (waking you if your turn has ended), so there is nothing to wait or poll for; a look at its progress is one model call each time.`
+  return `Task ${t.id} (${t.type}) started.${dropped} Its outcome comes to you by itself when it ends; there is nothing to poll for.`
 }
 
 /**
@@ -253,7 +253,7 @@ export const goHome: Tool = {
 export const runCommand: Tool = {
   name: 'run_command',
   description:
-    'Run one server command as yourself and get what the server replies. Which commands a bot may run is set by an allow list on the game server; you cannot read that list, and a command that is not on it is refused with a result that says so. Examples: "sethome base" saves where you stand as a home that go_home teleports to; "home list" lists your homes; "team join <team>" joins a ServerUtilities team whose owner invited you (being on their team lets you dig, build and open chests in their claim).',
+    'Run one server command as yourself and get what the server replies. An allow list on the game server decides which commands a bot may run; one that is not on it is refused, and the result says so. Examples: "sethome base", "home list", "team join <team>" (travel and failures manuals).',
   inputSchema: obj({ command: must(str('The command line, without the leading "/", e.g. "sethome base".', { maxLength: COMMAND_MAX_CHARS + 1 })) }),
   async run(ctx, i: { command: string }): Promise<ToolResult> {
     const command = i.command.trim().replace(/^\/+\s*/, '')

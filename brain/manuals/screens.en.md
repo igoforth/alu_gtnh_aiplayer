@@ -1,4 +1,4 @@
-Read this when you meet a machine you haven't seen before, a machine from another mod, a vanilla furnace, or any screen you don't know how to use (one where you click slots or buttons), or when you need to see or change a setting on a machine's screen (the auto-output switch, a cover's tab).
+Read this before using a machine or screen you don't know (another mod's machine, a furnace, slots and buttons to click), or to see or change a setting on a machine's screen.
 
 # What screen operations and automatic processing cover
 The body operates the container slots the server can open, and the controls it recognizes, through a player's normal clicks; this isn't limited to one mod, but it doesn't guarantee every screen is supported either. Whether the state can be read, whether the slots can be operated, and whether special buttons have been adapted are separate matters:
@@ -17,9 +17,8 @@ The body operates the container slots the server can open, and the controls it r
    - The slot number in front of each slot is what click_slot wants.
    - Its controls besides slots: the things on the screen other than slots (switches, options, tabs, fluid slots, buttons); see "Things on a screen other than slots" below. If this part is missing, the screen has no controls that can be listed.
 3. **Click it yourself.** click_slot:
-   - Shift-clicking one of your own slots (shift:true): the whole stack goes to "where it belongs" (ingredient slot, fuel slot). The most common.
-   - Shift-clicking one of its slots: the whole stack goes back to your inventory (taking products, getting back something put in the wrong place).
-   - Without Shift: a left-click picks up or puts down a whole stack, and a right-click (right:true) picks up half or puts down one. To put something into one particular slot, click like this: first click your own slot to pick it up, then click the target slot to put it down. What you pick up is on the cursor, and has to be put down before closing the screen.
+   - Shift-clicking (shift:true) moves a whole stack to the other side: from your slots to "where it belongs" (ingredient slot, fuel slot), from its slots back to your inventory.
+   - To put something into one particular slot: click your own slot to pick it up (a left-click takes the whole stack, right:true half), then click the target slot to put it down (right:true puts down one). What is on the cursor has to be put down before closing the screen.
    - Every click gives you what it looks like afterwards; go by that for the next step.
 4. **close_screen when you are done.** While a screen is open you can't do anything else; while a task is running you can't open a screen either (wait for the task to end first).
 5. Machines work slowly: after clicking things in, close the screen, then open it again after a while to look at the product slot, or take with withdraw_items (on a machine it takes only the product slots by default; to take from the ingredient slots, give fromInputs:true).
@@ -48,7 +47,7 @@ The body operates the container slots the server can open, and the controls it r
 - An item may also need a click on a block while sneaking to open its screen: `open_screen {item:{id:"ifu:ifu_buildingKit"},at:{x,y,z},sneak:true}` holds the ore-finding wand (寻矿魔杖) and clicks that block while sneaking, and the screen stays open afterwards for click_slot. Only item alone right-clicks the air; item and at can be given together. use_item still closes any screen it opens automatically.
 
 # Everything a block stores about itself
-- Any block can be looked at this way: inspect_block with detail: true. The result has the lines it reports about itself to a scanner (GregTech machines have them), and all the data in its save, given as is. Nobody picked "which items to show you" for any kind of machine, so every state the other results don't mention is here: the machine's various switches, what a hatch is locked to, how covers are set, what extra data the things in its slots carry.
+- Any block can be looked at this way: inspect_block with detail: true. The result has the lines it reports about itself to a scanner (GregTech machines have them), and all the data in its save, given as is. Every state the other results don't mention is here: the machine's various switches, what a hatch is locked to, how covers are set, what extra data the things in its slots carry.
 - The keys are the block's own internal names (mMode, lockedFluidName, gt.covers…), and the values are raw, for you to make sense of; the end of the result matches the fluid internal names and item ids that appear in it to their names in the game. Items are written as { item, meta, count, name }.
 - When there is a lot of data it doesn't all fit: the result says how long it is in all and how long each entry is; use path to see all of just one entry (`path: "gt.covers"`, `"Inventory[3].tag"`). In a program, r.data.saved and r.data.says are complete, so you can write a loop to sweep a row of machines.
 - What the stacks inside a block carry (a tool's parts and statistics, enchantments, what a data stick holds) is left out of this whole view, and each such stack says so in place. To read it, go by slot: `list_containers` with at that block and radius 0 marks those stacks `<data: slot N>`, and `inspect_item { at, slots: [N, …] }` gives the data of just those stacks (up to 16 at once; path looks at one part). Without at, inspect_item reads your own inventory (without slots it lists which of your stacks carry data and how long it is), and with player it reads what that player is holding. Each stack's line gives the name someone gave it and what it adds to a hit (`+6 attack damage, +6.25 from enchantments`), and each enchantment in the data has its name beside its id. Tinkers' Construct tools keep their own figures in the data instead (InfiTool.Attack). Example: which sword in a chest hits hardest: list the chest, then inspect_item the sword slots and compare those figures.
@@ -63,7 +62,7 @@ The body operates the container slots the server can open, and the controls it r
 - Once this way of clicking works and there is a lot to do (a schematic wants thousands of one pattern), you can write it as a routine, or as a manual of your own (write_manual) to keep for next time.
 
 # Tinkers' Construct Part Builder
-- Tested in game (test server): it has 8 slots of its own, in two rows. Top row 0 (SlotPattern, takes only patterns and casts), 2 (material), 4–5 (products); the bottom row 1, 3, 6–7 is the same. Something comes out only when the pattern and the material are in the same row: binding pattern in 0 and Oak Wood Planks in 2 → 4 gives a Wooden Binding and 5 one stick; cobblestone in 2 → a Stone Binding and a stone shard. With the pattern in 2 (the material slot takes anything) and cobblestone in 3, neither row adds up, and the product slots stay empty.
+- It has 8 slots of its own, in two rows. Top row 0 (SlotPattern, takes only patterns and casts), 2 (material), 4–5 (products); the bottom row 1, 3, 6–7 is the same. Something comes out only when the pattern and the material are in the same row: binding pattern in 0 and Oak Wood Planks in 2 → 4 gives a Wooden Binding and 5 one stick; cobblestone in 2 → a Stone Binding and a stone shard. With the pattern in 2 (the material slot takes anything) and cobblestone in 3, neither row adds up, and the product slots stay empty.
 - What the product slots show only counts as made once taken out (shift-click that slot), and the material is used up only when it is taken. Closing the screen doesn't give you back the pattern and material; they stay in the Part Builder's slots, and you have to shift-click them back yourself.
 - GTNH limits which parts some materials can make (wood only makes tool rods, crossbars, bindings, signs and a few bow and crossbow parts, and flint, bone and cactus each have their own list): when the slots are right and nothing comes out, most likely this material can't make this part; use another material or ask the owner.
 
@@ -77,9 +76,7 @@ The body operates the container slots the server can open, and the controls it r
 - Starting doesn't check fuel. Assembling only moves forward while the assembler has fuel, so without fuel it starts and then stands still: put fuel in its fuel slot. It takes a while; the finished cart appears in the output slot, and you take it out with click_slot.
 
 # Not screens: buttons, levers and doors in the world
-- These are blocks, and a player right-clicks them with an empty hand. use_item with no id and only on right-clicks that block once with an empty hand: `use_item { on: { x: 7, y: 65, z: 5 } }` presses the button there (a lever flips to the other side, a door opens or closes).
-- When a block has several places to click (several buttons on one panel, the slots on a drawer's front), side says which face to click, and hit says which point on that face (each 0–1); times is how many clicks in a row. The details and the drawer example are in the inventory manual.
-- Right-clicking a block with a screen with an empty hand opens the screen and closes it again at once (the result says it opened a screen): that only tells you it has a screen. To keep the screen open to look and click, use open_screen.
+- A player right-clicks these with an empty hand: `use_item { on: { x: 7, y: 65, z: 5 } }` (no id) presses the button there, flips a lever, opens or closes a door. side, hit and times, and the drawer example, are in the inventory manual.
 
 # What else screens can do
 - Other mods' workbenches, machines where you lay out slots: click things in one slot at a time. For vanilla and Tinkers' Construct 3×3 crafting, craft_item is easier.
@@ -88,6 +85,5 @@ The body operates the container slots the server can open, and the controls it r
 - These tools can be called in routines too (open_screen, click_slot, use_control, close_screen): when the same clicks have to be repeated many times, write a routine. In a program, r.data.controls is every control [{ panel, key, kind, value / open / fluid, amount…, readOnly? }].
 
 # Take care
-- What was already in a machine (molds, fuel, other people's ingredients) is the owner's: put it back where it was when you are done.
-- A machine hooked up to pipes (AUTOMATED) is part of the owner's automation, and what you put in gets mixed with what the pipes bring: if the owner told you how to use it, do as they said; if not, ask.
+- What was already in a machine (molds, fuel, other people's ingredients) is the owner's: put it back where it was when you are done. For machines marked AUTOMATED, see the containers manual.
 - If you click the wrong thing, shift-click it back; don't leave things in slots you don't recognize.

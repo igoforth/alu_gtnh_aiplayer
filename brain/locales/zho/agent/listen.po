@@ -16,8 +16,8 @@ msgstr "没有叫醒模型：没提到它的名字，它等 {{player}} 的回话
 msgid "Did not wake the model: its name was not mentioned, and it was not listening for a reply from {{player}}."
 msgstr "没有叫醒模型：没提到它的名字，它也没在等 {{player}} 的回话。"
 
-msgid "Listening for a reply (their chat lines wake you without your name): {{who}}."
-msgstr "正在等回话（他们在聊天里说的话不带你的名字也会叫醒你）：{{who}}。"
+msgid "Listening for a reply from: {{who}}."
+msgstr "正在等回话：{{who}}。"
 
 msgid "You are listening to every report on this job: each of its report calls wakes you."
 msgstr "这件事上你每次汇报都听：它每调一次 report 都叫醒你。"

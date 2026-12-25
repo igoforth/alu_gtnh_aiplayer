@@ -625,7 +625,7 @@ export function wayKind(h: RecipeHandler): 'machine' | 'device' | 'craft' | 'oth
 export const isMachineWay = (h: RecipeHandler): boolean => wayKind(h) === 'machine' || wayKind(h) === 'device'
 
 /** What should be known before starting a machine whose state the body can't read, in one sentence. */
-const UNREAD_NOTE = 'its state cannot be read (not a machine the body knows): it is used the way a player would — inputs in, wait, products out; if it needs fuel or anything else the recipe does not list, add that to "inputs"'
+const UNREAD_NOTE = 'its state cannot be read (not a machine the body knows); if it needs fuel or anything else the recipe does not list, add that to "inputs"'
 
 interface Availability {
   /**
@@ -639,7 +639,7 @@ interface Availability {
 export function availability(h: RecipeHandler, recipes: readonly Recipe[], around: Surroundings): Availability {
   const kind = wayKind(h)
   if (h.key === VENDING_HANDLER) return { rank: 4, text: 'trade through the vending interface, not craft_item/process_items; check the static rules and current player eligibility separately' }
-  if (kind === 'other') return { rank: 4, text: 'not directly executable by craft_item or process_items: this page has no supported crafting or machine mapping; it may describe information or a world interaction. Other player actions may apply; their support is not determined here' }
+  if (kind === 'other') return { rank: 4, text: 'not a craft_item or process_items recipe: this page may describe information or a world interaction; other player actions may apply' }
   if (kind === 'craft') {
     const craftable = recipes.filter(isHandCraft)
     if (craftable.length === 0) return { rank: 4, text: 'not supported by craft_item: this page has no readable recipe fitting its crafting grid' }
@@ -769,7 +769,7 @@ export function recipeLine(recipe: Recipe, nm: Namer, opts: LineOptions = {}): s
 
 /** The tag after a recipe line and what it means (GregTech's mFakeRecipe: recipes for display in NEI). */
 export const FAKE_TAG = '[NEI display]'
-export const FAKE_FACT = `${FAKE_TAG}: the game marks these recipes as shown in NEI for display — the machine finds what to make its own way, not by matching this exact line (a cutting machine shows one line per coolant). They are what a player sees in NEI for the thing, and process_items can try them like any other.`
+export const FAKE_FACT = `${FAKE_TAG}: shown in NEI for display; the machine finds what to make its own way, not by matching this exact line (a cutting machine shows one line per coolant). process_items can try them like any other.`
 
 // ── Finding items ──
 
@@ -842,7 +842,7 @@ const TIP_SCREENS = [
 
 /** Who saw the tooltips: a fact, said once at the end of results that have them. */
 export const TOOLTIP_FACT =
-  'A tooltip is what a new player reads hovering over a fresh sample of the item: lines about charge, stored amount, bindings or a tool\'s level are the sample\'s, not those of the one you hold.'
+  'Tooltips are those of a fresh sample of the item: lines about charge, stored amount, bindings or a tool\'s level are the sample\'s, not those of the one you hold.'
 
 /**
  * An item's tooltip as a few lines indented below it: the three screens are separate, each labeled; leading spaces
@@ -982,7 +982,7 @@ export function findItemLocal(items: ItemTable, recipes: RecipeBook | undefined,
   if (!few) {
     const inGuide = guide ? hits.filter((h) => guide.about(h.id, h.meta).length > 0).length : 0
     if (inGuide > 0) tail.push(`${inGuide} of these have a page in the in-game guide: read_guide {id, meta} lists the pages about one.`)
-    if (tooltips && hits.some((h) => tooltips.get(h.id, h.meta) !== undefined)) tail.push(`Tooltips (what a player reads hovering over an item) are given when ${FEW_ITEMS} or fewer items are listed: find_item {query: "<id/meta>"} is that one item.`)
+    if (tooltips && hits.some((h) => tooltips.get(h.id, h.meta) !== undefined)) tail.push(`Tooltips are given when ${FEW_ITEMS} or fewer items are listed: find_item {query: "<id/meta>"} is that one item.`)
   }
   // data: the items on this page, each with its complete tooltip (all three screens, uncut)
   const data = {
@@ -1239,8 +1239,8 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery, q: Lookup
     }
     // Only state whether the recipe book has it: it was exported from this client's NEI, which is no guarantee that
     // "this can't be made"
-    if (asked.kind === 'fluid') return `The recipe book has no recipe that gives ${label}${asked.note} (the recipe book is what this client's NEI shows, exported). The library function find_uses shows what takes it.`
-    return `The recipe book has no recipe that makes ${label} (the recipe book is what this client's NEI shows, exported). The library function find_uses shows what it is used for.`
+    if (asked.kind === 'fluid') return `The recipe book has no recipe that gives ${label}${asked.note}. The library function find_uses shows what takes it.`
+    return `The recipe book has no recipe that makes ${label}. The library function find_uses shows what it is used for.`
   }
   // When looking up an item, "how much each product takes" follows each recipe; not for fluids (a recipe can make
   // several, and counting by any one of them would be wrong)
@@ -1284,7 +1284,7 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery, q: Lookup
     const have = await carriedNow(ctx, items)
     const lines = await Promise.all(paged.shown.map(async (r) => `${chosen.length > 1 ? `[${r.handler.name}] ` : ''}${recipeLine(r, nm, { ...wanted, ...(have ? { have } : {}) })}${await overclockNote(ctx, r, input)}`))
     return {
-      content: [`${label}${scope}: ${rangeText(paged, list.length)}${merged}.${twinNote}`, ...lines, ...(paged.shown.some((r) => r.fake) ? [FAKE_FACT] : []), paged.shown.every((r) => r.handler.key === VENDING_HANDLER) ? 'These are vending exchanges, not craft_item/process_items recipes.' : 'Use a recipe by its # number: craft_item (hand crafting) or process_items (machine).'].join('\n'),
+      content: [`${label}${scope}: ${rangeText(paged, list.length)}${merged}.${twinNote}`, ...lines, ...(paged.shown.some((r) => r.fake) ? [FAKE_FACT] : []), paged.shown.every((r) => r.handler.key === VENDING_HANDLER) ? 'These are vending exchanges, not craft_item/process_items recipes.' : 'By # number: craft_item (hand crafting) or process_items (machine).'].join('\n'),
       keepWhole: true,
     }
   }
@@ -1296,7 +1296,7 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery, q: Lookup
   if (ways.some((w) => isMachineWay(w.handler))) await findOthers(ctx, around)
   // No ranking by "which is better": in the recipe book's order
   const judged = ways.map((w) => ({ ...w, avail: availability(w.handler, w.recipes, around) }))
-  const lines: string[] = [`${label} can be made ${ways.length} way(s), ${total} recipe(s) in all${merged}${carve.length > 0 ? ', and with a chisel (last entry)' : ''}.${twinNote} Listed by way of making, in the recipe book's order; what stands in your base for each way is stated, nothing is ranked or recommended:`]
+  const lines: string[] = [`${label} can be made ${ways.length} way(s), ${total} recipe(s) in all${merged}${carve.length > 0 ? ', and with a chisel (last entry)' : ''}.${twinNote} By way of making, in the recipe book's order (not ranked):`]
   if (around.error) lines.push(`(Which machines and crafting tables are around you could not be checked: ${around.error}.)`)
   else lines.push(...uncheckedNote(around))
   let anyFake = false
@@ -1326,7 +1326,7 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery, q: Lookup
   }
   if (anyFake) lines.push(FAKE_FACT)
   lines.push(
-    '"CAN RUN NOW" states only this: a machine of that kind stands in the base, has power, is not switched off, and its tier (voltage, coil heat) covers the least demanding of those recipes. "CAN TRY" is a machine whose state cannot be read. Neither says anything about the ingredients (find_in_containers) or about which way is better; a fluid a recipe needs is stated in brackets after it, from what the machine\'s tanks or input hatches hold now. For supported crafting or machine recipes, use the # number with craft_item or process_items; other pages may require different player actions.',
+    '"CAN RUN NOW": a machine of that kind stands in the base, has power, is not switched off, and its tier (voltage, coil heat) covers the least demanding of those recipes. "CAN TRY": a machine whose state cannot be read. Neither checks the ingredients (find_in_containers) or ranks the ways; a fluid a recipe needs is stated in brackets after it, from what the tanks or input hatches hold now. Use a # number with craft_item or process_items; other pages may need different player actions.',
   )
   return { content: lines.join('\n'), ...carveData, keepWhole: true }
 }

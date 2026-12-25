@@ -175,7 +175,7 @@ describe('writing the handoff note in the background', () => {
       await h.settle(event(line, 9))
       const sent = turnCalls(llm).at(-1)!.messages
       assert.ok(
-        textOf(sent[0]).startsWith(`[Handoff note for earlier history: what happened in turns ${writing.from} to ${writing.to} (${writing.turns} turns) was replaced by the note below, and the original text of those turns is no longer in your conversation history. This note covers events up to the end of turn ${writing.to}, and every turn that follows the note is newer.`),
+        textOf(sent[0]).startsWith(`[Handoff note for earlier history: what happened in turns ${writing.from} to ${writing.to} (${writing.turns} turns) was replaced by the note below. This note covers events up to the end of turn ${writing.to}, and every turn that follows the note is newer.`),
         textOf(sent[0]).slice(0, 200),
       )
       assert.ok(textOf(sent[0]).endsWith('\nThe note written in the background'))

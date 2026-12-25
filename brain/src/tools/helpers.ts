@@ -21,7 +21,7 @@ export const ASK_MAX_CHARS = 4000
 export const ask: Tool = {
   name: 'ask',
   description:
-    'Put a question to a helper and get its answer. Use it for what your other tools do not answer: recipes, quests, the guide, containers, machines, the world beyond what look_around shows, counting across many things, production plans, building drafts. ' +
+    'Put a question to a helper and get its answer, for what your other tools do not answer. ' +
     "The helper has the lookup tools and can write programs; it knows your memory and the base's methods but has not seen this conversation: write the question so it stands alone, with the names, places and numbers it turns on, and say what form you want the answer in. " +
     'This waits for the answer and returns it. If the helper is not finished in time, the result says so and gives its id; it carries on, and its answer reaches you later as an event (helper_status shows or stops it).',
   inputSchema: obj({ question: must(str('What you want to know or have worked out, with its background.', { maxLength: ASK_MAX_CHARS })) }),

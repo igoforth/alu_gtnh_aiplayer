@@ -4,14 +4,12 @@
 // made-up sample (fixture-structures.ts), the world a fake server that answers by method name.
 
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, it as base } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import { ALL_TOOLS, QUERY_TOOLS, modelToolSpecs, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
+import { FakeGame } from './agent-harness.ts'
 import { S, writeStructureFixture } from './fixture-structures.ts'
 import { tmpDir } from './helpers.ts'
 import { ok, toolContext } from './tool-harness.ts'
@@ -212,16 +210,6 @@ describe('multiblock structures: library functions (called in a program with awa
     s.game.handlers['world.machines'] = () => ({ machines: [], total: 0 })
     assert.match((await s.lib('check_structure', { at: AT, tier: 2 })).content, /^There is no multiblock controller the body recognises at \(100,64,200\)\./)
     assert.equal((await s.lib('check_structure', { at: AT, tier: 2, ...S.centrifuge })).isError, undefined)
-  })
-
-  it('The example program in the manual ("what has to be replaced to bring this machine to a tier") really runs: copied as it is into run_program, its conclusion is the same as check_structure\'s', async ({ s }) => {
-    upgradeWaiting(s)
-    const manual = fs.readFileSync(path.join(DEFAULT_MANUALS_DIR, 'multiblocks.md'), 'utf8')
-    const code = /```js\n([\s\S]*?)```/.exec(manual)![1]!
-    // Tools called in run_program go through the brain (agent.ts); connected the same way here: only those that look
-    // things up, library functions included
-    const res = await s.program(code)
-    assert.deepEqual(/^Returned: ([\s\S]*)$/m.exec(res)![1]!.split('\n').slice(0, 3), ['主机朝西，现在是 1 级的样子；对着 2 级要换 15 处', '14× 脱氧钢机械方块：身上 3，仓库 5，还差 6', '1× 钢齿轮箱机械方块：身上 0，仓库 0，还差 1'])
   })
 
   it('read_blocks: what is in each position of a box, for programs to compare structures and count blocks themselves', async ({ s }) => {

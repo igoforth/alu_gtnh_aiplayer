@@ -35,7 +35,7 @@ export const tellWorker: Tool = {
 export const workerStatus: Tool = {
   name: 'worker_status',
   description:
-    'What the worker is doing now: its turn and its last steps, the task the body is on and the queue, its routine, its last report, whether it is waiting for an answer from you. A short version of this is in the state you are shown every turn.',
+    'What the worker is doing now: its turn and its last steps, the task the body is on and the queue, its routine, its last report, whether it is waiting for an answer from you.',
   inputSchema: obj({ detail: bool('true: also the results of its last steps and the log of its routine.') }),
   async run(ctx, i: { detail?: boolean }) {
     if (!ctx.worker) return fail('There is no worker line on this brain.')
@@ -57,10 +57,10 @@ export const stopWork: Tool = {
 export const report: Tool = {
   name: 'report',
   description:
-    'Send the talk line (the line of you that speaks with players) a note now, without ending your turn: progress, a finding. The talk line chose for this job which notes wake it (the message that gave you the job and this tool\'s result say which): every report, so it can act on a note at once while you carry on, or questions only, so a plain note waits until it is next woken. question: true always wakes it at once, and says you are waiting for the answer; it comes back as a message from the talk line, which asks your owner when it cannot answer itself. What you leave when your turn ends wakes it too, once you have stopped. Routines and programs can call it too.',
+    'Send the talk line (the line of you that speaks with players) a note now, without ending your turn: progress, a finding. Whether a plain note wakes it is the talk line\'s choice for this job (the message that gave you the job and this tool\'s result say which). question: true always wakes it and says you are waiting for the answer, which comes back as a message from the talk line. Routines and programs can call it too.',
   inputSchema: obj({
     text: must(str('What to tell it. It does not see your tool calls or their results: put in the names, numbers and places it needs.', { maxLength: REPORT_MAX_CHARS })),
-    question: bool('true: a question you are waiting for the answer to; this always wakes the talk line at once.'),
+    question: bool('true: a question you are waiting for the answer to.'),
   }),
   async run(ctx, i: { text: string; question?: boolean }) {
     if (!ctx.talk) return fail('There is no talk line on this brain.')

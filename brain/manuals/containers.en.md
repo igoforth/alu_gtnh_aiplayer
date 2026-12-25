@@ -1,10 +1,10 @@
 Read this when you need to see what is in storage, put things into or take them out of chests and drawers, move things between containers, hand things to a player, or pick up things from the ground.
 
 # Inventory and room to work
-- Before gathering, taking materials or crafting several times in a row, first look at what you carry and your free slots in get_status, and store minerals you don't need right now, materials from old tasks, duplicate gear and the like, so there is room for this job's new items, products, returned items and split stacks. How much room you need depends on the kinds of items, their stack limits and the operation; keeping a single slot free is not always enough.
+- Before gathering, taking materials or crafting several times in a row, look at your free slots in get_status and store what you don't need now (minerals, materials from old tasks, duplicate gear), so there is room for new items, products, returned items and split stacks; one free slot is not always enough.
 - Tools and Inventory are two display groups of the same 36-slot carried inventory, not a separate free toolbar. Tools with the same name can still differ in durability or data, so the count shown alone doesn't tell you whether they stack or can be used in a recipe.
 - When you took 0 or a pickup failed, first look at the reason in the error, how many were actually moved, and how much room your inventory has left. If you are short of room, first store things in a suitable chest/drawer or in a bag you can use, then take the rest; don't drop things on the ground just to free slots. If it is clearly unreachable, deal with the path instead of tidying up or retrying blindly.
-- Some slots only let you take out a whole stack or half a stack, so having enough room doesn't guarantee you can take any exact amount. The tool should state the actual limit; a normal room or click limit doesn't mean items vanished. What does need recording is putting in more or taking out less than asked while the result reports success.
+- Some slots only give a whole stack or half a stack, so an exact amount can't always be taken; the result states the limit.
 
 # Containers you can use
 - Three kinds: storage blocks with a screen (chests, iron chests, chests from various mods), drawers (Storage Drawers), and ME network terminals (see "ME network" below). The buses and hatches of multiblock machines can also be used as containers.
@@ -59,26 +59,23 @@ Read this when you need to see what is in storage, put things into or take them 
 - When two both fit and they aren't pointing at either, ask first.
 
 # Storing and taking
-- The things to store, take, move or hand over are always written as a list, items, where each entry is { id, meta, count }: no meta means any meta, no count means all of it. When a tool result writes it as id/meta (for example gregtech:gt.metaitem.01/11305), the number after the slash is the meta; fill them in separately.
-- deposit_items without items stores everything except tools, food and keep.
-- withdraw_items takes exact amounts. Even when the container doesn't have enough, it counts as "done": look at missing in the result, and tell the other person what is short or look for it elsewhere.
+- Items are a list, items, each { id, meta, count }: no meta means any meta, no count means all of it. In a tool result written id/meta (gregtech:gt.metaitem.01/11305), the number after the slash is the meta.
+- withdraw_items counts as "done" even when the container doesn't have enough: look at missing in the result.
 - Storing into drawers: a kind of item can only go into the slot that already holds it, or an empty slot not yet assigned to an item; if there is neither, it doesn't fit (container_full). So drawers suit storing and taking a fixed few kinds of things; when unloading assorted things you dug up, still look for a chest.
-- container_full means the target can't hold it: use another container, or ask someone.
-- denied: this container won't let you touch it (the server's spawn protection, a claim, a sealed drawer…; the message says which, and for spawn protection it gives the range too); doing the same thing again gives the same result. See the failures manual.
+- denied: doing the same thing again gives the same result; see the failures manual.
 - When moving dozens of kinds of things one by one ("move everything under 128 in the drawers to that chest"), don't call the tools one at a time yourself: write a routine; see the routines manual.
 
 # Moving a container with its contents (dolly)
 - If you just dig up a chest or drawer, what is inside spills all over the ground. To move it somewhere else with its contents, this pack uses the dolly (JABBA's Dolly, id JABBA:mover):
   - Pick up: `use_item { item: { id: "JABBA:mover" }, on: { x, y, z } }`, with on set to that container. The whole container goes into the dolly with its contents; in the result the dolly becomes "Dolly (Full)", and its old spot is empty.
   - Put down: walk to the place, `use_item { item: { id: "JABBA:mover" }, on: coordinates of the block below, side: "up" }`, and it is put on top of that block.
-  - Tested in game: a drawer holding 40 cobblestone was picked up and put down elsewhere, and all 40 were still there. Walking with a full dolly is slower.
+  - Walking with a full dolly is slower.
 - Some of the owner's automated lines are set up exactly this way: put a drawer full of materials on top of an input bus, the things drop in by themselves, and the machine starts.
 
 # Handing things over and picking things up
-- give_items walks up to a player and throws the things to them; if they aren't nearby it fails with unreachable, and if you don't have that thing on you it fails with no_material.
-- collect_items picks up the dropped items around a position (underwater too); without a position, around your feet. First make sure your inventory can take what you are after; zero free slots doesn't always mean you can take nothing (items of the same kind may still stack), and free slots may only be enough for part of it, so act on the actual room left and the reason given. By default it doesn't dig a path or stack blocks; `dig:true` lets it dig natural blocks to open a way, and `climb:true` lets it stack blocks. Not being able to get there doesn't mean everything was picked up: the failure result's `remaining` lists every item still in range, with amounts, coordinates and reasons. `pickedUpStacks` counts only pickups the game confirmed; drops that merged or vanished don't count as picked up.
+- give_items walks up to a player and throws the things to them (unreachable if they aren't nearby, no_material if you don't carry the thing).
+- collect_items picks up the dropped items around a position (underwater too); without a position, around your feet. Items of the same kind may still stack with zero free slots, so go by the room left and the reason given. By default it doesn't dig a path or stack blocks; `dig:true` lets it dig natural blocks to open a way, and `climb:true` lets it stack blocks. Not being able to get there doesn't mean everything was picked up: the failure result's `remaining` lists every item still in range, with amounts, coordinates and reasons. `pickedUpStacks` counts only pickups the game confirmed; drops that merged or vanished don't count as picked up.
 - Being able to swim underwater doesn't mean being able to breathe: when you aren't invulnerable, it stops with interrupted as your air is about to run out, and you are still underwater (it doesn't take you back to the surface); actually dying interrupts by the usual rules.
 
 # Whose things they are
 - What is in other players' chests and drawers is theirs. The storage in the owner's base can be used for the jobs they give you; say so when you take a lot at once (several stacks, or enough to use up some kind of thing). What they said not to touch, you don't touch.
-- After a server restart, unfinished tasks start over from the beginning: withdraw takes another lot, and the load haul had in hand stays on you. After a restart, look at your inventory and put back anything extra.

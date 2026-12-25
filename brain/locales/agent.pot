@@ -665,7 +665,7 @@ msgstr ""
 
 #. Keep the placeholders: {{max}}
 #: src/agent/helpers.ts:277
-msgid "Helpers (the ones you sent out to think things through; at most {{max}} think at once, and what each hands back when it is done wakes you):"
+msgid "Helpers thinking (at most {{max}} at once; what each hands back wakes you):"
 msgstr ""
 
 #: src/agent/prompt.ts:172
@@ -677,7 +677,7 @@ msgid "How each kind of job is done is written in the manuals, and the work line
 msgstr ""
 
 #: src/agent/prompt.ts:173
-msgid "How each kind of job is done is written in the manuals, not here. Before you do one of the kinds of things below, if you have not read the matching manual in this conversation yet, read it with read_manual first, then act; \"Current state\" says which manuals' text is still in this conversation, and you don't need to read those again."
+msgid "How each kind of job is done is written in the manuals, not here. Before one of the kinds of things below, read its manual with read_manual, unless \"Current state\" says its text is still in this conversation."
 msgstr ""
 
 #: src/agent/prompt.ts:111
@@ -759,12 +759,12 @@ msgstr ""
 msgid "It has no screen connected."
 msgstr ""
 
-#: src/agent/agent.ts:1737
-msgid "It has stopped (no task of its own on the body, no routine running); to have it carry on, pass it a message (tell_worker)."
-msgstr ""
-
 #: src/agent/agent.ts:1736
 msgid "It has stopped; the todo list still has open items, so it will be woken automatically to carry on."
+msgstr ""
+
+#: src/agent/agent.ts:1737
+msgid "It has stopped; to have it carry on, pass it a message (tell_worker)."
 msgstr ""
 
 #. Keep the placeholders: {{waiting}}
@@ -882,7 +882,7 @@ msgstr ""
 
 #. Keep the placeholders: {{who}}
 #: src/agent/agent.ts:2371
-msgid "Listening for a reply (their chat lines wake you without your name): {{who}}."
+msgid "Listening for a reply from: {{who}}."
 msgstr ""
 
 #. Keep the placeholders: {{error}}
@@ -892,6 +892,24 @@ msgstr ""
 
 #: src/main.ts:552
 msgid "Lost the connection to the game server; reconnecting."
+msgstr ""
+
+#: src/agent/context.ts:188
+msgid "Manuals in this conversation: all of them."
+msgstr ""
+
+#: src/agent/context.ts:187
+msgid "Manuals in this conversation: none; read_manual before you start a kind of job."
+msgstr ""
+
+#. Keep the placeholders: {{names}}
+#: src/agent/context.ts:186
+msgid "Manuals in this conversation: {{names}}."
+msgstr ""
+
+#. Keep the placeholders: {{names}}
+#: src/agent/context.ts:189
+msgid "Manuals in this conversation: {{names}}; read_manual the others before you use them."
 msgstr ""
 
 #: src/agent/prompt.ts:178
@@ -904,24 +922,6 @@ msgstr ""
 
 #: src/agent/shown.ts:33
 msgid "Manuals, new or changed:"
-msgstr ""
-
-#: src/agent/context.ts:187
-msgid "Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job."
-msgstr ""
-
-#: src/agent/context.ts:188
-msgid "Manuals: the text of every manual is still in this conversation; no need to read them again."
-msgstr ""
-
-#. Keep the placeholders: {{names}}
-#: src/agent/context.ts:189
-msgid "Manuals: the text of {{names}} is still in this conversation, so no need to read it again; read_manual the others before you use them."
-msgstr ""
-
-#. Keep the placeholders: {{names}}
-#: src/agent/context.ts:186
-msgid "Manuals: the text of {{names}} is still in this conversation."
 msgstr ""
 
 #: src/agent/shown.ts:32
@@ -950,7 +950,7 @@ msgid "No exit status was recorded either."
 msgstr ""
 
 #: src/agent/context.ts:118
-msgid "No one spoke to you this turn. Only your owner, on the panel, sees the text you write; people in the game do not. To speak in the game, use say or whisper."
+msgid "No one spoke to you this turn; only your owner, on the panel, sees the text you write."
 msgstr ""
 
 #: src/agent/prompt.ts:235
@@ -1170,14 +1170,14 @@ msgstr ""
 msgid "Saturday"
 msgstr ""
 
-#. Keep the placeholders: {{count}} {{names}}
-#: src/agent/context.ts:214
-msgid "Saved production plans: {{count}}. Newest: {{names}}. planner list shows them all with ids, read opens one."
-msgstr ""
-
 #. Keep the placeholders: {{count}}
 #: src/agent/context.ts:213
-msgid "Saved production plans: {{count}}. planner list shows them all with ids, read opens one."
+msgid "Saved production plans: {{count}} (planner list, read)."
+msgstr ""
+
+#. Keep the placeholders: {{count}} {{names}}
+#: src/agent/context.ts:214
+msgid "Saved production plans: {{count}}, newest {{names}} (planner list, read)."
 msgstr ""
 
 #. Keep the placeholders: {{height}} {{width}}
@@ -1509,6 +1509,11 @@ msgstr ""
 msgid "The history is over the threshold (the context is about {{tokens}} tokens): started writing {{range}} into a handoff note in the background, and this line keeps running as usual. Once written, it is swapped in before the next turn, with the turns after turn {{last}} following it unchanged."
 msgstr ""
 
+#. Keep the placeholders: {{pages}}
+#: src/agent/prompt.ts:149
+msgid "The in-game guide (the book players open with G, {{pages}}; read_guide) was written by people for version 2.9, around May 2026; for recipes and multiblock structures, the data exported from this client is what counts (find_recipes, find_structure)."
+msgstr ""
+
 #. Keep the placeholders: {{at}}
 #: src/tools/computers.ts:107
 msgid "The keyboard at {{at}} is connected to no computer."
@@ -1665,7 +1670,7 @@ msgid "The shell prompt did not come back; ctrl+d or ctrl+c with computer_screen
 msgstr ""
 
 #: src/agent/prompt.ts:108
-msgid "The squad's shared record of this base in this world: how it makes things (what the owner taught, and what she decided herself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it. You can only read it here; put anything that should be recorded or changed into the text you hand back."
+msgid "The squad's shared record of this base in this world: how it makes things (what the owner taught, and what she decided herself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it."
 msgstr ""
 
 #: src/agent/prompt.ts:109
@@ -1738,7 +1743,7 @@ msgstr ""
 
 #. Keep the placeholders: {{text}}
 #: src/agent/events.ts:473
-msgid "The work line has stopped (no task of its own on the body, no routine running); it left this: {{text}}"
+msgid "The work line has stopped; it left this: {{text}}"
 msgstr ""
 
 #. Keep the placeholders: {{text}} {{waiting}}
@@ -1791,11 +1796,6 @@ msgstr ""
 #. Keep the placeholders: {{count}} {{newer}} {{ran}} {{seconds}}
 #: src/agent/agent.ts:2165
 msgid "This handoff note was written in the background, {{seconds}} s from start to swap-in. Turns this line ran meanwhile: {{ran}}; turns added to the history meanwhile and attached after it unchanged: {{count}}{{newer}}."
-msgstr ""
-
-#. Keep the placeholders: {{pages}}
-#: src/agent/prompt.ts:149
-msgid "This modpack comes with an in-game guide (the book players open with G in the game, {{pages}}), and what read_guide reads is the same text the owner sees. It is a human-written guide for version 2.9, from around May 2026; for recipes and multiblock structures, the data exported from this client is what counts (find_recipes, find_structure)."
 msgstr ""
 
 #. Keep the placeholders: {{turn}}
@@ -1919,7 +1919,7 @@ msgstr ""
 
 #. Keep the placeholders: {{id}} {{minutes}}
 #: src/tools/computers.ts:682
-msgid "Typed, and left running in the background as {{id}}. When it ends, its exit status, stdout and stderr come to you by themselves and wake you (after {{minutes}} min at the latest, with what there is by then), so there is nothing to wait or poll for. Until then this computer's shell takes nothing else from computer_shell or computer_edit. computer_screen shows its screen; ctrl+alt+c there ends the command."
+msgid "Typed, and left running in the background as {{id}}. When it ends, its exit status, stdout and stderr come to you by themselves and wake you (after {{minutes}} min at the latest, with what there is by then). Until then this computer's shell takes nothing else from computer_shell or computer_edit. computer_screen shows its screen; ctrl+alt+c there ends the command."
 msgstr ""
 
 #: src/tools/computers.ts:760
@@ -2036,6 +2036,14 @@ msgstr ""
 msgid "Work line → talk line ({{kind}}, background only, did not wake it): {{text}}"
 msgstr ""
 
+#: src/agent/lines.ts:1079
+msgid "Work line: at work, waiting for a routine it started to end (it is woken by itself then)."
+msgstr ""
+
+#: src/agent/lines.ts:1078
+msgid "Work line: at work, waiting for a task it started to end (it is woken by itself then)."
+msgstr ""
+
 #. Keep the placeholders: {{about}} {{ago}} {{doing}} {{steps}} {{turn}}
 #: src/agent/lines.ts:1067
 msgid "Work line: busy. Turn {{turn}} (started {{ago}}, because of: {{about}}); {{steps}} thought through, now {{doing}}."
@@ -2043,20 +2051,12 @@ msgstr ""
 
 #. Keep the placeholders: {{how}}
 #: src/agent/lines.ts:1094
-msgid "Work line: idle, not thinking ({{how}}); no task of its own is on the body and no routine is running."
+msgid "Work line: idle ({{how}})."
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{failed}} {{pending}}
 #: src/agent/lines.ts:1072
 msgid "Work line: model interface failing ({{failed}}: {{error}}); {{pending}}it tries again by itself in a while."
-msgstr ""
-
-#: src/agent/lines.ts:1079
-msgid "Work line: still at work, not thinking right now — waiting for a routine it started to end. Once the routine ends (done, failed or canceled) it is woken by itself and carries on; no reminder is needed."
-msgstr ""
-
-#: src/agent/lines.ts:1078
-msgid "Work line: still at work, not thinking right now — waiting for a task it started to end. Once the task ends (done, failed or canceled) it is woken by itself and carries on; no reminder is needed."
 msgstr ""
 
 #: src/agent/compaction.ts:415
@@ -2220,7 +2220,7 @@ msgstr ""
 
 #. Keep the placeholders: {{after}} {{days}} {{which}}
 #: src/agent/compaction.ts:764
-msgid "[Handoff note for earlier history: what happened in {{which}} was replaced by the note below, and the original text of those turns is no longer in your conversation history. {{after}} What you looked up or saw then is not here unless this note mentions it; the original records are still in the activity log (stored by day, keeping the last {{days}} days that have entries), and read_log can page back through them by turn number, time or keyword. Your notes and manuals are not part of this note; they are always there.]"
+msgid "[Handoff note for earlier history: what happened in {{which}} was replaced by the note below. {{after}} What you looked up or saw then is not here unless this note mentions it; the original records are still in the activity log (the last {{days}} days that have entries), and read_log pages back through them by turn number, time or keyword.]"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{text}}
@@ -2258,12 +2258,12 @@ msgstr ""
 
 #. Keep the placeholders: {{items}}
 #: src/agent/events.ts:369
-msgid "[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but 1 item on the todo list is not done and not marked as waiting on someone: {{items}}"
+msgid "[System] You have stopped, but 1 item on the todo list is not done and not marked as waiting: {{items}}"
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{items}}
 #: src/agent/events.ts:370
-msgid "[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but {{count}} items on the todo list are not done and not marked as waiting on someone: {{items}}"
+msgid "[System] You have stopped, but {{count}} items on the todo list are not done and not marked as waiting: {{items}}"
 msgstr ""
 
 #: src/agent/helpers.ts:150
@@ -3074,12 +3074,12 @@ msgstr ""
 
 #. Keep the placeholders: {{names}}
 #: src/agent/context.ts:108
-msgid "{{names}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write."
+msgid "{{names}} spoke to you in the game chat: answer with say or whisper, not plain text."
 msgstr ""
 
 #. Keep the placeholders: {{names}}
 #: src/agent/context.ts:110
-msgid "{{names}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write."
+msgid "{{names}} whispered to you in the game: answer with whisper or say, not plain text."
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{name}}
@@ -3094,7 +3094,7 @@ msgstr ""
 
 #. Keep the placeholders: {{name}}
 #: src/agent/context.ts:109
-msgid "{{name}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write."
+msgid "{{name}} spoke to you in the game chat: answer with say or whisper, not plain text."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
@@ -3114,7 +3114,7 @@ msgstr ""
 
 #. Keep the placeholders: {{name}}
 #: src/agent/context.ts:111
-msgid "{{name}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write."
+msgid "{{name}} whispered to you in the game: answer with whisper or say, not plain text."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{position}}

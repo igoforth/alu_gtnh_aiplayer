@@ -80,7 +80,7 @@ describe('feedback book: submitting', () => {
     const h = makeAgent({ feedback: s.book })
     h.talk.enqueue(reply('', [{ name: 'report_problem', input: REPORT }]), reply('Noted'))
     await hears(h, chat('Steve', 'Alu can you not look up stone bricks'), told('Go to the storage'))
-    assert.match(h.llm.requests[0]!.system, /Ordinary game difficulty is not a bug; only when something is still wrong after that, or what a tool reported contradicts what actually happened, record it with report_problem, with the evidence and what is still uncertain\./)
+    assert.match(h.llm.requests[0]!.system, /Ordinary game difficulty is not a bug; only when something is still wrong after that, or what a tool reported contradicts what actually happened, record it with report_problem \(the evidence, and what is still uncertain\), then switch to a workable route and keep going\./)
     assert.match(h.talk.requests[0]!.system, /When the tools fall short, a result is wrong, or a manual doesn't match reality: record it with report_problem\. It is for the maintainers to read; nobody replies there\./)
     const [report] = s.book.list()
     assert.match(report!.context.instruction, /Steve says: Alu can you not look up stone bricks/)

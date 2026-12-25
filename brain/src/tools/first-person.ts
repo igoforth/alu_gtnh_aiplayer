@@ -42,9 +42,9 @@ export async function firstPersonView(ctx: ToolContext, input: { radius?: number
     const text = [
       `First-person block reconstruction: 512×288, vertical FOV 70°. Captured ${new Date(snapshot.capturedAt).toISOString()}, dimension ${snapshot.dim}, tick ${snapshot.tick}.`,
       `Eye (${snapshot.camera.eye.x.toFixed(2)}, ${snapshot.camera.eye.y.toFixed(2)}, ${snapshot.camera.eye.z.toFixed(2)}), yaw ${snapshot.camera.yaw.toFixed(1)}°, pitch ${snapshot.camera.pitch.toFixed(1)}°. This is the frozen observation at capture time, not a continuously live picture.`,
-      'Use this picture to inspect building space and unexpected obstructions, alongside the design and exact block queries. It is not a Minecraft-client screenshot. No entities, dynamic tile-entity details, animation or actual lighting are rendered. Beyond the captured box is a neutral background, not verified empty space.',
+      'It is not a Minecraft-client screenshot: no entities, dynamic tile-entity details, animation or actual lighting. Beyond the captured box is a neutral background, not verified empty space.',
       `Unloaded cells: ${diagnostics.unloadedCells}. Unknown/missing textures are shown as magenta substitutes: ${missingPreview}${picture.substitutes.length > 12 ? `; ${picture.substitutes.length - 12} more in data.diagnostics.missingTextures` : ''}.`,
-      'Shapes may be simplified: pipes/machines can appear as solid cubes; doors/stairs/panes may not match their actual shape or open state. Do not infer precise clearance, machine identity or pipe connections from these substitutes.',
+      'Shapes may be simplified (pipes and machines as solid cubes; doors, stairs and panes not in their actual shape or open state): do not infer precise clearance, machine identity or pipe connections from them.',
       ...(diagnostics.approximations.length ? [`Approximate appearances in the captured box (not all necessarily visible): ${JSON.stringify(diagnostics.approximations.slice(0, 8))}.${diagnostics.approximations.length > 8 ? ` ${diagnostics.approximations.length - 8} more; the complete list is in data.diagnostics.approximations.` : ''}`] : []),
     ]
     return {

@@ -482,7 +482,7 @@ describe('history compaction', () => {
  * was written, absent in old data where it wasn't recorded).
  */
 function headLine(which: string, to?: number): string {
-  return `[Handoff note for earlier history: what happened in ${which} was replaced by the note below, and the original text of those turns is no longer in your conversation history. ${to !== undefined ? `This note covers events up to the end of turn ${to}, and every turn that follows the note is newer.` : 'Every turn that follows the note is newer.'} What you looked up or saw then is not here unless this note mentions it; the original records are still in the activity log (stored by day, keeping the last 14 days that have entries), and read_log can page back through them by turn number, time or keyword. Your notes and manuals are not part of this note; they are always there.]`
+  return `[Handoff note for earlier history: what happened in ${which} was replaced by the note below. ${to !== undefined ? `This note covers events up to the end of turn ${to}, and every turn that follows the note is newer.` : 'Every turn that follows the note is newer.'} What you looked up or saw then is not here unless this note mentions it; the original records are still in the activity log (the last 14 days that have entries), and read_log pages back through them by turn number, time or keyword.]`
 }
 
 /**

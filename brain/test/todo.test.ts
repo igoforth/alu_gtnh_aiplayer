@@ -34,7 +34,7 @@ function setup(opts: MakeAgentOptions = {}) {
 /** The lines of the to-do list in the "current state" of a request (up to Real time); undefined when there are none. */
 function listInState(text: string): string[] | undefined {
   const lines = text.split('\n')
-  const start = lines.findIndex((l) => l.startsWith('To-do list (todo;'))
+  const start = lines.findIndex((l) => l.startsWith('To-do list (todo)'))
   if (start < 0) return undefined
   const end = lines.findIndex((l, i) => i > start && l.startsWith('Real time:'))
   return lines.slice(start, end)
@@ -89,15 +89,15 @@ describe('the to-do list: both lines write and see it', () => {
     ])
     // In the state: the talk line saw all three last time and the work line changed them since, so the changed ones
     // are listed; the work line's were all changed by itself and seen in results, so they aren't listed again
-    const head = 'To-do list (todo; the same list for both lines and your owner): not done 1 (#3), waiting 1 (#2), done 1'
+    const head = 'To-do list (todo): not done 1 (#3), waiting 1 (#2), done 1'
     assert.deepEqual(listInState(h.talk.lastUserText(h.talk.requests.length - 2)), [
       head,
-      'New or changed since it was last shown to you in this conversation (todo without input shows all of it):',
+      'New or changed since it was last shown to you:',
       '- #1 done 22:32: Move the steel ingots from the east chest to the storage',
       '- #2 waiting for Steve to give me the key of the blast furnace: Repair blast furnace 2 (the talk line, 22:30) — note: The owner says there is no hurry',
       '- #3 not done: Finish the northern mine (the talk line, 22:30) — note: There is lava at the mine entrance',
     ])
-    const nothing = [head, 'Nothing on it changed since it was last shown to you in this conversation; todo without input shows all of it.']
+    const nothing = [head, 'Unchanged since it was last shown to you; todo without input shows all of it.']
     await hears(h, told('Leave the blast furnace for now'))
     assert.deepEqual(listInState(h.llm.lastUserText(h.llm.requests.length - 1)), nothing)
     // The owner deleted one on the panel: says which one is gone
@@ -109,7 +109,7 @@ describe('the to-do list: both lines write and see it', () => {
     h.history.clear()
     await hears(h, told('Carry on'))
     assert.deepEqual(listInState(h.llm.lastUserText(h.llm.requests.length - 1)), [
-      'To-do list (todo; the same list for both lines and your owner): 0 not done, 1 waiting, 1 done',
+      'To-do list (todo): 0 not done, 1 waiting, 1 done',
       '- #2 waiting for Steve to give me the key of the blast furnace: Repair blast furnace 2 (the talk line, 22:30) — note: The owner says there is no hurry',
       'Latest done:',
       '- #1 done 22:32: Move the steel ingots from the east chest to the storage',
@@ -149,7 +149,7 @@ describe('the to-do list: both lines write and see it', () => {
     const again = h.restart({ timing: { todoNudgeMs: 600_000 }, now: () => T0 })
     await hears(again, told('Carry on'))
     assert.deepEqual(listInState(again.llm.lastUserText(again.llm.requests.length - 1)), [
-      'To-do list (todo; the same list for both lines and your owner): 2 not done, 0 waiting, 0 done',
+      'To-do list (todo): 2 not done, 0 waiting, 0 done',
       '- #1 not done: Move the steel ingots from the east chest to the storage (the talk line, 22:30)',
       '- #2 not done: Repair blast furnace 2 (the talk line, 22:30)',
     ])
@@ -333,7 +333,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     const again = h.restart({ now: () => T0, timing: {} })
     await waitFor('woken by the list after the restart', () => nudges(again).length >= 1)
     assert.equal(nudges(again).length, 1)
-    assert.equal(nudges(again)[0], '[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but 1 item on the todo list is not done and not marked as waiting on someone: #1 Repair blast furnace 2')
+    assert.equal(nudges(again)[0], '[System] You have stopped, but 1 item on the todo list is not done and not marked as waiting: #1 Repair blast furnace 2')
     await again.agent.whenIdle()
     // It is offline: the turn for which it was woken sees that it isn't online, and changes to the list don't wake it
     // after that
@@ -432,6 +432,6 @@ describe('the to-do list: being woken after the work line stopped', () => {
     h.agent.handleEvent(told('Carry on then'))
     await waitFor('woken by the list after new work', () => nudges(h).length >= 2)
     assert.equal(nudges(h).length, 2)
-    assert.match(nudges(h)[1]!, /2 items on the todo list are not done and not marked as waiting on someone: #2 Finish the northern mine, #3 Place more torches$/)
+    assert.match(nudges(h)[1]!, /2 items on the todo list are not done and not marked as waiting: #2 Finish the northern mine, #3 Place more torches$/)
   })
 })

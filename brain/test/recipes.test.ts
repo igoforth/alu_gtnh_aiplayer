@@ -18,12 +18,12 @@ import { fails, ok, sends, toolContext } from './tool-harness.ts'
 const it = base.extend('s', () => setup())
 
 /** The beginning and end of the summary: listed by way of making, stating facts without ranking or recommending. */
-const LISTED = "Listed by way of making, in the recipe book's order; what stands in your base for each way is stated, nothing is ranked or recommended:"
+const LISTED = "By way of making, in the recipe book's order (not ranked):"
 const FACTS_ONLY =
-  '"CAN RUN NOW" states only this: a machine of that kind stands in the base, has power, is not switched off, and its tier (voltage, coil heat) covers the least demanding of those recipes. "CAN TRY" is a machine whose state cannot be read. Neither says anything about the ingredients (find_in_containers) or about which way is better; a fluid a recipe needs is stated in brackets after it, from what the machine\'s tanks or input hatches hold now. For supported crafting or machine recipes, use the # number with craft_item or process_items; other pages may require different player actions.'
+  '"CAN RUN NOW": a machine of that kind stands in the base, has power, is not switched off, and its tier (voltage, coil heat) covers the least demanding of those recipes. "CAN TRY": a machine whose state cannot be read. Neither checks the ingredients (find_in_containers) or ranks the ways; a fluid a recipe needs is stated in brackets after it, from what the tanks or input hatches hold now. Use a # number with craft_item or process_items; other pages may need different player actions.'
 /** What the mark after recipes the game calls "for display in NEI" means: said once in the result. */
 const NEI_DISPLAY =
-  '[NEI display]: the game marks these recipes as shown in NEI for display — the machine finds what to make its own way, not by matching this exact line (a cutting machine shows one line per coolant). They are what a player sees in NEI for the thing, and process_items can try them like any other.'
+  '[NEI display]: shown in NEI for display; the machine finds what to make its own way, not by matching this exact line (a cutting machine shows one line per coolant). process_items can try them like any other.'
 const PLATE = { id: 'gregtech:gt.metaitem.01', meta: 17305 }
 const INGOT = { id: 'gregtech:gt.metaitem.01', meta: 11305 }
 /** What a task made from a recipe has whatever the recipe; the recipe's number and count do not go to the body. */
@@ -164,7 +164,7 @@ describe('find_recipes: how to make something', () => {
       'Diamond Plate [gregtech:gt.metaitem.01/17500]: 1 recipe(s).',
       '#30: 1× Block of Diamond [minecraft:diamond_block] (you carry 0) + 720 mB 水 (fluid) → 9× Diamond Plate (per Diamond Plate: 0.11 Block of Diamond + 80 mB 水) — LV (30 EU/t), 648 s [NEI display]',
       NEI_DISPLAY,
-      'Use a recipe by its # number: craft_item (hand crafting) or process_items (machine).',
+      'By # number: craft_item (hand crafting) or process_items (machine).',
     ])
     // "How many recipes make it" in the item search includes it
     assert.equal((await s.run('find_item', { query: '钻石板' })).content.split('\n')[1], '- Diamond Plate [gregtech:gt.metaitem.01/17500] (钻石板): 1 recipe(s) make it; used in none; ore names: plateDiamond')
@@ -229,7 +229,7 @@ describe('find_recipes: how to make something', () => {
     s.game.handlers['world.containers'] = () => ({ containers: [{ x: 14, y: 64, z: -4, id: 'minecraft:lit_furnace', name: 'Furnace', slots: 3, usedSlots: 1, items: [{ id: 'minecraft:coal', meta: 1, count: 3, name: 'Charcoal' }] }], total: 1, offset: 0 })
     assert.equal(
       (await s.run('find_recipes', { id: 'minecraft:iron_ingot' })).content.split('\n')[1],
-      '1. 烧制 — 1 recipe(s); CAN TRY on Furnace at (14,64,-4): its state cannot be read (not a machine the body knows): it is used the way a player would — inputs in, wait, products out; if it needs fuel or anything else the recipe does not list, add that to "inputs"',
+      '1. 烧制 — 1 recipe(s); CAN TRY on Furnace at (14,64,-4): its state cannot be read (not a machine the body knows); if it needs fuel or anything else the recipe does not list, add that to "inputs"',
     )
     // Using it by this recipe: like other machines, with the machine's position and the recipe number (without a
     // programmed circuit)
@@ -273,7 +273,7 @@ describe('find_recipes: how to make something', () => {
       'Hammer [gregtech:gt.metatool.01/12] with an ingredient containing "钢": 2 recipe(s).',
       '#15: 6× Ingot 3 [demo:ingot/3] (you carry 9) + 1× any stickWood (e.g. Stick [minecraft:stick]) (you carry 2) → 1× Hammer — needs a crafting table (3x3)',
       '#23: 6× Ingot 11 [demo:ingot/11] (you carry 0) + 1× any stickWood (e.g. Stick [minecraft:stick]) (you carry 2) → 1× Hammer — needs a crafting table (3x3)',
-      'Use a recipe by its # number: craft_item (hand crafting) or process_items (machine).',
+      'By # number: craft_item (hand crafting) or process_items (machine).',
     ])
     // All of one way: 12 recipes, 10 per page
     const page1 = (await s.run('find_recipes', { ...HAMMER, way: '有序合成' })).content.split('\n')
@@ -294,7 +294,7 @@ describe('find_recipes: how to make something', () => {
     assert.equal(await fails(s.run('find_recipes', { id: 'gregtech:gt.metaitem.01', meta: 99999 })), 'No item gregtech:gt.metaitem.01/99999 is known. Get the exact id and meta with find_item (many GregTech items share one id and differ only in meta).')
     // The recipe book has no recipe for it: only that is stated (the book was exported from this client's NEI),
     // without vouching that "it can't be made"
-    assert.equal((await s.run('find_recipes', { id: 'Backpack:tannedLeather' })).content, "The recipe book has no recipe that makes Tanned Leather [Backpack:tannedLeather] (the recipe book is what this client's NEI shows, exported). The library function find_uses shows what it is used for.")
+    assert.equal((await s.run('find_recipes', { id: 'Backpack:tannedLeather' })).content, "The recipe book has no recipe that makes Tanned Leather [Backpack:tannedLeather]. The library function find_uses shows what it is used for.")
   })
 })
 
@@ -403,7 +403,7 @@ describe("machines whose state the body can't read fully: recognized through the
     const lines = (await s.run('find_machines')).content.split('\n')
     assert.match(lines[0]!, /^3 GregTech machine\(s\) within 32 blocks of you, nearest first\./)
     assert.deepEqual(lines.slice(-2), [
-      "1 other machine(s) within 32 blocks (other mods' machines, furnaces: recognised from the recipe book; their state cannot be read. process_items can try normal container operations; special slots or controls may require separate actions or support):",
+      "1 other machine(s) within 32 blocks (other mods' machines, furnaces, recognised from the recipe book; their state cannot be read, process_items can try them):",
       '- (14,64,-4) "Furnace": runs "烧制" recipes; AUTOMATED: Hopper at (14,65,-4) feeds or drains it',
     ])
     // The same area is searched as for the machines the body knows
