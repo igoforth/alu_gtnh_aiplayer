@@ -112,7 +112,10 @@ public final class ServerEvents {
         bridge.emit(name, data);
     }
 
-    /** Remembers whether a bot's right-click on a block was refused by anything (land claims, mostly). */
+    /**
+     * Remembers whether a bot's right-click on a block was refused by anything (land claims, mostly), and keeps a
+     * block in its hand from going into the cell it stands in.
+     */
     @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
     public void onInteract(PlayerInteractEvent event) {
         boolean right = event.action == PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK;
@@ -120,6 +123,8 @@ public final class ServerEvents {
         Bot bot = bots.botOf(event.entityPlayer);
         if (bot == null) return;
         boolean refused = event.isCanceled() || event.useBlock == Event.Result.DENY;
+        if (right && bot.conn()
+            .holdsBlockBack()) event.useItem = Event.Result.DENY;
         if (right) bot.noteInteraction(event.x, event.y, event.z, refused);
         else bot.notePunch(event.x, event.y, event.z, refused);
     }

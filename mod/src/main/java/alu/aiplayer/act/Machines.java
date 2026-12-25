@@ -58,7 +58,8 @@ public final class Machines {
             Reflect.type("gregtech.api.recipe.RecipeMap", "unlocalizedName");
         });
 
-    static Object meta(TileEntity te) {
+    /** The GregTech block inside the tile (machine, pipe, cable), or null when it is not one. */
+    public static Object meta(TileEntity te) {
         if (te == null || !GREGTECH.usable() || !baseClass.isInstance(te)) return null;
         return Reflect.or(null, () -> Reflect.call(baseClass, te, "getMetaTileEntity"));
     }
@@ -71,6 +72,39 @@ public final class Machines {
     // ---- covers ---------------------------------------------------------------------------------------------------
 
     public static final String[] SIDES = { "down", "up", "north", "south", "west", "east" };
+
+    /**
+     * How a GregTech block just placed turned out, where that is kept outside its meta: the side a machine's front
+     * is on ({@code front}), the sides a pipe or cable is connected on ({@code connections}). Null for any other
+     * block, and when neither can be read.
+     */
+    public static JsonObject placedAs(TileEntity te) {
+        Object m = meta(te);
+        if (m == null) return null;
+        JsonObject o = new JsonObject();
+        try {
+            byte mask = m.getClass()
+                .getField("mConnections")
+                .getByte(m);
+            JsonArray sides = new JsonArray();
+            for (int i = 0; i < 6; i++) if ((mask & (1 << i)) != 0) sides.add(J.prim(SIDES[i]));
+            o.add("connections", sides);
+            return o;
+        } catch (Throwable notPipe) {
+            // a machine: it has a front and no connections of this kind
+        }
+        try {
+            Object front = te.getClass()
+                .getMethod("getFrontFacing")
+                .invoke(te);
+            int side = front instanceof Enum ? ((Enum<?>) front).ordinal() : -1;
+            if (side < 0 || side > 5) return null;
+            o.addProperty("front", SIDES[side]);
+            return o;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
 
     private static Class<?> coverable;
     private static Method hasCover, coverItem, coverAt;

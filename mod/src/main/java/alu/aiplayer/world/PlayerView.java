@@ -18,6 +18,7 @@ import com.google.gson.JsonObject;
 
 import alu.aiplayer.act.Drawers;
 import alu.aiplayer.act.Machines;
+import alu.aiplayer.nav.NavWorld;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
 
@@ -40,7 +41,7 @@ public final class PlayerView {
     public static JsonObject describe(EntityPlayer p) {
         JsonObject o = J.obj(
             "dim", p.dimension, "pos", J.pos(p.posX, p.posY, p.posZ),
-            "block", J.pos((int) Math.floor(p.posX), (int) Math.floor(p.posY), (int) Math.floor(p.posZ)),
+            "block", J.pos((int) Math.floor(p.posX), NavWorld.feetCell(p.posY), (int) Math.floor(p.posZ)),
             "yaw", J.round(wrap(p.rotationYaw)), "pitch", J.round(p.rotationPitch),
             "facing", p.rotationPitch < -60 ? "up" : p.rotationPitch > 60 ? "down" : compass(p.rotationYaw));
 

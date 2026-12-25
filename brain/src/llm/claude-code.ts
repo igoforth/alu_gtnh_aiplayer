@@ -20,6 +20,18 @@
 //   message of the turn under way, so the prompt cache matches the unchanged prefix from one session to the next.
 // - thinking blocks cannot be handed back to Claude Code in a replay and are dropped there.
 //
+// Tools found by search. The request's tools are the brain's loaded tools with find_tools and use_tool
+// (tools/roster.ts), and exactly those are served: a tool the model finds is run through use_tool, so the tool
+// server's list, the session's key and the cached prefix never change, and no call names a tool the server does not
+// have (which would cost the session). deferredTools are not used here. Claude Code has a tool search of its own
+// for MCP tools, which does apply to an in-process server (code.claude.com/docs/en/agent-sdk/tool-search, read
+// 2026-12-23): it would take ENABLE_TOOL_SEARCH=true, `tools: ['ToolSearch']` in place of `tools: []`, and
+// `anthropic/alwaysLoad` on the loaded tools only. It is left off because none of what this adapter would then
+// depend on can be tested against a fake: that Claude Code runs its ToolSearch calls itself inside the stream this
+// adapter reads message by message, what it answers to a call of a tool it has not loaded yet (the brain would run
+// the tool while the session went ahead without the result, and start over), and that a session replayed as a
+// transcript has loaded nothing. With it off, every served tool is marked alwaysLoad.
+//
 // Options (ProviderConfig.options):
 //   effort  'default' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' — how hard the model thinks.
 // Unsupported and ignored: temperature, extraBody, extraHeaders (Claude Code makes the request).
@@ -265,7 +277,8 @@ export function toolServer(tools: readonly ToolSpec[], desk: ToolDesk): McpServe
       name: t.name,
       description: t.description,
       inputSchema: t.inputSchema as { type: 'object' },
-      // Keep every tool in the prompt rather than behind Claude Code's tool search.
+      // Every served tool is one the model must see: which tools are held back is the brain's roster, not Claude Code's
+      // tool search (see the top of this file).
       _meta: { 'anthropic/alwaysLoad': true },
     })),
   }))

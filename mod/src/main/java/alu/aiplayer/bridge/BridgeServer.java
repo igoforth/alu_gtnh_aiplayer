@@ -159,6 +159,8 @@ public final class BridgeServer {
     private long seq;
     private volatile ServerSocket serverSocket;
     private volatile String packVersion;
+    private volatile String worldId;
+    private volatile String worldName;
 
     /** Must be constructed on the server thread. */
     public BridgeServer(String host, int port, File tokenFile) {
@@ -226,6 +228,25 @@ public final class BridgeServer {
     /** The GTNH pack version the server runs, for the hello result; null (the default) when it is not known. */
     public void setPackVersion(String version) {
         this.packVersion = version;
+    }
+
+    /**
+     * Which world the server has loaded, for the hello result: its id (kept inside the save, util.WorldId) and the
+     * name of the save; null (the default) when they are not known.
+     */
+    public void setWorld(String id, String name) {
+        this.worldId = id;
+        this.worldName = name;
+    }
+
+    /** The world's id as the hello result gives it; null when it is not known. */
+    public String worldId() {
+        return worldId;
+    }
+
+    /** The name of the save as the hello result gives it; null when it is not known. */
+    public String worldName() {
+        return worldName;
     }
 
     /** The port the bridge listens on (the one the system chose when it was configured as 0); 0 when not listening. */
@@ -465,6 +486,12 @@ public final class BridgeServer {
             "protocol", 2, "modVersion", Tags.VERSION, "mcVersion", "1.7.10", "serverEpoch", epoch, "seq", seq);
         String pack = packVersion;
         if (pack != null) result.addProperty("packVersion", pack);
+        String world = worldId;
+        if (world != null) {
+            result.addProperty("worldId", world);
+            String name = worldName;
+            if (name != null) result.addProperty("worldName", name);
+        }
         J.put(result, "role", caller.role.id, "managed", caller.managed);
         if (caller.identity != null) result.addProperty("identity", caller.identity);
         conn.send(J.obj("id", id, "ok", true, "result", result).toString());

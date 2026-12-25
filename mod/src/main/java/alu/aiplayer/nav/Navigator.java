@@ -40,6 +40,12 @@ public final class Navigator {
     private int fruitless;
     private int plans;
     private int airTicks;
+    private boolean allowFlight = true;
+    /** The jumps across a gap this walk has missed, each by the cell it left and the cell it was for. */
+    private final java.util.Set<String> missedLeaps = new java.util.HashSet<>();
+
+    /** From the last search that found no way: where a way gets nearest, and what lies past that. */
+    public String closest;
     private int ticks;
     private int maxDrop = -1;
     private boolean interaction;
@@ -101,6 +107,7 @@ public final class Navigator {
         fruitless = 0;
         plans = 0;
         airTicks = 0;
+        missedLeaps.clear();
         ticks = 0;
         failCode = null;
         failMessage = null;
@@ -121,6 +128,11 @@ public final class Navigator {
         allowPillar = climb;
     }
 
+    /** Whether routes of this navigator may fly when the bot may: false keeps it on foot. */
+    public void flight(boolean allowed) {
+        allowFlight = allowed;
+    }
+
     /** Optional per-route drop limit; omission retains the legacy invulnerability-based limit. */
     public void maxDrop(int blocks) {
         if (blocks < 0 || blocks > PathSearch.FEARLESS_DROP) throw new IllegalArgumentException("maxDrop must be 0..40");
@@ -132,7 +144,7 @@ public final class Navigator {
         return maxDrop >= 0 ? maxDrop : bot.invulnerable ? PathSearch.FEARLESS_DROP : PathSearch.SAFE_DROP;
     }
 
-    /** Interactions may use an already reachable airborne position; this never plans a flight. */
+    /** Interactions may use an already reachable airborne position. */
     public void interaction(boolean currentOnly) {
         this.interaction = true;
         this.currentOnly = currentOnly;
@@ -176,10 +188,15 @@ public final class Navigator {
             return Status.ARRIVED;
         }
         if (currentOnly) return fail("out_of_reach", "the target is not reachable from the current position (distance, requested face or line of sight); approach=current does not move", null);
-        if (++ticks > MAX_TICKS) return fail("stuck", "walking approach timed out after 90 seconds of game ticks; no flight route was attempted", null);
-        // A walking plan cannot control a hovering body. Allow a normal jump/fall to settle, but do not
-        // repeatedly search from mid-air while a backpack spends fuel. Stopping does not switch equipment off.
-        if (!(p.onGround || p.isInWater() || p.isOnLadder())) {
+        // The flight of creative mode is part of the plan for a bot the game lets fly that way, whatever grants it.
+        boolean mayFly = allowFlight && p.capabilities.allowFlying;
+        // Asked to stay on foot while in flight: let go of it, as the second of two taps of jump does, and come down.
+        if (!allowFlight && p.capabilities.isFlying) bot.fly(false);
+        // The 90 seconds are for getting there; working out a way takes what it takes, within its own limits.
+        if (search == null && ++ticks > MAX_TICKS) return fail("stuck", "the approach timed out after 90 seconds of game ticks" + (mayFly ? "" : "; no flight route was attempted"), null);
+        // A walking plan cannot control a body that a pack keeps in the air. Allow a normal jump/fall to settle, but
+        // do not repeatedly search from mid-air while a backpack spends fuel. Stopping does not switch equipment off.
+        if (!mayFly && !(p.onGround || p.isInWater() || p.isOnLadder())) {
             if (++airTicks >= 60) return fail("unreachable", "still airborne after 3 seconds; walking cannot approach from here. Reposition with movement controls or land first; flight equipment is unchanged and may keep consuming fuel", null);
             if (follower == null) return Status.WORKING;
         } else airTicks = 0;
@@ -192,6 +209,17 @@ public final class Navigator {
             follower = null;
             if (st == PathFollower.Status.FAILED) {
                 return fail(done.failCode, done.failMessage, done.failBlock);
+            }
+            if (done.missedLeap != null) {
+                int[] m = done.missedLeap;
+                // One miss can be chance; the same jump missed again is one this body does not make here.
+                if (!missedLeaps.add(java.util.Arrays.toString(m))) {
+                    return fail(
+                        "stuck",
+                        "the jump from (" + m[0] + "," + m[1] + "," + m[2] + ") to (" + m[3] + "," + m[4] + "," + m[5]
+                            + ") was missed twice on this walk",
+                        null);
+                }
             }
             if (st == PathFollower.Status.BLOCKED) {
                 fruitless = made >= 2 ? 0 : fruitless + 1;
@@ -221,7 +249,8 @@ public final class Navigator {
                 probing || (!gentle && mayPillar && Rules.scaffold(p) != null),
                 gentle ? MAX_NODES : MAX_NODES_CLIMBING,
                 maxDrop(),
-                swim);
+                swim,
+                mayFly).body(bot.motion.canSprint(p), bot.motion.pace(p));
         }
 
         PathSearch.Status st = search.step(budget());
@@ -239,10 +268,11 @@ public final class Navigator {
                 return fail(
                     "unreachable",
                     "no way to get there without stacking blocks to climb on; a way that stacks " + pillars
-                        + " exists",
+                        + " exists"
+                        + (closest == null ? "" : " (" + closest + ")"),
                     null);
             }
-            return fail("unreachable", "no way to get there", null);
+            return fail("unreachable", "no way to get there" + (closest == null ? "" : ": " + closest), null);
         }
         boolean changesTerrain = !gentle;
         if (st == PathSearch.Status.PARTIAL && changesTerrain && finished.progress() < MIN_PROGRESS_CHANGING_TERRAIN) {
@@ -250,7 +280,11 @@ public final class Navigator {
             st = PathSearch.Status.NONE;
         }
         if (st == PathSearch.Status.NONE) {
-            if (gentle) {
+            closest = finished.closest();
+            // A second look may dig and stack blocks, and looks further. When this walk may do neither and the
+            // first look saw every cell a way reaches, it would only see the same again.
+            boolean mayAlter = rule != Rules.NO_BREAK || (mayPillar && Rules.scaffold(p) != null);
+            if (gentle && (mayAlter || !finished.sawEverything())) {
                 gentle = false;
                 return Status.WORKING;
             }
@@ -258,7 +292,7 @@ public final class Navigator {
                 probing = true;
                 return Status.WORKING;
             }
-            return fail("unreachable", "no way to get there", null);
+            return fail("unreachable", "no way to get there" + (closest == null ? "" : ": " + closest), null);
         }
         follower = new PathFollower(
             bot,
@@ -307,6 +341,10 @@ public final class Navigator {
             teleportsSeen = now;
             if (follower == null || !follower.riding()) {
                 report.movedByServer(lastX, lastY, lastZ, bot.blockX(), bot.blockY(), bot.blockZ());
+                // The route in hand was for where the body was: plan again from where it is.
+                if (follower != null) follower.stop();
+                follower = null;
+                search = null;
             }
         }
         lastX = bot.blockX();

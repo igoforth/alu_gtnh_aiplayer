@@ -52,7 +52,7 @@ public final class FollowTask extends MoveTask {
             return;
         }
         int tx = MathHelper.floor_double(target.posX);
-        int ty = MathHelper.floor_double(target.posY + 0.01);
+        int ty = alu.aiplayer.nav.NavWorld.feetCell(target.posY);
         int tz = MathHelper.floor_double(target.posZ);
         boolean moved = Math.abs(tx - gx) + Math.abs(ty - gy) + Math.abs(tz - gz) > 2;
         // A flying or falling player has no ground under them to path to; wait until they land.

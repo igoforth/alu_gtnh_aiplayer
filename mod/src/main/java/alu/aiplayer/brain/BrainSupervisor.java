@@ -179,6 +179,12 @@ public final class BrainSupervisor {
         public int maxSubordinates = MAX_SUBORDINATES;
         /** The GTNH pack version the server runs (2.9.3), told to the brains; null when it is not known. */
         public String packVersion;
+        /**
+         * Which world the server has loaded, told to the brains: the id kept inside the save and the save's name;
+         * null when not known.
+         */
+        public String worldId;
+        public String worldName;
         /** Development: start no brain at all. */
         public boolean noBrains;
         /** Development: the working tree brains are run from, only to say so in the log. */
@@ -307,6 +313,8 @@ public final class BrainSupervisor {
         }
         work(this::prepare);
         if (resume) ensureLeader();
+        else host.info(
+            "The AI player's brain and its panel start when the first player joins, or now with: aiplayer brain start");
     }
 
     private void banner(String... lines) {
@@ -1015,6 +1023,10 @@ public final class BrainSupervisor {
         // Shared by all brains, which install what they fetch themselves there (the Agent SDK).
         env.put("AIPLAYER_ADDONS_DIR", new File(new File(home, "runtime"), "addons").getPath());
         if (settings.packVersion != null) env.put("AIPLAYER_PACK_VERSION", settings.packVersion);
+        if (settings.worldId != null) {
+            env.put("AIPLAYER_WORLD_ID", settings.worldId);
+            if (settings.worldName != null) env.put("AIPLAYER_WORLD_NAME", settings.worldName);
+        }
         env.put("AIPLAYER_BRIDGE_HOST", host.bridgeHost());
         env.put("AIPLAYER_BRIDGE_PORT", Integer.toString(port));
         env.put("AIPLAYER_PANEL_HOST", c.leader ? settings.panelHost : "127.0.0.1");

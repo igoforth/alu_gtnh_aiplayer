@@ -165,6 +165,27 @@ OpenAI's own guide for a remote machine is to sign in on your computer and copy 
 - A model's output limit and temperature have no effect with this kind: the plan route refuses those fields, so they are not sent. How hard it thinks is the model's "effort" option.
 - This kind has not been run against a real ChatGPT account by this project yet. The sign-in and the request format follow OpenAI's pages and what the maintainer measured with the same flow in another program; expect rough edges, and report what the log says.
 
+### Using a locally hosted model
+
+A model you run yourself (Ollama, llama.cpp, vLLM, LM Studio) is a provider of the kind **OpenAI-compatible**: the base URL of its server (`http://127.0.0.1:11434/v1` for Ollama), any text as the key if the server wants none, and the model's name as the server knows it. Two things then decide whether it works:
+
+- **Set "Context window (tokens)" on the model** to the context length the server really runs it with: `num_ctx` in an Ollama Modelfile or `OLLAMA_CONTEXT_LENGTH`, `-c` for llama.cpp, `--max-model-len` for vLLM. Ollama's own default depends on the card (4k under 24 GiB of VRAM, 32k from 24 GiB, 256k from 48 GiB), cannot be set through this API, and a request that is too long is not refused there: the oldest messages are dropped without a word. With the window set, the brain stays inside it by its own count: the history is compacted earlier, a tool result is cut shorter, the handoff note is smaller, and a request that would not fit is compacted first.
+- **Give it at least 32,000 tokens; 64,000 is comfortable.** Every request carries about 10,000 tokens before any history on the work line and about 7,000 on the talk line (the prompt, the table of manuals, the loaded tools, the current state). At 64k the work line keeps about 30,000 tokens of history between compactions; at 32k about 9,000, which is a few turns of work, so it compacts often and long jobs lean on the todo list and memory. Below 16,000 the setting is not accepted.
+
+What the window changes, for a model set to 64,000 and to 32,000 (output limit unset):
+
+| | No window set | 64,000 | 32,000 |
+|---|---|---|---|
+| History threshold, work / talk | 240,000 / 120,000 (the limits in settings) | 39,936 / 39,936 | 18,602 / 18,602 |
+| One tool result, characters | 20,000 | 20,000 | 12,000 |
+| Handoff note, characters, work / talk | 20,000 / 10,000 | 17,971 / 10,000 | 8,370 / 8,370 |
+| Transcript the note is written from, characters at a time | 240,000 | 96,000 | 48,000 |
+
+The limits in settings stay upper bounds: a window never raises one. Leave the field empty for a hosted model with hundreds of thousands of tokens.
+
+- Only the tools a line uses most are in its tool list; it looks the others up with `find_tools` and runs them with `use_tool`. That is what makes room in a small window, and it is the same for every model.
+- Whether a given local model searches when it should, and writes a found tool's input correctly from the schema it is shown, has not been measured by this project. Watch the activity log for `find_tools` calls and for "Invalid arguments" results in the first hours.
+
 ## The squad
 
 The AI player you just set up is the **leader**. It can have up to **6** more bots beside it, its squad members. Each is a brain process of its own (about 350 MB, and it spends tokens whenever it thinks) with its own name, memory and settings. The mod starts and stops them; you never start one by hand.
@@ -190,8 +211,22 @@ Everything the AI players own is in `<server>/aiplayer/`, outside `config/`, so 
 | `config/aiplayer/aiplayer.json` | The mod's settings | **Yes**, and carry it over when you upgrade the pack |
 | `config/aiplayer/schematics/` | Schematics the bots can build from | If you put any there |
 | `config/aiplayer/bridge-token.txt` | The token for debugging tools that connect to the body | No: a new one is made. **Show it to no one** |
+| `aiplayer/bots/<id>/worlds/<world id>/` | What that bot keeps for one world: memory, to-do list, reminders and watchers, the conversations of both lines, helpers | **Yes**; it is inside the bot's directory |
+| `aiplayer/bots/<id>/world.json` | Which worlds the bot has been in, and which one last | With the rest |
+| `aiplayer/shared/worlds/<world id>/` | What the squad keeps for one world: the base's methods with their locations and setups (`methods.json`), and your name and rules for the world (`world-settings.json`) | **Yes**; it is inside `aiplayer/shared/` |
+| `aiplayer/shared/server-settings.json` | What you set for the whole server: the time zone of the clock the bots read ("This server" on Settings → Player; the machine's zone while unset) | **Yes**; it is inside `aiplayer/shared/` |
+| `aiplayer/bots/<id>/worlds/adoption-backup/`, `aiplayer/shared/worlds/adoption-backup/` | A copy of the files as they were before the first start with world ids moved them into a world's folder | Keep it while you may still go back to an older version; after that you can delete it |
+| `<world save>/aiplayer/world-id` | The world's id, kept inside the save | It goes with the world's backup. Keep it with the save: a save without it gets a new id, and the bots take it for a world they have never been in |
 
 `aiplayer/bots/` and `aiplayer/shared/` hold keys, the ChatGPT sign-in and what the bots remember: don't commit them to git and don't send them to anyone. To remove a squad member for good, delete its `aiplayer/bots/<id>/` directory while the server is stopped; nothing in the program deletes one.
+
+**Worlds** (added 23 Dec 2026; not yet tested in the game). The bots keep what they know about a world with that world, and tell worlds apart by the id in the save, not by the folder's name: renaming, moving or restoring a save changes nothing for them.
+
+- **The server loads a new world** (another `level-name`, a fresh save). The bots start empty there: memory, to-do list, reminders, conversations, the base's methods and "This world" on Settings → Player. Their settings, keys, skins, manuals, feedback book, production plans and logs are the same as before. Both lines are told once that this is another world, and the activity log says so. Nothing of the other world is deleted or moved.
+- **The server comes back to an old world.** The bots find everything of that world as they left it, and are told that they are back.
+- **The first start after the update.** The files the bots already have belong to the world that is loaded then. Each brain moves its own into `worlds/<world id>/`, and the squad's are moved into `aiplayer/shared/worlds/<world id>/`, once; a copy of each is put into `worlds/adoption-backup/` first and stays there. What you had written as the server's name and rules becomes that world's "This world". You do nothing for this; the brains' logs (`aiplayer/logs/<id>.log`, lines starting with `[world]`) say what was moved. Load the world the bots have been working in for this first start: the files go to whichever world is loaded then.
+- **Going back to an older version.** An older version looks for these files directly in `aiplayer/bots/<id>/` and `aiplayer/shared/` and does not see what was moved. With the server stopped, copy them back: from `worlds/adoption-backup/` for the state at the update, or from `worlds/<world id>/` for the current state of one world.
+- **A save that lost its `aiplayer/world-id`** gets a new id at the next start, and the bots start empty. What they kept is still in the folder named by the old id: stop the server, write that id into the save's `aiplayer/world-id`, and start again.
 
 ## What to know once it's installed
 

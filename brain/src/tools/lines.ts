@@ -13,16 +13,25 @@ import type { Tool, ToolResult } from './types.ts'
 export const TELL_MAX_CHARS = 2000
 export const REPORT_MAX_CHARS = 2000
 
+const REPORTS_PARAM =
+  "'all': every report the worker makes on this job wakes you at once (a turn each), so you can act on each find while it works. 'questions': only its questions wake you and plain reports wait until you are next woken; a new job starts this way. Left out: no change. The choice lasts until the worker has stopped."
+
 export const tellWorker: Tool = {
   name: 'tell_worker',
   description:
     'Hand something to the worker (the line of you that operates the body), or pass it a message: a job, one more requirement, the answer to its question, a change of plan. It returns at once: an idle worker starts right away, a busy one sees it at its next step. What the people who woke you this turn said is attached by the program as it was said (their words and where they stood), so write what you want done and what you decided, not a retelling of them.',
-  inputSchema: obj({ text: str('What the worker should do or know.', { maxLength: TELL_MAX_CHARS }) }, ['text']),
-  async run(ctx, i: { text: string }) {
+  inputSchema: obj(
+    {
+      text: str('What the worker should do or know.', { maxLength: TELL_MAX_CHARS }),
+      reports: str(REPORTS_PARAM, { enum: ['all', 'questions'] }),
+    },
+    ['text'],
+  ),
+  async run(ctx, i: { text: string; reports?: 'all' | 'questions' }) {
     if (!ctx.worker) return fail('There is no worker line on this brain.')
     const text = i.text.trim()
     if (text.length === 0) return fail('text is empty')
-    return ctx.worker.tell(text)
+    return ctx.worker.tell(text, i.reports)
   },
 }
 
@@ -51,11 +60,11 @@ export const stopWork: Tool = {
 export const report: Tool = {
   name: 'report',
   description:
-    'Leave the talk line (the line of you that speaks with players) a note now, without ending your turn: progress, a finding. A plain note does not wake it: it reads it the next time it is woken, and when someone asks how things go. question: true wakes it at once, and says you are waiting for the answer; it comes back as a message from the talk line, which asks your owner when it cannot answer itself. What you leave when your turn ends wakes it too, once you have stopped.',
+    'Send the talk line (the line of you that speaks with players) a note now, without ending your turn: progress, a finding. The talk line chose for this job which notes wake it (the message that gave you the job and this tool\'s result say which): every report, so it can act on a note at once while you carry on, or questions only, so a plain note waits until it is next woken. question: true always wakes it at once, and says you are waiting for the answer; it comes back as a message from the talk line, which asks your owner when it cannot answer itself. What you leave when your turn ends wakes it too, once you have stopped. Routines and programs can call it too.',
   inputSchema: obj(
     {
       text: str('What to tell it. It does not see your tool calls or their results: put in the names, numbers and places it needs.', { maxLength: REPORT_MAX_CHARS }),
-      question: bool('true: a question you are waiting for the answer to; this wakes the talk line at once.'),
+      question: bool('true: a question you are waiting for the answer to; this always wakes the talk line at once.'),
     },
     ['text'],
   ),

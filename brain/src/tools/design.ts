@@ -4,6 +4,7 @@
 // with check_blueprint / build_blueprint.
 // Programs are pure computation and can't touch the world; for what the sandbox guarantees and what it doesn't see
 // docs/SCRIPTS.md.
+// run_program itself and the routine tools are in programs.ts.
 // Listing blueprints, drafts and images is one tool, list_designs; the three old names (list_blueprints, list_drafts,
 // list_images) aren't in the list but still run when called.
 
@@ -12,34 +13,22 @@ import { _ } from '../i18n/agent.ts'
 import { BLUEPRINT_READ_MAX_CELLS, PLAN_PICTURE_MAX_SIDE, blueprintListing, boxInPlan, boxSize, materialLine, readPlanCells, readPlanHead } from './blueprint.ts'
 import type { BlueprintData } from './blueprint.ts'
 import { nameOf } from './format.ts'
-import { DesignBusyError, PROGRAM_TIMEOUT_MAX_MS, PreviewError, SCHEMATIC_MAX_BYTES, blockCount, isValidDraftName, kindKey, materialsOf, renderPreview, toSchematic } from '../design/index.ts'
+import { PreviewError, SCHEMATIC_MAX_BYTES, blockCount, isValidDraftName, kindKey, materialsOf, renderPreview, toSchematic } from '../design/index.ts'
 import type { Axis, DesignWorkspace, Draft, DraftSummary, ProgramRun } from '../design/index.ts'
 import { GridError, cropGrid, gridFromDraft, kindKey as blockKey, legendLines, renderView } from '../render/index.ts'
 import type { BlockKind, VoxelGrid } from '../render/index.ts'
 import { VIEW_PARAMS, looksFor, looksForTable, pictureResult, toImage, viewSpec, viewWords } from './pictures.ts'
 import { bool, int, obj, str } from './schema.ts'
-import { DEFAULT_RESULT_MAX_CHARS, ToolFailure, fail } from './types.ts'
+import { ToolFailure, fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
-import { errorText } from '../util.ts'
 
-export const PROGRAM_MAX_CHARS = 20_000
-/**
- * The highest value the schema allows for start_routine's minutes parameter (seven days); the real limit is the one
- * the owner set on the panel.
- */
-export const ROUTINE_MINUTES_SCHEMA_MAX = 7 * 24 * 60
-/**
- * The longest a run_program program may take, including the time it waits for query results (the model's turn is
- * waiting for it).
- */
-export const PROGRAM_WALL_MAX_MS = 90_000
 /** About how many characters of cells a preview draws at a time. */
 export const PREVIEW_BUDGET_CHARS = 4200
 /** The preview that comes along after a program has run: only when the draft is small. */
 const AUTO_PREVIEW_BUDGET_CHARS = 1500
 const MATERIALS_SHOWN = 24
 
-function workspace(ctx: ToolContext): DesignWorkspace {
+export function workspace(ctx: ToolContext): DesignWorkspace {
   if (!ctx.design) throw new ToolFailure('Writing programs and drafts is not set up on this brain.')
   return ctx.design
 }
@@ -77,178 +66,35 @@ function materialLines(design: DesignWorkspace, draft: Draft): string[] {
   return lines
 }
 
-function programFailure(run: ProgramRun, timeoutMs: number): string {
-  const o = run.outcome
-  switch (o.status) {
-    case 'error': {
-      const e = o.error
-      const where = e.line !== undefined ? ` at line ${e.line}${e.column !== undefined ? `, column ${e.column}` : ''}` : ''
-      const lines = [`The program failed${where}: ${e.name}: ${e.message}`]
-      if (e.source) lines.push(e.source)
-      if (e.frames && e.frames.length > 0) lines.push(`Call stack${e.frames.length >= 6 ? ' (innermost 6 frames)' : ''}: ${e.frames.join('; ')}`)
-      lines.push('Nothing was saved. Fix the program and run it again.')
-      return lines.join('\n')
-    }
-    case 'timeout':
-      return `The program was stopped: it ran longer than ${timeoutMs / 1000} s. Nothing was saved. Look for a loop that never ends, or do less work per run (a longer "timeout" is allowed, up to ${PROGRAM_TIMEOUT_MAX_MS / 1000} s).`
-    case 'memory':
-      return 'The program was stopped: it used too much memory. Nothing was saved. Keep less in memory at once (smaller arrays, a smaller blueprint or image).'
-    case 'output':
-      return 'The program was stopped: it produced too much output. Nothing was saved. Log less, and save smaller or simpler drafts.'
-    case 'stopped':
-      return 'The program was stopped before it finished. Nothing was saved.'
-    case 'crashed':
-      return `The program could not be run: ${o.detail ?? 'the sandbox process ended unexpectedly'}. Nothing was saved.`
-    case 'ok':
-      return ''
+/**
+ * What a program's saved (and refused) drafts come to in run_program's result: size, materials and, for a small one,
+ * the preview; then what to do with them.
+ */
+export function savedDraftLines(ctx: ToolContext, design: DesignWorkspace, run: ProgramRun): string[] {
+  const out: string[] = []
+  for (const r of run.rejected) out.push(`Draft "${r.name}" was NOT saved: ${r.reason}.`)
+  for (const saved of run.saved) {
+    const record = design.drafts.get(saved.name)
+    if (!record) continue
+    out.push(`Saved draft "${saved.name}": ${summaryText(saved)}. It is only a draft on the brain: nothing is in the game yet.`)
+    out.push('Materials:', ...materialLines(design, record.draft))
+    // A small draft comes with its preview right away, saving a round trip; for a large one it chooses what to look
+    // at with view_draft
+    const preview = renderPreview(record.draft, { along: thinnestAxis(record.draft), budget: AUTO_PREVIEW_BUDGET_CHARS, nameOf: (k) => design.nameOf(k) })
+    if (!/^Not drawn:|^Only /m.test(preview)) out.push(preview)
+    else out.push(`It is too big to show whole here: look at it with view_draft (name "${saved.name}").`)
+    if (ctx.canSeeImages?.() === true) out.push(`To see what it looks like, view_draft with name "${saved.name}" and picture "iso".`)
   }
-}
-
-/**
- * About how many characters the note "the return value was cut" takes: subtracted first when working out how much
- * room is left for the return value.
- */
-const CUT_NOTE_CHARS = 360
-
-/**
- * Writes the value a program returned as the part shown to the model. total is its original length, room is how much
- * still fits into this result.
- * When it doesn't fit, only the beginning is given, stating how many characters there are in all, how many were given
- * and how to get the rest. Cutting it silently would make the model take half a result for the whole.
- */
-export function returnedText(value: string, total: number, room: number, limit: string): string {
-  if (total <= value.length && value.length <= room) return `Returned: ${value}`
-  const shown = value.slice(0, Math.max(0, room))
-  return (
-    `Returned (CUT: this is only the first ${shown.length} of ${total} characters; ${limit}. ` +
-    `To get the rest, return less at a time: pick the fields you need from r.data, narrow the tool call with its own filters or its page argument, or return a later slice of the text): ${shown}`
-  )
-}
-
-/**
- * The sentence after the log when a program's log is full. dropped is the number of entries that weren't kept (or of
- * which only the beginning was).
- */
-export function logFullNote(dropped: number, logChars: number): string {
-  return `… (the log is full: it holds ${logChars} characters in all, so ${dropped} log line(s) after this point were cut short or dropped. Log less, or return what you need)`
-}
-
-export const runProgramTool: Tool = {
-  name: 'run_program',
-  description:
-    'Run a JavaScript program you write, in a sandbox, and get its result in this turn: design blueprint drafts, read image pixels, calculate, or look many things up at once with await tool(name, input) (query tools only; it cannot start tasks). The code is the body of an async function; "return" a value to see it. Read the "design" manual for the API (drafts, images) and the "routines" manual for tool().',
-  inputSchema: obj(
-    {
-      code: str('The program: JavaScript statements (the body of an async function). No import or require.', { maxLength: PROGRAM_MAX_CHARS }),
-      timeout: int('Seconds it may run before it is stopped (default 10).', { min: 1, max: PROGRAM_TIMEOUT_MAX_MS / 1000 }),
-    },
-    ['code'],
-  ),
-  async run(ctx, i: { code: string; timeout?: number }): Promise<ToolResult | string> {
-    const design = workspace(ctx)
-    let run: ProgramRun
-    const timeoutMs = (i.timeout ?? 10) * 1000
-    // How much of the return value is given at most: follows the "limit for a single tool result" setting, as much as
-    // the model sees when calling a tool directly
-    const resultMax = ctx.maxResultChars?.() ?? DEFAULT_RESULT_MAX_CHARS
-    try {
-      const query = ctx.queryFromProgram
-      ctx.hooks.programStarted?.(i.code)
-      run = await design.run(i.code, {
-        timeoutMs,
-        valueChars: resultMax,
-        ...(ctx.programSlot !== undefined ? { slot: ctx.programSlot } : {}),
-        // Programs can call lookup tools; the whole program, waiting for results included, has a total time limit and
-        // stops when it is reached
-        hooks: { signal: AbortSignal.timeout(PROGRAM_WALL_MAX_MS), ...(query ? { onCall: (call) => query(call.name, call.input) } : {}) },
-      })
-      ctx.hooks.programEnded?.({ ok: run.outcome.status === 'ok', note: run.outcome.status })
-    } catch (e) {
-      ctx.hooks.programEnded?.({ ok: false, note: errorText(e) })
-      if (e instanceof DesignBusyError) return fail('Another program of yours is still running. Wait for it to finish.')
-      throw e
-    }
-    const o = run.outcome
-    const out: string[] = []
-    if (o.status === 'ok') out.push(`The program finished in ${(o.durationMs / 1000).toFixed(1)} s.`)
-    else out.push(programFailure(run, timeoutMs))
-    if (o.logs.length > 0 || o.logDropped > 0) {
-      out.push(`Log:\n${o.logs.join('\n')}${o.logDropped > 0 ? `\n${logFullNote(o.logDropped, design.logChars)}` : ''}`)
-    }
-    if (o.status !== 'ok') return fail(out.join('\n'))
-    if (o.value !== undefined) {
-      // The whole result (with the log before it) stays within the limit: the part of the return value that doesn't
-      // fit is cut here with a note, rather than leaving it to the outer layer to cut in the middle
-      const total = o.valueLength ?? o.value.length
-      const used = out.reduce((n, part) => n + part.length + 1, 0) + 'Returned: '.length
-      const fits = total <= o.value.length && used + o.value.length <= resultMax
-      const room = fits ? o.value.length : resultMax - used - CUT_NOTE_CHARS
-      out.push(returnedText(o.value, total, room, `one result holds at most ${resultMax} characters${out.length > 1 ? ', the log above included' : ''}`))
-    }
-
-    for (const r of run.rejected) out.push(`Draft "${r.name}" was NOT saved: ${r.reason}.`)
-    for (const saved of run.saved) {
-      const record = design.drafts.get(saved.name)
-      if (!record) continue
-      out.push(`Saved draft "${saved.name}": ${summaryText(saved)}. It is only a draft on the brain: nothing is in the game yet.`)
-      out.push('Materials:', ...materialLines(design, record.draft))
-      // A small draft comes with its preview right away, saving a round trip; for a large one it chooses what to look
-      // at with view_draft
-      const preview = renderPreview(record.draft, { along: thinnestAxis(record.draft), budget: AUTO_PREVIEW_BUDGET_CHARS, nameOf: (k) => design.nameOf(k) })
-      if (!/^Not drawn:|^Only /m.test(preview)) out.push(preview)
-      else out.push(`It is too big to show whole here: look at it with view_draft (name "${saved.name}").`)
-      if (ctx.canSeeImages?.() === true) out.push(`To see what it looks like, view_draft with name "${saved.name}" and picture "iso".`)
-    }
-    if (run.saved.length > 0) {
-      // Helpers have no publish_draft: one hands its draft back to the talk line, and publishing and building are the
-      // work line's business once the owner has agreed
-      out.push(
-        ctx.helper !== undefined
-          ? 'Check the design. The talk line sees only what you hand back: put in the draft\'s name, what it looks like, what it needs and where it would go. Publishing and building it are for the worker, once your owner agrees.'
-          : 'Check the design, then tell your owner what it looks like, what it needs and where you would build it. Publish it with publish_draft only after they agree.',
-      )
-    }
-    return out.join('\n')
-  },
-}
-
-export const startRoutine: Tool = {
-  name: 'start_routine',
-  description:
-    'Start a JavaScript program that runs in the background and acts: it calls your tools with await tool(name, input), and a tool that starts a task returns when the task has ended; await wait(seconds) pauses it. Many similar steps (moving every item of a list, a chain of crafts) fit in one routine instead of one tool call each: its calls cost no model call, and there is no limit on how many it makes. The library functions listed under run_program can be called here too. It returns at once; you are woken with its log when it finishes, fails or is stopped. Details: routines manual.',
-  inputSchema: obj(
-    {
-      code: str('The program: JavaScript statements (the body of an async function).', { maxLength: PROGRAM_MAX_CHARS }),
-      name: str('A few words saying what it does (shown to your owner).', { maxLength: 60 }),
-      minutes: int('Stop it if it has not finished after this many minutes. The default and the longest allowed are set by your owner; the result says how long it may run.', { min: 1, max: ROUTINE_MINUTES_SCHEMA_MAX }),
-    },
-    ['code'],
-  ),
-  async run(ctx, i: { code: string; name?: string; minutes?: number }): Promise<ToolResult | string> {
-    if (!ctx.routines) return fail('Routines are not set up on this brain.')
-    const res = ctx.routines.start(i.code, { ...(i.name !== undefined ? { name: i.name } : {}), ...(i.minutes !== undefined ? { minutes: i.minutes } : {}) })
-    return 'error' in res ? fail(res.error) : res.started
-  },
-}
-
-export const routineStatus: Tool = {
-  name: 'routine_status',
-  description: 'How your routine is doing: running or how it ended, the step it is waiting for, its last tool calls and its log.',
-  inputSchema: obj({}),
-  async run(ctx) {
-    if (!ctx.routines) return fail('Routines are not set up on this brain.')
-    return ctx.routines.status() ?? 'No routine has been started since the brain came up.'
-  },
-}
-
-export const stopRoutine: Tool = {
-  name: 'stop_routine',
-  description: 'Stop your running routine and cancel the task it is waiting for. What it already did stays done.',
-  inputSchema: obj({}),
-  async run(ctx) {
-    if (!ctx.routines) return fail('Routines are not set up on this brain.')
-    return ctx.routines.stop() ? 'The routine was stopped. Where it stopped and its log come to you as an event.' : 'No routine is running.'
-  },
+  if (run.saved.length > 0) {
+    // Helpers have no publish_draft: one hands its draft back to the talk line, and publishing and building are the
+    // work line's business once the owner has agreed
+    out.push(
+      ctx.helper !== undefined
+        ? 'Check the design. The talk line sees only what you hand back: put in the draft\'s name, what it looks like, what it needs and where it would go. Publishing and building it are for the worker, once your owner agrees.'
+        : 'Check the design, then tell your owner what it looks like, what it needs and where you would build it. Publish it with publish_draft only after they agree.',
+    )
+  }
+  return out
 }
 
 /** Images uploaded by the owner: the text for the model and the list for programs. */

@@ -51,10 +51,10 @@ import alu.aiplayer.bridge.RpcException;
 import alu.aiplayer.nav.NavWorld;
 import alu.aiplayer.util.Cells;
 import alu.aiplayer.util.J;
-import alu.aiplayer.util.Kinds;
 import alu.aiplayer.util.Names;
 import alu.aiplayer.util.Nbt;
 import alu.aiplayer.util.Tally;
+import alu.aiplayer.world.wiring.Wiring;
 
 /** Read-only views of the world for the brain. None of them load or generate chunks. */
 public final class WorldQueries {
@@ -90,6 +90,8 @@ public final class WorldQueries {
             "replaceable", b.isReplaceable(w, x, y, z), "hardness", J.round(b.getBlockHardness(w, x, y, z)),
             "tileEntity", te != null, "inventory", te instanceof IInventory);
         if (te != null) Machines.attachments(o, te);
+        JsonArray wiring = Wiring.describe(te);
+        if (wiring != null) o.add("wiring", wiring);
         int front = Drawers.is(te) ? Drawers.front(te) : -1;
         if (front >= 0 && front < SIDE_NAMES.length) {
             o.add("orientation", J.obj(
@@ -392,7 +394,7 @@ public final class WorldQueries {
         Map<String, JsonObject> out = new LinkedHashMap<>();
         if (!(te instanceof IInventory)) return out;
         JsonArray items = describeContainer(w, te, Integer.MAX_VALUE).getAsJsonArray("items");
-        for (JsonElement e : items) out.put(Kinds.key(e.getAsJsonObject()), e.getAsJsonObject());
+        for (JsonElement e : items) out.put(alu.aiplayer.util.Kinds.key(e.getAsJsonObject()), e.getAsJsonObject());
         return out;
     }
 
@@ -507,7 +509,7 @@ public final class WorldQueries {
      * the list counts it once: a terminal's items say how many of each are in its network's own storage ("own").
      */
     public static JsonObject containers(World w, int cx, int cy, int cz, int radius, int offset, int limit,
-        int kinds, List<int[]> areas) {
+        Kinds kinds, List<int[]> areas) {
         if (radius > 32) throw RpcException.tooLarge("radius is limited to 32");
         Survey sv = survey(w, cx, cy, cz, radius, areas, offset > 0);
         JsonArray list = new JsonArray();
@@ -528,13 +530,93 @@ public final class WorldQueries {
             JsonArray attached = attached(w, te);
             if (attached.size() > 0) c.add("attached", attached);
             // What the covers on its faces hold is not among its own slots: listed with it, face by face.
-            JsonArray covers = Machines.coversJson(te, kinds);
+            JsonArray covers = Machines.coversJson(te, kinds.limit);
             if (covers.size() > 0) c.add("covers", covers);
             Place p = Stores.isStore(te) ? sv.stores.get(storeKey(te, w)) : null;
             if (p != null && !p.readBy.isEmpty()) c.add("readBy", J.strings(p.readBy));
             list.add(c);
         }
-        return J.obj("containers", list, "total", sv.all.size(), "offset", Math.max(0, offset));
+        // kindsOffset and match are told back, so that whoever asked knows the kinds were paged and matched here.
+        JsonObject o = J.obj(
+            "containers", list, "total", sv.all.size(), "offset", Math.max(0, offset), "kindsOffset", kinds.offset);
+        if (kinds.words.length > 0) o.addProperty("match", String.join(" ", kinds.words));
+        return o;
+    }
+
+    /**
+     * Which of a container's kinds a listing gives: at most {@code limit} of them from the {@code offset}-th on, and
+     * with {@code match} only the kinds in which every word of it is found. A word is looked for, whatever its
+     * case, in the item's id, its id/meta, its name as the server has it (English) and its ore dictionary names.
+     */
+    public static final class Kinds {
+
+        private static final int MOST_WORDS = 8;
+        final int limit, offset;
+        final String[] words;
+
+        public Kinds(int limit, int offset, String match) {
+            this.limit = limit;
+            this.offset = offset;
+            List<String> found = new ArrayList<>();
+            if (match != null) {
+                for (String word : match.toLowerCase(java.util.Locale.ROOT)
+                    .trim()
+                    .split("\\s+")) {
+                    if (!word.isEmpty() && found.size() < MOST_WORDS) found.add(word);
+                }
+            }
+            this.words = found.toArray(new String[0]);
+        }
+
+        Kinds(int limit) {
+            this(limit, 0, null);
+        }
+
+        boolean matches(JsonObject item) {
+            if (words.length == 0) return true;
+            String id = item.get("id")
+                .getAsString();
+            int meta = item.has("meta") ? item.get("meta")
+                .getAsInt() : 0;
+            String text = (id + " " + id + "/" + meta + " " + (item.has("name") ? item.get("name")
+                .getAsString() : "")).toLowerCase(java.util.Locale.ROOT);
+            if (has(text)) return true;
+            // The ore dictionary is asked only for what its id and name did not settle.
+            Object registered = net.minecraft.item.Item.itemRegistry.getObject(id);
+            if (!(registered instanceof net.minecraft.item.Item)) return false;
+            StringBuilder ores = new StringBuilder(text);
+            try {
+                for (int ore : net.minecraftforge.oredict.OreDictionary
+                    .getOreIDs(new ItemStack((net.minecraft.item.Item) registered, 1, meta))) {
+                    ores.append(' ')
+                        .append(net.minecraftforge.oredict.OreDictionary.getOreName(ore));
+                }
+            } catch (RuntimeException e) {
+                return false;
+            }
+            return has(ores.toString()
+                .toLowerCase(java.util.Locale.ROOT));
+        }
+
+        private boolean has(String text) {
+            for (String word : words) if (!text.contains(word)) return false;
+            return true;
+        }
+    }
+
+    /**
+     * Puts the page of {@code all} that {@code kinds} asks for into c's items. moreKinds is how many kinds come
+     * after the page; with a match, matched is how many kinds it found, and moreKinds counts among those.
+     */
+    private static void listKinds(JsonObject c, java.util.Collection<JsonObject> all, Kinds kinds) {
+        List<JsonObject> found = new ArrayList<>();
+        for (JsonObject item : all) if (kinds.matches(item)) found.add(item);
+        JsonArray items = new JsonArray();
+        for (int i = kinds.offset; i < found.size() && items.size() < kinds.limit; i++) items.add(found.get(i));
+        c.add("items", items);
+        if (kinds.words.length > 0) c.addProperty("matched", found.size());
+        int after = found.size() - Math.min(found.size(), kinds.offset) - items.size();
+        if (after > 0) c.addProperty("moreKinds", after);
     }
 
     /**
@@ -542,7 +624,7 @@ public final class WorldQueries {
      * or a network read through an interface (kind me_network), at the terminal of the network that reads it, with
      * what it keeps in its own storage.
      */
-    private static JsonObject describeReached(World w, Place p, int kinds) {
+    private static JsonObject describeReached(World w, Place p, Kinds kinds) {
         if (p.network == null) {
             World there = p.te.getWorldObj();
             JsonObject c = describeContainer(there, p.te, kinds);
@@ -562,14 +644,12 @@ public final class WorldQueries {
         return c;
     }
 
-    /** What was counted into c's items, most first, at most {@code kinds} of them; kinds and moreKinds say how many. */
-    private static void listMostFirst(JsonObject c, Tally all, int kinds) {
+    /** What was counted into c's items, most first, the page {@code kinds} asks for; kinds says how many there are. */
+    private static void listMostFirst(JsonObject c, Tally all, Kinds kinds) {
         List<JsonObject> sorted = new ArrayList<>(all.byKind.values());
         sorted.sort(Comparator.comparingLong((JsonObject item) -> item.get("count").getAsLong()).reversed());
-        JsonArray items = new JsonArray();
-        for (JsonObject item : sorted) if (items.size() < kinds) items.add(item);
-        J.put(c, "items", items, "kinds", sorted.size());
-        if (sorted.size() > items.size()) c.addProperty("moreKinds", sorted.size() - items.size());
+        listKinds(c, sorted, kinds);
+        c.addProperty("kinds", sorted.size());
     }
 
     private static Tally tally(List<MeNetworks.Stored> stored) {
@@ -1011,7 +1091,7 @@ public final class WorldQueries {
      * each item, "own" says how many are in the network's own storage when that is not all of them: the rest is in
      * stores its buses face or networks it reads, listed as containers of their own.
      */
-    private static JsonObject describeTerminal(TileEntity te, int kinds, Survey sv) {
+    private static JsonObject describeTerminal(TileEntity te, Kinds kinds, Survey sv) {
         JsonObject c = J.put(pos(te), "id", Names.blockId(te.getBlockType()));
         int side = MeNetworks.terminalSide(te, null);
         MeNetworks.View glance = MeNetworks.glance(te, side);
@@ -1028,7 +1108,7 @@ public final class WorldQueries {
         Place home = v.networkId == null ? null : sv.stores.get("me:" + v.networkId);
         if (home != null) {
             Map<String, Long> own = new HashMap<>();
-            for (MeNetworks.Stored st : home.items()) own.merge(Kinds.key(st.prototype()), st.count(), Long::sum);
+            for (MeNetworks.Stored st : home.items()) own.merge(alu.aiplayer.util.Kinds.key(st.prototype()), st.count(), Long::sum);
             all.byKind.forEach((key, item) -> {
                 long count = item.get("count").getAsLong(), mine = Math.min(count, own.getOrDefault(key, 0L));
                 if (mine < count) item.addProperty("own", mine);
@@ -1041,6 +1121,11 @@ public final class WorldQueries {
 
     /** {@code kinds}: how many different items are listed at most; what is left out is counted in moreKinds. */
     public static JsonObject describeContainer(World w, TileEntity te, int kinds) {
+        return describeContainer(w, te, new Kinds(kinds));
+    }
+
+    /** {@code kinds}: which of its different items are listed; those after them are counted in moreKinds. */
+    public static JsonObject describeContainer(World w, TileEntity te, Kinds kinds) {
         IInventory inv = (IInventory) te;
         String machine = Machines.name(te);
         JsonObject c = J.put(pos(te),
@@ -1108,7 +1193,8 @@ public final class WorldQueries {
         }
         J.put(c, "slots", size, "usedSlots", used);
         machineSlots(c, inv, te);
-        held.list(c, kinds);
+        listKinds(c, held.byKind.values(), kinds);
+        if (kinds.words.length > 0 || kinds.offset > 0) c.addProperty("kinds", held.byKind.size());
         return c;
     }
 

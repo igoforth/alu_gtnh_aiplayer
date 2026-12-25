@@ -8,6 +8,7 @@ import type { TodoApplied, TodoBy, TodoEdit, TodoItem } from '../store/todo.ts'
 import { arr, bool, int, obj, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool } from './types.ts'
+import { clockText, sameDate, wallTime } from '../time-zone.ts'
 import { errorText } from '../util.ts'
 
 export interface TodoAccess {
@@ -20,12 +21,10 @@ const WHO: Record<TodoBy, string> = { talk: 'the talk line', work: 'the work lin
 
 /** Today's as hour and minute, other days with month and day. */
 function when(t: number, now: number): string {
-  const d = new Date(t)
-  const today = new Date(now)
-  const pad = (x: number) => String(x).padStart(2, '0')
-  const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}`
-  const sameDay = d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() && d.getDate() === today.getDate()
-  return sameDay ? clock : `${d.getMonth() + 1}-${d.getDate()} ${clock}`
+  const clock = clockText(t, false)
+  if (sameDate(t, now)) return clock
+  const d = wallTime(t)
+  return `${d.month}-${d.day} ${clock}`
 }
 
 /** An item as one line: number, state, text, who wrote it and when, note. */

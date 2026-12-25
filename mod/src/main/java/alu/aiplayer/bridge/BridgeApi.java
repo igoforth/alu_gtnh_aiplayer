@@ -52,6 +52,7 @@ import alu.aiplayer.world.Quests;
 import alu.aiplayer.world.Stacks;
 import alu.aiplayer.world.VendingRecipes;
 import alu.aiplayer.world.WorldQueries;
+import alu.aiplayer.world.wiring.Wiring;
 
 /** The bridge methods of docs/PROTOCOL.md. Each runs on the server thread. */
 public final class BridgeApi {
@@ -145,6 +146,8 @@ public final class BridgeApi {
         atBlock("world.block", (w, x, y, z, p) -> J.bool(p, "detail", false) || J.has(p, "path")
             ? WorldQueries.blockDetail(w, x, y, z, J.str(p, "path", null))
             : WorldQueries.block(w, x, y, z));
+        atBlock("world.wiring", (w, x, y, z, p) -> Wiring
+            .trace(w, x, y, z, J.str(p, "kind", null), clamped(p, "limit", Wiring.DEFAULT_PIECES, 1, Wiring.MAX_PIECES)));
         bridge.register("world.stacks", p -> stacks(p));
         bridge.register("world.scan", p -> WorldQueries
             .scan(world(p), J.reqCoord(p, "x1"), J.reqCoord(p, "z1"), J.reqCoord(p, "x2"), J.reqCoord(p, "z2")));
@@ -173,7 +176,7 @@ public final class BridgeApi {
         });
         around("world.containers", (w, c, p) -> WorldQueries.containers(
             w, c[0], c[1], c[2], Math.max(0, J.i(p, "radius", 12)), Math.max(0, J.i(p, "offset", 0)),
-            clamped(p, "limit", 40, 1, 100), clamped(p, "kinds", 60, 1, 2000), areas(p)));
+            clamped(p, "limit", 40, 1, 100), new WorldQueries.Kinds(clamped(p, "kinds", 60, 1, 2000), Math.max(0, J.i(p, "kindsOffset", 0)), J.str(p, "match", null)), areas(p)));
         atBlock("world.drawers", (w, x, y, z, p) -> WorldQueries.drawers(
             w, x, y, z, Math.max(0, J.i(p, "below", 0)), Math.max(0, J.i(p, "offset", 0)), clamped(p, "limit", 200, 1, 500)));
         bridge.register("world.blocks", p -> WorldQueries.blocks(
@@ -525,6 +528,10 @@ public final class BridgeApi {
         J.put(o,
             "worldTime", worldTime, "dayTime", worldTime % 24000L, "isDay", worldTime % 24000L < 12500L,
             "raining", overworld.isRaining(), "difficulty", overworld.difficultySetting.getDifficultyId());
+        if (bridge.worldId() != null) {
+            o.addProperty("worldId", bridge.worldId());
+            if (bridge.worldName() != null) o.addProperty("worldName", bridge.worldName());
+        }
         JsonArray players = new JsonArray();
         for (Object e : server.getConfigurationManager().playerEntityList) {
             EntityPlayerMP pl = (EntityPlayerMP) e;

@@ -1,28 +1,31 @@
 要去某个地方、走到某个玩家身边、跟着人、传送，或者设 home、回 home 时看。
 
 # 走路
-- go_to 走到一个位置：只给 x 和 z 就走到那里的地面；高度有讲究时再给 y。y 是脚站的高度：楼上地板那层方块是 y72，人站在上面就是 y73。给了 y 时 range 也管高度：range 0 就是脚正好在 y、水平正好在那一格。go_to_player 走到某个玩家身边。
+- go_to 走到一个位置：只给 x 和 z 就走到那里的地面；高度有讲究时再给 y。y 是脚站的高度：楼上地板那层方块是 y72，人站在上面就是 y73。给了 y 时 range 也管高度：range 0 就是脚正好在 y、水平正好在那一格。range 是离目标多近就算到（默认 1）：走进这个距离就停，所以可能站在离目标还差这么远的地方；已经在 range 之内时再对同一处 go_to，会立刻完成、不会移动。go_to_player 走到某个玩家身边。
 - follow_player 一直跟着一个玩家，自己不会结束：要停就 cancel_task，或者启动别的任务。
-- 你一次最多步行 256 格左右。更远的地方走不过去（任务会以 unreachable 失败，消息里写着 teleport closer first），要先用 go_home 传送到附近再走。
+- 你一次最多步行 256 格左右。更远的地方一次走不过去（任务会以 unreachable 失败，消息里写着 teleport closer first）：分几段走，每段不超过 256 格，或者先用 go_home 传送到附近再走。
 - 别人说“这里”“我旁边”“过来”时，先用 inspect_entity 找到他的位置，不要猜坐标。
 - 走路时身体会自己开门（木门、栅栏门、卷帘门这类用手能开的），走过去随手关上；会走楼梯、爬梯子和藤蔓（上去、下来都行），也会坐 OpenBlocks 电梯上下楼。所以要进建筑、要上楼，先直接走过去；走不通（铁门这类只能用红石开的，或者确实没有路）再看失败消息、告诉主人。
 - 楼梯和梯子按真人的规矩走：楼梯每一级往上迈的时候，脚下这一级上方第三格不能有东西（不然顶头）；梯子爬到顶，旁边要有能站上去的地板，从楼板的洞口下来也是踩到梯子上。盖楼梯口、梯子口时照这个留空。
 - go_to 默认 dig:false、climb:false、maxDrop:3：不挖路、不垫脚、不规划超过3格的落差，无敌也一样。允许额外挖天然方块开路才给 dig:true，仍先尝试不改地形的路；maxDrop 可以明确选0–40格。go_to_player / follow_player 不给 dig:true 也不挖路，climb 单独控制垫脚。
 - 走到干活的地方去的任务（deposit_items、withdraw_items、haul_items、give_items、use_item、craft_item、process_items）路上从不挖：只有挖路才到得了时以 unreachable 失败，消息里写着 dig=false。这时由你决定：换个站的地方或换个容器，或者先用 go_to（dig:true）把路开出来，再从那里重新做这个任务。
 - OpenBlocks 脚手架在本整合包里是有碰撞的普通落脚方块，不当梯子用；两层直柱旁边需要一级台阶，或明确允许垫脚。已有一级台阶时 go_to 能正常登顶。
+- 走路会自己跳过缺口，直着或斜着，落到整块方块或台阶上，需要时会先助跑：到同一高度的地面三格，到高一格的地面两格，到更低的地面四格（落点更低算在 maxDrop 里，最多往下八格）。不从冰、灵魂沙或粘液块上起跳，也不往上面落。路上要有三格净空。饿得不能疾跑时（饱食度 6 或更低）只跳短的。更宽的缺口，或者落点高出一格以上的，不会跳：搭过去或者绕路。没跳到的那一跳，路还要从那里过时会再试一次；两次都没跳到，go_to 就结束并写出是哪一跳、你在哪里离开地面、落在了哪里。
+- 当你能像创造模式那样飞时（get_status 里写着 `able to fly`；见 wear 手册），go_to 和所有要走到某处的任务会自己把一部分路飞过去：起飞，在空旷处把大约七格以上的路段飞过去（只有飞才到得了的地方也飞），在继续走或结束之前落地。只在有三格净空的地方飞，在空中从不挖方块、不垫方块。go_to 给 fly: false 就留在地面上走。本段其余内容说的是飞行背包，这些任务不操控它们。
 - 步行不等于飞行控制：已悬停在交互够得着的位置可以操作，够不着则先用移动控制换位或落地。连续空中3秒仍需步行接近会失败，单段步行接近最多90秒。飞行装备可能持续耗油，任务结束、失败、等待都不等于已降落或关闭；要长时间处理别的事，先自行决定是否落地、关机。
 
 # 垫方块
 - go_to、go_to_player、follow_player 默认不垫方块。只有给了 climb: true，走不上去的地方才会在脚下叠泥土、圆石往上爬（身上要带着这些方块）。follow_player 跟不上时原地等，task_status 里它的那一行写着为什么（不垫块跟不上也写在那里）。
 - 上不去时 go_to 以 unreachable 失败，消息照实说为什么：
   - nothing to stand on at the destination：目标那一格站不住（脚下是空的、格子里有东西、头顶顶着）。消息里写着那几格是什么，多半是坐标给错了一格，或者目标在楼梯口的洞上。
-  - no way there without stacking blocks to climb on; one that stacks N exists：不垫方块上不去，垫 N 块能上。要不要垫你自己定，要垫就给 climb: true 再走一次。
+  - no way to get there: …; a way that stacks N blocks to climb on exists：走着只能到这句话里写的地方，垫 N 块能上。要不要垫你自己定，要垫就给 climb: true 再走一次。
+  - no way to get there: the nearest a way gets is (x,y,z); the nearest floor past that and nearer the goal is (x,y,z), N blocks of open space away and M higher：走到哪里为止，以及从那里还得越过什么。有朝着目标、看过却不跳的跳跃时，后面接着写那一跳和不跳的原因：差多远落不到、挡路的方块，或落点的地面。跳不过去的空当或高度，要搭过去、垫方块上去，或者绕路。
 - 结果里写着到了哪、脚和你要的高度差几格（dy），路上垫了哪几块、现在还在不在，为了过去挖掉了哪几块。这些都留在世界里了：在别人的地方要说一声，或者回去收拾（dig_blocks）。
 - takeBack: true（和 climb: true 一起给）：到了以后把这次垫的、站在那里够得着的方块拆掉；脚下踩着的和够不着的照报坐标，结果里的 notTakenBack 是没拆的个数。
 
 # home 和传送
 - 服务器允许随便 /sethome 和 /home。go_home 传送到你设过的 home，是走远路最快的办法。
-- 设 home、看有哪些 home 都是发服务器指令：run_command。以后还会回来的地方（仓库、工地、主人的基地），到了就 run_command 发 `sethome 名字`（名字只用字母、数字、_ 和 -），再用 remember 记一条（键写成 home:名字，内容是坐标和用途）：指令本身不会替你记。`home list` 看设过哪些。
+- 设 home、看有哪些 home 都是发服务器指令：run_command。以后还会回来的地方（仓库、工地、主人的基地），到了就 run_command 发 `sethome 名字`（名字只用字母、数字、_ 和 -），再用 set_base_method 记成一个地点（名字、坐标和用途）：指令本身什么都不记，记成地点队里其他人才找得到。`home list` 看设过哪些。
 - go_home 去一个不存在的 home 会以 invalid 失败：先 run_command 发 `home list` 看名字。
 - run_command 能发哪些指令由服务器的允许列表定，你读不到那份列表；不在列表里的会被拒绝，结果里会写明。被拒绝了不要重试，告诉主人。
 

@@ -2,6 +2,7 @@ package alu.aiplayer.bot;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.potion.Potion;
+import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.MathHelper;
 
 /**
@@ -13,6 +14,8 @@ public final class Motion {
     private static final float MAX_TURN_PER_TICK = 50.0F;
     private static final float SPRINT_FORWARD = 0.8F;
     private static final int SPRINT_MIN_FOOD = 6;
+    /** What a client adds to or takes from the upward speed each tick that jump or sneak is held in flight. */
+    private static final double FLY_LIFT = 0.15;
 
     private boolean moving;
     private double dirX;
@@ -89,6 +92,12 @@ public final class Motion {
         p.moveForward = forward;
         p.moveStrafing = strafe;
         p.setJumping(jump);
+        // The flight a player may start by itself (creative mode, and whatever grants it in survival) is steered by
+        // the client: the game then moves the body by this speed and lets it hover.
+        if (p.capabilities.isFlying) {
+            if (sneak) p.motionY -= FLY_LIFT;
+            if (jump) p.motionY += FLY_LIFT;
+        }
         if (p.isSneaking() != sneak) p.setSneaking(sneak);
         // The conditions a client holds its own player to: moving forward, fed, able to see, not using an item, not in
         // water. The flag is what makes the server move the body faster and what other players' clients show as
@@ -96,11 +105,9 @@ public final class Motion {
         boolean run = sprint && !sneak
             && forward >= SPRINT_FORWARD
             && !p.isInWater()
-            && !p.isPotionActive(Potion.blindness)
             && !p.isUsingItem()
             && !p.capabilities.isFlying
-            && p.getFoodStats()
-                .getFoodLevel() > SPRINT_MIN_FOOD;
+            && canSprint(p);
         if (p.isSprinting() != run) p.setSprinting(run);
     }
 
@@ -129,5 +136,44 @@ public final class Motion {
 
     private static float clampDelta(float delta, float maxStep) {
         return delta > maxStep ? maxStep : (delta < -maxStep ? -maxStep : delta);
+    }
+
+    /** Whether the body could run if it went forward on land: fed enough and able to see. */
+    public boolean canSprint(EntityPlayerMP p) {
+        return !p.isPotionActive(Potion.blindness) && p.getFoodStats()
+            .getFoodLevel() > SPRINT_MIN_FOOD;
+    }
+
+    /**
+     * Whether a step this long along a direction would take the body off everything it stands on: nothing would be
+     * under its feet where the step ends.
+     */
+    public boolean leavesFloor(EntityPlayerMP p, double ux, double uz, double step) {
+        return leavesFloor(p, ux, uz, step, 0.06);
+    }
+
+    /** The same, counting as floor whatever the body would come to stand on within this far down. */
+    public boolean leavesFloor(EntityPlayerMP p, double ux, double uz, double step, double down) {
+        return p.worldObj.getCollidingBoundingBoxes(p, p.boundingBox.getOffsetBoundingBox(ux * step, -down, uz * step))
+            .isEmpty();
+    }
+
+    /**
+     * Whether a step this long along a direction would leave nothing right under the feet: only what the soles would
+     * rest on counts, not what the body would touch beside it or above.
+     */
+    public boolean leavesFooting(EntityPlayerMP p, double ux, double uz, double step) {
+        AxisAlignedBB b = p.boundingBox;
+        double dx = ux * step, dz = uz * step;
+        AxisAlignedBB soles = AxisAlignedBB
+            .getBoundingBox(b.minX + dx, b.minY - 0.06, b.minZ + dz, b.maxX + dx, b.minY, b.maxZ + dz);
+        return p.worldObj.getCollidingBoundingBoxes(p, soles)
+            .isEmpty();
+    }
+
+    /** How fast the body walks against a player with nothing acting on them; a run is on top of this. */
+    public double pace(EntityPlayerMP p) {
+        return p.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.movementSpeed)
+            .getAttributeValue() / (p.isSprinting() ? 0.13 : 0.1);
     }
 }

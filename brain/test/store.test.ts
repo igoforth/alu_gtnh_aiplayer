@@ -256,7 +256,7 @@ describe('the data directory', () => {
     }
   })
 
-  it("The conversation window is 5 minutes by default (after talking, one can go on a minute or two later without the name again); a value already in the configuration file isn't touched", (t) => {
+  it("How long it listens for a reply is 5 minutes by default; the key is still conversationWindowSec from when it was a fixed conversation window, so a value already in the configuration file isn't touched and now means that (0: it does not listen)", (t) => {
     const fresh = tmpDir()
     const existing = tmpDir()
     t.onTestFinished(fresh.cleanup)

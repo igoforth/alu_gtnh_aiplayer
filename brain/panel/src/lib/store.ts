@@ -1,5 +1,10 @@
 // A value that components watch: set() replaces it and re-renders whoever reads it with use().
 // The panel's live data (data.ts), the log (logstore.ts), the toast and the session are each one of these.
+//
+// What the panel holds is about the bot it shows, unless said otherwise: when it shows another bot of the squad
+// (lib/bot.ts) every store goes back to the value it began with, and whatever else a module keeps about the bot is
+// forgotten by the function it gave to aboutBot(). A store made with `shared` is about the panel or the whole squad,
+// and stays.
 
 import { useSyncExternalStore } from 'react'
 
@@ -11,7 +16,25 @@ export interface Store<T> {
   use(): T
 }
 
-export function createStore<T>(initial: T): Store<T> {
+const forgetters = new Set<() => void>()
+
+/** Registers how a module forgets what it keeps about the bot shown, besides its stores. */
+export function aboutBot(forget: () => void): void {
+  forgetters.add(forget)
+}
+
+/** Forgets everything held about the bot shown. */
+export function forgetBot(): void {
+  for (const forget of [...forgetters]) {
+    try {
+      forget()
+    } catch (e) {
+      console.error(e)
+    }
+  }
+}
+
+export function createStore<T>(initial: T, kind?: 'shared'): Store<T> {
   let value = initial
   const listeners = new Set<() => void>()
   const subscribe = (listener: () => void) => {
@@ -21,7 +44,7 @@ export function createStore<T>(initial: T): Store<T> {
     }
   }
   const get = () => value
-  return {
+  const store: Store<T> = {
     get,
     set(next) {
       const updated = typeof next === 'function' ? (next as (prev: T) => T)(value) : next
@@ -38,4 +61,6 @@ export function createStore<T>(initial: T): Store<T> {
     subscribe,
     use: () => useSyncExternalStore(subscribe, get, get),
   }
+  if (kind !== 'shared') forgetters.add(() => store.set(initial))
+  return store
 }

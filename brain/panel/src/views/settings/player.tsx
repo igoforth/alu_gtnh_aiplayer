@@ -1,8 +1,8 @@
 'use client'
 
-// Settings → Player: this server (its name and the rules here); it in the game (online or offline, invulnerable,
-// gets hungry); automatic presence; its name, skin, aliases, owners and when it answers chat; the languages; the
-// persona prompt.
+// Settings → Player: this world (its name and the rules here); this server (the time zone of its clock); it in the
+// game (online or offline, invulnerable, gets hungry); automatic presence; its name, skin, aliases, owners and when it
+// answers chat; the languages; the persona prompt.
 
 import { type SubmitEvent, useEffect, useState } from 'react'
 import { ActButton, Field } from '@/components/ui'
@@ -14,6 +14,8 @@ import { toast } from '@/lib/toast'
 import { botStore, loadBot, saveBot } from './bot'
 import { dropDraft, useBusy, useDraft } from './forms'
 import { LanguageCard } from './language'
+import { ServerCard } from './server'
+import type { WorldRef } from '@/lib/types'
 import type { BotConfig, BotData, ProfileOutcome, SettingsOverview } from './types'
 
 /**
@@ -33,19 +35,38 @@ function useSave(draft: string, ok: string, refreshAfter: boolean) {
   return [saving, save] as const
 }
 
-/** This server: its name (at the top of the status area and on the browser tab) and the rules the owner writes for it (both lines read them every turn). */
-function EnvironmentForm({ bot }: { bot: BotConfig }) {
+/**
+ * This world: its name (at the top of the status area and on the browser tab) and the rules the owner writes for it
+ * (both lines read them every turn). They are kept with the world the game server has loaded; while the owner gave no
+ * name, the save's name stands in.
+ */
+function EnvironmentForm({ bot, world }: { bot: BotConfig; world: WorldRef | null }) {
   const { _ } = useTranslation()
   const env = bot.environment ?? { name: '', rules: '' }
   const [v, edit] = useDraft('bot-environment', { name: env.name, rules: env.rules })
   const [saving, save] = useSave('bot-environment', _('Saved; it sees the new version from the next turn'), true)
-  const tone = envTone(v.name.trim())
+  const shownName = v.name.trim() || (world?.name?.trim() ?? '')
+  const tone = envTone(shownName)
   return (
     <form className="card" onSubmit={(ev) => void save(ev, () => ({ environment: { name: v.name, rules: v.rules } }))}>
-      <h2>{_('This server')}</h2>
+      <h2>{_('This world')}</h2>
+      {world ? (
+        <p className="hint">
+          {world.name
+            ? _('Loaded now: {{save}} ({{id}})', { save: world.name, id: world.id.slice(0, 8) })
+            : _('Loaded now: the world {{id}}', { id: world.id.slice(0, 8) })}
+        </p>
+      ) : null}
+      <p className="muted">
+        {world
+          ? _(
+              'The world the game server has loaded. Each world has its own name and rules: they are kept when the server loads another world, and are back when it returns to this one.',
+            )
+          : _("The game's mod does not say which world it has loaded, so one name and one set of rules are kept for the whole server.")}
+      </p>
       <p className="muted">
         {_(
-          'Which server this brain is connected to. With two panels open at once (say one for the test server and one for production), this is how you tell them apart: the name shows at the top left and on the browser tab; a name with “prod” in it is red, one with “test” in it is green.',
+          'With two panels open at once (say one for a test world and one for production), the name is how you tell them apart: it shows at the top left and on the browser tab; a name with “prod” in it is red, one with “test” in it is green.',
         )}
       </p>
       <div className="fields">
@@ -57,11 +78,11 @@ function EnvironmentForm({ bot }: { bot: BotConfig }) {
             value={v.name}
             onChange={(ev) => edit({ name: ev.currentTarget.value })}
             maxLength={40}
-            placeholder={_('For example: Test server, Production server')}
+            placeholder={world?.name?.trim() || _('For example: Test world, Production world')}
           />
           <p className="hint">
             {_('At the top left it will look like this: ')}
-            <span className={`env-band ${tone}`}>{tone === 'none' ? _('No name yet') : v.name.trim()}</span>
+            <span className={`env-band ${tone}`}>{tone === 'none' ? _('No name yet') : shownName}</span>
           </p>
         </div>
         <div className="field-wide">
@@ -72,11 +93,11 @@ function EnvironmentForm({ bot }: { bot: BotConfig }) {
             value={v.rules}
             onChange={(ev) => edit({ rules: ev.currentTarget.value })}
             maxLength={4000}
-            placeholder={_('For example: This is the test server. Use materials freely; taking things apart to try them is fine.')}
+            placeholder={_('For example: This is the test world. Use materials freely; taking things apart to try them is fine.')}
           />
           <p className="hint">
             {_(
-              "Written for it: the text goes word for word into both lines' prompt every turn (before “Your memory”), marked as settings you wrote for this server, not something it noted down. It belongs to this server, not to its memory: it does not carry over to another server. Up to 4000 characters.",
+              "Written for it: the text goes word for word into both lines' prompt every turn (before “Your memory”), marked as settings you wrote for this world, not something it noted down. It belongs to this world: another world has its own rules, and the squad's bots all read the same. Up to 4000 characters.",
             )}
           </p>
         </div>
@@ -368,19 +389,19 @@ function IdentityForm({ bot }: { bot: BotConfig }) {
           label={_('When it answers chat')}
           htmlFor="bf-mode"
           hint={_(
-            '“When its name is called”: a public chat message wakes it only if it mentions its name or an alias; within the conversation window, follow-ups need no name. A message after the window without its name does not wake it and is only background (it sees it the next time it wakes; on the Chat page, the message notes why it did not wake). Whispers to it and messages from the panel always wake it.',
+            '“When its name is called”: a public chat message wakes it only if it mentions its name or an alias, or comes from someone whose reply it asked to hear (when it asks a question, it can listen for that person’s answer). Any other message is only background (it sees it the next time it wakes; on the Chat page, the message notes why it did not wake). Whispers to it and messages from the panel always wake it.',
           )}
         >
           <select id="bf-mode" value={v.mode} onChange={(ev) => edit({ mode: ev.currentTarget.value })}>
-            <option value="mention">{_('When its name is called, or someone just talked to it')}</option>
+            <option value="mention">{_('When its name is called, or it is listening for a reply')}</option>
             <option value="all">{_('Every chat message (uses tokens)')}</option>
           </select>
         </Field>
         <Field
-          label={_('Conversation window (seconds)')}
+          label={_('Listen for a reply (seconds)')}
           htmlFor="bf-window"
           hint={_(
-            "After someone's message wakes it, or after it speaks in that turn, that person can keep talking for this long without calling its name again; after that they must call it again.",
+            'When it asks someone a question, it can listen for their reply: for this long, or until it has answered that reply, what they say wakes it without its name. 0: it never listens, and only its name wakes it.',
           )}
         >
           <input id="bf-window" type="number" min={0} max={3600} value={v.windowSec} onChange={(ev) => edit({ windowSec: ev.currentTarget.value })} />
@@ -476,7 +497,8 @@ export function PlayerTab({ shown }: { shown: boolean }) {
   const two = (s.status?.agents?.length ?? 0) > 1
   return (
     <div className="stack">
-      <EnvironmentForm bot={data.bot} />
+      <EnvironmentForm bot={data.bot} world={data.world ?? null} />
+      {data.server ? <ServerCard name={data.bot.name} server={data.server} /> : null}
       <LiveCard bot={data.bot} />
       <PresenceForm bot={data.bot} />
       <IdentityForm bot={data.bot} />

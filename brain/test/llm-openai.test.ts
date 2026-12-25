@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 import { LlmError, createClient } from '../src/llm/index.ts'
+import { buildOpenAiBody } from '../src/llm/openai-chat.ts'
 import type { GenerateRequest, Message, ToolSpec } from '../src/llm/index.ts'
 import { freePort, openaiConfig, user } from './helpers.ts'
 import { MockLlm } from './mock-llm.ts'
@@ -91,6 +92,23 @@ describe('the OpenAI-compatible adapter', () => {
       { role: 'tool', tool_call_id: 'call_b', content: 'ERROR: no path' },
       { role: 'user', content: 'task t1 failed' },
     ])
+  })
+
+  it('Tools found by search: the tools array is the same before and after a search (the cached prefix starts with it), no deferred definition is sent, and the search result goes as its text', () => {
+    const deferredTools: ToolSpec[] = [{ name: 'dig_blocks', description: 'Dig', inputSchema: { type: 'object', properties: {} } }]
+    const config = openaiConfig('http://127.0.0.1:1/v1')
+    const searched: Message[] = [
+      user('dig there'),
+      { role: 'assistant', content: [{ type: 'tool_call', id: 'call_f', name: 'say', input: { message: 'looking' } }] },
+      { role: 'user', content: [{ type: 'tool_result', toolCallId: 'call_f', content: 'Found 1 tool.\n\n## dig_blocks (terrain)', toolReferences: ['dig_blocks'] }] },
+    ]
+    assert.equal(createClient(config, { retry: false }).loadsFoundTools, false)
+    const before = buildOpenAiBody(config, request([user('dig there')], { deferredTools }))
+    const after = buildOpenAiBody(config, request(searched, { deferredTools }))
+    assert.deepEqual(after.tools, before.tools)
+    assert.deepEqual((after.tools as { function: { name: string } }[]).map((tool) => tool.function.name), ['say', 'go_to'])
+    assert.deepEqual((after.messages as unknown[]).slice(0, 2), before.messages)
+    assert.deepEqual((after.messages as unknown[]).at(-1), { role: 'tool', tool_call_id: 'call_f', content: 'Found 1 tool.\n\n## dig_blocks (terrain)' })
   })
 
   it('This call asks for "at least this much output" (the calls that write handoff notes): used when the configured limit is smaller or missing, while a larger configured one stays', async () => {

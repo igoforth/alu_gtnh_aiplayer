@@ -59,6 +59,9 @@ export function withRetry(client: LlmClient, opts: RetryOptions = {}): LlmClient
   const sleep = opts.sleep ?? abortableSleep
 
   return {
+    get loadsFoundTools() {
+      return client.loadsFoundTools === true
+    },
     async generate(req: GenerateRequest): Promise<GenerateResult> {
       for (let attempt = 1; ; attempt++) {
         try {

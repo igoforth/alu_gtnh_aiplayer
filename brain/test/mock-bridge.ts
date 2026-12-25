@@ -401,6 +401,8 @@ export class MockBridge {
   readonly requests: RecordedRequest[] = []
   /** The parameters of each hello received. */
   readonly hellos: Json[] = []
+  /** The short handshakes of a brain asking which world is loaded before it opens its stores (bridge/probe.ts). */
+  readonly probes: Json[] = []
   /** What the bots said in public chat. */
   readonly chatLog: { bot: string; message: string }[] = []
   /** Whether the body starts brains itself (managed mode); without it brain.ready and squad.* answer unknown_method. */
@@ -606,7 +608,8 @@ export class MockBridge {
   }
 
   get connectedClients(): number {
-    return [...this.conns].filter((c) => c.authed).length
+    // A brain asking which world is loaded (bridge/probe.ts) is not a client that stays
+    return [...this.conns].filter((c) => c.authed && !c.client.endsWith(' world-probe')).length
   }
 
   // ── Scripting ──
@@ -827,7 +830,8 @@ export class MockBridge {
       }
       conn.authed = true
       conn.client = String(params.client ?? '')
-      this.hellos.push(params)
+      if (conn.client.endsWith(' world-probe')) this.probes.push(params)
+      else this.hellos.push(params)
       this.reply(conn, msg.id, {
         protocol: 2,
         modVersion: 'v0.1.0-mock',
