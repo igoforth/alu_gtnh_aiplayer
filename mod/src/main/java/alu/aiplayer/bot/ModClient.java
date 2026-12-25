@@ -63,6 +63,11 @@ interface ModClient {
      */
     default void controls(Container c, JsonArray out) throws ReflectiveOperationException {}
 
+    /** The same for a client that needs the player to say what its controls show. */
+    default void controls(Bot bot, Container c, JsonArray out) throws ReflectiveOperationException {
+        controls(c, out);
+    }
+
     /** Presses such a button, as a click on it does. False when the screen has no such button of its own. */
     default boolean pressControl(Bot bot, Container c, String key) {
         return false;
@@ -74,6 +79,11 @@ interface ModClient {
      */
     default boolean setControl(Bot bot, Container c, String key, JsonElement value) {
         return false;
+    }
+
+    /** The same for a client with fields to type in: {@code typed} is the value as it was written, when that is known. */
+    default boolean setControl(Bot bot, Container c, String key, JsonElement value, String typed) {
+        return setControl(bot, c, key, value);
     }
 
     /** What it draws on a player in place of the armor worn: see {@link ModClients.ArmorLook}. */

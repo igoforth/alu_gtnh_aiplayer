@@ -1591,6 +1591,14 @@ export function useResultLines(result: Record<string, unknown>, params?: Record<
   return [[...told, ...restLines(rest, 200)].join('; ')]
 }
 
+/** A sign's four lines as one quoted text, lines parted by " / "; undefined when they are not there to read. */
+export function signText(lines: unknown): string | undefined {
+  if (!Array.isArray(lines)) return undefined
+  const kept = lines.map((line) => String(line))
+  while (kept.length > 0 && kept[kept.length - 1] === '') kept.pop()
+  return kept.length === 0 ? '(nothing)' : `"${kept.join(' / ')}"`
+}
+
 export const HOLD_TRACK_SHOWN = 12
 
 /**

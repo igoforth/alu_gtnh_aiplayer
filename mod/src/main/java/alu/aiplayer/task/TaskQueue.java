@@ -126,6 +126,8 @@ public final class TaskQueue {
             active.startedAt = System.currentTimeMillis();
             active.startDim = bot.player().dimension;
             bot.beginTerrainLog();
+            // A player closes a screen their client draws (a sign's editor, a book) before doing anything else.
+            bot.closeDrawn(new com.google.gson.JsonObject());
             attempt(() -> active.start(bot), "Task {} failed to start");
             // A task that failed while starting is announced once, as ended, further down.
             if (!active.finished()) listener.onTaskUpdate(bot, active);

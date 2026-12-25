@@ -534,6 +534,35 @@ describe('observing', () => {
     assert.ok(lines.at(-3)!.includes('the clicked block gives way, so a block from the hand goes into its own cell (5,64,5) was [minecraft:tallgrass/1], now [minecraft:stone/0]'), lines.at(-3))
   })
 
+  it('screens a player\'s game draws by itself are worked like any screen: a sign placed through open_screen shows its editor with four lines, use_control sets a line as it was typed, close_screen says what the sign reads; a villager\'s screen opens on the entity and lists its trades as a choice; inspect_block reads a sign', async ({ s }) => {
+    const editor = (lines: string[]) => ({ open: true, screen: 'SignEditor', drawn: true, controls: lines.map((value, n) => ({ key: `line${n + 1}`, kind: 'text', value })) })
+    let opened: Record<string, unknown> = {}
+    s.game.handlers['screen.open'] = (p) => { opened = p; return editor(['', '', '', '']) }
+    const open = (await s.run('open_screen', { item: { id: 'minecraft:sign' }, at: { x: 5, y: 64, z: 5 }, side: 'up' })).content
+    assert.ok(open.includes('Screen "SignEditor" is open. It has no slots: a player\'s game draws it by itself.'), open)
+    assert.ok(open.includes('close_screen writes the lines on the sign'), open)
+    assert.ok(open.includes('- line1 [text]: ""'), open)
+    assert.ok(!open.includes('Your own inventory'), open)
+    assert.deepEqual(opened.item, { id: 'minecraft:sign' })
+    let set: Record<string, unknown> = {}
+    s.game.handlers['screen.set'] = (p) => { set = p; return editor(['007', '', '', '']) }
+    const typed = (await s.run('use_control', { key: 'line1', value: '007' })).content
+    assert.equal(set.typed, '007')
+    assert.ok(typed.includes('- line1 [text]: "007"'), typed)
+    s.game.handlers['screen.close'] = () => ({ open: false, sign: { x: 5, y: 65, z: 5, text: ['007', 'north 40', '', ''] } })
+    assert.equal((await s.run('close_screen', {})).content, 'The screen is closed. The sign at (5,65,5) now reads "007 / north 40".')
+    s.game.handlers['screen.close'] = () => ({ open: false, book: { written: true, pages: 2 } })
+    assert.equal((await s.run('close_screen', {})).content, 'The screen is closed. The book now holds 2 page(s); it is still a book and quill.')
+    const trades = ['1: 20× Wheat → 1× Emerald', '2: 1× Emerald → 3× Bread (locked)']
+    s.game.handlers['screen.open'] = (p) => { opened = p; return { open: true, screen: 'ContainerMerchant', slotCount: 39, slots: [{ slot: 0 }, { slot: 1 }, { slot: 2, class: 'SlotMerchantResult' }], controls: [{ key: 'trade', kind: 'choice', value: trades[0], options: trades }] } }
+    const villager = (await s.run('open_screen', { entity: { uuid: '0f0e0d0c-0b0a-4908-8706-050403020100', dim: 0 } })).content
+    assert.deepEqual(opened.entity, { uuid: '0f0e0d0c-0b0a-4908-8706-050403020100', dim: 0 })
+    assert.ok(villager.includes('- trade [choice]: "1: 20× Wheat → 1× Emerald" of 1: 20× Wheat → 1× Emerald, 2: 1× Emerald → 3× Bread (locked)'), villager)
+    s.game.handlers['world.block'] = () => ({ x: 5, y: 65, z: 5, id: 'minecraft:standing_sign', meta: 8, name: 'Sign', solid: true, tileEntity: true, sign: ['Iron ore', '', 'north 40', ''] })
+    const read = (await s.run('inspect_block', { x: 5, y: 65, z: 5 })).content
+    assert.ok(read.includes('The sign reads "Iron ore /  / north 40".'), read)
+  })
+
   it('check_blueprint: blocks of a blueprint whose facing depends on how they are placed (stairs, slabs, logs) are now placed by the body following the picture, and the materials state which item to fetch (a stair facing south is the ordinary stair item with meta 0, an upper slab the ordinary slab item)', async ({ s }) => {
     s.game.handlers['blueprint.check'] = () => ({
       name: 'cabin', origin: { x: 30, y: 65, z: 30 }, cells: 12, done: 0, toPlace: 12, byHand: 0, blocked: 0, extra: 0, willRemove: 0,

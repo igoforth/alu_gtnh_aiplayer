@@ -37,6 +37,7 @@ import type {
   QuestProgress,
   RecipeFindResult,
   ScanResult,
+  ScreenClosed,
   ScreenState,
   WorldBlocks,
   ServerInfo,
@@ -177,7 +178,7 @@ export class BridgeApi {
     return this.call('recipe.tradeRules', item)
   }
 
-  screenOpen(bot: string, target: { x?: number; y?: number; z?: number; item?: { id: string; meta?: number }; side?: string; hit?: { x: number; y: number; z: number }; sneak?: boolean }): Promise<ScreenState> {
+  screenOpen(bot: string, target: { x?: number; y?: number; z?: number; entity?: { uuid: string; dim: number }; item?: { id: string; meta?: number }; side?: string; hit?: { x: number; y: number; z: number }; sneak?: boolean }): Promise<ScreenState> {
     return this.call('screen.open', { bot, ...target })
   }
   screenLook(bot: string): Promise<ScreenState> {
@@ -194,10 +195,10 @@ export class BridgeApi {
     return this.call('screen.press', { bot, ...p })
   }
   /** Sets a switch, number, text or choice to value. */
-  screenSet(bot: string, p: { key: string; panel?: string; value: boolean | number | string }): Promise<ScreenState> {
+  screenSet(bot: string, p: { key: string; panel?: string; value: boolean | number | string; typed?: string }): Promise<ScreenState> {
     return this.call('screen.set', { bot, ...p })
   }
-  screenClose(bot: string): Promise<Record<string, unknown>> {
+  screenClose(bot: string): Promise<ScreenClosed> {
     return this.call('screen.close', { bot })
   }
 

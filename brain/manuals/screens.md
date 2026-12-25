@@ -40,6 +40,15 @@
 - 例（开一台机器的流体自动输出）：流体提取机把钢板化成了熔融钢，流体留在它自己的罐里。`open_screen { at: { x: -527, y: 70, z: 41 } }`，controls 里有 `fluidAutoOutput:0 [switch]: off`；`use_control { key: "fluidAutoOutput" }` 之后那一行变成 on，几秒内罐里的流体被推到它输出面挨着的那台机器（隔壁固化器的罐里有了）。输出面朝哪边：机器存档数据里的 mFacing（inspect_block 带 detail），或者界面上 sideSelection_… 那几个面板。
 - 例（点开覆盖板的页签）：流体固化器的界面上有 `cover_panel_west [panel]: closed`，`use_control { key: "cover_panel_west" }` 之后它是 open，Its slots 从 4 格变成 13 格：多出来的 9 格就是西面那块覆盖板“基础槽位扩展”里的东西，可以用 click_slot 在机器的格子和它们之间挪（比如把模具从覆盖板挪进机器的模具格）。
 
+# 要输入或选择的界面
+- 这些是游戏自己的界面。要输入或选择的东西列在 open_screen 给出的控件里，用 use_control 操作；格子和别的界面一样点。
+- **告示牌**：`open_screen { item: { id: "minecraft:sign" }, at: { x, y, z }, side: "up" }` 把告示牌放在那个方块上，并留着它的编辑界面，里面有 line1 到 line4。`use_control { key: "line1", value: "铁矿" }` 设一行（最多 15 个字符）；close_screen 把这几行写上去，并说出告示牌现在的字。编辑界面只开一次：要改字，把告示牌挖掉重新放。点方块的顶面，它立在上面、正面朝着你；点侧面，它挂在那一面上；被点的方块得是实心的。
+- **书与笔**：`open_screen { item: { id: "minecraft:writable_book" } }`。page1、page2……是各页（每页最多 256 个字符；设最后一页后面的那个空页就是加一页），title 是标题。close_screen 存下各页，书以后还能接着写；按 sign（先设好标题）就永久成为成书。
+- **铁砧**：把物品放进第一格（要合并的东西放第二格）；name 是名字框（最多 30 个字符），cost 是结果要的等级，yourLevels 是你有的等级。等级够时可以从结果格拿走。
+- **附魔台**：格子里放了物品后，enchant1 到 enchant3 是三项可选的附魔，各标着要多少级；按一个就给物品附魔。
+- **信标**：往它的格子里放一个绿宝石、钻石、金锭或铁锭，把 primary（四层的金字塔还有 secondary）设成列出的选项之一，再按 confirm。它拿走那个物品并关掉界面。
+- **村民**：站到村民旁边，`open_screen { entity: { uuid, dim } }`，村民从 list_entities 里取。trade 把每项交易列成“它要的 → 它给的”；`use_control { key: "trade", value: "2" }` 选一项。把它要的东西放进前两格，从第三格拿结果。标着 (locked) 的交易已经用完，要等村民补货。
+
 # 点哪个面、蹲不蹲
 - 有的方块点不同的面、蹲不蹲，打开的界面不一样。open_screen 的 side 是点哪个面（down / up / north / south / west / east），sneak: true 是蹲着点，hit 是点在那个面的哪一点（各 0–1）。给了 side 时你得已经站在那个面的前方（先 go_to 过去）。
 - 例：机器某个面上贴着覆盖板“基础槽位扩展”，蹲着右键那个面，打开的是覆盖板自己的 9 格：`open_screen { at: { x: -525, y: 70, z: 41 }, side: "west", sneak: true }`。只是存取里面的东西，用 deposit_items / withdraw_items 带同样的 side、sneak 更省事（containers 手册）。
