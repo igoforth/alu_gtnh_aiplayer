@@ -638,28 +638,24 @@ const BRIDGE_HINTS: Record<string, string> = {
 
 /**
  * Under the same error code the body's message can mean several situations in which the model should do different
- * things (the messages were recorded on the real mod):
+ * things (the messages were recorded on the real mod). The first that fits is told:
  * - denied + "too many chat lines and commands…": chat and commands came too fast; waiting a few seconds is enough,
  *   it isn't forbidden;
  * - denied + "not on the bot allow list": the bot can't use this command, and retrying is pointless;
+ * - "no blueprint named", under any code: the body's own words use the protocol's method name (blueprint.list), while
+ *   the model knows the tool name;
  * - too_large + "tasks may wait in the queue": the task queue is full (32 at most).
  */
-export function bridgeHint(code: string, message: string): string | undefined {
-  if (code === 'denied' && /too many chat lines and commands/i.test(message)) {
-    return 'You are talking and running commands too fast. Nothing is wrong: wait a few seconds, then do it once more, and say less at a time.'
-  }
-  if (code === 'denied' && /allow list/i.test(message)) {
-    return 'Bots are not allowed to use this command on this server. Retrying will not help; ask a player to do it.'
-  }
-  // The body's own words use the protocol's method name (blueprint.list), while the model knows the tool name
-  if (/no blueprint named/i.test(message)) {
-    return 'list_designs shows the blueprints on the server; a name is the file name without ".schematic".'
-  }
-  if (code === 'too_large' && /queue/i.test(message)) {
-    return 'Your task queue is full. Wait for queued tasks to finish, or cancel some, before adding more.'
-  }
-  return BRIDGE_HINTS[code]
-}
+const MESSAGE_HINTS: readonly { code?: string; message: RegExp; hint: string }[] = [
+  { code: 'denied', message: /too many chat lines and commands/i, hint: 'You are talking and running commands too fast. Nothing is wrong: wait a few seconds, then do it once more, and say less at a time.' },
+  { code: 'denied', message: /allow list/i, hint: 'Bots are not allowed to use this command on this server. Retrying will not help; ask a player to do it.' },
+  { message: /no blueprint named/i, hint: 'list_designs shows the blueprints on the server; a name is the file name without ".schematic".' },
+  { code: 'too_large', message: /queue/i, hint: 'Your task queue is full. Wait for queued tasks to finish, or cancel some, before adding more.' },
+]
+
+/** What to tell the model besides the body's own error. */
+export const bridgeHint = (code: string, message: string): string | undefined =>
+  MESSAGE_HINTS.find((h) => (h.code ?? code) === code && h.message.test(message))?.hint ?? BRIDGE_HINTS[code]
 
 /**
  * A model's call as it is run: a use_tool call as the call it stands for, and the input repaired against that tool's

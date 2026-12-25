@@ -365,7 +365,7 @@ msgstr ""
 msgid "=== Turn {{turn}} ==="
 msgstr ""
 
-#: src/tools/chisel.ts:21
+#: src/tools/chisel.ts:23
 msgid "A chisel is a hand tool, not a machine and not a recipe: held and right-clicked it opens its own screen (open_screen with \"item\": the chisel), the blocks go in, and the variant wanted is clicked there (screens manual). Chisels are items: find_item \"chisel\"."
 msgstr ""
 
@@ -487,17 +487,17 @@ msgid "Check the model name and interface parameters; if this keeps happening si
 msgstr ""
 
 #. Keep the placeholders: {{cost}} {{count}} {{group}} {{label}} {{ore}} {{variants}}
-#: src/tools/chisel.ts:96
+#: src/tools/chisel.ts:94
 msgid "Chisel — {{label}} carries the ore name {{ore}}, which chisel group \"{{group}}\" ({{count}} blocks) takes: a chisel turns it into any block of that group ({{cost}}): {{variants}}."
 msgstr ""
 
 #. Keep the placeholders: {{cost}} {{count}} {{group}} {{label}}
-#: src/tools/chisel.ts:90
+#: src/tools/chisel.ts:88
 msgid "Chisel — {{label}} is one of the {{count}} blocks of chisel group \"{{group}}\": a chisel turns any block of the group into any other block of the same group ({{cost}})."
 msgstr ""
 
 #. Keep the placeholders: {{cost}} {{count}} {{group}} {{label}} {{others}} {{variants}}
-#: src/tools/chisel.ts:94
+#: src/tools/chisel.ts:93
 msgid "Chisel — {{label}} is one of the {{count}} blocks of chisel group \"{{group}}\": a chisel turns it into any of the other {{others}} ({{cost}}): {{variants}}."
 msgstr ""
 
@@ -2349,7 +2349,7 @@ msgstr ""
 msgid "canceled {{count}} tasks of the body"
 msgstr ""
 
-#: src/tools/chisel.ts:13
+#: src/tools/chisel.ts:15
 msgid "chisel"
 msgstr ""
 

@@ -12,6 +12,7 @@
 import { BridgeError } from '../bridge/protocol.ts'
 import type { ClientOnlyScreen, Item, ScreenControl, ScreenSlot, ScreenState } from '../bridge/protocol.ts'
 import { compactJson, fluidName, itemKey, nameOf, tankText, wornText } from './format.ts'
+import { joined, parts } from './parts.ts'
 import { answered, refusal } from './refusals.ts'
 import { bool, int, must, num, obj, pos, str } from './schema.ts'
 import { USE_SIDES } from './tasks.ts'
@@ -166,13 +167,12 @@ const ROLE_TAGS: Record<string, string> = {
  * stretch).
  */
 function roleSummary(slots: readonly ScreenSlot[], circuitControl: boolean): string | undefined {
-  const by = new Map<string, number[]>()
-  for (const s of slots) if (s.role) by.set(s.role, [...(by.get(s.role) ?? []), s.slot])
+  const by = Map.groupBy(slots.filter((s) => s.role), (s) => s.role!)
   if (by.size === 0) return undefined
   const span = (n: number[]): string => (n.length === 1 ? `slot ${n[0]}` : n.at(-1)! - n[0]! === n.length - 1 ? `slots ${n[0]}–${n.at(-1)}` : `slots ${n.join(', ')}`)
   const order = ['input', 'output', 'special', 'battery', 'circuit']
-  const parts = [...by.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([role, n]) => `${n.length} ${role} (${span(n)})`)
-  return `Of these, by what the machine uses them for: ${parts.join(', ')}.${circuitControl && !by.has('circuit') ? ' The programmed circuit is not one of them: it is a setting of its own (the [programmed circuit] control below), so it takes no input slot.' : ''}`
+  const uses = [...by].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([role, its]) => `${its.length} ${role} (${span(its.map((s) => s.slot))})`)
+  return `Of these, by what the machine uses them for: ${uses.join(', ')}.${circuitControl && !by.has('circuit') ? ' The programmed circuit is not one of them: it is a setting of its own (the [programmed circuit] control below), so it takes no input slot.' : ''}`
 }
 
 /** A thing's name and id (for the sentences on what a slot accepts). */
@@ -190,9 +190,7 @@ function kindName(t: { id: string; meta?: number; name?: string }): string {
 function layoutLine(slots: readonly ScreenSlot[]): string | undefined {
   const placed = slots.filter((s): s is ScreenSlot & { x: number; y: number } => typeof s.x === 'number' && typeof s.y === 'number')
   if (placed.length < 2) return undefined
-  const rows = new Map<number, (ScreenSlot & { x: number; y: number })[]>()
-  for (const s of placed) rows.set(s.y, [...(rows.get(s.y) ?? []), s])
-  const parts = [...rows.entries()]
+  const rows = [...Map.groupBy(placed, (s) => s.y)]
     .sort((a, b) => a[0] - b[0])
     .map(([y, row]) => {
       row.sort((a, b) => a.x - b.x)
@@ -205,7 +203,7 @@ function layoutLine(slots: readonly ScreenSlot[]): string | undefined {
       }
       return `y ${y}: ${runs.join(', ')}`
     })
-  return `Where the screen draws them (pixels from its top left; rows top to bottom, each left to right, slot numbers): ${parts.join('; ')}`
+  return `Where the screen draws them (pixels from its top left; rows top to bottom, each left to right, slot numbers): ${rows.join('; ')}`
 }
 
 /**
@@ -217,7 +215,6 @@ export function formatScreen(state: ScreenState): string {
   const slots = [...(state.slots ?? [])].sort((a, b) => a.slot - b.slot)
   const theirs = slots.filter((s) => s.own !== true)
   const mine = slots.filter((s) => s.own === true)
-  const lines: string[] = [`Screen "${state.screen ?? 'unknown'}" is open${typeof state.slotCount === 'number' ? ` (${state.slotCount} slots in all)` : ''}.`]
   // The slot's kind in the code (its class name) is written unchanged in front: it often says what the slot is for
   // (SlotPattern, SlotOnlyTake)
   const tag = (s: ScreenSlot): string =>
@@ -232,21 +229,23 @@ export function formatScreen(state: ScreenState): string {
             ? ` (takes only some things; of what you carry: ${s.takes.length > 0 ? s.takes.map(kindName).join(', ') : 'none'}${(s.accepts ?? []).length > 0 ? `; it takes e.g. ${s.accepts!.map(kindName).join(', ')}` : ''})`
             : '')
   const controls = state.controls ?? []
-  if (theirs.length === 0) lines.push(controls.length > 0 ? 'It has no slots of its own.' : 'It has no slots of its own, and lists no other controls (a screen whose buttons are not listed cannot be pressed from here).')
-  else {
-    lines.push(`Its slots (${theirs.length}):`)
-    const roles = roleSummary(theirs, controls.some((c) => c.kind === 'circuit'))
-    if (roles) lines.push(roles)
-    lines.push(...slotLines(theirs.slice(0, SLOTS_SHOWN), tag))
-    if (theirs.length > SLOTS_SHOWN) lines.push(`- … and ${theirs.length - SLOTS_SHOWN} more slots not shown`)
-    const layout = layoutLine(theirs.slice(0, SLOTS_SHOWN))
-    if (layout) lines.push(layout)
-  }
-  if (controls.length > 0) lines.push(...controlLines(controls))
-  lines.push(mine.length > 0 ? `Your own inventory (only the slots holding something):` : 'Your own inventory is empty.')
-  lines.push(...mine.map((s) => `- slot ${s.slot}: ${s.item ? stack(s.item) : 'empty'}`))
-  lines.push(state.cursor ? `On your cursor (picked up, not put down yet): ${stack(state.cursor)}. Clicking a slot puts it down; closing the screen sends it back to your inventory.` : 'Nothing on your cursor.')
-  return lines.join('\n')
+  return joined(
+    '\n',
+    `Screen "${state.screen ?? 'unknown'}" is open${typeof state.slotCount === 'number' ? ` (${state.slotCount} slots in all)` : ''}.`,
+    theirs.length > 0
+      ? parts(
+          `Its slots (${theirs.length}):`,
+          roleSummary(theirs, controls.some((c) => c.kind === 'circuit')),
+          slotLines(theirs.slice(0, SLOTS_SHOWN), tag),
+          theirs.length > SLOTS_SHOWN && `- … and ${theirs.length - SLOTS_SHOWN} more slots not shown`,
+          layoutLine(theirs.slice(0, SLOTS_SHOWN)),
+        )
+      : `It has no slots of its own${controls.length > 0 ? '' : ', and lists no other controls (a screen whose buttons are not listed cannot be pressed from here)'}.`,
+    controls.length > 0 && controlLines(controls),
+    mine.length > 0 ? 'Your own inventory (only the slots holding something):' : 'Your own inventory is empty.',
+    mine.map((s) => `- slot ${s.slot}: ${s.item ? stack(s.item) : 'empty'}`),
+    state.cursor ? `On your cursor (picked up, not put down yet): ${stack(state.cursor)}. Clicking a slot puts it down; closing the screen sends it back to your inventory.` : 'Nothing on your cursor.',
+  )
 }
 
 /**

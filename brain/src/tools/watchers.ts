@@ -3,6 +3,7 @@
 import { given } from './given.ts'
 import type { AddWatcherInput, CompareOp, MachineWatchState, Watcher, WatcherLine, WatcherMode, WatcherPos, WatcherTrigger } from '../store/watchers.ts'
 import { errorText } from '../util.ts'
+import { joined } from './parts.ts'
 import { bool, int, must, num, obj, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool } from './types.ts'
@@ -39,11 +40,14 @@ function triggerSummary(t: WatcherTrigger, now: number): string {
 }
 
 function formatWatcher(w: Watcher, now: number): string {
-  const parts = [`${w.id}${w.label ? ` [${w.label}]` : ''} (${w.line}, ${w.mode}${w.enabled ? '' : ', disabled'})`]
-  parts.push(triggerSummary(w.trigger, now))
-  if (w.lastState) parts.push(`state=${w.lastState}`)
-  if (w.lastError) parts.push(`err=${w.lastError}`)
-  return `- ${parts.join(' · ')}: ${w.note}`
+  const about = joined(
+    ' · ',
+    `${w.id}${w.label ? ` [${w.label}]` : ''} (${w.line}, ${w.mode}${w.enabled ? '' : ', disabled'})`,
+    triggerSummary(w.trigger, now),
+    w.lastState && `state=${w.lastState}`,
+    w.lastError && `err=${w.lastError}`,
+  )
+  return `- ${about}: ${w.note}`
 }
 
 interface WatchInput {
@@ -76,6 +80,7 @@ interface WatchInput {
 }
 
 function buildTrigger(raw: NonNullable<WatchInput['trigger']>, now: number): WatcherTrigger | string {
+  const progress = raw.state === 'progress_gte' || raw.state === 'progress_lte'
   switch (raw.kind) {
     case 'time':
       if (raw.minutes === undefined || !Number.isFinite(raw.minutes) || raw.minutes < 0.1 || raw.minutes > 10080) {
@@ -85,15 +90,8 @@ function buildTrigger(raw: NonNullable<WatchInput['trigger']>, now: number): Wat
     case 'machine':
       if (!raw.at) return 'trigger.at is required for kind "machine".'
       if (!raw.state) return 'trigger.state is required for kind "machine".'
-      if ((raw.state === 'progress_gte' || raw.state === 'progress_lte') && raw.value === undefined) {
-        return `trigger.value (0..1) is required for state "${raw.state}".`
-      }
-      return {
-        kind: 'machine',
-        at: raw.at,
-        state: raw.state,
-        ...(raw.state === 'progress_gte' || raw.state === 'progress_lte' ? { value: raw.value! } : {}),
-      }
+      if (progress && raw.value === undefined) return `trigger.value (0..1) is required for state "${raw.state}".`
+      return { kind: 'machine', at: raw.at, state: raw.state, ...(progress ? given(raw, 'value') : {}) }
     case 'item_count':
       if (!raw.at) return 'trigger.at is required for kind "item_count".'
       if (!raw.op) return 'trigger.op is required for kind "item_count".'

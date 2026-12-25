@@ -137,7 +137,7 @@ msgstr ""
 msgid "1 block"
 msgstr ""
 
-#: src/render/viewer3d.js:409
+#: src/render/viewer3d.js:411
 msgid "1 block visible"
 msgstr ""
 
@@ -1286,7 +1286,7 @@ msgstr ""
 msgid "Cut off at the output limit"
 msgstr ""
 
-#: src/render/viewer3d.js:441
+#: src/render/viewer3d.js:443
 msgid "Cut open to see inside"
 msgstr ""
 
@@ -1505,11 +1505,11 @@ msgstr ""
 msgid "Drafts ({{n}})"
 msgstr ""
 
-#: src/render/viewer3d.js:458
+#: src/render/viewer3d.js:460
 msgid "Drag to rotate, scroll to zoom. The red line on the ground points east, the blue one south. Blocks that are not full blocks (stairs, fences, torches…) are just drawn smaller."
 msgstr ""
 
-#: src/render/viewer3d.js:459
+#: src/render/viewer3d.js:461
 msgid "Drag to rotate, scroll to zoom. The red line on the ground points east, the blue one south. There are no block textures, so blocks are drawn in their colors. Blocks that are not full blocks (stairs, fences, torches…) are just drawn smaller."
 msgstr ""
 
@@ -1992,7 +1992,7 @@ msgstr ""
 msgid "Full analysis record"
 msgstr ""
 
-#: src/render/viewer3d.js:437
+#: src/render/viewer3d.js:439
 msgid "Full exterior"
 msgstr ""
 
@@ -3684,7 +3684,7 @@ msgid "Only it sees what you send here; it does not show up in the game chat. It
 msgstr ""
 
 #. Keep the placeholders: {{layer}} {{layers}}
-#: src/render/viewer3d.js:403
+#: src/render/viewer3d.js:405
 msgid "Only layer {{layer}} of {{layers}}"
 msgstr ""
 
@@ -3696,7 +3696,7 @@ msgstr ""
 msgid "Only the panel of a bot that leads a squad shows it."
 msgstr ""
 
-#: src/render/viewer3d.js:453
+#: src/render/viewer3d.js:455
 msgid "Only this layer"
 msgstr ""
 
@@ -4634,7 +4634,7 @@ msgstr ""
 msgid "Show the full status"
 msgstr ""
 
-#: src/render/viewer3d.js:396
+#: src/render/viewer3d.js:398
 msgid "Show up to layer"
 msgstr ""
 
@@ -5541,7 +5541,7 @@ msgstr ""
 msgid "This brain has no todo list"
 msgstr ""
 
-#: src/render/viewer3d.js:287
+#: src/render/viewer3d.js:289
 msgid "This browser cannot run WebGL, so the 3D preview is unavailable; see the brain's pictures below."
 msgstr ""
 
@@ -5856,7 +5856,7 @@ msgid "Unreadable"
 msgstr ""
 
 #. Keep the placeholders: {{layer}} {{layers}}
-#: src/render/viewer3d.js:403
+#: src/render/viewer3d.js:405
 msgid "Up to layer {{layer}} of {{layers}}"
 msgstr ""
 
@@ -5998,7 +5998,7 @@ msgstr ""
 msgid "View"
 msgstr ""
 
-#: src/render/viewer3d.js:446
+#: src/render/viewer3d.js:448
 msgid "View from straight above"
 msgstr ""
 
@@ -7168,7 +7168,7 @@ msgid "{{label}} · said by the program"
 msgstr ""
 
 #. Keep the placeholders: {{layer}} {{y}}
-#: src/render/viewer3d.js:404
+#: src/render/viewer3d.js:406
 msgid "{{layer}} (y={{y}})"
 msgstr ""
 
@@ -7381,12 +7381,12 @@ msgid "{{n}} blocks"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: src/render/viewer3d.js:410
+#: src/render/viewer3d.js:412
 msgid "{{n}} blocks visible"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: src/render/viewer3d.js:407
+#: src/render/viewer3d.js:409
 msgid "{{n}} blocks visible; too many faces to draw them all, so lower the layer"
 msgstr ""
 

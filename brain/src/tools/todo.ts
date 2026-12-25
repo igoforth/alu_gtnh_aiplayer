@@ -5,6 +5,7 @@
 
 import { TodoRefused } from '../store/todo.ts'
 import type { TodoApplied, TodoBy, TodoEdit, TodoItem } from '../store/todo.ts'
+import { joined } from './parts.ts'
 import { arr, bool, int, must, obj, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool } from './types.ts'
@@ -35,11 +36,10 @@ export function todoLine(i: TodoItem, now: number): string {
   return `- #${i.id} ${state}: ${i.text} (${WHO[i.by]}, ${when(i.at, now)})${note}`
 }
 
-const counts = (items: readonly TodoItem[]) => ({
-  open: items.filter((i) => i.state === 'open').length,
-  waiting: items.filter((i) => i.state === 'waiting').length,
-  done: items.filter((i) => i.state === 'done').length,
-})
+const countsText = (items: readonly TodoItem[]): string => {
+  const how = (state: TodoItem['state']): number => items.filter((i) => i.state === state).length
+  return `${how('open')} not done, ${how('waiting')} waiting, ${how('done')} done`
+}
 
 /** Done items by when they were done (most recent first). */
 const doneLatest = (items: readonly TodoItem[]): TodoItem[] =>
@@ -54,13 +54,15 @@ export const TODO_DONE_IN_STATE = 3
  */
 export function todoStateText(items: readonly TodoItem[], now: number): string {
   if (items.length === 0) return ''
-  const c = counts(items)
-  const notDone = items.filter((i) => i.state !== 'done')
-  const done = doneLatest(items).slice(0, TODO_DONE_IN_STATE)
-  const lines = [`To-do list (todo; the same list for both lines and your owner): ${c.open} not done, ${c.waiting} waiting, ${c.done} done`]
-  for (const i of notDone) lines.push(todoLine(i, now))
-  if (done.length > 0) lines.push(`Latest done:`, ...done.map((i) => todoLine(i, now)))
-  return lines.join('\n')
+  const line = (i: TodoItem): string => todoLine(i, now)
+  const done = doneLatest(items).slice(0, TODO_DONE_IN_STATE).map(line)
+  return joined(
+    '\n',
+    `To-do list (todo; the same list for both lines and your owner): ${countsText(items)}`,
+    items.filter((i) => i.state !== 'done').map(line),
+    done.length > 0 && 'Latest done:',
+    done,
+  )
 }
 
 /**
@@ -73,22 +75,22 @@ export function todoChangesText(items: readonly TodoItem[], changed: readonly To
     const list = items.filter((i) => i.state === state)
     return state !== 'done' && list.length > 0 ? `${list.length} (${ids(list.map((i) => i.id))})` : String(list.length)
   }
-  const lines = [`To-do list (todo; the same list for both lines and your owner): not done ${of('open')}, waiting ${of('waiting')}, done ${of('done')}`]
-  if (changed.length === 0 && gone.length === 0) lines.push('Nothing on it changed since it was last shown to you in this conversation; todo without input shows all of it.')
-  if (changed.length > 0) lines.push('New or changed since it was last shown to you in this conversation (todo without input shows all of it):', ...changed.map((i) => todoLine(i, now)))
-  if (gone.length > 0) lines.push(`No longer on it: ${ids(gone)}`)
-  return lines.join('\n')
+  return joined(
+    '\n',
+    `To-do list (todo; the same list for both lines and your owner): not done ${of('open')}, waiting ${of('waiting')}, done ${of('done')}`,
+    changed.length === 0 && gone.length === 0 && 'Nothing on it changed since it was last shown to you in this conversation; todo without input shows all of it.',
+    changed.length > 0 && 'New or changed since it was last shown to you in this conversation (todo without input shows all of it):',
+    changed.map((i) => todoLine(i, now)),
+    gone.length > 0 && `No longer on it: ${ids(gone)}`,
+  )
 }
 
 /** The whole list (the tool's result when called without input). */
 export function todoListText(items: readonly TodoItem[], now: number): string {
   if (items.length === 0) return 'The to-do list is empty.'
-  const c = counts(items)
-  const lines = [`To-do list: ${c.open} not done, ${c.waiting} waiting, ${c.done} done.`]
-  for (const i of items) if (i.state !== 'done') lines.push(todoLine(i, now))
-  const done = doneLatest(items)
-  if (done.length > 0) lines.push('Done (latest first):', ...done.map((i) => todoLine(i, now)))
-  return lines.join('\n')
+  const line = (i: TodoItem): string => todoLine(i, now)
+  const done = doneLatest(items).map(line)
+  return joined('\n', `To-do list: ${countsText(items)}.`, items.filter((i) => i.state !== 'done').map(line), done.length > 0 && 'Done (latest first):', done)
 }
 
 const ids = (list: readonly number[]): string => list.map((id) => `#${id}`).join(', ')
@@ -140,9 +142,7 @@ export const todo: Tool = {
       if (e instanceof TodoRefused) return fail(`Nothing was changed: ${e.problems.join(' ')}`)
       return fail(errorText(e))
     }
-    const c = counts(res.items)
     const touched = res.items.filter((i) => res.added.includes(i.id) || res.changed.includes(i.id))
-    const lines = [changedText(res, before), ...touched.map((i) => todoLine(i, ctx.now())), `The list now: ${c.open} not done, ${c.waiting} waiting, ${c.done} done.`]
-    return { content: lines.filter(Boolean).join('\n'), data: res }
+    return { content: joined('\n', changedText(res, before), touched.map((i) => todoLine(i, ctx.now())), `The list now: ${countsText(res.items)}.`), data: res }
   },
 }

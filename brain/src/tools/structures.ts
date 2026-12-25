@@ -406,28 +406,18 @@ export const checkStructure: Tool = {
     const known = new Map(machine.rows.flatMap((r) => r.palette).map((p) => [itemKey(p), p]))
     const worldName = (b: { id: string; meta: number }): string => nameOf(b, { block: true }) ?? known.get(itemKey(b))?.name ?? itemKey(b)
     // Group by "what is there now → what it has to become"
-    const groups = new Map<string, { from: StructureChange['from']; to: StructurePart; at: At[] }>()
-    for (const ch of c.changes) {
-      const key = `${ch.from ? itemKey(ch.from) : ''}>${itemKey(ch.to)}`
-      const g = groups.get(key)
-      if (g) g.at.push(ch)
-      else groups.set(key, { from: ch.from, to: ch.to, at: [ch] })
-    }
-    if (groups.size > 0) lines.push('To change:')
-    for (const g of [...groups.values()].sort((a, b) => b.at.length - a.at.length)) {
-      const was = g.from ? `${worldName(g.from)} [${itemKey(g.from)}]` : 'nothing (empty)'
-      const where = g.at.slice(0, EXAMPLES).map(formatPos).join(' ')
-      lines.push(`- ${g.at.length}× ${was} → ${partLabel(g.to)}, at ${where}${g.at.length > EXAMPLES ? ` … (${g.at.length - EXAMPLES} more)` : ''}`)
+    const groups = [...Map.groupBy(c.changes, (ch) => `${ch.from ? itemKey(ch.from) : ''}>${itemKey(ch.to)}`).values()].sort((a, b) => b.length - a.length)
+    if (groups.length > 0) lines.push('To change:')
+    for (const group of groups) {
+      const { from, to } = group[0]!
+      const was = from ? `${worldName(from)} [${itemKey(from)}]` : 'nothing (empty)'
+      const where = group.slice(0, EXAMPLES).map(formatPos).join(' ')
+      lines.push(`- ${group.length}× ${was} → ${partLabel(to)}, at ${where}${group.length > EXAMPLES ? ` … (${group.length - EXAMPLES} more)` : ''}`)
     }
     // Materials: how many are needed, how many are carried, how many are in storage, how many are missing
-    const need = new Map<string, StructurePart & { count: number }>()
-    for (const ch of c.changes) {
-      const n = need.get(itemKey(ch.to))
-      if (n) n.count++
-      else need.set(itemKey(ch.to), { ...ch.to, count: 1 })
-    }
-    const have = await unlessRefused(() => onHand(ctx, [...need.values()]))
-    const needs = [...need.values()].map((n) => {
+    const need = [...Map.groupBy(c.changes.map((ch) => ch.to), itemKey).values()].map((same) => ({ ...same[0]!, count: same.length }))
+    const have = await unlessRefused(() => onHand(ctx, need))
+    const needs = need.map((n) => {
       const h = have?.get(itemKey(n))
       return { id: n.id, meta: n.meta, name: partName(n), count: n.count, ...(h ? { carried: h.carried, stored: h.stored, short: Math.max(0, n.count - h.carried - h.stored) } : {}) }
     })
@@ -436,14 +426,8 @@ export const checkStructure: Tool = {
       for (const n of needs) {
         lines.push(`- ${n.count}× ${n.name} [${itemKey(n)}]${n.short === undefined ? '' : `: you carry ${n.carried}, storage has ${n.stored} — ${n.short > 0 ? `${n.short} SHORT` : 'enough'}`}`)
       }
-      const freed = new Map<string, { name: string; n: number }>()
-      for (const ch of c.changes) {
-        if (!ch.from) continue
-        const f = freed.get(itemKey(ch.from))
-        if (f) f.n++
-        else freed.set(itemKey(ch.from), { name: worldName(ch.from), n: 1 })
-      }
-      if (freed.size > 0) lines.push(`Taken out in exchange: ${[...freed.values()].map((f) => `${f.n}× ${f.name}`).join(', ')}.`)
+      const freed = Map.groupBy(c.changes.flatMap((ch) => ch.from ?? []), itemKey)
+      if (freed.size > 0) lines.push(`Taken out in exchange: ${[...freed.values()].map((same) => `${same.length}× ${worldName(same[0]!)}`).join(', ')}.`)
       lines.push('Every position is in the result data (data.changes: x, y, z, from, to; data.need: the blocks). How to get a missing block made: crafting manual; how to put them in place: multiblocks manual.')
     }
     return {

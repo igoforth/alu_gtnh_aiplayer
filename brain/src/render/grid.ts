@@ -2,6 +2,7 @@
 // region of the world are both turned into this first and then drawn by views.ts.
 
 import type { Draft } from '../design/draft.ts'
+import { decodeRuns } from '../design/runs.ts'
 import { MARKER_PREFIX, UNLOADED_ID, isAir } from './looks.ts'
 import type { BlockKind } from './looks.ts'
 import { isRecord } from '../util.ts'
@@ -38,6 +39,12 @@ export function gridFromDraft(draft: Draft): VoxelGrid {
   return { size: { ...draft.size }, origin: { x: 0, y: 0, z: 0 }, kinds: [AIR, ...draft.kinds], cells: draft.cells }
 }
 
+const WRONG_RUNS = {
+  missing: 'the runs are missing',
+  kind: 'a run names a block that is not in the palette',
+  size: 'the runs do not match the size of the area',
+}
+
 /**
  * Response of world.blocks → box. The response comes from the body, so it is checked against the agreed format: sizes
  * are integers from 1 to 64, palette entry 0 is air, and runs alternate "index, run length" and fill the box exactly.
@@ -65,19 +72,7 @@ export function gridFromBlocks(raw: unknown, maxSide: number = AREA_MAX_SIDE): V
     return { id: entry.id, meta }
   })
   if (!isAir(kinds[0]!)) throw new GridError('palette entry 0 must be air')
-  if (!Array.isArray(raw.runs) || raw.runs.length % 2 !== 0) throw new GridError('the runs are missing')
-  const volume = size.x * size.y * size.z
-  const cells = new Uint16Array(volume)
-  let at = 0
-  for (let i = 0; i < raw.runs.length; i += 2) {
-    const index: unknown = raw.runs[i]
-    const count: unknown = raw.runs[i + 1]
-    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= kinds.length) throw new GridError('a run names a block that is not in the palette')
-    if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || at + count > volume) throw new GridError('the runs do not match the size of the area')
-    if (index !== 0) cells.fill(index, at, at + count)
-    at += count
-  }
-  if (at !== volume) throw new GridError('the runs do not match the size of the area')
+  const cells = decodeRuns(raw.runs, size.x * size.y * size.z, kinds.length - 1, (what) => new GridError(WRONG_RUNS[what]))
   const unloadedIndex = kinds.findIndex((k) => k.id === UNLOADED_ID)
   let unloaded = 0
   if (unloadedIndex > 0) for (const cell of cells) if (cell === unloadedIndex) unloaded++

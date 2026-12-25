@@ -8,6 +8,7 @@
 
 import { isRecord } from '../util.ts'
 import { kindKey } from '../render/looks.ts'
+import { decodeRuns, encodeRuns } from './runs.ts'
 
 /** A kind of block. */
 export interface DraftKind {
@@ -90,6 +91,12 @@ function side(v: unknown, axis: string, max: number): number {
   return v
 }
 
+const WRONG_CELLS = {
+  missing: 'the cells of the draft are missing',
+  kind: 'a cell of the draft names a block the draft does not list',
+  size: 'the cells of the draft do not match its size',
+}
+
 /**
  * Checks an untrusted draft (handed over by a program in the sandbox, or read back from disk). Throws a DraftError
  * when it is invalid.
@@ -119,18 +126,7 @@ export function parseDraft(raw: unknown): Draft {
   }
   if (new Set(kinds.map((k) => k.id)).size > DRAFT_MAX_BLOCK_IDS) throw new DraftError(`the draft uses more than ${DRAFT_MAX_BLOCK_IDS} different blocks`)
 
-  if (!Array.isArray(raw.runs) || raw.runs.length % 2 !== 0) throw new DraftError('the cells of the draft are missing')
-  const cells = new Uint16Array(volume)
-  let at = 0
-  for (let i = 0; i < raw.runs.length; i += 2) {
-    const index: unknown = raw.runs[i]
-    const count: unknown = raw.runs[i + 1]
-    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index > kinds.length) throw new DraftError('a cell of the draft names a block the draft does not list')
-    if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || at + count > volume) throw new DraftError('the cells of the draft do not match its size')
-    if (index !== 0) cells.fill(index, at, at + count)
-    at += count
-  }
-  if (at !== volume) throw new DraftError('the cells of the draft do not match its size')
+  const cells = decodeRuns(raw.runs, volume, kinds.length, (what) => new DraftError(WRONG_CELLS[what]))
   return compact({ name, size, kinds, cells })
 }
 
@@ -155,15 +151,7 @@ function compact(draft: Draft): Draft {
 }
 
 export function storeDraft(draft: Draft): StoredDraft {
-  const runs: number[] = []
-  const cells = draft.cells
-  for (let i = 0; i < cells.length; ) {
-    let j = i + 1
-    while (j < cells.length && cells[j] === cells[i]) j++
-    runs.push(cells[i]!, j - i)
-    i = j
-  }
-  return { name: draft.name, size: { ...draft.size }, kinds: draft.kinds.map(kindKey), runs }
+  return { name: draft.name, size: { ...draft.size }, kinds: draft.kinds.map(kindKey), runs: encodeRuns(draft.cells) }
 }
 
 /** How many positions in the draft have a block. */
