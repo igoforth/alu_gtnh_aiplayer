@@ -1,6 +1,13 @@
 package alu.aiplayer.nav;
 
+import java.util.stream.LongStream;
+
+import net.minecraft.block.material.Material;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.World;
+
+import com.google.gson.JsonObject;
 
 import alu.aiplayer.bot.Bot;
 
@@ -55,7 +62,7 @@ public final class Navigator {
     /** What this walk knows about its own trouble; said when it ends stuck. */
     private WalkReport report = new WalkReport();
     private int teleportsSeen;
-    private int lastX, lastY, lastZ;
+    private int[] last;
 
     /** unreachable, stuck, no_tool or no_material. */
     public String failCode;
@@ -65,7 +72,7 @@ public final class Navigator {
      * After a stuck failure: where the walk stopped, the step that last did not work out and what was in its way,
      * whether the bot is in flowing water, and whether the server moved it during the walk. Null otherwise.
      */
-    public com.google.gson.JsonObject failDetail;
+    public JsonObject failDetail;
     /**
      * After an unreachable failure with climbing blocks not allowed and {@link #explainClimbing} asked for: how many
      * climbing blocks a way that uses them would take, or 0 when there is no such way either. -1 when not known.
@@ -110,9 +117,7 @@ public final class Navigator {
         report = new WalkReport();
         teleportsSeen = bot.conn()
             .teleportCount();
-        lastX = bot.blockX();
-        lastY = bot.blockY();
-        lastZ = bot.blockZ();
+        last = Bot.feet(bot.player());
     }
 
     /** Permissions for all subsequent routes owned by this navigator, including replans. */
@@ -190,17 +195,12 @@ public final class Navigator {
             int made = follower.stepsDone();
             PathFollower done = follower;
             follower = null;
-            if (st == PathFollower.Status.FAILED) {
-                return fail(done.failCode, done.failMessage, done.failBlock);
-            }
-            if (st == PathFollower.Status.BLOCKED) {
-                fruitless = made >= 2 ? 0 : fruitless + 1;
-                if (fruitless > MAX_FRUITLESS) {
-                    return fail("stuck", "kept getting blocked on the way", done.failBlock);
-                }
-            } else {
-                fruitless = made == 0 ? fruitless + 1 : 0;
-                if (fruitless > MAX_FRUITLESS) return fail("stuck", "planned arrival repeatedly did not reach the target from the actual position", null);
+            if (st == PathFollower.Status.FAILED) return fail(done.failCode, done.failMessage, done.failBlock);
+            boolean blocked = st == PathFollower.Status.BLOCKED;
+            fruitless = made >= (blocked ? 2 : 1) ? 0 : fruitless + 1;
+            if (fruitless > MAX_FRUITLESS) {
+                return blocked ? fail("stuck", "kept getting blocked on the way", done.failBlock)
+                    : fail("stuck", "planned arrival repeatedly did not reach the target from the actual position", null);
             }
         }
 
@@ -230,22 +230,16 @@ public final class Navigator {
         search = null;
         if (probing) {
             probing = false;
-            int pillars = 0;
-            if (st == PathSearch.Status.FOUND) {
-                for (PathSearch.Step s : finished.path()) if (s.move == PathSearch.PILLAR) pillars++;
-            }
-            climbingBlocksWouldTake = pillars;
-            if (pillars > 0) {
-                return fail(
-                    "unreachable",
-                    "no way to get there without stacking blocks to climb on; a way that stacks " + pillars
-                        + " exists",
-                    null);
-            }
-            return fail("unreachable", "no way to get there", null);
+            climbingBlocksWouldTake = st != PathSearch.Status.FOUND ? 0
+                : (int) finished.path()
+                    .stream()
+                    .filter(step -> step.move == PathSearch.PILLAR)
+                    .count();
+            return fail("unreachable", climbingBlocksWouldTake == 0 ? "no way to get there"
+                : "no way to get there without stacking blocks to climb on; a way that stacks " + climbingBlocksWouldTake
+                    + " exists", null);
         }
-        boolean changesTerrain = !gentle;
-        if (st == PathSearch.Status.PARTIAL && changesTerrain && finished.progress() < MIN_PROGRESS_CHANGING_TERRAIN) {
+        if (st == PathSearch.Status.PARTIAL && !gentle && finished.progress() < MIN_PROGRESS_CHANGING_TERRAIN) {
             // Only part of the way, and that part digs or climbs: not worth altering anything for.
             st = PathSearch.Status.NONE;
         }
@@ -260,39 +254,27 @@ public final class Navigator {
             }
             return fail("unreachable", "no way to get there", null);
         }
-        follower = new PathFollower(
-            bot,
-            finished.path(),
-            bot.blockX(),
-            bot.blockY(),
-            bot.blockZ(),
-            rule,
-            gentle,
-            bot.terrain(),
-            report,
-            swim,
-            maxDrop());
+        follower = new PathFollower(bot, finished.path(), rule, gentle, report, swim, maxDrop());
         gentle = true;
         return Status.WORKING;
     }
 
     /** Whether the water in this cell or the one under it is flowing water, which pushes whatever is in it. */
-    private static boolean flows(net.minecraft.world.World w, int x, int y, int z) {
+    private static boolean flows(World w, int x, int y, int z) {
         for (int cy = y; cy >= y - 1; cy--) {
             if (!w.blockExists(x, cy, z)) continue;
-            if (w.getBlock(x, cy, z)
-                .getMaterial() == net.minecraft.block.material.Material.water && w.getBlockMetadata(x, cy, z) != 0)
-                return true;
+            boolean water = w.getBlock(x, cy, z)
+                .getMaterial() == Material.water;
+            if (water && w.getBlockMetadata(x, cy, z) != 0) return true;
         }
         return false;
     }
 
     /** Planning time for this tick: the normal slice, or a fraction of it while the server is behind. */
     private static long budget() {
-        long[] times = net.minecraft.server.MinecraftServer.getServer().tickTimeArray;
-        long sum = 0;
-        for (long t : times) sum += t;
-        long mean = sum / times.length;
+        long[] times = MinecraftServer.getServer().tickTimeArray;
+        long mean = LongStream.of(times)
+            .sum() / times.length;
         return mean > 45_000_000L ? SEARCH_BUDGET_NANOS / 5 : SEARCH_BUDGET_NANOS;
     }
 
@@ -306,12 +288,10 @@ public final class Navigator {
         if (now != teleportsSeen) {
             teleportsSeen = now;
             if (follower == null || !follower.riding()) {
-                report.movedByServer(lastX, lastY, lastZ, bot.blockX(), bot.blockY(), bot.blockZ());
+                report.movedByServer(last[0], last[1], last[2], bot.blockX(), bot.blockY(), bot.blockZ());
             }
         }
-        lastX = bot.blockX();
-        lastY = bot.blockY();
-        lastZ = bot.blockZ();
+        last = Bot.feet(bot.player());
     }
 
     private Status fail(String code, String message, String block) {

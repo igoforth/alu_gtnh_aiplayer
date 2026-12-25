@@ -2,6 +2,9 @@ package alu.aiplayer.nav;
 
 import com.google.gson.JsonObject;
 
+import alu.aiplayer.bot.Json;
+import alu.aiplayer.util.J;
+
 /**
  * What a walk knows about why it is not getting on: the step that last did not work out and what was in its way,
  * how often that happened, whether the bot stands in water that flows, and whether the server moved the bot while
@@ -12,7 +15,7 @@ public final class WalkReport {
 
     private int blockedTimes;
     private String move;
-    private int sx, sy, sz;
+    private int[] step;
     private String why;
     private int[] cell;
     private String block;
@@ -30,9 +33,7 @@ public final class WalkReport {
     public void blocked(String move, int x, int y, int z, String why, int[] cell, String block) {
         blockedTimes++;
         this.move = move;
-        sx = x;
-        sy = y;
-        sz = z;
+        step = new int[] { x, y, z };
         this.why = why;
         this.cell = cell == null || cell.length != 3 ? null : cell.clone();
         this.block = this.cell == null ? null : block;
@@ -60,39 +61,16 @@ public final class WalkReport {
      * @param current whether that water flows (and so pushes the bot)
      */
     public String sentence(int x, int y, int z, boolean inWater, boolean current) {
-        StringBuilder s = new StringBuilder();
-        s.append("stopped at ")
-            .append(pos(x, y, z));
-        if (inWater) s.append(current ? " in flowing water, which pushes the bot" : " in water");
+        String s = "stopped at " + pos(x, y, z);
+        if (inWater) s += current ? " in flowing water, which pushes the bot" : " in water";
         if (blockedTimes > 0) {
-            s.append("; last blocked step: ")
-                .append(move)
-                .append(" to ")
-                .append(pos(sx, sy, sz))
-                .append(", ")
-                .append(why);
-            if (cell != null) {
-                s.append(" at ")
-                    .append(pos(cell[0], cell[1], cell[2]));
-                if (block != null) s.append(" (")
-                    .append(block)
-                    .append(")");
-            }
-            s.append("; steps blocked on this walk: ")
-                .append(blockedTimes);
+            s += "; last blocked step: " + move + " to " + pos(step) + ", " + why;
+            if (cell != null) s += " at " + pos(cell) + (block == null ? "" : " (" + block + ")");
+            s += "; steps blocked on this walk: " + blockedTimes;
         }
-        if (serverMoves > 0) {
-            s.append("; the server moved the bot ")
-                .append(serverMoves)
-                .append(serverMoves == 1 ? " time" : " times")
-                .append(" during this walk, last from ")
-                .append(pos(movedFrom[0], movedFrom[1], movedFrom[2]))
-                .append(" to ")
-                .append(pos(movedTo[0], movedTo[1], movedTo[2]));
-        } else {
-            s.append("; the server did not move the bot during this walk");
-        }
-        return s.toString();
+        if (serverMoves == 0) return s + "; the server did not move the bot during this walk";
+        return s + "; the server moved the bot " + serverMoves + (serverMoves == 1 ? " time" : " times")
+            + " during this walk, last from " + pos(movedFrom) + " to " + pos(movedTo);
     }
 
     /**
@@ -101,43 +79,20 @@ public final class WalkReport {
      * {@code lastServerMove?:{from, to}}.
      */
     public JsonObject toJson(int x, int y, int z, boolean inWater, boolean current) {
-        JsonObject o = new JsonObject();
-        o.add("at", at(x, y, z));
-        if (inWater) {
-            o.addProperty("inWater", true);
-            o.addProperty("waterFlows", current);
-        }
+        JsonObject o = Json.of(
+            "at", J.pos(x, y, z),
+            "inWater", Json.flag(inWater),
+            "waterFlows", inWater ? current : null);
         if (blockedTimes > 0) {
-            JsonObject b = at(sx, sy, sz);
-            b.addProperty("move", move);
-            b.addProperty("why", why);
-            if (cell != null) {
-                JsonObject by = at(cell[0], cell[1], cell[2]);
-                if (block != null) by.addProperty("block", block);
-                b.add("by", by);
-            }
-            o.add("blocked", b);
+            JsonObject by = cell == null ? null : Json.put(Json.pos(cell), "block", block);
+            o.add("blocked", Json.put(Json.pos(step), "move", move, "why", why, "by", by));
         }
-        o.addProperty("blockedTimes", blockedTimes);
-        o.addProperty("serverMoves", serverMoves);
-        if (serverMoves > 0) {
-            JsonObject m = new JsonObject();
-            m.add("from", at(movedFrom[0], movedFrom[1], movedFrom[2]));
-            m.add("to", at(movedTo[0], movedTo[1], movedTo[2]));
-            o.add("lastServerMove", m);
-        }
+        Json.put(o, "blockedTimes", blockedTimes, "serverMoves", serverMoves);
+        if (serverMoves > 0) o.add("lastServerMove", Json.of("from", Json.pos(movedFrom), "to", Json.pos(movedTo)));
         return o;
     }
 
-    private static String pos(int x, int y, int z) {
-        return "(" + x + "," + y + "," + z + ")";
-    }
-
-    private static JsonObject at(int x, int y, int z) {
-        JsonObject o = new JsonObject();
-        o.addProperty("x", x);
-        o.addProperty("y", y);
-        o.addProperty("z", z);
-        return o;
+    private static String pos(int... at) {
+        return "(" + at[0] + "," + at[1] + "," + at[2] + ")";
     }
 }

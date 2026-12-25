@@ -6,36 +6,28 @@ import net.minecraft.server.MinecraftServer;
 import com.google.gson.JsonObject;
 
 import alu.aiplayer.AiPlayerMod;
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.nav.Goal;
 import alu.aiplayer.nav.Navigator;
 import alu.aiplayer.nav.Rules;
-import alu.aiplayer.util.J;
 
 /** Base for tasks that are mostly about walking somewhere. */
 abstract class MoveTask extends Task {
 
     protected Navigator nav;
-    /** Whether filler blocks may be stacked to climb on the way (the task's {@code climb}, true when not given). */
-    protected final boolean climb;
-    protected final boolean dig;
-    private final int maxDrop;
+    protected final Travel travel;
 
     MoveTask(String type, JsonObject params) {
         super(type, params);
-        climb = J.bool(params, "climb", true);
-        dig = J.bool(params, "dig", true);
-        maxDrop = J.has(params, "maxDrop") ? J.i(params, "maxDrop", 3) : -1;
-        if (J.has(params, "maxDrop") && (maxDrop < 0 || maxDrop > 40)) throw new IllegalArgumentException("maxDrop must be 0..40");
+        travel = new Travel(params);
     }
 
     @Override
     public void start(alu.aiplayer.bot.Bot bot) {
         super.start(bot);
-        nav = new Navigator(bot);
-        nav.terrain(dig, climb);
-        if (maxDrop >= 0) nav.maxDrop(maxDrop);
+        nav = travel.navigator(bot);
         // Not allowed to stack blocks, a walk that finds no way finds out whether stacking them would have done.
-        nav.explainClimbing(!climb);
+        nav.explainClimbing(!travel.climb);
     }
 
     @Override
@@ -43,8 +35,8 @@ abstract class MoveTask extends Task {
         if (nav != null) nav.stop();
     }
 
-    protected void walkTo(int x, int y, int z, int range) {
-        nav.go(Goal.near(x, y, z, range), Rules.NATURAL_ONLY, climb);
+    protected void walkTo(int[] at, int range) {
+        nav.go(Goal.near(at[0], at[1], at[2], range), Rules.NATURAL_ONLY, travel.climb);
     }
 
     /** Why the navigator failed, in words: with climbing not allowed, whether stacking blocks would have done. */
@@ -63,9 +55,10 @@ abstract class MoveTask extends Task {
     protected void failNav() {
         JsonObject detail = nav.failDetail;
         if (nav.failBlock != null || nav.climbingBlocksWouldTake > 0) {
-            if (detail == null) detail = new JsonObject();
-            if (nav.failBlock != null) detail.addProperty("block", nav.failBlock);
-            if (nav.climbingBlocksWouldTake > 0) detail.addProperty("climbingBlocksWouldTake", nav.climbingBlocksWouldTake);
+            detail = Json.put(
+                detail == null ? new JsonObject() : detail,
+                "block", nav.failBlock,
+                "climbingBlocksWouldTake", Json.some(nav.climbingBlocksWouldTake));
         }
         fail(nav.failCode, navProblem(), detail);
     }
@@ -84,9 +77,8 @@ abstract class MoveTask extends Task {
     /** Where the bot is, and what the walk put down to climb on or dug out of the way. */
     @Override
     protected JsonObject summary() {
-        if (bot == null || !bot.online()) return null;
-        JsonObject o = new JsonObject();
-        o.add("block", J.pos(bot.blockX(), bot.blockY(), bot.blockZ()));
+        if (!online()) return null;
+        JsonObject o = Json.of("block", bot.block());
         if (nav != null) nav.changes()
             .addTo(o, bot.player().worldObj);
         return o;

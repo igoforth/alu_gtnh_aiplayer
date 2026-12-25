@@ -8,17 +8,22 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.management.ServerConfigurationManager;
 import net.minecraft.util.ChatComponentText;
+import net.minecraft.world.Teleporter;
+import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.DimensionManager;
 
 import com.google.gson.GsonBuilder;
@@ -30,12 +35,15 @@ import com.mojang.authlib.properties.Property;
 
 import alu.aiplayer.AiPlayerMod;
 import alu.aiplayer.ModConfig;
+import alu.aiplayer.act.ItemFilter;
 import alu.aiplayer.bridge.BridgeServer;
 import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.task.CircuitWatch;
 import alu.aiplayer.task.Task;
 import alu.aiplayer.task.TaskQueue;
 import alu.aiplayer.util.AtomicFile;
 import alu.aiplayer.util.J;
+import alu.aiplayer.world.PlayerView;
 
 /** All bots known to this world: who exists, who is online, and the save file that remembers both. */
 public final class BotManager implements TaskQueue.Listener {
@@ -51,7 +59,7 @@ public final class BotManager implements TaskQueue.Listener {
      * that player again, with what it left in the world save. Null for an entry saved as a bare name: that bot is
      * the offline player of its name.
      */
-    private final Map<String, UUID> retired = new java.util.TreeMap<>();
+    private final Map<String, UUID> retired = new TreeMap<>();
     private File saveFile;
     private boolean dirty;
     private int ticksSinceSave;
@@ -65,7 +73,7 @@ public final class BotManager implements TaskQueue.Listener {
         return t;
     });
     /** Programmed circuits that process tasks with leave set, to be set back once their batch is done. */
-    private final List<alu.aiplayer.task.CircuitWatch> circuitWatches = new ArrayList<>();
+    private final List<CircuitWatch> circuitWatches = new ArrayList<>();
     private int ticksSinceWatch;
 
     public BotManager(ModConfig config, BridgeServer bridge) {
@@ -181,35 +189,31 @@ public final class BotManager implements TaskQueue.Listener {
      * Watches a circuit until its batch is done. One the same bot already watches at that place with the same
      * setting takes the new batch's kinds instead: it sets the circuit back to what it was before both.
      */
-    public void watchCircuit(alu.aiplayer.task.CircuitWatch w, List<alu.aiplayer.act.ItemFilter> usedUp) {
-        alu.aiplayer.task.CircuitWatch into = circuitWatchAt(w.bot, w.dim, w.at);
+    public void watchCircuit(CircuitWatch w, List<ItemFilter> usedUp) {
+        CircuitWatch into = circuitWatchAt(w.bot, w.dim, w.at);
         if (into == null || into.set != w.set) {
             into = w;
             circuitWatches.add(w);
         }
-        for (alu.aiplayer.act.ItemFilter f : usedUp) into.addUsedUp(f);
+        for (ItemFilter f : usedUp) into.addUsedUp(f);
         dirty = true;
     }
 
     /** The circuit this bot is still to set back at that place (a machine, or a multiblock's input bus), if any. */
-    public alu.aiplayer.task.CircuitWatch circuitWatchAt(String bot, int dim, int[] at) {
-        for (alu.aiplayer.task.CircuitWatch w : circuitWatches) if (w.at(bot, dim, at)) return w;
+    public CircuitWatch circuitWatchAt(String bot, int dim, int[] at) {
+        for (CircuitWatch w : circuitWatches) if (w.at(bot, dim, at)) return w;
         return null;
     }
 
     private void checkCircuitWatches() {
         if (circuitWatches.isEmpty()) return;
-        for (alu.aiplayer.task.CircuitWatch w : new ArrayList<>(circuitWatches)) {
+        for (CircuitWatch w : new ArrayList<>(circuitWatches)) {
             JsonObject ended;
             try {
                 ended = w.check();
             } catch (Throwable t) {
                 AiPlayerMod.LOG.warn("Watching the circuit of task {} failed", w.task, t);
-                ended = new JsonObject();
-                ended.addProperty("bot", w.bot);
-                ended.addProperty("task", w.task);
-                ended.addProperty("restored", false);
-                ended.addProperty("reason", "internal error: " + t);
+                ended = Json.of("bot", w.bot, "task", w.task, "restored", false, "reason", "internal error: " + t);
             }
             if (ended == null) continue;
             circuitWatches.remove(w);
@@ -222,16 +226,14 @@ public final class BotManager implements TaskQueue.Listener {
         checkName(name);
         Bot b = find(name);
         if (b != null && b.online()) throw RpcException.badRequest("bot is already online: " + b.name);
-        MinecraftServer server = MinecraftServer.getServer();
-        ServerConfigurationManager scm = server.getConfigurationManager();
-        if (scm.func_152612_a(name) != null) {
-            throw RpcException.denied("a player named " + name + " is online");
-        }
+        if (playerNamed(name) != null) throw RpcException.denied("a player named " + name + " is online");
         if (dim != null && !DimensionManager.isDimensionRegistered(dim)) {
             throw RpcException.badRequest("no such dimension: " + dim);
         }
-        int online = 0;
-        for (Bot other : bots.values()) if (other.online()) online++;
+        long online = bots.values()
+            .stream()
+            .filter(Bot::online)
+            .count();
         if (online >= maxBots()) throw RpcException.denied("at most " + maxBots() + " bots may be online");
         JsonObject checkedSkin = skin == null ? null : validSkin(skin);
         boolean created = b == null;
@@ -304,9 +306,7 @@ public final class BotManager implements TaskQueue.Listener {
         if (renamed) {
             Bot other = find(name);
             if (other != null && other != b) throw RpcException.denied("another bot is named " + other.name);
-            EntityPlayerMP online = MinecraftServer.getServer()
-                .getConfigurationManager()
-                .func_152612_a(name);
+            EntityPlayerMP online = playerNamed(name);
             if (online != null && online != b.player()) throw RpcException.denied("a player named " + name + " is online");
             if (humanPlayedAs(name, b.uuid)) {
                 throw RpcException.denied("a player named " + name + " has already played on this server");
@@ -328,16 +328,11 @@ public final class BotManager implements TaskQueue.Listener {
                 failed = e.getClass()
                     .getSimpleName() + ": " + e.getMessage();
                 b.wantOnline = false;
-                JsonObject data = new JsonObject();
-                data.addProperty("bot", b.name);
-                data.addProperty("reason", "could not log back in: " + failed);
-                bridge.emit("bot.despawned", data);
+                emitBot("bot.despawned", b, "reason", "could not log back in: " + failed);
             }
         }
         save();
-        JsonObject status = b.status();
-        if (failed != null) status.addProperty("rejoinError", failed);
-        return status;
+        return Json.put(b.status(), "rejoinError", failed);
     }
 
     /** The bot is known by the new name from here on: in the map of bots, the circuits it watches, the whitelist. */
@@ -346,7 +341,7 @@ public final class BotManager implements TaskQueue.Listener {
         bots.remove(was.toLowerCase());
         b.name = name;
         bots.put(name.toLowerCase(), b);
-        for (alu.aiplayer.task.CircuitWatch w : circuitWatches) if (w.bot.equals(was)) w.bot = name;
+        for (CircuitWatch w : circuitWatches) if (w.bot.equals(was)) w.bot = name;
         // The whitelist keeps players by UUID; adding it again writes the new name into its entry.
         ServerConfigurationManager scm = MinecraftServer.getServer()
             .getConfigurationManager();
@@ -364,9 +359,7 @@ public final class BotManager implements TaskQueue.Listener {
         checkName(name);
         Bot other = find(name);
         if (other != null) throw RpcException.denied("Another bot is already named " + other.name + ".");
-        if (MinecraftServer.getServer()
-            .getConfigurationManager()
-            .func_152612_a(name) != null) {
+        if (playerNamed(name) != null) {
             throw RpcException.denied("A player named " + name + " is online, so a bot cannot take that name.");
         }
         if (humanPlayedAs(name, null)) {
@@ -378,6 +371,13 @@ public final class BotManager implements TaskQueue.Listener {
     /** How many bots may be online at once: the setting, and never more than {@link #MAX_BOTS}. */
     public int maxBots() {
         return Math.min(MAX_BOTS, config.maxBots);
+    }
+
+    /** The player online under that name, or null. */
+    private static EntityPlayerMP playerNamed(String name) {
+        return MinecraftServer.getServer()
+            .getConfigurationManager()
+            .func_152612_a(name);
     }
 
     private static void checkName(String name) {
@@ -414,10 +414,7 @@ public final class BotManager implements TaskQueue.Listener {
             throw RpcException.badRequest("skin needs both value and signature");
         }
         if (value.length() > 16000 || signature.length() > 2000) throw RpcException.tooLarge("skin data is too long");
-        JsonObject clean = new JsonObject();
-        clean.addProperty("value", value);
-        clean.addProperty("signature", signature);
-        return clean;
+        return Json.of("value", value, "signature", signature);
     }
 
     public void despawn(Bot b) {
@@ -469,10 +466,7 @@ public final class BotManager implements TaskQueue.Listener {
             conn.setPlayerLocation(where.pos[0], where.pos[1], where.pos[2], player.rotationYaw, 0.0F);
         }
         AiPlayerMod.LOG.info("Bot {} is online at {}, {}, {}", b.name, player.posX, player.posY, player.posZ);
-        JsonObject data = new JsonObject();
-        data.addProperty("bot", b.name);
-        if (was != null) data.addProperty("was", was);
-        bridge.emit("bot.spawned", data);
+        emitBot("bot.spawned", b, "was", was);
     }
 
     private void logout(Bot b, String reason, boolean keepTasks) {
@@ -487,32 +481,28 @@ public final class BotManager implements TaskQueue.Listener {
         b.conn = null;
         b.motion.clear();
         if (conn != null) conn.onDisconnect(new ChatComponentText(reason));
-        JsonObject data = new JsonObject();
-        data.addProperty("bot", b.name);
-        data.addProperty("reason", reason);
-        if (rejoin) data.addProperty("rejoin", true);
-        bridge.emit("bot.despawned", data);
+        emitBot("bot.despawned", b, "reason", reason, "rejoin", Json.flag(rejoin));
         dirty = true;
     }
 
     /** Changes dimension without looking for, or building, a portal. The caller sets the position afterwards. */
-    private static final class DirectTeleporter extends net.minecraft.world.Teleporter {
+    private static final class DirectTeleporter extends Teleporter {
 
-        DirectTeleporter(net.minecraft.world.WorldServer world) {
+        DirectTeleporter(WorldServer world) {
             super(world);
         }
 
         @Override
-        public void placeInPortal(net.minecraft.entity.Entity entity, double x, double y, double z, float yaw) {}
+        public void placeInPortal(Entity entity, double x, double y, double z, float yaw) {}
 
         @Override
-        public boolean placeInExistingPortal(net.minecraft.entity.Entity entity, double x, double y, double z,
+        public boolean placeInExistingPortal(Entity entity, double x, double y, double z,
             float yaw) {
             return true;
         }
 
         @Override
-        public boolean makePortal(net.minecraft.entity.Entity entity) {
+        public boolean makePortal(Entity entity) {
             return true;
         }
 
@@ -537,39 +527,22 @@ public final class BotManager implements TaskQueue.Listener {
 
     // ---- events ---------------------------------------------------------------------------------------------
 
-    void emitBot(String event, Bot b) {
-        JsonObject data = new JsonObject();
-        data.addProperty("bot", b.name);
-        bridge.emit(event, data);
+    /** Tells the brain of something about a bot: {bot} and the pairs given. */
+    void emitBot(String event, Bot b, Object... pairs) {
+        bridge.emit(event, Json.put(Json.of("bot", b.name), pairs));
     }
 
     void emitWhisper(Bot b, String from, String message) {
-        JsonObject data = new JsonObject();
-        data.addProperty("bot", b.name);
-        data.addProperty("from", from);
-        data.addProperty("message", message);
-        net.minecraft.entity.player.EntityPlayerMP speaker = net.minecraft.server.MinecraftServer.getServer()
-            .getConfigurationManager()
-            .func_152612_a(from);
+        EntityPlayerMP speaker = playerNamed(from);
         // Another bot whispering: the brain must not be woken by it, or two bots answer each other forever.
-        data.addProperty("isBot", speaker != null && isBot(speaker));
-        if (speaker != null && !isBot(speaker)) data.add("speaker", alu.aiplayer.world.PlayerView.describe(speaker));
-        bridge.emit("whisper", data);
-    }
-
-    void emitBotMessage(Bot b, String text) {
-        JsonObject data = new JsonObject();
-        data.addProperty("bot", b.name);
-        data.addProperty("text", text);
-        bridge.emit("bot.message", data);
+        boolean bot = speaker != null && isBot(speaker);
+        JsonObject seen = speaker == null || bot ? null : PlayerView.describe(speaker);
+        emitBot("whisper", b, "from", from, "message", message, "isBot", bot, "speaker", seen);
     }
 
     @Override
     public void onTaskUpdate(Bot bot, Task task) {
-        JsonObject data = new JsonObject();
-        data.addProperty("bot", bot.name);
-        data.add("task", task.info());
-        bridge.emit("task.update", data);
+        emitBot("task.update", bot, "task", task.info());
     }
 
     @Override
@@ -669,7 +642,7 @@ public final class BotManager implements TaskQueue.Listener {
         JsonArray watches = J.array(root, "circuitWatches");
         if (watches != null) for (JsonElement e : watches) {
             try {
-                circuitWatches.add(alu.aiplayer.task.CircuitWatch.load(e.getAsJsonObject()));
+                circuitWatches.add(CircuitWatch.load(e.getAsJsonObject()));
             } catch (RuntimeException bad) {
                 AiPlayerMod.LOG.warn("Dropping an unreadable circuit watch: {}", e, bad);
             }
@@ -687,34 +660,24 @@ public final class BotManager implements TaskQueue.Listener {
         if (saveFile == null) return;
         JsonArray list = new JsonArray();
         for (Bot b : bots.values()) {
-            JsonObject o = new JsonObject();
-            o.addProperty("name", b.name);
-            o.addProperty("uuid", b.uuid.toString());
-            o.addProperty("online", b.wantOnline);
-            o.addProperty("invulnerable", b.invulnerable);
-            o.addProperty("hunger", b.hunger);
-            if (b.skin != null) o.add("skin", b.skin);
-            o.add("tasks", b.tasks.save());
-            list.add(o);
+            list.add(
+                Json.of(
+                    "name", b.name,
+                    "uuid", b.uuid.toString(),
+                    "online", b.wantOnline,
+                    "invulnerable", b.invulnerable,
+                    "hunger", b.hunger,
+                    "skin", b.skin,
+                    "tasks", b.tasks.save()));
         }
-        JsonObject root = new JsonObject();
-        root.add("bots", list);
         JsonArray gone = new JsonArray();
         for (Map.Entry<String, UUID> e : retired.entrySet()) {
             // An entry without a UUID is written back as the bare name, the form every version reads.
-            if (e.getValue() == null) {
-                gone.add(J.prim(e.getKey()));
-                continue;
-            }
-            JsonObject r = new JsonObject();
-            r.addProperty("name", e.getKey());
-            r.addProperty("uuid", e.getValue().toString());
-            gone.add(r);
+            gone.add(e.getValue() == null ? J.prim(e.getKey()) : Json.of("name", e.getKey(), "uuid", e.getValue().toString()));
         }
-        root.add("retired", gone);
         JsonArray watches = new JsonArray();
-        for (alu.aiplayer.task.CircuitWatch w : circuitWatches) watches.add(w.save());
-        if (watches.size() > 0) root.add("circuitWatches", watches);
+        for (CircuitWatch w : circuitWatches) watches.add(w.save());
+        JsonObject root = Json.of("bots", list, "retired", gone, "circuitWatches", Json.some(watches));
         File file = saveFile;
         byte[] bytes = new GsonBuilder().setPrettyPrinting()
             .create()
@@ -753,8 +716,9 @@ public final class BotManager implements TaskQueue.Listener {
     }
 
     public List<JsonObject> briefs() {
-        List<JsonObject> out = new ArrayList<>();
-        for (Bot b : bots.values()) out.add(b.brief());
-        return out;
+        return bots.values()
+            .stream()
+            .map(Bot::brief)
+            .collect(Collectors.toList());
     }
 }

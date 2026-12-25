@@ -1,16 +1,20 @@
 package alu.aiplayer.task;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.world.World;
@@ -22,9 +26,11 @@ import alu.aiplayer.act.ContainerSession;
 import alu.aiplayer.act.Digger;
 import alu.aiplayer.act.Inventories;
 import alu.aiplayer.act.ItemFilter;
+import alu.aiplayer.act.Orientation;
 import alu.aiplayer.act.Placer;
 import alu.aiplayer.act.Reach;
 import alu.aiplayer.bot.Bot;
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.nav.Goal;
 import alu.aiplayer.nav.NavWorld;
 import alu.aiplayer.nav.Navigator;
@@ -74,9 +80,14 @@ abstract class AreaTask extends Task {
     protected int removed;
     protected int placed;
     private int alreadyMatches;
-    private final boolean travelDig;
-    private final boolean travelClimb;
-    private final int travelMaxDrop;
+    protected final Travel travel;
+    /** The box an area task works in. */
+    protected int x1, y1, z1, x2, y2, z2;
+    /** The cells still to place, those that had nothing to go against yet, and the one being worked on. */
+    protected List<int[]> targets = new ArrayList<>();
+    protected List<int[]> deferred = new ArrayList<>();
+    protected boolean progressSinceDeferral;
+    protected int[] current;
     /** Compatibility fields for the last completed sweep only; history below retains earlier observations. */
     private JsonArray remainingDrops = new JsonArray();
     private String collectionProblem;
@@ -114,10 +125,7 @@ abstract class AreaTask extends Task {
 
     AreaTask(String type, JsonObject params) {
         super(type, params);
-        travelDig = J.bool(params, "dig", true);
-        travelClimb = J.bool(params, "climb", true);
-        travelMaxDrop = J.has(params, "maxDrop") ? J.i(params, "maxDrop", 3) : -1;
-        if (J.has(params, "maxDrop") && (travelMaxDrop < 0 || travelMaxDrop > 40)) throw new IllegalArgumentException("maxDrop must be 0..40");
+        travel = new Travel(params);
         dropoff = Params.posList(params, "dropoff");
         supply = Params.posList(params, "supply");
         overflow = J.str(params, "overflow", "fail");
@@ -129,10 +137,8 @@ abstract class AreaTask extends Task {
     @Override
     public void start(Bot bot) {
         super.start(bot);
-        nav = new Navigator(bot);
-        nav.terrain(travelDig, travelClimb);
+        nav = travel.navigator(bot);
         nav.explainClimbing(true);
-        if (travelMaxDrop >= 0) nav.maxDrop(travelMaxDrop);
         nav.interaction(false);
         digger = new Digger(bot, nav.maxDrop());
     }
@@ -149,25 +155,89 @@ abstract class AreaTask extends Task {
         return NavWorld.key(x, y, z);
     }
 
-    protected void skip(int x, int y, int z, String reason) {
-        if ("unreachable".equals(reason)) reason = why(x, y, z, reason);
-        gaveUp.add(key(x, y, z));
+    protected static long key(int[] c) {
+        return key(c[0], c[1], c[2]);
+    }
+
+    protected void skip(int[] c, String reason) {
+        if ("unreachable".equals(reason)) reason = why(c, reason);
+        gaveUp.add(key(c));
         skipCounts.merge(reason, 1, Integer::sum);
-        if (skipExamples.size() < 12) {
-            JsonObject o = J.pos(x, y, z);
-            o.addProperty("reason", reason);
-            skipExamples.add(o);
-        }
+        if (skipExamples.size() < 12) skipExamples.add(Json.put(Json.pos(c), "reason", J.prim(reason)));
+    }
+
+    private Act skipped(int[] c, String reason) {
+        skip(c, reason);
+        return Act.SKIPPED;
     }
 
     protected void countSkip(String reason, int n) {
         if (n > 0) skipCounts.merge(reason, n, Integer::sum);
     }
 
+    // ---- the area -------------------------------------------------------------------------------------------
+
+    /** The box between two corners, its heights kept within {@code least} and {@code most}. */
+    protected final void setBox(int ax, int ay, int az, int bx, int by, int bz, int least, int most) {
+        x1 = Math.min(ax, bx);
+        x2 = Math.max(ax, bx);
+        y1 = Math.max(least, Math.min(ay, by));
+        y2 = Math.min(most, Math.max(ay, by));
+        z1 = Math.min(az, bz);
+        z2 = Math.max(az, bz);
+    }
+
+    private static final int MAX_VOLUME = 32768;
+
+    /** The box between the corners x1, y1, z1 and x2, y2, z2 of the params. */
+    protected final void readBox(int least, int most) {
+        setBox(
+            J.reqCoord(params, "x1"),
+            J.reqHeight(params, "y1"),
+            J.reqCoord(params, "z1"),
+            J.reqCoord(params, "x2"),
+            J.reqHeight(params, "y2"),
+            J.reqCoord(params, "z2"),
+            least,
+            most);
+        long volume = ((long) x2 - x1 + 1) * ((long) y2 - y1 + 1) * ((long) z2 - z1 + 1);
+        if (volume > MAX_VOLUME) throw new IllegalArgumentException("the box holds " + volume + " cells; the limit is " + MAX_VOLUME);
+    }
+
+    protected final boolean inBox(int x, int y, int z) {
+        return x >= x1 && x <= x2 && y >= y1 && y <= y2 && z >= z1 && z <= z2;
+    }
+
+    /** Close enough that the whole area is loaded and the first target is a short walk. */
+    private int approachRange() {
+        return Math.max(4, Math.max(x2 - x1, z2 - z1) / 2 + 6);
+    }
+
+    /** Sets out for the area. */
+    protected final void approach(NavWorld.BreakRule along) {
+        phase = "going to the area";
+        nav.go(Goal.column((x1 + x2) / 2, (z1 + z2) / 2, approachRange()), along);
+    }
+
+    /** Returns true once the bot is at the area. Fails the task if it cannot get near. */
+    protected final boolean atArea() {
+        // The bot may ignore height here: it only has to be near enough for the chunks to be loaded.
+        int dx = bot.blockX() - (x1 + x2) / 2, dz = bot.blockZ() - (z1 + z2) / 2;
+        int r = approachRange();
+        if (dx * dx + dz * dz <= r * r) {
+            nav.stop();
+            return true;
+        }
+        Navigator.Status st = nav.tick();
+        if (st == Navigator.Status.FAILED) fail(nav, "cannot get to the area: ");
+        return st == Navigator.Status.ARRIVED;
+    }
+
     // ---- one cell -------------------------------------------------------------------------------------------
 
     /** Digs out one cell, walking within reach first if need be. Call every tick until it is not BUSY. */
-    protected Act digCell(int x, int y, int z) {
+    protected Act digCell(int[] c) {
+        int x = c[0], y = c[1], z = c[2];
         EntityPlayerMP p = bot.player();
         World w = p.worldObj;
         if (p.isInWater()) bot.motion.jump = true;
@@ -183,7 +253,7 @@ abstract class AreaTask extends Task {
                 bot.forgetScaffold(x, y, z);
                 return Act.OK;
             }
-            return digFailed(x, y, z);
+            return digFailed(c);
         }
         if (walking) {
             Navigator.Status st = nav.tick();
@@ -198,8 +268,8 @@ abstract class AreaTask extends Task {
             walking = false;
             if (footingGoal != null) {
                 footingGoal = null;
-                if (st == Navigator.Status.FAILED) return keepFooting(x, y, z, digger.failMessage + "; no reachable safe stance");
-            } else if (st == Navigator.Status.FAILED) return walkFailed(x, y, z);
+                if (st == Navigator.Status.FAILED) return keepFooting(c, digger.failMessage + "; no reachable safe stance");
+            } else if (st == Navigator.Status.FAILED) return walkFailed(c);
         }
         if (w.blockExists(x, y, z)) {
             Block block = w.getBlock(x, y, z);
@@ -208,10 +278,7 @@ abstract class AreaTask extends Task {
             String why = untouchable(w, x, y, z, block);
             if ("has contents".equals(why) && named(x, y, z)) why = null;
             if (why == null && nextToLava(w, x, y, z)) why = "next to lava";
-            if (why != null) {
-                skip(x, y, z, why);
-                return Act.SKIPPED;
-            }
+            if (why != null) return skipped(c, why);
             if (Reach.canReach(p, x, y, z)) {
                 diggingBlock = block;
                 diggingMeta = w.getBlockMetadata(x, y, z);
@@ -235,9 +302,7 @@ abstract class AreaTask extends Task {
     private int diggingMeta;
     private boolean diggingOwnClimbingBlock;
 
-    /** Kinds of block that turned out to need a tool the bot does not carry. */
-    protected final Set<String> noToolFor = new HashSet<>();
-    /** For each of those, the reason as written in the result (what tool it needs). */
+    /** Kinds of block that turned out to need a tool the bot does not carry, with the reason as written in the result. */
     protected final Map<String, String> noToolWhy = new HashMap<>();
 
     /**
@@ -248,46 +313,36 @@ abstract class AreaTask extends Task {
         return true;
     }
 
-    private Act digFailed(int x, int y, int z) {
+    private Act digFailed(int[] c) {
         String code = digger.failCode;
         if (Digger.UNSAFE_FOOTING.equals(code)) {
-            long cell = key(x, y, z);
-            if (lastFootingCell != cell) {
-                lastFootingCell = cell;
-                footingTrips = 0;
-            }
-            if (++footingTrips > MAX_ATTEMPTS_PER_CELL) {
-                return keepFooting(x, y, z, digger.failMessage + "; could not stay on safe footing");
-            }
+            footingTrips = lastFootingCell == key(c) ? footingTrips + 1 : 1;
+            lastFootingCell = key(c);
+            if (footingTrips > MAX_ATTEMPTS_PER_CELL) return keepFooting(c, digger.failMessage + "; could not stay on safe footing");
             // Walk to existing footing; don't consume filler or dig a different block to escape this one.
-            footingGoal = Goal.besideFooting(bot, x, y, z, nav.maxDrop());
+            footingGoal = Goal.besideFooting(bot, c[0], c[1], c[2], nav.maxDrop());
             nav.go(footingGoal, Rules.NO_BREAK, false);
             walking = true;
             return Act.BUSY;
         }
         if ("no_tool".equals(code) && !stopsWithoutTool()) {
-            noToolFor.add(digger.failBlock);
             String why = "no tool for " + digger.failBlock + needsWords(digger.failNeeds);
             noToolWhy.put(digger.failBlock, why);
-            skip(x, y, z, why);
-            return Act.SKIPPED;
+            return skipped(c, why);
         }
         if ("no_tool".equals(code) || "denied".equals(code)) {
-            JsonObject detail = "denied".equals(code) ? bot.refusalDetail(x, y, z) : J.pos(x, y, z);
-            detail.addProperty("block", digger.failBlock);
-            if ("no_tool".equals(code) && digger.failNeeds != null) detail.add("needs", digger.failNeeds);
+            JsonObject detail = "denied".equals(code) ? bot.refusalDetail(c[0], c[1], c[2]) : Json.pos(c);
+            Json.put(detail, "block", J.prim(digger.failBlock), "needs", "no_tool".equals(code) ? digger.failNeeds : null);
             fail(code, digger.failMessage, detail);
             return Act.FAILED;
         }
         if ("out_of_reach".equals(code)) return Act.BUSY; // moved since the check; the next tick walks closer
-        skip(x, y, z, code == null ? "failed" : code);
-        return Act.SKIPPED;
+        return skipped(c, code == null ? "failed" : code);
     }
 
-    private Act keepFooting(int x, int y, int z, String reason) {
-        cellWhy.put(key(x, y, z), reason); // also explains a climbing block left standing during cleanup
-        skip(x, y, z, reason);
-        return Act.SKIPPED;
+    private Act keepFooting(int[] c, String reason) {
+        cellWhy.put(key(c), reason); // also explains a climbing block left standing during cleanup
+        return skipped(c, reason);
     }
 
     /** " (needs tool class "wrench" level 2)", for a skip reason; empty when the block names no tool class. */
@@ -298,13 +353,11 @@ abstract class AreaTask extends Task {
                 .getAsInt() + ")";
     }
 
-    private Act walkFailed(int x, int y, int z) {
-        cellWhy.put(key(x, y, z), nav.failCode + ": " + nav.failMessage);
+    private Act walkFailed(int[] c) {
+        cellWhy.put(key(c), nav.failCode + ": " + nav.failMessage);
         // Running out of blocks to climb with only means this cell is too high; a missing tool stops everything.
         if ("no_tool".equals(nav.failCode) && stopsWithoutTool()) {
-            JsonObject detail = J.pos(x, y, z);
-            if (nav.failBlock != null) detail.addProperty("block", nav.failBlock);
-            fail(nav.failCode, nav.failMessage, detail);
+            fail(nav.failCode, nav.failMessage, Json.put(Json.pos(c), "block", nav.failBlock));
             return Act.FAILED;
         }
         return Act.UNREACHABLE;
@@ -339,15 +392,9 @@ abstract class AreaTask extends Task {
         int best = -1;
         for (int dx = -4; dx <= 4; dx += 2) {
             for (int dz = -4; dz <= 4; dz += 2) {
-                int cx = x + dx, cz = z + dz;
+                final int cx = x + dx, cz = z + dz;
                 if (!w.blockExists(cx, 64, cz)) continue;
-                Long k = key(cx, 0, cz);
-                Integer g = groundCache.get(k);
-                if (g == null) {
-                    g = WorldQueries.surfaceY(w, cx, cz);
-                    groundCache.put(k, g);
-                }
-                best = Math.max(best, g);
+                best = Math.max(best, groundCache.computeIfAbsent(key(cx, 0, cz), k -> WorldQueries.surfaceY(w, cx, cz)));
             }
         }
         return best;
@@ -357,11 +404,6 @@ abstract class AreaTask extends Task {
         return attempts.merge(key(x, y, z), 1, Integer::sum);
     }
 
-    /** Places one block, walking within reach (and out of the way) first if need be. */
-    protected Act placeCell(int x, int y, int z, ItemFilter item) {
-        return placeCell(x, y, z, item, -1);
-    }
-
     /**
      * Why cells could not be done, beyond the plain words: kept per cell for the ones a task gives up on at the end
      * (nothing to place against, unreachable), so the result says what a cell that must face a certain way needed.
@@ -369,30 +411,26 @@ abstract class AreaTask extends Task {
     private final Map<Long, String> cellWhy = new HashMap<>();
 
     /** What went wrong with this cell, in words, or {@code plain} when nothing more is known. */
-    protected String why(int x, int y, int z, String plain) {
-        String w = cellWhy.get(key(x, y, z));
-        return w == null ? plain : w;
+    protected String why(int[] c, String plain) {
+        return cellWhy.getOrDefault(key(c), plain);
     }
 
     /** Placed blocks that came out with another meta than the one wanted: {x, y, z, want, got}. */
     private final JsonArray cameOut = new JsonArray();
     private int cameOutCount;
 
-    private void cameOut(int x, int y, int z, int want, int got, String why) {
+    private void cameOut(int[] c, int want, int got, String why) {
         cameOutCount++;
-        if (cameOut.size() >= 12) return;
-        JsonObject o = J.pos(x, y, z);
-        o.addProperty("want", want);
-        o.addProperty("got", got);
-        if (why != null) o.addProperty("why", why);
-        cameOut.add(o);
+        if (cameOut.size() < 12) cameOut.add(Json.put(Json.pos(c), "want", want, "got", got, "why", why));
     }
 
     /**
      * Places one block that has to come out with meta {@code want} (-1: any): the bot stands where its look and
      * the face it clicks give that meta. A cell where no click can give it is skipped with the reason.
      */
-    protected Act placeCell(int x, int y, int z, ItemFilter item, int want) {
+    protected Act placeCell(int[] c, ItemFilter item, int want) {
+        int x = c[0], y = c[1], z = c[2];
+        World w = bot.player().worldObj;
         EntityPlayerMP p = bot.player();
         if (p.isInWater()) bot.motion.jump = true;
         if (cooldown > 0) {
@@ -403,7 +441,7 @@ abstract class AreaTask extends Task {
             Navigator.Status st = nav.tick();
             if (st == Navigator.Status.WORKING) return Act.BUSY;
             walking = false;
-            if (st == Navigator.Status.FAILED) return walkFailed(x, y, z);
+            if (st == Navigator.Status.FAILED) return walkFailed(c);
         }
         if (recentre > 0) {
             // Standing with a shoulder in the target cell: shuffle back to the middle of the bot's own cell.
@@ -420,18 +458,15 @@ abstract class AreaTask extends Task {
         Placer.Result r;
         Placer.Facing facing = new Placer.Facing();
         if (want >= 0) {
-            World w = p.worldObj;
             if (w.blockExists(x, y, z) && !Placer.isReplaceable(w, x, y, z)
                 && w.getBlockMetadata(x, y, z) != want
                 && using != null
-                && w.getBlock(x, y, z) == alu.aiplayer.act.Orientation.blockOf(using.getItem())) {
-                skip(x, y, z, "the same block is already there, as /" + w.getBlockMetadata(x, y, z) + " (not /" + want + ")");
-                return Act.SKIPPED;
+                && w.getBlock(x, y, z) == Orientation.blockOf(using.getItem())) {
+                return skipped(c, "the same block is already there, as /" + w.getBlockMetadata(x, y, z) + " (not /" + want + ")");
             }
             r = Placer.placeAs(bot, x, y, z, item, want, facing, placeFromAbove && bot.blockY() < y);
         } else if (placeFromAbove && bot.blockY() < y) {
             // Standing too low. Find out what a walk up there would be for before setting off.
-            World w = p.worldObj;
             if (!w.blockExists(x, y, z)) r = Placer.Result.OUT_OF_REACH;
             else if (!Placer.isReplaceable(w, x, y, z)) r = Placer.Result.OCCUPIED;
             else if (Inventories.find(p, item) < 0) r = Placer.Result.NO_ITEM;
@@ -440,13 +475,9 @@ abstract class AreaTask extends Task {
         } else {
             r = Placer.place(bot, x, y, z, item);
         }
-        if (r == Placer.Result.IN_THE_WAY && (bot.blockX() != x || bot.blockZ() != z) && recentred < 3) {
-            recentred++;
-            recentre = 6;
-            return Act.BUSY;
-        }
         // Off the middle of its cell the look from there is not quite the one the way needs: to the middle first.
-        if (r == Placer.Result.OFF_CENTRE && recentred < 3) {
+        boolean aside = r == Placer.Result.OFF_CENTRE || r == Placer.Result.IN_THE_WAY && (bot.blockX() != x || bot.blockZ() != z);
+        if (aside && recentred < 3) {
             recentred++;
             recentre = 6;
             return Act.BUSY;
@@ -458,58 +489,47 @@ abstract class AreaTask extends Task {
                 placed++;
                 if (using != null) placedItems.add(using, 1);
                 cooldown = PLACE_COOLDOWN;
-                if (r == Placer.Result.WRONG) cameOut(x, y, z, want, facing.got, facing.why);
+                if (r == Placer.Result.WRONG) cameOut(c, want, facing.got, facing.why);
                 return Act.OK;
             case OCCUPIED: {
-                World w = p.worldObj;
                 Block there = w.getBlock(x, y, z);
                 int meta = w.getBlockMetadata(x, y, z);
                 // A named placement is satisfied only by the requested block/variant, not any obstruction.
                 // For mod items with unknown placement mapping, report the occupied cell rather than guess.
-                Block requested = alu.aiplayer.act.Orientation.blockOf(item.item);
-                boolean same = requested != null && requested == there;
-                if (same && want >= 0) same = meta == want;
-                else if (same && item.meta >= 0) {
-                    try { same = meta == alu.aiplayer.act.Orientation.placedMeta(item.item, item.meta); }
-                    catch (Throwable t) { same = false; }
-                }
+                boolean same = Orientation.blockOf(item.item) == there
+                    && (want >= 0 ? meta == want : item.meta < 0 || meta == placedMeta(item.item, item.meta, -1));
                 if (same) {
                     alreadyMatches++;
                     return Act.OK;
                 }
-                skip(x, y, z, "occupied by " + Names.blockId(there) + "/" + meta + "; not replaced");
-                return Act.SKIPPED;
+                return skipped(c, "occupied by " + Names.blockId(there) + "/" + meta + "; not replaced");
             }
             case NO_ITEM:
                 return Act.NEED_MATERIAL;
             case NO_WAY:
-                skip(x, y, z, facing.why);
-                return Act.SKIPPED;
+                return skipped(c, facing.why);
             case NO_SUPPORT:
-                if (facing.why != null) cellWhy.put(key(x, y, z), facing.why);
+                if (facing.why != null) cellWhy.put(key(c), facing.why);
                 return Act.SKIPPED;
             case REJECTED:
                 if (bot.placementWasRefused()) {
                     fail("denied", bot.refused("placing a block at (" + x + "," + y + "," + z + ")"), bot.refusalDetail(x, y, z));
                     return Act.FAILED;
                 }
-                if (bump(x, y, z) >= 2) {
-                    skip(x, y, z, "rejected");
-                    return Act.SKIPPED;
-                }
+                if (bump(x, y, z) >= 2) return skipped(c, "rejected");
                 cooldown = PLACE_COOLDOWN;
                 return Act.BUSY;
             default: // OUT_OF_REACH, IN_THE_WAY, OFF_CENTRE
-                cellWhy.put(key(x, y, z), r == Placer.Result.IN_THE_WAY ? "the bot occupies the target cell; could not find a clear placement position"
+                cellWhy.put(key(c), r == Placer.Result.IN_THE_WAY ? "the bot occupies the target cell; could not find a clear placement position"
                     : r == Placer.Result.OFF_CENTRE ? "could not align with the required placement position" : "out of reach from the current position");
                 if (bump(x, y, z) > MAX_ATTEMPTS_PER_CELL) return Act.UNREACHABLE;
                 Goal goal = null;
                 if (want >= 0 && using != null) {
-                    goal = Placer.facingGoal(p.worldObj, x, y, z, using, want, placeFromAbove);
+                    goal = Placer.facingGoal(w, x, y, z, using, want, placeFromAbove);
                     if (goal != null) {
-                        String look = Placer.lookNeeded(p.worldObj, x, y, z, using, want);
+                        String look = Placer.lookNeeded(w, x, y, z, using, want);
                         cellWhy.put(
-                            key(x, y, z),
+                            key(c),
                             "unreachable: found nowhere to stand that is in reach and gives /" + want
                                 + (look == null ? "" : " (" + look + ")")
                                 + (placeFromAbove ? ", with the feet no lower than the block" : ""));
@@ -520,6 +540,62 @@ abstract class AreaTask extends Task {
                 walking = true;
                 return Act.BUSY;
         }
+    }
+
+    /** The meta a block placed from this item gets, as far as that can be foreseen. */
+    private static int placedMeta(Item item, int meta, int otherwise) {
+        try {
+            return Orientation.placedMeta(item, meta);
+        } catch (Throwable t) {
+            return otherwise;
+        }
+    }
+
+    /**
+     * For a block that must come out as {@code want} when the variant of its item was left to the bot: the one whose
+     * clicks can give that meta in this cell. Null, the reason told to {@code refuse}, when no variant can; a block
+     * whose placing code the body cannot foresee keeps "any variant".
+     */
+    protected ItemFilter variant(ItemFilter any, int want, int[] c, String where, Consumer<String> refuse) {
+        Block b = Orientation.blockOf(any.item);
+        if (b == null || Orientation.rule(b) == Orientation.Rule.UNKNOWN) return any;
+        World w = bot.player().worldObj;
+        int d = Orientation.damageFor(w, c[0], c[1], c[2], any.item, want);
+        if (d >= 0) return new ItemFilter(any.id, d, -1);
+        Set<Integer> can = Orientation
+            .allOutcomes(Orientation.rule(b), Orientation.ways(w, c[0], c[1], c[2], b, placedMeta(any.item, 0, 0)));
+        refuse.accept(
+            "no variant of " + any.id + " can come out as /" + want + where + " (" + any.id + ":0 comes out as " + Orientation.metas(can) + ")");
+        return null;
+    }
+
+    /** Placing the current cell is over, one way or the other. A cell with nothing to go against waits for a neighbour. */
+    protected final void settle(Act a) {
+        if (a == Act.UNREACHABLE) skip(current, "unreachable");
+        if (a == Act.OK) progressSinceDeferral = true;
+        else if (!gaveUp.contains(key(current))) deferred.add(current);
+        current = null;
+    }
+
+    protected String unsupported(int[] cell) {
+        return why(cell, "nothing to place against");
+    }
+
+    /** Makes the next cell to place the current one. False when there is none left that can be placed. */
+    protected final boolean nextTarget() {
+        if (targets.isEmpty()) {
+            if (deferred.isEmpty() || !progressSinceDeferral) {
+                for (int[] d : deferred) skip(d, unsupported(d));
+                deferred.clear();
+                return false;
+            }
+            // Blocks that had nothing to go against may have neighbours now.
+            targets = deferred;
+            deferred = new ArrayList<>();
+            progressSinceDeferral = false;
+        }
+        current = takeNearest(targets, true);
+        return true;
     }
 
     /** What the placed blocks were placed from, by kind: the variants that actually went in. */
@@ -560,12 +636,14 @@ abstract class AreaTask extends Task {
             if (collector.tick()) return true;
             remainingDrops = collector.remaining();
             collectionProblem = collector.failCode == null ? null : collector.failCode + ": " + collector.failMessage;
-            collecting.addProperty("observedAt", System.currentTimeMillis());
-            collecting.addProperty("pickedUpStacks", collector.picked);
-            collecting.add("remaining", remainingDrops);
-            if (collectionProblem != null) collecting.addProperty("problem", collectionProblem);
-            if (collector.disappeared > 0) collecting.addProperty("disappearedTargets", collector.disappeared);
-            collectionSweeps.add(collecting);
+            collectionSweeps.add(
+                Json.put(
+                    collecting,
+                    "observedAt", System.currentTimeMillis(),
+                    "pickedUpStacks", collector.picked,
+                    "remaining", remainingDrops,
+                    "problem", collectionProblem,
+                    "disappearedTargets", Json.some(collector.disappeared)));
             collecting = null;
             collector = null;
         }
@@ -612,8 +690,8 @@ abstract class AreaTask extends Task {
     private void beginTrip() {
         int[] at = (tripIsDropoff ? dropoff : supply).get(tripIndex);
         // The task's own permissions also apply while fetching material or unloading.
-        trip = new ContainerTrip(bot, at[0], at[1], at[2], travelDig);
-        if (travelMaxDrop >= 0) trip.maxDrop(travelMaxDrop);
+        trip = new ContainerTrip(bot, at, travel.dig);
+        travel.limitDrop(trip.nav);
         if (tripIsDropoff) {
             trip.session.deposit(dropPlan(dropKeep));
             return;
@@ -687,12 +765,8 @@ abstract class AreaTask extends Task {
      */
     protected boolean relieveInventory(final Set<String> keep) {
         if (!dropoff.isEmpty()) {
-            startDropoff(keep, new Runnable() {
-
-                @Override
-                public void run() {
-                    if (inventoryFull()) fail("inventory_full", "the drop-off trip did not free any space");
-                }
+            startDropoff(keep, () -> {
+                if (inventoryFull()) fail("inventory_full", "the drop-off trip did not free any space");
             });
             return true;
         }
@@ -710,24 +784,24 @@ abstract class AreaTask extends Task {
         beginTrip();
     }
 
-    /** Fetches items from the supply containers. Returns false (and fails the task) if none were given. */
-    protected boolean startSupply(List<ItemFilter> want, String missingMessage, JsonObject detail) {
+    /** Fetches items from the supply containers. Fails the task if none were given. */
+    protected void startSupply(List<ItemFilter> want, String missingMessage, JsonObject detail) {
         if (supply.isEmpty()) {
             fail("no_material", missingMessage, detail);
-            return false;
+            return;
         }
-        final int before = countAll(want);
-        final String msg = missingMessage;
-        final JsonObject det = detail;
-        fetch(want, new Runnable() {
-
-            @Override
-            public void run() {
-                // Nothing gained from any supply chest: the material is simply not there.
-                if (countAll(supplyWant) <= before) fail("no_material", msg, det);
-            }
+        int before = countAll(want);
+        fetch(want, () -> {
+            // Nothing gained from any supply chest: the material is simply not there.
+            if (countAll(supplyWant) <= before) fail("no_material", missingMessage, detail);
         });
-        return true;
+    }
+
+    /** The same for one kind. */
+    protected void startSupply(ItemFilter item, int missing, String missingMessage) {
+        List<ItemFilter> want = new ArrayList<>();
+        want.add(new ItemFilter(item.id, item.meta, missing));
+        startSupply(want, missingMessage, Json.of("item", item.toJson(), "missing", missing));
     }
 
     /**
@@ -754,24 +828,23 @@ abstract class AreaTask extends Task {
     /** Starts picking up the drops lying in and around a box. */
     protected void sweep(int x1, int y1, int z1, int x2, int y2, int z2) {
         beginCollection("work_drops", AxisAlignedBB.getBoundingBox(x1 - 3, y1 - 2, z1 - 3, x2 + 4, y2 + 3, z2 + 4),
-            20 * 90, travelClimb);
+            20 * 90, travel.climb);
     }
 
     /** Each sweep observes one box at one time, not the whole task's current remainder. */
     private void beginCollection(String kind, AxisAlignedBB box, int ticks, boolean climb) {
-        collecting = new JsonObject();
-        collecting.addProperty("kind", kind);
-        collecting.addProperty("dim", bot.player().dimension);
-        JsonObject bounds = new JsonObject();
-        bounds.addProperty("minX", box.minX);
-        bounds.addProperty("minY", box.minY);
-        bounds.addProperty("minZ", box.minZ);
-        bounds.addProperty("maxX", box.maxX);
-        bounds.addProperty("maxY", box.maxY);
-        bounds.addProperty("maxZ", box.maxZ);
-        collecting.add("bounds", bounds);
-        collector = new Collector(bot, box, travelDig ? rule : Rules.NO_BREAK, ticks, climb);
-        if (travelMaxDrop >= 0) collector.maxDrop(travelMaxDrop);
+        collecting = Json.of(
+            "kind", kind,
+            "dim", bot.player().dimension,
+            "bounds", Json.of(
+                "minX", box.minX,
+                "minY", box.minY,
+                "minZ", box.minZ,
+                "maxX", box.maxX,
+                "maxY", box.maxY,
+                "maxZ", box.maxZ));
+        collector = new Collector(bot, box, travel.dig ? rule : Rules.NO_BREAK, ticks, climb);
+        travel.limitDrop(collector.nav);
     }
 
     // ---- tidying up -----------------------------------------------------------------------------------------
@@ -780,8 +853,7 @@ abstract class AreaTask extends Task {
     private int[] tidyCurrent;
     /** Climbing blocks taken down while tidying, and the box they were in. */
     private int tidiedDown;
-    private int tx1 = Integer.MAX_VALUE, ty1 = Integer.MAX_VALUE, tz1 = Integer.MAX_VALUE, tx2 = Integer.MIN_VALUE,
-        ty2 = Integer.MIN_VALUE, tz2 = Integer.MIN_VALUE;
+    private AxisAlignedBB tidied;
     /** Climbing blocks carried when tidying began; after the drops are swept up, how many did not come back. */
     private int fillerBeforeTidying;
     private boolean tidySwept;
@@ -819,17 +891,13 @@ abstract class AreaTask extends Task {
         }
         if (tidyCurrent != null) {
             int[] c = tidyCurrent;
-            Act a = digCell(c[0], c[1], c[2]);
+            Act a = digCell(c);
             if (a == Act.BUSY || a == Act.FAILED) return true;
             if (a == Act.OK) {
                 bot.forgetScaffold(c[0], c[1], c[2]);
                 tidiedDown++;
-                tx1 = Math.min(tx1, c[0]);
-                ty1 = Math.min(ty1, c[1]);
-                tz1 = Math.min(tz1, c[2]);
-                tx2 = Math.max(tx2, c[0]);
-                ty2 = Math.max(ty2, c[1]);
-                tz2 = Math.max(tz2, c[2]);
+                AxisAlignedBB cell = AxisAlignedBB.getBoundingBox(c[0], c[1], c[2], c[0], c[1], c[2]);
+                tidied = tidied == null ? cell : tidied.func_111270_a(cell); // the box around both
             } else {
                 scaffoldLeft.add(c);
             }
@@ -842,16 +910,18 @@ abstract class AreaTask extends Task {
                 // Climbing to get at a drop would leave a new climbing block, so this walk does not.
                 tidySwept = true;
                 beginCollection("climbing_cleanup",
-                    AxisAlignedBB.getBoundingBox(tx1 - 3, ty1 - 6, tz1 - 3, tx2 + 4, ty2 + 3, tz2 + 4), 20 * 60, false);
+                    AxisAlignedBB.getBoundingBox(
+                        tidied.minX - 3, tidied.minY - 6, tidied.minZ - 3, tidied.maxX + 4, tidied.maxY + 3, tidied.maxZ + 4),
+                    20 * 60, false);
                 return true;
             }
             dropsNotPickedUp = Math.max(0, tidiedDown - (Rules.fillerCarried(p) - fillerBeforeTidying));
             tidiedDown = 0;
             return false;
         }
-        int best = 0;
-        for (int i = 1; i < tidyList.size(); i++) if (tidyList.get(i)[1] > tidyList.get(best)[1]) best = i;
-        tidyCurrent = tidyList.remove(best);
+        // The first of the highest.
+        tidyCurrent = Collections.max(tidyList, Comparator.comparingInt(c -> c[1]));
+        tidyList.remove(tidyCurrent);
         return true;
     }
 
@@ -886,7 +956,7 @@ abstract class AreaTask extends Task {
                 String why = untouchable(w, x, y, z, b);
                 if (why != null) {
                     // Flowing liquid goes away by itself once its source or its bed is dealt with.
-                    if (!why.equals("liquid") || w.getBlockMetadata(x, y, z) == 0) skip(x, y, z, why);
+                    if (!why.equals("liquid") || w.getBlockMetadata(x, y, z) == 0) skip(new int[] { x, y, z }, why);
                     else gaveUp.add(key(x, y, z));
                     continue;
                 }
@@ -903,39 +973,30 @@ abstract class AreaTask extends Task {
 
     @Override
     protected JsonObject summary() {
-        JsonObject o = new JsonObject();
-        o.addProperty("removed", removed);
-        o.addProperty("placed", placed);
-        if (alreadyMatches > 0) o.addProperty("alreadyMatches", alreadyMatches);
-        if (remainingDrops.size() > 0) o.add("remainingDrops", remainingDrops);
-        if (collectionProblem != null) o.addProperty("collectionProblem", collectionProblem);
-        if (collectionSweeps.size() > 0) o.add("collectionSweeps", collectionSweeps);
-        if (!placedItems.isEmpty()) o.add("placedItems", placedItems.toJson());
-        if (cameOutCount > 0) {
-            o.addProperty("cameOutDifferent", cameOutCount);
-            o.add("cameOutExamples", cameOut);
-        }
+        JsonObject o = Json.of(
+            "removed", removed,
+            "placed", placed,
+            "alreadyMatches", Json.some(alreadyMatches),
+            "remainingDrops", Json.some(remainingDrops),
+            "collectionProblem", collectionProblem,
+            "collectionSweeps", Json.some(collectionSweeps),
+            "placedItems", Json.some(placedItems.toJson()),
+            "cameOutDifferent", Json.some(cameOutCount),
+            "cameOutExamples", Json.some(cameOut));
         if (!skipCounts.isEmpty()) {
             JsonObject s = new JsonObject();
-            for (Map.Entry<String, Integer> e : skipCounts.entrySet()) s.addProperty(e.getKey(), e.getValue());
-            o.add("skipped", s);
-            o.add("skippedExamples", skipExamples);
+            skipCounts.forEach(s::addProperty);
+            Json.put(o, "skipped", s, "skippedExamples", skipExamples);
         }
-        if (!scaffoldLeft.isEmpty()) {
-            o.addProperty("climbingBlocksLeftStanding", scaffoldLeft.size());
-            JsonArray a = new JsonArray();
-            for (int[] c : scaffoldLeft) {
-                JsonObject at = J.pos(c[0], c[1], c[2]);
-                at.addProperty("reason", why(c[0], c[1], c[2], "could not take down"));
-                a.add(at);
-            }
-            o.add("climbingBlocksLeft", a);
-        }
-        if (bot != null && bot.online()) bot.terrain()
+        JsonArray left = new JsonArray();
+        for (int[] c : scaffoldLeft) left.add(Json.put(Json.pos(c), "reason", why(c, "could not take down")));
+        Json.put(o, "climbingBlocksLeftStanding", Json.some(left.size()), "climbingBlocksLeft", Json.some(left));
+        if (online()) bot.terrain()
             .addTo(o, bot.player().worldObj);
-        if (dropsNotPickedUp > 0) o.addProperty("climbingBlockDropsNotPickedUp", dropsNotPickedUp);
-        if (!unloaded.isEmpty()) o.add("unloaded", unloaded.toJson());
-        if (bot != null && bot.online()) o.addProperty("freeSlots", Inventories.freeSlots(bot.player()));
-        return o;
+        return Json.put(
+            o,
+            "climbingBlockDropsNotPickedUp", Json.some(dropsNotPickedUp),
+            "unloaded", Json.some(unloaded.toJson()),
+            "freeSlots", freeSlots());
     }
 }

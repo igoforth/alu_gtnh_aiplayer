@@ -13,19 +13,19 @@ import alu.aiplayer.act.ContainerSession;
 import alu.aiplayer.act.Inventories;
 import alu.aiplayer.act.ItemFilter;
 import alu.aiplayer.bot.Bot;
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.util.J;
-import alu.aiplayer.util.Names;
+import alu.aiplayer.util.Kinds;
 
 /**
  * Carries items from one container to another, as many round trips as it takes. Only what was taken out on a trip
  * is put in at the other end, so the bot's own belongings stay with it.
  */
-public final class HaulTask extends Task {
+public final class HaulTask extends TripTask {
 
     private final int[] from, to;
     private final List<ItemFilter> items;
     private final int[] left;
-    private ContainerTrip trip;
     private boolean delivering;
     private Map<String, Integer> before;
     private Map<String, Integer> carrying;
@@ -37,8 +37,7 @@ public final class HaulTask extends Task {
         from = Params.pos(params, "from");
         to = Params.pos(params, "to");
         items = Inventories.filters(J.array(params, "items"));
-        left = new int[items.size()];
-        for (int i = 0; i < left.length; i++) left[i] = items.get(i).count;
+        left = Params.counts(items);
     }
 
     @Override
@@ -52,8 +51,8 @@ public final class HaulTask extends Task {
         rounds++;
         phase = "fetching";
         delivering = false;
-        before = counts();
-        trip = new ContainerTrip(bot, from[0], from[1], from[2], Params.walkDig(params));
+        before = carried();
+        goTo(from);
         if (items.isEmpty()) {
             trip.session.withdrawAll();
             return;
@@ -65,57 +64,33 @@ public final class HaulTask extends Task {
         trip.session.withdraw(want);
     }
 
-    private Map<String, Integer> counts() {
-        Map<String, Integer> m = new HashMap<>();
-        for (ItemStack s : bot.player().inventory.mainInventory) {
-            if (s == null) continue;
-            m.merge(key(s), s.stackSize, Integer::sum);
-        }
-        return m;
-    }
-
-    private static String key(ItemStack s) {
-        return Names.itemId(s.getItem()) + "@" + Names.meta(s);
-    }
-
     @Override
     public void tick() {
-        if (trip == null) return;
-        ContainerTrip.Status st = trip.tick();
-        if (st == ContainerTrip.Status.WORKING) return;
-        if (st == ContainerTrip.Status.FAILED) {
-            fail(trip);
-            return;
-        }
+        if (trip == null || !tripDone()) return;
         if (!delivering) {
             carrying = new HashMap<>();
-            for (Map.Entry<String, Integer> e : counts().entrySet()) {
+            for (Map.Entry<String, Integer> e : carried().entrySet()) {
                 int gained = e.getValue() - before.getOrDefault(e.getKey(), 0);
                 if (gained > 0) carrying.put(e.getKey(), gained);
             }
             if (carrying.isEmpty()) {
                 // Nothing more to take. With a full inventory that is a problem; otherwise the job is finished.
-                if (trip.session.inventoryFull && delivered == 0) {
-                    fail("inventory_full", "the bot has no room to carry anything");
-                } else {
-                    done();
-                }
+                if (trip.session.inventoryFull && delivered == 0) fail("inventory_full", "the bot has no room to carry anything");
+                else done();
                 return;
             }
             phase = "delivering";
             delivering = true;
-            trip = new ContainerTrip(bot, to[0], to[1], to[2], Params.walkDig(params));
-            trip.session.deposit(new ContainerSession.DepositPlan() {
+            goTo(to).deposit(new ContainerSession.DepositPlan() {
 
                 @Override
                 public int wanted(ItemStack stack) {
-                    Integer n = carrying.get(key(stack));
-                    return n == null || n <= 0 ? 0 : Math.min(n, stack.stackSize);
+                    return Math.max(0, Math.min(carrying.getOrDefault(Kinds.key(stack), 0), stack.stackSize));
                 }
 
                 @Override
                 public void moved(ItemStack type, int count) {
-                    carrying.merge(key(type), -count, Integer::sum);
+                    carrying.merge(Kinds.key(type), -count, Integer::sum);
                     delivered += count;
                     progressDone = delivered;
                     for (int i = 0; i < left.length; i++) {
@@ -140,15 +115,7 @@ public final class HaulTask extends Task {
     }
 
     @Override
-    public void cleanup() {
-        if (trip != null) trip.stop();
-    }
-
-    @Override
     protected JsonObject summary() {
-        JsonObject o = new JsonObject();
-        o.addProperty("moved", delivered);
-        o.addProperty("trips", Math.max(0, rounds - (delivering ? 0 : 1)));
-        return o;
+        return Json.of("moved", delivered, "trips", Math.max(0, rounds - (delivering ? 0 : 1)));
     }
 }

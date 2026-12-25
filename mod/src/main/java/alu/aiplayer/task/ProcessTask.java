@@ -1,17 +1,22 @@
 package alu.aiplayer.task;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.World;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import alu.aiplayer.act.ContainerSession;
@@ -20,9 +25,11 @@ import alu.aiplayer.act.Inventories;
 import alu.aiplayer.act.ItemFilter;
 import alu.aiplayer.act.Machines;
 import alu.aiplayer.bot.Bot;
+import alu.aiplayer.bot.Json;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.Kinds;
 import alu.aiplayer.util.Names;
+import alu.aiplayer.world.WorldQueries;
 
 /**
  * Runs a batch through a GregTech machine: puts the given items in, waits while it works, and brings back what
@@ -35,7 +42,7 @@ import alu.aiplayer.util.Names;
  * used the way a player uses one by hand: items into an input bus, cells of fluid into an input hatch, the
  * programmed circuit set on the bus, products out of the output buses.
  */
-public final class ProcessTask extends Task {
+public final class ProcessTask extends TripTask {
 
     private static final int START_WAIT = 60;
     /** A multiblock looks for work about once a second and may first have to check its structure. */
@@ -72,7 +79,6 @@ public final class ProcessTask extends Task {
     private int oldCircuit = -1;
     private boolean circuitSet;
 
-    private ContainerTrip trip;
     private int stage;
     private int waited;
     private int idle;
@@ -90,30 +96,23 @@ public final class ProcessTask extends Task {
         super("process", params);
         at = Params.pos(params, "machine");
         inputs = Inventories.filters(J.array(params, "inputs"));
-        fluids = J.has(params, "fluids") ? Inventories.filters(J.array(params, "fluids")) : new ArrayList<ItemFilter>();
+        fluids = Inventories.filters(J.array(params, "fluids"));
         if (inputs.size() > 9 || fluids.size() > 4) {
             throw new IllegalArgumentException("inputs must list 0 to 9 items (fluids: up to 4 kinds of filled cells)");
         }
-        for (ItemFilter f : inputs) if (f.count <= 0) throw new IllegalArgumentException("each input needs a count");
+        Params.requireCounts(inputs, "each input needs a count");
         stays = new boolean[inputs.size()];
-        com.google.gson.JsonArray raw = J.array(params, "inputs");
-        for (int i = 0; i < stays.length && raw != null && i < raw.size(); i++) {
-            stays[i] = raw.get(i)
-                .isJsonObject() && J.bool(
-                    raw.get(i)
-                        .getAsJsonObject(),
-                    "stays",
-                    false);
-        }
-        for (ItemFilter f : fluids) if (f.count <= 0) throw new IllegalArgumentException("each fluid needs a count");
+        JsonArray raw = J.array(params, "inputs");
+        for (int i = 0; i < stays.length; i++) stays[i] = J.bool(raw.get(i).getAsJsonObject(), "stays", false);
+        Params.requireCounts(fluids, "each fluid needs a count");
         circuit = J.has(params, "circuit") ? J.i(params, "circuit", 0) : -1;
         if (circuit > 24) throw new IllegalArgumentException("circuit is a number from 0 (none) to 24");
         wantedBus = J.has(params, "bus") ? Params.pos(params, "bus") : null;
-        expect = J.has(params, "expect") ? Inventories.filters(J.array(params, "expect")) : new ArrayList<ItemFilter>();
-        limitTicks = 20 * Math.max(5, Math.min(3600, J.i(params, "wait", 180)));
+        expect = Inventories.filters(J.array(params, "expect"));
+        limitTicks = 20 * Params.clamp(J.i(params, "wait", 180), 5, 3600);
         leave = J.bool(params, "leave", false);
         observing = inputs.isEmpty() && fluids.isEmpty();
-        if (observing) for (ItemFilter f : expect) if (f.count <= 0) throw new IllegalArgumentException("observing existing work needs a count for each expected item");
+        if (observing) Params.requireCounts(expect, "observing existing work needs a count for each expected item");
     }
 
     /**
@@ -131,14 +130,14 @@ public final class ProcessTask extends Task {
         if (!withinTravel(at[0], at[2])) return;
         TileEntity te = machine();
         if (te == null) {
-            fail("unloaded", "that place is not loaded; go closer first", J.pos(at[0], at[1], at[2]));
+            fail("unloaded", "that place is not loaded; go closer first", Json.pos(at));
             return;
         }
         if (!Machines.isRunnable(te)) {
             // Not a kind of machine this mod can read. It can still be used the way a player uses any machine:
             // put things into its screen, wait for what it holds to stop changing, take what it made.
             if (!(te instanceof IInventory)) {
-                fail("invalid", "there is nothing at that position that things can be put into", J.pos(at[0], at[1], at[2]));
+                fail("invalid", "there is nothing at that position that things can be put into", Json.pos(at));
                 return;
             }
             plain = true;
@@ -150,9 +149,9 @@ public final class ProcessTask extends Task {
                 return;
             }
             loadAt = at;
-            if (multi) for (TileEntity port : Machines.ports(te, "output bus")) unloadAt.add(new int[] { port.xCoord, port.yCoord, port.zCoord });
+            if (multi) for (TileEntity port : Machines.ports(te, "output bus")) unloadAt.add(Params.pos(port));
             if (unloadAt.isEmpty()) unloadAt.add(at);
-            trip = new ContainerTrip(bot, at[0], at[1], at[2], Params.walkDig(params));
+            goTo(at);
             trip.beforeSession(() -> {
                 busyBefore = Machines.working(machine());
                 existingOutputs = outputContents();
@@ -185,27 +184,20 @@ public final class ProcessTask extends Task {
             }
             TileEntity bus = null;
             for (TileEntity b : buses) {
-                if (wantedBus != null) {
-                    if (b.xCoord == wantedBus[0] && b.yCoord == wantedBus[1] && b.zCoord == wantedBus[2]) bus = b;
-                } else if (bus == null || emptySlots(b) > emptySlots(bus)) {
-                    bus = b;
-                }
+                if (wantedBus != null ? Arrays.equals(Params.pos(b), wantedBus) : bus == null || emptySlots(b) > emptySlots(bus)) bus = b;
             }
             if (bus == null && !controllerInputs) {
                 fail("invalid", "bus is not one of this machine's input buses", Machines.describe(te));
                 return;
             }
-            loadAt = controllerInputs ? at : new int[] { bus.xCoord, bus.yCoord, bus.zCoord };
+            loadAt = controllerInputs ? at : Params.pos(bus);
             if (controllerInputs && Machines.ports(te, "output bus").isEmpty()) unloadAt.add(at);
             for (TileEntity b : Machines.ports(te, "output bus")) {
-                unloadAt.add(new int[] { b.xCoord, b.yCoord, b.zCoord });
-                for (TileEntity next : alu.aiplayer.world.WorldQueries.passesTo(b.getWorldObj(), b)) {
-                    passedTo.add(new int[] { next.xCoord, next.yCoord, next.zCoord });
-                    JsonObject c = J.pos(next.xCoord, next.yCoord, next.zCoord);
-                    c.addProperty(
-                        "name",
-                        alu.aiplayer.world.WorldQueries.blockName(next.getBlockType(), next.getBlockMetadata()));
-                    passedToJson.add(c);
+                unloadAt.add(Params.pos(b));
+                for (TileEntity next : WorldQueries.passesTo(b.getWorldObj(), b)) {
+                    int[] pos = Params.pos(next);
+                    passedTo.add(pos);
+                    passedToJson.add(Json.put(Json.pos(pos), "name", WorldQueries.blockName(next.getBlockType(), next.getBlockMetadata())));
                 }
             }
             if (!fluids.isEmpty()) {
@@ -214,16 +206,16 @@ public final class ProcessTask extends Task {
                     fail("invalid", "the multiblock has no input hatch to pour fluids into", Machines.describe(te));
                     return;
                 }
-                hatchAt = new int[] { hatches.get(0).xCoord, hatches.get(0).yCoord, hatches.get(0).zCoord };
+                hatchAt = Params.pos(hatches.get(0));
             }
         }
         if (inputs.isEmpty()) {
             beginPouring();
         } else {
             phase = multi ? "going to the input bus" : "going to the machine";
-            trip = new ContainerTrip(bot, loadAt[0], loadAt[1], loadAt[2], Params.walkDig(params));
-            inputsLeft = new int[inputs.size()];
-            trip.session.deposit(plan(inputs, inputsLeft));
+            CountedDeposit plan = new CountedDeposit(inputs, false);
+            inputsLeft = plan.left;
+            goTo(loadAt).deposit(plan);
             if (controllerInputs) trip.session.processingSlots();
             // Read the baseline on arrival. Selecting a circuit is a player action; wait for the usable screen.
             trip.beforeSession(() -> {
@@ -254,47 +246,7 @@ public final class ProcessTask extends Task {
     }
 
     private static int emptySlots(TileEntity bus) {
-        int[] range = Machines.inputSlots(bus);
-        if (range == null || !(bus instanceof IInventory)) return 0;
-        int n = 0;
-        for (int i = 0; i < range[1]; i++) if (((IInventory) bus).getStackInSlot(range[0] + i) == null) n++;
-        return n;
-    }
-
-    private static ContainerSession.DepositPlan plan(final List<ItemFilter> wanted) {
-        return plan(wanted, new int[wanted.size()]);
-    }
-
-    /** {@code left} is filled with the wanted counts and counts down as things go in. */
-    private static ContainerSession.DepositPlan plan(final List<ItemFilter> wanted, final int[] left) {
-        for (int i = 0; i < left.length; i++) left[i] = wanted.get(i).count;
-        return new ContainerSession.DepositPlan() {
-
-            @Override
-            public int wanted(ItemStack stack) {
-                for (int i = 0; i < left.length; i++) {
-                    if (left[i] > 0 && wanted.get(i)
-                        .matches(stack)) return Math.min(left[i], stack.stackSize);
-                }
-                return 0;
-            }
-
-            @Override
-            public void moved(ItemStack type, int count) {
-                for (int i = 0; i < left.length; i++) {
-                    if (left[i] > 0 && wanted.get(i)
-                        .matches(type)) {
-                        left[i] -= count;
-                        return;
-                    }
-                }
-            }
-        };
-    }
-
-    @Override
-    public void cleanup() {
-        if (trip != null) trip.stop();
+        return Collections.frequency(Slots.stacks(bus, Machines.inputSlots(bus)), null);
     }
 
     private TileEntity tile(int[] p) {
@@ -308,9 +260,8 @@ public final class ProcessTask extends Task {
 
     private void beginPouring() {
         phase = "pouring fluids into the input hatch";
-        trip = new ContainerTrip(bot, hatchAt[0], hatchAt[1], hatchAt[2], Params.walkDig(params));
         // A hatch takes one cell at a time and empties it over the next moments; one cell per visit of its slot.
-        trip.session.deposit(plan(fluids));
+        goTo(hatchAt).deposit(new CountedDeposit(fluids, false));
         trip.beforeSession(() -> { if (!monitoring) beginMonitoring(); return true; }, "could not observe before pouring");
         stage = 5;
     }
@@ -387,7 +338,7 @@ public final class ProcessTask extends Task {
         if (ended) {
             rounds++;
             fluidReceipt.completed();
-            if (lastMaking != null) for (com.google.gson.JsonElement e : lastMaking) made.add(e.getAsJsonObject());
+            if (lastMaking != null) for (JsonElement e : lastMaking) made.add(e.getAsJsonObject());
         }
         if (max <= 0) lastMaking = null;
         else if (ended || lastMaking == null || token != lastToken) {
@@ -414,17 +365,17 @@ public final class ProcessTask extends Task {
     private void lookAround() {
         around.clear();
         aroundBefore.clear();
-        net.minecraft.world.World w = bot.player().worldObj;
-        java.util.Set<String> skip = new java.util.HashSet<>();
+        World w = bot.player().worldObj;
+        Set<String> skip = new HashSet<>();
         skip.add(at[0] + "," + at[1] + "," + at[2]);
         for (int[] p : unloadAt) skip.add(p[0] + "," + p[1] + "," + p[2]);
         for (int[] from : multi ? unloadAt : java.util.Collections.singletonList(at)) {
             TileEntity source = tile(from);
             if (source == null) continue;
-            for (int[] p : alu.aiplayer.world.WorldQueries.around(w, source)) {
+            for (int[] p : WorldQueries.around(w, source)) {
                 if (!skip.add(p[0] + "," + p[1] + "," + p[2])) continue;
                 around.add(new int[] { p[0], p[1], p[2], p[3], from[0], from[1], from[2] });
-                aroundBefore.add(alu.aiplayer.world.WorldQueries.holds(w, w.getTileEntity(p[0], p[1], p[2])));
+                aroundBefore.add(WorldQueries.holds(w, w.getTileEntity(p[0], p[1], p[2])));
             }
         }
     }
@@ -435,48 +386,38 @@ public final class ProcessTask extends Task {
      */
     private JsonArray foundAround() {
         JsonArray out = new JsonArray();
-        net.minecraft.world.World w = bot.player().worldObj;
-        java.util.Set<String> kinds = new java.util.HashSet<>(made.keys());
-        if (making != null) for (com.google.gson.JsonElement e : making) kinds.add(Kinds.key(e.getAsJsonObject()));
+        World w = bot.player().worldObj;
+        Set<String> kinds = new HashSet<>(made.keys());
+        if (making != null) for (JsonElement e : making) kinds.add(Kinds.key(e.getAsJsonObject()));
         for (int i = 0; i < around.size(); i++) {
             int[] p = around.get(i);
             TileEntity t = w.blockExists(p[0], p[1], p[2]) ? w.getTileEntity(p[0], p[1], p[2]) : null;
             if (t == null) continue;
             Map<String, JsonObject> was = aroundBefore.get(i);
             JsonArray items = new JsonArray();
-            for (Map.Entry<String, JsonObject> e : alu.aiplayer.world.WorldQueries.holds(w, t)
+            for (Map.Entry<String, JsonObject> e : WorldQueries.holds(w, t)
                 .entrySet()) {
-                if (plain ? isInput(e.getKey()) : !kinds.contains(e.getKey())) continue;
+                if (plain ? names(inputs, e.getKey()) : !kinds.contains(e.getKey())) continue;
                 JsonObject had = was.get(e.getKey());
-                int more = e.getValue()
-                    .get("count")
-                    .getAsInt()
-                    - (had == null ? 0
-                        : had.get("count")
-                            .getAsInt());
-                if (more <= 0) continue;
-                JsonObject item = new JsonObject();
-                for (Map.Entry<String, com.google.gson.JsonElement> f : e.getValue()
-                    .entrySet()) item.add(f.getKey(), f.getValue());
-                item.addProperty("count", more);
-                items.add(item);
+                int more = J.i(e.getValue(), "count", 0) - J.i(had, "count", 0);
+                if (more > 0) items.add(Json.put(Json.copy(e.getValue(), new JsonObject()), "count", more));
             }
             if (items.size() == 0) continue;
-            JsonObject c = J.pos(p[0], p[1], p[2]);
             String name = Machines.name(t);
-            c.addProperty(
-                "name",
-                name != null ? name : alu.aiplayer.world.WorldQueries.blockName(t.getBlockType(), t.getBlockMetadata()));
-            if (p[3] >= 0) c.addProperty("side", Machines.SIDES[p[3]]);
-            if (multi) c.add("bus", J.pos(p[4], p[5], p[6]));
-            c.add("items", items);
+            JsonObject c = Json.put(
+                J.pos(p[0], p[1], p[2]),
+                "name", J.prim(name != null ? name : WorldQueries.blockName(t.getBlockType(), t.getBlockMetadata())),
+                "side", p[3] >= 0 ? Machines.SIDES[p[3]] : null,
+                "bus", multi ? J.pos(p[4], p[5], p[6]) : null,
+                "items", items);
             out.add(c);
         }
         return out;
     }
 
-    private boolean isInput(String key) {
-        for (ItemFilter f : inputs) if (f.meta < 0 ? key.startsWith(f.id + "@") : key.equals(f.id + "@" + f.meta)) return true;
+    /** Whether one of the filters is for this kind ("id@meta"). */
+    private static boolean names(List<ItemFilter> filters, String key) {
+        for (ItemFilter f : filters) if (f.meta < 0 ? key.startsWith(f.id + "@") : key.equals(f.id + "@" + f.meta)) return true;
         return false;
     }
 
@@ -487,18 +428,20 @@ public final class ProcessTask extends Task {
             return;
         }
         if (monitoring) observeMachine();
+        boolean walking = stage != 1 && stage != 6 && trip != null;
+        ContainerTrip.Status st = walking ? trip.tick() : ContainerTrip.Status.DONE;
+        if (st == ContainerTrip.Status.WORKING) return;
+        boolean failed = st == ContainerTrip.Status.FAILED;
         switch (stage) {
             case 0: { // loading
-                ContainerTrip.Status st = trip.tick();
-                if (st == ContainerTrip.Status.WORKING) return;
-                if (st == ContainerTrip.Status.FAILED) {
+                if (failed) {
                     restoreCircuit();
                     fail(trip);
                     return;
                 }
                 TileEntity te = machine();
                 if (!(te instanceof IInventory)) {
-                    fail("invalid", "the machine is gone", J.pos(at[0], at[1], at[2]));
+                    fail("invalid", "the machine is gone", Json.pos(at));
                     return;
                 }
                 put = trip.session.moved;
@@ -516,10 +459,8 @@ public final class ProcessTask extends Task {
                 else beginWaiting();
                 break;
             }
-            case 5: { // cells into the hatch
-                ContainerTrip.Status st = trip.tick();
-                if (st == ContainerTrip.Status.WORKING) return;
-                if (st == ContainerTrip.Status.FAILED) {
+            case 5: // cells into the hatch
+                if (failed) {
                     fail(trip);
                     return;
                 }
@@ -528,35 +469,25 @@ public final class ProcessTask extends Task {
                 if (poured == 0) {
                     phase = "taking the inputs back";
                     notStarted = "no cell went into the input hatch: there is none in the inventory, or the hatch's slot is occupied";
-                    takeBackOwn();
-                    stage = 3;
+                    takeBackOwn(3);
                     return;
                 }
                 waited = 0;
                 stage = 6;
                 break;
-            }
-            case 6: { // the hatch empties the cells one a tick, as long as it has room for the fluid
+            case 6: // the hatch empties the cells one a tick, as long as it has room for the fluid
                 if (++waited < Math.max(DRAIN_WAIT, 4 * lastPoured) && !hatchDrained()) return;
-                collect(hatchAt, false);
+                collect(hatchAt);
                 stage = 7;
                 break;
-            }
-            case 7: { // the empty cells are back; now any full ones the hatch had no room for
-                ContainerTrip.Status st = trip.tick();
-                if (st == ContainerTrip.Status.WORKING) return;
-                collect(hatchAt, true);
+            case 7: // the empty cells are back; now any full ones the hatch had no room for
+                collect(hatchAt).fromInputSlots();
                 stage = 8;
                 break;
-            }
-            case 8: {
-                ContainerTrip.Status st = trip.tick();
-                if (st == ContainerTrip.Status.WORKING) return;
-                // Full cells that came back were not poured after all.
+            case 8: // full cells that came back were not poured after all
                 poured -= trip.session.moved;
                 beginWaiting();
                 break;
-            }
             case 1: { // working
                 TileEntity te = machine();
                 if (!(te instanceof IInventory)) {
@@ -567,13 +498,9 @@ public final class ProcessTask extends Task {
                 boolean active;
                 if (plain) {
                     long now = fingerprint((IInventory) te);
-                    if (now != contents) {
-                        contents = now;
-                        unchanged = 0;
-                        ran = true;
-                    } else {
-                        unchanged++;
-                    }
+                    unchanged = now == contents ? unchanged + 1 : 0;
+                    ran |= now != contents;
+                    contents = now;
                     // Still "working" for a while after the last change: a furnace takes ten seconds an item.
                     active = ran && unchanged < 240;
                 } else {
@@ -583,17 +510,12 @@ public final class ProcessTask extends Task {
                         // out at once, the way a player stops a machine seen making the wrong thing.
                         takenBack = true;
                         phase = "taking the inputs back: the machine is making something else";
-                        takeBackOwn();
-                        stage = 9;
+                        takeBackOwn(9);
                         return;
                     }
                 }
-                if (active) {
-                    ran = true;
-                    idle = 0;
-                } else {
-                    idle++;
-                }
+                ran |= active;
+                idle = active ? 0 : idle + 1;
                 // Left to run: the active flag lingers a moment after a recipe ends, so it counts only once a recipe
                 // is seen running, or the inputs were taken (a recipe short enough to start and end between two looks).
                 boolean started = plain || sawWorking || (ran && (fingerprint((IInventory) te) != contents || inputsUsedUp()));
@@ -610,42 +532,32 @@ public final class ProcessTask extends Task {
                     // It never started. Take the inputs back out rather than leave them sitting there.
                     phase = "taking the inputs back";
                     notStarted = multi ? Machines.idleReason(te) : null;
-                    takeBackOwn();
-                    stage = 3;
+                    takeBackOwn(3);
                 } else if ((ran && idle > (multi ? 40 : 15) && inputsUsedUp()) || (ran && idle > 100) || waited > limitTicks) {
                     timedOut = waited > limitTicks;
                     phase = "collecting the output";
                     unloadIndex = 0;
-                    collect(unloadAt.get(0), false);
-                    pickups.add(trip.session.received);
+                    pickups.add(collect(unloadAt.get(0)).received);
                     stage = 2;
                 }
                 break;
             }
             case 2: { // unloading, one output place after another
-                ContainerTrip.Status st = trip.tick();
-                if (st == ContainerTrip.Status.WORKING) return;
-                if (st == ContainerTrip.Status.FAILED && unloadIndex + 1 >= unloadAt.size() + passedTo.size()) {
+                if (failed && unloadIndex + 1 >= unloadAt.size() + passedTo.size()) {
                     restoreCircuit();
                     fail(trip);
                     return;
                 }
                 if (++unloadIndex < unloadAt.size()) {
-                    collect(unloadAt.get(unloadIndex), false);
-                    pickups.add(trip.session.received);
+                    pickups.add(collect(unloadAt.get(unloadIndex)).received);
                     return;
                 }
                 int beyond = unloadIndex - unloadAt.size();
-                if (beyond < passedTo.size() && !expect.isEmpty()) {
-                    List<ItemFilter> still = stillExpected();
-                    if (!still.isEmpty()) {
-                        int[] where = passedTo.get(beyond);
-                        phase = "looking where the output bus passes things on";
-                        trip = new ContainerTrip(bot, where[0], where[1], where[2], Params.walkDig(params));
-                        trip.session.withdraw(still);
-                        pickups.add(trip.session.received);
-                        return;
-                    }
+                List<ItemFilter> still = beyond < passedTo.size() ? stillExpected() : Collections.emptyList();
+                if (!still.isEmpty()) {
+                    phase = "looking where the output bus passes things on";
+                    pickups.add(goTo(passedTo.get(beyond)).withdraw(still).received);
+                    return;
                 }
                 if (inputs.isEmpty()) {
                     finish();
@@ -653,25 +565,15 @@ public final class ProcessTask extends Task {
                 }
                 // What the bot put in and the recipe did not use up (a mould, a surplus) comes back out too.
                 // Anything else in there was there before and stays.
-                takeBackOwn();
-                stage = 4;
+                takeBackOwn(4);
                 break;
             }
-            case 4: {
-                if (trip != null) {
-                    ContainerTrip.Status st = trip.tick();
-                    if (st == ContainerTrip.Status.WORKING) return;
-                    noteReturned(st);
-                }
+            case 4:
+                noteReturned(failed);
                 finish();
                 break;
-            }
-            case 9: { // taking back what has not gone into the other recipe; the machine finishes the round it is on
-                if (trip != null) {
-                    ContainerTrip.Status st = trip.tick();
-                    if (st == ContainerTrip.Status.WORKING) return;
-                    noteReturned(st);
-                }
+            case 9: // taking back what has not gone into the other recipe; the machine finishes the round it is on
+                noteReturned(failed);
                 if (leave) {
                     // Not left running on the wrong thing, and not waited on either: the round it is on is its own.
                     restoreCircuit();
@@ -684,13 +586,8 @@ public final class ProcessTask extends Task {
                 phase = "waiting for the round it is on";
                 stage = 1;
                 break;
-            }
             default: { // inputs taken back after the machine did not start
-                if (trip != null) {
-                    ContainerTrip.Status st = trip.tick();
-                    if (st == ContainerTrip.Status.WORKING) return;
-                }
-                noteReturned(trip == null ? ContainerTrip.Status.DONE : trip.failCode == null ? ContainerTrip.Status.DONE : ContainerTrip.Status.FAILED);
+                noteReturned(failed);
                 restoreCircuit();
                 elsewhere = foundAround();
                 TileEntity te = machine();
@@ -717,12 +614,7 @@ public final class ProcessTask extends Task {
         Kinds held = new Kinds();
         for (int[] pos : unloadAt) {
             TileEntity te = tile(pos);
-            int[] slots = Machines.outputSlots(te);
-            if (!(te instanceof IInventory) || slots == null) continue;
-            for (int i = 0; i < slots[1]; i++) {
-                ItemStack s = ((IInventory) te).getStackInSlot(slots[0] + i);
-                if (s != null && s.stackSize > 0) held.add(s, s.stackSize);
-            }
+            Slots.addTo(held, Slots.stacks(te, Machines.outputSlots(te)));
         }
         return held.toJson();
     }
@@ -734,9 +626,7 @@ public final class ProcessTask extends Task {
             return;
         }
         if (stage == 10) {
-            ContainerTrip.Status st = trip.tick();
-            if (st == ContainerTrip.Status.WORKING) return;
-            if (st == ContainerTrip.Status.FAILED) { fail(trip); return; }
+            if (!tripDone()) return;
             before = carried();
             fluidReceipt.start(fluidState());
             phase = "observing existing processing (not a batch started by this task)";
@@ -751,7 +641,7 @@ public final class ProcessTask extends Task {
         } else idle++;
         watchRounds(te);
         boolean matchesCurrent = expect.isEmpty() || making == null || making.size() == 0;
-        if (making != null) for (com.google.gson.JsonElement e : making) if (isExpected(Kinds.key(e.getAsJsonObject()))) matchesCurrent = true;
+        if (making != null) for (JsonElement e : making) if (isExpected(Kinds.key(e.getAsJsonObject()))) matchesCurrent = true;
         if (!matchesCurrent) {
             if (trip != null) trip.stop();
             fail("invalid", "the existing machine recipe does not make the expected items; no inputs or circuit were changed; observed: " + kindsText(making));
@@ -760,17 +650,11 @@ public final class ProcessTask extends Task {
         timedOut = waited > limitTicks;
         observationStopped = timedOut || idle > (multi ? START_WAIT_MULTI : START_WAIT);
         if (stage == 12) {
-            ContainerTrip.Status st = trip.tick();
-            if (st == ContainerTrip.Status.WORKING) return;
-            if (st == ContainerTrip.Status.FAILED) { fail(trip); return; }
+            if (!tripDone()) return;
             // Preserve the first blocked pickup before moving to another bus (which replaces trip).
             // A later bus may satisfy the goal, but it must not hide why earlier stock could not be taken.
             if (trip.session.pickupLimited && pickupLimited == null) {
-                pickupLimited = new JsonObject();
-                pickupLimited.addProperty("minimum", trip.session.smallestPickup);
-                pickupLimited.addProperty("wanted", trip.session.wantedPickup);
-                int[] where = unloadAt.get(unloadIndex);
-                pickupLimited.add("container", J.pos(where[0], where[1], where[2]));
+                pickupLimited = Json.put(trip.pickupLimit(), "container", Json.pos(unloadAt.get(unloadIndex)));
             }
             if (++unloadIndex < unloadAt.size() && !stillExpected().isEmpty()) {
                 collectObserved();
@@ -794,7 +678,7 @@ public final class ProcessTask extends Task {
             return;
         }
         boolean available = false;
-        for (com.google.gson.JsonElement e : outputContents()) if (isExpected(Kinds.key(e.getAsJsonObject()))) available = true;
+        for (JsonElement e : outputContents()) if (isExpected(Kinds.key(e.getAsJsonObject()))) available = true;
         if (!expect.isEmpty() && !unloadAt.isEmpty() && (available || observationStopped)) {
             unloadIndex = 0;
             collectObserved();
@@ -829,10 +713,8 @@ public final class ProcessTask extends Task {
     }
 
     private void collectObserved() {
-        int[] pos = unloadAt.get(unloadIndex);
-        trip = new ContainerTrip(bot, pos[0], pos[1], pos[2], Params.walkDig(params));
-        trip.session.withdraw(stillExpected()).boundedWithdrawal(); // output slots only; never resident moulds
-        pickups.add(trip.session.received);
+        // Output slots only; never resident moulds.
+        pickups.add(goTo(unloadAt.get(unloadIndex)).withdraw(stillExpected()).boundedWithdrawal().received);
     }
 
     private String notStarted;
@@ -854,8 +736,8 @@ public final class ProcessTask extends Task {
         if (plain || expect.isEmpty()) return null;
         Kinds seen = new Kinds();
         for (String k : made.keys()) if (isExpected(k)) return null;
-        for (com.google.gson.JsonElement e : made.toJson()) seen.add(e.getAsJsonObject());
-        if (making != null) for (com.google.gson.JsonElement e : making) {
+        for (JsonElement e : made.toJson()) seen.add(e.getAsJsonObject());
+        if (making != null) for (JsonElement e : making) {
             JsonObject o = e.getAsJsonObject();
             if (isExpected(Kinds.key(o))) return null;
             if (!seen.keys()
@@ -865,27 +747,25 @@ public final class ProcessTask extends Task {
     }
 
     private boolean isExpected(String key) {
-        for (ItemFilter f : expect) if (f.meta < 0 ? key.startsWith(f.id + "@") : key.equals(f.id + "@" + f.meta)) return true;
-        return false;
+        return names(expect, key);
     }
 
     private static String kindsText(JsonArray list) {
-        StringBuilder sb = new StringBuilder();
-        for (com.google.gson.JsonElement e : list) {
+        List<String> kinds = new ArrayList<>();
+        for (JsonElement e : list) {
             JsonObject o = e.getAsJsonObject();
-            if (sb.length() > 0) sb.append(", ");
-            if (o.has("count")) sb.append(o.get("count")
-                .getAsInt())
-                .append("x ");
-            sb.append(
-                o.has("name") ? o.get("name")
-                    .getAsString() : "")
-                .append(" [")
-                .append(o.get("id").getAsString());
-            if (o.has("meta")) sb.append(':').append(o.get("meta").getAsInt());
-            sb.append(']');
+            kinds.add(
+                (o.has("count") ? o.get("count").getAsInt() + "x " : "") + (o.has("name") ? o.get("name").getAsString() : "")
+                    + " ["
+                    + o.get("id").getAsString()
+                    + (o.has("meta") ? ":" + o.get("meta").getAsInt() : "")
+                    + "]");
         }
-        return sb.toString();
+        return String.join(", ", kinds);
+    }
+
+    private static String circuitText(int number) {
+        return number == 0 ? "none" : String.valueOf(number);
     }
 
     /**
@@ -894,35 +774,27 @@ public final class ProcessTask extends Task {
      * went.
      */
     private void failOtherRecipe(boolean roundStillOn) {
-        StringBuilder wanted = new StringBuilder();
+        List<String> wanted = new ArrayList<>();
         for (ItemFilter f : expect) {
-            if (wanted.length() > 0) wanted.append(", ");
-            if (f.count > 0) wanted.append(f.count)
-                .append("x ");
             JsonObject named = Names.describe(new ItemStack(f.item, 1, Math.max(0, f.meta)));
-            if (named.has("name")) wanted.append(
-                named.get("name")
-                    .getAsString())
-                .append(' ');
-            wanted.append('[')
-                .append(f.label())
-                .append(']');
+            wanted.add(
+                (f.count > 0 ? f.count + "x " : "") + (named.has("name") ? named.get("name").getAsString() + " " : "") + "[" + f.label() + "]");
         }
         TileEntity where = plain ? null : tile(loadAt);
         int now = where == null ? -1 : Machines.circuit(where);
         String setting;
         if (circuit >= 0 && oldCircuit >= 0) {
             boolean earlier = joined != null && circuit == joined.set;
-            setting = "; it ran with programmed circuit " + (circuit == 0 ? "none" : String.valueOf(circuit))
+            setting = "; it ran with programmed circuit " + circuitText(circuit)
                 + " as this task set it ("
                 + (earlier
                     ? "it stays so for the earlier batch left in this machine, and goes back to "
-                        + (joined.was == 0 ? "none" : String.valueOf(joined.was))
+                        + circuitText(joined.was)
                         + " once that is done"
-                    : "set back to " + (oldCircuit == 0 ? "none" : String.valueOf(oldCircuit)) + " now")
+                    : "set back to " + circuitText(oldCircuit) + " now")
                 + ")";
         } else if (now >= 0) {
-            setting = "; its programmed circuit is " + (now == 0 ? "none" : String.valueOf(now)) + ", which this task did not set";
+            setting = "; its programmed circuit is " + circuitText(now) + ", which this task did not set";
         } else {
             setting = "";
         }
@@ -931,7 +803,7 @@ public final class ProcessTask extends Task {
             "the machine ran another recipe than the one these inputs were for: it made (or was making) "
                 + kindsText(otherRecipe())
                 + ", none of "
-                + wanted
+                + String.join(", ", wanted)
                 + "; what was in it fits that recipe too"
                 + (busyBefore ? " (it was already running a recipe when the inputs went in)" : "")
                 + setting
@@ -942,6 +814,7 @@ public final class ProcessTask extends Task {
                     : "")
                 + ". The result says what it made, where that went and what came back");
     }
+
     /** What the machine set out to make when it was first seen working. */
     private JsonArray making;
     /** Whether it was seen running a recipe (not just with its active flag up). */
@@ -949,8 +822,18 @@ public final class ProcessTask extends Task {
 
     private static JsonArray receipts(List<Kinds> sessions) {
         Kinds got = new Kinds();
-        for (Kinds pickup : sessions) for (com.google.gson.JsonElement e : pickup.toJson()) got.add(e.getAsJsonObject());
+        for (Kinds pickup : sessions) for (JsonElement e : pickup.toJson()) got.add(e.getAsJsonObject());
         return got.toJson();
+    }
+
+    /** How many items of this kind a list of {id, meta, count} has. */
+    private static int count(JsonArray list, ItemFilter f) {
+        int n = 0;
+        for (JsonElement e : list) {
+            JsonObject item = e.getAsJsonObject();
+            if (f.id.equals(J.str(item, "id", "")) && (f.meta < 0 || f.meta == J.i(item, "meta", 0))) n += J.i(item, "count", 0);
+        }
+        return n;
     }
 
     /** Expected items still to pick up. Neither a returned input nor a pickup elsewhere fills the request. */
@@ -958,12 +841,7 @@ public final class ProcessTask extends Task {
         List<ItemFilter> out = new ArrayList<>();
         JsonArray received = receipts(pickups);
         for (ItemFilter f : expect) {
-            int got = 0;
-            for (com.google.gson.JsonElement e : received) {
-                JsonObject item = e.getAsJsonObject();
-                if (f.id.equals(J.str(item, "id", "")) && (f.meta < 0 || f.meta == J.i(item, "meta", 0))) got += J.i(item, "count", 0);
-            }
-            int want = f.count <= 0 ? 64 : f.count - got;
+            int want = f.count <= 0 ? 64 : f.count - count(received, f);
             if (want > 0) out.add(new ItemFilter(f.id, f.meta, want));
         }
         return out;
@@ -1009,17 +887,13 @@ public final class ProcessTask extends Task {
         setBackTo = was;
     }
 
-    /**
-     * Takes back out of the input slots what the bot put in and the machine has not used, as many of each as it
-     * put in. What was in there before (a mould someone keeps there) is theirs and stays.
-     */
     private final List<Kinds> inputPickups = new ArrayList<>();
     private boolean returnAttempted;
     private String returnFailure;
 
-    private void noteReturned(ContainerTrip.Status status) {
+    private void noteReturned(boolean failed) {
         if (trip == null) return;
-        if (status == ContainerTrip.Status.FAILED) returnFailure = trip.failCode + ": " + trip.failMessage;
+        if (failed) returnFailure = trip.failCode + ": " + trip.failMessage;
         else if (trip.session.inventoryFull) returnFailure = "inventory_full: no capacity for the remaining input pickup";
         else if (trip.session.pickupLimited) returnFailure = "pickup_limited: remaining input cannot be taken without extra";
     }
@@ -1027,19 +901,22 @@ public final class ProcessTask extends Task {
     private int[] inputCounts() {
         int[] counts = new int[inputs.size()];
         TileEntity te = tile(loadAt);
-        if (!(te instanceof IInventory)) return counts;
-        IInventory inv = (IInventory) te;
+        if (!(te instanceof IInventory inv)) return counts;
         int[] slots = Machines.inputSlots(te);
         // For controllers whose roles are declared by their GUI, conservatively preserve all resident stock.
-        int first = slots == null ? 0 : slots[0], end = slots == null ? inv.getSizeInventory() : first + slots[1];
-        for (int slot = first; slot < end; slot++) for (int i = 0; i < counts.length; i++) {
-            ItemStack s = inv.getStackInSlot(slot);
-            if (s != null && inputs.get(i).matches(s)) counts[i] += s.stackSize;
+        if (slots == null) slots = new int[] { 0, inv.getSizeInventory() };
+        for (ItemStack s : Slots.stacks(te, slots)) {
+            for (int i = 0; i < counts.length; i++) if (inputs.get(i).matches(s)) counts[i] += s.stackSize;
         }
         return counts;
     }
 
-    private void takeBackOwn() {
+    /**
+     * Takes back out of the input slots what the bot put in and the machine has not used, as many of each as it
+     * put in. What was in there before (a mould someone keeps there) is theirs and stays.
+     */
+    private void takeBackOwn(int next) {
+        stage = next;
         returnAttempted = true;
         List<ItemFilter> own = new ArrayList<>();
         int[] now = inputCounts();
@@ -1052,10 +929,7 @@ public final class ProcessTask extends Task {
             trip = null;
             return;
         }
-        trip = new ContainerTrip(bot, loadAt[0], loadAt[1], loadAt[2], Params.walkDig(params));
-        inputPickups.add(trip.session.received);
-        trip.session.withdraw(own)
-            .returnIngredients();
+        inputPickups.add(goTo(loadAt).withdraw(own).returnIngredients().received);
     }
 
     /** What did not go in, each {id, meta, name, count, carried}; empty when everything did. */
@@ -1071,22 +945,12 @@ public final class ProcessTask extends Task {
             JsonObject o = Kinds.of(new ItemStack(f.item, 1, Math.max(0, f.meta)));
             if (f.meta < 0) o.remove("meta");
             o.addProperty("count", inputsLeft[i]);
-            int carried = 0;
-            for (ItemStack s : bot.player().inventory.mainInventory) if (f.matches(s)) carried += s.stackSize;
-            o.addProperty("carried", carried);
+            o.addProperty("carried", Inventories.count(bot.player(), f));
             notPut.add(o);
         }
         if (notPut.size() == 0) return;
-        Kinds held = new Kinds();
         TileEntity where = tile(loadAt);
-        int[] in = where == null ? null : Machines.inputSlots(where);
-        if (in != null && where instanceof IInventory) {
-            for (int i = 0; i < in[1]; i++) {
-                ItemStack st = ((IInventory) where).getStackInSlot(in[0] + i);
-                if (st != null && st.stackSize > 0) held.add(st, st.stackSize);
-            }
-        }
-        slotsHeld = held.toJson();
+        slotsHeld = Slots.kinds(Slots.stacks(where, where == null ? null : Machines.inputSlots(where)));
     }
 
     /** Leaves the circuit setting the way it was found; someone else may rely on it. */
@@ -1119,33 +983,13 @@ public final class ProcessTask extends Task {
         return in == null || !(te instanceof IInventory) || ((IInventory) te).getStackInSlot(in[0]) == null;
     }
 
-    private void collect(int[] where, boolean inputsBack) {
-        trip = new ContainerTrip(bot, where[0], where[1], where[2], Params.walkDig(params));
-        trip.session.withdrawAll();
-        if (inputsBack) trip.session.fromInputSlots();
+    private ContainerSession collect(int[] where) {
+        return goTo(where).withdrawAll();
     }
 
     private boolean inputsUsedUp() {
         TileEntity te = tile(loadAt);
-        int[] in = Machines.inputSlots(te);
-        if (in == null || !(te instanceof IInventory)) return true;
-        IInventory inv = (IInventory) te;
-        for (int i = 0; i < in[1]; i++) {
-            ItemStack s = inv.getStackInSlot(in[0] + i);
-            // What stays behind with a count of zero is a circuit or mould, not something waiting to be used.
-            if (s == null || s.stackSize <= 0) continue;
-            for (ItemFilter f : inputs) if (f.matches(s)) return false;
-        }
-        return true;
-    }
-
-    private Map<String, Integer> carried() {
-        Map<String, Integer> out = new LinkedHashMap<>();
-        for (ItemStack s : bot.player().inventory.mainInventory) {
-            if (s == null) continue;
-            out.merge(Names.itemId(s.getItem()) + "@" + Names.meta(s), s.stackSize, Integer::sum);
-        }
-        return out;
+        return !Slots.holdAny(Slots.stacks(te, Machines.inputSlots(te)), inputs);
     }
 
     /** What the bot carries more of now than when it finished loading the machine. */
@@ -1153,126 +997,115 @@ public final class ProcessTask extends Task {
         JsonArray out = new JsonArray();
         if (before == null) return out;
         Map<String, Integer> now = carried();
-        List<String> seen = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
         for (ItemStack s : bot.player().inventory.mainInventory) {
-            if (s == null) continue;
-            String key = Names.itemId(s.getItem()) + "@" + Names.meta(s);
-            if (seen.contains(key)) continue;
-            seen.add(key);
-            Integer had = before.get(key);
-            int more = now.get(key) - (had == null ? 0 : had);
+            if (s == null || !seen.add(Kinds.key(s))) continue;
+            int more = now.get(Kinds.key(s)) - before.getOrDefault(Kinds.key(s), 0);
             if (more <= 0) continue;
             JsonObject o = Names.describe(s);
             o.remove("durability");
-            o.addProperty("count", more);
-            out.add(o);
+            out.add(Json.put(o, "count", more));
         }
         return out;
     }
 
+    /** Adds what did not go in, and what may have been in the way. */
     private void loadingFacts(JsonObject o) {
-        if (notPut.size() == 0) return;
-        o.add("notPut", notPut);
-        if (slotsHeld != null) o.add("inputSlots", slotsHeld);
+        if (notPut.size() > 0) Json.put(o, "notPut", notPut, "inputSlots", slotsHeld);
+    }
+
+    private JsonArray makingFact() {
+        return making == null ? null : Json.some(making);
     }
 
     @Override
     protected JsonObject summary() {
-        JsonObject o = new JsonObject();
-        o.addProperty("put", put);
-        if (finished() && !left && bot != null && bot.online() && (monitoring || before != null)) {
+        JsonObject o = Json.of("put", put);
+        if (finished() && !left && online() && (monitoring || before != null)) {
             fluidReceipt.report(o, fluidState(), observing);
         }
-        if (observing) {
-            o.addProperty("observedExisting", true);
-            o.addProperty("alreadyWorking", busyBefore);
-            o.addProperty("startedByTask", false);
-            o.add("existingOutputs", existingOutputs);
-            o.add("outputs", receipts(pickups));
-            if (pickupLimited != null) o.add("pickupLimited", pickupLimited);
-            o.addProperty("observedRounds", rounds);
-            o.add("observedMade", made.toJson());
-            if (making != null) o.add("making", making);
-            if (timedOut) o.addProperty("timedOut", true);
-            if (before != null && !expect.isEmpty()) {
-                JsonArray missing = missingOutputs();
-                o.addProperty("requestedOutputsCollected", missing.size() == 0);
-                o.add("missingOutputs", missing);
-            }
-            if (observationStopReason != null) o.addProperty("stopReason", observationStopReason);
-            if (leftState != null) o.add("machine", leftState);
-            o.addProperty("note", "No inputs were added and no circuit or mould was changed. This task observed existing processing, not a batch it started. existingOutputs were present on arrival; observedRounds/observedMade are only completions seen while watching, not ownership or proof of the requested number of rounds. outputs are the expected items actually collected (including any already present), at most the requested counts."
+        return observing ? observed(o) : left ? leftRunning(o) : processed(o);
+    }
+
+    private JsonObject observed(JsonObject o) {
+        JsonArray missing = before != null && !expect.isEmpty() ? missingOutputs() : null;
+        return Json.put(
+            o,
+            "observedExisting", true,
+            "alreadyWorking", busyBefore,
+            "startedByTask", false,
+            "existingOutputs", existingOutputs,
+            "outputs", receipts(pickups),
+            "pickupLimited", pickupLimited,
+            "observedRounds", rounds,
+            "observedMade", made.toJson(),
+            "making", making,
+            "timedOut", Json.flag(timedOut),
+            "requestedOutputsCollected", missing == null ? null : missing.size() == 0,
+            "missingOutputs", missing,
+            "stopReason", observationStopReason,
+            "machine", leftState,
+            "note", "No inputs were added and no circuit or mould was changed. This task observed existing processing, not a batch it started. existingOutputs were present on arrival; observedRounds/observedMade are only completions seen while watching, not ownership or proof of the requested number of rounds. outputs are the expected items actually collected (including any already present), at most the requested counts."
                 + (leave ? " Observation ended without waiting or collecting; production is not complete." : ""));
-            return o;
-        }
-        if (poured > 0) o.addProperty("cellsPoured", poured);
-        if (left) {
-            o.addProperty("left", true);
-            o.addProperty(
-                "note",
-                plain
-                    ? "the things are in and the task ended without waiting; whether this machine started cannot be"
-                        + " read. What it makes stays in it until it is taken out"
-                    : "the machine has started and the task ended without waiting for it. What it makes stays in"
-                        + " it until it is taken out (withdraw with the machine as the container); what was put in"
-                        + " and is not used up, such as a mould, stays in it too");
-            if (leftState != null) o.add("machine", leftState);
-            if (making != null && making.size() > 0) o.add("making", making);
-            if (circuit >= 0 && oldCircuit >= 0) {
-                JsonObject c = new JsonObject();
-                c.addProperty("now", circuit);
-                c.addProperty("was", setBackTo >= 0 ? setBackTo : oldCircuit);
-                if (setBackTo >= 0) c.addProperty("setBack", true);
-                o.add("circuit", c);
-            }
-            loadingFacts(o);
-            if (bot != null && bot.online()) o.addProperty("freeSlots", Inventories.freeSlots(bot.player()));
-            return o;
-        }
-        // Preserve the public outputs field for older scripts; it is neither a pickup log nor a production tally.
-        o.add("outputs", before != null && bot != null && bot.online() ? gained() : new JsonArray());
-        o.addProperty("outputsBasis", "positiveInventoryDeltaSinceLoad");
+    }
+
+    private JsonObject leftRunning(JsonObject o) {
+        Json.put(
+            o,
+            "cellsPoured", Json.some(poured),
+            "left", true,
+            "note", plain
+                ? "the things are in and the task ended without waiting; whether this machine started cannot be"
+                    + " read. What it makes stays in it until it is taken out"
+                : "the machine has started and the task ended without waiting for it. What it makes stays in"
+                    + " it until it is taken out (withdraw with the machine as the container); what was put in"
+                    + " and is not used up, such as a mould, stays in it too",
+            "machine", leftState,
+            "making", makingFact(),
+            "circuit", circuit < 0 || oldCircuit < 0 ? null
+                : Json.of("now", circuit, "was", setBackTo >= 0 ? setBackTo : oldCircuit, "setBack", Json.flag(setBackTo >= 0)));
+        loadingFacts(o);
+        return Json.put(o, "freeSlots", freeSlots());
+    }
+
+    private JsonObject processed(JsonObject o) {
         JsonArray collected = receipts(pickups);
-        o.add("collected", collected);
+        // Preserve the public outputs field for older scripts; it is neither a pickup log nor a production tally.
+        Json.put(
+            o,
+            "cellsPoured", Json.some(poured),
+            "outputs", before != null && online() ? gained() : new JsonArray(),
+            "outputsBasis", "positiveInventoryDeltaSinceLoad",
+            "collected", collected);
         if (returnAttempted) {
             JsonArray returnedInputs = receipts(inputPickups);
-            o.add("returnedInputs", returnedInputs);
             JsonArray notReturned = new JsonArray();
             for (int i = 0; i < inputs.size(); i++) {
                 ItemFilter f = inputs.get(i);
-                int n = f.count - (inputsLeft == null ? f.count : inputsLeft[i]);
-                for (com.google.gson.JsonElement e : returnedInputs) {
-                    JsonObject item = e.getAsJsonObject();
-                    if (f.id.equals(J.str(item, "id", "")) && (f.meta < 0 || f.meta == J.i(item, "meta", 0))) n -= J.i(item, "count", 0);
-                }
-                if (n > 0) { JsonObject item = f.toJson(); item.addProperty("count", n); notReturned.add(item); }
+                int n = f.count - (inputsLeft == null ? f.count : inputsLeft[i]) - count(returnedInputs, f);
+                if (n > 0) notReturned.add(Json.put(f.toJson(), "count", n));
             }
-            o.add("inputsNotReturned", notReturned);
-            if (returnFailure != null) o.addProperty("returnFailure", returnFailure);
+            Json.put(o, "returnedInputs", returnedInputs, "inputsNotReturned", notReturned, "returnFailure", returnFailure);
         }
         loadingFacts(o);
-        if (making != null && making.size() > 0) o.add("making", making);
-        if (rounds > 0) o.addProperty("rounds", rounds);
-        if (!made.isEmpty()) o.add("made", made.toJson());
-        if (elsewhere.size() > 0) o.add("elsewhere", elsewhere);
-        if (uncollected || elsewhere.size() > 0) {
-            // How things leave this machine by themselves: its own auto-output, and what is plumbed into it.
-            TileEntity te = machine();
-            JsonObject auto = te == null ? null : Machines.autoOutput(te);
-            if (auto != null) o.add("autoOutput", auto);
-            JsonArray attached = te == null ? new JsonArray() : alu.aiplayer.world.WorldQueries.attached(te.getWorldObj(), te);
-            if (attached.size() > 0) o.add("attached", attached);
-        }
-        if (uncollected && plain) {
-            o.addProperty(
-                "note",
-                "nothing could be taken out of the machine, and while it ran, things that are not among the inputs turned"
+        Json.put(
+            o,
+            "making", makingFact(),
+            "rounds", Json.some(rounds),
+            "made", Json.some(made.toJson()),
+            "elsewhere", Json.some(elsewhere));
+        TileEntity te = uncollected || elsewhere.size() > 0 ? machine() : null;
+        // How things leave this machine by themselves: its own auto-output, and what is plumbed into it.
+        if (te != null) Json.put(o, "autoOutput", Machines.autoOutput(te), "attached", Json.some(WorldQueries.attached(te.getWorldObj(), te)));
+        return Json.put(
+            o,
+            "note", uncollected && plain
+                ? "nothing could be taken out of the machine, and while it ran, things that are not among the inputs turned"
                     + " up in the containers around it (elsewhere). Its recipes cannot be read, so that they came from it"
-                    + " is likely, not certain");
-        }
-        if (passedToJson.size() > 0 && collected.size() == 0) o.add("passedTo", passedToJson);
-        if (timedOut) o.addProperty("timedOut", true);
-        if (bot != null && bot.online()) o.addProperty("freeSlots", Inventories.freeSlots(bot.player()));
-        return o;
+                    + " is likely, not certain"
+                : null,
+            "passedTo", collected.size() == 0 ? Json.some(passedToJson) : null,
+            "timedOut", Json.flag(timedOut),
+            "freeSlots", freeSlots());
     }
 }

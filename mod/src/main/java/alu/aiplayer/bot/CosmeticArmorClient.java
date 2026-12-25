@@ -3,7 +3,6 @@ package alu.aiplayer.bot;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.List;
 import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -11,14 +10,13 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.StatCollector;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
 import alu.aiplayer.bridge.RpcException;
+
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 
@@ -81,11 +79,7 @@ final class CosmeticArmorClient implements ModClient {
 
     @Override
     public void keys(JsonArray out) {
-        JsonObject o = new JsonObject();
-        o.addProperty("key", OPEN);
-        o.addProperty("name", StatCollector.translateToLocal(OPEN));
-        o.addProperty("category", StatCollector.translateToLocal("key.categories.inventory"));
-        out.add(o);
+        out.add(ModClient.key(OPEN, "key.categories.inventory"));
     }
 
     /** KeyHandler.handleEvent, and GuiCosArmorInventory.keyTyped for the same key on the mod's own screen. */
@@ -93,7 +87,7 @@ final class CosmeticArmorClient implements ModClient {
     public boolean press(Bot bot, String key) {
         if (!OPEN.equals(key)) return false;
         EntityPlayerMP p = bot.player();
-        if (p.openContainer != p.inventoryContainer) {
+        if (bot.screenOpen()) {
             // On a screen the game takes keys for the screen; on the mod's own screen its key closes it.
             if (container.isInstance(p.openContainer)) bot.conn()
                 .closeWindow();
@@ -111,19 +105,11 @@ final class CosmeticArmorClient implements ModClient {
 
     /** The four toggle buttons beside the cosmetic slots, from the head down as the screen has them. */
     @Override
-    public void controls(Container c, JsonArray out) {
+    public void controls(Container c, JsonArray out) throws ReflectiveOperationException {
         if (!container.isInstance(c)) return;
-        try {
-            EntityPlayer p = (EntityPlayer) owner.get(c);
-            for (int i = PLACES.length - 1; i >= 0; i--) {
-                JsonObject o = new JsonObject();
-                o.addProperty("key", HIDE + PLACES[i]);
-                o.addProperty("kind", "switch");
-                o.addProperty("value", hidden(p, i));
-                out.add(o);
-            }
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
+        EntityPlayer p = (EntityPlayer) owner.get(c);
+        for (int i = PLACES.length - 1; i >= 0; i--) {
+            out.add(Json.of("key", HIDE + PLACES[i], "kind", "switch", "value", hidden(p, i)));
         }
     }
 
@@ -183,20 +169,12 @@ final class CosmeticArmorClient implements ModClient {
 
     /** PlayerRenderHandler.swapForCosmeticArmor: a hidden slot draws nothing, else a cosmetic piece is drawn. */
     @Override
-    public void armorLook(EntityPlayer p, ModClients.ArmorLook out) {
-        try {
-            Object inv = inventory(p);
-            for (int i = 0; i < PLACES.length; i++) {
-                if ((Boolean) hidden.invoke(inv, i)) out.hidden[i] = true;
-                ItemStack cosmetic = ((IInventory) inv).getStackInSlot(i);
-                if (cosmetic != null && cosmetic.stackSize > 0) out.instead[i] = cosmetic;
-            }
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
+    public void armorLook(EntityPlayer p, ModClients.ArmorLook out) throws ReflectiveOperationException {
+        Object inv = inventory(p);
+        for (int i = 0; i < PLACES.length; i++) {
+            if ((Boolean) hidden.invoke(inv, i)) out.hidden[i] = true;
+            ItemStack cosmetic = ((IInventory) inv).getStackInSlot(i);
+            if (cosmetic != null && cosmetic.stackSize > 0) out.instead[i] = cosmetic;
         }
     }
-
-    @Override public void usedInAir(BotConnection conn, ItemStack held) {}
-    @Override public void tick(Bot bot, EntityPlayerMP p) {}
-    @Override public void worn(EntityPlayerMP p, List<Worn> out) {}
 }
