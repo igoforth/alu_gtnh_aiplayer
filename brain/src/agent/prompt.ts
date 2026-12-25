@@ -10,7 +10,7 @@
 // The long parts are Markdown files under brain/prompts/<lang>/, one per language (prompt-text.ts).
 
 import { _ } from '../i18n/agent.ts'
-import { currentBotLanguage } from '../i18n/index.ts'
+import { LANGUAGE_NAMES, currentBotLanguage } from '../i18n/index.ts'
 import type { Language } from '../i18n/index.ts'
 import { DEFAULT_LIMITS } from '../store/config.ts'
 import type { MemoryLine } from '../store/memory.ts'
@@ -25,7 +25,10 @@ export function commonPrompt(botName: string): string {
   return promptText('common', { name: botName })
 }
 
-/** The talk line's speaking style: this is the part the owner can change on the panel and reset to the default. */
+/**
+ * The talk line's speaking style: this is the part the owner can change on the panel and reset to the default.
+ * Its {{language}} and {{name}} are left as written; corePrompt fills them, in the owner's version too.
+ */
 export function defaultPersona(lang: Language = currentBotLanguage()): string {
   return promptText('persona', {}, lang)
 }
@@ -193,8 +196,8 @@ export function corePrompt(line: LineName, botName: string, style = '', steps: {
     line === 'talk'
       ? promptText('talk', { style: (style.trim().length > 0 ? style : defaultPersona()).trim(), talkSteps: steps.talk, workSteps: steps.work })
       : promptText('work')
-  // a {{name}} in the speaking style is filled too
-  return `${commonPrompt(botName)}\n\n${fillPlaceholders(own, { name: botName })}`
+  // The speaking style's own placeholders: the bot's name, and what the language it reads and speaks is called
+  return `${commonPrompt(botName)}\n\n${fillPlaceholders(own, { name: botName, language: LANGUAGE_NAMES[currentBotLanguage()] })}`
 }
 
 /**

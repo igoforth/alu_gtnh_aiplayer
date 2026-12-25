@@ -23,6 +23,8 @@ import { filter, map, pipe } from 'rambda'
 
 export const LANGUAGES = ['eng', 'zho'] as const
 export type Language = (typeof LANGUAGES)[number]
+/** What each language is called in that language. */
+export const LANGUAGE_NAMES: Record<Language, string> = { eng: 'English', zho: '中文' }
 export const DOMAINS = ['panel', 'server', 'agent'] as const
 export type Domain = (typeof DOMAINS)[number]
 export type Vars = Record<string, string | number | boolean>
