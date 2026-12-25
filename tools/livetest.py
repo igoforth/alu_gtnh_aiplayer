@@ -1,12 +1,13 @@
 """What the scripts that check the body on the test instance (testserver/) share: a bot to command there, the
 instance's own settings, and a report of checks. Everything goes to 127.0.0.1."""
+import contextlib
 import itertools
 import json
 import time
 from pathlib import Path
 
 from bridge import ROOT, local_env
-from rcon import Rcon, run
+from rcon import Rcon
 
 SERVER = Path(ROOT) / "testserver"
 TOKEN_FILE = SERVER / "config/aiplayer/bridge-token.txt"
@@ -59,14 +60,18 @@ class Body:
         self.tries = tries
 
     def rc(self, command):
-        # An arena can be some nine hundred commands, each its own connection; the server now and then drops one.
+        # An arena can be some nine hundred commands, each its own connection; the server now and then drops one. Only
+        # connecting is tried again: a command whose answer was lost may have run, and a second `give` would double it.
         for left in reversed(range(self.tries)):
             try:
-                return run("127.0.0.1", self.rcon_port, self.password, command)
-            except (ConnectionError, OSError):
+                rcon = Rcon("127.0.0.1", self.rcon_port, self.password)
+                break
+            except OSError:
                 if not left:
                     raise
                 time.sleep(0.5)
+        with contextlib.closing(rcon):
+            return rcon.cmd(command)
 
     def ask(self, method, **params):
         """A call that is not about this bot."""
