@@ -221,39 +221,34 @@ export class MaterialTree<N = unknown> {
 
   // ── A thing ──
 
+  /** The thing with this key; what says what it is when it is new. */
+  private thingOf(key: string, what: () => Pick<TreeThing<N>, 'slot' | 'fluid' | 'fluidAlt' | 'members'>): TreeThing<N> {
+    let thing = this.things.get(key)
+    if (!thing) {
+      thing = { key, ...what(), level: 0, inputs: [], needed: 0, fromStock: 0, rounds: 0, keptOnly: false }
+      this.things.set(key, thing)
+    }
+    return thing
+  }
+
   private keyOfSlot(slot: RecipeSlot): string {
     return thingKeyOfSlot(slot, this.items)
   }
 
   private thingOfSlot(slot: RecipeSlot): TreeThing<N> {
     const key = this.keyOfSlot(slot)
-    let thing = this.things.get(key)
-    if (!thing) {
-      const members =
-        slot.kind === 'item'
-          ? key.startsWith('ore:')
-            ? this.membersOf(key.slice(4), [[slot.id, slot.meta]])
-            : [{ id: slot.id, meta: slot.meta === ANY_META ? 0 : slot.meta }]
-          : slot.kind === 'ore'
-            ? this.membersOf(slot.ore, slot.any)
-            : slot.any.slice(0, MEMBERS_MAX).map(([id, meta]) => ({ id, meta: meta === ANY_META ? 0 : meta }))
-      thing = { key, slot, members, level: 0, inputs: [], needed: 0, fromStock: 0, rounds: 0, keptOnly: false }
-      this.things.set(key, thing)
-    } else if (thing.slot && thing.slot.kind !== 'item' && slot.kind === 'item') {
-      // The same thing was first wanted by an "any xxx" and is now wanted by name: use the named one for its name
-      thing.slot = slot
-    }
+    const listed: readonly [string, number][] = slot.kind === 'item' ? [[slot.id, slot.meta]] : slot.any
+    const thing = this.thingOf(key, () => ({
+      slot,
+      members: key.startsWith('ore:') ? this.membersOf(key.slice(4), listed) : listed.slice(0, MEMBERS_MAX).map(([id, meta]) => ({ id, meta: meta === ANY_META ? 0 : meta })),
+    }))
+    // The same thing was first wanted by an "any xxx" and is now wanted by name: use the named one for its name
+    if (thing.slot && thing.slot.kind !== 'item' && slot.kind === 'item') thing.slot = slot
     return thing
   }
 
   private thingOfFluid(f: { f: string; name: string }): TreeThing<N> {
-    const key = thingKeyOfFluid(f.f)
-    let thing = this.things.get(key)
-    if (!thing) {
-      thing = { key, fluid: { f: f.f, name: f.name }, members: [], level: 0, inputs: [], needed: 0, fromStock: 0, rounds: 0, keptOnly: false }
-      this.things.set(key, thing)
-    }
-    return thing
+    return this.thingOf(thingKeyOfFluid(f.f), () => ({ fluid: { f: f.f, name: f.name }, members: [] }))
   }
 
   /**
@@ -273,12 +268,7 @@ export class MaterialTree<N = unknown> {
     const unit = whole ? options.reduce((n, o) => divisor(n, o.mb), 0) : 1
     const alt = options.map((o) => ({ f: o.f, name: o.name, mb: o.mb / unit }))
     const key = `fluids:${alt.map((o) => `${o.f}=${o.mb}`).join('|')}`
-    let thing = this.things.get(key)
-    if (!thing) {
-      thing = { key, fluid: { f: f.f, name: f.name }, fluidAlt: alt, members: [], level: 0, inputs: [], needed: 0, fromStock: 0, rounds: 0, keptOnly: false }
-      this.things.set(key, thing)
-    }
-    return { thing, n: unit }
+    return { thing: this.thingOf(key, () => ({ fluid: { f: f.f, name: f.name }, fluidAlt: alt, members: [] })), n: unit }
   }
 
   /** The items under an ore dictionary name: those listed in the recipe plus those registered in the item table. */
@@ -441,11 +431,6 @@ export class MaterialTree<N = unknown> {
     return top
   }
 
-  /** Everything in the tree (after the walk; things merged into others don't count), the target first. */
-  all(): TreeThing<N>[] {
-    return this.order()
-  }
-
   /**
    * Walks the tree and computes the amounts. The target is an item (written like a recipe slot) or a fluid; count is
    * a number of items or mB.
@@ -459,10 +444,11 @@ export class MaterialTree<N = unknown> {
   private ordered: TreeThing<N>[] | undefined
 
   /**
+   * Everything in the tree (after the walk; things merged into others don't count).
    * Things that use others come before them (the target first): amounts are computed in this order, so when a thing's
    * turn comes, everything wanted of it has been added up.
    */
-  private order(): TreeThing<N>[] {
+  all(): TreeThing<N>[] {
     if (this.ordered) return this.ordered
     const top = this.top
     if (!top) return []
@@ -494,7 +480,7 @@ export class MaterialTree<N = unknown> {
   count(count: number, have?: (thing: TreeThing<N>) => number): TreeResult<N> {
     const top = this.top
     if (!top) throw new Error('walk() first')
-    const order = this.order()
+    const order = this.all()
     for (const t of order) {
       t.needed = 0
       t.fromStock = 0

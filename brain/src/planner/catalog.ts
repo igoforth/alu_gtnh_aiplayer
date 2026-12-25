@@ -57,6 +57,14 @@ function control(ref: string): MachineConfigControl {
   return { ...c, tiers: c.tiers.map(({ icon, name, ...tier }) => ({ ...tier, resource: { kind: 'item', id: icon ?? `factoryflow:machine_config/${c.id}_${tier.key}`, amount: 1, displayName: name ?? tier.label } })) }
 }
 
+/** A control as the resolver leaves it, as a setting that can be chosen. */
+const settingOf = (c: ReturnType<typeof native.getRecipeMachineConfigTierControls>[number]): MachineConfigControl => ({
+  id: c.id, label: c.label, minimumKey: c.minimum.key, defaultKey: c.current.key,
+  ...(c.numeric ? { numeric: c.numeric } : {}), tiers: c.tiers,
+})
+/** The lowest tier a machine comes in that runs the recipe. */
+const lowestTier = (handler: MachineHandler, recipe: Recipe): string => handler.availableTiers?.find(t => tierIndex(t) >= tierIndex(recipe.minimumTier)) ?? recipe.minimumTier
+
 /** Compact catalog hydration follows original mod HandlerData.java, not a generic machine multiplier. */
 export function machineOptionsFor(local: LocalRecipe, recipe: Recipe): MachineOption[] {
   if (isPassive(local)) return passiveMachineOptions(recipe)
@@ -104,20 +112,15 @@ export function machineOptionsFor(local: LocalRecipe, recipe: Recipe): MachineOp
     if (!app) missing.push(`No original app profile metadata for handler ${handler.id}.`)
     if (app?.multiblock && !app.table && template?.durationMultiplier === undefined && template?.eutMultiplier === undefined && !template?.perfectOverclock && !template?.controls?.length) missing.push(`Multiblock ${handler.id} has no confirmed machine-table rule or exported processing coefficients.`)
     const originalControls = [...handler.machineConfigControls ?? recipe.machineConfigControls ?? [], ...native.getMachineTableControls(handler.machineType, recipe) as MachineConfigControl[]]
-    const settings: MachineConfigControl[] = resolved.map(c => ({
-      id: c.id, label: c.label, minimumKey: c.minimum.key, defaultKey: c.current.key,
-      ...(c.numeric ? { numeric: c.numeric } : {}), tiers: c.tiers,
-    }))
     // The native resolver falls back to a coil when a heat requirement is beyond its ladder. Surface the unmet requirement.
     for (const c of originalControls) {
       if ((c.minimumHeatFromSpecialValue || map.coilFromSpecialValue && c.id === 'heatingCoil') && (local.special ?? 0) > 0 && !c.tiers.some(t => (t.heat ?? data.coils.find(coil => coil.key === t.key)?.heat ?? 0) >= local.special!)) missing.push(`${c.id} has no tier meeting specialValue ${local.special}.`)
       if (c.minimumFromSpecialValue && (local.special ?? 0) > c.tiers.length) missing.push(`${c.id} ladder does not reach specialValue ${local.special}.`)
     }
-    const overclockTier = handler.availableTiers?.find(t => tierIndex(t) >= tierIndex(effective.minimumTier)) ?? effective.minimumTier
     if (handler.maximumTier && tierIndex(effective.minimumTier) > tierIndex(handler.maximumTier)) missing.push(`Recipe requires ${effective.minimumTier}, above ${handler.maximumTier} for ${handler.id}.`)
     return {
-      handler, items: app?.items ?? template?.items ?? [], supported: missing.length === 0, missing, controls: settings,
-      defaults: { machineHandlerId: handler.id, overclockTier, parallel: 1,
+      handler, items: app?.items ?? template?.items ?? [], supported: missing.length === 0, missing, controls: resolved.map(settingOf),
+      defaults: { machineHandlerId: handler.id, overclockTier: lowestTier(handler, effective), parallel: 1,
         ...(handler.kind === 'multiblock' || app?.multiblock ? { energyHatches: 1 } : {}),
         ...(coil ? { coilTier: coil.current.key } : {}),
         ...(configs.length ? { machineConfigTiers: Object.fromEntries(configs.map(c => [c.id, c.current.key])) } : {}),
@@ -137,9 +140,9 @@ function passiveMachineOptions(recipe: Recipe): MachineOption[] {
     const controls = native.getRecipeMachineConfigTierControls(effective, {})
     return {
       handler, items: [], supported: true, missing: [],
-      controls: controls.map(c => ({ id: c.id, label: c.label, minimumKey: c.minimum.key, defaultKey: c.current.key, ...(c.numeric ? { numeric: c.numeric } : {}), tiers: c.tiers })),
+      controls: controls.map(settingOf),
       defaults: { machineHandlerId: handler.id, parallel: 1,
-        overclockTier: handler.availableTiers?.find(t => tierIndex(t) >= tierIndex(effective.minimumTier)) ?? effective.minimumTier,
+        overclockTier: lowestTier(handler, effective),
         ...(handler.kind === 'multiblock' ? { energyHatches: 1 } : {}),
         ...(controls.length ? { machineConfigTiers: Object.fromEntries(controls.map(c => [c.id, c.current.key])) } : {}),
       },

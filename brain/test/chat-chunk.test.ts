@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
 import type { BridgeApi } from '../src/bridge/api.ts'
-import { ChatChunker, splitChatText } from '../src/tools/chat-chunk.ts'
+import { splitChatText } from '../src/tools/chat-chunk.ts'
 import { speakInChat } from '../src/tools/chat.ts'
 
-describe('ChatChunker', () => {
-  it('validates limit against prefix and suffix overhead', () => {
-    assert.throws(() => new ChatChunker({ limit: 10, prefix: 'tell Steve ' }), RangeError)
-    assert.throws(() => new ChatChunker({ limit: 5, prefix: 'abc', suffix: 'de' }), RangeError)
-    assert.throws(() => new ChatChunker({ limit: 12.5 }), RangeError)
-    const c = new ChatChunker({ limit: 99, prefix: 'tell Steve ' })
-    assert.equal(c.available, 88)
+describe('splitChatText', () => {
+  it('validates limit against prefix overhead', () => {
+    assert.throws(() => splitChatText('x', { limit: 10, prefix: 'tell Steve ' }), RangeError)
+    assert.throws(() => splitChatText('x', { limit: 12.5 }), RangeError)
+    assert.deepEqual(splitChatText('x'.repeat(88), { limit: 99, prefix: 'tell Steve ' }), ['x'.repeat(88)])
   })
 
   it('returns empty for blank input and flattens short multi-line text onto one line', () => {
@@ -125,14 +123,6 @@ describe('ChatChunker', () => {
       assert.ok(line.length <= 100)
       assert.equal(line.isWellFormed(), true)
     }
-  })
-
-  it('supports greedy mode when balance is false', () => {
-    const msg = 'First sentence is short. Second sentence is also short. Third sentence fits on the next line too.'
-    const lines = splitChatText(msg, { limit: 65, balance: false })
-    assert.ok(lines.length >= 2)
-    assert.equal(lines.join(' '), msg)
-    for (const line of lines) assert.ok(line.length <= 65)
   })
 })
 

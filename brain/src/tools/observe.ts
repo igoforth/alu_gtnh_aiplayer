@@ -1,5 +1,4 @@
 import { boxPieces, pieceCount } from './reach.ts'
-import { BridgeError } from '../bridge/protocol.ts'
 import type { BlockInfo, BlockPos, EntityInfo, WiringNetwork, WiringPiece, ProbeCandidate, ProbeNeeds, StackInfo, StacksResult } from '../bridge/protocol.ts'
 import {
   compactJson,
@@ -24,6 +23,7 @@ import {
 import { guideNote, itemOfBlock } from './guide.ts'
 import { gameName } from '../packdata/names.ts'
 import { methodNoteForMachine } from './methods.ts'
+import { answered, refusal, unlessRefused } from './refusals.ts'
 import { arr, bool, int, obj, str } from './schema.ts'
 import { DEFAULT_RESULT_MAX_CHARS, ToolFailure, fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
@@ -125,13 +125,8 @@ export const traceNetwork: Tool = {
   async run(ctx, input: BlockPos & { kind?: string; limit?: number }): Promise<ToolResult> {
     const at = { x: input.x, y: input.y, z: input.z }
     const kind = input.kind?.trim()
-    let trace
-    try {
-      trace = await ctx.bridge.worldWiring({ bot: ctx.botName, ...at, ...(kind ? { kind } : {}), ...(input.limit !== undefined ? { limit: input.limit } : {}) })
-    } catch (e) {
-      if (e instanceof BridgeError && e.code === 'unknown_method') return fail("The game server's mod is too old to follow networks. inspect_block with detail shows one block's saved data.")
-      throw e
-    }
+    const trace = await unlessRefused(() => ctx.bridge.worldWiring({ bot: ctx.botName, ...at, ...(kind ? { kind } : {}), ...(input.limit !== undefined ? { limit: input.limit } : {}) }), (e) => e.code === 'unknown_method')
+    if (!trace) return fail("The game server's mod is too old to follow networks. inspect_block with detail shows one block's saved data.")
     if (trace.loaded === false) return fail(`${formatPos(at)}: that chunk is not loaded (nobody is near it), so it can only be read from nearer.`)
     if (!trace.piece) return fail(`${formatPos(at)} is not a cable, pipe or conduit of a kind this reads. inspect_block says what the block is.`)
     const networks = trace.networks ?? []
@@ -500,25 +495,20 @@ export const inspectItem: Tool = {
     const path = input.path?.trim()
     const slots = input.slots && input.slots.length > 0 ? input.slots : undefined
     const pick = { ...(slots ? { slots } : {}), ...(path ? { path } : {}) }
-    let res: StacksResult
-    let of: string
-    try {
-      if (input.player) {
-        res = await ctx.bridge.worldStacks({ player: input.player, ...(path ? { path } : {}) })
-        of = `${input.player}'s hand`
-      } else if (input.at) {
-        const from = await lookFrom(ctx, input.at)
-        res = await ctx.bridge.worldStacks({ ...(from.center as BlockPos & { dim?: number }), ...pick })
-        of = `the container at ${formatPos(input.at)}`
-      } else {
-        res = await ctx.bridge.worldStacks({ bot: ctx.botName, ...pick })
-        of = 'your inventory'
-      }
-    } catch (e) {
-      if (e instanceof BridgeError && e.code === 'unknown_method') return fail('The game server\'s mod is too old to read the data of single stacks. inspect_block with "path" still reads one stack of a block (e.g. "Items[3].tag").')
-      if (e instanceof BridgeError && (e.code === 'not_found' || e.code === 'bad_request' || e.code === 'too_large')) return fail(e.message)
-      throw e
-    }
+    const own = (why: string): string => why
+    const got = await answered(async (): Promise<{ res: StacksResult; of: string }> => {
+      if (input.player) return { res: await ctx.bridge.worldStacks({ player: input.player, ...(path ? { path } : {}) }), of: `${input.player}'s hand` }
+      if (!input.at) return { res: await ctx.bridge.worldStacks({ bot: ctx.botName, ...pick }), of: 'your inventory' }
+      const from = await lookFrom(ctx, input.at)
+      return { res: await ctx.bridge.worldStacks({ ...(from.center as BlockPos & { dim?: number }), ...pick }), of: `the container at ${formatPos(input.at)}` }
+    }, refusal({
+      unknown_method: 'The game server\'s mod is too old to read the data of single stacks. inspect_block with "path" still reads one stack of a block (e.g. "Items[3].tag").',
+      not_found: own,
+      bad_request: own,
+      too_large: own,
+    }))
+    if ('content' in got) return got
+    const { res, of } = got
     const stacks = res.stacks ?? []
     const data = { ...(input.at ?? {}), ...res }
     // What a player holds, or the slots asked for: each stack with its data
@@ -573,13 +563,10 @@ export const inspectEntity: Tool = {
     if ((input.player === undefined) === (input.entity === undefined)) return fail('Give "player" (a name) or "entity" (uuid and dim from list_entities), one of them.')
     if (input.entity) {
       const path = input.path?.trim()
-      try {
-        const data = await ctx.bridge.worldEntity({ ...input.entity, ...(input.detail === true ? { detail: true } : {}), ...(path ? { path } : {}) })
+      return answered(async () => {
+        const data = await ctx.bridge.worldEntity({ ...input.entity!, ...(input.detail === true ? { detail: true } : {}), ...(path ? { path } : {}) })
         return { content: entityText(data), data, keepWhole: input.detail === true || path !== undefined }
-      } catch (e) {
-        if (e instanceof BridgeError && (e.code === 'not_found' || e.code === 'bad_request')) return fail(e.message)
-        throw e
-      }
+      }, refusal({ not_found: (why) => why, bad_request: (why) => why }))
     }
     return playerView(ctx, input.player!)
   },
@@ -594,21 +581,11 @@ export const getPlayerPosition: Tool = {
 }
 
 async function playerView(ctx: ToolContext, player: string): Promise<ToolResult | string> {
-    const input = { player }
-    try {
-      const view = await ctx.bridge.worldPlayer(input.player)
-      return { content: formatPlayerView(view.name ?? input.player, view), data: view }
-    } catch (e) {
-      // Older bodies have no world.player: fall back to just the position
-      if (!(e instanceof BridgeError) || (e.code !== 'unknown_method' && e.code !== 'not_found')) throw e
-      const info = await ctx.bridge.serverInfo()
-      const players = info.players ?? []
-      const wanted = input.player.toLowerCase()
-      const p = players.find((x) => x.name.toLowerCase() === wanted)
-      if (!p) {
-        const names = players.map((x) => x.name).join(', ')
-        return fail(`${input.player} is not online. Online now: ${names || 'nobody'}`)
-      }
-      return `${p.name} is in ${dimName(p.dim)} at ${formatPos(p.pos)}.`
-    }
+  // Older bodies have no world.player: fall back to just the position
+  const view = await unlessRefused(() => ctx.bridge.worldPlayer(player), (e) => e.code === 'unknown_method' || e.code === 'not_found')
+  if (view) return { content: formatPlayerView(view.name ?? player, view), data: view }
+  const players = (await ctx.bridge.serverInfo()).players ?? []
+  const p = players.find((x) => x.name.toLowerCase() === player.toLowerCase())
+  if (!p) return fail(`${player} is not online. Online now: ${players.map((x) => x.name).join(', ') || 'nobody'}`)
+  return `${p.name} is in ${dimName(p.dim)} at ${formatPos(p.pos)}.`
 }

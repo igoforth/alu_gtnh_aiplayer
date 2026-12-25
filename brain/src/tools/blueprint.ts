@@ -7,7 +7,7 @@
 
 import type { BlueprintEntry, BlueprintKind, BlueprintPlacement } from '../bridge/protocol.ts'
 import { DRAFT_MAX_SIDE, blockCount, materialsOf } from '../design/index.ts'
-import { GridError, gridFromBlocks, isAir, kindKey } from '../render/index.ts'
+import { GridError, gridFromBlocks, isAir, kindKey, rangeWithin } from '../render/index.ts'
 import type { BlockKind, GridBox, VoxelGrid } from '../render/index.ts'
 import { compactJson, formatBlueprintCheck, formatBlueprintList, itemKey, nameOf } from './format.ts'
 import { arr, bool, int, obj, pos, str } from './schema.ts'
@@ -128,12 +128,11 @@ export function materialLine(m: BlueprintData['materials'][number]): string {
   return `- ${m.count}× ${name ? `${name} ` : ''}[${itemKey(m)}]${placed}${m.byHand ? ` — a player has to place it: ${m.byHand}` : ''}`
 }
 
-/** Expands a sequence of "index, run length" into one index per position. */
-function expandRuns(runs: readonly number[], total: number): number[] {
-  const cells = new Array<number>(total).fill(0)
+/** Expands a sequence of "index, run length" into cells, one index per position (all of them 0 before). */
+export function expandRuns<T extends number[] | Uint16Array>(runs: readonly number[], cells: T): T {
   let at = 0
-  for (let i = 0; i + 1 < runs.length && at < total; i += 2) {
-    const count = Math.min(runs[i + 1]!, total - at)
+  for (let i = 0; i + 1 < runs.length && at < cells.length; i += 2) {
+    const count = Math.min(runs[i + 1]!, cells.length - at)
     if (runs[i] !== 0) cells.fill(runs[i]!, at, at + count)
     at += count
   }
@@ -165,35 +164,10 @@ export async function readPlanHead(bridge: ToolContext['bridge'], name: string):
 export const PLAN_PICTURE_MAX_SIDE = DRAFT_MAX_SIDE
 
 /** A box inside the blueprint: both ends inclusive, counted from 0 at the blueprint's lowest corner. */
-export interface PlanBox {
-  x1: number
-  x2: number
-  y1: number
-  y2: number
-  z1: number
-  z2: number
-}
+export type PlanBox = Required<GridBox>
 
-/**
- * The range given → the actual box in the blueprint: an end that isn't given goes to the edge, and what reaches
- * outside the blueprint is cropped (the same rule as x1..z2 for drafts).
- * Throws a GridError (with a message for the model, in English) when the ends are the wrong way round or the range is
- * entirely outside the blueprint.
- */
-export function boxInPlan(size: Corner, box: GridBox): PlanBox {
-  const range = (axis: 'x' | 'y' | 'z'): [number, number] => {
-    const max = size[axis] - 1
-    const lo = box[`${axis}1`] ?? 0
-    const hi = box[`${axis}2`] ?? max
-    if (lo > hi) throw new GridError(`${axis}1 (${lo}) is above ${axis}2 (${hi})`)
-    if (hi < 0 || lo > max) throw new GridError(`${axis} ${lo} to ${hi} is outside the blueprint, which spans ${axis} 0 to ${max}`)
-    return [Math.max(0, lo), Math.min(max, hi)]
-  }
-  const [x1, x2] = range('x')
-  const [y1, y2] = range('y')
-  const [z1, z2] = range('z')
-  return { x1, x2, y1, y2, z1, z2 }
-}
+/** The range given → the actual box in the blueprint (the same rule as x1..z2 for drafts). */
+export const boxInPlan = (size: Corner, box: GridBox): PlanBox => rangeWithin(size, box, ' the blueprint')
 
 /** The size of a box. */
 export function boxSize(b: PlanBox): Corner {
@@ -297,7 +271,7 @@ export async function blueprintData(src: { bridge: ToolContext['bridge']; design
       // as an error result as usual)
       const body = await src.bridge.blueprintRead({ name, ...(i.from ? { from: i.from } : {}), ...(i.to ? { to: i.to } : {}) })
       const [sx, sy, sz] = [body.sx ?? 0, body.sy ?? 0, body.sz ?? 0]
-      Object.assign(data, { x: body.x ?? 0, y: body.y ?? 0, z: body.z ?? 0, sx, sy, sz, palette: (body.palette ?? []).map(kindOf), cells: expandRuns(body.runs ?? [], sx * sy * sz) })
+      Object.assign(data, { x: body.x ?? 0, y: body.y ?? 0, z: body.z ?? 0, sx, sy, sz, palette: (body.palette ?? []).map(kindOf), cells: expandRuns(body.runs ?? [], new Array<number>(sx * sy * sz).fill(0)) })
     }
   }
   return data

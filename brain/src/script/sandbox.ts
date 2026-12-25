@@ -296,10 +296,23 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
     const base = () => ({ logs, logDropped, durationMs: Date.now() - started })
 
     const write = (message: unknown): void => {
-      if (settled || child.stdin.destroyed) return
-      child.stdin.write(`${JSON.stringify(message)}\n`)
+      if (!settled && !child.stdin.destroyed) child.stdin.write(`${JSON.stringify(message)}\n`)
     }
     const answer = (reply: Answer): void => write({ t: 'answer', ...reply })
+    /**
+     * The program called a tool or wants to wait a while: the clock stops, and once run is over the result is written
+     * to its standard input and the clock goes on.
+     */
+    const whilePaused = (id: number, run: () => Promise<ProgramCallResult>, failed: string): void => {
+      if (waitingCalls++ === 0) pauseClock()
+      void run()
+        .catch((e: unknown): ProgramCallResult => ({ ok: false, text: `${failed}: ${errorText(e)}` }))
+        .then((result) => {
+          if (--waitingCalls === 0) resumeClock()
+          open.delete(id)
+          write({ t: 'result', id, ok: result.ok, text: result.text, ...(result.data !== undefined ? { data: result.data } : {}) })
+        })
+    }
 
     const onLine = (line: string): void => {
       let message: unknown
@@ -341,31 +354,12 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
         }
         answer(reply)
       } else if (m.t === 'wait' && typeof m.id === 'number' && typeof m.ms === 'number') {
-        // The program wants to wait a while: as with a tool result, the clock stops, and when it is over the result
-        // is written to its standard input
-        const id = m.id
-        if (waitingCalls++ === 0) pauseClock()
-        const run = hooks.onWait ? hooks.onWait(Math.max(0, m.ms)) : Promise.resolve({ ok: false, text: 'this program cannot wait' })
-        void run
-          .catch((e: unknown) => ({ ok: false, text: `the wait could not be done: ${errorText(e)}` }))
-          .then((result) => {
-            if (--waitingCalls === 0) resumeClock()
-            write({ t: 'result', id, ok: result.ok, text: result.text })
-          })
+        const { ms } = m
+        whilePaused(m.id, () => hooks.onWait?.(Math.max(0, ms)) ?? Promise.resolve({ ok: false, text: 'this program cannot wait' }), 'the wait could not be done')
       } else if (m.t === 'call' && typeof m.id === 'number' && typeof m.name === 'string') {
-        // The program called a tool: the clock stops, and once the tool has run the result is written to its standard
-        // input and the clock goes on
         const call: ProgramCall = { id: m.id, name: m.name, input: m.input }
         open.set(call.id, `${call.name} ${shortJson(call.input)}`)
-        if (waitingCalls++ === 0) pauseClock()
-        const run = hooks.onCall ? hooks.onCall(call) : Promise.resolve<ProgramCallResult>({ ok: false, text: 'this program cannot call tools' })
-        void run
-          .catch((e: unknown): ProgramCallResult => ({ ok: false, text: `the tool could not be run: ${errorText(e)}` }))
-          .then((result) => {
-            if (--waitingCalls === 0) resumeClock()
-            open.delete(call.id)
-            write({ t: 'result', id: call.id, ok: result.ok, text: result.text, ...(result.data !== undefined ? { data: result.data } : {}) })
-          })
+        whilePaused(m.id, () => hooks.onCall?.(call) ?? Promise.resolve({ ok: false, text: 'this program cannot call tools' }), 'the tool could not be run')
       }
     }
     child.stdout.setEncoding('utf8')

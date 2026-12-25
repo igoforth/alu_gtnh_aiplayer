@@ -27,7 +27,6 @@
 // result.
 
 import { _, t as tr } from '../i18n/agent.ts'
-import { ANY_META } from '../packdata/index.ts'
 import { gameName } from '../packdata/names.ts'
 import type { FluidInfo, Recipe, RecipeHandler, RecipeSlot } from '../packdata/index.ts'
 import type { ItemTable } from '../packdata/items.ts'
@@ -35,19 +34,21 @@ import { BridgeError } from '../bridge/protocol.ts'
 import type { AttachedBlock, MachineInfo, StockQuery } from '../bridge/protocol.ts'
 import type { MachineMethod, Method, PartMethod, ReadyMethod, SameMethod, ThingMethod } from '../store/methods.ts'
 import { CHISEL_COST, CHISEL_WAY } from './chisel.ts'
-import { formatPos, itemKey, mergeStockPlaces } from './format.ts'
+import { formatPos, mergeStockPlaces } from './format.ts'
 import { MaterialTree, TREE_MAX_THINGS, isRecycling } from './material-tree.ts'
 import type { Choose, Options, TreeResult, TreeThing } from './material-tree.ts'
 import { comesFrom, handlersOf, methodSource, oresOfThing, partMethodFor, readyMethodFor, recipeText, resolveMark, sameIngredients } from './methods.ts'
 import type { MethodAccess } from './methods.ts'
 import {
-  MACHINES_REACH,
   isTool,
   availability,
   carried,
   fluidInside,
   fluidLabel,
+  fluidNamed,
+  itemRef,
   lookAround,
+  machineParts,
   machineText,
   namer,
   otherMachines,
@@ -56,7 +57,10 @@ import {
   scanContainers,
   signature,
   slotName,
+  slotRef,
+  spotKey,
   spread,
+  uncheckedNote,
   wayKind,
   whereItStands,
 } from './recipe-book.ts'
@@ -133,6 +137,13 @@ function chooseByMethods(chosen: readonly Recipe[], methods: MethodAccess | unde
   const makes = new Map<number, string>()
   const all = methods?.list() ?? []
   const order = methods?.order()
+  // The pages a way's name stands for, looked up once for the whole tree
+  const pages = new Map<string, Set<RecipeHandler>>()
+  const pagesOf = (way: string): Set<RecipeHandler> => {
+    const found = pages.get(way) ?? new Set(handlersOf(env.book, way))
+    pages.set(way, found)
+    return found
+  }
   const rules = all.filter((m): m is SameMethod => m.kind === 'same')
   return (thing, options, asked) => {
     // 1. Named this time: a recipe serves as the method for only one of its products
@@ -158,7 +169,7 @@ function chooseByMethods(chosen: readonly Recipe[], methods: MethodAccess | unde
     // 3. The method for its kind of part
     const part = partMethodFor(all, oresOfThing(thing, env.items))
     if (part) {
-      const ways = new Set(handlersOf(env.book, part.entry.way))
+      const ways = pagesOf(part.entry.way)
       const recipe = options.recipes(PART_SCAN, (way) => ways.has(way)).find((r) => part.entry.from === undefined || comesFrom(r, part.entry.from, part.material, env.items))
       if (recipe) return { recipe, note: { ...note, rule: 'part', method: part.entry } }
       note.partMiss = part.entry
@@ -166,8 +177,8 @@ function chooseByMethods(chosen: readonly Recipe[], methods: MethodAccess | unde
     // 3b. Which to use when two methods take the same materials: both can make it, and a pair of their recipes takes
     // the same materials (when use must need no tools, that one needs none)
     for (const rule of rules) {
-      const useWays = new Set(handlersOf(env.book, rule.use))
-      const overWays = new Set(handlersOf(env.book, rule.over))
+      const useWays = pagesOf(rule.use)
+      const overWays = pagesOf(rule.over)
       const over = options.recipes(PART_SCAN, (way) => overWays.has(way))
       if (over.length === 0) continue
       for (const recipe of options.recipes(PART_SCAN, (way) => useWays.has(way))) {
@@ -177,7 +188,7 @@ function chooseByMethods(chosen: readonly Recipe[], methods: MethodAccess | unde
     }
     // 4. Overall order
     for (const way of order?.ways ?? []) {
-      const ways = new Set(handlersOf(env.book, way))
+      const ways = pagesOf(way)
       const recipe = options.first((w) => ways.has(w))
       if (recipe) return { recipe, note: { ...note, rule: 'order', method: order!, orderWay: way } }
     }
@@ -226,7 +237,6 @@ interface Storage {
   cut: boolean
 }
 
-const posKey = (p: { x: number; y: number; z: number }): string => `${p.x},${p.y},${p.z}`
 /**
  * What the hoppers and pipes attached to a container are called (names only; attachedText in format.ts is a whole
  * sentence with coordinates).
@@ -241,8 +251,8 @@ function queriesOf(thing: TreeThing<Note>): StockQuery[] {
   if (thing.fluid) return []
   if (thing.key.startsWith('ore:')) return [{ ore: thing.key.slice(4) }]
   const slot = thing.slot!
-  if (slot.kind === 'item') return [slot.meta === ANY_META ? { id: slot.id } : { id: slot.id, meta: slot.meta }]
-  return slot.any.slice(0, ANY_QUERIES_MAX).map(([id, meta]) => (meta === ANY_META ? { id } : { id, meta }))
+  if (slot.kind === 'item') return [itemRef(slot.id, slot.meta)]
+  return slot.any.slice(0, ANY_QUERIES_MAX).map(([id, meta]) => itemRef(id, meta))
 }
 
 /**
@@ -258,13 +268,13 @@ async function lookIntoStorage(ctx: ToolContext, things: readonly TreeThing<Note
     // Whether each container is a machine, and whether pipes are attached
     const flags = new Map<string, { machine?: true; attached?: AttachedBlock[] }>()
     for (const m of around.machines) {
-      flags.set(posKey(m), { machine: true })
-      for (const h of [...(m.inputBuses ?? []), ...(m.outputBuses ?? []), ...(m.inputHatches ?? []), ...(m.outputHatches ?? [])]) flags.set(posKey(h), { machine: true })
+      flags.set(spotKey(m), { machine: true })
+      for (const h of machineParts(m)) flags.set(spotKey(h), { machine: true })
     }
     // Machines the body can't read but the recipe book knows (a furnace's fuel and products not taken out aren't
     // stock either)
     around.others ??= ctx.packdata?.recipes ? otherMachines(scan.containers, around.machines, ctx.packdata.recipes, ctx.packdata.items, me) : []
-    for (const o of around.others) flags.set(posKey(o), { machine: true })
+    for (const o of around.others) flags.set(spotKey(o), { machine: true })
     // Several blocks sharing one inventory: when any of them has pipes or hoppers attached, all of its contents count
     // as attached to automation (whichever one the body reported)
     const sharedAttached = new Map<string, AttachedBlock[]>()
@@ -273,10 +283,10 @@ async function lookIntoStorage(ctx: ToolContext, things: readonly TreeThing<Note
       // A block in another dimension isn't the one at the same position in this dimension: don't overwrite with its
       // marks
       if (c.dim !== undefined) continue
-      const known = flags.get(posKey(c))
+      const known = flags.get(spotKey(c))
       const machine = known?.machine === true || c.kind === 'machine' || c.kind === 'drawer_controller'
       const attached = c.shared ? sharedAttached.get(c.shared) : c.attached
-      flags.set(posKey(c), { ...(machine ? { machine: true as const } : {}), ...(attached && attached.length > 0 ? { attached } : {}) })
+      flags.set(spotKey(c), { ...(machine ? { machine: true as const } : {}), ...(attached && attached.length > 0 ? { attached } : {}) })
     }
     const have = carried(status.inventory ?? [], ctx.packdata?.items)
     const held = new Map<TreeThing<Note>, Held>()
@@ -297,7 +307,7 @@ async function lookIntoStorage(ctx: ToolContext, things: readonly TreeThing<Note
         // each key counts once)
         for (const place of mergeStockPlaces(answers.map((a) => a.items?.[n]?.places)).places) {
           // A block in another dimension: the one at the same position in this dimension isn't it
-          const flag = place.dim === undefined ? flags.get(posKey(place)) : undefined
+          const flag = place.dim === undefined ? flags.get(spotKey(place)) : undefined
           // A machine's own slots don't count, unless an ME storage bus faces it (then its contents are the network's
           // stock)
           if (flag?.machine && place.kind !== 'cover' && !place.readBy?.length) continue
@@ -350,9 +360,7 @@ function thingName(t: TreeThing<Note>, nm: Namer, ids: boolean): string {
 function thingData(t: TreeThing<Note>, nm: Namer): Record<string, unknown> {
   if (t.fluid) return { fluid: t.fluid.f, name: nm.fluid(t.fluid) }
   if (t.made) return { id: t.made.id, meta: t.made.meta, name: nm.name(t.made.id, t.made.meta) }
-  const slot = t.slot!
-  const which = slot.kind === 'item' ? { id: slot.id, ...(slot.meta === ANY_META ? {} : { meta: slot.meta }) } : slot.kind === 'ore' ? { ore: slot.ore } : { any: slot.any.map(([id, meta]) => itemKey({ id, meta })) }
-  return { ...which, name: slotName(slot, nm, false) }
+  return { ...slotRef(t.slot!), name: slotName(t.slot!, nm, false) }
 }
 
 /** What this recipe was decided by, as a phrase in square brackets. */
@@ -402,11 +410,10 @@ export const totalMaterials: Tool = {
     if (wantsItem === wantsFluid) return fail('Give exactly one target: "id" (an item) or "fluid" (a fluid; "count" is then mB).')
     let liquid: FluidInfo | undefined
     if (wantsFluid) {
-      const table = ctx.packdata?.fluids
       const text = i.fluid!.trim()
-      const found = table?.get(text) ? [table.get(text)!] : (table?.search(text).exact ?? [])
-      if (found.length !== 1) return fail(found.length === 0 ? `No fluid is named "${text}": give its internal name (find_item shows it in brackets).` : `${found.length} fluids are named "${text}": ${found.map(fluidLabel).join(', ')}. Give the internal name in the brackets.`)
-      liquid = found[0]!
+      const found = fluidNamed(ctx.packdata?.fluids, text)
+      if ('error' in found) return fail(found.error)
+      liquid = found
     }
     const target = { id: (i.id ?? '').trim(), meta: i.meta ?? 0 }
     const targetLabel = liquid ? fluidLabel(liquid) : nm.label(target.id, target.meta)
@@ -601,7 +608,7 @@ export const totalMaterials: Tool = {
       if (usesChisel) lacking.push(_('- for the chisel steps: a chisel (an item; find_item "chisel"), which is not used up as an ingredient — {{cost}}.', { cost: CHISEL_COST }))
       if (lacking.length > 0) out.push('Missing capability:', ...lacking)
       if (around.error && jobs.length > 0) out.push(`Which machines and crafting tables stand in the base could not be checked (${around.error}).`)
-      else if (around.machinesTotal > around.machines.length) out.push(`(Only ${around.machines.length} of about ${around.machinesTotal} machines within ${MACHINES_REACH} blocks were checked.)`)
+      else out.push(...uncheckedNote(around))
       // Where the used stock is; what is attached to pipes is counted separately
       if (held) {
         if (tree.stocked.length > 0) {

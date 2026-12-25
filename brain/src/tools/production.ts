@@ -1,4 +1,5 @@
 import { PLANNER_READ_SECTIONS, plannerRecordSummary } from '../planner/workspace.ts'
+import { given } from './given.ts'
 import type { PlannerReadSection, PlannerRecordSummaryView, PlannerWorkspace } from '../planner/workspace.ts'
 import { PLANNER_PAGE_MAX } from '../planner/store.ts'
 import { NATIVE_REFERENCES } from '../planner/reference.ts'
@@ -140,9 +141,7 @@ export const productionPlan: Tool = {
           if (input.project === undefined) throw new Error('solve requires project: a native FactoryProject JSON object. Use describe for a template, then set recipes, nodes, edges, targets and constraints.')
           const record = await planner.solve(input.project, {
             ...(ctx.signal ? { signal: ctx.signal } : {}),
-            ...(input.parentId !== undefined ? { parentId: input.parentId } : {}),
-            ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
-            ...(input.allowStaleBindings !== undefined ? { allowStaleBindings: input.allowStaleBindings } : {}),
+            ...given(input, 'parentId', 'timeoutMs', 'allowStaleBindings'),
           })
           const summary = plannerRecordSummary(record)
           return {
