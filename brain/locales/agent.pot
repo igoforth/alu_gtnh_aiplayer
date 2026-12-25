@@ -567,7 +567,7 @@ msgid "Done so far: {{result}}"
 msgstr ""
 
 #: src/agent/compaction.ts:763
-msgid "Every turn that follows the note is newer."
+msgid "Every turn that follows the summary is newer."
 msgstr ""
 
 #. Keep the placeholders: {{status}}
@@ -1800,7 +1800,7 @@ msgstr ""
 
 #. Keep the placeholders: {{turn}}
 #: src/agent/compaction.ts:763
-msgid "This note covers events up to the end of turn {{turn}}, and every turn that follows the note is newer."
+msgid "This summary covers events up to the end of turn {{turn}}, and every turn that follows it is newer."
 msgstr ""
 
 #. Keep the placeholders: {{error}}
@@ -2060,7 +2060,7 @@ msgid "Work line: model interface failing ({{failed}}: {{error}}); {{pending}}it
 msgstr ""
 
 #: src/agent/compaction.ts:415
-msgid "Write <analysis> first, then the complete merged handoff note in <summary>."
+msgid "Write <analysis> first, then the complete merged summary in <summary>."
 msgstr ""
 
 #: src/store/manuals.ts:194
@@ -2207,7 +2207,7 @@ msgid "[Current state]"
 msgstr ""
 
 #: src/agent/compaction.ts:414
-msgid "[Existing handoff note]"
+msgid "[Existing summary]"
 msgstr ""
 
 #: src/agent/context.ts:157
@@ -2216,11 +2216,6 @@ msgstr ""
 
 #: src/agent/context.ts:137
 msgid "[For you to handle]"
-msgstr ""
-
-#. Keep the placeholders: {{after}} {{days}} {{which}}
-#: src/agent/compaction.ts:764
-msgid "[Handoff note for earlier history: what happened in {{which}} was replaced by the note below. {{after}} What you looked up or saw then is not here unless this note mentions it; the original records are still in the activity log (the last {{days}} days that have entries), and read_log pages back through them by turn number, time or keyword.]"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{text}}
@@ -2232,6 +2227,11 @@ msgstr ""
 
 #: src/agent/context.ts:140
 msgid "[Recent events (background only; no response needed)]"
+msgstr ""
+
+#. Keep the placeholders: {{after}} {{days}} {{which}}
+#: src/agent/compaction.ts:764
+msgid "[Summary of earlier history: what happened in {{which}} was replaced by the summary below. {{after}} What you looked up or saw then is not here unless the summary mentions it; the original records are still in the activity log (the last {{days}} days that have entries), and read_log pages back through them by turn number, time or keyword.]"
 msgstr ""
 
 #: src/agent/agent.ts:490

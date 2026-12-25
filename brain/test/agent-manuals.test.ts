@@ -128,7 +128,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     const talk = h.talk.requests[0]!.system ?? ''
     const common = commonPrompt('Alu')
     assert.ok(work.startsWith(common) && talk.startsWith(common))
-    assert.match(common, /The talk line: listens to people, replies, looks things up\. It does not operate the body\.\n- The work line: the only one that operates the body\. It does not talk to players\./)
+    assert.match(common, /The talk line: talks to people, orchestrates, does quick lookups\.\n- The work line: operates the body, designs, solves problems\./)
     // This fact is the first item in the talk line's own part
     assert.ok(
       talk.slice(common.length).startsWith(

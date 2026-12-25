@@ -94,7 +94,7 @@ msgstr "基地的做法，新记的和改过的："
 msgid "Base methods, no longer true:"
 msgstr "基地的做法，不再算数的："
 
-msgid "Every turn that follows the note is newer."
+msgid "Every turn that follows the summary is newer."
 msgstr "后面接着的轮都比它新。"
 
 msgid "From the talk line: {{text}}"
@@ -169,11 +169,11 @@ msgstr "你现在在的这个服务器，主人叫它「{{name}}」。这一节�
 msgid "The rules the owner wrote for this place, in their own words:"
 msgstr "主人给这里写的规矩（他的原话）："
 
-msgid "This note covers events up to the end of turn {{turn}}, and every turn that follows the note is newer."
-msgstr "这一份写到第 {{turn}} 轮结束时为止，后面接着的轮都比它新。"
-
 msgid "This section holds the settings the owner wrote for this server, not something you remembered: another server would have different ones."
 msgstr "这一节是主人给这个服务器写的设置，不是你记下来的：换一个服务器会是另一份。"
+
+msgid "This summary covers events up to the end of turn {{turn}}, and every turn that follows it is newer."
+msgstr "这一份写到第 {{turn}} 轮结束时为止，后面接着的轮都比它新。"
 
 msgid "Tool result {{tool}}"
 msgstr "工具结果 {{tool}}"
@@ -199,7 +199,7 @@ msgstr "两种做法用的料一样时（工具不算料）：用 {{use}}，不�
 msgid "When two ways use the same materials (tools don't count as materials): use {{use}}, not {{over}}{{credit}}"
 msgstr "两种做法用的料一样时（工具不算料）：用 {{use}}，不用 {{over}}{{credit}}"
 
-msgid "Write <analysis> first, then the complete merged handoff note in <summary>."
+msgid "Write <analysis> first, then the complete merged summary in <summary>."
 msgstr "先写 <analysis>，再在 <summary> 里写出合并后的完整交接记录。"
 
 msgid "Your in-game name is {{name}}."
@@ -214,10 +214,10 @@ msgstr "[记忆、手册、基地的做法有改动]"
 msgid "[Current state]"
 msgstr "[当前状态]"
 
-msgid "[Existing handoff note]"
+msgid "[Existing summary]"
 msgstr "【已有的交接记录】"
 
-msgid "[Handoff note for earlier history: what happened in {{which}} was replaced by the note below. {{after}} What you looked up or saw then is not here unless this note mentions it; the original records are still in the activity log (the last {{days}} days that have entries), and read_log pages back through them by turn number, time or keyword.]"
+msgid "[Summary of earlier history: what happened in {{which}} was replaced by the summary below. {{after}} What you looked up or saw then is not here unless the summary mentions it; the original records are still in the activity log (the last {{days}} days that have entries), and read_log pages back through them by turn number, time or keyword.]"
 msgstr "[更早经历的交接记录：{{which}}的经过换成了下面这一份。{{after}}当时查到、看到的东西，这一份里没写的就不在这里；原始记录还在活动日志里（留最近 {{days}} 天有记录的），read_log 能按第几轮、按时间、按词翻回去。]"
 
 msgid "[The state snapshot from the start of this turn was taken out of the history: it showed how things were then and is long out of date. For the current state, see the section at the start of the latest turn.]"

@@ -411,8 +411,8 @@ async function summarizeSegment(
   const part = opts.part
   const heading = part && part.of > 1 ? _('[What happened next (part {{part}} of {{parts}})]', { part: part.n, parts: part.of }) : _('[What happened next]')
   const text =
-    (previousSummary.trim().length > 0 ? `${_('[Existing handoff note]')}\n${previousSummary.trim()}\n\n` : '') +
-    `${heading}\n${transcript}\n\n${_('Write <analysis> first, then the complete merged handoff note in <summary>.')}`
+    (previousSummary.trim().length > 0 ? `${_('[Existing summary]')}\n${previousSummary.trim()}\n\n` : '') +
+    `${heading}\n${transcript}\n\n${_('Write <analysis> first, then the complete merged summary in <summary>.')}`
   opts.spent.inputChars += text.length
   const started = performance.now()
   let result: GenerateResult
@@ -760,9 +760,9 @@ export function summaryMessage(summary: string, range?: TurnRange): Message {
   } else {
     which = _('some earlier turns (exactly which was not recorded at the time)')
   }
-  const after = range ? _('This note covers events up to the end of turn {{turn}}, and every turn that follows the note is newer.', { turn: range.to }) : _('Every turn that follows the note is newer.')
+  const after = range ? _('This summary covers events up to the end of turn {{turn}}, and every turn that follows it is newer.', { turn: range.to }) : _('Every turn that follows the summary is newer.')
   const what = _(
-    '[Handoff note for earlier history: what happened in {{which}} was replaced by the note below. {{after}} What you looked up or saw then is not here unless this note mentions it; the original records are still in the activity log (the last {{days}} days that have entries), and read_log pages back through them by turn number, time or keyword.]',
+    '[Summary of earlier history: what happened in {{which}} was replaced by the summary below. {{after}} What you looked up or saw then is not here unless the summary mentions it; the original records are still in the activity log (the last {{days}} days that have entries), and read_log pages back through them by turn number, time or keyword.]',
     { which, after, days: LOG_KEEP_DAYS },
   )
   return { role: 'user', content: [{ type: 'text', text: `${what}\n${summary}` }] }

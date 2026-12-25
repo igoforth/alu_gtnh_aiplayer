@@ -76,12 +76,12 @@ describe('prompts in English', () => {
     assert.match(talk, /^You are Alu, a player on a GTNH server/)
     assert.match(talk, /Your step limit per turn is 12 \(at the limit you get one more step to wrap up, talking only\), and the work line's is 80\./)
     assert.match(talk, /\n# Speaking style\n- Speak English: casual and short, like a friend typing in game\./)
-    assert.match(talk, /use its name exactly as the tool results give it/)
+    assert.match(talk, /You are bound by the same rules as a human\./)
     assert.equal(/\{\{\w+\}\}/.test(talk), false)
     assert.equal(CJK.test(talk), false)
     const work = corePrompt('work', 'Alu')
     assert.ok(work.startsWith(`${commonPrompt('Alu')}\n\n# You are the work line\n`))
-    assert.match(work, /each has its own conversation history, and neither can see the other's\./)
+    assert.match(work, /each has its own context, and neither can see the other's\./)
     assert.equal(work.includes('# Speaking style'), false)
     assert.equal(CJK.test(work), false)
     // A custom speaking style replaces the default one, and its {{name}} is filled too
@@ -197,10 +197,10 @@ describe('prompts in English', () => {
       const part = summaryMessage('the note', range).content[0]!
       return part.type === 'text' ? part.text : ''
     }
-    assert.match(head({ from: 3, to: 9, turns: 7 }), /^\[Handoff note for earlier history: what happened in turns 3 to 9 \(7 turns\) was replaced by the note below\. This note covers events up to the end of turn 9, and every turn that follows the note is newer\. What you looked up .* \(the last 14 days that have entries\), .*by turn number, time or keyword\.\]\nthe note$/)
+    assert.match(head({ from: 3, to: 9, turns: 7 }), /^\[Summary of earlier history: what happened in turns 3 to 9 \(7 turns\) was replaced by the summary below\. This summary covers events up to the end of turn 9, and every turn that follows it is newer\. What you looked up .* \(the last 14 days that have entries\), .*by turn number, time or keyword\.\]\nthe note$/)
     assert.match(head({ from: 5, to: 5, turns: 1 }), /what happened in turn 5 \(a single turn\) was replaced/)
     assert.match(head({ from: 3, to: 9, turns: 7, unknownBefore: true }), /what happened in some earlier turns \(exactly which was not recorded at the time\), plus turns 3 to 9 \(7 turns\) was replaced/)
-    assert.match(head(), /what happened in some earlier turns \(exactly which was not recorded at the time\) was replaced by the note below\. Every turn that follows the note is newer\. What you/)
+    assert.match(head(), /what happened in some earlier turns \(exactly which was not recorded at the time\) was replaced by the summary below\. Every turn that follows the summary is newer\. What you/)
     assert.equal(CJK.test(head({ from: 3, to: 9, turns: 7, unknownBefore: true })), false)
 
     // The record sent to the model that writes the note, and the note left when turns had to be dropped
@@ -216,13 +216,13 @@ describe('prompts in English', () => {
     }
     const turns = Array.from({ length: 6 }, (_, i) => stateTurn(i + 1, `[For you to handle]\n[10:00:0${i + 1}] Task t${i + 1} finished.`))
     const res = await compactHistory('The owner wants a wheat farm.', turns, { threshold: 1, llm, mode: 'overflow' })
-    assert.match(systems[0]!, /^You are writing a "handoff note" on behalf of an AI player/)
-    assert.match(seen[0]!, /^\[Existing handoff note\]\nThe owner wants a wheat farm\.\n\n\[What happened next\]\n=== Turn 1 ===\n\[What it saw\] \[For you to handle\]\n/)
-    assert.match(seen[0]!, /\n\nWrite <analysis> first, then the complete merged handoff note in <summary>\.$/)
+    assert.match(systems[0]!, /^You are compacting the history of an AI player/)
+    assert.match(seen[0]!, /^\[Existing summary\]\nThe owner wants a wheat farm\.\n\n\[What happened next\]\n=== Turn 1 ===\n\[What it saw\] \[For you to handle\]\n/)
+    assert.match(seen[0]!, /\n\nWrite <analysis> first, then the complete merged summary in <summary>\.$/)
     assert.equal(res.action, 'dropped')
     assert.match(res.summary, /^The owner wants a wheat farm\.\n\(Turns 1 to 4, 4 turns in all, were discarded because the history had grown too long; no handoff note could be written for them at the time\. The original records are still in the activity log\.\)$/)
     // The language is the bot's at the time of the call
     setFallbackLanguage('zho')
-    assert.match(summarySystem(false, 300), /^你在替一个 Minecraft（GTNH 整合包）服务器里的 AI 玩家写“交接记录”。.*上限 300 字/s)
+    assert.match(summarySystem(false, 300), /^你在给 GTNH Minecraft 服务器里的一个 AI 玩家压缩经历。.*写在 300 字的上限以内/s)
   })
 })

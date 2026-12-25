@@ -773,7 +773,7 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
   // without tools (testing the connection) get a sentence
   if (tools.length === 0) {
     const system = String(messages.find((m) => m.role === 'system')?.content ?? req.body?.system ?? '')
-    if (/handoff note|交接记录/.test(system)) return { text: handover(/talk line|对话线/.test(system.slice(0, 80))), delayMs: 2500, usage: { input: 30000, output: 1800 } }
+    if (/compacting the history|交接记录/.test(system)) return { text: handover(/talk line|对话线/.test(system.slice(0, 80))), delayMs: 2500, usage: { input: 30000, output: 1800 } }
     return { text: 'pong' }
   }
   const talk = tools.includes('tell_worker')

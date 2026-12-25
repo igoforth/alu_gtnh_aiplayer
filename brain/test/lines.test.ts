@@ -1253,9 +1253,9 @@ describe('each line has its own context', () => {
     assert.ok(summaries.length >= 1, 'the talk history was summarised')
     // The talk line has a way of writing of its own: its sections are words and agreements (who asked for what, jobs
     // given to the work line, promises), with a limit by its own threshold
-    assert.match(summaries[0]!.system, /^You are writing a "handoff note" for the "talk line" of an AI player on a Minecraft server \(the GTNH modpack\)\./)
-    assert.match(summaries[0]!.system, /The limit is 900 characters;/)
-    for (const section of ['## Jobs and requests from the owner and others', '## What was being discussed when this stretch ended', '## Jobs handed to the work line', "## Questions from the work line and the owner's answers", '## Promises', '## Conclusions it found', '## People']) assert.ok(summaries[0]!.system.includes(`\n${section}\n`), section)
+    assert.match(summaries[0]!.system, /^You are compacting the history of the "talk line" of an AI player on a GTNH Minecraft server:/)
+    assert.match(summaries[0]!.system, /Fit within 900 characters\./)
+    for (const section of ['## What people asked', '## People', '## Promises', '## Open with the work line', '## Conclusions it found', '## Jobs handed over, with results', '## Where the conversation stopped']) assert.ok(summaries[0]!.system.includes(`\n${section}\n`), section)
     // The text it wrote is marked as seen only by the owner on the panel (what it says in the game is calls of say
     // and whisper)
     assert.match(summaries[0]!.messages[0]!.content.map((p) => (p.type === 'text' ? p.text : '')).join(''), /\[Text it wrote \(only the owner sees it, on the panel\)\] Line 0/)

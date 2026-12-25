@@ -170,18 +170,18 @@ describe('history compaction', () => {
     assert.deepEqual([req.tools, req.minOutputTokens], [[], 30_000])
     // It takes long to write: this call waits at least twenty minutes and isn't retried unchanged after a timeout
     assert.deepEqual([req.minTimeoutMs, req.noRetryOnTimeout], [1_200_000, true])
-    assert.match(req.system, /^You are writing a "handoff note" on behalf of an AI player on a Minecraft server \(the GTNH modpack\)\./)
-    // The note goes up to where this stretch ended (followed by the original text of what wasn't replaced), so that
-    // section is called "what it was doing when this stretch ended" and not "now"
-    assert.ok(req.system.includes('The original text of its most recent history (the turns not being replaced) follows this note, so the note covers events up to the end of this stretch: how things stood when this stretch ended is not necessarily how they stand now.\n'))
-    assert.ok(req.system.includes('\n## What it was doing when this stretch ended\nWhich job it was doing at the moment this stretch ended, how far it had got, and what the very next step was;'))
+    assert.match(req.system, /^You are compacting the history of an AI player on a GTNH Minecraft server\./)
+    // The summary goes up to where this stretch ended (followed by the original text of what wasn't replaced), so
+    // its last section is "where it stopped" and not "now"
+    assert.ok(req.system.includes('its most recent turns follow unchanged. Write what it needs to carry on, as of the end of this stretch.\n'))
+    assert.ok(req.system.includes('\n## Where it stopped\nThe job, how far it got, what it was waiting for,'))
     assert.equal(req.system.includes('What it is doing now'), false)
-    assert.match(req.system, /The limit is 1080 characters;/)
+    assert.match(req.system, /Fit within 1080 characters\./)
     const text = shownTo(req)
-    assert.match(text, /^\[Existing handoff note\]\nOld note: it is called Alu\.\n\n\[What happened next\]\n=== Turn 1 ===\n\[What it saw\] event of turn 1\n/)
+    assert.match(text, /^\[Existing summary\]\nOld note: it is called Alu\.\n\n\[What happened next\]\n=== Turn 1 ===\n\[What it saw\] event of turn 1\n/)
     assert.match(text, /=== Turn 9 ===/)
     assert.equal(text.includes('=== Turn 10 ==='), false)
-    assert.match(text, /\n\nWrite <analysis> first, then the complete merged handoff note in <summary>\.$/)
+    assert.match(text, /\n\nWrite <analysis> first, then the complete merged summary in <summary>\.$/)
   })
 
   it("The model didn't use the tags: all of it is stored as the handoff note; with only the draft tag, what is outside the draft is the note", async () => {
@@ -251,7 +251,7 @@ describe('history compaction', () => {
     const seen = llm.requests.map(shownTo)
     seen.forEach((text, n) => {
       assert.ok(text.includes(`[What happened next (part ${n + 1} of 3)]\n=== Turn ${n * 3 + 1} ===\n`), text.slice(0, 120))
-      assert.ok(text.startsWith(n === 0 ? '[Existing handoff note]\nOld note: it is called Alu.\n\n' : `[Existing handoff note]\nVersion ${n}\n\n`), text.slice(0, 60))
+      assert.ok(text.startsWith(n === 0 ? '[Existing summary]\nOld note: it is called Alu.\n\n' : `[Existing summary]\nVersion ${n}\n\n`), text.slice(0, 60))
     })
     // Every replaced turn is in exactly one part; those that weren't replaced are in none
     for (const t of turns) {
@@ -482,7 +482,7 @@ describe('history compaction', () => {
  * was written, absent in old data where it wasn't recorded).
  */
 function headLine(which: string, to?: number): string {
-  return `[Handoff note for earlier history: what happened in ${which} was replaced by the note below. ${to !== undefined ? `This note covers events up to the end of turn ${to}, and every turn that follows the note is newer.` : 'Every turn that follows the note is newer.'} What you looked up or saw then is not here unless this note mentions it; the original records are still in the activity log (the last 14 days that have entries), and read_log pages back through them by turn number, time or keyword.]`
+  return `[Summary of earlier history: what happened in ${which} was replaced by the summary below. ${to !== undefined ? `This summary covers events up to the end of turn ${to}, and every turn that follows it is newer.` : 'Every turn that follows the summary is newer.'} What you looked up or saw then is not here unless the summary mentions it; the original records are still in the activity log (the last 14 days that have entries), and read_log pages back through them by turn number, time or keyword.]`
 }
 
 /**
@@ -537,7 +537,7 @@ describe('the history after the agent has run for a long time', () => {
     // the note
     assert.equal(shown.includes('was taken out of the history'), false)
     assert.match(shown, new RegExp(`\\n=== Turn ${ids[1]} ===\\n\\[What it saw\\] \\[For you to handle\\]\\n\\[[\\d:]+\\] Task t2 \\(flatten\\) finished\\.\\n\\[It called a tool\\] scan_area `))
-    assert.match(written[0]!.system, /The limit is 2700 characters;/)
+    assert.match(written[0]!.system, /Fit within 2700 characters\./)
     // Activity log: first why something was done and what was tidied (the history from how much to how much), then
     // which turns were replaced, how long the note is, how many model calls it took and the context before and after;
     // the draft is an entry of its own
@@ -582,7 +582,7 @@ describe('the history after the agent has run for a long time', () => {
     await h.settle(taskEnded('t19', 'done'))
     assert.equal(seen.length, 2)
     assert.ok(seen[0]!.startsWith(`[What happened next (part 1 of 2)]\n=== Turn ${ids[0]} ===\n`))
-    assert.ok(seen[1]!.startsWith('[Existing handoff note]\nVersion 1\n\n[What happened next (part 2 of 2)]\n=== Turn '))
+    assert.ok(seen[1]!.startsWith('[Existing summary]\nVersion 1\n\n[What happened next (part 2 of 2)]\n=== Turn '))
     assert.ok(seen[0]!.length <= 240_100 && seen[0]!.length > 200_000, `first segment ${seen[0]!.length} chars`)
     const state = h.history.get()
     assert.equal(state.summary, 'Version 2')

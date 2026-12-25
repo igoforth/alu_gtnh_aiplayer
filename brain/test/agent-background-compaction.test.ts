@@ -150,7 +150,7 @@ describe('writing the handoff note in the background', () => {
       assert.ok(h.agent.state(line).compacting)
       assert.equal(h.agent.state(line).compacting!.waiting, undefined)
       // These two turns still saw the original history: no handoff note at the front
-      for (const req of turnCalls(llm).slice(-2)) assert.equal(textOf(req.messages[0]).startsWith('[Handoff note for earlier history'), false)
+      for (const req of turnCalls(llm).slice(-2)) assert.equal(textOf(req.messages[0]).startsWith('[Summary of earlier history'), false)
       const newer = history.get().turns.filter((turn) => turn.id > upTo)
       assert.equal(newer.length, 2)
       const newerBytes = JSON.stringify(newer)
@@ -175,7 +175,7 @@ describe('writing the handoff note in the background', () => {
       await h.settle(event(line, 9))
       const sent = turnCalls(llm).at(-1)!.messages
       assert.ok(
-        textOf(sent[0]).startsWith(`[Handoff note for earlier history: what happened in turns ${writing.from} to ${writing.to} (${writing.turns} turns) was replaced by the note below. This note covers events up to the end of turn ${writing.to}, and every turn that follows the note is newer.`),
+        textOf(sent[0]).startsWith(`[Summary of earlier history: what happened in turns ${writing.from} to ${writing.to} (${writing.turns} turns) was replaced by the summary below. This summary covers events up to the end of turn ${writing.to}, and every turn that follows it is newer.`),
         textOf(sent[0]).slice(0, 200),
       )
       assert.ok(textOf(sent[0]).endsWith('\nThe note written in the background'))
@@ -208,8 +208,8 @@ describe('writing the handoff note in the background', () => {
     }, reply('Had a look'))
     await h.settle(told('Take a look at the state'))
     const [first, second] = turnCalls(h.llm).slice(-2)
-    assert.equal(textOf(first!.messages[0]).startsWith('[Handoff note for earlier history'), false)
-    assert.equal(textOf(second!.messages[0]).startsWith('[Handoff note for earlier history'), false)
+    assert.equal(textOf(first!.messages[0]).startsWith('[Summary of earlier history'), false)
+    assert.equal(textOf(second!.messages[0]).startsWith('[Summary of earlier history'), false)
     // This turn's own prefix and thinking block are kept as they were
     assert.deepEqual(second!.messages.slice(0, first!.messages.length), first!.messages)
     assert.ok(second!.messages.at(-2)!.content.some((p) => p.type === 'tool_call' && p.name === 'get_status'))
@@ -233,7 +233,7 @@ describe('writing the handoff note in the background', () => {
     // Only the next turn sees the new handoff note
     await h.settle(told('Take another look'))
     const nextReq = turnCalls(h.llm).at(-1)!
-    assert.ok(textOf(nextReq.messages[0]).startsWith(`[Handoff note for earlier history: what happened in turns ${writing.from} to ${writing.to}`))
+    assert.ok(textOf(nextReq.messages[0]).startsWith(`[Summary of earlier history: what happened in turns ${writing.from} to ${writing.to}`))
   })
 
   it('While it is written, the history is replaced entirely some other way (cleared on the panel): the note that comes back isn\'t used, the history stays as it is now, and the log says why; meanwhile "compact now" on the panel truthfully says that it is being written in the background', async ({ h }) => {
@@ -275,7 +275,7 @@ describe('writing the handoff note in the background', () => {
     // Only once it has returned and been swapped in is the 8th job taken up
     assert.equal(h.history.get().summary, 'The note written in the background')
     assert.ok(turnCalls(h.llm).length > asked)
-    assert.ok(textOf(turnCalls(h.llm)[asked]!.messages[0]).startsWith('[Handoff note for earlier history'))
+    assert.ok(textOf(turnCalls(h.llm)[asked]!.messages[0]).startsWith('[Summary of earlier history'))
     assert.ok(logOf(h, 'work').some((text) => text.startsWith('This handoff note was written in the background')))
   })
 
@@ -300,7 +300,7 @@ describe('writing the handoff note in the background', () => {
     pen.open()
     await h.agent.whenIdle()
     assert.equal(h.history.get().summary, 'The note written in place')
-    assert.ok(textOf(turnCalls(h.llm)[asked]!.messages[0]).startsWith('[Handoff note for earlier history'))
+    assert.ok(textOf(turnCalls(h.llm)[asked]!.messages[0]).startsWith('[Summary of earlier history'))
   })
 
   it("Writing in the background failed: the history isn't touched at all and no turn is lost, and the log says in how many minutes it is tried again; at the end of turns before that it isn't tried, and at the end of a turn after that it is written in the background again", async () => {
