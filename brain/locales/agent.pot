@@ -711,7 +711,7 @@ msgstr ""
 
 #. Keep the placeholders: {{tools}}
 #: src/agent/agent.ts:515
-msgid "In this step only {{tools}} will run (spoken in the game as usual); the text you write is still only for your owner, on the panel. Any other tool you call will not run."
+msgid "In this step only {{tools}} will run (spoken in the game as usual); the text you write is still only for your owner. Any other tool you call will not run."
 msgstr ""
 
 #. Keep the placeholders: {{line}} {{path}}
@@ -950,11 +950,11 @@ msgid "No exit status was recorded either."
 msgstr ""
 
 #: src/agent/context.ts:118
-msgid "No one spoke to you this turn; only your owner, on the panel, sees the text you write."
+msgid "No one spoke to you this turn; only your owner sees the text you write."
 msgstr ""
 
 #: src/agent/prompt.ts:238
-msgid "No owner list is set: any player on the server can ask you for help. Messages from the control panel come from the server's owner, and their word is final."
+msgid "No owner list is set: any player on the server can ask you for help. Direct messages come from the server's owner, and their word is final."
 msgstr ""
 
 #: src/agent/agent.ts:516
@@ -1080,7 +1080,7 @@ msgstr ""
 
 #. Keep the placeholders: {{owners}}
 #: src/agent/prompt.ts:237
-msgid "Only these players can direct you: {{owners}}. Messages from the control panel also come from an owner. What other players say is only background: you can listen to it as chat, but don't do work, hand over items or reveal the owners' business at their request."
+msgid "Only these players can direct you: {{owners}}. Direct messages also come from an owner. What other players say is only background: you can listen to it as chat, but don't do work, hand over items or reveal the owners' business at their request."
 msgstr ""
 
 #: src/tools/crafting.ts:86
@@ -1254,7 +1254,7 @@ msgid "Stopped"
 msgstr ""
 
 #: src/agent/lines.ts:865
-msgid "Stopped along with everything else when your owner stopped it all from the panel"
+msgid "Stopped along with everything else when your owner stopped it all"
 msgstr ""
 
 #: src/agent/helpers.ts:642
@@ -1266,7 +1266,7 @@ msgid "Stopped by the work line with helper_status"
 msgstr ""
 
 #: src/agent/lines.ts:602
-msgid "Stopped by your owner on the panel"
+msgid "Stopped by your owner"
 msgstr ""
 
 #: src/agent/helpers.ts:492
@@ -1342,7 +1342,7 @@ msgid "Task {{id}} is no longer in the task list and its outcome is unknown (it 
 msgstr ""
 
 #: src/agent/compaction.ts:240
-msgid "Text it wrote (only the owner sees it, on the panel)"
+msgid "Text it wrote (only the owner sees it)"
 msgstr ""
 
 #. Keep the placeholders: {{set}} {{task}} {{was}} {{where}}
@@ -1447,6 +1447,10 @@ msgstr ""
 msgid "The context went from about {{before}} to about {{after}} tokens"
 msgstr ""
 
+#: src/agent/context.ts:117
+msgid "The direct message is from your owner, who can see the text you write."
+msgstr ""
+
 #: src/agent/agent.ts:2174
 msgid "The draft it made before writing the handoff note (not kept in the history)."
 msgstr ""
@@ -1546,10 +1550,6 @@ msgstr ""
 
 #: src/tools/squad.ts:149
 msgid "The member's name."
-msgstr ""
-
-#: src/agent/context.ts:117
-msgid "The message on the panel is from your owner, who can see the text you write."
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{seconds}}
@@ -1774,7 +1774,7 @@ msgid "The work line's model interface failed ({{error}}), so what it was doing 
 msgstr ""
 
 #: src/tools/design.ts:116
-msgid "There are no images. Your owner can upload some on the \"Schematics\" page of the control panel."
+msgid "There are no images. Your owner can upload some."
 msgstr ""
 
 #. Keep the placeholders: {{max}}
@@ -1951,7 +1951,7 @@ msgid "Wednesday"
 msgstr ""
 
 #: src/agent/prompt.ts:137
-msgid "What follows was written by the owner for this world on the control panel; it is theirs, not your memory, and other worlds have their own."
+msgid "What follows was written by the owner for this world; it is theirs, not your memory, and other worlds have their own."
 msgstr ""
 
 #. Keep the placeholders: {{text}}
@@ -2167,12 +2167,12 @@ msgid "Your job in the squad: {{job}}"
 msgstr ""
 
 #: src/agent/context.ts:117
-msgid "Your owner said this on the panel and can see the text you write."
+msgid "Your owner messaged you directly and can see the text you write."
 msgstr ""
 
 #. Keep the placeholders: {{text}}
 #: src/agent/events.ts:329
-msgid "Your owner says to you from the panel: {{text}}"
+msgid "Your owner says to you directly: {{text}}"
 msgstr ""
 
 #. Keep the placeholders: {{routine}}
@@ -2726,7 +2726,7 @@ msgid "the last {{lines}} lines were not sent (too many of your chat lines are s
 msgstr ""
 
 #: src/agent/agent.ts:1028
-msgid "the owner stopped it on the panel"
+msgid "the owner stopped it"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
@@ -2899,7 +2899,7 @@ msgid "you are no longer within reach of its keyboard"
 msgstr ""
 
 #: src/agent/events.ts:359
-msgid "your owner pressed stop on the panel"
+msgid "your owner pressed stop"
 msgstr ""
 
 #. Keep the placeholders: {{ago}}

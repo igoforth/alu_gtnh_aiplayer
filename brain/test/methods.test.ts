@@ -356,7 +356,7 @@ describe('base methods: locations and setups', () => {
 describe('what goes where: manuals and memory', () => {
   it('A manual with block coordinates is saved, and the result says where positions belong; one without is saved without a word', async ({ s }) => {
     const plain = await s.run('work', 'write_manual', { name: 'ebf', when: 'Before running an electric blast furnace.', text: 'Put the coil tier first. Heat 1800 K needs cupronickel coils. Use 2 mufflers at most, 4 input buses.' })
-    assert.equal(plain.text, 'Saved as your manual "ebf" (100 characters). It is in the list of manuals from now on, and your owner can see and edit it on the control panel.')
+    assert.equal(plain.text, 'Saved as your manual "ebf" (100 characters). It is in the list of manuals from now on.')
     const placed = await s.run('work', 'write_manual', { name: 'ore-line', when: 'Before processing ores.', text: 'Ores are in the chests at -510 70 233. The macerator is at (-508, 70, 236); output chest x=-506 y=70 z=236.' })
     assert.equal(placed.ok, true)
     assert.equal(

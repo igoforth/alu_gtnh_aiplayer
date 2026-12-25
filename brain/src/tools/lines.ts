@@ -76,10 +76,10 @@ const RECENT_CHAT_MAX = 100
 const SAID_HOW: Record<ChatLine['kind'], (l: ChatLine) => string> = {
   chat: (l) => `${l.who}:`,
   whisper: (l) => `${l.who} (whisper to you):`,
-  panel: () => 'your owner (control panel):',
+  panel: () => 'your owner (direct):',
   said: () => 'you said:',
   whispered: (l) => `you whispered to ${l.to ?? '?'}:`,
-  replied: () => 'you replied on the panel:',
+  replied: () => 'you replied to your owner:',
 }
 
 /**
@@ -100,7 +100,7 @@ export function chatLineText(l: ChatLine): string {
 export const recentChat: Tool = {
   name: 'recent_chat',
   description:
-    'The latest chat lines, oldest first: public chat, whispers to you, what your owner typed on the control panel, what you said in the game, and what the talk line wrote back on the panel (seen only by your owner). Each line of another player carries where they stood when they said it.',
+    'The latest chat lines, oldest first: public chat, whispers to you, what your owner messaged you directly, what you said in the game, and what the talk line wrote back (seen only by your owner). Each line of another player carries where they stood when they said it.',
   brief: '{minutes?, limit?, player?}: chat as said, where each speaker stood and pointed -> lines[{time, kind, who, text, speaker}]',
   inputSchema: obj({
     minutes: num('Only lines from the last so many minutes (default: any age the log still holds).', { min: 0.1, max: 100_000 }),

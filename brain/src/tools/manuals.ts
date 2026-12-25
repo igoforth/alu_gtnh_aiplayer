@@ -50,7 +50,7 @@ export function blockPositions(text: string): number {
 
 export const writeManual: Tool = {
   name: 'write_manual',
-  description: `Save a manual of your own: general know-how on how a thing is operated or done, which holds in any world and is shared with the squad (a place or one particular chest, machine or room of this base goes to set_base_method; a note on current work to remember). It is listed with the other manuals and read with read_manual; your owner can see, edit and delete it on the control panel. Saving under the name of one of your own manuals replaces it. At most ${SELF_MANUAL_BODY_MAX_CHARS} characters.`,
+  description: `Save a manual of your own: general know-how on how a thing is operated or done, which holds in any world and is shared with the squad (a place or one particular chest, machine or room of this base goes to set_base_method; a note on current work to remember). It is listed with the other manuals and read with read_manual; your owner can see, edit and delete it. Saving under the name of one of your own manuals replaces it. At most ${SELF_MANUAL_BODY_MAX_CHARS} characters.`,
   inputSchema: obj({
     name: must(str(N_('A short name without spaces, e.g. "mold-sources".'), { maxLength: 40 })),
     when: must(str('One line: when this manual should be read.', { maxLength: 150 })),
@@ -64,7 +64,7 @@ export const writeManual: Tool = {
         positions > 0
           ? `\nNote: the text has ${positions} set${positions === 1 ? '' : 's'} of block coordinates. A manual is read in every world and a position is true only in this one: where these are places of this base, record each as a location (or within a setup) with set_base_method, refer to it by name in the manual, and save the manual again.`
           : ''
-      return `Saved as your manual "${saved.name}" (${saved.body.length} characters). It is in the list of manuals from now on, and your owner can see and edit it on the control panel.${note}`
+      return `Saved as your manual "${saved.name}" (${saved.body.length} characters). It is in the list of manuals from now on.${note}`
     }, (e) => (e instanceof ManualError ? fail(e.message) : undefined))
   },
 }

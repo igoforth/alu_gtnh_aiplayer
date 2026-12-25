@@ -1572,7 +1572,7 @@ describe('manuals', () => {
 
   it("It writes what the owner taught it into a manual of its own (write_manual): afterwards it is listed and readable, marked as written by it; it can't cover default ones or the owner's; there are limits on length and number", async ({ s }) => {
     const saved = await s.run('write_manual', { name: 'mold-sources', when: 'When a mold or an extruder shape is missing', text: 'The owner says: look at the input slots of the extruder first.' })
-    assert.equal(saved.content, 'Saved as your manual "mold-sources" (62 characters). It is in the list of manuals from now on, and your owner can see and edit it on the control panel.')
+    assert.equal(saved.content, 'Saved as your manual "mold-sources" (62 characters). It is in the list of manuals from now on.')
     assert.match((await s.run('list_manuals')).content, /\n- mold-sources \(written by you\): When a mold or an extruder shape is missing$/m)
     assert.match((await s.run('read_manual', { name: 'mold-sources' })).content, /^Manual "mold-sources" \(written by you, from what your owner taught you\): When a mold or an extruder shape is missing\n\nThe owner says: look at the input slots of the extruder first\.\n/)
     // Writing again under the name of its own one rewrites it

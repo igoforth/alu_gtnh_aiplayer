@@ -103,7 +103,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     const h = makeAgent({ settings: { environment: { name: 'Test server', rules: 'Use materials freely, no need to ask me about each one.\nLeave the row of chests at (100,64,200) alone.' } } })
     h.memory.set('note', 'Steel ingots are in the main storage')
     await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
-    const section = '# This world\nYou are in the world "Test server". What follows was written by the owner for this world on the control panel; it is theirs, not your memory, and other worlds have their own.\nThe owner\'s rules for this world, in their own words:\nUse materials freely, no need to ask me about each one.\nLeave the row of chests at (100,64,200) alone.\n\n# Base methods\n'
+    const section = '# This world\nYou are in the world "Test server". What follows was written by the owner for this world; it is theirs, not your memory, and other worlds have their own.\nThe owner\'s rules for this world, in their own words:\nUse materials freely, no need to ask me about each one.\nLeave the row of chests at (100,64,200) alone.\n\n# Base methods\n'
     for (const system of [h.llm.requests[0]!.system ?? '', h.talk.requests[0]!.system ?? '']) assert.ok(system.includes(section), system.slice(-600))
 
     // Moved to production: the owner wrote only the name and no rules
@@ -115,7 +115,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // Only rules, no name
     h.settings.environment = { name: '', rules: 'Mine in the mining world.' }
     await hears(h, told('Go once more'))
-    assert.ok((h.llm.requests.at(-1)!.system ?? '').includes('# This world\nWhat follows was written by the owner for this world on the control panel; it is theirs, not your memory, and other worlds have their own.\nThe owner\'s rules for this world, in their own words:\nMine in the mining world.\n\n# Base methods\n'))
+    assert.ok((h.llm.requests.at(-1)!.system ?? '').includes('# This world\nWhat follows was written by the owner for this world; it is theirs, not your memory, and other worlds have their own.\nThe owner\'s rules for this world, in their own words:\nMine in the mining world.\n\n# Base methods\n'))
     // Both empty: the section isn't there
     h.settings.environment = { name: ' ', rules: '' }
     await hears(h, told('Go once more'))
@@ -132,7 +132,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // This fact is the first item in the talk line's own part
     assert.ok(
       talk.slice(common.length).startsWith(
-        '\n\n# You are the talk line\n- **The text you write is seen only by the owner, on the panel**; nobody in the game sees it. When the owner talks to you from the panel, writing text is how you reply to them.\n' +
+        '\n\n# You are the talk line\n- **The text you write is seen only by the owner**; nobody in the game sees it. When the owner messages you directly, writing text is how you reply to them.\n' +
           '- To speak in the game, use say (public chat, everyone sees it), whisper (only that person sees it) or share_waypoint (a place, posted in public chat, which people save to their map with one click). When a person needs to find a place (where you are, where you built or left something, a place the work line reported to you), share it once with share_waypoint, named as they would look for it. A place meant for one person only goes by whisper, with the coordinates. Other bots have no map: whisper them the coordinates and the dimension.\n' +
           "- The work line can't see the text you write either: to reply to it, hand it a job or answer its questions, use tell_worker.\n",
       ),
@@ -149,7 +149,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // wakes the talk line
     assert.match(talk, /When a task or routine the work line started ends, it is woken automatically to carry on; nobody needs to remind it\. Its questions and what it leaves when it stops show up under "For you to handle"; its plain reports and what it leaves midway are background, unless you handed the job over with reports: "all"\./)
     // When public chat wakes it, and that listening for a reply is its own choice
-    assert.match(talk, /\n- Chat wakes you when it has your name in it\. When a say or whisper of yours asks a player something, or you expect them to continue, add listen to it: then their reply wakes you without your name\. A listen covers one reply, or lasts until the wait your owner set runs out: add it again each time you ask\. Whispers from your owners and panel messages always wake you\.\n/)
+    assert.match(talk, /\n- Chat wakes you when it has your name in it\. When a say or whisper of yours asks a player something, or you expect them to continue, add listen to it: then their reply wakes you without your name\. A listen covers one reply, or lasts until the wait your owner set runs out: add it again each time you ask\. Whispers and direct messages from your owners always wake you\.\n/)
     assert.match(work, /It wakes the talk line only once you have stopped \(no task of yours on the body, no routine running\); for anything worth saying midway, use report, /)
     assert.match(work, /# Work is done through tasks/)
     assert.equal(work.includes('# Speaking style'), false)
@@ -165,7 +165,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     const talk = h.talk.requests[0]!.system ?? ''
     assert.match(talk, /# Speaking style\n- Speak only like a pirate, and call yourself Alu\.\n\n# Remembering/)
     assert.equal(talk.includes(defaultPersona().split('\n')[1]!), false, 'the default style is not mixed in')
-    assert.match(talk, /\*\*The text you write is seen only by the owner, on the panel\*\*/)
+    assert.match(talk, /\*\*The text you write is seen only by the owner\*\*/)
     assert.match(talk, /^# Manuals$/m)
     assert.equal((h.llm.requests[0]!.system ?? '').includes('pirate'), false)
   })

@@ -953,7 +953,7 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     const seen = h.talk.lastUserText(3)
     assert.ok(
       seen.endsWith(
-        '[System] This turn has reached the 3-step limit per turn. You get one more step to wrap up; the turn ends after it, and anything unfinished has to wait until you are woken next time. In this step only say, whisper, share_waypoint will run (spoken in the game as usual); the text you write is still only for your owner, on the panel. Any other tool you call will not run.\n' +
+        '[System] This turn has reached the 3-step limit per turn. You get one more step to wrap up; the turn ends after it, and anything unfinished has to wait until you are woken next time. In this step only say, whisper, share_waypoint will run (spoken in the game as usual); the text you write is still only for your owner. Any other tool you call will not run.\n' +
           '[Who is talking to you] Steve spoke to you in the game chat: answer with say or whisper, not plain text.',
       ),
       seen,

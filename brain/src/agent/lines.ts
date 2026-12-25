@@ -454,7 +454,7 @@ export class Lines {
   handleEvent(ev: AgentEvent): void {
     if (ev.type === 'chat') this.deps.chatLog?.add({ time: ev.time, kind: 'chat', who: ev.player, text: ev.message, ...defined({ speaker: ev.speaker }) })
     else if (ev.type === 'whisper') this.deps.chatLog?.add({ time: ev.time, kind: 'whisper', who: ev.from, text: ev.message, ...defined({ speaker: ev.speaker }) })
-    else if (ev.type === 'panel_command') this.deps.chatLog?.add({ time: ev.time, kind: 'panel', who: 'owner (panel)', text: ev.text })
+    else if (ev.type === 'panel_command') this.deps.chatLog?.add({ time: ev.time, kind: 'panel', who: 'owner (direct)', text: ev.text })
     // Something from outside: someone spoke, a reminder came due, a task ended, it died. The count of consecutive
     // exchanges between the two lines starts over
     // What another bot says doesn't count: two bots chatting back and forth should not keep resetting the count that
@@ -599,7 +599,7 @@ export class Lines {
 
   /** The owner stops one helper on the panel. Returns false when it isn't thinking. */
   stopHelper(id: string): boolean {
-    return this.helpers.stop(id, _('Stopped by your owner on the panel'))
+    return this.helpers.stop(id, _('Stopped by your owner'))
   }
 
   /**
@@ -862,7 +862,7 @@ export class Lines {
     const halt = this.work.halt(note)
     // The job is over: so is listening to its every report
     if (this.links.reports !== undefined) this.saveLinks({ ...this.links, reports: undefined })
-    const helpers = by === 'panel' ? this.helpers.stopAll(_('Stopped along with everything else when your owner stopped it all from the panel')) : []
+    const helpers = by === 'panel' ? this.helpers.stopAll(_('Stopped along with everything else when your owner stopped it all')) : []
     // Halted: the to-do list doesn't get it going again until something new is handed to it (saved, so it survives a
     // restart)
     this.saveLinks({ ...this.links, haltedAt: this.now() })

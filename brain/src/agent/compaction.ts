@@ -237,7 +237,7 @@ const TRANSCRIPT_ARGS_MAX_CHARS = 2000
  */
 function textLabel(turn: Turn, talk: boolean, textSaidBefore: number | undefined): string {
   if (!talk) return _('Its thoughts')
-  return textSaidBefore !== undefined && turn.startedAt < textSaidBefore ? _('What it said in public chat') : _('Text it wrote (only the owner sees it, on the panel)')
+  return textSaidBefore !== undefined && turn.startedAt < textSaidBefore ? _('What it said in public chat') : _('Text it wrote (only the owner sees it)')
 }
 
 /**

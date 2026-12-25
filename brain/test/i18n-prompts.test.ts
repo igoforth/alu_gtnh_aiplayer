@@ -127,7 +127,7 @@ describe('prompts in English', () => {
       '# In-game guide\nThe in-game guide (the book players open with G, 7 pages; read_guide)',
       '# Your name\nYour in-game name is Alu. Other names people may use for you: Lulu, Al.',
       '# Owners\nOnly these players can direct you: Steve, Alex.',
-      '# This world\nYou are in the world "Test server". What follows was written by the owner for this world on the control panel',
+      '# This world\nYou are in the world "Test server". What follows was written by the owner for this world',
       "\nThe owner's rules for this world, in their own words:\nUse any materials you like.\n",
       [
         '# Base methods',

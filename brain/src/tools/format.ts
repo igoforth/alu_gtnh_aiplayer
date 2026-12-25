@@ -955,7 +955,7 @@ function obstacleText(o: BlueprintObstacle | Record<string, unknown>): string {
 export function formatBlueprintList(list: readonly BlueprintEntry[], folder: string | undefined): string {
   if (list.length === 0) {
     return (
-      'There are no blueprints on the server yet. The owner can upload .schematic files on the blueprints page of the control panel' +
+      'There are no blueprints on the server yet. The owner can upload .schematic files' +
       `${folder ? `, or put them into ${folder} on the game server` : ''}.`
     )
   }

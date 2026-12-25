@@ -18,7 +18,7 @@ export interface TodoAccess {
   apply(edit: TodoEdit, by: TodoBy, now: number): TodoApplied
 }
 
-const WHO: Record<TodoBy, string> = { talk: 'the talk line', work: 'the work line', owner: 'your owner on the panel' }
+const WHO: Record<TodoBy, string> = { talk: 'the talk line', work: 'the work line', owner: 'your owner' }
 
 /** Today's as hour and minute, other days with month and day. */
 function when(t: number, now: number): string {
@@ -123,7 +123,7 @@ const note = { type: 'string' as const }
 export const todo: Tool = {
   name: 'todo',
   description:
-    'The to-do list, kept apart from your history: both lines and your owner (on the panel) see and change the same one; it outlasts restarts. Without input it returns the list. ' +
+    'The to-do list, kept apart from your history: both lines and your owner see and change the same one; it outlasts restarts. Without input it returns the list. ' +
     'add: new items (not done). change, by id: text, note ("" removes it), state ("open" = not done, also to reopen; "waiting" with waitingFor = who or what it waits for; "done"), or remove: true. Returns the items that were added or changed.',
   inputSchema: obj({
     add: arr(undefined, obj({ text: must(str()), note })),

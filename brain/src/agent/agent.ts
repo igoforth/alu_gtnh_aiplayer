@@ -512,7 +512,7 @@ const NOT_WOKEN_NOTES: Partial<Record<WakeDecision['reason'], string>> = {
 function closingNote(max: number, speaking: readonly string[], who?: string): string {
   const what =
     speaking.length > 0
-      ? _('In this step only {{tools}} will run (spoken in the game as usual); the text you write is still only for your owner, on the panel. Any other tool you call will not run.', { tools: speaking.join(_(', ')) })
+      ? _('In this step only {{tools}} will run (spoken in the game as usual); the text you write is still only for your owner. Any other tool you call will not run.', { tools: speaking.join(_(', ')) })
       : _('No tools can be called in this step (any you call will not run); the text you write goes to the talk line, the same as what you leave at the end of a turn.')
   const note = _('[System] This turn has reached the {{max}}-step limit per turn. You get one more step to wrap up; the turn ends after it, and anything unfinished has to wait until you are woken next time. {{what}}', { max, what })
   return `${note}${who ? `\n${who}` : ''}`
@@ -1025,7 +1025,7 @@ export class Agent {
 
   /** The owner clicked "stop the routine" on the panel. Returns false when none is running. */
   stopRoutine(): boolean {
-    return this.routine?.stop('your owner stopped it on the control panel', _('the owner stopped it on the panel')) ?? false
+    return this.routine?.stop('your owner stopped it', _('the owner stopped it')) ?? false
   }
 
   /** A routine ended: log it, wake the model, and show it the routine's outcome and log. */

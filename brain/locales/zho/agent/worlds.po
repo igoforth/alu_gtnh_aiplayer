@@ -31,8 +31,8 @@ msgstr "全队共用的、这个世界里这座基地的记录：东西怎么做
 msgid "The squad's shared record of this base in this world: how it makes things (what the owner taught, and what you decided yourself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry."
 msgstr "全队共用的、这个世界里这座基地的记录：东西怎么做（主人教的，和你自己定过的）、东西在哪（地点）、各处怎么摆怎么运转（布局）。total_materials 展开一样东西要的材料时按其中的做法走；base_methods 看全部，set_base_method 记一条、改一条、删一条。"
 
-msgid "What follows was written by the owner for this world on the control panel; it is theirs, not your memory, and other worlds have their own."
-msgstr "下面是主人在控制面板上给这个世界写的；是他的话，不是你的记忆，别的世界另有一份。"
+msgid "What follows was written by the owner for this world; it is theirs, not your memory, and other worlds have their own."
+msgstr "下面是主人给这个世界写的；是他的话，不是你的记忆，别的世界另有一份。"
 
 msgid "You are in the world \"{{name}}\"."
 msgstr "你现在在世界「{{name}}」。"

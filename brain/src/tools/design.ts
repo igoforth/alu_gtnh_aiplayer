@@ -113,7 +113,7 @@ function imageListing(design: DesignWorkspace): { text: string; images: { name: 
   const images = design.images.list().map((i) => ({ name: i.name, width: i.width, height: i.height }))
   const text =
     images.length === 0
-      ? _('There are no images. Your owner can upload some on the "Schematics" page of the control panel.')
+      ? _('There are no images. Your owner can upload some.')
       : `${images.length} image(s) (name: width×height in pixels):\n${images.map((i) => `- ${i.name}: ${i.width}×${i.height}`).join('\n')}`
   return { text, images }
 }
@@ -136,7 +136,7 @@ function draftListing(ctx: ToolContext, design: DesignWorkspace): { text: string
 export const listImages: Tool = {
   name: 'list_images',
   description:
-    'List the images your owner uploaded on the panel (for pixel art or as a reference): name and size in pixels. A program reads one with image(name).',
+    'List the images your owner uploaded (for pixel art or as a reference): name and size in pixels. A program reads one with image(name).',
   inputSchema: obj({}),
   async run(ctx): Promise<ToolResult> {
     const listing = imageListing(workspace(ctx))
@@ -168,7 +168,7 @@ type DesignKind = (typeof DESIGN_KINDS)[number]
 export const listDesigns: Tool = {
   name: 'list_designs',
   description:
-    'List what there is to build from and to design with. "blueprints": the Schematica .schematic files on the game server that build_blueprint builds from (name, size, number of blocks; a file that cannot be read is listed with the reason). "drafts": the blueprint drafts your programs saved on the brain (name, size, blocks; publish_draft turns one into a blueprint). "images": what your owner uploaded on the panel for pixel art or as a reference (name, size in pixels; a program reads one with image(name)).',
+    'List what there is to build from and to design with. "blueprints": the Schematica .schematic files on the game server that build_blueprint builds from (name, size, number of blocks; a file that cannot be read is listed with the reason). "drafts": the blueprint drafts your programs saved on the brain (name, size, blocks; publish_draft turns one into a blueprint). "images": what your owner uploaded for pixel art or as a reference (name, size in pixels; a program reads one with image(name)).',
   inputSchema: obj({ kind: str('Only this kind. Omit for all three.', { enum: [...DESIGN_KINDS] }) }),
   async run(ctx, i: { kind?: DesignKind }): Promise<ToolResult> {
     const parts: string[] = []
@@ -400,7 +400,7 @@ async function viewBlueprint(ctx: ToolContext, i: ViewInput): Promise<ToolResult
 export const publishDraft: Tool = {
   name: 'publish_draft',
   description:
-    'Send a draft to the game server as a blueprint (a .schematic file), so that build_blueprint (and the library function check_blueprint) can use it. A blueprint of the same name is replaced. Until it is published a draft exists only on the brain, where your owner sees it on the control panel.',
+    'Send a draft to the game server as a blueprint (a .schematic file), so that build_blueprint (and the library function check_blueprint) can use it. A blueprint of the same name is replaced. Until it is published a draft exists only on the brain, where your owner can see it.',
   inputSchema: obj({
     name: must(str('Draft name as list_designs shows it.', { maxLength: 60 })),
     as: str('Name for the blueprint on the server (default: the draft name).', { maxLength: 60 }),

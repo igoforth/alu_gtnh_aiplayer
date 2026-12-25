@@ -453,7 +453,7 @@ describe('helpers: how they end', () => {
     assert.deepEqual(res.helpers, ['h1'])
     const at = await waitFor('the helper event reached the talk line', () => h.talk.requests.findIndex((_, n) => n >= before && h.talk.lastUserText(n).includes('Helper h1, which you sent out, was stopped')) + 1)
     const seen = h.talk.lastUserText(at - 1)
-    assert.match(seen, /Helper h1, which you sent out, was stopped \(1 step, \d+ seconds?\)\. Stopped along with everything else when your owner stopped it all from the panel \(at step 1\)\. Below is the last thing it wrote before it was stopped; it is not necessarily a conclusion\.\n/)
+    assert.match(seen, /Helper h1, which you sent out, was stopped \(1 step, \d+ seconds?\)\. Stopped along with everything else when your owner stopped it all \(at step 1\)\. Below is the last thing it wrote before it was stopped; it is not necessarily a conclusion\.\n/)
     assert.ok(seen.includes('  The last thing it wrote (verbatim; only you can see it):\nThe steel ingots are in the main storage, halfway through looking.'))
     assert.deepEqual([h.agent.helpers.busy(), h.helperStore.get('h1')!.status], [false, 'stopped'])
     const stop = h.log.recent(0, 500).filter((e) => e.kind === 'relay' && e.relay?.type === 'stop').map((e) => e.text)

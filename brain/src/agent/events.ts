@@ -326,7 +326,7 @@ export function describeEvent(ev: AgentEvent): string {
     case 'server_stopping':
       return _('The server is shutting down')
     case 'panel_command':
-      return _('Your owner says to you from the panel: {{text}}', { text: ev.text })
+      return _('Your owner says to you directly: {{text}}', { text: ev.text })
     case 'reminder':
       return _('A reminder you set for yourself is due: {{note}}', { note: ev.note })
     case 'watcher':
@@ -356,7 +356,7 @@ export function describeEvent(ev: AgentEvent): string {
       return `${_('From the talk line (it wrote this sentence): {{text}}', { text: ev.text })}${reports}${saidBlock(ev.said, none)}`
     }
     case 'halted': {
-      const by = ev.by === 'panel' ? _('your owner pressed stop on the panel') : _('by the talk line')
+      const by = ev.by === 'panel' ? _('your owner pressed stop') : _('by the talk line')
       return (
         (ev.reason ? _('You were stopped ({{by}}): {{reason}}', { by, reason: ev.reason }) : _('You were stopped ({{by}}).', { by })) +
         `\n  ${_("The body's task queue and routine have been canceled, the step you were thinking through was interrupted, and the events you had not handled yet were set aside. This is only to tell you what happened; nothing needs to be done about it. Wait for new instructions before doing anything more.")}` +

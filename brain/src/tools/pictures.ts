@@ -45,7 +45,7 @@ const FROM = [...CORNERS, ...SIDES]
 
 /** The sentence at the start of a result with pictures when the model can't see images. */
 export const NO_VISION_NOTE =
-  'No picture is attached: the model you are running on cannot see pictures (your owner can pick a model that can on the panel). What follows is a description in words.'
+  'No picture is attached: the model you are running on cannot see pictures. What follows is a description in words.'
 
 /** The sentence that follows both a picture and its text description: this is a schematic. */
 export const SCHEMATIC_NOTE =
@@ -321,7 +321,7 @@ export const viewImage: Tool = {
   picture: true,
   brief: '{name}: an uploaded image in words -> width, height, colors[]',
   description:
-    'Look at an image your owner uploaded on the panel (list_designs shows which there are). Small images are enlarged so you can see them. A program reads its pixels with image(name).',
+    'Look at an image your owner uploaded (list_designs shows which there are). Small images are enlarged so you can see them. A program reads its pixels with image(name).',
   inputSchema: obj({ name: must(str('Image name, as list_designs shows it.', { maxLength: 60 })) }),
   async run(ctx, i: { name: string }): Promise<ToolResult | string> {
     if (!ctx.design) return fail('Images are not set up on this brain.')

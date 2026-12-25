@@ -154,7 +154,7 @@ describe('feedback book: the scene attached', () => {
       s.book,
       { problem: 'The owner sent me the password panel-password-123' },
       {
-        instruction: 'Your owner says to you from the panel: the key is my-api-key-0001, and also sk-live-ABCDEFGHIJKLMNOP-9876',
+        instruction: 'Your owner says to you directly: the key is my-api-key-0001, and also sk-live-ABCDEFGHIJKLMNOP-9876',
         recentTools: [{ tool: 'say', input: '{"message":"Authorization: Bearer abcdefghijklmnop123456"}', result: 'token bridge-token-abcdef' }],
       },
     )
@@ -163,7 +163,7 @@ describe('feedback book: the scene attached', () => {
       assert.equal(saved.includes(secret), false, secret)
     }
     assert.equal(report.problem, 'The owner sent me the password [redacted]')
-    assert.equal(report.context.instruction, 'Your owner says to you from the panel: the key is [redacted], and also [redacted]')
+    assert.equal(report.context.instruction, 'Your owner says to you directly: the key is [redacted], and also [redacted]')
   })
 })
 

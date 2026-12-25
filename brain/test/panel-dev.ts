@@ -487,7 +487,7 @@ function setScene(name: string): void {
   if (name === 'thinking' || name === 'tools') {
     if (LINES === 2) {
       add({ kind: 'command', who: 'Panel', time: now - 31_000, text: 'Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).' })
-      add({ kind: 'turn', turn: turn + 1000, agent: 'talk', time: now - 30_500, text: `Turn ${turn + 1000} started (mock API / mock-fast): Your owner says to you from the panel: Chisel all the dirt you carry…`, detail: '[For you to handle]\nYour owner says to you from the panel: Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).\n\n[Current state]\nWork line: idle' })
+      add({ kind: 'turn', turn: turn + 1000, agent: 'talk', time: now - 30_500, text: `Turn ${turn + 1000} started (mock API / mock-fast): Your owner says to you directly: Chisel all the dirt you carry…`, detail: '[For you to handle]\nYour owner says to you directly: Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).\n\n[Current state]\nWork line: idle' })
       const talk = turnOf({ turn: turn + 1000, agent: 'talk' }, 'mock-fast')
       talk.call(1, now - 30_000, 1900, 5210, 96, 4400)
       add({ kind: 'say', who: BOT, agent: 'talk', turn: turn + 1000, step: 1, time: now - 28_000, text: 'Right, I am off to chisel it.' })
@@ -498,7 +498,7 @@ function setScene(name: string): void {
     } else {
       add({ kind: 'command', who: 'Panel', time: now - 27_000, text: 'Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).' })
     }
-    add({ kind: 'turn', turn, ...tag, time: now - 26_000, text: `Turn ${turn} started (mock API / mock-deep): ${LINES === 2 ? 'From the talk line: Chisel all the dirt you carry into chiseled dirt…' : 'Your owner says to you from the panel: Chisel all the dirt you carry…'}`, detail: `[For you to handle]\n${LINES === 2 ? 'From the talk line: Chisel all the dirt you carry into chiseled dirt (chisel:dirt) with the diamond chisel and put it in the chest at (-519,69,85).\nThe owner\'s own words: Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).' : 'Your owner says to you from the panel: Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).'}\n\n[Current state]\nAlu: online in overworld (dim 0) at block (-522,69,43), health 17/20, food 15` })
+    add({ kind: 'turn', turn, ...tag, time: now - 26_000, text: `Turn ${turn} started (mock API / mock-deep): ${LINES === 2 ? 'From the talk line: Chisel all the dirt you carry into chiseled dirt…' : 'Your owner says to you directly: Chisel all the dirt you carry…'}`, detail: `[For you to handle]\n${LINES === 2 ? 'From the talk line: Chisel all the dirt you carry into chiseled dirt (chisel:dirt) with the diamond chisel and put it in the chest at (-519,69,85).\nThe owner\'s own words: Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).' : 'Your owner says to you directly: Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).'}\n\n[Current state]\nAlu: online in overworld (dim 0) at block (-522,69,43), health 17/20, food 15` })
     work.call(1, now - 26_000, 6400, 181204, 412, 176900, { cacheWriteTokens: 4100 })
     work.asks(1, now - 19_500, 'read_manual', '{"name":"screens"}')
     work.gets(1, now - 19_450, 'read_manual', 'Manual "screens": read it to use a screen that no task covers (a chisel, a machine of another mod).', { detail: 'Manual "screens": read it to use a screen that no task covers (a chisel, a machine of another mod).\n\nOpen it with open_screen first and look at the slots; Shift-click a slot of your own and the item goes where it belongs in the screen…' })
@@ -558,7 +558,7 @@ function setScene(name: string): void {
   } else if (name === 'picture' && samplePicture) {
     // It looked at a draft: the tool result has an image, and the block data is stored along with it
     add({ kind: 'command', who: 'Panel', time: now - 20_000, text: 'Look at the cabin draft and tell me which way the door faces.' })
-    add({ kind: 'turn', turn, ...tag, time: now - 19_000, text: `Turn ${turn} started (mock API / mock-deep): Your owner says to you from the panel: Look at the cabin draft…` })
+    add({ kind: 'turn', turn, ...tag, time: now - 19_000, text: `Turn ${turn} started (mock API / mock-deep): Your owner says to you directly: Look at the cabin draft…` })
     work.call(1, now - 19_000, 4200, 52000, 80, 50000)
     work.asks(1, now - 14_500, 'view_draft', '{"name":"cabin"}')
     work.gets(1, now - 14_300, 'view_draft', 'Draft "cabin": 9×7×7, 292 blocks of 5 kinds. A picture of it is attached.', { detail: 'Draft "cabin": 9×7×7, 292 blocks of 5 kinds. A picture of it is attached.\n- Oak Wood Planks × 96\n- Cobblestone × 63\n…', pictures: [samplePicture], scenes: [samplePicture] })
@@ -817,9 +817,9 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
     // The owner says "note down: …": put it on the to-do list (also first when it arrives together with something
     // from the work line)
     // The owner says "quietly tell someone: …": whisper to that player in the game
-    const secret = /(?:from the panel|对你说)[:：]\s*(?:quietly tell|悄悄告诉)\s*(\S+?)\s*[:：，,]\s*([^\n]+)/i.exec(todo)
+    const secret = /(?:to you directly|对你说)[:：]\s*(?:quietly tell|悄悄告诉)\s*(\S+?)\s*[:：，,]\s*([^\n]+)/i.exec(todo)
     if (secret) return { toolCalls: [{ name: 'whisper', input: { player: secret[1]!, message: secret[2]!.trim() } }], usage }
-    const remember = /(?:from the panel|对你说)[:：]\s*(?:note down|记(?:一下|上))[:：，,]?\s*([^\n]+)/i.exec(todo)
+    const remember = /(?:to you directly|对你说)[:：]\s*(?:note down|记(?:一下|上))[:：，,]?\s*([^\n]+)/i.exec(todo)
     if (remember) return { toolCalls: [{ name: 'todo', input: { add: [{ text: remember[1]!.trim() }] } }], usage }
     const fromWorker = /(?:The work line|with the work line|干活线)(.*?)[:：]\s*([\s\S]*)/.exec(todo)
     if (fromWorker) {
@@ -828,7 +828,7 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
       if (/went wrong with the work line|状况/.test(todo)) return { text: `Something went wrong: ${body}`, usage }
       return { text: `From the work line: ${body}`, usage }
     }
-    const said = /(?:says|whispers to you|says to you from the panel|说)[:：]\s*([\s\S]*)/.exec(todo)?.[1]?.split('\n')[0]?.trim() ?? todo.trim().slice(0, 80)
+    const said = /(?:says|whispers to you|says to you directly|说)[:：]\s*([\s\S]*)/.exec(todo)?.[1]?.split('\n')[0]?.trim() ?? todo.trim().slice(0, 80)
     if (/\bstop\b|停/i.test(said)) return { text: 'Right, stopping everything.', toolCalls: [{ name: 'stop_work', input: { reason: 'the owner said stop' } }], usage }
     // "think about …", "design …", "work out …": ask a helper (with the owner's original words in the question)
     if (/^(?:think about|design|work out|想想|设计|算算)/i.test(said)) return { toolCalls: [{ name: 'ask', input: { question: `The owner said on the panel: ${said}\nThe main warehouse is the row of compressed chests south of (-522,69,43). Look things up and work them out properly, and name the draft once it is drawn.` } }], usage }
@@ -981,7 +981,7 @@ const FAKED: Record<string, Answer> = {
     const who = live.agents[0]!
     setTimeout(() => {
       const startedAt = Date.now()
-      add({ kind: 'turn', turn, ...(agent ? { agent } : {}), text: `Turn ${turn} started (mock API / mock): Your owner says to you from the panel: ${text.slice(0, 40)}`, detail: `[For you to handle]\nYour owner says to you from the panel: ${text}` })
+      add({ kind: 'turn', turn, ...(agent ? { agent } : {}), text: `Turn ${turn} started (mock API / mock): Your owner says to you directly: ${text.slice(0, 40)}`, detail: `[For you to handle]\nYour owner says to you directly: ${text}` })
       const thinking = add({ kind: 'model_call', turn, step: 1, ...(agent ? { agent } : {}), text: 'Step 1: thinking', call: { state: 'thinking', purpose: 'turn', step: 1, startedAt } })
       const before = who.model
       who.model = { ...before, state: 'thinking', turn, step: 1, since: startedAt }
@@ -1275,7 +1275,7 @@ b.save('tricolor')`
   }
   const feedback = new FeedbackStore(DATA_DIR)
   if (feedback.list().length === 0) {
-    const context = { bot: BOT, brainVersion: '0.1.0', modVersion: 'v0.1.0-mock', turn: 93, instruction: 'Your owner says to you from the panel: Store 192 dirt in the drawer in one go', recentTools: [{ tool: 'use_item', input: '{"id":"minecraft:dirt","on":{"x":-519,"y":69,"z":85}}', result: 'Task tmwbpmfe7 (use) started.' }, { tool: 'deposit_items', input: '{"container":{"x":-519,"y":69,"z":85},"items":[{"id":"minecraft:dirt","count":192}]}', result: 'tmwbpmfe8 deposit [done] result={"moved":192}' }], tasks: [{ id: 'tmwbpmfe7', type: 'use', state: 'done' }] }
+    const context = { bot: BOT, brainVersion: '0.1.0', modVersion: 'v0.1.0-mock', turn: 93, instruction: 'Your owner says to you directly: Store 192 dirt in the drawer in one go', recentTools: [{ tool: 'use_item', input: '{"id":"minecraft:dirt","on":{"x":-519,"y":69,"z":85}}', result: 'Task tmwbpmfe7 (use) started.' }, { tool: 'deposit_items', input: '{"container":{"x":-519,"y":69,"z":85},"items":[{"id":"minecraft:dirt","count":192}]}', result: 'tmwbpmfe8 deposit [done] result={"moved":192}' }], tasks: [{ id: 'tmwbpmfe7', type: 'use', state: 'done' }] }
     feedback.submit({ title: 'No way to test holding right-click on a drawer', category: 'missing_tool', goal: 'Hold right-click like a player and store everything of one kind in the drawer at once', problem: 'use_item clicks only once, and one right-click stores just the stack in hand; the 192 dirt are still in the inventory.', wish: 'Give use_item a parameter for how long to hold (or how many clicks in a row).' }, context)
     feedback.submit({ title: 'The screens manual does not give the slot numbers of the chisel screen', category: 'data_or_manual', goal: 'Chisel dirt into chiseled dirt with the diamond chisel', problem: 'The manual says "look at the slots", but the chisel screen has 60 output slots and nothing says which is which pattern, so I had to try them one by one.', wish: 'Add a sentence to the manual: output slots come in the order on the screen, and the tool result has their names.' }, { ...context, turn: 78 })
   }

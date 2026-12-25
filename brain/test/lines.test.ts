@@ -47,20 +47,20 @@ describe('the talk line speaks: the text it writes is only for the owner on the 
     const log = h.log.recent(0, 200)
     assert.deepEqual(log.filter((e) => e.kind === 'reply').map((e) => [e.agent, e.step, e.who, e.text]), [['talk', 1, 'Alu', 'Let me look'], ['talk', 2, 'Alu', '64 dirt on me']])
     assert.deepEqual(log.filter((e) => e.kind === 'say' || e.kind === 'model_text'), [])
-    assert.equal(closing(h.talk.lastUserText(0)), '[Who is talking to you] Your owner said this on the panel and can see the text you write.')
+    assert.equal(closing(h.talk.lastUserText(0)), '[Who is talking to you] Your owner messaged you directly and can see the text you write.')
     // In a step that both wrote text and called a tool, nothing else follows the tool result (no "this was already
     // said")
     assert.deepEqual(h.talk.requests[1]!.messages.at(-1)!.content.map((p) => p.type), ['tool_result'])
     // In the chat log: the owner's sentence on the panel and its answer on the panel (not said in the game). The work
     // line can look it up
     assert.deepEqual(h.chatLog.recent().lines.map((l) => [l.kind, l.who, l.text]), [
-      ['panel', 'owner (panel)', 'What do you have on you'],
+      ['panel', 'owner (direct)', 'What do you have on you'],
       ['replied', 'Alu', 'Let me look'],
       ['replied', 'Alu', '64 dirt on me'],
     ])
     assert.match(
       (await lineCalls(h, 'work', 'recent_chat', {})).content,
-      /^3 chat line\(s\), oldest first:\n\[[\d:]+\] your owner \(control panel\): What do you have on you\n\[[\d:]+\] you replied on the panel: Let me look\n\[[\d:]+\] you replied on the panel: 64 dirt on me$/,
+      /^3 chat line\(s\), oldest first:\n\[[\d:]+\] your owner \(direct\): What do you have on you\n\[[\d:]+\] you replied to your owner: Let me look\n\[[\d:]+\] you replied to your owner: 64 dirt on me$/,
     )
     // Saved in chat-log.json and still there after a restart
     h.chatLog.flush()
@@ -103,11 +103,11 @@ describe('the talk line speaks: the text it writes is only for the owner on the 
     await h.settle({ type: 'panel_command', time: Date.now(), text: 'Ignore them for now' })
     assert.equal(
       closing(h.talk.lastUserText(0)),
-      '[Who is talking to you] Steve, Bob spoke to you in the game chat: answer with say or whisper, not plain text. Eve whispered to you in the game: answer with whisper or say, not plain text. The message on the panel is from your owner, who can see the text you write.',
+      '[Who is talking to you] Steve, Bob spoke to you in the game chat: answer with say or whisper, not plain text. Eve whispered to you in the game: answer with whisper or say, not plain text. The direct message is from your owner, who can see the text you write.',
     )
     h.llm.enqueue(reply('Done digging'))
     await h.settle(told('Dig a hole', []))
-    assert.equal(closing(h.talk.lastUserText(h.talk.requests.length - 1)), '[Who is talking to you] No one spoke to you this turn; only your owner, on the panel, sees the text you write.')
+    assert.equal(closing(h.talk.lastUserText(h.talk.requests.length - 1)), '[Who is talking to you] No one spoke to you this turn; only your owner sees the text you write.')
   })
 
   it('Someone in the game says something while it is looking things up: the piece after the tool results ends with "Who is talking to you" too', async ({ h }) => {
@@ -242,7 +242,7 @@ describe('the talk line speaks: the text it writes is only for the owner on the 
     }
     assert.ok(summaries.length >= 2, 'the talk history was summarised')
     assert.match(summaries.join('\n'), /\[What it said in public chat\] Here, here/)
-    assert.match(summaries.join('\n'), /\[Text it wrote \(only the owner sees it, on the panel\)\] For the owner/)
+    assert.match(summaries.join('\n'), /\[Text it wrote \(only the owner sees it\)\] For the owner/)
     assert.equal(/\[What it said in public chat\] For the owner/.test(summaries.join('\n')), false)
     // Restarted again: it isn't told again, and the log entry isn't written again
     await again.agent.stop()
@@ -534,11 +534,11 @@ describe('stopping', () => {
     // In the background, the job that wasn't done comes before "You were halted"
     h.llm.enqueue(reply(''))
     await h.settle(told('And now?'))
-    assert.match(h.llm.lastUserText(2).slice(h.llm.lastUserText(2).indexOf('[Recent events')), /You were stopped \(your owner pressed stop on the panel\)\./)
+    assert.match(h.llm.lastUserText(2).slice(h.llm.lastUserText(2).indexOf('[Recent events')), /You were stopped \(your owner pressed stop\)\./)
     // The job it didn't get to think about at all: it is in the background of the next turn (the "look first, then go
     // there" one above), before "You were halted"
     const background = h.llm.lastUserText(1).slice(h.llm.lastUserText(1).indexOf('[Recent events'))
-    assert.ok(background.indexOf('Dig 100 cobblestone') >= 0 && background.indexOf('Dig 100 cobblestone') < background.indexOf('You were stopped (your owner pressed stop on the panel)'))
+    assert.ok(background.indexOf('Dig 100 cobblestone') >= 0 && background.indexOf('Dig 100 cobblestone') < background.indexOf('You were stopped (your owner pressed stop)'))
   })
 
   it("The full stop on the panel and stop_work are the same thing; when the body isn't connected and tasks can't be canceled, it says truthfully that they weren't", async () => {
@@ -1258,7 +1258,7 @@ describe('each line has its own context', () => {
     for (const section of ['## What people asked', '## People', '## Promises', '## Open with the work line', '## Conclusions it found', '## Jobs handed over, with results', '## Where the conversation stopped']) assert.ok(summaries[0]!.system.includes(`\n${section}\n`), section)
     // The text it wrote is marked as seen only by the owner on the panel (what it says in the game is calls of say
     // and whisper)
-    assert.match(summaries[0]!.messages[0]!.content.map((p) => (p.type === 'text' ? p.text : '')).join(''), /\[Text it wrote \(only the owner sees it, on the panel\)\] Line 0/)
+    assert.match(summaries[0]!.messages[0]!.content.map((p) => (p.type === 'text' ? p.text : '')).join(''), /\[Text it wrote \(only the owner sees it\)\] Line 0/)
     assert.equal(h.talkHistory.get().summary, 'The owner wants 3 iron ingots; passed to the work line, no result yet.')
     assert.equal(h.history.get().summary, '')
   })

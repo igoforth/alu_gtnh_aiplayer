@@ -262,8 +262,8 @@ msgstr "我还没接上模型，现在没法思考，得有人去面板配一下
 msgid "I've used up today's model allowance. Let's pick this up tomorrow, or ask my owner to raise the limit on the panel."
 msgstr "我今天的模型额度用完了，明天再说，或者让主人去面板调一下上限。"
 
-msgid "In this step only {{tools}} will run (spoken in the game as usual); the text you write is still only for your owner, on the panel. Any other tool you call will not run."
-msgstr "这一步里只有 {{tools}} 会执行（照常说进游戏），写的字照常只给主人在面板上看；调别的工具不会执行。"
+msgid "In this step only {{tools}} will run (spoken in the game as usual); the text you write is still only for your owner. Any other tool you call will not run."
+msgstr "这一步里只有 {{tools}} 会执行（照常说进游戏），写的字照常只给主人看；调别的工具不会执行。"
 
 msgid "It added an entry to the feedback book ({{report}}): {{title}}"
 msgstr "它在意见簿里记了一条（{{report}}）：{{title}}"
@@ -352,8 +352,8 @@ msgstr "周一"
 msgid "My tasks have failed several times in a row, so I'm stopping for now until someone takes a look."
 msgstr "我这边任务连着失败好几次了，先停下，等人来看看。"
 
-msgid "No one spoke to you this turn; only your owner, on the panel, sees the text you write."
-msgstr "这一轮没有人跟你说话；你写的字只有主人在面板上看得到。"
+msgid "No one spoke to you this turn; only your owner sees the text you write."
+msgstr "这一轮没有人跟你说话；你写的字只有主人看得到。"
 
 msgid "No tools can be called in this step (any you call will not run); the text you write goes to the talk line, the same as what you leave at the end of a turn."
 msgstr "这一步调不了工具（调了也不会执行）；写的字和一轮结束时留下的话一样，送给对话线。"
@@ -421,8 +421,8 @@ msgstr "第 {{step}} 步（收尾）"
 msgid "Stopped"
 msgstr "被停下了"
 
-msgid "Stopped along with everything else when your owner stopped it all from the panel"
-msgstr "主人在面板上点“全部停下”时一起停的"
+msgid "Stopped along with everything else when your owner stopped it all"
+msgstr "主人“全部停下”时一起停的"
 
 msgid "Stopped by the talk line with helper_status"
 msgstr "对话线用 helper_status 停的"
@@ -430,8 +430,8 @@ msgstr "对话线用 helper_status 停的"
 msgid "Stopped by the work line with helper_status"
 msgstr "干活线用 helper_status 停的"
 
-msgid "Stopped by your owner on the panel"
-msgstr "主人在面板上停的"
+msgid "Stopped by your owner"
+msgstr "主人停的"
 
 msgid "Stopped partway through thinking"
 msgstr "想到一半被停下了"
@@ -511,6 +511,9 @@ msgstr "上下文约 {{tokens}} token，超过了阈值的 {{share}} 倍（{{har
 msgid "The context went from about {{before}} to about {{after}} tokens"
 msgstr "上下文从约 {{before}} token 变成约 {{after}} token"
 
+msgid "The direct message is from your owner, who can see the text you write."
+msgstr "直接发来的那句是主人说的，你写的字他看得到。"
+
 msgid "The draft it made before writing the handoff note (not kept in the history)."
 msgstr "写交接记录前它打的草稿（不存进历史）。"
 
@@ -553,9 +556,6 @@ msgstr ""
 
 msgid "The last turn broke off partway through on a model interface error. Look at the current state and the tasks first, then decide whether to carry on."
 msgstr "上一轮做到一半时模型接口出错中断了。先看当前状态和任务情况，再决定要不要接着做。"
-
-msgid "The message on the panel is from your owner, who can see the text you write."
-msgstr "面板上那句是主人说的，你写的字他看得到。"
 
 msgid "The model call failed: {{error}}. Trying again in {{seconds}} s, or right away if the model settings change."
 msgstr "模型调用失败：{{error}}。{{seconds}} 秒后再试，改了模型配置会立刻再试。"
@@ -776,11 +776,11 @@ msgstr "你被叫停了（{{by}}）。"
 msgid "You were stopped ({{by}}): {{reason}}"
 msgstr "你被叫停了（{{by}}）：{{reason}}"
 
-msgid "Your owner said this on the panel and can see the text you write."
-msgstr "这是主人在面板上说的，你写的字他看得到。"
+msgid "Your owner messaged you directly and can see the text you write."
+msgstr "这是主人直接跟你说的，你写的字他看得到。"
 
-msgid "Your owner says to you from the panel: {{text}}"
-msgstr "主人通过控制面板对你说：{{text}}"
+msgid "Your owner says to you directly: {{text}}"
+msgstr "主人直接对你说：{{text}}"
 
 msgid ""
 "Your routine had not finished when the brain restarted, so it was stopped (what it did is not undone; the task it was on was canceled). Look at its log and the scene, then decide whether to start a new one:\n"
@@ -1074,8 +1074,8 @@ msgstr "它自己用 stop_routine 停的"
 msgid "the brain stopped or restarted"
 msgstr "大脑停了或者重启了"
 
-msgid "the owner stopped it on the panel"
-msgstr "主人在面板上停的"
+msgid "the owner stopped it"
+msgstr "主人停的"
 
 msgid "the program could not be run: {{error}}"
 msgstr "程序没能跑起来：{{error}}"
@@ -1149,8 +1149,8 @@ msgstr "被停下了"
 msgid "writing it took {{calls}}{{shown}}{{waited}}"
 msgstr "写它{{calls}}{{shown}}{{waited}}"
 
-msgid "your owner pressed stop on the panel"
-msgstr "主人在控制面板上按的停止"
+msgid "your owner pressed stop"
+msgstr "主人按的停止"
 
 msgid "{{ago}} since they last left the server"
 msgstr "距他上次离开服务器 {{ago}}"

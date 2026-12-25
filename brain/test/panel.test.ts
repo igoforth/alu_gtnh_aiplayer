@@ -973,7 +973,7 @@ describe('panel: conversation, AI player, memory', () => {
       ],
     )
     // Each has the line the model sees in the list
-    assert.match(added.json.items[0].line, /^- #1 not done: Repair blast furnace 2 \(your owner on the panel, \d\d:\d\d\) — note: no hurry$/)
+    assert.match(added.json.items[0].line, /^- #1 not done: Repair blast furnace 2 \(your owner, \d\d:\d\d\) — note: no hurry$/)
     // The work line is idle: the list has something new to do, so it is woken and sees which items
     await waitFor('the worker was woken by the list', () => lines.llm.requests.length >= 1)
     assert.match(lines.llm.lastUserText(0), /2 items on the todo list are not done and not marked as waiting: #1 Repair blast furnace 2, #2 Finish the northern mine/)
@@ -2267,7 +2267,7 @@ describe('panel: helpers', () => {
 
     assert.deepEqual((await s.call('POST', '/api/helpers/stop', { id: 'h2' })).json, { stopped: true })
     await waitFor('h2 stopped', () => lines.helperStore.get('h2')?.status === 'stopped')
-    assert.equal(lines.helperStore.get('h2')!.note, 'Stopped by your owner on the panel (at step 0).')
+    assert.equal(lines.helperStore.get('h2')!.note, 'Stopped by your owner (at step 0).')
     assert.deepEqual((await s.call('POST', '/api/helpers/stop', { id: 'h2' })).json, { stopped: false })
     // "Stop everything" stops thinking helpers too, and the answer says how many were stopped
     lines.helper!.enqueue(held().script)
@@ -2276,7 +2276,7 @@ describe('panel: helpers', () => {
     const all = (await s.call('POST', '/api/work/stop', {})).json
     assert.deepEqual([all.ok, all.helpers], [true, 1])
     await waitFor('h3 stopped', () => lines.helperStore.get('h3')?.status === 'stopped')
-    assert.equal(lines.helperStore.get('h3')!.note, 'Stopped along with everything else when your owner stopped it all from the panel (at step 0).')
+    assert.equal(lines.helperStore.get('h3')!.note, 'Stopped along with everything else when your owner stopped it all (at step 0).')
     assert.ok(s.logged().includes('Helper h2 was stopped on the panel; what it has thought so far goes back to the talk line.'))
 
     // Model: choose one of its own, then back to the same as the talk line

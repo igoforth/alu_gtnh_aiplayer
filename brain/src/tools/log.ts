@@ -102,7 +102,7 @@ function entryLines(e: ActivityEntry): string {
 export const readLog: Tool = {
   name: 'read_log',
   description:
-    `Your activity log, read-only: every turn's opening message, what players said and what you said, each tool call and its result, your text, what passed between the talk line and the worker, events, errors. It is what the control panel shows, kept for the last ${LOG_KEEP_DAYS} days that have entries, so it still holds the turns that were replaced by a handover record in your history. ` +
+    `Your activity log, read-only: every turn's opening message, what players said and what you said, each tool call and its result, your text, what passed between the talk line and the worker, events, errors. It is kept for the last ${LOG_KEEP_DAYS} days that have entries, so it still holds the turns that were replaced by a handover record in your history. ` +
     'Conditions combine. With a starting point (turn, from, after) you read forward from it; otherwise you get the latest entries that match. A page lists each entry on a line with the start of its detail; id reads one entry whole.',
   brief: '{turn?, turnTo?, from?, to?, query?, kinds?, id?, after?, before?}: your activity log, which still holds turns that left your history -> entries[{id, time, kind, turn, who, text, detail}]',
   inputSchema: obj({
@@ -113,7 +113,7 @@ export const readLog: Tool = {
     minutes: num('Only the last so many minutes.', { min: 0.1, max: 100_000 }),
     query: str('Words that must all appear (in the text, the detail or the name; case does not matter).', { maxLength: 200 }),
     kinds: arr(
-      'Only these: said (what you said in chat), heard (players, whispers, the owner on the control panel), tools (calls and results), relay (between the talk line and the worker), thought (your text that was not said), turns (each turn\'s opening message), events, notes (info and errors), runs (programs), calls (model-call accounting; left out unless asked).',
+      'Only these: said (what you said in chat), heard (players, whispers, the owner\'s direct messages), tools (calls and results), relay (between the talk line and the worker), thought (your text that was not said), turns (each turn\'s opening message), events, notes (info and errors), runs (programs), calls (model-call accounting; left out unless asked).',
       str(undefined, { enum: Object.keys(KIND_GROUPS) }),
       { max: 10 },
     ),

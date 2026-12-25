@@ -1039,12 +1039,12 @@ it('end to end: while a routine runs in the background, the owner sees on the pa
   assert.equal(bridge.bots.get('Alu')?.task, null)
   await s.played()
   assert.match(s.saw(2), /The routine you started has an outcome/)
-  assert.match(s.saw(2), /Routine r1 \("A walk"\) was STOPPED: your owner stopped it on the control panel\. 1 tool call\(s\), 1 task\(s\)/)
+  assert.match(s.saw(2), /Routine r1 \("A walk"\) was STOPPED: your owner stopped it\. 1 tool call\(s\), 1 task\(s\)/)
   // The cancelled task is only background and didn't wake it for another turn (three model calls in all is what was
   // waited for above)
   assert.match(s.saw(2), /\[Recent events \(background only; no response needed\)\]\n\[[\d:]+\] Task t1 \(goto\) was canceled\./)
   const after = (await s.call('GET', '/overview')).json.agent.routine
-  assert.deepEqual([after.status, after.ending], ['stopped', 'your owner stopped it on the control panel'])
+  assert.deepEqual([after.status, after.ending], ['stopped', 'your owner stopped it'])
   // None is running any more
   assert.deepEqual((await s.call('POST', '/routine/stop', {})).json, { stopped: false })
 })
@@ -1551,7 +1551,7 @@ it("end to end: starting with a data directory from when there was only one line
   assert.equal(fs.statSync(path.join(s.dir, 'config.json.v2.bak')).mode & 0o777, 0o600)
   // The talk line uses the new default speaking style and not the old persona
   const talkSystem = JSON.stringify(llm.requests.filter(isTalkLine)[0]!.body.system)
-  assert.ok(talkSystem.includes('The text you write is seen only by the owner, on the panel') && !talkSystem.includes('Players only see what you say with say'))
+  assert.ok(talkSystem.includes('The text you write is seen only by the owner') && !talkSystem.includes('Players only see what you say with say'))
 
   // 3. The log tells both; in the state each line has a history of its own
   const log = ((await s.call('GET', '/log')).json.entries as { kind: string; text: string }[]).map((e) => e.text)

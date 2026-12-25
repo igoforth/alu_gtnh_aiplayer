@@ -114,8 +114,8 @@ export function talkClosing(events: readonly AgentEvent[]): string {
   return joined(' ', [
     _('[Who is talking to you]'),
     ...inGame,
-    panel && (nobody ? _('Your owner said this on the panel and can see the text you write.') : _('The message on the panel is from your owner, who can see the text you write.')),
-    nobody && !panel && _('No one spoke to you this turn; only your owner, on the panel, sees the text you write.'),
+    panel && (nobody ? _('Your owner messaged you directly and can see the text you write.') : _('The direct message is from your owner, who can see the text you write.')),
+    nobody && !panel && _('No one spoke to you this turn; only your owner sees the text you write.'),
   ])
 }
 

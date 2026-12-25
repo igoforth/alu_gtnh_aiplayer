@@ -300,7 +300,7 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`)
     await start(h, WALK, {}, 'Alu walk again')
     await taskStarted(h, 2)
     assert.equal(h.agent.stopRoutine(), true)
-    assert.deepEqual([h.agent.status().routine!.id, h.agent.status().routine!.status, h.agent.status().routine!.ending], ['r2', 'stopped', 'your owner stopped it on the control panel'])
+    assert.deepEqual([h.agent.status().routine!.id, h.agent.status().routine!.status, h.agent.status().routine!.ending], ['r2', 'stopped', 'your owner stopped it'])
     assert.equal(h.agent.stopRoutine(), false)
 
     // The task it was doing was cancelled by someone else (the owner cancelled it on the panel, or the model started
@@ -311,7 +311,7 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`)
     h.agent.handleEvent(taskEnded('t3', 'canceled', { type: 'goto' }))
     assert.equal((await ended(h, 'stopped')).ending, 'its task t3 (goto) was canceled by someone else')
     // The three log entries for the owner: how each was stopped, in the bot's language
-    assert.deepEqual(endings(h).map((text) => text.replace(/^Routine r\d \([^)]*\) /, '')), ['stopped: the bot stopped it with stop_routine', 'stopped: the owner stopped it on the panel', 'stopped: its task t3 (goto) was canceled by someone else'])
+    assert.deepEqual(endings(h).map((text) => text.replace(/^Routine r\d \([^)]*\) /, '')), ['stopped: the bot stopped it with stop_routine', 'stopped: the owner stopped it', 'stopped: its task t3 (goto) was canceled by someone else'])
     assert.equal(h.game.callsOf('task.start').length, 3)
   })
 

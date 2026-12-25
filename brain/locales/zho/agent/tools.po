@@ -73,8 +73,8 @@ msgstr "The machine's name or part of it, Chinese or English, e.g. \"大型蒸�
 msgid "The other way, e.g. \"Assembler\"."
 msgstr "The other way, e.g. \"组装机\"."
 
-msgid "There are no images. Your owner can upload some on the \"Schematics\" page of the control panel."
-msgstr "There are no images. Your owner can upload some on the \"图纸\" page of the control panel."
+msgid "There are no images. Your owner can upload some."
+msgstr "There are no images. Your owner can upload some."
 
 msgid "With \"part\": the way, as find_recipes names it, e.g. \"Bending Machine\"."
 msgstr "With \"part\": the way, as find_recipes names it, e.g. \"卷板机\"."
