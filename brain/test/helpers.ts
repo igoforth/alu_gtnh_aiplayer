@@ -87,7 +87,8 @@ export const toolResult = (toolCallId: string, content: string, extra: Partial<T
 
 /** These fields of the value are deeply equal to the expected ones; a difference shows all of them. */
 export function has<T extends object>(value: T | null | undefined, expected: { [K in keyof T]?: unknown }): void {
-  assert.deepEqual(Object.fromEntries(Object.keys(expected).map((field) => [field, value?.[field as keyof T]])), expected)
+  assert.ok(value, 'there is no value to look at')
+  assert.deepEqual(Object.fromEntries(Object.keys(expected).map((field) => [field, value[field as keyof T]])), expected)
 }
 
 /** A thinking block of an Anthropic model, as the adapter stores it. */

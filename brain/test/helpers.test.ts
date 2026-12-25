@@ -113,7 +113,7 @@ describe('helpers: the talk line asks', () => {
     assert.ok(seen.includes(`  What it handed back (verbatim; only you can see it):\n${answer}\n`))
     assert.match(seen, /\[Who is talking to you\] No one spoke to you this turn\./)
     await h.agent.whenIdle()
-    assert.deepEqual([h.helperStore.get('h1')!.asked, h.helperStore.get('h1')!.status, h.llm.requests.length], [true, 'done', 0])
+    assert.deepEqual([h.helperStore.get('h1')!.asked, h.helperStore.get('h1')!.status, h.llm.requests.length, h.talk.requests.length], [true, 'done', 0, 4])
   })
 
   it("The turn's abort signal fires while ask waits: ask returns saying the turn was interrupted, the helper goes on thinking, and what it hands back comes as an event", async ({ h }) => {
@@ -148,6 +148,7 @@ describe('helpers: the talk line asks', () => {
     assert.equal(h.talk.toolResult(1, 'c1').content, 'Answer: 12 firebricks.')
     await waitFor('the talk turn ended', () => h.agent.talk.idle())
 
+    assert.equal(h.talk.requests.length, 2)
     // All three places taken: ask still sends one and gets its answer
     assert.equal(h.agent.helperOverview().running.length, 3)
     const second = await lineCalls(h, 'talk', 'ask', { question: 'How many steel ingots do 64 plates take?' })
@@ -190,16 +191,16 @@ describe('helpers: the work line sends one out', () => {
     await waitFor('the talk turn ended', () => h.agent.talk.idle())
     assert.ok(h.talk.requests.every((_, n) => !h.talk.lastUserText(n).includes('Helpers (the ones you sent out')))
 
-    const before = h.llm.requests.length
+    assert.equal(h.llm.requests.length, 3)
     first.answer()
-    await h.llm.asked(before + 1)
-    const seen = h.llm.lastUserText(before)
+    await h.llm.asked(4)
+    const seen = h.llm.lastUserText(3)
     assert.match(seen, /\[[\d:]+\] Helper h1, which you sent out, finished thinking \(2 steps, \d+ seconds?\)\.\n/)
     assert.ok(seen.includes(`  What you gave it (as you wrote it then): ${TASK}\n`))
     assert.ok(seen.includes(`  What it handed back (verbatim; only you can see it):\n${answer}\n`), 'the text handed back is there in full')
     assert.equal(seen.includes('Helpers (the ones you sent out'), false)
     await h.agent.whenIdle()
-    assert.equal(h.agent.helpers.busy(), false)
+    assert.deepEqual([h.agent.helpers.busy(), h.llm.requests.length], [false, 4])
     // It went to the line that sent it: the talk line never got the event, and not a sentence was said in the game
     assert.equal(sawHelperEvent(h.talk), false)
     assert.deepEqual(h.game.said, [])
@@ -248,7 +249,7 @@ describe('helpers: the work line sends one out', () => {
     assert.match(refused[2]!, /^- h2: "Check what blast furnace 2 is missing" /)
     assert.match(refused[3]!, /^- h3: "Design a 9×9 storage house" /)
     assert.equal(refused[4], 'When one ends, what it found comes to the line that sent it. helper_status with an id and stop: true stops one.')
-    assert.equal(h.agent.helperOverview().running.length, 3)
+    assert.deepEqual([h.agent.helperOverview().running.length, h.llm.requests.length], [3, 2])
     assert.equal(h.helperStore.state().nextId, 4)
 
     // Number one has finished: a place is free
@@ -417,6 +418,7 @@ describe('helpers: how they end', () => {
     await second.asked
     await waitFor('the talk turn ended', () => h.talk.requests.length >= 2 && h.agent.talk.idle())
     assert.match(h.talk.toolResult(1, 'c1').content, /^No answer yet: it has not finished after 0 s\. Helper h1 goes on with it /)
+    assert.equal(h.talk.requests.length, 2)
     h.talk.enqueue(reply('', [{ id: 'c2', name: 'helper_status', input: { id: 'h1', stop: true } }]), reply('OK, stopped.'))
     h.agent.handleEvent(chat('Steve', 'Alu no need to work it out'))
     await h.talk.asked(4)
@@ -584,7 +586,7 @@ describe('helpers: the brain restarts', () => {
     assert.equal(h.helperStore.get('h1')!.status, 'interrupted')
 
     const h2 = h.restart()
-    await askedInAll(h, h.talk, 1)
+    await askedInAll(h2, h.talk, 1)
     const seen = h.talk.lastUserText(0)
     assert.match(seen, /Helper h1, which you sent out, did not finish because the brain restarted and everything it had thought of is lost \(\d steps?, \d+ seconds?\)\. Send out a new one if you still need it\.\n {2}What you gave it \(as you wrote it then\): The owner Steve/)
     assert.match(seen, /Helper h2, which you sent out, did not finish because the brain restarted and everything it had thought of is lost/)
