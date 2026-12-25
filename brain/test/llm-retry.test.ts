@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
 import { createClient, testConnection } from '../src/llm/index.ts'
 import type { UsageRecord } from '../src/llm/index.ts'
+import type { RetryOptions } from '../src/llm/retry.ts'
 import { anthropicConfig, openaiConfig, user } from './helpers.ts'
 import { fails, mockLlm } from './llm-harness.ts'
+import type { MockReply } from './mock-llm.ts'
 
 const REQ = { system: 's', messages: [user('hi')], tools: [] }
 
@@ -18,18 +20,13 @@ describe('retries, usage callback, testing the connection', () => {
     assert.equal(llm.requests.length, 3)
   })
 
-  it("Failed authentication isn't retried: only one request", async () => {
-    llm.enqueue({ status: 401, errorMessage: 'bad key' }, { text: 'should not be reached' })
-    const client = createClient(openaiConfig(llm.openaiBaseUrl), { retry: { baseDelayMs: 5 } })
-    await fails(client.generate(REQ), { kind: 'auth' })
-    assert.equal(llm.requests.length, 1)
-  })
-
-  it('When it keeps failing it gives up after maxAttempts and hands the last error to the caller', async () => {
-    llm.enqueue({ status: 500 }, { status: 500 }, { status: 500 })
-    const client = createClient(openaiConfig(llm.openaiBaseUrl), { retry: { maxAttempts: 3, baseDelayMs: 5 } })
-    await fails(client.generate(REQ), { kind: 'server' })
-    assert.equal(llm.requests.length, 3)
+  it.each<[string, MockReply[], RetryOptions, 'auth' | 'server', number]>([
+    ["Failed authentication isn't retried: only one request", [{ status: 401, errorMessage: 'bad key' }, { text: 'should not be reached' }], {}, 'auth', 1],
+    ['When it keeps failing it gives up after maxAttempts and hands the last error to the caller', [{ status: 500 }, { status: 500 }, { status: 500 }], { maxAttempts: 3 }, 'server', 3],
+  ])('%s', async (_, answers, retry, kind, requests) => {
+    llm.enqueue(...answers)
+    await fails(createClient(openaiConfig(llm.openaiBaseUrl), { retry: { baseDelayMs: 5, ...retry } }).generate(REQ), { kind })
+    assert.equal(llm.requests.length, requests)
   })
 
   it('When the server gave Retry-After it waits at least that long', async () => {
