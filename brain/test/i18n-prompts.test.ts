@@ -90,8 +90,10 @@ describe('prompts in English', () => {
   })
 
   it('the default persona follows the bot language: the English one says to speak English', () => {
-    assert.match(defaultPersona('eng'), /^- Speak English: casual and short/)
-    assert.match(defaultPersona('zho'), /^- 说中文，口语，简短/)
+    assert.match(defaultPersona('eng'), /^- Speak \{\{language\}\}: casual and short/)
+    assert.match(defaultPersona('zho'), /^- 说\{\{language\}\}，口语，简短/)
+    assert.match(corePrompt('talk', 'Alu'), /\n- 说中文，口语，简短/)
+    assert.match(corePrompt('talk', 'Alu', '- Answer in {{language}} only.'), /\n- Answer in 中文 only\.\n/)
     assert.equal(defaultPersona(), defaultPersona('zho'))
     setFallbackLanguage('eng')
     assert.equal(defaultPersona(), defaultPersona('eng'))

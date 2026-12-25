@@ -28,7 +28,7 @@ msgid " ({{count}} in all)"
 msgstr ""
 
 #. Keep the placeholders: {{material}}
-#: src/agent/prompt.ts:112
+#: src/agent/prompt.ts:115
 msgid " ({{material}} only)"
 msgstr ""
 
@@ -43,12 +43,12 @@ msgid " ({{tokens}} from cache)"
 msgstr ""
 
 #. Keep the placeholders: {{who}}
-#: src/agent/prompt.ts:88
+#: src/agent/prompt.ts:91
 msgid " ({{who}})"
 msgstr ""
 
 #. Keep the placeholders: {{who}} {{why}}
-#: src/agent/prompt.ts:88
+#: src/agent/prompt.ts:91
 msgid " ({{who}}: {{why}})"
 msgstr ""
 
@@ -62,40 +62,40 @@ msgstr ""
 msgid "\"{{quest}}\" [quest {{id}}]"
 msgstr ""
 
-#: src/agent/prompt.ts:106
+#: src/agent/prompt.ts:109
 msgid "# Base methods"
 msgstr ""
 
-#: src/agent/prompt.ts:298
+#: src/agent/prompt.ts:301
 msgid "# Her memory (read-only: this is the same one both lines see every turn)"
 msgstr ""
 
-#: src/agent/prompt.ts:149
+#: src/agent/prompt.ts:152
 msgid "# In-game guide"
 msgstr ""
 
-#: src/agent/prompt.ts:175
+#: src/agent/prompt.ts:178
 msgid "# Manuals"
 msgstr ""
 
-#: src/agent/prompt.ts:232
+#: src/agent/prompt.ts:235
 msgid "# Owners"
 msgstr ""
 
-#: src/agent/prompt.ts:136
+#: src/agent/prompt.ts:139
 msgid "# This world"
 msgstr ""
 
-#: src/agent/prompt.ts:240
+#: src/agent/prompt.ts:243
 msgid "# Your memory"
 msgstr ""
 
-#: src/agent/prompt.ts:231
+#: src/agent/prompt.ts:234
 msgid "# Your name"
 msgstr ""
 
-#: src/agent/prompt.ts:207
-#: src/agent/prompt.ts:222
+#: src/agent/prompt.ts:210
+#: src/agent/prompt.ts:225
 msgid "# Your squad"
 msgstr ""
 
@@ -103,11 +103,11 @@ msgstr ""
 msgid "(1 earlier one left out)"
 msgstr ""
 
-#: src/agent/prompt.ts:110
+#: src/agent/prompt.ts:113
 msgid "(Nothing recorded yet.)"
 msgstr ""
 
-#: src/agent/prompt.ts:245
+#: src/agent/prompt.ts:248
 msgid "(Nothing remembered yet)"
 msgstr ""
 
@@ -173,14 +173,14 @@ msgstr ""
 #: src/agent/events.ts:367
 #: src/agent/lines.ts:908
 #: src/agent/presence.ts:103
-#: src/agent/prompt.ts:99
-#: src/agent/prompt.ts:231
+#: src/agent/prompt.ts:102
 #: src/agent/prompt.ts:234
+#: src/agent/prompt.ts:237
 msgid ", "
 msgstr ""
 
 #. Keep the placeholders: {{source}}
-#: src/agent/prompt.ts:112
+#: src/agent/prompt.ts:115
 msgid ", from {{source}}"
 msgstr ""
 
@@ -229,12 +229,12 @@ msgid "- for the chisel steps: a chisel (an item; find_item \"chisel\"), which i
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{summary}}
-#: src/agent/prompt.ts:157
+#: src/agent/prompt.ts:160
 msgid "- {{name}} (written by the owner): {{summary}}"
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{summary}}
-#: src/agent/prompt.ts:155
+#: src/agent/prompt.ts:158
 msgid "- {{name}} (written by you): {{summary}}"
 msgstr ""
 
@@ -249,7 +249,7 @@ msgid "- {{name}}: {{doing}}"
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{summary}}
-#: src/agent/prompt.ts:158
+#: src/agent/prompt.ts:161
 msgid "- {{name}}: {{summary}}"
 msgstr ""
 
@@ -302,7 +302,7 @@ msgstr ""
 msgid "1 event that just arrived is waiting for it"
 msgstr ""
 
-#: src/agent/prompt.ts:102
+#: src/agent/prompt.ts:105
 msgid "1 location"
 msgstr ""
 
@@ -310,7 +310,7 @@ msgstr ""
 msgid "1 model call"
 msgstr ""
 
-#: src/agent/prompt.ts:148
+#: src/agent/prompt.ts:151
 msgid "1 page"
 msgstr ""
 
@@ -318,7 +318,7 @@ msgstr ""
 msgid "1 second"
 msgstr ""
 
-#: src/agent/prompt.ts:103
+#: src/agent/prompt.ts:106
 msgid "1 setup"
 msgstr ""
 
@@ -335,7 +335,7 @@ msgstr ""
 #: src/agent/context.ts:90
 #: src/agent/events.ts:322
 #: src/agent/events.ts:384
-#: src/agent/prompt.ts:113
+#: src/agent/prompt.ts:116
 #: src/tools/chat.ts:105
 #: src/tools/computers.ts:463
 #: src/tools/waypoints.ts:36
@@ -419,7 +419,7 @@ msgid "After tidying up it was still too long"
 msgstr ""
 
 #. Keep the placeholders: {{things}}
-#: src/agent/prompt.ts:120
+#: src/agent/prompt.ts:123
 msgid "Also recorded: {{things}}. base_methods has the details."
 msgstr ""
 
@@ -668,24 +668,24 @@ msgstr ""
 msgid "Helpers thinking (at most {{max}} at once; what each hands back wakes you):"
 msgstr ""
 
-#: src/agent/prompt.ts:172
+#: src/agent/prompt.ts:175
 msgid "How each kind of job is done and how to use the tools and programs are written in the manuals, not here; read them with read_manual. For drawing drafts, see the design manual; for what a program can use and how it calls tools, see the programs manual."
 msgstr ""
 
-#: src/agent/prompt.ts:170
+#: src/agent/prompt.ts:173
 msgid "How each kind of job is done is written in the manuals, and the work line reads them itself before it acts. When you need to answer questions about such things, or want to give the work line clearer instructions, you can read them with read_manual."
 msgstr ""
 
-#: src/agent/prompt.ts:173
+#: src/agent/prompt.ts:176
 msgid "How each kind of job is done is written in the manuals, not here. Before one of the kinds of things below, read its manual with read_manual, unless \"Current state\" says its text is still in this conversation."
 msgstr ""
 
-#: src/agent/prompt.ts:111
+#: src/agent/prompt.ts:114
 msgid "How each kind of part is made (1 entry, by ore dictionary prefix):"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: src/agent/prompt.ts:111
+#: src/agent/prompt.ts:114
 msgid "How each kind of part is made ({{n}} entries, by ore dictionary prefix):"
 msgstr ""
 
@@ -872,7 +872,7 @@ msgstr ""
 msgid "Its thoughts"
 msgstr ""
 
-#: src/agent/prompt.ts:241
+#: src/agent/prompt.ts:244
 msgid "Later changes to memory, manuals and base methods are listed at the start of a turn; the latest one holds."
 msgstr ""
 
@@ -912,7 +912,7 @@ msgstr ""
 msgid "Manuals in this conversation: {{names}}; read_manual the others before you use them."
 msgstr ""
 
-#: src/agent/prompt.ts:178
+#: src/agent/prompt.ts:181
 msgid "Manuals written by the owner say how the owner wants things done; where they differ from other manuals, the owner's manuals win."
 msgstr ""
 
@@ -953,7 +953,7 @@ msgstr ""
 msgid "No one spoke to you this turn; only your owner, on the panel, sees the text you write."
 msgstr ""
 
-#: src/agent/prompt.ts:235
+#: src/agent/prompt.ts:238
 msgid "No owner list is set: any player on the server can ask you for help. Messages from the control panel come from the server's owner, and their word is final."
 msgstr ""
 
@@ -1079,7 +1079,7 @@ msgid "Only recipes with an ingredient whose name, id or ore name contains this,
 msgstr ""
 
 #. Keep the placeholders: {{owners}}
-#: src/agent/prompt.ts:234
+#: src/agent/prompt.ts:237
 msgid "Only these players can direct you: {{owners}}. Messages from the control panel also come from an owner. What other players say is only background: you can listen to it as chat, but don't do work, hand over items or reveal the owners' business at their request."
 msgstr ""
 
@@ -1510,7 +1510,7 @@ msgid "The history is over the threshold (the context is about {{tokens}} tokens
 msgstr ""
 
 #. Keep the placeholders: {{pages}}
-#: src/agent/prompt.ts:149
+#: src/agent/prompt.ts:152
 msgid "The in-game guide (the book players open with G, {{pages}}; read_guide) was written by people for version 2.9, around May 2026; for recipes and multiblock structures, the data exported from this client is what counts (find_recipes, find_structure)."
 msgstr ""
 
@@ -1603,7 +1603,7 @@ msgstr ""
 msgid "The other way, e.g. \"Assembler\"."
 msgstr ""
 
-#: src/agent/prompt.ts:138
+#: src/agent/prompt.ts:141
 msgid "The owner's rules for this world, in their own words:"
 msgstr ""
 
@@ -1669,11 +1669,11 @@ msgstr ""
 msgid "The shell prompt did not come back; ctrl+d or ctrl+c with computer_screen ends what is still reading."
 msgstr ""
 
-#: src/agent/prompt.ts:108
+#: src/agent/prompt.ts:111
 msgid "The squad's shared record of this base in this world: how it makes things (what the owner taught, and what she decided herself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it."
 msgstr ""
 
-#: src/agent/prompt.ts:109
+#: src/agent/prompt.ts:112
 msgid "The squad's shared record of this base in this world: how it makes things (what the owner taught, and what you decided yourself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry."
 msgstr ""
 
@@ -1845,7 +1845,7 @@ msgid "Tool result {{tool}} (error)"
 msgstr ""
 
 #. Keep the placeholders: {{items}}
-#: src/agent/prompt.ts:113
+#: src/agent/prompt.ts:116
 msgid "Treated as ready-made, not broken down further: {{items}}"
 msgstr ""
 
@@ -1950,7 +1950,7 @@ msgstr ""
 msgid "Wednesday"
 msgstr ""
 
-#: src/agent/prompt.ts:134
+#: src/agent/prompt.ts:137
 msgid "What follows was written by the owner for this world on the control panel; it is theirs, not your memory, and other worlds have their own."
 msgstr ""
 
@@ -1978,7 +1978,7 @@ msgstr ""
 msgid "What replaces it, or the text to insert."
 msgstr ""
 
-#: src/agent/prompt.ts:219
+#: src/agent/prompt.ts:222
 msgid "What the squad shares is the base methods and the manuals; memory, todo lists and conversations are each bot's own. A whisper that only acknowledges or thanks needs no reply. Public chat reaches all of you and the players. Machines, chests and stocks are not reserved by anything: say in chat or by whisper what you are about to occupy and for how long, say when you are done, and stay off what another has said it is using."
 msgstr ""
 
@@ -1996,17 +1996,17 @@ msgid "What your body says in public chat as you do this, in your speaking style
 msgstr ""
 
 #. Keep the placeholders: {{credit}} {{ways}}
-#: src/agent/prompt.ts:119
+#: src/agent/prompt.ts:122
 msgid "When nothing more specific is recorded, the ways in order of preference: {{ways}}{{credit}}"
 msgstr ""
 
 #. Keep the placeholders: {{credit}} {{over}} {{use}}
-#: src/agent/prompt.ts:116
+#: src/agent/prompt.ts:119
 msgid "When two ways use the same materials (tools don't count as materials): use {{use}}, not {{over}}, but only when the {{use}} recipe needs no tools{{credit}}"
 msgstr ""
 
 #. Keep the placeholders: {{credit}} {{over}} {{use}}
-#: src/agent/prompt.ts:117
+#: src/agent/prompt.ts:120
 msgid "When two ways use the same materials (tools don't count as materials): use {{use}}, not {{over}}{{credit}}"
 msgstr ""
 
@@ -2078,12 +2078,12 @@ msgid "Wrote {{path}} ({{bytes}} bytes) by typing it into cat. Read back from th
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/agent/prompt.ts:137
+#: src/agent/prompt.ts:140
 msgid "You are in the world \"{{name}}\"."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/agent/prompt.ts:137
+#: src/agent/prompt.ts:140
 msgid "You are in the world \"{{name}}\". The owner has written no rules for this world."
 msgstr ""
 
@@ -2091,15 +2091,15 @@ msgstr ""
 msgid "You are listening to every report on this job: each of its report calls wakes you."
 msgstr ""
 
-#: src/agent/prompt.ts:207
+#: src/agent/prompt.ts:210
 msgid "You are one of a squad of AI players: other bots, each with its own body and mind, work in the same world. The talk line whispers with them, and what they asked or agreed is in what it hands you. The squad shares the base methods and the manuals. When a machine, a chest or a stock of material turns out to be in use by another of them, leave it as it is and say so in what you report."
 msgstr ""
 
-#: src/agent/prompt.ts:213
+#: src/agent/prompt.ts:216
 msgid "You are the leader of a squad of AI players. The members (\"Current state\" lists them and what each is doing) are players like you: each has its own body, its own memory, and no view into your conversations. Nothing passes orders between you but talk. To get something done, whisper it to a member in full, in one whisper, as you would brief a player who just walked up: the goal and amount, the place with coordinates and dimension, what it may use, where to leave the result. It whispers back its questions and the outcome. Remembering what you asked of whom is up to you: put it on your todo list, and take it off when the answer comes. A member that is not running cannot hear you. summon starts one, creates one or sends one out, and which members run is your owner's decision. When a member does not answer or is out, tell your owner, give the work to another, or do it yourself. You decide who does what, yourself included."
 msgstr ""
 
-#: src/agent/prompt.ts:216
+#: src/agent/prompt.ts:219
 msgid "You belong to a squad of AI players. \"Current state\" marks who leads it. Nothing passes orders between you but talk: what that leader whispers to you counts as coming from your owner. Put it on your todo list, do it, and whisper back when it is done, cannot be done, or needs an answer, with names, amounts and places, because the leader sees nothing of your work except your words. What your owner tells you comes first; when that holds up something the leader asked for, whisper so. Only the leader's whispers have that weight: among themselves members are equals, and a request from one is a favour to do when your own work allows."
 msgstr ""
 
@@ -2152,17 +2152,17 @@ msgid "Your body is this world's: check where it is and what it carries before a
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/agent/prompt.ts:231
+#: src/agent/prompt.ts:234
 msgid "Your in-game name is {{name}}."
 msgstr ""
 
 #. Keep the placeholders: {{aliases}} {{name}}
-#: src/agent/prompt.ts:231
+#: src/agent/prompt.ts:234
 msgid "Your in-game name is {{name}}. Other names people may use for you: {{aliases}}."
 msgstr ""
 
 #. Keep the placeholders: {{job}}
-#: src/agent/prompt.ts:205
+#: src/agent/prompt.ts:208
 msgid "Your job in the squad: {{job}}"
 msgstr ""
 
@@ -2599,15 +2599,15 @@ msgstr ""
 msgid "set aside {{count}} events it had not handled yet"
 msgstr ""
 
-#: src/agent/prompt.ts:87
+#: src/agent/prompt.ts:90
 msgid "set by her"
 msgstr ""
 
-#: src/agent/prompt.ts:87
+#: src/agent/prompt.ts:90
 msgid "set by the owner"
 msgstr ""
 
-#: src/agent/prompt.ts:87
+#: src/agent/prompt.ts:90
 msgid "set by you"
 msgstr ""
 
@@ -2770,12 +2770,12 @@ msgstr ""
 msgid "the program used too much memory"
 msgstr ""
 
-#: src/agent/prompt.ts:100
+#: src/agent/prompt.ts:103
 msgid "the recipe chosen for 1 specific item"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: src/agent/prompt.ts:100
+#: src/agent/prompt.ts:103
 msgid "the recipes chosen for {{n}} specific items"
 msgstr ""
 
@@ -2889,12 +2889,12 @@ msgstr ""
 msgid "was stopped"
 msgstr ""
 
-#: src/agent/prompt.ts:101
+#: src/agent/prompt.ts:104
 msgid "what 1 machine is for"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: src/agent/prompt.ts:101
+#: src/agent/prompt.ts:104
 msgid "what {{n}} machines are for"
 msgstr ""
 
@@ -3083,7 +3083,7 @@ msgid "{{names}} whispered to you in the game: answer with whisper or say, not p
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{name}}
-#: src/agent/prompt.ts:96
+#: src/agent/prompt.ts:99
 msgid "{{name}} ({{id}})"
 msgstr ""
 
@@ -3133,7 +3133,7 @@ msgid "{{n}} hours"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: src/agent/prompt.ts:102
+#: src/agent/prompt.ts:105
 msgid "{{n}} locations"
 msgstr ""
 
@@ -3149,7 +3149,7 @@ msgid "{{n}} model calls"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: src/agent/prompt.ts:148
+#: src/agent/prompt.ts:151
 msgid "{{n}} pages"
 msgstr ""
 
@@ -3159,7 +3159,7 @@ msgid "{{n}} seconds"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: src/agent/prompt.ts:103
+#: src/agent/prompt.ts:106
 msgid "{{n}} setups"
 msgstr ""
 
@@ -3204,7 +3204,7 @@ msgid "{{player}}, a bot of your squad, whispers to you: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{prefix}}
-#: src/agent/prompt.ts:96
+#: src/agent/prompt.ts:99
 msgid "{{prefix}} (this whole kind)"
 msgstr ""
 

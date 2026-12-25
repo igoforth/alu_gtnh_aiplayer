@@ -164,7 +164,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
     const talk = h.talk.requests[0]!.system ?? ''
     assert.match(talk, /# Speaking style\n- Speak only like a pirate, and call yourself Alu\.\n\n# Remembering/)
-    assert.equal(talk.includes(defaultPersona().split('\n')[0]!), false, 'the default style is not mixed in')
+    assert.equal(talk.includes(defaultPersona().split('\n')[1]!), false, 'the default style is not mixed in')
     assert.match(talk, /\*\*The text you write is seen only by the owner, on the panel\*\*/)
     assert.match(talk, /^# Manuals$/m)
     assert.equal((h.llm.requests[0]!.system ?? '').includes('pirate'), false)
