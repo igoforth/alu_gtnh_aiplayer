@@ -1,17 +1,123 @@
 // Composing the sprites of images.sqlite into the sheets and atlases the panel and the vision renderer read.
 
 import zlib from 'node:zlib'
-import { decodePng } from '../design/png.ts'
 import { PNG_SIGNATURE } from '../render/png.ts'
+import { pushTo } from '../util.ts'
+
+type Rgba = readonly [red: number, green: number, blue: number, alpha: number]
+/** What a pixel is made from: its samples (as stored below 8 bits, the high byte of 16) and the chunks beside them. */
+interface PixelSource {
+  sample(channel: number): number
+  /** From a grey sample to 0-255. */
+  scale: number
+  palette: Buffer
+  alphas: Buffer
+}
+
+/** For each PNG color type: its samples per pixel, and how they make a color. */
+const COLOR_TYPES: Readonly<Record<number, { channels: number; color(from: PixelSource): Rgba }>> = {
+  0: {
+    channels: 1,
+    color: ({ sample, scale, alphas }) => {
+      const grey = Math.round(sample(0) * scale)
+      return [grey, grey, grey, grey === alphas[1] ? 0 : 255]
+    },
+  },
+  2: {
+    channels: 3,
+    color: ({ sample, alphas }) => {
+      const [red, green, blue] = [sample(0), sample(1), sample(2)]
+      return [red, green, blue, red === alphas[1] && green === alphas[3] && blue === alphas[5] ? 0 : 255]
+    },
+  },
+  3: {
+    channels: 1,
+    color: ({ sample, palette, alphas }) => {
+      const index = sample(0)
+      const at = index * 3
+      return at + 2 < palette.length ? [palette[at]!, palette[at + 1]!, palette[at + 2]!, alphas[index] ?? 255] : [0, 0, 0, 0]
+    },
+  },
+  4: { channels: 2, color: ({ sample }) => [sample(0), sample(0), sample(0), sample(1)] },
+  6: { channels: 4, color: ({ sample }) => [sample(0), sample(1), sample(2), sample(3)] },
+}
+
+/** What a filter type predicts for a byte from the ones left, above and above left of it. */
+const FILTERS: readonly ((left: number, up: number, corner: number) => number)[] = [
+  () => 0,
+  (left) => left,
+  (_left, up) => up,
+  (left, up) => (left + up) >> 1,
+  (left, up, corner) => {
+    const [toLeft, toUp, toCorner] = [Math.abs(up - corner), Math.abs(left - corner), Math.abs(left + up - 2 * corner)]
+    return toLeft <= toUp && toLeft <= toCorner ? left : toUp <= toCorner ? up : corner
+  },
+]
+
+function unfilter(raw: Buffer, rows: number, stride: number, pixelBytes: number): Uint8Array {
+  const out = new Uint8Array(rows * stride)
+  for (let y = 0; y < rows; y++) {
+    const predict = FILTERS[raw[y * (stride + 1)]!]
+    if (!predict) throw new Error('unsupported PNG filter')
+    for (let x = 0; x < stride; x++) {
+      const at = y * stride + x
+      const left = x >= pixelBytes
+      out[at] = raw[at + y + 1]! + predict(left ? out[at - pixelBytes]! : 0, y > 0 ? out[at - stride]! : 0, left && y > 0 ? out[at - stride - pixelBytes]! : 0)
+    }
+  }
+  return out
+}
+
+/** The chunks of a PNG by type; those of the same type are joined. Checksums are not looked at. */
+function chunksOf(png: Buffer): Map<string, Buffer> {
+  const chunks = new Map<string, Buffer[]>()
+  for (let at = 8; at + 8 <= png.length && !chunks.has('IEND'); at += 12 + png.readUInt32BE(at)) {
+    pushTo(chunks, png.toString('latin1', at + 4, at + 8), png.subarray(at + 8, at + 8 + png.readUInt32BE(at)))
+  }
+  return new Map([...chunks].map(([type, parts]) => [type, Buffer.concat(parts)]))
+}
 
 /**
  * Decode the top `tileSize x tileSize` region (frame 0 for vertical animated strips)
  * of a non-interlaced PNG into an RGBA byte array.
+ *
+ * The sprites come from many mods and some are slightly broken (a wrong checksum, no IEND, a palette index past the
+ * palette, bad data below the first tile). The game draws them, so only what the first tile needs is read and checked
+ * here; an image someone uploads goes through the strict decoder in design/png.ts instead.
  */
 export function decodePngTopTile(png: Buffer, tileSize: number): Uint8Array {
-  const { width, height, rgba } = decodePng(png, { maxPixels: 16_000_000 })
+  if (!png.subarray(0, 8).equals(PNG_SIGNATURE)) throw new Error('not a PNG')
+  const chunks = chunksOf(png)
+  const none = Buffer.alloc(0)
+  const header = chunks.get('IHDR') ?? none
+  const [width, height, depth] = [header.readUInt32BE(0), header.readUInt32BE(4), header[8]!]
+  const type = COLOR_TYPES[header[9]!]
+  if (!type || width === 0 || height === 0 || header[12] !== 0) throw new Error('unsupported kind of PNG')
+  const stride = Math.ceil((width * type.channels * depth) / 8)
+  const [columns, rows] = [Math.min(width, tileSize), Math.min(height, tileSize)]
+  const raw = zlib.inflateSync(chunks.get('IDAT') ?? none)
+  if (raw.length < rows * (stride + 1)) throw new Error('truncated PNG image data')
+  const bytes = unfilter(raw, rows, stride, Math.max(1, (type.channels * depth) >> 3))
+  let row = 0
+  let first = 0
+  const pixel: PixelSource = {
+    sample: (channel) => {
+      const bit = (first + channel) * depth
+      const byte = bytes[row + (bit >> 3)]!
+      return depth < 8 ? (byte >> (8 - depth - (bit & 7))) & ((1 << depth) - 1) : byte
+    },
+    scale: depth < 8 ? 255 / ((1 << depth) - 1) : 1,
+    palette: chunks.get('PLTE') ?? none,
+    alphas: chunks.get('tRNS') ?? none,
+  }
   const out = new Uint8Array(tileSize * tileSize * 4)
-  copyRows(out, tileSize, 0, 0, rgba, width, Math.min(width, tileSize), Math.min(height, tileSize))
+  for (let y = 0; y < rows; y++) {
+    row = y * stride
+    for (let x = 0; x < columns; x++) {
+      first = x * type.channels
+      out.set(type.color(pixel), (y * tileSize + x) * 4)
+    }
+  }
   return out
 }
 
