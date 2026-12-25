@@ -388,11 +388,12 @@ public final class PathSearch {
             // Heights from the bottom of the cell the jump leaves, as the ground's are.
             double rise = by + dy + nav.floorHeightFrom(lx, by + dy, lz, ux, uz) - y;
             Leaps.Ground ground = nav.ground(x, y, z, o);
-            // Come here by a jump along this same line, the body goes straight on into the next with the speed it
-            // came down with: no stop between them, and further than a jump from standing or from a short run.
+            // Come here by a jump, the body goes straight on into the next with the speed it came down with, turning
+            // toward the next floor when that lies another way: no stop between them, and along one line further
+            // than a jump from standing or from a short run.
             Leaps.Jump jump = null;
-            if (canRun && n.leap != null && n.leapLine.dx * o.dz == n.leapLine.dz * o.dx && n.leapLine.dx * o.dx + n.leapLine.dz * o.dz > 0) {
-                jump = Leaps.chain(o, rise, pace, ground, n.leap, n.leapLine.length);
+            if (canRun && n.leap != null && n.leapLine.dx * o.dx + n.leapLine.dz * o.dz > 0) {
+                jump = Leaps.chain(o, rise, pace, ground, n.leap, n.leapLine);
             }
             if (jump == null) jump = Leaps.jump(o, rise, canRun, pace, ground);
             if (jump == null) {
@@ -510,10 +511,10 @@ public final class PathSearch {
     private boolean crosses(Leaps.Offset o, Leaps.Jump jump, int x, int y, int by, int z, int landY, boolean high) {
         boolean gap = false;
         Leaps.Sweep sweep = jump.sweep;
-        for (int i = 0; i < o.swept.length; i++) {
-            if (sweep.low[i] > sweep.high[i]) continue;
-            int cx = x + o.swept[i][0], cz = z + o.swept[i][1];
-            boolean leaves = o.swept[i][0] == 0 && o.swept[i][1] == 0, lands = o.swept[i][0] == o.dx && o.swept[i][1] == o.dz;
+        for (int i = 0; i < o.cells.length; i++) {
+            if (!sweep.over(i)) continue;
+            int cx = x + o.cells[i][0], cz = z + o.cells[i][1];
+            boolean leaves = o.cells[i][0] == 0 && o.cells[i][1] == 0, lands = o.cells[i][0] == o.dx && o.cells[i][1] == o.dz;
             // Where the body is over this cell: from its feet at their lowest there to its head at its highest.
             int lowest = (int) Math.floor(y + sweep.low[i] + 1.0e-6), highest = (int) Math.floor(y + sweep.high[i] - 1.0e-6);
             if (!high) highest = Math.min(highest, by + 2);
