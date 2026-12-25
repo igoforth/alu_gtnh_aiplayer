@@ -15,9 +15,8 @@ import { BridgeError } from '../src/bridge/protocol.ts'
 import type { BotStatus } from '../src/bridge/protocol.ts'
 import { formatStatus, holdResultLines, moveResultLines, useLocalNames } from '../src/tools/format.ts'
 import { makeAgent, modelCalls, taskEnded, told } from './agent-harness.ts'
-import type { AgentHarness } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
-import { fails, hears, ok } from './tool-harness.ts'
+import { fails, hears, ok, sends, WALK } from './tool-harness.ts'
 
 const it = base.extend('h', () => setup())
 
@@ -89,7 +88,7 @@ function body() {
   return { state, screen, status }
 }
 
-function setup(): AgentHarness & { b: ReturnType<typeof body> } {
+function setup() {
   const tmp = tmpDir()
   useLocalNames(
     { get: (id, meta) => (NAMES[`${id}/${meta ?? 0}`] ? { name: NAMES[`${id}/${meta ?? 0}`]! } : undefined), byEnglishName: () => undefined },
@@ -146,7 +145,7 @@ function setup(): AgentHarness & { b: ReturnType<typeof body> } {
     if (s.status === was) return { key: ACTION }
     return { key: ACTION, changed: [{ slot: 'back', key: 'wearableData.status', was: String(was), now: String(s.status) }], said: [`CopterPack: ${['Off', 'Normal Mode', 'Hover Mode'][s.status]}.`] }
   }
-  return Object.assign(h, { b })
+  return Object.assign(h, { b, run: (tool: string, input: unknown) => modelCalls(h, tool, input) })
 }
 
 /**
@@ -224,14 +223,11 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
   })
 
   it('hold_keys starts a hold task: seconds become ticks, only the keys held are included, and toward, range, y and above are passed on as given; queue means queueing', async ({ h }) => {
-    await modelCalls(h, 'hold_keys', { seconds: 10, jump: true, y: 104 })
-    await modelCalls(h, 'hold_keys', { seconds: 2.5, toward: { x: 70, z: -70 }, range: 8, sneak: false, queue: true })
-    await modelCalls(h, 'hold_keys', { seconds: 20, sneak: true, above: 0 })
-    assert.deepEqual(h.game.callsOf('task.start'), [
-      { bot: 'Alu', task: { type: 'hold', ticks: 200, jump: true, y: 104 }, mode: 'replace' },
-      { bot: 'Alu', task: { type: 'hold', ticks: 50, toward: { x: 70, z: -70 }, range: 8 }, mode: 'append' },
-      { bot: 'Alu', task: { type: 'hold', ticks: 400, sneak: true, above: 0 }, mode: 'replace' },
-    ])
+    const hold = { type: 'hold', seconds: undefined }
+    await sends(h,
+      ['hold_keys', { seconds: 10, jump: true, y: 104 }, { ...hold, ticks: 200 }],
+      ['hold_keys', { seconds: 2.5, toward: { x: 70, z: -70 }, range: 8, sneak: false, queue: true }, { ...hold, ticks: 50, sneak: undefined }],
+      ['hold_keys', { seconds: 20, sneak: true, above: 0 }, { ...hold, ticks: 400 }])
     // hold_keys is one it finds by searching, so the error comes with what the tool takes
     await fails(modelCalls(h, 'hold_keys', { seconds: 61, jump: true }), /^Invalid arguments for hold_keys: seconds must be <= 60\nhold_keys's input schema: \{"type":"object","properties":\{"seconds":/)
     // The moment of landing: let go when the height above ground is 0 (numbers from that run)
@@ -245,12 +241,9 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
   })
 
   it('hold_keys with fly taps jump twice: it is passed to the hold task, and the result says what became of the flight, or that an older body knows none', async ({ h }) => {
-    await modelCalls(h, 'hold_keys', { seconds: 3, fly: true, jump: true, above: 10 })
-    await modelCalls(h, 'hold_keys', { seconds: 1, fly: false })
-    assert.deepEqual(h.game.callsOf('task.start'), [
-      { bot: 'Alu', task: { type: 'hold', ticks: 60, jump: true, fly: true, above: 10 }, mode: 'replace' },
-      { bot: 'Alu', task: { type: 'hold', ticks: 20, fly: false }, mode: 'replace' },
-    ])
+    await sends(h,
+      ['hold_keys', { seconds: 3, fly: true, jump: true, above: 10 }, { type: 'hold', seconds: undefined, ticks: 60 }],
+      ['hold_keys', { seconds: 1, fly: false }, { type: 'hold', seconds: undefined, ticks: 20 }])
     const last = (result: Record<string, unknown>, fly?: boolean): string | undefined => holdResultLines({ ...RISE, ...result }, { fly })[2]
     assert.equal(last({ canFly: true, flying: true }, true), 'flying: jump climbs, sneak sinks, with neither you stay at this height')
     assert.equal(last({ canFly: false, flying: false }, true), 'not flying: the two taps of jump did nothing, because nothing you wear or carry lets you fly that way now')
@@ -264,14 +257,10 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
   })
 
   it('hold_keys passes sprint and jumpAtEdge to the hold task and the result names them; go_to passes fly: false, which keeps a bot that may fly on foot, and nothing when it is not given', async ({ h }) => {
-    await modelCalls(h, 'hold_keys', { seconds: 2, toward: { x: 70, z: -70 }, sprint: true, jumpAtEdge: true })
-    await modelCalls(h, 'go_to', { x: 5, z: 6, fly: false })
-    await modelCalls(h, 'go_to', { x: 5, z: 6 })
-    assert.deepEqual(h.game.callsOf('task.start').map((c) => (c as { task: Record<string, unknown> }).task), [
-      { type: 'hold', ticks: 40, sprint: true, jumpAtEdge: true, toward: { x: 70, z: -70 } },
-      { type: 'goto', x: 5, z: 6, dig: false, climb: false, maxDrop: 3, fly: false },
-      { type: 'goto', x: 5, z: 6, dig: false, climb: false, maxDrop: 3 },
-    ])
+    await sends(h,
+      ['hold_keys', { seconds: 2, toward: { x: 70, z: -70 }, sprint: true, jumpAtEdge: true }, { type: 'hold', seconds: undefined, ticks: 40 }],
+      ['go_to', { x: 5, z: 6, fly: false }, { type: 'goto', ...WALK }],
+      ['go_to', { x: 5, z: 6 }, { type: 'goto', ...WALK }])
     assert.equal(holdResultLines(RISE, { sprint: true, jumpAtEdge: true, toward: { x: 70, z: -70 } })[0], 'held sprint + jump where the floor ends + forward toward (70, -70) for 2.8 s (56 ticks), let go because your height above the ground reached the one given')
   })
 

@@ -6,11 +6,13 @@ import type { Tool, ToolContext } from '../src/tools/index.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { int, obj } from '../src/tools/schema.ts'
 
+const COAL: Parameters<typeof useLocalNames>[0] = {
+  get: (id) => id === 'minecraft:coal' ? { name: '煤', en: 'Coal' } : undefined,
+  byEnglishName: () => undefined,
+}
+
 it('the real tool dispatcher preserves an explicitly native JSON payload and English data', async () => {
-  useLocalNames({
-    get: (id) => id === 'minecraft:coal' ? { name: '煤', en: 'Coal' } : undefined,
-    byEnglishName: () => undefined,
-  })
+  useLocalNames(COAL)
   const native = JSON.parse('{"schemaVersion":1,"recipes":{"r":{"inputs":[{"id":"minecraft:coal","name":"Coal","amount":1,"kind":"item"}]}},"metadata":{"future":"4","optional":null},"__proto__":{"testMarker":true}}')
   const tool: Tool = {
     name: 'native_payload_test', description: 'Return the supplied interchange data.', rawData: true,
@@ -27,10 +29,7 @@ it('the real tool dispatcher preserves an explicitly native JSON payload and Eng
 })
 
 it('ordinary tool data still uses local display names and drops undeclared arguments', async () => {
-  useLocalNames({
-    get: (id) => id === 'minecraft:coal' ? { name: '煤', en: 'Coal' } : undefined,
-    byEnglishName: () => undefined,
-  })
+  useLocalNames(COAL)
   const tool: Tool = {
     name: 'ordinary_payload_test', description: 'Return an ordinary observation.', inputSchema: obj({ limit: int() }),
     async run(_ctx, input) { return { content: 'Observed.', data: { input, item: { id: 'minecraft:coal', name: 'Coal' } } } },

@@ -32,6 +32,13 @@ function store(opts: { secrets?: string[] } = {}) {
   return { tmp, clock, open, book: open(), file: path.join(tmp.dir, 'feedback.jsonl') }
 }
 
+/** Adds the report to the book, which has room for it: the entry it went into, and whether that was there before. */
+function adds(book: FeedbackStore, more: Partial<FeedbackInput> = {}, context: Partial<FeedbackContext> = {}) {
+  const res = book.submit({ ...REPORT, ...more }, { ...CONTEXT, ...context })
+  assert.ok(!('full' in res), 'the book took it')
+  return res
+}
+
 describe('feedback book: submitting', () => {
   it('The model notes something down while working: what it filled in is kept as it is, and the brain attaches the instruction of this turn verbatim, the latest tool calls and results, related tasks with failure codes, and versions; then it goes on working as usual', async ({ s }) => {
     const h = makeAgent({ feedback: s.book })
@@ -82,50 +89,44 @@ describe('feedback book: submitting', () => {
 
 describe("feedback book: the same problem doesn't flood it", () => {
   it('With the same kind and title, submitting again within a day only adds to the count; another title, a day later, or the earlier entry having been dealt with makes a new entry', async ({ s }) => {
-    const first = s.book.submit(REPORT, CONTEXT)
-    assert.deepEqual('full' in first ? null : [first.report.id, first.merged], ['f1', false])
+    const added = ({ report, merged }: ReturnType<typeof adds>) => [report.id, merged, report.count]
+    assert.deepEqual(added(adds(s.book)), ['f1', false, 1])
     s.clock.now += 2 * HOUR
     // A title differing in case and whitespace counts as the same; the other text the model wrote this time doesn't
     // overwrite the first
-    const again = s.book.submit({ ...REPORT, title: `  ${REPORT.title} `, problem: 'It happened again' }, { ...CONTEXT, turn: 9 })
-    assert.deepEqual('full' in again ? null : [again.report.id, again.merged, again.report.count, again.report.problem], ['f1', true, 2, REPORT.problem])
+    const again = adds(s.book, { title: `  ${REPORT.title} `, problem: 'It happened again' }, { turn: 9 })
+    assert.deepEqual([...added(again), again.report.problem], ['f1', true, 2, REPORT.problem])
     assert.deepEqual(s.book.list().map((r) => [r.id, r.count, r.time, r.lastTime]), [['f1', 2, NOW, NOW + 2 * HOUR]])
 
-    const other = s.book.submit({ ...REPORT, title: 'Cannot find the way to the Nether' }, CONTEXT)
-    assert.deepEqual('full' in other ? null : [other.report.id, other.merged], ['f2', false])
-    const otherCategory = s.book.submit({ ...REPORT, category: 'tool_problem' }, CONTEXT)
-    assert.deepEqual('full' in otherCategory ? null : otherCategory.report.id, 'f3')
+    assert.deepEqual(added(adds(s.book, { title: 'Cannot find the way to the Nether' })), ['f2', false, 1])
+    assert.deepEqual(added(adds(s.book, { category: 'tool_problem' })), ['f3', false, 1])
 
     // More than a day after the last one: a new entry
     s.clock.now += 25 * HOUR
-    const nextDay = s.book.submit(REPORT, CONTEXT)
-    assert.deepEqual('full' in nextDay ? null : [nextDay.report.id, nextDay.merged], ['f4', false])
+    assert.deepEqual(added(adds(s.book)), ['f4', false, 1])
     // Appearing again after the owner marked it as handled: also a new entry (it wasn't fixed)
     s.book.setStatus('f4', 'handled')
     s.clock.now += HOUR
-    const afterFix = s.book.submit(REPORT, CONTEXT)
-    assert.deepEqual('full' in afterFix ? null : [afterFix.report.id, afterFix.merged], ['f5', false])
+    assert.deepEqual(added(adds(s.book)), ['f5', false, 1])
     // Newest first
     assert.deepEqual(s.book.list().map((r) => r.id), ['f5', 'f4', 'f2', 'f3', 'f1'])
   })
 
   it("The number of new entries per day is limited: more aren't noted, and the model is told", async ({ s }) => {
-    for (let i = 0; i < FEEDBACK_LIMITS.perDay; i++) assert.equal('full' in s.book.submit({ ...REPORT, title: `Problem ${i}` }, CONTEXT), false)
+    for (let i = 0; i < FEEDBACK_LIMITS.perDay; i++) adds(s.book, { title: `Problem ${i}` })
     assert.deepEqual(s.book.submit({ ...REPORT, title: 'Yet another' }, CONTEXT), { full: true })
     // Problems already recorded can still go up in count
-    assert.equal('full' in s.book.submit({ ...REPORT, title: 'Problem 3' }, CONTEXT), false)
+    adds(s.book, { title: 'Problem 3' })
     assert.equal(s.book.list().length, FEEDBACK_LIMITS.perDay)
     s.clock.now += 25 * HOUR
-    assert.equal('full' in s.book.submit({ ...REPORT, title: 'From the next day' }, CONTEXT), false)
+    adds(s.book, { title: 'From the next day' })
   })
 })
 
 describe('feedback book: the scene attached', () => {
   it('What is too long is cut, stating how much was cut: the instruction and the parameters and results of tools each have a limit, and only the latest tool calls are kept', ({ s }) => {
     const calls = Array.from({ length: 10 }, (_, i) => ({ tool: `tool_${i}`, input: `{"n":${i},"pad":"${'p'.repeat(1000)}"}`, result: `result ${i} ${'r'.repeat(3000)}`, ...(i === 9 ? { isError: true } : {}) }))
-    const res = s.book.submit({ ...REPORT, problem: 'x'.repeat(5000) }, { ...CONTEXT, instruction: `Your owner says:${' a long sentence'.repeat(400)}`, recentTools: calls, tasks: Array.from({ length: 30 }, (_, i) => ({ id: `t${i}` })) })
-    assert.ok(!('full' in res))
-    const { report } = res
+    const { report } = adds(s.book, { problem: 'x'.repeat(5000) }, { instruction: `Your owner says:${' a long sentence'.repeat(400)}`, recentTools: calls, tasks: Array.from({ length: 30 }, (_, i) => ({ id: `t${i}` })) })
     const cut = (text: string, max: number, original: number) => {
       assert.equal(text.slice(max), `…[${original - max} more characters]`)
       assert.equal(text.slice(0, 4), text.slice(0, 4).trim())
@@ -149,21 +150,20 @@ describe('feedback book: the scene attached', () => {
 
   it("No secrets: this brain's real keys and passwords, and strings that look like keys, are removed before saving", () => {
     const s = store({ secrets: ['panel-password-123', 'bridge-token-abcdef', 'my-api-key-0001'] })
-    const res = s.book.submit(
-      { ...REPORT, problem: 'The owner sent me the password panel-password-123' },
+    const { report } = adds(
+      s.book,
+      { problem: 'The owner sent me the password panel-password-123' },
       {
-        ...CONTEXT,
         instruction: 'Your owner says to you from the panel: the key is my-api-key-0001, and also sk-live-ABCDEFGHIJKLMNOP-9876',
         recentTools: [{ tool: 'say', input: '{"message":"Authorization: Bearer abcdefghijklmnop123456"}', result: 'token bridge-token-abcdef' }],
       },
     )
-    assert.ok(!('full' in res))
     const saved = fs.readFileSync(s.file, 'utf8')
     for (const secret of ['panel-password-123', 'bridge-token-abcdef', 'my-api-key-0001', 'sk-live-ABCDEFGHIJKLMNOP-9876', 'abcdefghijklmnop123456']) {
       assert.equal(saved.includes(secret), false, secret)
     }
-    assert.equal(res.report.problem, 'The owner sent me the password [redacted]')
-    assert.equal(res.report.context.instruction, 'Your owner says to you from the panel: the key is [redacted], and also [redacted]')
+    assert.equal(report.problem, 'The owner sent me the password [redacted]')
+    assert.equal(report.context.instruction, 'Your owner says to you from the panel: the key is [redacted], and also [redacted]')
   })
 })
 
@@ -188,8 +188,7 @@ describe('feedback book: saving', () => {
     assert.deepEqual(reopened.get('f1')!.context, { ...CONTEXT, recentTools: [{ tool: 'find_item', input: '{}', result: 'ok' }], tasks: [{ id: 't1', error: 'stuck' }] })
     assert.equal(reopened.unread(), 0)
     // Further entries continue the numbering
-    const next = reopened.submit({ ...REPORT, title: 'A third problem' }, CONTEXT)
-    assert.equal('full' in next ? '' : next.report.id, 'f3')
+    assert.equal(adds(reopened, { title: 'A third problem' }).report.id, 'f3')
     assert.equal(reopened.unread(), 1)
   })
 })
@@ -198,16 +197,12 @@ describe('feedback book: one for a squad', () => {
   it('Two brains write the same file: each sees what the other noted and marked, numbers never repeat, the same problem from another bot adds to the count, and the daily limit is per bot', ({ s }) => {
     const alpha = s.book
     const beta = s.open()
-    const a = alpha.submit(REPORT, CONTEXT)
-    assert.ok('report' in a)
-    const b = beta.submit({ ...REPORT, title: 'Another thing' }, { ...CONTEXT, bot: 'Beta' })
-    assert.ok('report' in b)
-    assert.deepEqual([a.report.id, b.report.id], ['f1', 'f2'])
+    assert.equal(adds(alpha).report.id, 'f1')
+    assert.equal(adds(beta, { title: 'Another thing' }, { bot: 'Beta' }).report.id, 'f2')
     assert.deepEqual(alpha.list().map((r) => [r.id, r.context.bot]).sort(), [['f1', 'Alu'], ['f2', 'Beta']])
 
     // The same problem, met by the other bot
-    const again = beta.submit(REPORT, { ...CONTEXT, bot: 'Beta' })
-    assert.ok('report' in again && again.merged)
+    assert.equal(adds(beta, {}, { bot: 'Beta' }).merged, true)
     assert.equal(alpha.get('f1')?.count, 2)
 
     // Marked on one brain's panel, seen on the other's
@@ -218,7 +213,7 @@ describe('feedback book: one for a squad', () => {
     // One bot filling its day leaves room for the other
     for (let i = 0; i < FEEDBACK_LIMITS.perDay; i++) beta.submit({ ...REPORT, title: `Loop ${i}` }, { ...CONTEXT, bot: 'Beta' })
     assert.ok('full' in beta.submit({ ...REPORT, title: 'One more' }, { ...CONTEXT, bot: 'Beta' }))
-    assert.ok('report' in alpha.submit({ ...REPORT, title: 'One more' }, CONTEXT))
+    adds(alpha, { title: 'One more' })
     assert.equal(fs.existsSync(`${s.file}.lock`), false)
   })
 
@@ -226,7 +221,7 @@ describe('feedback book: one for a squad', () => {
     fs.writeFileSync(`${s.file}.lock`, '')
     const old = new Date(Date.now() - 60_000)
     fs.utimesSync(`${s.file}.lock`, old, old)
-    assert.ok('report' in s.book.submit(REPORT, CONTEXT))
+    adds(s.book)
   })
 
   it("A bot's own book goes into the squad's once: entries keep their number where it is free and get a new one where it isn't, with their counts and statuses", ({ s: squad }) => {
@@ -256,7 +251,6 @@ describe('feedback book: one for a squad', () => {
     assert.equal(squad.book.adopt(member.tmp.dir), 0)
     // A bot in no squad: its book is where it always was
     assert.equal(leader.open().adopt(leader.tmp.dir), 0)
-    const next = squad.book.submit({ ...REPORT, title: 'After' }, CONTEXT)
-    assert.ok('report' in next && next.report.id === 'f4')
+    assert.equal(adds(squad.book, { title: 'After' }).report.id, 'f4')
   })
 })

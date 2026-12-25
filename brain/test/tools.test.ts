@@ -1960,9 +1960,7 @@ describe('trace_network: a cable, pipe or conduit followed along its real joins'
     assert.match(traced.content, /^GregTech cable: 12 piece\(s\) joined together \(12× 1x Tin Cable\), from \(0,64,0\) to \(11,64,0\), 0 branch point\(s\)\.\nJoined to: Basic Steam Turbine at \(-1,64,0\) \(entered on its east face\)\nSide by side but NOT joined \(a = the first, b = the second\): \(11,64,0\) and \(12,64,0\) \(east of the first\)\nOpened toward nothing that takes a join \(a loose end left on that side\): \(5,64,0\) up; \(6,64,0\) down \(onto Dirt\)\nEnds joined to nothing: \(11,64,0\)$/)
 
     s.game.handlers['world.wiring'] = (p) => ({ x: p.x, y: p.y, z: p.z, piece: false })
-    const not = await s.run('trace_network', { x: 3, y: 70, z: 0 })
-    assert.equal(not.isError, true)
-    assert.match(not.content, /is not a cable, pipe or conduit of a kind this reads/)
+    await fails(s.run('trace_network', { x: 3, y: 70, z: 0 }), /is not a cable, pipe or conduit of a kind this reads/)
 
     s.game.handlers['world.block'] = () => ({
       id: 'EnderIO:blockConduitBundle', meta: 0, name: 'Conduit Bundle', air: false, solid: true, hardness: 1.5, tileEntity: true, inventory: false,
@@ -1974,22 +1972,15 @@ describe('trace_network: a cable, pipe or conduit followed along its real joins'
 })
 
 describe('what the body says about itself and about being stopped', () => {
-  it('get_status lists the effects on the bot and how fast it walks when that is not the usual speed', async ({ s }) => {
+  it.for([
+    ['get_status lists the effects on the bot and how fast it walks when that is not the usual speed',
+      { health: 2, effects: [{ name: 'Slowness', level: 2, seconds: 45 }], walkSpeed: 0.7 }, "Slowness 2 (45 s left); you walk at 70% of a player's usual speed"],
+    ['get_status says how fast the bot walks at the usual speed too', { health: 20, walkSpeed: 1 }, "none; you walk at 100% of a player's usual speed"],
+  ] as const)('%s', async ([, body, effects], { s }) => {
     s.game.handlers['bot.status'] = () => ({
-      name: 'Alu', online: true, dim: 0, pos: { x: 0.5, y: 64, z: 0.5 }, block: { x: 0, y: 64, z: 0 }, onGround: true, health: 2, maxHealth: 20, food: 20,
-      effects: [{ name: 'Slowness', level: 2, seconds: 45 }], walkSpeed: 0.7, inventory: [], task: null, queue: [],
+      name: 'Alu', online: true, dim: 0, pos: { x: 0.5, y: 64, z: 0.5 }, block: { x: 0, y: 64, z: 0 }, onGround: true, maxHealth: 20, food: 20, inventory: [], task: null, queue: [], ...body,
     })
-    const status = await s.run('get_status', {})
-    assert.match(status.content, /\nEffects: Slowness 2 \(45 s left\); you walk at 70% of a player's usual speed\n/)
-  })
-
-  it('get_status says how fast the bot walks at the usual speed too', async ({ s }) => {
-    s.game.handlers['bot.status'] = () => ({
-      name: 'Alu', online: true, dim: 0, pos: { x: 0.5, y: 64, z: 0.5 }, block: { x: 0, y: 64, z: 0 }, onGround: true, health: 20, maxHealth: 20, food: 20,
-      walkSpeed: 1, inventory: [], task: null, queue: [],
-    })
-    const status = await s.run('get_status', {})
-    assert.match(status.content, /\nEffects: none; you walk at 100% of a player's usual speed\n/)
+    await ok(s.run('get_status', {}), `\nEffects: ${effects}\n`)
   })
 
   it('a hold says what the body ended against: a block beside it, one above its head, the edge of the floor while sneaking', () => {

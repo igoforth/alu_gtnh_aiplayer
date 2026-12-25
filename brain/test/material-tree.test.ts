@@ -11,6 +11,7 @@
 // dust at 3 per mixer round = 2 rounds; …).
 
 import assert from 'node:assert/strict'
+import { mapObject, pipe } from 'rambda'
 import { describe, it as base } from 'vitest'
 import type { Recipe, RecipeSlot } from '../src/packdata/index.ts'
 import { useLocalNames } from '../src/tools/format.ts'
@@ -47,55 +48,41 @@ const solder = (alloy: number) => {
   const alt = [{ f: 'molten.lead', name: '熔融铅', mb: alloy * 4 }, { f: 'molten.solder', name: '焊锡', mb: alloy }, { f: 'molten.tin', name: '熔融锡', mb: alloy * 2 }]
   return { ...alt[0]!, alt }
 }
-/** The ones after the small recipe book; the number is RECIPES.length + index. */
-const M = {
-  latch: RECIPES.length,
-  lockRepaint: RECIPES.length + 1,
-  lock: RECIPES.length + 2,
-  nuggetRecycle: RECIPES.length + 3,
-  nuggetByChance: RECIPES.length + 4,
-  nugget: RECIPES.length + 5,
-  crank: RECIPES.length + 6,
-  rodShape: RECIPES.length + 7,
-  meltIngot: RECIPES.length + 8,
-  castIngot: RECIPES.length + 9,
-  board: RECIPES.length + 10,
-  panel: RECIPES.length + 11,
-  meltTin: RECIPES.length + 12,
-}
-const MORE_RECIPES = [
+const MORE_RECIPES = {
   // Latch = 2 "steel pins or steel sheets" (without an ore dictionary name, either of the two kinds listed) + 1 steel
   // screw
-  { h: SHAPELESS, in: [{ n: 2, any: [[P.pin.id, P.pin.meta], [P.sheet.id, P.sheet.meta]] }, item(P.steelScrew, 1)], out: [item(X.latch, 1)] },
+  latch: { h: SHAPELESS, in: [{ n: 2, any: [[P.pin.id, P.pin.meta], [P.sheet.id, P.sheet.meta]] }, item(P.steelScrew, 1)], out: [item(X.latch, 1)] },
   // Washing a lock (painted or not) back into an unpainted one: with itself as the ingredient, which doesn't count as
   // a way of "making" the lock; it comes before the real one
-  { h: SHAPELESS, in: [{ n: 1, any: [[X.lock.id, 0], [X.lock.id, 1]] }], out: [item(X.lock, 1)] },
+  lockRepaint: { h: SHAPELESS, in: [{ n: 1, any: [[X.lock.id, 0], [X.lock.id, 1]] }], out: [item(X.lock, 1)] },
   // Lock = 1 steel sheet + 1 latch
-  { h: SHAPED, in: [item(P.sheet, 1), item(X.latch, 1)], out: [item(X.lock, 1)] },
+  lock: { h: SHAPED, in: [item(P.sheet, 1), item(X.latch, 1)], out: [item(X.lock, 1)] },
   // Steel nugget: the recycling page comes first (taking a steel pin apart into 2); grinding a steel sheet drops one
   // half of the time (not reliable, so not a method); the real method is 9 from 1 steel ingot
-  { h: 'gt.recipe.category.arc_furnace_recycling', in: [item(P.pin, 1)], out: [item(X.nugget, 2)], eut: 30, ticks: 100 },
-  { h: 'gt.recipe.macerator', in: [item(P.sheet, 1)], out: [item(P.steelDust, 1), { ...X.nugget, n: 1, chance: 0.5 }], eut: 2, ticks: 100 },
-  { h: SHAPED, in: [item(P.steelIngot, 1)], out: [item(X.nugget, 9)] },
+  nuggetRecycle: { h: 'gt.recipe.category.arc_furnace_recycling', in: [item(P.pin, 1)], out: [item(X.nugget, 2)], eut: 30, ticks: 100 },
+  nuggetByChance: { h: 'gt.recipe.macerator', in: [item(P.sheet, 1)], out: [item(P.steelDust, 1), { ...X.nugget, n: 1, chance: 0.5 }], eut: 2, ticks: 100 },
+  nugget: { h: SHAPED, in: [item(P.steelIngot, 1)], out: [item(X.nugget, 9)] },
   // Crank = 1 steel rod + 1 die (shaft), where the die is used up
-  { h: SHAPED, in: [item(P.steelRod, 1), item(P.shaftShape, 1)], out: [item(X.crank, 1)] },
+  crank: { h: SHAPED, in: [item(P.steelRod, 1), item(P.shaftShape, 1)], out: [item(X.crank, 1)] },
   // Die (rod) = 4 steel plates with a hammer (not consumed)
-  { h: SHAPED, in: [hammer, item(P.steelPlate, 4)], out: [item(P.rodShape, 1)] },
+  rodShape: { h: SHAPED, in: [hammer, item(P.steelPlate, 4)], out: [item(P.rodShape, 1)] },
   // A steel ingot melts into 144 mB of molten steel, and 144 mB of molten steel can be cast into 1 steel ingot again
-  { h: 'gt.recipe.fluidextractor', in: [item(P.steelIngot, 1)], out: [], fout: [{ f: 'molten.steel', name: '熔融钢', mb: 144 }], eut: 32, ticks: 40 },
-  { h: 'gt.recipe.fluidsolidifier', in: [], out: [item(P.steelIngot, 1)], fin: [{ f: 'molten.steel', name: '熔融钢', mb: 144 }], eut: 8, ticks: 40 },
+  meltIngot: { h: 'gt.recipe.fluidextractor', in: [item(P.steelIngot, 1)], out: [], fout: [{ f: 'molten.steel', name: '熔融钢', mb: 144 }], eut: 32, ticks: 40 },
+  castIngot: { h: 'gt.recipe.fluidsolidifier', in: [], out: [item(P.steelIngot, 1)], fin: [{ f: 'molten.steel', name: '熔融钢', mb: 144 }], eut: 8, ticks: 40 },
   // Solder: lead, soldering alloy or tin, always 4 : 1 : 2
-  { h: 'gt.recipe.fluidsolidifier', in: [item(P.pin, 1)], out: [item(X.board, 1)], fin: [solder(72)], eut: 8, ticks: 40 },
-  { h: 'gt.recipe.fluidsolidifier', in: [item(X.board, 2)], out: [item(X.panel, 1)], fin: [solder(144)], eut: 8, ticks: 40 },
-  { h: 'gt.recipe.fluidextractor', in: [item(P.sheet, 1)], out: [], fout: [{ f: 'molten.tin', name: '熔融锡', mb: 144 }], eut: 32, ticks: 40 },
-]
+  board: { h: 'gt.recipe.fluidsolidifier', in: [item(P.pin, 1)], out: [item(X.board, 1)], fin: [solder(72)], eut: 8, ticks: 40 },
+  panel: { h: 'gt.recipe.fluidsolidifier', in: [item(X.board, 2)], out: [item(X.panel, 1)], fin: [solder(144)], eut: 8, ticks: 40 },
+  meltTin: { h: 'gt.recipe.fluidextractor', in: [item(P.sheet, 1)], out: [], fout: [{ f: 'molten.tin', name: '熔融锡', mb: 144 }], eut: 32, ticks: 40 },
+}
+/** Their numbers: they come after the small recipe book. */
+const M = pipe(MORE_RECIPES, mapObject((_recipe, name) => RECIPES.length + Object.keys(MORE_RECIPES).indexOf(name)))
 
 function setup() {
   const tmp = tmpDir()
   writePackdata(tmp.dir, {
     items: [...ITEMS, ...MORE_ITEMS],
     handlers: [...HANDLERS, { key: 'gt.recipe.fluidextractor', name: '流体提取机', mod: 'GregTech', machines: [], read: 'gregtech' }],
-    recipes: [...RECIPES, ...MORE_RECIPES],
+    recipes: [...RECIPES, ...Object.values(MORE_RECIPES)],
   })
   const packdata = openPackData(tmp.dir)
   useLocalNames(packdata.items)

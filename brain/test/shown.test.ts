@@ -9,14 +9,9 @@ import type { AgentHarness } from './agent-harness.ts'
 import { waitFor } from './helpers.ts'
 import { hears } from './tool-harness.ts'
 
-const it = base.extend('h', () => setup())
+const it = base.extend('h', () => makeAgent())
 
 const HEADING = '[Changed in your memory, manuals and base methods]'
-
-function setup() {
-  const h = makeAgent()
-  return h
-}
 
 /**
  * Runs a turn of the work line and returns this turn's system prompt and the changes written at its start (undefined

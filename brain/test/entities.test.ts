@@ -6,7 +6,7 @@ import type { ToolContext } from '../src/tools/types.ts'
 import { FakeGame, makeAgent, modelCalls } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
-import { fails, ok } from './tool-harness.ts'
+import { fails, ok, sends } from './tool-harness.ts'
 
 const sheep = { uuid: 'da6c52a9-2c12-4db4-b04f-11db07b1dc20', dim: 0, type: 'animal', kind: 'Sheep', name: 'Sheep', pos: { x: -621.125, y: 69, z: 26.3125 }, state: { woolColor: 'red', woolMeta: 14, sheared: false, child: false, health: 8 } }
 function setup() {
@@ -29,12 +29,9 @@ it('f30: a program looks up entities with exact positions, stable identities and
   assert.match(observed.content, /"sheared":false/)
   assert.deepEqual(game.callsOf('world.entities'), [{ bot: 'Alu', radius: 64, offset: 20, limit: 20 }])
   const entity = { uuid: sheep.uuid, dim: 0 }
-  assert.notEqual((await run('use_item', { id: 'minecraft:shears', entity })).isError, true)
-  assert.notEqual((await run('use_item', { entity, left: true, times: 2, every: 20 })).isError, true)
-  assert.deepEqual(game.tasks, [
-    { type: 'use', item: { id: 'minecraft:shears' }, entity, dig: false },
-    { type: 'use', entity, left: true, times: 2, every: 20, dig: false },
-  ])
+  await sends({ game, run },
+    ['use_item', { id: 'minecraft:shears', entity }, { type: 'use', id: undefined, item: { id: 'minecraft:shears' }, dig: false }],
+    ['use_item', { entity, left: true, times: 2, every: 20 }, { type: 'use', dig: false }])
 })
 
 it("Paging the list of entities doesn't hide the rest, and looking up a single one keeps its state and truthfully reports when it is gone", async () => {
