@@ -13,7 +13,7 @@ import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { FakeGame } from './agent-harness.ts'
 import { MACHINES, RECIPE_LINES, writeRecipeFixture } from './fixture-recipes.ts'
 import { openPackData, tmpDir } from './helpers.ts'
-import { fails, ok, toolContext } from './tool-harness.ts'
+import { fails, ok, sends, toolContext } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -25,6 +25,10 @@ const FACTS_ONLY =
 const NEI_DISPLAY =
   '[NEI display]: the game marks these recipes as shown in NEI for display — the machine finds what to make its own way, not by matching this exact line (a cutting machine shows one line per coolant). They are what a player sees in NEI for the thing, and process_items can try them like any other.'
 const PLATE = { id: 'gregtech:gt.metaitem.01', meta: 17305 }
+const INGOT = { id: 'gregtech:gt.metaitem.01', meta: 11305 }
+/** What a task made from a recipe has whatever the recipe; the recipe's number and count do not go to the body. */
+const CRAFT = { type: 'craft', dig: false, recipe: undefined, count: undefined }
+const PROCESS = { type: 'process', dig: false, recipe: undefined, rounds: undefined }
 const HAMMER = { id: 'gregtech:gt.metatool.01', meta: 12 }
 
 function setup(opts: { inventory?: { id: string; meta?: number; count: number }[] } = {}) {
@@ -329,12 +333,10 @@ describe('craft_item: crafting by hand from a recipe in the recipe book', () => 
     // When it looked up how to make it, the crafting table nearby was at (8,64,-4); then it went elsewhere for the
     // materials, and when crafting another one is nearest
     s.game.handlers['world.find'] = () => ({ matches: [{ x: -503, y: 69, z: 105, id: 'TConstruct:CraftingStation', meta: 0, dist: 2 }], total: 2 })
-    await ok(s.run('craft_item', { recipe: 9 }), /^Task t1 \(craft\) started\./)
     const shaft = { id: 'IC2:itemRecipePart', meta: 12 }
     const screw = { id: 'gregtech:gt.metaitem.01', meta: 27305 }
-    assert.deepEqual(s.lastTask(), {
-      type: 'craft',
-      dig: false,
+    const [answer] = await sends(s, ['craft_item', { recipe: 9 }, {
+      ...CRAFT,
       // The 3×3 row by row: shaft screw shaft / screw gear screw / shaft screwdriver shaft
       grid: [shaft, screw, shaft, screw, { id: 'gregtech:gt.metaitem.02', meta: 31305 }, screw, shaft, { ore: 'craftingToolScrewdriver' }, shaft],
       gives: { id: 'adventurebackpack:backpackComponent', meta: 6, count: 1 },
@@ -342,7 +344,8 @@ describe('craft_item: crafting by hand from a recipe in the recipe book', () => 
       // Without a crafting table given: the one nearest at the moment of crafting is used (looking for all four kinds
       // the body accepts), not the one seen earlier when looking up the recipe
       table: { x: -503, y: 69, z: 105 },
-    })
+    }])
+    assert.match(answer!, /^Task t1 \(craft\) started\./)
     assert.deepEqual(s.game.callsOf('world.find').at(-1), { x: 50, y: 64, z: 36, dim: 0, blocks: ['minecraft:crafting_table', 'TConstruct:CraftingStation', 'TConstruct:CraftingSlab', 'Natura:Natura.workbench'], radius: 48, limit: 1 })
     // For a queued one it isn't known where it will be when its turn comes: nothing is decided for it, and the body
     // finds the nearest itself then
@@ -355,16 +358,8 @@ describe('craft_item: crafting by hand from a recipe in the recipe book', () => 
     assert.equal('table' in s.lastTask(), false)
     // The hand recipe for steel plates takes only the left column; 3 of them are 3 rounds; with a crafting table
     // given
-    await s.run('craft_item', { recipe: 3, count: 3, table: { x: 8, y: 64, z: -4 }, queue: true })
-    assert.deepEqual(s.lastTask(), {
-      type: 'craft',
-      dig: false,
-      grid: [{ ore: 'craftingToolHardHammer' }, null, null, { ore: 'ingotSteel' }, null, null, { ore: 'ingotSteel' }, null, null],
-      gives: { ...PLATE, count: 1 },
-      rounds: 3,
-      table: { x: 8, y: 64, z: -4 },
-    })
-    assert.equal(s.game.callsOf('task.start').at(-1)!.mode, 'append')
+    const grid = [{ ore: 'craftingToolHardHammer' }, null, null, { ore: 'ingotSteel' }, null, null, { ore: 'ingotSteel' }, null, null]
+    await sends(s, ['craft_item', { recipe: 3, count: 3, table: { x: 8, y: 64, z: -4 }, queue: true }, { ...CRAFT, grid, gives: { ...PLATE, count: 1 }, rounds: 3 }])
   })
 
   it('Shapeless crafting fills from the start; when a round gives 2 and 5 are wanted, 3 rounds are done; three or four ingredients are laid out as 2×2 (the body can do it in its own crafting grid, in agreement with what looking up the recipe says)', async ({ s }) => {
@@ -377,16 +372,18 @@ describe('craft_item: crafting by hand from a recipe in the recipe book', () => 
   })
 
   it('Not a hand recipe, a wrong number, or too many wanted at once: no task is started and the reason is given', async ({ s }) => {
-    const refused = async (input: unknown, why: string) => {
+    const notHand = (n: number, page: string) => `Recipe #${n} is a "${page}" recipe, not hand crafting: run it on a machine with process_items.`
+    for (const [input, why] of [
+      [{ recipe: 0 }, notHand(0, '卷板机')],
+      [{ recipe: 24 }, notHand(24, '烧制')],
+      // The one the game marks as "for display in NEI" is a recipe as well: it is a machine recipe
+      [{ recipe: 5 }, notHand(5, '板材切割机')],
+      [{ recipe: 26 }, 'There is no recipe #26. Take the number from find_recipes (numbers change when the recipe book is re-exported).'],
+      [{}, 'Give "recipe": the # number of a hand-crafting recipe from find_recipes.'],
+      [{ recipe: 10, count: 200 }, '200 would take 100 rounds of this recipe (2 per round); one task does at most 64 rounds (128). Split it into several tasks.'],
+    ] as const) {
       assert.equal(await fails(s.run('craft_item', input)), why)
     }
-    await refused({ recipe: 0 }, 'Recipe #0 is a "卷板机" recipe, not hand crafting: run it on a machine with process_items.')
-    await refused({ recipe: 24 }, 'Recipe #24 is a "烧制" recipe, not hand crafting: run it on a machine with process_items.')
-    // The one the game marks as "for display in NEI" is a recipe as well: it is a machine recipe
-    await refused({ recipe: 5 }, 'Recipe #5 is a "板材切割机" recipe, not hand crafting: run it on a machine with process_items.')
-    await refused({ recipe: 26 }, 'There is no recipe #26. Take the number from find_recipes (numbers change when the recipe book is re-exported).')
-    await refused({}, 'Give "recipe": the # number of a hand-crafting recipe from find_recipes.')
-    await refused({ recipe: 10, count: 200 }, '200 would take 100 rounds of this recipe (2 per round); one task does at most 64 rounds (128). Split it into several tasks.')
     assert.equal(s.game.callsOf('task.start').length, 0)
   })
 })
@@ -436,19 +433,11 @@ describe("machines whose state the body can't read fully: recognized through the
 
 describe('process_items: processing in a machine from a recipe in the recipe book', () => {
   it('Given the machine and the recipe number: ingredients are multiplied by the rounds, the programmed circuit is taken from the recipe and set separately (not put in as an item), and the expected products are told to the body too', async ({ s }) => {
-    const furnace = await s.run('process_items', { machine: { x: -5, y: 64, z: 9 }, recipe: 6, rounds: 3, wait: 600 })
+    const made = { inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 2364, count: 3 }], circuit: 11, expect: [{ id: 'EnderIO:itemAlloy', meta: 6, count: 3 }] }
+    const [furnace] = await sends(s, ['process_items', { machine: { x: -5, y: 64, z: 9 }, recipe: 6, rounds: 3, wait: 600 }, { ...PROCESS, ...made }])
     // The fluids a recipe needs aren't prepared for it: without cells carried it reminds how much is needed and that
     // it has to be in the machine already
-    assert.match(furnace.content, /^Task t1 \(process\) started\..* This recipe also takes 3000 mB 氧气 in all, from inside the machine \(its tank, or a multiblock's input hatch\)\. Its input hatches now hold 8000 mB 氧气\.$/)
-    assert.deepEqual(s.lastTask(), {
-      type: 'process',
-      dig: false,
-      machine: { x: -5, y: 64, z: 9 },
-      inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 2364, count: 3 }],
-      circuit: 11,
-      expect: [{ id: 'EnderIO:itemAlloy', meta: 6, count: 3 }],
-      wait: 600,
-    })
+    assert.match(furnace!, /^Task t1 \(process\) started\..* This recipe also takes 3000 mB 氧气 in all, from inside the machine \(its tank, or a multiblock's input hatch\)\. Its input hatches now hold 8000 mB 氧气\.$/)
     // Only 1 of what isn't consumed, like molds, is put in, not multiplied by rounds, and the body is told that it
     // stays in the machine (when a batch left after loading is done, its being left in the input slot doesn't count
     // as unfinished)
@@ -463,40 +452,26 @@ describe('process_items: processing in a machine from a recipe in the recipe boo
     assert.equal(s.lastTask().circuit, 0)
     // The mold is already in the machine (moldInside): it isn't carried or put in, only what is consumed is
     await s.run('process_items', { machine: { x: 1, y: 64, z: 1 }, recipe: 4, rounds: 5, moldInside: true })
-    assert.deepEqual(s.lastTask().inputs, [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 10 }])
+    assert.deepEqual(s.lastTask().inputs, [{ ...INGOT, count: 10 }])
     // Byproducts that come only by chance don't count as "has to be taken back"
     await s.run('process_items', { machine: { x: 1, y: 64, z: 1 }, recipe: 27 })
     assert.deepEqual(s.lastTask().expect, [{ id: 'gregtech:gt.metaitem.01', meta: 2305, count: 1 }])
   })
 
   it("With leave (drop and go): the word is passed on to the body as it is, with which recipe and how many rounds this batch is and how many ticks a round takes by the recipe book; with inputs written by hand the number of rounds isn't certain and isn't included", async ({ s }) => {
-    // Bending machine #0: 56 ticks per round
-    await s.run('process_items', { machine: { x: 16, y: 64, z: -4 }, recipe: 0, rounds: 5, leave: true })
-    assert.deepEqual(s.lastTask(), {
-      type: 'process',
-      dig: false,
-      machine: { x: 16, y: 64, z: -4 },
-      inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 5 }],
-      circuit: 1,
-      expect: [{ id: 'gregtech:gt.metaitem.01', meta: 17305, count: 5 }],
-      leave: true,
-      recipe: { ref: 0, rounds: 5, ticks: 56 },
-    })
-    // With a recipe given and what to put in written out as well (7 ingots): the recipe can't say how many rounds
-    // that is, so it isn't sent
-    await s.run('process_items', { machine: { x: 16, y: 64, z: -4 }, recipe: 0, inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 7 }], leave: true })
-    assert.deepEqual(s.lastTask(), {
-      type: 'process',
-      dig: false,
-      machine: { x: 16, y: 64, z: -4 },
-      inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 7 }],
-      circuit: 1,
-      expect: [{ id: 'gregtech:gt.metaitem.01', meta: 17305, count: 1 }],
-      leave: true,
-    })
-    // Without leave neither of the two is there
-    await s.run('process_items', { machine: { x: 16, y: 64, z: -4 }, recipe: 0, rounds: 5 })
-    assert.deepEqual(Object.keys(s.lastTask()).sort(), ['circuit', 'dig', 'expect', 'inputs', 'machine', 'type'])
+    const machine = { x: 16, y: 64, z: -4 }
+    const batch = { ...PROCESS, inputs: [{ ...INGOT, count: 5 }], circuit: 1, expect: [{ ...PLATE, count: 5 }] }
+    const byHand = [{ ...INGOT, count: 7 }]
+    await sends(
+      s,
+      // Bending machine #0: 56 ticks per round
+      ['process_items', { machine, recipe: 0, rounds: 5, leave: true }, { ...batch, recipe: { ref: 0, rounds: 5, ticks: 56 } }],
+      // With a recipe given and what to put in written out as well (7 ingots): the recipe can't say how many rounds
+      // that is, so it isn't sent
+      ['process_items', { machine, recipe: 0, inputs: byHand, leave: true }, { ...batch, inputs: byHand, expect: [{ ...PLATE, count: 1 }] }],
+      // Without leave neither of the two is there
+      ['process_items', { machine, recipe: 0, rounds: 5 }, batch],
+    )
   })
 
   it("The id the recipe names isn't carried but another id of the same thing is: the kind that is carried is put in", async () => {
@@ -510,24 +485,14 @@ describe('process_items: processing in a machine from a recipe in the recipe boo
   })
 
   it("What to put in can also be written by hand; a multiblock's fluid cells, a given bus and the expected products are passed on to the body as they are", async ({ s }) => {
-    await s.run('process_items', {
+    await sends(s, ['process_items', {
       machine: { x: -5, y: 64, z: 9 },
       inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 2364, count: 2 }],
       circuit: 1,
       fluids: [{ id: 'IC2:itemCellEmpty', meta: 5, count: 2 }],
       expect: [{ id: 'EnderIO:itemAlloy', meta: 6, count: 2 }],
       bus: { x: -4, y: 64, z: 9 },
-    })
-    assert.deepEqual(s.lastTask(), {
-      type: 'process',
-      dig: false,
-      machine: { x: -5, y: 64, z: 9 },
-      inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 2364, count: 2 }],
-      circuit: 1,
-      fluids: [{ id: 'IC2:itemCellEmpty', meta: 5, count: 2 }],
-      expect: [{ id: 'EnderIO:itemAlloy', meta: 6, count: 2 }],
-      bus: { x: -4, y: 64, z: 9 },
-    })
+    }, PROCESS])
     // With a recipe given, the circuit number can still be changed
     await s.run('process_items', { machine: { x: -5, y: 64, z: 9 }, recipe: 7, circuit: 2 })
     assert.equal(s.lastTask().circuit, 2)

@@ -480,7 +480,8 @@ describe('library functions: not in the list, called in programs', () => {
     assert.equal(h.game.callsOf('task.start').length, 0)
 
     await modelCalls(h, 'start_routine', { code: `const r = await tool('haul_items', ${JSON.stringify(haul)}); return [r.ok, r.data]`, name: 'Haul coal' })
-    await waitFor('the routine started the task', () => h.game.callsOf('task.start').length === 1)
+    await waitFor('the routine started the task', () => h.game.callsOf('task.start').length >= 1)
+    assert.equal(h.game.callsOf('task.start').length, 1)
     assert.deepEqual(h.game.callsOf('task.start')[0], { bot: 'Alu', task: { type: 'haul', ...haul, dig: false }, mode: 'replace' })
     h.agent.handleEvent(taskEnded('t1', 'done', { type: 'haul', result: { moved: 64 } }))
     await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done')

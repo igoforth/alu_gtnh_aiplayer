@@ -54,6 +54,24 @@ export const ok = (call: Answer | Promise<Answer>, ...says: (Piece | ReturnType<
 /** The call failed (isError), and its answer has each piece. Returns the answer's text. */
 export const fails = (call: Answer | Promise<Answer>, ...says: (Piece | ReturnType<typeof without>)[]): Promise<string> => answered(call, true, says)
 
+/** A call of a tool, and what its task has beside the call's parameters (undefined: the task is without that one). */
+type Sent = [tool: string, input: Record<string, unknown>, task: Record<string, unknown>]
+
+/** What the tasks that walk about say about the way there when the call does not. */
+export const WALK = { dig: false, climb: false, maxDrop: 3 }
+
+/** Makes the calls in turn; each has to succeed and start its task and no other. Returns the answers' texts. */
+export async function sends({ game, run }: { game: FakeGame; run(tool: string, input: unknown): Promise<Answer> }, ...calls: Sent[]): Promise<string[]> {
+  const answers: string[] = []
+  for (const [tool, input, task] of calls) {
+    const before = game.callsOf('task.start').length
+    answers.push(await ok(run(tool, input)))
+    const { queue, ...sent } = Object.fromEntries(Object.entries({ ...input, ...task }).filter(([, value]) => value !== undefined))
+    assert.deepEqual(game.callsOf('task.start').slice(before), [{ bot: 'Alu', task: sent, mode: queue ? 'append' : 'replace' }])
+  }
+  return answers
+}
+
 /** The agent is given these events, one right after the other, and finishes what they start. */
 export async function hears(h: Pick<AgentHarness, 'agent'>, ...events: Parameters<AgentHarness['agent']['handleEvent']>[0][]): Promise<void> {
   for (const event of events) h.agent.handleEvent(event)

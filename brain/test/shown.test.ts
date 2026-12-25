@@ -73,8 +73,9 @@ describe('the system prompt stays the same through a conversation', () => {
     const n = h.llm.requests.length
     h.agent.handleEvent(told('Carry on'))
     // The first try fails, and after a while it retries by itself
-    await waitFor('the failed turn was retried', () => h.llm.requests.length === n + 2)
+    await waitFor('the failed turn was retried', () => h.llm.requests.length >= n + 2)
     await h.agent.whenIdle()
+    assert.equal(h.llm.requests.length, n + 2)
     for (const request of [n, n + 1]) assert.match(h.llm.lastUserText(request), /Changed in your memory, manuals and base methods\]\nMemory, new or changed:\n- storage /)
     assert.equal(h.history.get().turns.length, 2)
     assert.equal((await workTurn(h)).changes, undefined)

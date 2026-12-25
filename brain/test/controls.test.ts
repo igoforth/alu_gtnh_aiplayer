@@ -507,7 +507,8 @@ describe('processing with a fluid as the product', () => {
     ]
     h.llm.enqueue(reply('', [{ name: 'start_routine', input: { code: `const r = await tool('process_items', { machine: { x: -518, y: 69, z: 56 }, inputs: [{ id: '${GT}', meta: 17305, count: 1 }] }); return { ok: r.ok, text: r.text, fluids: r.data.result.fluids }` } }]), reply(''))
     h.agent.handleEvent(told('Start a batch'))
-    await waitFor('the routine started its task', () => h.game.callsOf('task.start').length === 1)
+    await waitFor('the routine started its task', () => h.game.callsOf('task.start').length >= 1)
+    assert.equal(h.game.callsOf('task.start').length, 1)
     h.agent.handleEvent(taskEnded('t1', 'done', { type: 'process', result: { put: 1, outputs: [], note: 'the machine ran and gave no item: what it made is a fluid, which stays in its output hatches (fluids shows what is there now)', fluids: HATCHES } }))
     await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done')
     const got = JSON.parse(h.agent.status().routine!.value!)
