@@ -14,18 +14,18 @@ export const TELL_MAX_CHARS = 2000
 export const REPORT_MAX_CHARS = 2000
 
 const REPORTS_PARAM =
-  "'all': every report the worker makes on this job wakes you at once (a turn each), so you can act on each find while it works. 'questions': only its questions wake you and plain reports wait until you are next woken; a new job starts this way. Left out: no change. The choice lasts until the worker has stopped."
+  "'all': every report the work line makes on this job wakes you at once. 'questions' (how a new job starts): only its questions wake you. Left out: no change. The choice lasts until the work line has stopped."
 
 export const tellWorker: Tool = {
   name: 'tell_worker',
   description:
-    'Hand something to the worker (the line of you that operates the body), or pass it a message: a job, one more requirement, the answer to its question, a change of plan. It returns at once: an idle worker starts right away, a busy one sees it at its next step. What the people who woke you this turn said is attached by the program as it was said (their words and where they stood), so write what you want done and what you decided, not a retelling of them.',
+    'Hand the work line a job or a message: one more requirement, the answer to its question, a change of plan. It returns at once: an idle work line starts right away, a busy one sees it at its next step. What the people who woke you this turn said is attached as it was said, with where they stood: write what you want done and what you decided.',
   inputSchema: obj({
-    text: must(str('What the worker should do or know.', { maxLength: TELL_MAX_CHARS })),
+    text: must(str('What the work line should do or know.', { maxLength: TELL_MAX_CHARS })),
     reports: str(REPORTS_PARAM, { enum: ['all', 'questions'] }),
   }),
   async run(ctx, i: { text: string; reports?: 'all' | 'questions' }) {
-    if (!ctx.worker) return fail('There is no worker line on this brain.')
+    if (!ctx.worker) return fail('There is no work line on this brain.')
     const text = i.text.trim()
     if (text.length === 0) return fail('text is empty')
     return ctx.worker.tell(text, i.reports)
@@ -35,10 +35,10 @@ export const tellWorker: Tool = {
 export const workerStatus: Tool = {
   name: 'worker_status',
   description:
-    'What the worker is doing now: its turn and its last steps, the task the body is on and the queue, its routine, its last report, whether it is waiting for an answer from you.',
+    'What the work line is doing now: its turn and last steps, the task the body is on and the queue, its routine, its last report, whether it is waiting for your answer.',
   inputSchema: obj({ detail: bool('true: also the results of its last steps and the log of its routine.') }),
   async run(ctx, i: { detail?: boolean }) {
-    if (!ctx.worker) return fail('There is no worker line on this brain.')
+    if (!ctx.worker) return fail('There is no work line on this brain.')
     return ctx.worker.status(i.detail === true)
   },
 }
@@ -46,10 +46,10 @@ export const workerStatus: Tool = {
 export const stopWork: Tool = {
   name: 'stop_work',
   description:
-    'Stop everything the body is doing, in one call: all of its tasks and the routine are canceled, the worker is interrupted in the middle of its thinking, and what it had not handled yet is set aside. This does not need the worker to cooperate. The worker is then told that it was stopped and why (your reason, and what the people who woke you said); it does not carry on by itself. Changing its direction without stopping the body is tell_worker.',
-  inputSchema: obj({ reason: str('Why (one sentence, for the worker).', { maxLength: 300 }) }),
+    'Stop everything the body is doing: its tasks and routine are canceled, the work line is interrupted mid-step, and what it had not handled yet is set aside. The work line is told that it was stopped and why, and waits. tell_worker changes its direction without stopping the body.',
+  inputSchema: obj({ reason: str('Why (one sentence, for the work line).', { maxLength: 300 }) }),
   async run(ctx, i: { reason?: string }) {
-    if (!ctx.worker) return fail('There is no worker line on this brain.')
+    if (!ctx.worker) return fail('There is no work line on this brain.')
     return ctx.worker.stop((i.reason ?? '').trim())
   },
 }
@@ -57,7 +57,7 @@ export const stopWork: Tool = {
 export const report: Tool = {
   name: 'report',
   description:
-    'Send the talk line (the line of you that speaks with players) a note now, without ending your turn: progress, a finding. Whether a plain note wakes it is the talk line\'s choice for this job (the message that gave you the job and this tool\'s result say which). question: true always wakes it and says you are waiting for the answer, which comes back as a message from the talk line. Routines and programs can call it too.',
+    'Send the talk line a note now, without ending your turn: progress, a finding. Whether a plain note wakes it is the talk line\'s choice for this job (the message that gave you the job and this tool\'s result say which). question: true always wakes it, and the answer comes back as a message from the talk line. Routines and programs can call it too.',
   inputSchema: obj({
     text: must(str('What to tell it. It does not see your tool calls or their results: put in the names, numbers and places it needs.', { maxLength: REPORT_MAX_CHARS })),
     question: bool('true: a question you are waiting for the answer to.'),

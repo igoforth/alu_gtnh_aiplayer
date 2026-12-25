@@ -66,7 +66,7 @@ async function teach(s: ReturnType<typeof setup>) {
 }
 
 const TAUGHT = [
-  "The base's methods: 5 entries.",
+  "The base methods: 5 entries.",
   'Kinds of parts (ore-dictionary prefix ← the way that makes it) (2):',
   `- plate ← 卷板机, from ingot — your owner, ${DAY}: one ingot per plate [key part:plate]`,
   `- stick of Steel ← 压模机, from ingot — your owner, ${DAY}: two rods per ingot [key part:stick:Steel]`,
@@ -80,15 +80,15 @@ const TAUGHT = [
 
 describe('base methods', () => {
   it('The four kinds of things the owner teaches (which way a kind of part is made, which recipe for a thing, the general order, what a machine is for) can be recorded by either line, with who decided it, when and why; both lines see the same ones; they are still there after a brain restart', async ({ s }) => {
-    assert.equal((await s.run('talk', 'base_methods', {})).text, "The base's methods are empty: nothing has been recorded in this world yet. set_base_method records an entry.")
+    assert.equal((await s.run('talk', 'base_methods', {})).text, "The base methods are empty: nothing has been recorded in this world yet. set_base_method records an entry.")
     // The name written when recording only has to be recognizable as one of the ways: "压模" is the extruder ("压模机")
-    assert.equal((await s.run('talk', 'set_base_method', { part: 'stick', material: 'Steel', way: '压模', from: 'ingot', by: 'owner', why: 'two rods per ingot' })).text, `Recorded in the base's methods: stick of Steel ← 压模机, from ingot — your owner, ${DAY}: two rods per ingot [key part:stick:Steel]`)
+    assert.equal((await s.run('talk', 'set_base_method', { part: 'stick', material: 'Steel', way: '压模', from: 'ingot', by: 'owner', why: 'two rods per ingot' })).text, `Recorded in the base methods: stick of Steel ← 压模机, from ingot — your owner, ${DAY}: two rods per ingot [key part:stick:Steel]`)
     await teach(s)
     assert.deepEqual((await s.run('talk', 'base_methods', {})).lines, TAUGHT)
     assert.deepEqual((await s.run('work', 'base_methods', {})).lines, TAUGHT)
     // Only one kind, and search by words
     assert.deepEqual((await s.run('work', 'base_methods', { kind: 'part', query: 'steel' })).lines, [
-      "The base's methods: 5 entries, 1 shown.",
+      "The base methods: 5 entries, 1 shown.",
       'Kinds of parts (ore-dictionary prefix ← the way that makes it) (1):',
       TAUGHT[3],
     ])
@@ -110,12 +110,12 @@ describe('base methods', () => {
     // The owner changed his mind: steel rods on the lathe … there is no such way of making as a lathe, so by hand
     // instead
     assert.deepEqual((await s.run('talk', 'set_base_method', { part: 'stick', material: 'Steel', way: '有序合成', by: 'owner', why: 'the extruder is taken' })).lines, [
-      `Changed in the base's methods: stick of Steel ← 有序合成 — your owner, ${DAY}: the extruder is taken [key part:stick:Steel]`,
+      `Changed in the base methods: stick of Steel ← 有序合成 — your owner, ${DAY}: the extruder is taken [key part:stick:Steel]`,
       `It replaces: stick of Steel ← 压模机, from ingot — your owner, ${DAY}: two rods per ingot [key part:stick:Steel]`,
     ])
-    assert.equal((await s.run('work', 'set_base_method', { remove: 'part:stick:Steel' })).text, `Removed from the base's methods: stick of Steel ← 有序合成 — your owner, ${DAY}: the extruder is taken [key part:stick:Steel]`)
+    assert.equal((await s.run('work', 'set_base_method', { remove: 'part:stick:Steel' })).text, `Removed from the base methods: stick of Steel ← 有序合成 — your owner, ${DAY}: the extruder is taken [key part:stick:Steel]`)
     assert.deepEqual((await s.run('work', 'base_methods', { kind: 'part' })).data.entries.map((m: { key: string }) => m.key), ['part:plate'])
-    assert.equal(await s.refused({ remove: 'part:gear' }), 'The base\'s methods have no entry with the key "part:gear". base_methods shows the keys.')
+    assert.equal(await s.refused({ remove: 'part:gear' }), 'The base methods have no entry with the key "part:gear". base_methods shows the keys.')
   })
 
   it("What is wrong can't be recorded, and it says what is wrong: a way whose name isn't recognized or fits several, a recipe that doesn't make the thing, no such recipe, a material without such a part, two kinds given at once, or not saying who decided it", async ({ s }) => {
@@ -136,23 +136,23 @@ describe('base methods', () => {
     await teach(s)
     // Steel pin: a recipe of its own is recorded
     const pin = await s.run('work', 'find_recipes', { ...P.pin })
-    assert.equal(pin.lines[1], `The base's methods have a recipe for this thing: #${R.furnacePin} (烧制) — you, ${DAY}: eight per ingot, the cheapest.`)
+    assert.equal(pin.lines[1], `The base methods have a recipe for this thing: #${R.furnacePin} (烧制) — you, ${DAY}: eight per ingot, the cheapest.`)
     // Only this line is added
     assert.deepEqual([pin.lines[0], ...pin.lines.slice(2)], plain.lines)
     // Steel plate: nothing recorded for it alone, but for its kind of part (plate)
-    assert.equal((await s.run('work', 'find_recipes', { ...P.steelPlate })).lines[1], `The base's methods for plate parts: 卷板机, from ingot — your owner, ${DAY}: one ingot per plate.`)
+    assert.equal((await s.run('work', 'find_recipes', { ...P.steelPlate })).lines[1], `The base methods for plate parts: 卷板机, from ingot — your owner, ${DAY}: one ingot per plate.`)
     // Steel rod: the entry limited to a material
-    assert.equal((await s.run('work', 'find_recipes', { ...P.steelRod })).lines[1], `The base's methods for stick parts of Steel: 压模机, from ingot — your owner, ${DAY}: two rods per ingot.`)
+    assert.equal((await s.run('work', 'find_recipes', { ...P.steelRod })).lines[1], `The base methods for stick parts of Steel: 压模机, from ingot — your owner, ${DAY}: two rods per ingot.`)
     // Something nothing is recorded for: nothing is added
-    assert.equal((await s.run('work', 'find_recipes', { ...P.blades })).lines.some((line) => line.includes("base's methods")), false)
+    assert.equal((await s.run('work', 'find_recipes', { ...P.blades })).lines.some((line) => line.includes("base methods")), false)
     // Looking at machines: the one with an entry has it below
     const machines = await s.run('work', 'find_machines', {})
     const at = machines.lines.findIndex((line) => line.startsWith('- (16,64,-8) "Basic Bending Machine"'))
-    assert.equal(machines.lines[at + 1], `    in the base's methods: only presses plates; feed: (16,65,-8); collect: (17,64,-8); do not touch: leave the circuit alone — your owner, ${DAY}`)
-    assert.equal(machines.lines.filter((line) => line.includes("base's methods")).length, 1)
+    assert.equal(machines.lines[at + 1], `    in the base methods: only presses plates; feed: (16,65,-8); collect: (17,64,-8); do not touch: leave the circuit alone — your owner, ${DAY}`)
+    assert.equal(machines.lines.filter((line) => line.includes("base methods")).length, 1)
     assert.deepEqual((await s.run('work', 'inspect_block', BENDER_AT)).lines, [
       '(16,64,-8): gregtech:gt.blockmachines/221 "Basic Bending Machine" [tileEntity]',
-      `In the base's methods: only presses plates; feed: (16,65,-8); collect: (17,64,-8); do not touch: leave the circuit alone — your owner, ${DAY}`,
+      `In the base methods: only presses plates; feed: (16,65,-8); collect: (17,64,-8); do not touch: leave the circuit alone — your owner, ${DAY}`,
     ])
   })
 
@@ -170,7 +170,7 @@ describe('base methods', () => {
       `- Steel Pin ← #${pinNow} 烧制: 1× Steel Ingot → 8× Steel Pin — you, ${DAY}: eight per ingot, the cheapest [key thing:demo:pin/0]`,
       `- Extruder Shape (Shaft) ← NO LONGER IN THE RECIPE BOOK — it was 有序合成: 4× Dark Steel Plate + 1× Extruder Shape (Rod) + any craftingToolHardHammer (e.g. Hammer) (not used up) → 1× Extruder Shape (Shaft) — your owner, ${DAY} [key thing:miscutils:MU-metaitem.01/32040]`,
     ])
-    assert.equal((await again.run('work', 'find_recipes', { ...P.pin })).lines[1], `The base's methods have a recipe for this thing: #${pinNow} (烧制) — you, ${DAY}: eight per ingot, the cheapest.`)
+    assert.equal((await again.run('work', 'find_recipes', { ...P.pin })).lines[1], `The base methods have a recipe for this thing: #${pinNow} (烧制) — you, ${DAY}: eight per ingot, the cheapest.`)
     // The entries the panel gets have the current number (recipeNow) and whether it still matches (stale): null and
     // true when it can't be found again
     const env = { book: again.packdata.recipes, items: again.packdata.items }
@@ -183,7 +183,7 @@ describe('base methods', () => {
     assert.deepEqual(Object.keys((methodsList(again.methods, {}) as { entries: object[] }).entries[0]!).filter((k) => k === 'recipeNow' || k === 'stale'), [])
     assert.equal(
       (await again.run('work', 'find_recipes', { ...P.shaftShape })).lines[1],
-      `The base's methods have a recipe for this thing, but it is no longer in the recipe book (it was 有序合成: 4× Dark Steel Plate + 1× Extruder Shape (Rod) + any craftingToolHardHammer (e.g. Hammer) (not used up) → 1× Extruder Shape (Shaft)) — your owner, ${DAY}. [key thing:miscutils:MU-metaitem.01/32040]`,
+      `The base methods have a recipe for this thing, but it is no longer in the recipe book (it was 有序合成: 4× Dark Steel Plate + 1× Extruder Shape (Rod) + any craftingToolHardHammer (e.g. Hammer) (not used up) → 1× Extruder Shape (Shaft)) — your owner, ${DAY}. [key thing:miscutils:MU-metaitem.01/32040]`,
     )
   })
 
@@ -207,12 +207,12 @@ describe('base methods', () => {
   })
 
   it('"Taken ready-made" and "which way for the same ingredients" can be recorded too: ore dictionary prefixes, ore names and specific items all count, and what is written wrong is explained; looking up how to make a thing says that it is taken ready-made', async ({ s }) => {
-    assert.equal((await s.run('talk', 'set_base_method', { ready: 'ingot', by: 'owner', why: 'counting from nothing, stop at ingots' })).text, `Recorded in the base's methods: ingot parts: taken ready-made, not made — your owner, ${DAY}: counting from nothing, stop at ingots [key ready:ingot]`)
-    assert.equal((await s.run('work', 'set_base_method', { ready: 'dustSteel', by: 'self' })).text, `Recorded in the base's methods: dustSteel: taken ready-made, not made — you, ${DAY} [key ready:dustSteel]`)
-    assert.equal((await s.run('work', 'set_base_method', { ready: 'gregtech:gt.metaitem.01/2365', by: 'owner' })).text, `Recorded in the base's methods: Magnetic Steel Dust [gregtech:gt.metaitem.01/2365]: taken ready-made, not made — your owner, ${DAY} [key ready:gregtech:gt.metaitem.01/2365]`)
+    assert.equal((await s.run('talk', 'set_base_method', { ready: 'ingot', by: 'owner', why: 'counting from nothing, stop at ingots' })).text, `Recorded in the base methods: ingot parts: taken ready-made, not made — your owner, ${DAY}: counting from nothing, stop at ingots [key ready:ingot]`)
+    assert.equal((await s.run('work', 'set_base_method', { ready: 'dustSteel', by: 'self' })).text, `Recorded in the base methods: dustSteel: taken ready-made, not made — you, ${DAY} [key ready:dustSteel]`)
+    assert.equal((await s.run('work', 'set_base_method', { ready: 'gregtech:gt.metaitem.01/2365', by: 'owner' })).text, `Recorded in the base methods: Magnetic Steel Dust [gregtech:gt.metaitem.01/2365]: taken ready-made, not made — your owner, ${DAY} [key ready:gregtech:gt.metaitem.01/2365]`)
     assert.equal(
       (await s.run('talk', 'set_base_method', { use: '有序合成', over: '压模', noTools: true, by: 'owner', why: 'same materials, and by hand uses no power' })).text,
-      `Recorded in the base's methods: same ingredients: 有序合成 over 压模机 (only when the 有序合成 recipe needs no tools) — your owner, ${DAY}: same materials, and by hand uses no power [key same:有序合成>压模机]`,
+      `Recorded in the base methods: same ingredients: 有序合成 over 压模机 (only when the 有序合成 recipe needs no tools) — your owner, ${DAY}: same materials, and by hand uses no power [key same:有序合成>压模机]`,
     )
     assert.equal(await s.refused({ ready: 'ingto', by: 'owner' }), 'No ore name starts with "ingto": a prefix is the part of an ore name before the material, such as "ingot" in ingotSteel (find_item shows an item\'s ore names).')
     assert.equal(await s.refused({ ready: 'x:y', by: 'owner' }), 'No item x:y is known: give an item id as find_item shows it, or an ore-dictionary prefix such as "ingot".')
@@ -221,7 +221,7 @@ describe('base methods', () => {
     assert.equal(await s.refused({ use: '水力压裂', over: '压模机', by: 'owner' }), 'no way of making is named "水力压裂": use a name as find_recipes lists the ways (e.g. "Bending Machine", "Shaped Crafting")')
     assert.match(await s.refused({ ready: 'ingot', part: 'plate', way: '卷板机', by: 'owner' }), /^Give exactly one of: "part" \(a kind of part and the way that makes it\), "ready"/)
     // Looking up how steel ingots are made: it says that they are taken ready-made (by the entry for that prefix)
-    assert.equal((await s.run('work', 'find_recipes', { ...P.steelIngot })).lines[1], `The base's methods take ingot parts ready-made (total_materials does not make them) — your owner, ${DAY}: counting from nothing, stop at ingots.`)
+    assert.equal((await s.run('work', 'find_recipes', { ...P.steelIngot })).lines[1], `The base methods take ingot parts ready-made (total_materials does not make them) — your owner, ${DAY}: counting from nothing, stop at ingots.`)
     assert.deepEqual((await s.run('work', 'base_methods', { kind: 'ready' })).lines.slice(1), [
       // Entries recorded at the same moment are ordered by key
       'Taken ready-made (not made) (3):',
@@ -234,7 +234,7 @@ describe('base methods', () => {
   it('Every turn both lines\' system prompts have the "Base methods" section: how a kind of part is made and the general order in full, and for specific things and machines only how many there are and how to see them; a new entry is listed at the start of the next turn with the prompt unchanged, and is written into it only once the history was replaced; with none it still says that nothing is recorded', async () => {
     const h = makeAgent()
     await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
-    const empty = "# Base methods\nThe squad's shared record of this base in this world: how it makes things (what the owner taught, and what you decided yourself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry.\n(Nothing recorded yet.)\n\n# Your memory\n"
+    const empty = "# Base methods\nThe squad's shared record of this base in this world: how it makes things, where things are (locations) and how its parts are arranged and run (setups). total_materials follows it; base_methods shows all of it, and set_base_method changes it.\n(Nothing recorded yet.)\n\n# Your memory\n"
     for (const system of [h.llm.requests[0]!.system ?? '', h.talk.requests[0]!.system ?? '']) assert.ok(system.includes(empty), system.slice(-500))
     // A few entries are recorded (the store is the one both lines share)
     h.methods.set({ kind: 'part', key: 'part:plate', prefix: 'plate', way: '卷板机', from: 'ingot', by: 'owner', at: NOW, why: 'one ingot per plate' })
@@ -257,7 +257,7 @@ describe('base methods', () => {
     await hears(h, chat('Steve', 'Alu still there?'), told('Go once more'))
     const section = [
       '# Base methods',
-      "The squad's shared record of this base in this world: how it makes things (what the owner taught, and what you decided yourself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry.",
+      "The squad's shared record of this base in this world: how it makes things, where things are (locations) and how its parts are arranged and run (setups). total_materials follows it; base_methods shows all of it, and set_base_method changes it.",
       'How each kind of part is made (2 entries, by ore dictionary prefix):',
       '- plate ← 卷板机, from ingot (set by the owner: one ingot per plate)',
       '- stick (Steel only) ← 压模机 (set by you)',
@@ -279,12 +279,12 @@ describe('base methods: locations and setups', () => {
 
   it('A location is a named spot with its position and dimension (or a box) and one line on what is there; a setup is free text on how a part of the base is arranged; either line records them and both see them, after a restart too', async ({ s }) => {
     // The dimension is the one the bot is in when none is given
-    assert.equal((await s.run('work', 'set_base_method', ORE)).text, `Recorded in the base's methods: Ore storage at (-510,70,233), dimension 0: double chests of raw ores, sorted by tier — your owner, ${DAY}: the owner showed it [key location:ore storage]`)
-    assert.equal((await s.run('talk', 'set_base_method', { location: 'Nether hub', at: { x: 10, y: 60, z: 10 }, to: { x: 20, y: 70, z: 20 }, dim: -1, what: 'portal room', by: 'self' })).text, `Recorded in the base's methods: Nether hub at (10,60,10) to (20,70,20), dimension -1: portal room — you, ${DAY} [key location:nether hub]`)
+    assert.equal((await s.run('work', 'set_base_method', ORE)).text, `Recorded in the base methods: Ore storage at (-510,70,233), dimension 0: double chests of raw ores, sorted by tier — your owner, ${DAY}: the owner showed it [key location:ore storage]`)
+    assert.equal((await s.run('talk', 'set_base_method', { location: 'Nether hub', at: { x: 10, y: 60, z: 10 }, to: { x: 20, y: 70, z: 20 }, dim: -1, what: 'portal room', by: 'self' })).text, `Recorded in the base methods: Nether hub at (10,60,10) to (20,70,20), dimension -1: portal room — you, ${DAY} [key location:nether hub]`)
     const line = 'Ore storage feeds the macerator row.\nDusts go to the dust chests; keep circuit 2 in the centrifuge.'
-    assert.equal((await s.run('work', 'set_base_method', { setup: 'Ore line', text: line, by: 'self', why: 'built today' })).text, `Recorded in the base's methods: Ore line: Ore storage feeds the macerator row. / Dusts go to the dust chests; keep circuit 2 in the centrifuge. — you, ${DAY}: built today [key setup:ore line]`)
+    assert.equal((await s.run('work', 'set_base_method', { setup: 'Ore line', text: line, by: 'self', why: 'built today' })).text, `Recorded in the base methods: Ore line: Ore storage feeds the macerator row. / Dusts go to the dust chests; keep circuit 2 in the centrifuge. — you, ${DAY}: built today [key setup:ore line]`)
     assert.deepEqual((await s.run('talk', 'base_methods', {})).lines, [
-      "The base's methods: 3 entries.",
+      "The base methods: 3 entries.",
       'Locations (named spots in this world) (2):',
       `- Nether hub at (10,60,10) to (20,70,20), dimension -1: portal room — you, ${DAY} [key location:nether hub]`,
       `- Ore storage at (-510,70,233), dimension 0: double chests of raw ores, sorted by tier — your owner, ${DAY}: the owner showed it [key location:ore storage]`,
@@ -293,7 +293,7 @@ describe('base methods: locations and setups', () => {
     ])
     // The same name, whatever its case, is the same entry: it is replaced
     const moved = await s.run('work', 'set_base_method', { ...ORE, location: 'ore  STORAGE', at: { x: -500, y: 70, z: 233 } })
-    assert.match(moved.text, /^Changed in the base's methods: ore STORAGE at \(-500,70,233\)[\s\S]*\nIt replaces: Ore storage at \(-510,70,233\)/)
+    assert.match(moved.text, /^Changed in the base methods: ore STORAGE at \(-500,70,233\)[\s\S]*\nIt replaces: Ore storage at \(-510,70,233\)/)
     assert.equal(s.methods.list().length, 3)
     // By kind, by name, by text
     assert.deepEqual((await s.run('work', 'base_methods', { kind: 'setup' })).data.entries.map((m: Method) => m.key), ['setup:ore line'])
@@ -303,7 +303,7 @@ describe('base methods: locations and setups', () => {
     const again = setup({ dir: s.dir })
     assert.deepEqual(again.methods.list().map((m) => m.key), ['location:nether hub', 'location:ore storage', 'setup:ore line'])
     // Removing
-    assert.match((await again.run('talk', 'set_base_method', { remove: 'setup:ore line' })).text, /^Removed from the base's methods: Ore line:/)
+    assert.match((await again.run('talk', 'set_base_method', { remove: 'setup:ore line' })).text, /^Removed from the base methods: Ore line:/)
     assert.equal(again.methods.list().length, 2)
   })
 
@@ -316,7 +316,7 @@ describe('base methods: locations and setups', () => {
     s.methods.set({ kind: 'machine', key: 'machine:-508,70,236', x: -508, y: 70, z: 236, does: 'macerates ores', by: 'owner', at: NOW, why: '' })
     const near = await s.run('work', 'base_methods', { near: { x: -510, y: 70, z: 230 } })
     assert.deepEqual(near.lines, [
-      "The base's methods: 5 entries; 3 with a place within 64 blocks of (-510,70,230), dimension 0, nearest first.",
+      "The base methods: 5 entries; 3 with a place within 64 blocks of (-510,70,230), dimension 0, nearest first.",
       `- 3 blocks: Ore storage at (-510,70,233), dimension 0: double chests of raw ores, sorted by tier — your owner, ${DAY}: the owner showed it [key location:ore storage]`,
       `- 6 blocks: machine at (-508,70,236): macerates ores — your owner, ${DAY} [key machine:-508,70,236]`,
       `- 10 blocks: Workshop at (-520,64,200) to (-500,72,220), dimension 0: crafting tables and the anvil — you, ${DAY} [key location:workshop]`,
@@ -326,7 +326,7 @@ describe('base methods: locations and setups', () => {
     assert.match((await s.run('work', 'base_methods', { near: { x: -510, y: 66, z: 210 }, within: 5 })).lines[1]!, /^- here: Workshop /)
     assert.deepEqual((await s.run('work', 'base_methods', { near: { x: -510, y: 70, z: 230 }, within: 4, kind: 'location' })).data.entries.map((m: Method) => m.key), ['location:ore storage'])
     assert.deepEqual((await s.run('talk', 'base_methods', { near: { x: -505, y: 70, z: 230 }, dim: -1 })).data.entries.map((m: Method) => m.key), ['location:nether hub', 'machine:-508,70,236'])
-    assert.deepEqual((await s.run('talk', 'base_methods', { near: { x: 5000, y: 70, z: 5000 } })).lines, ["The base's methods: 5 entries; 0 with a place within 64 blocks of (5000,70,5000), dimension 0, nearest first.", 'Nothing is recorded there.'])
+    assert.deepEqual((await s.run('talk', 'base_methods', { near: { x: 5000, y: 70, z: 5000 } })).lines, ["The base methods: 5 entries; 0 with a place within 64 blocks of (5000,70,5000), dimension 0, nearest first.", 'Nothing is recorded there.'])
   })
 
   it('What cannot be recorded says why: no position, no line on what is there, a text that is too long, a name that is too long; nothing is cut silently', async ({ s }) => {
@@ -367,14 +367,11 @@ describe('what goes where: manuals and memory', () => {
     assert.equal(blockPositions('坐标 100, 64, -200 和 (5,70,5)'), 2)
   })
 
-  it('The three descriptions each say their own scope and send the rest to the right tool', () => {
+  it('The descriptions of write_manual and remember each say their own scope', () => {
     const tool = (name: string) => LINE_TOOLS.work.find((x) => x.name === name)!.description
-    assert.match(tool('write_manual'), /holds in any world/)
-    assert.match(tool('write_manual'), /goes to set_base_method/)
+    assert.match(tool('write_manual'), /in any world, shared with the squad/)
     assert.match(tool('remember'), /for the world you are in/)
     assert.match(tool('remember'), /Only you see your notes/)
-    assert.match(tool('remember'), /Places and arrangements of the base go to set_base_method/)
-    assert.match(tool('base_methods'), /"where is X"/)
     assert.equal(/standing instructions|places and what they are for/.test(tool('remember')), false)
   })
 })

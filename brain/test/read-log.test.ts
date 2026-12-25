@@ -109,7 +109,7 @@ describe('read_log: paging through its own activity log', () => {
     assert.match(all.text, /\n#12 \[11-11 14:31:00\] work turn 8 · error \(error\): The model call failed: timeout\. Trying again in 30 s\.\n|\n#12 \[11-11 14:31:00\] work turn 8 · error: The model call failed: timeout\. Trying again in 30 s\.\n/)
     const work = await read({ from: '11-11 14:00', line: 'work' })
     assert.deepEqual(work.data.entries.map((e: any) => `${e.agent ?? '-'}:${e.kind}`), ['-:command', 'work:tool_call', 'work:tool_result', 'work:error'])
-    assert.match(work.text, /^Activity log, from 11-11 14:00:00, only the worker's entries and what belongs to no line: 4 entries match; /)
+    assert.match(work.text, /^Activity log, from 11-11 14:00:00, only the work line's entries and what belongs to no line: 4 entries match; /)
     const talk = await read({ from: '11-11 14:00', line: 'talk' })
     assert.deepEqual(talk.data.entries.map((e: any) => `${e.agent ?? '-'}:${e.kind}`), ['-:command', 'talk:say', 'talk:relay'])
   })
@@ -175,8 +175,8 @@ describe('read_log: paging through its own activity log', () => {
   })
 })
 
-describe('read_log: both lines can call it, and the original is found again after the history was replaced by a handoff note', () => {
-  it('After the earlier turns were replaced by a handoff note, the work line finds the result of that tool call by turn number with read_log', async () => {
+describe('read_log: both lines can call it, and the original is found again after the history was replaced by a summary', () => {
+  it('After the earlier turns were replaced by a summary, the work line finds the result of that tool call by turn number with read_log', async () => {
     const h = makeAgent({ settings: { historyTokenThreshold: 6000 } })
     h.game.handlers['world.scan'] = (p) => ({ x1: p.x1, z1: p.z1, x2: p.x2, z2: p.z2, heights: Array.from({ length: 20 }, () => Array.from({ length: 20 }, () => 64)) })
     const respond = (req: GenerateRequest) => {

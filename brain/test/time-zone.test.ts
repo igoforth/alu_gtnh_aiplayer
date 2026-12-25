@@ -161,7 +161,7 @@ describe('what the model reads follows the server zone', () => {
     assert.equal(clockTime(NOW), '10:46:40')
   })
 
-  it('the times of events, of the log and of the to-do list', () => {
+  it('the times of events, of the log and of the todo list', () => {
     process.env.TZ = 'UTC'
     useTimeZone(() => 'America/Chicago')
     const said = { type: 'chat', time: NOW, sender: 'Steve', text: 'hello' } as const

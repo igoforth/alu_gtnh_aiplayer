@@ -13,7 +13,7 @@ describe('the headline of an event', () => {
     assert.equal(headline({ type: 'worker', time: 0, kind: 'result', text: 'The iron is in the chest', turn: 1 } as AgentEvent), 'From the work line: The iron is in the chest')
   })
 
-  it('names the open items of a to-do reminder', () => {
+  it('names the open items of a todo reminder', () => {
     assert.equal(headline({ type: 'todo', time: 0, open: [{ id: 3, text: 'Fill the tank' }, { id: 4, text: 'Sort ores' }] } as AgentEvent), 'Still open: #3 Fill the tank; #4 Sort ores')
   })
 

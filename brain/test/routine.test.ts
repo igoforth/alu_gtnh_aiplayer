@@ -80,7 +80,7 @@ function endings(h: { log: { recent(after: number, limit: number): { text: strin
 describe('routines', () => {
   it('The program calls tools step by step: queries give it the data directly, and those starting a task only go on once the task is done; when all is done the model is woken once, with every step and its log', async ({ h }) => {
     const started = await start(h, TIDY, { name: 'Sort the drawers' })
-    assert.match(started, /^Routine r1 \("Sort the drawers"\) started in the background\. It may run for up to 120 minutes\. Its outcome and log come to you by themselves when it ends; there is nothing to poll for\. stop_routine stops it\.$/)
+    assert.match(started, /^Routine r1 \("Sort the drawers"\) started in the background\. It may run for up to 120 minutes\. Its outcome and log come to you by themselves when it ends\. stop_routine stops it\.$/)
     await h.agent.whenIdle()
     const turnsBefore = h.llm.requests.length
 
@@ -234,7 +234,7 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`)
   it('When it wants longer than the maximum the owner set, it gets the maximum, and the result of starting it says so truthfully', async () => {
     const h = setup({ maxWallMs: 90 * 60_000 })
     const WAIT = `await tool('go_to', { x: 5, z: 5 }); return 1`
-    assert.match(await start(h, WAIT, { minutes: 600 }), /started in the background\. It may run for 90 minutes, the longest your owner allows \(you asked for 600\)\. Its outcome and log come to you by themselves when it ends; /)
+    assert.match(await start(h, WAIT, { minutes: 600 }), /started in the background\. It may run for 90 minutes, the longest your owner allows \(you asked for 600\)\. Its outcome and log come to you by themselves when it ends\. /)
     await modelCalls(h, 'stop_routine', {}, 'Alu stop')
     assert.match(await start(h, WAIT, { minutes: 45 }, 'Alu once more'), /It may run for up to 45 minutes\./)
     await modelCalls(h, 'stop_routine', {}, 'Alu stop')

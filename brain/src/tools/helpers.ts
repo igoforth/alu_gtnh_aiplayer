@@ -22,8 +22,8 @@ export const ask: Tool = {
   name: 'ask',
   description:
     'Put a question to a helper and get its answer, for what your other tools do not answer. ' +
-    "The helper has the lookup tools and can write programs; it knows your memory and the base's methods but has not seen this conversation: write the question so it stands alone, with the names, places and numbers it turns on, and say what form you want the answer in. " +
-    'This waits for the answer and returns it. If the helper is not finished in time, the result says so and gives its id; it carries on, and its answer reaches you later as an event (helper_status shows or stops it).',
+    "The helper has not seen this conversation: write the question so it stands alone, with the names, places and numbers it turns on, and say what form you want the answer in. " +
+    'If the helper is not finished in time, the result gives its id; it carries on, and its answer reaches you as an event (helper_status shows or stops it).',
   inputSchema: obj({ question: must(str('What you want to know or have worked out, with its background.', { maxLength: ASK_MAX_CHARS })) }),
   async run(ctx, i: { question: string }) {
     if (!ctx.helpers) return fail('Helpers are not set up on this brain.')
@@ -36,9 +36,9 @@ export const ask: Tool = {
 export const startHelper: Tool = {
   name: 'start_helper',
   description:
-    'Send a part of your mind off to think one thing through by itself while you go on with the body: look things up, work something out, or design a building as a draft. ' +
-    "It starts fresh: it has your memory and the base's methods but nothing of your job or history, so the task carries the background it needs. It does not speak, act or record anything. " +
-    `This returns at once with its id. When it ends (done, failed, step limit, stopped), the last thing it wrote comes to you whole, as an event that wakes you. At most ${HELPERS_MAX} think at once.`,
+    'Send a helper to think one thing through while you go on with the body: look things up, work something out, or design a building as a draft. ' +
+    "It has nothing of your job or history: the task carries the background it needs. " +
+    `Returns at once with its id. When it ends, the last thing it wrote comes to you whole, as an event that wakes you. At most ${HELPERS_MAX} think at once.`,
   inputSchema: obj({ task: must(str('What to think through, with its background.', { maxLength: HELPER_TASK_MAX_CHARS })) }),
   async run(ctx, i: { task: string }) {
     if (!ctx.helpers) return fail('Helpers are not set up on this brain.')

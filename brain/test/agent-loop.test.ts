@@ -849,7 +849,7 @@ describe("the agent's limits and how it deals with failures", () => {
       reply("It shouldn't come to this"),
     )
     await h.settle(told('Check the state'))
-    assert.equal(h.llm.requests.length, 2, 'the worker stops in the middle of its turn when the shared limit is reached')
+    assert.equal(h.llm.requests.length, 2, 'the work line stops in the middle of its turn when the shared limit is reached')
     assertToolPairs(h.history.get().turns[0]!.messages)
 
     // The talk line can't think either: when someone speaks, the program speaks for it once
@@ -913,7 +913,7 @@ describe("the agent's limits and how it deals with failures", () => {
     }
     assert.equal(h.llm.requests.length, 5)
     assert.deepEqual(relays(h, 'trouble').map((e) => /The body's tasks have failed 6 times in a row, so the work line no longer wakes up by itself when a task fails/.test(e.detail ?? e.text)), [true])
-    assert.deepEqual(h.game.said, [], 'the worker never speaks in chat')
+    assert.deepEqual(h.game.said, [], 'the work line never speaks in chat')
 
     await h.settle(told('What happened? Try again'))
     await h.settle(taskEnded('t8', 'failed', { error: { code: 'stuck', message: 'no progress' } }))
@@ -953,7 +953,7 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     const seen = h.talk.lastUserText(3)
     assert.ok(
       seen.endsWith(
-        '[System] This turn has reached the 3-step limit per turn. You get one more step to wrap up; the turn ends after it, and anything unfinished has to wait until you are woken next time. In this step only say, whisper, share_waypoint will run (spoken in the game as usual); the text you write is still only for your owner. Any other tool you call will not run.\n' +
+        '[System] This turn has reached the 3-step limit per turn. You get one more step to wrap up; the turn ends after it. In this step only say, whisper, share_waypoint will run (spoken in the game as usual); the text you write is still only for your owner. Any other tool you call will not run.\n' +
           '[Who is talking to you] Steve spoke to you in the game chat: answer with say or whisper, not plain text.',
       ),
       seen,
@@ -1025,7 +1025,7 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     assert.equal(h.llm.requests.length, 4)
     assert.deepEqual(h.llm.requests[3]!.tools.map((x) => x.name), h.llm.requests[0]!.tools.map((x) => x.name))
     assert.ok(
-      h.llm.lastUserText(3).endsWith('[System] This turn has reached the 3-step limit per turn. You get one more step to wrap up; the turn ends after it, and anything unfinished has to wait until you are woken next time. No tools can be called in this step (any you call will not run); the text you write goes to the talk line, the same as what you leave at the end of a turn.'),
+      h.llm.lastUserText(3).endsWith('[System] This turn has reached the 3-step limit per turn. You get one more step to wrap up; the turn ends after it. No tools can be called in this step (any you call will not run); the text you write goes to the talk line, the same as what you leave at the end of a turn.'),
       h.llm.lastUserText(3),
     )
     // How the work line is doing as the talk line sees it during the wrap-up

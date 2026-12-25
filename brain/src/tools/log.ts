@@ -102,23 +102,23 @@ function entryLines(e: ActivityEntry): string {
 export const readLog: Tool = {
   name: 'read_log',
   description:
-    `Your activity log, read-only: every turn's opening message, what players said and what you said, each tool call and its result, your text, what passed between the talk line and the worker, events, errors. It is kept for the last ${LOG_KEEP_DAYS} days that have entries, so it still holds the turns that were replaced by a handover record in your history. ` +
+    `Your activity log, read-only: every turn's opening message, what players said and what you said, each tool call and its result, your text, what passed between the talk line and the work line, events, errors. It is kept for the last ${LOG_KEEP_DAYS} days that have entries, and still holds the turns a summary replaced in your history. ` +
     'Conditions combine. With a starting point (turn, from, after) you read forward from it; otherwise you get the latest entries that match. A page lists each entry on a line with the start of its detail; id reads one entry whole.',
   brief: '{turn?, turnTo?, from?, to?, query?, kinds?, id?, after?, before?}: your activity log, which still holds turns that left your history -> entries[{id, time, kind, turn, who, text, detail}]',
   inputSchema: obj({
-    turn: int('Entries of this turn (the handover record at the top of your history says which turns it replaced).', { min: 1 }),
+    turn: int('Entries of this turn (the summary at the top of your history says which turns it replaced).', { min: 1 }),
     turnTo: int('With turn: through this turn.', { min: 1 }),
     from: str('Not before this local time: "2026-11-11 14:30", "11-11 14:30", "14:30" (today), or a date.'),
     to: str('Not after this local time, written the same way.'),
     minutes: num('Only the last so many minutes.', { min: 0.1, max: 100_000 }),
     query: str('Words that must all appear (in the text, the detail or the name; case does not matter).', { maxLength: 200 }),
     kinds: arr(
-      'Only these: said (what you said in chat), heard (players, whispers, the owner\'s direct messages), tools (calls and results), relay (between the talk line and the worker), thought (your text that was not said), turns (each turn\'s opening message), events, notes (info and errors), runs (programs), calls (model-call accounting; left out unless asked).',
+      'Only these: said (what you said in chat), heard (players, whispers, the owner\'s direct messages), tools (calls and results), relay (between the talk line and the work line), thought (your text that was not said), turns (each turn\'s opening message), events, notes (info and errors), runs (programs), calls (model-call accounting; left out unless asked).',
       str(undefined, { enum: Object.keys(KIND_GROUPS) }),
       { max: 10 },
     ),
     line: str('Only the entries of one line: talk or work (plus what belongs to no line: the system, older entries). Default: both lines; each entry says whose it is.', { enum: ['talk', 'work'] }),
-    helper: str('Only the entries of one helper the talk line sent off (like "h3"): its steps, tool calls and what it handed back.', { maxLength: 12 }),
+    helper: str('Only the entries of one helper (like "h3"): its steps, tool calls and what it handed back.', { maxLength: 12 }),
     id: int('One entry whole, by its # number.', { min: 1 }),
     offset: int('With id: start this many characters into its detail (when the detail did not fit in one result).', { min: 0 }),
     after: int('Continue forward: entries after this # number.', { min: 0 }),
@@ -181,7 +181,7 @@ export const readLog: Tool = {
         i.minutes !== undefined && `the last ${i.minutes} minute(s)`,
         words.length > 0 && `containing ${words.map((w) => `"${w}"`).join(' and ')}`,
         groups.length > 0 && `kinds ${groups.join(', ')}`,
-        i.line !== undefined && `only the ${i.line === 'talk' ? 'talk line' : 'worker'}'s entries and what belongs to no line`,
+        i.line !== undefined && `only the ${i.line === 'talk' ? 'talk' : 'work'} line's entries and what belongs to no line`,
         i.helper !== undefined && `only helper ${query.helper}`,
       ) || 'everything'
 

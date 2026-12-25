@@ -716,7 +716,7 @@ const BACKGROUND = /\[(?:Recent events|Current state|最近发生的事|当前�
 const HELPER_ENDED = /Helper (h\d+), which you sent out, ([^(\n]+?) \([\s\S]*?(?:What it handed back|The last thing it wrote) \(verbatim; only you can see it\):\n([^\n]*)/
 const HELPER_ENDED_ZHO = /你派出去的子思维 (h\d+) ([^（\n]+)（[\s\S]*?(?:它交回的话|它最后写下的话)（原样，只有你看得到）：\n([^\n]*)/
 /**
- * The handoff note written by the mock model (with the sections the prompt asks for and made-up content, to see how
+ * The summary written by the mock model (with the sections the prompt asks for and made-up content, to see how
  * the panel shows it).
  */
 function handover(talk: boolean): string {
@@ -769,7 +769,7 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
   const text = textOf(last?.content)
   const afterTool = last?.role === 'tool'
   const tools: string[] = Array.isArray(req.body?.tools) ? req.body.tools.map((t: any) => t?.function?.name ?? t?.name) : []
-  // Writing a handoff note (compacting history, a trial on the panel): with the sections asked for; other calls
+  // Writing a summary (compacting history, a trial on the panel): with the sections asked for; other calls
   // without tools (testing the connection) get a sentence
   if (tools.length === 0) {
     const system = String(messages.find((m) => m.role === 'system')?.content ?? req.body?.system ?? '')
@@ -814,7 +814,7 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
     const ended = HELPER_ENDED.exec(todo) ?? HELPER_ENDED_ZHO.exec(todo)
     if (ended) return { text: `Helper ${ended[1]} ${ended[2]}: ${ended[3]}`, usage }
     if (/Helper h\d+, which you sent out|你派出去的子思维 h\d+/.test(todo)) return { text: 'That helper did not finish thinking; I can send another if you want.', usage }
-    // The owner says "note down: …": put it on the to-do list (also first when it arrives together with something
+    // The owner says "note down: …": put it on the todo list (also first when it arrives together with something
     // from the work line)
     // The owner says "quietly tell someone: …": whisper to that player in the game
     const secret = /(?:to you directly|对你说)[:：]\s*(?:quietly tell|悄悄告诉)\s*(\S+?)\s*[:：，,]\s*([^\n]+)/i.exec(todo)
@@ -843,7 +843,7 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
   const opening = [...messages].reverse().find((m) => m.role === 'user')
   const openingText = typeof opening?.content === 'string' ? opening.content : ''
   const slow = /\bslow(?:ly)?\b|慢/i.test(openingText.split(TO_HANDLE).at(-1)?.split(BACKGROUND)[0] ?? '') ? { delayMs: 6000 } : {}
-  // The to-do list woke it (it was idle with unfinished items on the list): don't act and don't leave anything (which
+  // The todo list woke it (it was idle with unfinished items on the list): don't act and don't leave anything (which
   // would wake the talk line and make it say something in chat)
   if (!afterTool && /You have stopped \(|工作清单上还有/.test(todo)) return { text: '', usage }
   if (afterTool) {
@@ -1248,7 +1248,7 @@ b.save('tricolor')`
     samplePicture = new PictureStore(DATA_DIR).save(png, blocksOfGrid(grid))
   }
   seedConversation()
-  // To-do list: a few open ones, one waiting for someone, two done, written by either side
+  // Todo list: a few open ones, one waiting for someone, two done, written by either side
   const { TodoStore } = await import('../src/store/todo.ts')
   const todoStore = new TodoStore(DATA_DIR)
   if (todoStore.list().length === 0) {

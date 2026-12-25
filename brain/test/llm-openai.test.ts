@@ -58,7 +58,7 @@ describe('the OpenAI-compatible adapter', () => {
     assert.deepEqual((after.messages as unknown[]).at(-1), { role: 'tool', tool_call_id: 'call_f', content: 'Found 1 tool.\n\n## dig_blocks (terrain)' })
   })
 
-  it('This call asks for "at least this much output" (the calls that write handoff notes): used when the configured limit is smaller or missing, while a larger configured one stays', async () => {
+  it('This call asks for "at least this much output" (the calls that write summaries): used when the configured limit is smaller or missing, while a larger configured one stays', async () => {
     for (const configured of [{ maxOutputTokens: 777 }, {}, { maxOutputTokens: 128_000 }]) await client(configured).generate(request('hi', { minOutputTokens: 30_000 }))
     assert.deepEqual(llm.requests.map((r) => r.body.max_tokens), [30_000, 30_000, 128_000])
   })

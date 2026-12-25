@@ -165,7 +165,7 @@ describe('chisel groups', () => {
     // 5 of /3 wanted: carved from 5 of /0; /0 is made by #0, 2 per round, so 3 rounds (1 left over) and 12 gravel
     const sum = await program(h, `const r = await tool('total_materials', { id: 'chisel:nucrete', meta: 3, count: 5, stock: false, recipes: [0], chisel: [{ id: 'chisel:nucrete', meta: 3, from: { id: 'chisel:nucrete', meta: 0 } }] }); return { ok: r.ok, text: r.text.split('\\n'), data: r.data }`)
     assert.deepEqual(sum.text, [
-      "For 5× Nucrete [chisel:nucrete/3]: 2 thing(s) to make in 2 wave(s) (2 named by you); 0 thing(s) NOT DECIDED. This adds up amounts by the base's methods (0 entries); it chooses no recipe.",
+      "For 5× Nucrete [chisel:nucrete/3]: 2 thing(s) to make in 2 wave(s) (2 named by you); 0 thing(s) NOT DECIDED. This adds up amounts by the base methods (0 entries); it chooses no recipe.",
       'Storage was not looked into (stock: false): everything is counted from nothing.',
       'Raw materials needed (1):',
       '- nothing in the recipe book makes it (1): 12× Gravel [minecraft:gravel]',

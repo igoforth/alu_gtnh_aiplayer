@@ -297,7 +297,7 @@ describe('controls on a screen besides the slots', () => {
 
   it('Pressing and setting are hands-on: only the work line has this tool; when the talk line calls it nothing is run and it is told truthfully to give it to the work line; in a routine it can be called as well', async ({ h }) => {
     const talk = await lineCalls(h, 'talk', 'use_control', { key: 'fluidAutoOutput' })
-    assert.deepEqual([talk.isError, talk.content], [true, 'Not done: "use_control" acts with the body or changes something in the game, and only the worker line does that; the talk line has no tool that does. To have it done, hand it over with tell_worker (say what you want done; the worker has use_control).'])
+    assert.deepEqual([talk.isError, talk.content], [true, 'Not done: "use_control" acts with the body, and only the work line does that: hand it over with tell_worker (the work line has use_control).'])
     assert.equal(h.game.callsOf('screen.press').length, 0)
     // Routine: open the GUI, see whether the switch is off, and turn it on if it is
     h.llm.enqueue(

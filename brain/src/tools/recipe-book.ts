@@ -917,7 +917,7 @@ export function findItemLocal(items: ItemTable, recipes: RecipeBook | undefined,
   const what = tip.length > 0 ? `"${tip}" in ${query.length > 0 ? `its tooltip and "${query}" in its name` : 'its tooltip'}` : `"${query}"`
   if (total === 0) {
     if (fluidPart.length > 0) return { content: [`No item matches "${query}".`, ...fluidPart].join('\n'), keepWhole: true }
-    if (tip.length > 0) return `No item has ${what} (every word must be there; a tooltip is the text a player reads hovering over the item, in Chinese here).${query.length > 0 ? ` ${matched.size} item(s) have "${tip}" in their tooltip under any name.` : ''}`
+    if (tip.length > 0) return `No item has ${what} (every word must be there; a tooltip is the text a player reads hovering over the item).${query.length > 0 ? ` ${matched.size} item(s) have "${tip}" in their tooltip under any name.` : ''}`
     // Nothing matched: list names that differ by only a character or two (misremembered or mistyped)
     const near = [...items.closest(query, 5).map((i) => `${gameName(i)} [${itemKey(i)}]`), ...(fluids?.closest(query, 5) ?? []).map(fluidLabel)]
     return `No item or fluid matches "${query}".${near.length > 0 ? ` Names one or two characters away: ${near.join(', ')}.` : ''} Try fewer or other words: part of the Chinese name, of the English name, of the id, or an ore-dictionary name such as plateSteel.`

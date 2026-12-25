@@ -137,12 +137,12 @@ describe('the list of tools the model gets', () => {
     ]
     for (const [name, input] of tried) {
       const res = await lineCalls(h, 'talk', name, input)
-      assert.deepEqual([res.isError, res.content], [true, `Not done: "${name}" acts with the body or changes something in the game, and only the worker line does that; the talk line has no tool that does. To have it done, hand it over with tell_worker (say what you want done; the worker has ${name}).`], name)
+      assert.deepEqual([res.isError, res.content], [true, `Not done: "${name}" acts with the body, and only the work line does that: hand it over with tell_worker (the work line has ${name}).`], name)
     }
     // The body did nothing at all: no task, no command, no GUI action
     for (const method of ['task.start', 'task.cancel', 'bot.command', 'screen.click', 'blueprint.put']) assert.deepEqual(h.game.callsOf(method), [], method)
     // The work line calling those of the talk line is told in the same way that they aren't its own
-    assert.equal(await fails(lineCalls(h, 'work', 'tell_worker', { text: 'Dig some dirt' })), `Not done: "tell_worker" is the talk line's tool for handing you work and stopping you; you are the worker. To tell the talk line something, use report.`)
+    assert.equal(await fails(lineCalls(h, 'work', 'tell_worker', { text: 'Dig some dirt' })), `Not done: "tell_worker" is the talk line's tool; to tell the talk line something, use report.`)
   })
 
   it("The talk line directly calls a lookup it does not have, a program or start_helper (tool, library function, old name): it isn't run, and it is told truthfully that this is a helper's and to put the question to ask; the lookups in its own list run as usual", async ({ h }) => {
@@ -160,10 +160,10 @@ describe('the list of tools the model gets', () => {
       ['list_blueprints', {}],
     ]
     for (const [name, input] of tried) {
-      assert.equal(await fails(lineCalls(h, 'talk', name, input)), `Not done: "${name}" is a helper's tool, not the talk line's. Put what you want to know to ask in plain words: a helper looks it up with ${name} and its answer comes back as that call's result.`)
+      assert.equal(await fails(lineCalls(h, 'talk', name, input)), `Not done: "${name}" is a helper's tool, not the talk line's. Put what you want to know to ask: a helper looks it up with ${name}.`)
     }
     const sending = await lineCalls(h, 'talk', 'start_helper', { task: 'Look up how steel plates are made' })
-    assert.deepEqual([sending.isError, sending.content], [true, "Not done: the talk line's way to a helper is ask: put what you want looked up or worked out as its question. When the answer takes long, the helper goes on by itself and what it hands back wakes you."])
+    assert.deepEqual([sending.isError, sending.content], [true, "Not done: the talk line's way to a helper is ask."])
     // Nothing was looked up, no program ran and nobody was sent
     for (const method of ['world.containers', 'world.scan', 'blueprint.list']) assert.deepEqual(h.game.callsOf(method), [], method)
     assert.deepEqual([h.runLogs.list().length, h.agent.helperOverview().running.length, h.helperStore.state().nextId], [0, 0, 1])
@@ -173,7 +173,7 @@ describe('the list of tools the model gets', () => {
     }
     // The work line calling ask is told which way to a helper is its own
     const mine = await lineCalls(h, 'work', 'ask', { question: 'How are steel plates made?' })
-    assert.deepEqual([mine.isError, mine.content], [true, `Not done: "ask" is the talk line's. You have the lookup tools and run_program yourself; to have something thought through while you go on with the body, send a helper with start_helper.`])
+    assert.deepEqual([mine.isError, mine.content], [true, `Not done: "ask" is the talk line's; start_helper sends a helper.`])
   })
 
   it("A work-line model that can see pictures has all three tools for pictures; one that can't has neither view_area nor view_image, and view_draft stays with only the parameters that give text; the talk line has none of the three either way", async () => {
@@ -204,7 +204,7 @@ describe('the list of tools the model gets', () => {
       assert.ok(start >= 0, 'run_program must include the library index')
       const index = run.slice(start + 1)
       // The limit went from 2000 to 2200: one more line for read_log (about 200 characters), which is how it gets
-      // back to the original records once history compaction has replaced earlier turns with a handoff note
+      // back to the original records once history compaction has replaced earlier turns with a summary
       // The limit went from 2200 to 2400: the line for total_materials grew by about 120 characters, as it now
       // expands the whole tree by the base methods and subtracts stock, and its result also has what isn't decided,
       // what is missing and the list of jobs
@@ -353,7 +353,7 @@ describe('the list of tools the model gets', () => {
   //           Added: set_base_method (about +500: the parameters ready, use, over and noTools and two sentences in
   //           the description), and the radius
   //           descriptions of find_in_containers and list_containers say that the maximum is 160 (a few dozen each).
-  //   After the to-do list: work line 54,386 in fact, limit 53,600 → 54,800; talk line 27,259 in fact, limit 26,800 →
+  //   After the todo list: work line 54,386 in fact, limit 53,600 → 54,800; talk line 27,259 in fact, limit 26,800 →
   //   27,600.
   //           Added: todo (about 890, in both lines, since both have to be able to write and change the list); about
   //           another 370 are use_item's left,
@@ -572,7 +572,7 @@ describe('library functions: not in the list, called in programs', () => {
     await h.agent.whenIdle()
 
     const direct = await modelCalls(h, 'haul_items', haul)
-    assert.deepEqual([direct.isError, direct.content], [false, 'Task t2 (haul) started. Its outcome comes to you by itself when it ends; there is nothing to poll for.'])
+    assert.deepEqual([direct.isError, direct.content], [false, 'Task t2 (haul) started. Its outcome comes to you by itself when it ends.'])
     assert.deepEqual(h.agent.status().trackedTasks, ['t2'])
   })
 
@@ -749,7 +749,7 @@ describe('what is in a blueprint (read_blueprint)', () => {
     // Like the body, sees only what is within radius blocks around the center: the chest is at (12,64,-4)
     const sees = (p: Record<string, unknown>): boolean => typeof p.x !== 'number' || Math.max(Math.abs(12 - Number(p.x)), Math.abs(64 - Number(p.y)), Math.abs(-4 - Number(p.z))) <= Number(p.radius)
     h.game.handlers['world.stock'] = (p) => !sees(p) ? { containersLookedInto: 0, items: (p.items as object[]).map((q) => ({ ...q, total: 0, places: [] })) } : ({ containersLookedInto: 1, items: (p.items as { id: string }[]).map((q) => (q.id === 'minecraft:stonebrick' ? { ...q, total: 25, places: [{ x: 12, y: 64, z: -4, container: 'Chest', count: 25 }] } : { ...q, total: 0, places: [] })) })
-    assert.deepEqual((await returned(h, example("work out a schematic's materials"))).split('\n'), ['40× Stone Bricks: carried 10, in storage 25, short 5', '1× Chest: the owner has to place these (it holds contents or settings)'])
+    assert.deepEqual((await returned(h, example("work out a blueprint's materials"))).split('\n'), ['40× Stone Bricks: carried 10, in storage 25, short 5', '1× Chest: the owner has to place these (it holds contents or settings)'])
     assert.deepEqual((await returned(h, example('算一张图纸的材料', 'blueprint.md'))).split('\n'), ['40× Stone Bricks：身上 10，仓库 25，还差 5', '1× Chest：得主人自己放（it holds contents or settings）'])
   })
 

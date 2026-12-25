@@ -82,7 +82,7 @@ describe('the roster: what is always in the list', () => {
   it('find_tools says how a found tool is reached: through use_tool, or by its own name where the model API loads it', () => {
     const call = lineToolSpecs(LINE_TOOLS.work, { canSee: false, line: 'work' }).tools.find((spec) => spec.name === FIND_TOOLS)!
     const reference = lineToolSpecs(LINE_TOOLS.work, { canSee: false, line: 'work', foundBy: 'reference' }).tools.find((spec) => spec.name === FIND_TOOLS)!
-    assert.match(call.description, /^Find a tool that is not in your tool list\. .* and you get each matching tool's description and input schema\. Then run the tool with use_tool \{name, input\}\. One lookup is enough while its result is still in the conversation\.\nTools by group:\nworld: get_status, look_around, scan_area, trace_network, find_blocks, inspect_entity\n/)
+    assert.match(call.description, /^Find a tool that is not in your tool list; .* and you get each matching tool's description and input schema\. Then run the tool with use_tool \{name, input\}\.\nTools by group:\nworld: get_status, look_around, scan_area, trace_network, find_blocks, inspect_entity\n/)
     assert.match(reference.description, /and the matching tools join your tool list: call them by name from then on/)
     assert.match(call.description, /\nterrain: flatten_area, clear_area, fill_area, dig_blocks, place_blocks\n/)
     assert.match(call.description, /\ncomputers: computer_shell, computer_edit, computer_screen\n/)
@@ -217,7 +217,7 @@ describe('the roster: in a turn', () => {
     // A loaded tool's parameters are in the list already
     await fails(modelCalls(h, 'go_to', {}), without(/input schema/))
     assert.equal(await fails(modelCalls(h, USE_TOOL, { input: {} })), 'use_tool needs "name": the name of the tool to run, and "input": that tool\'s input.')
-    await fails(modelCalls(h, USE_TOOL, { name: 'say', input: { text: 'hi' } }), /^Not done: "say" is not yours\./)
+    await fails(modelCalls(h, USE_TOOL, { name: 'say', input: { text: 'hi' } }), /^Not done: "say" is not yours: /)
     await fails(lineCalls(h, 'talk', USE_TOOL, { name: 'dig_blocks', input: { blocks: [{ x: 1, y: 64, z: 1 }] } }, 'Alu dig that'), /^Not done: "dig_blocks" acts with the body/)
     assert.equal(h.game.callsOf('task.start').length, 0)
     await fails(modelCalls(h, USE_TOOL, { name: 'fly_to_the_moon', input: {} }), /^There is no tool named "fly_to_the_moon"\. Your tools: report, .*find_tools, use_tool\. By find_tools and use_tool: get_status, /)

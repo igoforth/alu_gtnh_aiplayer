@@ -365,7 +365,7 @@ describe('Events, Wake, Routing & Volley Safety', () => {
     let step = 0
     h.talk.auto = (seen) => {
       if (step >= VOLLEY_MAX) return undefined
-      if (/The work line has stopped|Watcher/.test(seen) && !/Handed to the worker|Delivered, but/.test(seen)) {
+      if (/The work line has stopped|Watcher/.test(seen) && !/Handed to the work line|Delivered, but/.test(seen)) {
         step++
         // Fire a watcher event mid-volley: it must NOT reset the volley counter.
         h.agent.handleEvent({ type: 'watcher', time: Date.now(), id: 'w1', note: `mid ${step}`, line: 'work', reason: 'triggered' })

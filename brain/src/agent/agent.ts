@@ -514,7 +514,7 @@ function closingNote(max: number, speaking: readonly string[], who?: string): st
     speaking.length > 0
       ? _('In this step only {{tools}} will run (spoken in the game as usual); the text you write is still only for your owner. Any other tool you call will not run.', { tools: speaking.join(_(', ')) })
       : _('No tools can be called in this step (any you call will not run); the text you write goes to the talk line, the same as what you leave at the end of a turn.')
-  const note = _('[System] This turn has reached the {{max}}-step limit per turn. You get one more step to wrap up; the turn ends after it, and anything unfinished has to wait until you are woken next time. {{what}}', { max, what })
+  const note = _('[System] This turn has reached the {{max}}-step limit per turn. You get one more step to wrap up; the turn ends after it. {{what}}', { max, what })
   return `${note}${who ? `\n${who}` : ''}`
 }
 
@@ -528,7 +528,7 @@ function closingRefusal(speaking: readonly string[]): string {
   return `Not executed: this was the one closing step given at the step limit, and in it ${speaking.length > 0 ? `only ${speaking.join(', ')} run` : 'no tools run'}. The turn ended after that step.`
 }
 const BUDGET_NOTE = N_("[System] Today's model usage has reached its limit; this turn ends here.")
-const RESTART_NOTE = N_('The brain has just restarted. The events below arrived before the restart and may have been partly handled already; look at the current state first, then decide whether they still need doing.')
+const RESTART_NOTE = N_('The brain has just restarted. The events below arrived before the restart and may have been partly handled already.')
 const HALT_NOTE = N_("[System] This turn was stopped here: the body's tasks and routine have been canceled, and no more tools were run after this point.")
 /** A line as the subject of a sentence. */
 const LINE_SUBJECT: Record<LineName, string> = { talk: N_('The talk line'), work: N_('The work line') }
@@ -752,7 +752,7 @@ export class Agent {
       nextId: () => `p${this.shared.programSeq++}`,
       tools: deps.tools,
       reports: this.line === 'work',
-      toAct: this.line === 'talk' ? "Acting is the worker line's: hand the job over with tell_worker." : 'To act, start the program with start_routine.',
+      toAct: this.line === 'talk' ? "Acting is the work line's: hand the job over with tell_worker." : 'To act, start the program with start_routine.',
     })
     // Routines move the body: only the work line has them
     this.routine = deps.design && this.line === 'work'
@@ -986,7 +986,7 @@ export class Agent {
           this.handleEvent({ type: 'task_ended', time: ended.finishedAt ?? this.now(), task: ended })
         } else {
           this.tracked.delete(id)
-          this.handleEvent(this.notice(_('Task {{id}} is no longer in the task list and its outcome is unknown (it may have ended while the connection was down). Look at the current situation with task_status and get_status first.', { id })))
+          this.handleEvent(this.notice(_('Task {{id}} is no longer in the task list and its outcome is unknown (it may have ended while the connection was down).', { id })))
         }
       }
       this.persist()
@@ -1041,8 +1041,8 @@ export class Agent {
       this.quietRoutineEnd
         ? _('Your routine was still running when you were stopped, so it was stopped too (what it did is not undone; the task it was on was canceled):\n{{routine}}', { routine: text })
         : this.stopped
-          ? _('Your routine had not finished when the brain restarted, so it was stopped (what it did is not undone; the task it was on was canceled). Look at its log and the scene, then decide whether to start a new one:\n{{routine}}', { routine: text })
-          : _('The routine you started has an outcome; read it and decide what to do next (what it did is not undone):\n{{routine}}', { routine: text }),
+          ? _('Your routine had not finished when the brain restarted, so it was stopped (what it did is not undone; the task it was on was canceled):\n{{routine}}', { routine: text })
+          : _('The routine you started has an outcome (what it did is not undone):\n{{routine}}', { routine: text }),
       this.quietRoutineEnd,
     )
   }
@@ -1337,7 +1337,7 @@ export class Agent {
     const modelName = this.deps.modelName()
     const canSee = this.deps.canSeeImages()
     if (!llm) {
-      this.log.add({ kind: 'error', text: _('{{line}} has no model service available yet, so these events cannot be handled. Add one and select it under Settings → Models.', { line: t(LINE_SUBJECT[this.line]) }) })
+      this.log.add({ kind: 'error', text: _('{{line}} has no model service available yet, so these events cannot be handled.', { line: t(LINE_SUBJECT[this.line]) }) })
       if (!talk || humanTriggered) {
         await this.trouble(
           'no_model',
@@ -1590,7 +1590,7 @@ export class Agent {
           this.log.add({ kind: 'error', turn: turnId, text: _("This turn's own content is larger than the model's context, so the turn was given up.") })
         } else {
           saveTurn()
-          this.pending.unshift(this.notice(_('The last turn broke off partway through on a model interface error. Look at the current state and the tasks first, then decide whether to carry on.')))
+          this.pending.unshift(this.notice(_('The last turn broke off partway through on a model interface error.')))
         }
         return
       }
@@ -1801,7 +1801,7 @@ export class Agent {
       // model said the context is too long and compaction moved in place
       aborted: () =>
         !own
-          ? _('The handoff note being written in the background was stopped (the brain is stopping, or the model said the context was too long and it switched to compacting in place)')
+          ? _('The summary being written in the background was stopped (the brain is stopping, or the model said the context was too long and it switched to compacting in place)')
           : this.halting
             ? undefined
             : _('The brain is stopping, so this call was aborted'),
@@ -1948,7 +1948,7 @@ export class Agent {
       // line at a time)
       const tokens = this.contextTokens()
       if (tokens <= hard) return
-      this.log.add({ kind: 'info', turn: turnId, text: _('The context is about {{tokens}} tokens, more than {{share}} times the threshold ({{hard}} tokens), and the handoff note being written in the background is not done yet: this line waits for it before taking the next turn.', { tokens, share: HARD_LIMIT_SHARE, hard }) })
+      this.log.add({ kind: 'info', turn: turnId, text: _('The context is about {{tokens}} tokens, more than {{share}} times the threshold ({{hard}} tokens), and the summary being written in the background is not done yet: this line waits for it before taking the next turn.', { tokens, share: HARD_LIMIT_SHARE, hard }) })
       job.waited = true
       try {
         await Promise.race([job.done, whenAborted(signal)])
@@ -1968,7 +1968,7 @@ export class Agent {
     if (tokens <= threshold) return
     if (tokens > hard) {
       const waiting = this.now() < this.bgRetryAt ? _(' (the last background attempt failed, and it is not yet time to try again)') : ''
-      this.log.add({ kind: 'info', turn: turnId, text: _('The context is about {{tokens}} tokens, more than {{share}} times the threshold ({{hard}} tokens), and no handoff note is being written in the background{{waiting}}: compacting in place, and taking the next turn once that is done.', { tokens, share: HARD_LIMIT_SHARE, hard, waiting }) })
+      this.log.add({ kind: 'info', turn: turnId, text: _('The context is about {{tokens}} tokens, more than {{share}} times the threshold ({{hard}} tokens), and no summary is being written in the background{{waiting}}: compacting in place, and taking the next turn once that is done.', { tokens, share: HARD_LIMIT_SHARE, hard, waiting }) })
       await this.compactInPlace(llm, settings, signal, turnId)
       return
     }
@@ -2015,7 +2015,7 @@ export class Agent {
         this.log.add({
           kind: 'info',
           turn: turnId,
-          text: _('The history is over the threshold (the context is about {{tokens}} tokens): started writing {{range}} into a handoff note in the background, and this line keeps running as usual. Once written, it is swapped in before the next turn, with the turns after turn {{last}} following it unchanged.', { tokens, range: turnRange(range), last: last.id }),
+          text: _('The history is over the threshold (the context is about {{tokens}} tokens): started writing {{range}} into a summary in the background, and this line keeps running as usual. Once written, it is swapped in before the next turn, with the turns after turn {{last}} following it unchanged.', { tokens, range: turnRange(range), last: last.id }),
         })
       },
     })
@@ -2054,7 +2054,7 @@ export class Agent {
     const res = job.result
     const waitedSec = Math.round((this.now() - job.startedAt) / 1000)
     if (this.deps.history.generation() !== job.generation) {
-      this.log.add({ kind: 'info', text: _("The handoff note written in the background was not used: in the {{seconds}} s it took to write, this line's history was replaced wholesale by another path (the history was cleared, or it was compacted elsewhere), and this note was written from the history before that. The history stays as it is now, untouched.", { seconds: waitedSec }) })
+      this.log.add({ kind: 'info', text: _("The summary written in the background was not used: in the {{seconds}} s it took to write, this line's history was replaced wholesale by another path (the history was cleared, or it was compacted elsewhere), and this summary was written from the history before that. The history stays as it is now, untouched.", { seconds: waitedSec }) })
       return false
     }
     let retryMin: number | undefined
@@ -2130,25 +2130,25 @@ export class Agent {
       const partly = res.error ? _('; the rest that should have been replaced was not written ({{error}}), {{later}}', { error: res.error, later }) : ''
       this.log.add({
         kind: res.error ? 'error' : 'info',
-        text: _('{{first}}; replaced {{range}} with a handoff note ({{chars}} characters, limit {{cap}}), {{cost}}{{partly}}. {{now}}.', { first, range: turnRange(res.folded), chars: res.summary.length, cap: res.capChars ?? '?', cost, partly, now }),
+        text: _('{{first}}; replaced {{range}} with a summary ({{chars}} characters, limit {{cap}}), {{cost}}{{partly}}. {{now}}.', { first, range: turnRange(res.folded), chars: res.summary.length, cap: res.capChars ?? '?', cost, partly, now }),
         detail: res.summary,
       })
     } else if (res.action === 'dropped' && res.discarded) {
-      const kept = res.folded ? _('replaced {{range}} with a handoff note; ', { range: turnRange(res.folded) }) : ''
+      const kept = res.folded ? _('replaced {{range}} with a summary; ', { range: turnRange(res.folded) }) : ''
       this.log.add({
         kind: 'error',
-        text: _('{{first}}; the handoff note was not written ({{error}}; {{cost}}): {{kept}}dropped {{dropped}} from the history without a note (the activity log still has them). {{now}}.', { first, error: res.error ?? _('unknown reason'), cost, kept, dropped: turnRange(res.discarded), now }),
+        text: _('{{first}}; the summary was not written ({{error}}; {{cost}}): {{kept}}dropped {{dropped}} from the history without a summary (the activity log still has them). {{now}}.', { first, error: res.error ?? _('unknown reason'), cost, kept, dropped: turnRange(res.discarded), now }),
         detail: res.summary,
       })
     } else if (res.error && why === 'background') {
-      this.log.add({ kind: 'error', text: _('The handoff note written in the background failed: {{error}} ({{cost}}). The history is untouched and no turn was dropped; {{later}}, and until then it compacts in place if the context goes over {{share}} times the threshold.', { error: res.error, cost, later, share: HARD_LIMIT_SHARE }) })
+      this.log.add({ kind: 'error', text: _('The summary written in the background failed: {{error}} ({{cost}}). The history is untouched and no turn was dropped; {{later}}, and until then it compacts in place if the context goes over {{share}} times the threshold.', { error: res.error, cost, later, share: HARD_LIMIT_SHARE }) })
     } else if (res.error) {
       this.log.add({
         kind: 'error',
         text:
           why === 'panel'
-            ? _('{{first}}; it was time to write a handoff note, but it failed: {{error}} ({{cost}}). The history is untouched.', { first, error: res.error, cost })
-            : _('{{first}}; it was time to write a handoff note, but it failed: {{error}} ({{cost}}). Trying again next turn.', { first, error: res.error, cost }),
+            ? _('{{first}}; it was time to write a summary, but it failed: {{error}} ({{cost}}). The history is untouched.', { first, error: res.error, cost })
+            : _('{{first}}; it was time to write a summary, but it failed: {{error}} ({{cost}}). Trying again next turn.', { first, error: res.error, cost }),
       })
     }
     // The background note was swapped in: how long it took, how many turns this line ran meanwhile, and which new
@@ -2162,7 +2162,7 @@ export class Agent {
             : ''
       this.log.add({
         kind: 'info',
-        text: _('This handoff note was written in the background, {{seconds}} s from start to swap-in. Turns this line ran meanwhile: {{ran}}; turns added to the history meanwhile and attached after it unchanged: {{count}}{{newer}}.', { seconds: sw.waitedSec, ran: sw.ran, count: sw.newer.length, newer }),
+        text: _('This summary was written in the background, {{seconds}} s from start to swap-in. Turns this line ran meanwhile: {{ran}}; turns added to the history meanwhile and attached after it unchanged: {{count}}{{newer}}.', { seconds: sw.waitedSec, ran: sw.ran, count: sw.newer.length, newer }),
       })
     }
     // The draft it wrote before the note isn't stored in the history; it stays in the log so people can see its
@@ -2171,7 +2171,7 @@ export class Agent {
       const many = res.analysis.length > 1
       this.log.add({
         kind: 'info',
-        text: many ? _('The draft it made before writing the handoff note ({{count}} parts; not kept in the history).', { count: res.analysis.length }) : _('The draft it made before writing the handoff note (not kept in the history).'),
+        text: many ? _('The draft it made before writing the summary ({{count}} parts; not kept in the history).', { count: res.analysis.length }) : _('The draft it made before writing the summary (not kept in the history).'),
         detail: res.analysis.map((a, n) => (many ? _('[Part {{n}}]\n{{text}}', { n: n + 1, text: a }) : a)).join('\n\n'),
       })
     }
@@ -2189,7 +2189,7 @@ export class Agent {
     if (this.bg) {
       this.bg.abort.abort()
       this.bg = undefined
-      this.log.add({ kind: 'info', text: _('Stopped the handoff note being written in the background: the model says the context is too long, so compacting in place instead.') })
+      this.log.add({ kind: 'info', text: _('Stopped the summary being written in the background: the model says the context is too long, so compacting in place instead.') })
     }
     const h = this.deps.history.get()
     if (h.turns.length === 0 && h.summary.length === 0) return
@@ -2200,7 +2200,7 @@ export class Agent {
     const first = h.turns[0]
     const last = h.turns.at(-1)
     const dropped = first && last && { from: first.id, to: last.id, count: h.turns.length }
-    const note = dropped ? _('(Turns {{from}} to {{to}}, {{count}} in all, were dropped because the context was too long, and could not be written into a handoff note. The original record is still in the activity log.)', dropped) : ''
+    const note = dropped ? _('(Turns {{from}} to {{to}}, {{count}} in all, were dropped because the context was too long, and could not be written into a summary. The original record is still in the activity log.)', dropped) : ''
     this.deps.history.replace([h.summary.trim(), note].filter((x) => x.length > 0).join('\n'), [])
     if (dropped) this.log.add({ kind: 'error', text: _('The model says the context is too long, and the history (turns {{from}}–{{to}}, {{count}} in all) cannot be compacted any further, so it was dropped (the activity log still has it).', dropped) })
   }
@@ -2216,7 +2216,7 @@ export class Agent {
   async compactNow(opts: { dryRun?: boolean } = {}): Promise<CompactNowResult> {
     const dryRun = opts.dryRun === true
     const llm = this.deps.llm()
-    if (!llm) return { ok: false, reason: 'no_model', message: _('{{line}} has no model available yet, so it cannot write a handoff note', { line: t(LINE_SUBJECT[this.line]) }) }
+    if (!llm) return { ok: false, reason: 'no_model', message: _('{{line}} has no model available yet, so it cannot write a summary', { line: t(LINE_SUBJECT[this.line]) }) }
     // The background note has returned and the line is free: swap it in first (it is swapped in as soon as it
     // returns; this is a fallback), so both a trial and a real compaction below work from the replaced history
     if (!this.running) this.adoptBackground()
@@ -2232,14 +2232,14 @@ export class Agent {
           : res.error
             ? _('nothing written ({{error}})', { error: res.error })
             : _('nothing written: there are no turns to replace outside the most recent stretch')
-        this.log.add({ kind: res.error ? 'error' : 'info', text: _('Trial-wrote a handoff note for the owner (the history is untouched): {{what}}.', { what }) })
+        this.log.add({ kind: res.error ? 'error' : 'info', text: _('Trial-wrote a summary for the owner (the history is untouched): {{what}}.', { what }) })
         return compactedView(res, false)
       } finally {
         this.dryRun = undefined
       }
     }
     // At most one note is being written per line: no compaction until the background one returns
-    if (this.bg) return { ok: false, reason: 'busy', message: _('{{line}} is writing a handoff note in the background; wait for it before compacting (or pass dryRun to only try it without saving)', { line: t(LINE_SUBJECT[this.line]) }) }
+    if (this.bg) return { ok: false, reason: 'busy', message: _('{{line}} is writing a summary in the background; wait for it before compacting (or pass dryRun to only try it without saving)', { line: t(LINE_SUBJECT[this.line]) }) }
     if (this.running) return { ok: false, reason: 'busy', message: _('{{line}} is in the middle of a turn; wait for it to stop before compacting (or pass dryRun to only try it without saving)', { line: t(LINE_SUBJECT[this.line]) }) }
     // Occupy the line: no new turn starts while the note is being written
     this.running = true
@@ -2291,7 +2291,7 @@ export class Agent {
         // got
         const time = res.asked !== undefined ? `It may run for ${res.minutes} minutes, the longest your owner allows (you asked for ${res.asked}).` : `It may run for up to ${res.minutes} minutes.`
         return {
-          started: `Routine ${res.view.id} ("${res.view.name}") started in the background. ${time} Its outcome and log come to you by themselves when it ends; there is nothing to poll for. stop_routine stops it.`,
+          started: `Routine ${res.view.id} ("${res.view.name}") started in the background. ${time} Its outcome and log come to you by themselves when it ends. stop_routine stops it.`,
         }
       },
       status: () => {
@@ -2315,7 +2315,7 @@ export class Agent {
    * taken from here and passed on verbatim.
    */
   private workerAccess(links: LineLinks): NonNullable<ToolContext['worker']> {
-    const missing = 'There is no worker line on this brain.'
+    const missing = 'There is no work line on this brain.'
     return {
       tell: (text, reports) => {
         if (!links.tell) return missing

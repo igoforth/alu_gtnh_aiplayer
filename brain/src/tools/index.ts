@@ -451,25 +451,25 @@ export function otherLine(line: ToolLine, name: string): string | undefined {
   if (line === 'helper') {
     if (HELPER_TOOLS.some((t) => t.name === name) || QUERY_TOOLS.includes(name)) return undefined
     if (RECORDING.includes(name)) return `Not done: "${name}" records something, and what gets kept is for the line that sent you to decide. Put what is worth keeping in what you hand back.`
-    if (TALK_ONLY.includes(name) || SENDING.includes(name)) return `Not done: "${name}" is not a helper's: you do not speak in the game, hand work to the worker or send helpers. What you write last goes back to the line that sent you, which decides what to say, to whom, and what to do.`
+    if (TALK_ONLY.includes(name) || SENDING.includes(name)) return `Not done: "${name}" is not a helper's tool. What you write last goes back to the line that sent you.`
     if ([...WORK_TOOLS, ...LIBRARY_TOOLS, ...LEGACY_TOOLS].some((t) => t.name === name)) {
-      return `Not done: "${name}" acts with the body or changes something in the game or on the brain (publishing or deleting a draft included), and only the worker line does that, when the talk line hands it the job. Say in what you hand back what should be done.`
+      return `Not done: "${name}" acts with the body or changes something (publishing or deleting a draft included), and only the work line does that. Say in what you hand back what should be done.`
     }
     return undefined
   }
   if (line === 'talk') {
     if (TALK_TOOLS.some((t) => t.name === name) || TALK_BY_NAME.includes(name)) return undefined
-    if (name === startHelper.name) return `Not done: the talk line's way to a helper is ask: put what you want looked up or worked out as its question. When the answer takes long, the helper goes on by itself and what it hands back wakes you.`
-    if (name === runProgramTool.name || QUERY_TOOLS.includes(name)) return `Not done: "${name}" is a helper's tool, not the talk line's. Put what you want to know to ask in plain words: a helper looks it up with ${name} and its answer comes back as that call's result.`
+    if (name === startHelper.name) return `Not done: the talk line's way to a helper is ask.`
+    if (name === runProgramTool.name || QUERY_TOOLS.includes(name)) return `Not done: "${name}" is a helper's tool, not the talk line's. Put what you want to know to ask: a helper looks it up with ${name}.`
     if ([...WORK_TOOLS, ...LIBRARY_TOOLS, ...LEGACY_TOOLS].some((t) => t.name === name)) {
-      return `Not done: "${name}" acts with the body or changes something in the game, and only the worker line does that; the talk line has no tool that does. To have it done, hand it over with tell_worker (say what you want done; the worker has ${name}).`
+      return `Not done: "${name}" acts with the body, and only the work line does that: hand it over with tell_worker (the work line has ${name}).`
     }
     return undefined
   }
   if (!TALK_ONLY.includes(name)) return undefined
-  if (SPEAKING_TOOLS.includes(name)) return `Not done: "${name}" is not yours. The worker line does not speak to players; the talk line does. Tell it in the text that ends your turn, or with report (question: true when you need an answer), and it decides what to say to whom.`
-  if (name === ask.name) return `Not done: "ask" is the talk line's. You have the lookup tools and run_program yourself; to have something thought through while you go on with the body, send a helper with start_helper.`
-  return `Not done: "${name}" is the talk line's tool for handing you work and stopping you; you are the worker. To tell the talk line something, use report.`
+  if (SPEAKING_TOOLS.includes(name)) return `Not done: "${name}" is not yours: the talk line speaks to players. Tell it in the text that ends your turn, or with report.`
+  if (name === ask.name) return `Not done: "ask" is the talk line's; start_helper sends a helper.`
+  return `Not done: "${name}" is the talk line's tool; to tell the talk line something, use report.`
 }
 
 /**

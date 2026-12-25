@@ -128,10 +128,10 @@ export async function startTask(
   // The body's response always reports queued, even when it starts right away; so the wording goes by "how it was
   // started" and not by the state in the response.
   if (mode === 'append') {
-    return `Task ${t.id} (${t.type}) added to the end of your queue. The outcome of each task comes to you by itself when it ends.`
+    return `Task ${t.id} (${t.type}) added to the end of your queue. Its outcome comes to you by itself when it ends.`
   }
   const dropped = replaced.length > 0 ? ` It replaced ${replaced.length} earlier task(s): ${replaced.join(', ')}.` : ''
-  return `Task ${t.id} (${t.type}) started.${dropped} Its outcome comes to you by itself when it ends; there is nothing to poll for.`
+  return `Task ${t.id} (${t.type}) started.${dropped} Its outcome comes to you by itself when it ends.`
 }
 
 /**
@@ -238,7 +238,7 @@ export const followPlayer: Tool = {
 export const goHome: Tool = {
   name: 'go_home',
   description:
-    'Teleport to one of your homes with /home (task). The fastest way to travel far. Homes are set with run_command ("sethome <name>"). Fails with "invalid" if there is no home of that name.',
+    'Teleport to one of your homes with /home (task). Homes are set with run_command ("sethome <name>"). Fails with "invalid" if there is no home of that name.',
   inputSchema: obj({ name: must(str('Home name.')), queue }),
   run: starts('home', (i: { name: string; queue?: boolean }) => ({ name: i.name }), (i) => badHomeName(i.name)),
 }
@@ -253,7 +253,7 @@ export const goHome: Tool = {
 export const runCommand: Tool = {
   name: 'run_command',
   description:
-    'Run one server command as yourself and get what the server replies. An allow list on the game server decides which commands a bot may run; one that is not on it is refused, and the result says so. Examples: "sethome base", "home list", "team join <team>" (travel and failures manuals).',
+    'Run one server command as yourself and get what the server replies. An allow list on the game server decides which commands a bot may run. Examples: "sethome base", "home list", "team join <team>" (travel and failures manuals).',
   inputSchema: obj({ command: must(str('The command line, without the leading "/", e.g. "sethome base".', { maxLength: COMMAND_MAX_CHARS + 1 })) }),
   async run(ctx, i: { command: string }): Promise<ToolResult> {
     const command = i.command.trim().replace(/^\/+\s*/, '')
@@ -315,7 +315,7 @@ export const setHome: Tool = {
 export const joinTeam: Tool = {
   name: 'join_team',
   description:
-    'Join a ServerUtilities team that has invited you (/team join). Being on your owner\'s team is what lets you dig, build and open chests inside their protected claim. The team owner must invite you first with "/team status <your name> invited".',
+    'Join a ServerUtilities team that has invited you (/team join). Members of your owner\'s team can dig, build and open chests inside its claim. The team owner invites you with "/team status <your name> invited".',
   inputSchema: obj({ team: must(str('Team id, as the owner tells you.', { maxLength: 35 })) }),
   async run(ctx, i: { team: string }) {
     if (!TEAM_ID_RE.test(i.team)) return fail('team ids may only contain letters, digits, _ and -')

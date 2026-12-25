@@ -49,7 +49,7 @@ it('the work line and an actual helper the talk line asks can construct and solv
   await waitFor('helper completed its native calculation', () => h.agent.helperOverview().recent.find((row) => row.id === 'h1'), 15_000)
   await h.agent.whenIdle()
   const refused = await lineCalls(h, 'talk', 'run_program', { code: PROGRAM })
-  assert.deepEqual([refused.isError, refused.content], [true, `Not done: "run_program" is a helper's tool, not the talk line's. Put what you want to know to ask in plain words: a helper looks it up with run_program and its answer comes back as that call's result.`])
+  assert.deepEqual([refused.isError, refused.content], [true, `Not done: "run_program" is a helper's tool, not the talk line's. Put what you want to know to ask: a helper looks it up with run_program.`])
   const records = await planner.list()
   assert.equal(records.total, 2)
   assert.equal(new Set(records.items.map((row) => row.id)).size, 2)

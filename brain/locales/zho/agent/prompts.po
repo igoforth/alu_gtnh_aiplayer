@@ -43,10 +43,10 @@ msgstr "（现在一条都还没记。）"
 msgid "(Nothing remembered yet)"
 msgstr "（还没有记下任何东西）"
 
-msgid "(Turn {{turn}} was discarded because the history had grown too long; no handoff note could be written for it at the time. The original record is still in the activity log.)"
+msgid "(Turn {{turn}} was discarded because the history had grown too long; no summary could be written for it at the time. The original record is still in the activity log.)"
 msgstr "（第 {{turn}} 轮到第 {{turn}} 轮共 1 轮因为太长被丢弃了，当时没能写成交接记录。原始记录还在活动日志里。）"
 
-msgid "(Turns {{from}} to {{to}}, {{n}} turns in all, were discarded because the history had grown too long; no handoff note could be written for them at the time. The original records are still in the activity log.)"
+msgid "(Turns {{from}} to {{to}}, {{n}} turns in all, were discarded because the history had grown too long; no summary could be written for them at the time. The original records are still in the activity log.)"
 msgstr "（第 {{from}} 轮到第 {{to}} 轮共 {{n}} 轮因为太长被丢弃了，当时没能写成交接记录。原始记录还在活动日志里。）"
 
 msgid ", from {{source}}"
@@ -106,14 +106,14 @@ msgstr "干活线来话：{{text}}"
 msgid "How each kind of job is done and how to use the tools and programs are written in the manuals, not here; read them with read_manual. For drawing drafts, see the design manual; for calling tools from a program, see the routines manual."
 msgstr "各类活具体怎么做、工具和程序怎么用写在手册里，这里没有；用 read_manual 读。画草稿看 design，程序里调工具看 routines。"
 
-msgid "How each kind of job is done and how to use the tools and programs are written in the manuals, not here; read them with read_manual. For drawing drafts, see the design manual; for what a program can use and how it calls tools, see the programs manual."
-msgstr "各类活具体怎么做、工具和程序怎么用写在手册里，这里没有；用 read_manual 读。画草稿看 design，程序里能用什么、怎么调工具看 programs。"
+msgid "How each kind of job is done and how to use the tools and programs is written in the manuals; read one with read_manual."
+msgstr "各类活具体怎么做、工具和程序怎么用写在手册里；用 read_manual 读。"
 
-msgid "How each kind of job is done is written in the manuals, and the work line reads them itself before it acts. When you need to answer questions about such things, or want to give the work line clearer instructions, you can read them with read_manual."
-msgstr "各类活具体怎么做写在手册里，干活线动手之前会自己看。你要回答这类问题、或者想把事交代得更清楚时，可以用 read_manual 读。"
+msgid "How each kind of job is done is written in the manuals. Before one of the kinds of job below, read its manual with read_manual, unless \"Current state\" says its text is still in this conversation."
+msgstr "各类活具体怎么做都写在手册里。要做下面某一类事之前，对应的手册先用 read_manual 看完再动手，除非“当前状态”里写着它的内容还在这段对话里。"
 
-msgid "How each kind of job is done is written in the manuals, not here. Before one of the kinds of things below, read its manual with read_manual, unless \"Current state\" says its text is still in this conversation."
-msgstr "各类活具体怎么做都写在手册里，这里没有。要做下面某一类事之前，对应的手册先用 read_manual 看完再动手，除非“当前状态”里写着它的内容还在这段对话里。"
+msgid "How each kind of job is done is written in the manuals; read one with read_manual."
+msgstr "各类活具体怎么做写在手册里；用 read_manual 读。"
 
 msgid "How each kind of part is made (1 entry, by ore dictionary prefix):"
 msgstr "一类零件怎么做（1 条，写的是矿辞前缀）："

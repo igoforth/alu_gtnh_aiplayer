@@ -30,7 +30,7 @@ describe('limits from the context window', () => {
       // The transcript the note is written from, the note it merges into and its reply fit one request (characters ÷ 3)
       assert.ok(limits.segmentChars / 3 + summaryCap(limits.historyTokenThreshold, false) / 3 + limits.summaryOutputTokens <= window)
     }
-    // The handoff note shrinks with the threshold: 20,000 characters at the default, less in a small window
+    // The summary shrinks with the threshold: 20,000 characters at the default, less in a small window
     assert.deepEqual([summaryCap(240_000, false), summaryCap(k64.historyTokenThreshold, false), summaryCap(k32.historyTokenThreshold, false)], [20_000, 17_971, 8370])
     // A configured limit below what the window allows is kept; the model's own output limit is the room for the reply
     assert.equal(windowLimits(64_000, { historyTokenThreshold: 20_000, toolResultMaxChars: 5000 }).historyTokenThreshold, 20_000)

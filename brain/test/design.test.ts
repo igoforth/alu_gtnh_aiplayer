@@ -125,7 +125,7 @@ describe('designing with a program', () => {
       'B.B',
       'B.B',
       'BBB',
-      'Check the design, then tell your owner what it looks like, what it needs and where you would build it. Publish it with publish_draft only after they agree.',
+      'Check the design, then tell your owner what it looks like, what it needs and where you would build it.',
     ])
     // The draft is on the brain's side; the game received nothing
     assert.deepEqual(s.game.calls, [])

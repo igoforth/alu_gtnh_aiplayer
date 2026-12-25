@@ -69,9 +69,9 @@ describe('feedback book: submitting', () => {
     assert.deepEqual([c.recentTools[0]!.tool, c.recentTools[0]!.input, c.recentTools[0]!.isError], ['find_item', '{"query":"stone bricks"}', true])
     assert.match(c.recentTools[0]!.result, /^internal: NullPointerException in ItemSearch/)
 
-    // The model learns that it was noted and nobody will answer; it goes on and leaves what people should know to the
+    // The model learns that it was noted; it goes on and leaves what people should know to the
     // talk line; the owner sees in the conversation log that an entry was recorded
-    assert.match(h.llm.lastUserText(2), /^Noted as f1\. Nobody will answer it: carry on with what you were doing/)
+    assert.match(h.llm.lastUserText(2), /^Noted as f1\.$/)
     assert.deepEqual(sentToTalk(h), ['Not enough stone bricks, and the item lookup failed too, so I stop for now'])
     assert.ok(h.log.recent(0, 100).some((e) => e.kind === 'info' && e.text === `It added an entry to the feedback book (f1): ${REPORT.title}`))
   })

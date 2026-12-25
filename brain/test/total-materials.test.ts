@@ -76,11 +76,11 @@ function setup(init: Parameters<typeof installBase>[1] = {}) {
   return { game, world, run, total, teach, reexport, limit: (chars: number) => (cap = chars) }
 }
 
-describe("total_materials: expanding the whole tree by the base's methods", () => {
+describe("total_materials: expanding the whole tree by the base methods", () => {
   it('The base\'s methods are still empty and "what does making a copter blade need" is asked without recipe numbers: what has a single recipe follows it, what has a choice isn\'t expanded and its ways are laid out; the stock is used first, and what is in chests with a hopper attached is counted separately and not included', async ({ s }) => {
     const res = await s.total({ ...P.blades })
     assert.deepEqual(res.lines, [
-      "For 1× Copter Blades [adventurebackpack:backpackComponent/6]: 2 thing(s) to make in 2 wave(s) (2 with only one recipe); 2 thing(s) NOT DECIDED — the tree stops at them. This adds up amounts by the base's methods (0 entries); it chooses no recipe.",
+      "For 1× Copter Blades [adventurebackpack:backpackComponent/6]: 2 thing(s) to make in 2 wave(s) (2 with only one recipe); 2 thing(s) NOT DECIDED — the tree stops at them. This adds up amounts by the base methods (0 entries); it chooses no recipe.",
       LOOKED,
       UNDECIDED_HEAD.replace('{n}', '2'),
       // 4 shafts take 36 steel ingots, storage has 20, 16 are missing; steel ingots can be made in two ways (the page
@@ -148,11 +148,11 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.equal(res.lines.includes(AUTOMATED), false)
   })
 
-  it("Making 3 blades after the owner taught a few entries: everything goes to the end by the base's methods, and each step says which entry decided it; jobs are in batches by order and grouped by way, and machines with a recorded purpose come with where their materials go in and products come out; only the part the stock lacks is worked out further", async ({ s }) => {
+  it("Making 3 blades after the owner taught a few entries: everything goes to the end by the base methods, and each step says which entry decided it; jobs are in batches by order and grouped by way, and machines with a recorded purpose come with where their materials go in and products come out; only the part the stock lacks is worked out further", async ({ s }) => {
     await s.teach()
     const res = await s.total({ ...P.blades, count: 3 })
     assert.deepEqual(res.lines, [
-      "For 3× Copter Blades [adventurebackpack:backpackComponent/6]: 7 thing(s) to make in 6 wave(s) (5 by the base's methods, 2 with only one recipe); 1 thing(s) NOT DECIDED — the tree stops at them. This adds up amounts by the base's methods (4 entries); it chooses no recipe.",
+      "For 3× Copter Blades [adventurebackpack:backpackComponent/6]: 7 thing(s) to make in 6 wave(s) (5 by the base methods, 2 with only one recipe); 1 thing(s) NOT DECIDED — the tree stops at them. This adds up amounts by the base methods (4 entries); it chooses no recipe.",
       LOOKED,
       UNDECIDED_HEAD.replace('{n}', '1'),
       // 12 shafts take 108 steel ingots, storage has 20, and the missing 88 go by the blast furnace according to the
@@ -178,7 +178,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
       `  - #${R.smeltDark} × 4 → 4× Dark Steel [EnderIO:itemAlloy/6] [base order: 工业高炉]`,
       'Wave 3 — these take things made in wave 2 (or earlier):',
       '- 卷板机 (1 job(s)) — CAN RUN NOW on Basic Bending Machine at (16,64,-8) LV',
-      `  Basic Bending Machine at (16,64,-8) LV — base's methods: only presses plates; feed: (16,65,-8); collect: (17,64,-8); do not touch: leave the circuit alone (your owner, ${DAY})`,
+      `  Basic Bending Machine at (16,64,-8) LV — base methods: only presses plates; feed: (16,65,-8); collect: (17,64,-8); do not touch: leave the circuit alone (your owner, ${DAY})`,
       `  - #${R.bendDark} × 4 → 4× Dark Steel Plate [gregtech:gt.metaitem.01/17364] [base method part:plate]`,
       'Wave 4 — these take things made in wave 3 (or earlier):',
       `- 有序合成 (1 job(s)) — ${TABLE}`,
@@ -205,12 +205,12 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     )
   })
 
-  it("Recipes named this time come before the base's methods; stock: false counts from nothing (what is in storage isn't deducted either, and tools not at hand become something to decide too)", async ({ s }) => {
+  it("Recipes named this time come before the base methods; stock: false counts from nothing (what is in storage isn't deducted either, and tools not at hand become something to decide too)", async ({ s }) => {
     await s.teach()
     // Steel ingots name the furnace recipe, dark steel ingots the one with oxygen, dark steel dust mixing by hand (2
     // per round)
     const named = await s.total({ ...P.blades, count: 3, recipes: [R.furnaceSteel, R.smeltDarkOxygen, R.handMixDark] })
-    assert.match(named.lines[0]!, /7 thing\(s\) to make in 6 wave\(s\) \(2 by the base's methods, 3 named by you, 2 with only one recipe\); 1 thing\(s\) NOT DECIDED/)
+    assert.match(named.lines[0]!, /7 thing\(s\) to make in 6 wave\(s\) \(2 by the base methods, 3 named by you, 2 with only one recipe\); 1 thing\(s\) NOT DECIDED/)
     const job = (res: Awaited<ReturnType<typeof s.total>>, recipe: number) => res.lines.find((line) => line.startsWith(`  - #${recipe} `))
     assert.equal(job(named, R.furnaceSteel), `  - #${R.furnaceSteel} × 88 → 88× Steel Ingot [gregtech:gt.metaitem.01/11305]; 20 more come from storage [named by you] — takes NOT DECIDED: Steel Dust`)
     assert.equal(job(named, R.handMixDark), `  - #${R.handMixDark} × 2 → 4× Dark Steel Dust [gregtech:gt.metaitem.01/2364] [named by you]`)
@@ -220,7 +220,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     // The fluid a named recipe needs and a way for which the base has no machine are both under the missing abilities
     assert.deepEqual(named.lines.slice(named.lines.indexOf('Missing capability:') + 1, named.lines.indexOf('Missing capability:') + 3), [
       `- 烧制, 1 of its 1 job(s) (#${R.furnaceSteel}): no such machine within 112 blocks`,
-      "- fluids to supply (a fluid is made only by a recipe you name or one the base's methods record for it): 4000 mB 氧 [fluid oxygen] (no machine tank here holds any that can be read)",
+      "- fluids to supply (a fluid is made only by a recipe you name or one the base methods record for it): 4000 mB 氧 [fluid oxygen] (no machine tank here holds any that can be read)",
     ])
 
     const zero = await s.total({ ...P.blades, count: 3, stock: false })
@@ -254,7 +254,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     const oxygen = await s.total({ ...P.blades, count: 3, recipes: [R.smeltDarkOxygen] })
     assert.deepEqual(lacking(oxygen), [
       `- 压模机, 1 of its 1 job(s) (#${R.shaft}): no such machine within 112 blocks`,
-      "- fluids to supply (a fluid is made only by a recipe you name or one the base's methods record for it): 4000 mB 氧 [fluid oxygen] (tanks here hold 8000 mB in Electric Blast Furnace at (-5,64,9) HV)",
+      "- fluids to supply (a fluid is made only by a recipe you name or one the base methods record for it): 4000 mB 氧 [fluid oxygen] (tanks here hold 8000 mB in Electric Blast Furnace at (-5,64,9) HV)",
       `- needed at hand but not used up, one of each, none in storage: ${SCREWDRIVER}`,
     ])
     // That group in the list of jobs states the same fact
@@ -267,7 +267,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     const alt = [{ f: 'argon', name: '氩', mb: 500 }, { f: 'oxygen', name: '氧', mb: 1000 }]
     s.reexport(RECIPES.map((r, n) => (n === R.smeltDarkOxygen ? { ...r, fin: [{ ...alt[0]!, alt }] } : r)) as Record<string, unknown>[])
     const res = await s.total({ ...P.blades, count: 3, recipes: [R.smeltDarkOxygen] })
-    assert.ok(res.lines.includes("- fluids to supply (a fluid is made only by a recipe you name or one the base's methods record for it): any one of: 2000 mB 氩 [fluid argon] or 4000 mB 氧 [fluid oxygen] (tanks here hold 8000 mB 氧 in Electric Blast Furnace at (-5,64,9) HV)"), res.text)
+    assert.ok(res.lines.includes("- fluids to supply (a fluid is made only by a recipe you name or one the base methods record for it): any one of: 2000 mB 氩 [fluid argon] or 4000 mB 氧 [fluid oxygen] (tanks here hold 8000 mB 氧 in Electric Blast Furnace at (-5,64,9) HV)"), res.text)
     assert.deepEqual(res.data.fluids, [{ fluid: 'argon', name: '氩', mb: 2000, alt: [{ fluid: 'argon', name: '氩', mb: 2000 }, { fluid: 'oxygen', name: '氧', mb: 4000 }] }])
   })
 
@@ -308,7 +308,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.match(res.lines[0]!, /^For 3× Copter Blades \[adventurebackpack:backpackComponent\/6\]: 4 thing\(s\) to make in 4 wave\(s\)/)
     assert.deepEqual(res.lines.slice(res.lines.indexOf('Raw materials needed (5):'), res.lines.indexOf('Raw materials needed (5):') + 3), [
       'Raw materials needed (5):',
-      "- taken ready-made, by the base's methods (2): 108× Steel Ingot [gregtech:gt.metaitem.01/11305] [ready:ingotSteel], 4× Dark Steel [EnderIO:itemAlloy/6] [ready:ingot]",
+      "- taken ready-made, by the base methods (2): 108× Steel Ingot [gregtech:gt.metaitem.01/11305] [ready:ingotSteel], 4× Dark Steel [EnderIO:itemAlloy/6] [ready:ingot]",
       '- nothing in the recipe book makes it (3): 9× Steel Screw [gregtech:gt.metaitem.01/27305], 3× Steel Gear [gregtech:gt.metaitem.02/31305], 1× Extruder Shape (Rod) [gregtech:gt.metaitem.01/32351]',
     ])
     assert.deepEqual(res.data.missing.filter((m: any) => m.why === 'ready').map((m: any) => [m.name, m.count]), [['Steel Ingot', 108], ['Dark Steel', 4]])
@@ -316,7 +316,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     // Asked for steel ingots themselves: goes on as usual (by the blast furnace according to the general order, with
     // steel dust undecided)
     const ingot = await s.total({ ...P.steelIngot, count: 5, stock: false })
-    assert.match(ingot.lines[0]!, /: 1 thing\(s\) to make in 1 wave\(s\) \(1 by the base's methods\); 1 thing\(s\) NOT DECIDED/)
+    assert.match(ingot.lines[0]!, /: 1 thing\(s\) to make in 1 wave\(s\) \(1 by the base methods\); 1 thing\(s\) NOT DECIDED/)
     assert.equal(ingot.lines.at(-1), `  - #${R.smeltSteel} × 5 → 5× Steel Ingot [gregtech:gt.metaitem.01/11305] [base order: 工业高炉] — takes NOT DECIDED: Steel Dust`)
   })
 
@@ -361,7 +361,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
       'Jobs, 7, by when they can start and by way (jobs 4–7 of 7; data has all of them):',
       'Wave 3 — these take things made in wave 2 (or earlier):',
       '- 卷板机 (1 job(s)) — CAN RUN NOW on Basic Bending Machine at (16,64,-8) LV',
-      `  Basic Bending Machine at (16,64,-8) LV — base's methods: only presses plates; feed: (16,65,-8); collect: (17,64,-8); do not touch: leave the circuit alone (your owner, ${DAY})`,
+      `  Basic Bending Machine at (16,64,-8) LV — base methods: only presses plates; feed: (16,65,-8); collect: (17,64,-8); do not touch: leave the circuit alone (your owner, ${DAY})`,
       `  - #${R.bendDark} × 4 → 4× Dark Steel Plate [gregtech:gt.metaitem.01/17364] [base method part:plate]`,
     ])
     assert.equal(rest.lines.at(-1), `  - #${R.blades} × 3 → 3× Copter Blades [adventurebackpack:backpackComponent/6] [only recipe]`)
@@ -379,7 +379,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.equal(res.data.summary.stock, 'unknown')
   })
 
-  it("A recipe recorded in the base's methods is gone from the re-exported recipe book: it says truthfully which entry is void and what it was, and the thing goes on by the rules after it", async ({ s }) => {
+  it("A recipe recorded in the base methods is gone from the re-exported recipe book: it says truthfully which entry is void and what it was, and the thing goes on by the rules after it", async ({ s }) => {
     await s.teach()
     // A new book: one more at the front (so all numbers changed), the dark steel plate recipe for the die (shaft) is
     // gone and only the titanium one is left
@@ -387,7 +387,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     const res = await s.total({ ...P.blades })
     assert.equal(
       res.lines[2],
-      "Recorded in the base's methods but no longer in the recipe book (set_base_method records it anew, or removes it): Extruder Shape (Shaft) — it was 有序合成: 4× Dark Steel Plate + 1× Extruder Shape (Rod) + any craftingToolHardHammer (e.g. Hammer) (not used up) → 1× Extruder Shape (Shaft) [key thing:miscutils:MU-metaitem.01/32040]",
+      "Recorded in the base methods but no longer in the recipe book (set_base_method records it anew, or removes it): Extruder Shape (Shaft) — it was 有序合成: 4× Dark Steel Plate + 1× Extruder Shape (Rod) + any craftingToolHardHammer (e.g. Hammer) (not used up) → 1× Extruder Shape (Shaft) [key thing:miscutils:MU-metaitem.01/32040]",
     )
     // The die (shaft) has only one recipe now (titanium plates), so there is no choice; its number is a new one (one
     // fewer and one more, so it happens to be the same)
@@ -412,7 +412,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
   it("The target itself has no recipe, the recipes named form a circle, or the target isn't clear: each is said for what it is without guessing; when storage has enough, nothing is missing", async ({ s }) => {
     await s.teach()
     assert.deepEqual((await s.total({ ...P.steelGear })).lines, [
-      "For 1× Steel Gear [gregtech:gt.metaitem.02/31305]: 0 thing(s) to make; 0 thing(s) NOT DECIDED. This adds up amounts by the base's methods (4 entries); it chooses no recipe.",
+      "For 1× Steel Gear [gregtech:gt.metaitem.02/31305]: 0 thing(s) to make; 0 thing(s) NOT DECIDED. This adds up amounts by the base methods (4 entries); it chooses no recipe.",
       LOOKED,
       'Nothing is expanded: no recipe is settled for the target itself — nothing in the recipe book makes it.',
       'Raw materials still missing after storage (1):',
@@ -424,7 +424,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.deepEqual([(await s.total({ id: 'x', fluid: 'y' })).text, (await s.total({})).text], Array(2).fill('Give exactly one target: "id" (an item) or "fluid" (a fluid; "count" is then mB).'))
     // 2 steel plates: by "plates go by the bending machine", and storage has the 2 steel ingots
     assert.deepEqual((await s.total({ ...P.steelPlate, count: 2 })).lines, [
-      "For 2× Steel Plate [gregtech:gt.metaitem.01/17305]: 1 thing(s) to make in 1 wave(s) (1 by the base's methods); 0 thing(s) NOT DECIDED. This adds up amounts by the base's methods (4 entries); it chooses no recipe.",
+      "For 2× Steel Plate [gregtech:gt.metaitem.01/17305]: 1 thing(s) to make in 1 wave(s) (1 by the base methods); 0 thing(s) NOT DECIDED. This adds up amounts by the base methods (4 entries); it chooses no recipe.",
       LOOKED,
       'No raw material is missing: storage covers them.',
       'Used from storage (1): 2× Steel Ingot [gregtech:gt.metaitem.01/11305] (there are 20 at (12,64,-4))',
@@ -432,7 +432,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
       'Jobs, 1, by when they can start and by way:',
       'Wave 1 — these take only raw materials and what is in storage:',
       '- 卷板机 (1 job(s)) — CAN RUN NOW on Basic Bending Machine at (16,64,-8) LV',
-      `  Basic Bending Machine at (16,64,-8) LV — base's methods: only presses plates; feed: (16,65,-8); collect: (17,64,-8); do not touch: leave the circuit alone (your owner, ${DAY})`,
+      `  Basic Bending Machine at (16,64,-8) LV — base methods: only presses plates; feed: (16,65,-8); collect: (17,64,-8); do not touch: leave the circuit alone (your owner, ${DAY})`,
       `  - #${R.bendSteel} × 2 → 2× Steel Plate [gregtech:gt.metaitem.01/17305] [base method part:plate]`,
     ])
   })

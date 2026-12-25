@@ -206,8 +206,8 @@ export function worldChangeNote(change: WorldChange): string {
   const body = _("Your body is this world's: check where it is and what it carries before acting. Manuals hold in every world; coordinates in an older manual are from the world it was written in.")
   const head = _('The game server has loaded a different world: you are now in "{{world}}", and your last session was in "{{from}}".', vars)
   const rest = change.beenHere
-    ? _('You have been in "{{world}}" before. These are back as you left them: your memory, to-do list, reminders and conversations, the base methods with their locations and setups, and the owner\'s rules for this world. Places and machines you know from "{{from}}" are not here.', vars)
-    : _('You have not been in "{{world}}" before. These start empty here: your memory, to-do list, reminders and conversations, and the base methods with their locations and setups; the owner\'s rules for this world are theirs to write. Places and machines you know from "{{from}}" are not here, and what you kept for "{{from}}" is there again when that world is loaded.', vars)
+    ? _('You have been in "{{world}}" before. These are back as you left them: your memory, todo list, reminders and conversations, the base methods with their locations and setups, and the owner\'s rules for this world. Places and machines you know from "{{from}}" are not here.', vars)
+    : _('You have not been in "{{world}}" before. These start empty here: your memory, todo list, reminders and conversations, and the base methods with their locations and setups; the owner\'s rules for this world are theirs to write. Places and machines you know from "{{from}}" are not here, and what you kept for "{{from}}" is there again when that world is loaded.', vars)
   return `${head} ${rest} ${body}`
 }
 
@@ -827,23 +827,23 @@ export class Lines {
     this.work.handleEvent(ev, spinning ? { background: true } : {})
     const listening =
       heard === 'all'
-        ? `Every report on this job wakes you${reports === undefined ? ' (as chosen earlier)' : ''}, until the worker has stopped or a tell_worker says reports: "questions".`
+        ? `Every report on this job wakes you${reports === undefined ? ' (as chosen earlier)' : ''}, until the work line has stopped or a tell_worker says reports: "questions".`
         : 'Only its questions and what it leaves when it has stopped wake you; plain reports are background.'
-    if (spinning) return `Delivered, but it does not wake the worker. ${SPINNING} ${listening}`
+    if (spinning) return `Delivered, but it does not wake the work line. ${SPINNING} ${listening}`
     const when = before.model.outage
-      ? `The worker's model interface is failing (${before.model.outage.lastError}); it takes this up when the interface works again.`
+      ? `The work line's model interface is failing (${before.model.outage.lastError}); it takes this up when the interface works again.`
       : before.turn
-        ? `The worker is in the middle of turn ${before.turn.id} (${before.turn.steps} step(s) done); it sees this at its next step.`
+        ? `The work line is in the middle of turn ${before.turn.id} (${before.turn.steps} step(s) done); it sees this at its next step.`
         : beforePeek.trackedTasks.length > 0 || beforePeek.routine?.status === 'running'
-          ? `The worker was not thinking (it is waiting for ${beforePeek.routine?.status === 'running' ? `its routine ${beforePeek.routine.id}` : `its task ${beforePeek.trackedTasks.join(', ')}`} to end) and takes this up now.`
-          : 'The worker was idle and starts on it now.'
+          ? `The work line was not thinking (it is waiting for ${beforePeek.routine?.status === 'running' ? `its routine ${beforePeek.routine.id}` : `its task ${beforePeek.trackedTasks.join(', ')}`} to end) and takes this up now.`
+          : 'The work line was idle and starts on it now.'
     const quotes =
       said.length > 0
         ? `Attached verbatim: ${said.length} line(s) said to you this turn, with where the speakers stood.`
         : saidBefore
           ? 'What was said to you this turn went with your earlier tell_worker; it was not attached again.'
           : 'Nothing was attached: no one spoke to you this turn.'
-    return `Handed to the worker. ${when} ${quotes}${waiting ? ' It was waiting for an answer from you; this is what it gets.' : ''} ${SELF_WAKE} ${listening}`
+    return `Handed to the work line. ${when} ${quotes}${waiting ? ' It was waiting for an answer from you; this is what it gets.' : ''} ${SELF_WAKE} ${listening}`
   }
 
   /**
@@ -930,15 +930,15 @@ export class Lines {
   /** The result of stop_work as the talk line reads it. */
   private stopText(res: StopResult): string {
     const parts = [
-      res.turn ? `The worker was interrupted in turn ${res.turn.id} at step ${res.turn.step}; the tool calls it had not yet made were not made.` : 'The worker was idle (no turn was running).',
+      res.turn ? `The work line was interrupted in turn ${res.turn.id} at step ${res.turn.step}; the tool calls it had not yet made were not made.` : 'The work line was idle (no turn was running).',
       res.routine !== undefined ? `Routine ${res.routine} was stopped.` : 'No routine was running.',
       res.error !== undefined
         ? `The body's tasks could NOT be canceled: ${res.error}. They may still be running.`
         : res.tasks.length > 0
           ? `${res.tasks.length} task(s) of the body were canceled (${res.tasks.join(', ')}); what they had already done stays done.`
           : 'The body had no running or queued task.',
-      ...(res.dropped > 0 ? [`${res.dropped} event(s) the worker had not handled yet were set aside (it can still see them as background).`] : []),
-      'The worker has been told it was stopped, with your reason and what was said to you this turn. It does nothing more until something new reaches it, such as a tell_worker.',
+      ...(res.dropped > 0 ? [`${res.dropped} event(s) the work line had not handled yet were set aside (it can still see them as background).`] : []),
+      'The work line has been told it was stopped, with your reason and what was said to you this turn. It does nothing more until something new reaches it, such as a tell_worker.',
     ]
     return `${res.error !== undefined ? 'Stopped in part.' : 'Stopped.'} ${parts.join(' ')}`
   }
@@ -977,10 +977,10 @@ export class Lines {
     this.saveLinks({ ...this.links, ...(kind === 'question' ? { waiting: { text, since: now } } : {}), lastReport: { type: kind, text, time: now } })
     this.talk.handleEvent({ type: 'worker', time: now, kind, text, ...(progress && waiting !== undefined ? { waiting } : {}), ...(heard ? { heard: true } : {}) }, spinning ? { background: true } : {})
     if (spinning) return `Sent, but it does not wake the talk line. ${SPINNING}`
-    if (heard) return 'Sent, and it wakes the talk line now (it is listening to every report on this job). When you need an answer, send a question.'
-    if (kind === 'report') return 'Sent as background: the talk line is listening for questions only on this job and reads this when it is next woken. When you need an answer, or it has to act on this now, send a question.'
+    if (heard) return 'Sent, and it wakes the talk line now (it is listening to every report on this job).'
+    if (kind === 'report') return 'Sent as background: the talk line is listening for questions only on this job and reads this when it is next woken.'
     return kind === 'question'
-      ? 'Sent to the talk line as a question. The answer comes back as a message from the talk line; it can take a while when your owner has to be asked.'
+      ? 'Sent to the talk line as a question; the answer comes back as a message from it.'
       : 'Sent to the talk line.'
   }
 
@@ -1125,7 +1125,7 @@ export class Lines {
     if (state.turn) {
       const closing = state.turn.steps >= state.turn.maxSteps ? ' (the step limit is reached: this is its closing step, with no tools, and the turn ends after it)' : ''
       const doing = state.model.state === 'thinking' ? `thinking about step ${state.model.step ?? state.turn.steps + 1}${state.model.since !== undefined ? ` for ${Math.round((now - state.model.since) / 1000)} s` : ''}${closing}` : `running the tools of step ${state.turn.steps}`
-      out.push(`Worker: busy. Turn ${state.turn.id}, started ${agoEn(now, state.turn.startedAt)}; ${state.turn.steps} of at most ${state.turn.maxSteps} steps done, now ${doing}.`, `What started the turn: ${state.turn.about}`)
+      out.push(`Work line: busy. Turn ${state.turn.id}, started ${agoEn(now, state.turn.startedAt)}; ${state.turn.steps} of at most ${state.turn.maxSteps} steps done, now ${doing}.`, `What started the turn: ${state.turn.about}`)
       if (peek.steps.length > 0) {
         out.push(`Its last ${peek.steps.length} tool call(s) this turn${detail ? '' : ' (first line of each result; detail: true gives more)'}:`)
         for (const s of peek.steps) out.push(`- step ${s.step}: ${s.tool} ${s.input} → ${s.isError ? 'FAILED: ' : ''}${detail ? s.result : firstLine(s.result, 160)}`)
@@ -1134,10 +1134,10 @@ export class Lines {
       const last = peek.lastTurn
       const ended = last ? ` Its last turn (${last.id}) ${last.how === 'halted' ? 'was stopped' : last.how === 'limit' ? 'was cut at the step limit' : last.how === 'failed' ? 'broke off on a model interface error' : 'ended'} ${agoEn(now, last.endedAt)} after ${last.steps} step(s).` : ' It has not done anything since the brain started.'
       const going = peek.trackedTasks.length > 0 || peek.routine?.status === 'running'
-      out.push(going ? `Worker: still at work, not thinking right now: it is waiting for ${peek.trackedTasks.length > 0 ? 'the task(s)' : 'the routine'} it started to end.${ended} ${SELF_WAKE}` : `Worker: idle, not thinking; no task of its own is on the body and no routine is running.${ended}`)
+      out.push(going ? `Work line: still at work, not thinking right now: it is waiting for ${peek.trackedTasks.length > 0 ? 'the task(s)' : 'the routine'} it started to end.${ended} ${SELF_WAKE}` : `Work line: idle, not thinking; no task of its own is on the body and no routine is running.${ended}`)
     }
     const own = (await this.ownTasks(peek, now)).en
-    if (own.length > 0) out.push(`Started by the worker and not ended yet:\n${own.map((line) => `- ${line}`).join('\n')}`)
+    if (own.length > 0) out.push(`Started by the work line and not ended yet:\n${own.map((line) => `- ${line}`).join('\n')}`)
     if (state.model.outage) out.push(`Its model interface is failing (${state.model.outage.failures} failure(s) in a row, last: ${state.model.outage.lastError}); the next try is in ${Math.max(0, Math.round((state.model.outage.nextRetryAt - now) / 1000))} s.`)
     if (state.pending > 0) out.push(`${state.pending} event(s) are waiting for it${state.turn ? ' (it sees them at its next step)' : ''}.`)
     try {

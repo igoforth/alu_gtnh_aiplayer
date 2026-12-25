@@ -346,7 +346,7 @@ describe('view_area: looking at a place in the world', () => {
     assert.ok(lines.includes('- the cyan marker is the player Steve'), res.content)
     assert.ok(lines.includes('- 625× minecraft:stone (gray)'), res.content)
     assert.ok(lines.includes('- 8× minecraft:wool/14 "Red Wool" (red)'), res.content)
-    assert.match(res.content, /schematic drawing made from block colours, not what the game looks like/)
+    assert.match(res.content, /diagram drawn from block colours, not what the game looks like/)
 
     assert.equal(res.images?.length, 1)
     const image = res.images![0]!
@@ -373,7 +373,7 @@ describe('view_area: looking at a place in the world', () => {
     await ok(s.run('view_area', { ...box, view: 'side', from: 'west' }), /: side view from the west, /)
     const layer = await s.run('view_area', { ...box, view: 'layer', layer: 71 })
     assert.match(layer.content, /: layer y=71 from above \(north up\), /)
-    assert.match(layer.content, /In that layer \(most common first\):\n- 1× minecraft:wool\/11 "Blue Wool" \(blue\)\nA schematic/)
+    assert.match(layer.content, /In that layer \(most common first\):\n- 1× minecraft:wool\/11 "Blue Wool" \(blue\)\nA diagram/)
     const p = pixelsOf(layer.images![0]!.data)
     assert.ok(p.count(BLUE) > 100)
     assert.equal(p.count(RED), 0)
@@ -455,7 +455,7 @@ describe('view_area: looking at a place in the world', () => {
       '- 32× minecraft:stone (gray)',
       '- 4× minecraft:wool/14 "Red Wool" (red)',
       machine,
-      'A schematic drawing made from block colours, not what the game looks like: for exact ids, counts and positions trust the query tools.',
+      'A diagram drawn from block colours, not what the game looks like: for exact ids, counts and positions trust the query tools.',
       'Layer by layer, from the bottom up:',
       'y=60..61: 16 of 16 cells filled: 16 stone',
       'y=62: 5 of 16 cells filled: 4 Red Wool, 1 gregtech:gt.blockmachines/3',

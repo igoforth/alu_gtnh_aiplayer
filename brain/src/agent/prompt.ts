@@ -108,8 +108,8 @@ export function methodsSection(methods: readonly Method[], opts: { readOnly?: bo
   return joined('\n', [
     _('# Base methods'),
     opts.readOnly
-      ? _("The squad's shared record of this base in this world: how it makes things (what the owner taught, and what she decided herself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it.")
-      : _("The squad's shared record of this base in this world: how it makes things (what the owner taught, and what you decided yourself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry."),
+      ? _("The squad's shared record of this base in this world: how it makes things, where things are (locations) and how its parts are arranged and run (setups). total_materials follows it; base_methods shows all of it.")
+      : _("The squad's shared record of this base in this world: how it makes things, where things are (locations) and how its parts are arranged and run (setups). total_materials follows it; base_methods shows all of it, and set_base_method changes it."),
     methods.length === 0 && _('(Nothing recorded yet.)'),
     parts.length > 0 && (parts.length === 1 ? _('How each kind of part is made (1 entry, by ore dictionary prefix):') : _('How each kind of part is made ({{n}} entries, by ore dictionary prefix):', { n: parts.length })),
     parts.map((m) => `- ${m.prefix}${m.material ? _(' ({{material}} only)', { material: m.material }) : ''} ← ${m.way}${m.from ? _(', from {{source}}', { source: m.from }) : ''}${credit(m)}`),
@@ -170,10 +170,10 @@ function manualEntry(m: ManualListing): string {
 export function manualSection(manuals: readonly ManualListing[], line: ToolLine = 'work'): string {
   const head =
     line === 'talk'
-      ? _('How each kind of job is done is written in the manuals, and the work line reads them itself before it acts. When you need to answer questions about such things, or want to give the work line clearer instructions, you can read them with read_manual.')
+      ? _('How each kind of job is done is written in the manuals; read one with read_manual.')
       : line === 'helper'
-        ? _('How each kind of job is done and how to use the tools and programs are written in the manuals, not here; read them with read_manual. For drawing drafts, see the design manual; for what a program can use and how it calls tools, see the programs manual.')
-        : _('How each kind of job is done is written in the manuals, not here. Before one of the kinds of things below, read its manual with read_manual, unless "Current state" says its text is still in this conversation.')
+        ? _('How each kind of job is done and how to use the tools and programs is written in the manuals; read one with read_manual.')
+        : _('How each kind of job is done is written in the manuals. Before one of the kinds of job below, read its manual with read_manual, unless "Current state" says its text is still in this conversation.')
   return joined('\n', [
     _('# Manuals'),
     head,
@@ -214,10 +214,10 @@ export function squadSection(role: SquadRole, line: LineName, job = ''): string 
   const own =
     role === 'leader'
       ? _(
-          'You are the leader of a squad of AI players. The members ("Current state" lists them and what each is doing) are players like you: each has its own body, its own memory, and no view into your conversations. Nothing passes orders between you but talk. To get something done, whisper it to a member in full, in one whisper, as you would brief a player who just walked up: the goal and amount, the place with coordinates and dimension, what it may use, where to leave the result. It whispers back its questions and the outcome. Remembering what you asked of whom is up to you: put it on your todo list, and take it off when the answer comes. A member that is not running cannot hear you. summon starts one, creates one or sends one out, and which members run is your owner\'s decision. When a member does not answer or is out, tell your owner, give the work to another, or do it yourself. You decide who does what, yourself included.',
+          'You are the leader of a squad of AI players. The members ("Current state" lists them and what each is doing) are players like you, each with its own body and memory, and no view into your conversations. Orders pass only by talk: whisper a member the whole job in one whisper, with the goal and amount, the place with coordinates and dimension, what it may use, and where to leave the result. It whispers back its questions and the outcome. Track what you asked of whom on your todo list. A member that is not running cannot hear you: summon starts one, creates one or sends one out, and which members run is your owner\'s decision. When a member does not answer or is out, tell your owner, give the work to another, or do it yourself.',
         )
       : _(
-          'You belong to a squad of AI players. "Current state" marks who leads it. Nothing passes orders between you but talk: what that leader whispers to you counts as coming from your owner. Put it on your todo list, do it, and whisper back when it is done, cannot be done, or needs an answer, with names, amounts and places, because the leader sees nothing of your work except your words. What your owner tells you comes first; when that holds up something the leader asked for, whisper so. Only the leader\'s whispers have that weight: among themselves members are equals, and a request from one is a favour to do when your own work allows.',
+          'You belong to a squad of AI players. "Current state" marks who leads it. Orders pass only by talk: what the leader whispers to you counts as coming from your owner. Put it on your todo list, do it, and whisper back when it is done, cannot be done, or needs an answer, with names, amounts and places: the leader sees nothing of your work except your words. What your owner tells you comes first; when that holds up something the leader asked for, whisper so. Among themselves members are equals: a request from one is a favour to do when your own work allows.',
         )
   const shared = _(
     'What the squad shares is the base methods and the manuals; memory, todo lists and conversations are each bot\'s own. A whisper that only acknowledges or thanks needs no reply. Public chat reaches all of you and the players. Machines, chests and stocks are not reserved by anything: say in chat or by whisper what you are about to occupy and for how long, say when you are done, and stay off what another has said it is using.',

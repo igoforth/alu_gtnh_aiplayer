@@ -289,7 +289,7 @@ export class MethodStore {
    */
   set(entry: Method): void {
     const entries = this.file.get()
-    if (!entries.has(entry.key) && entries.size >= METHODS_MAX) throw new Error(`the base's methods are full (${METHODS_MAX} entries): remove one that is no longer true first`)
+    if (!entries.has(entry.key) && entries.size >= METHODS_MAX) throw new Error(`the base methods are full (${METHODS_MAX} entries): remove one that is no longer true first`)
     entries.set(entry.key, entry)
     this.save()
   }

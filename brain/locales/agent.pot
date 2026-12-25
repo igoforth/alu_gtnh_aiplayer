@@ -125,17 +125,17 @@ msgstr ""
 
 #. Keep the placeholders: {{turn}}
 #: src/agent/compaction.ts:740
-msgid "(Turn {{turn}} was discarded because the history had grown too long; no handoff note could be written for it at the time. The original record is still in the activity log.)"
+msgid "(Turn {{turn}} was discarded because the history had grown too long; no summary could be written for it at the time. The original record is still in the activity log.)"
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{from}} {{to}}
 #: src/agent/agent.ts:2203
-msgid "(Turns {{from}} to {{to}}, {{count}} in all, were dropped because the context was too long, and could not be written into a handoff note. The original record is still in the activity log.)"
+msgid "(Turns {{from}} to {{to}}, {{count}} in all, were dropped because the context was too long, and could not be written into a summary. The original record is still in the activity log.)"
 msgstr ""
 
 #. Keep the placeholders: {{from}} {{n}} {{to}}
 #: src/agent/compaction.ts:741
-msgid "(Turns {{from}} to {{to}}, {{n}} turns in all, were discarded because the history had grown too long; no handoff note could be written for them at the time. The original records are still in the activity log.)"
+msgid "(Turns {{from}} to {{to}}, {{n}} turns in all, were discarded because the history had grown too long; no summary could be written for them at the time. The original records are still in the activity log.)"
 msgstr ""
 
 #: src/agent/events.ts:346
@@ -576,7 +576,7 @@ msgid "Exit status the shell reported: {{status}}."
 msgstr ""
 
 #: src/tools/crafting.ts:62
-msgid "Find items, and fluids, by name: words of the English or Chinese name, the id, or an ore-dictionary name (every word must match). Gives the name, id/meta, how many recipes make and use each, its ore names, and its chisel group if it is in one; a fluid with its internal name. Names are the English ones shown in the game, the ones your owner says. With 5 or fewer items listed, each also has its tooltip (what a player reads hovering over it) and its page in the in-game guide; an id/meta as query is that one item."
+msgid "Find items and fluids by name: words of the English or Chinese name, the id, or an ore-dictionary name (every word must match). Gives the name, id/meta, how many recipes make and use each, its ore names and its chisel group; a fluid with its internal name. With 5 or fewer items listed, each also has its tooltip and its page in the in-game guide; an id/meta as query is that one item."
 msgstr ""
 
 #: src/agent/context.ts:39
@@ -669,15 +669,15 @@ msgid "Helpers thinking (at most {{max}} at once; what each hands back wakes you
 msgstr ""
 
 #: src/agent/prompt.ts:175
-msgid "How each kind of job is done and how to use the tools and programs are written in the manuals, not here; read them with read_manual. For drawing drafts, see the design manual; for what a program can use and how it calls tools, see the programs manual."
-msgstr ""
-
-#: src/agent/prompt.ts:173
-msgid "How each kind of job is done is written in the manuals, and the work line reads them itself before it acts. When you need to answer questions about such things, or want to give the work line clearer instructions, you can read them with read_manual."
+msgid "How each kind of job is done and how to use the tools and programs is written in the manuals; read one with read_manual."
 msgstr ""
 
 #: src/agent/prompt.ts:176
-msgid "How each kind of job is done is written in the manuals, not here. Before one of the kinds of things below, read its manual with read_manual, unless \"Current state\" says its text is still in this conversation."
+msgid "How each kind of job is done is written in the manuals. Before one of the kinds of job below, read its manual with read_manual, unless \"Current state\" says its text is still in this conversation."
+msgstr ""
+
+#: src/agent/prompt.ts:173
+msgid "How each kind of job is done is written in the manuals; read one with read_manual."
 msgstr ""
 
 #: src/agent/prompt.ts:114
@@ -1226,7 +1226,7 @@ msgid ""
 "- name: starts a member that exists (roster lists them). It returns as it was: its own memory, todo list and settings.\n"
 "- name, new: true: creates a member that does not exist yet and starts it, with an empty memory. Optional: job (what it mainly does), style (how it speaks), skin (a Minecraft account's name).\n"
 "- name, leave: true: sends a member out. Its body leaves the game in the middle of whatever it is doing and its brain ends; its memory and settings stay for the next start.\n"
-"job, style and skin given for a member that exists change it from this start on. A member that runs spends model tokens whenever it thinks; one that is out costs nothing and hears no whisper. A start takes a little while; \"Current state\" shows who is in."
+"job, style and skin given for a member that exists change it from this start on. A member that is out hears no whisper. A start takes a little while; \"Current state\" shows who is in."
 msgstr ""
 
 #. Keep the placeholders: {{step}}
@@ -1274,7 +1274,7 @@ msgid "Stopped partway through thinking"
 msgstr ""
 
 #: src/agent/agent.ts:2192
-msgid "Stopped the handoff note being written in the background: the model says the context is too long, so compacting in place instead."
+msgid "Stopped the summary being written in the background: the model says the context is too long, so compacting in place instead."
 msgstr ""
 
 #: src/agent/context.ts:39
@@ -1338,7 +1338,7 @@ msgstr ""
 
 #. Keep the placeholders: {{id}}
 #: src/agent/agent.ts:989
-msgid "Task {{id}} is no longer in the task list and its outcome is unknown (it may have ended while the connection was down). Look at the current situation with task_status and get_status first."
+msgid "Task {{id}} is no longer in the task list and its outcome is unknown (it may have ended while the connection was down)."
 msgstr ""
 
 #: src/agent/compaction.ts:240
@@ -1368,7 +1368,7 @@ msgid "The brain has been upgraded: \"talking to people\" and \"operating the bo
 msgstr ""
 
 #: src/agent/agent.ts:531
-msgid "The brain has just restarted. The events below arrived before the restart and may have been partly handled already; look at the current state first, then decide whether they still need doing."
+msgid "The brain has just restarted. The events below arrived before the restart and may have been partly handled already."
 msgstr ""
 
 #: src/agent/context.ts:74
@@ -1434,12 +1434,12 @@ msgstr ""
 
 #. Keep the placeholders: {{hard}} {{share}} {{tokens}} {{waiting}}
 #: src/agent/agent.ts:1971
-msgid "The context is about {{tokens}} tokens, more than {{share}} times the threshold ({{hard}} tokens), and no handoff note is being written in the background{{waiting}}: compacting in place, and taking the next turn once that is done."
+msgid "The context is about {{tokens}} tokens, more than {{share}} times the threshold ({{hard}} tokens), and no summary is being written in the background{{waiting}}: compacting in place, and taking the next turn once that is done."
 msgstr ""
 
 #. Keep the placeholders: {{hard}} {{share}} {{tokens}}
 #: src/agent/agent.ts:1951
-msgid "The context is about {{tokens}} tokens, more than {{share}} times the threshold ({{hard}} tokens), and the handoff note being written in the background is not done yet: this line waits for it before taking the next turn."
+msgid "The context is about {{tokens}} tokens, more than {{share}} times the threshold ({{hard}} tokens), and the summary being written in the background is not done yet: this line waits for it before taking the next turn."
 msgstr ""
 
 #. Keep the placeholders: {{after}} {{before}}
@@ -1452,12 +1452,12 @@ msgid "The direct message is from your owner, who can see the text you write."
 msgstr ""
 
 #: src/agent/agent.ts:2174
-msgid "The draft it made before writing the handoff note (not kept in the history)."
+msgid "The draft it made before writing the summary (not kept in the history)."
 msgstr ""
 
 #. Keep the placeholders: {{count}}
 #: src/agent/agent.ts:2174
-msgid "The draft it made before writing the handoff note ({{count}} parts; not kept in the history)."
+msgid "The draft it made before writing the summary ({{count}} parts; not kept in the history)."
 msgstr ""
 
 #. Keep the placeholders: {{path}}
@@ -1479,20 +1479,6 @@ msgstr ""
 msgid "The game server restarted and the brain has reconnected. The body restarts the tasks that were unfinished before the restart from the beginning by itself: area tasks just carry on, but withdraw takes out another batch, and the load a haul was carrying stays on you."
 msgstr ""
 
-#: src/agent/agent.ts:1804
-msgid "The handoff note being written in the background was stopped (the brain is stopping, or the model said the context was too long and it switched to compacting in place)"
-msgstr ""
-
-#. Keep the placeholders: {{cost}} {{error}} {{later}} {{share}}
-#: src/agent/agent.ts:2144
-msgid "The handoff note written in the background failed: {{error}} ({{cost}}). The history is untouched and no turn was dropped; {{later}}, and until then it compacts in place if the context goes over {{share}} times the threshold."
-msgstr ""
-
-#. Keep the placeholders: {{seconds}}
-#: src/agent/agent.ts:2057
-msgid "The handoff note written in the background was not used: in the {{seconds}} s it took to write, this line's history was replaced wholesale by another path (the history was cleared, or it was compacted elsewhere), and this note was written from the history before that. The history stays as it is now, untouched."
-msgstr ""
-
 #. Keep the placeholders: {{error}}
 #: src/bridge/client.ts:335
 msgid "The handshake failed: {{error}}"
@@ -1510,7 +1496,7 @@ msgstr ""
 
 #. Keep the placeholders: {{last}} {{range}} {{tokens}}
 #: src/agent/agent.ts:2018
-msgid "The history is over the threshold (the context is about {{tokens}} tokens): started writing {{range}} into a handoff note in the background, and this line keeps running as usual. Once written, it is swapped in before the next turn, with the turns after turn {{last}} following it unchanged."
+msgid "The history is over the threshold (the context is about {{tokens}} tokens): started writing {{range}} into a summary in the background, and this line keeps running as usual. Once written, it is swapped in before the next turn, with the turns after turn {{last}} following it unchanged."
 msgstr ""
 
 #. Keep the placeholders: {{pages}}
@@ -1536,7 +1522,7 @@ msgid ""
 msgstr ""
 
 #: src/agent/agent.ts:1593
-msgid "The last turn broke off partway through on a model interface error. Look at the current state and the tasks first, then decide whether to carry on."
+msgid "The last turn broke off partway through on a model interface error."
 msgstr ""
 
 #. Keep the placeholders: {{max}}
@@ -1632,7 +1618,7 @@ msgstr ""
 #. Keep the placeholders: {{routine}}
 #: src/agent/agent.ts:1045
 msgid ""
-"The routine you started has an outcome; read it and decide what to do next (what it did is not undone):\n"
+"The routine you started has an outcome (what it did is not undone):\n"
 "{{routine}}"
 msgstr ""
 
@@ -1669,12 +1655,26 @@ msgstr ""
 msgid "The shell prompt did not come back; ctrl+d or ctrl+c with computer_screen ends what is still reading."
 msgstr ""
 
-#: src/agent/prompt.ts:111
-msgid "The squad's shared record of this base in this world: how it makes things (what the owner taught, and what she decided herself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it."
+#: src/agent/prompt.ts:112
+msgid "The squad's shared record of this base in this world: how it makes things, where things are (locations) and how its parts are arranged and run (setups). total_materials follows it; base_methods shows all of it, and set_base_method changes it."
 msgstr ""
 
-#: src/agent/prompt.ts:112
-msgid "The squad's shared record of this base in this world: how it makes things (what the owner taught, and what you decided yourself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry."
+#: src/agent/prompt.ts:111
+msgid "The squad's shared record of this base in this world: how it makes things, where things are (locations) and how its parts are arranged and run (setups). total_materials follows it; base_methods shows all of it."
+msgstr ""
+
+#: src/agent/agent.ts:1804
+msgid "The summary being written in the background was stopped (the brain is stopping, or the model said the context was too long and it switched to compacting in place)"
+msgstr ""
+
+#. Keep the placeholders: {{cost}} {{error}} {{later}} {{share}}
+#: src/agent/agent.ts:2144
+msgid "The summary written in the background failed: {{error}} ({{cost}}). The history is untouched and no turn was dropped; {{later}}, and until then it compacts in place if the context goes over {{share}} times the threshold."
+msgstr ""
+
+#. Keep the placeholders: {{seconds}}
+#: src/agent/agent.ts:2057
+msgid "The summary written in the background was not used: in the {{seconds}} s it took to write, this line's history was replaced wholesale by another path (the history was cleared, or it was compacted elsewhere), and this summary was written from the history before that. The history stays as it is now, untouched."
 msgstr ""
 
 #: src/agent/agent.ts:534
@@ -1793,14 +1793,14 @@ msgstr ""
 msgid "There is no file {{path}} on the computer."
 msgstr ""
 
-#. Keep the placeholders: {{count}} {{newer}} {{ran}} {{seconds}}
-#: src/agent/agent.ts:2165
-msgid "This handoff note was written in the background, {{seconds}} s from start to swap-in. Turns this line ran meanwhile: {{ran}}; turns added to the history meanwhile and attached after it unchanged: {{count}}{{newer}}."
-msgstr ""
-
 #. Keep the placeholders: {{turn}}
 #: src/agent/compaction.ts:763
 msgid "This summary covers events up to the end of turn {{turn}}, and every turn that follows it is newer."
+msgstr ""
+
+#. Keep the placeholders: {{count}} {{newer}} {{ran}} {{seconds}}
+#: src/agent/agent.ts:2165
+msgid "This summary was written in the background, {{seconds}} s from start to swap-in. Turns this line ran meanwhile: {{ran}}; turns added to the history meanwhile and attached after it unchanged: {{count}}{{newer}}."
 msgstr ""
 
 #. Keep the placeholders: {{error}}
@@ -1851,7 +1851,7 @@ msgstr ""
 
 #. Keep the placeholders: {{what}}
 #: src/agent/agent.ts:2235
-msgid "Trial-wrote a handoff note for the owner (the history is untouched): {{what}}."
+msgid "Trial-wrote a summary for the owner (the history is untouched): {{what}}."
 msgstr ""
 
 #. Keep the placeholders: {{bot}} {{error}} {{reason}}
@@ -2096,11 +2096,11 @@ msgid "You are one of a squad of AI players: other bots, each with its own body 
 msgstr ""
 
 #: src/agent/prompt.ts:216
-msgid "You are the leader of a squad of AI players. The members (\"Current state\" lists them and what each is doing) are players like you: each has its own body, its own memory, and no view into your conversations. Nothing passes orders between you but talk. To get something done, whisper it to a member in full, in one whisper, as you would brief a player who just walked up: the goal and amount, the place with coordinates and dimension, what it may use, where to leave the result. It whispers back its questions and the outcome. Remembering what you asked of whom is up to you: put it on your todo list, and take it off when the answer comes. A member that is not running cannot hear you. summon starts one, creates one or sends one out, and which members run is your owner's decision. When a member does not answer or is out, tell your owner, give the work to another, or do it yourself. You decide who does what, yourself included."
+msgid "You are the leader of a squad of AI players. The members (\"Current state\" lists them and what each is doing) are players like you, each with its own body and memory, and no view into your conversations. Orders pass only by talk: whisper a member the whole job in one whisper, with the goal and amount, the place with coordinates and dimension, what it may use, and where to leave the result. It whispers back its questions and the outcome. Track what you asked of whom on your todo list. A member that is not running cannot hear you: summon starts one, creates one or sends one out, and which members run is your owner's decision. When a member does not answer or is out, tell your owner, give the work to another, or do it yourself."
 msgstr ""
 
 #: src/agent/prompt.ts:219
-msgid "You belong to a squad of AI players. \"Current state\" marks who leads it. Nothing passes orders between you but talk: what that leader whispers to you counts as coming from your owner. Put it on your todo list, do it, and whisper back when it is done, cannot be done, or needs an answer, with names, amounts and places, because the leader sees nothing of your work except your words. What your owner tells you comes first; when that holds up something the leader asked for, whisper so. Only the leader's whispers have that weight: among themselves members are equals, and a request from one is a favour to do when your own work allows."
+msgid "You belong to a squad of AI players. \"Current state\" marks who leads it. Orders pass only by talk: what the leader whispers to you counts as coming from your owner. Put it on your todo list, do it, and whisper back when it is done, cannot be done, or needs an answer, with names, amounts and places: the leader sees nothing of your work except your words. What your owner tells you comes first; when that holds up something the leader asked for, whisper so. Among themselves members are equals: a request from one is a favour to do when your own work allows."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{was}}
@@ -2119,12 +2119,12 @@ msgstr ""
 
 #. Keep the placeholders: {{from}} {{world}}
 #: src/agent/lines.ts:209
-msgid "You have been in \"{{world}}\" before. These are back as you left them: your memory, to-do list, reminders and conversations, the base methods with their locations and setups, and the owner's rules for this world. Places and machines you know from \"{{from}}\" are not here."
+msgid "You have been in \"{{world}}\" before. These are back as you left them: your memory, todo list, reminders and conversations, the base methods with their locations and setups, and the owner's rules for this world. Places and machines you know from \"{{from}}\" are not here."
 msgstr ""
 
 #. Keep the placeholders: {{from}} {{world}}
 #: src/agent/lines.ts:210
-msgid "You have not been in \"{{world}}\" before. These start empty here: your memory, to-do list, reminders and conversations, and the base methods with their locations and setups; the owner's rules for this world are theirs to write. Places and machines you know from \"{{from}}\" are not here, and what you kept for \"{{from}}\" is there again when that world is loaded."
+msgid "You have not been in \"{{world}}\" before. These start empty here: your memory, todo list, reminders and conversations, and the base methods with their locations and setups; the owner's rules for this world are theirs to write. Places and machines you know from \"{{from}}\" are not here, and what you kept for \"{{from}}\" is there again when that world is loaded."
 msgstr ""
 
 #. Keep the placeholders: {{amount}} {{health}} {{source}}
@@ -2178,7 +2178,7 @@ msgstr ""
 #. Keep the placeholders: {{routine}}
 #: src/agent/agent.ts:1044
 msgid ""
-"Your routine had not finished when the brain restarted, so it was stopped (what it did is not undone; the task it was on was canceled). Look at its log and the scene, then decide whether to start a new one:\n"
+"Your routine had not finished when the brain restarted, so it was stopped (what it did is not undone; the task it was on was canceled):\n"
 "{{routine}}"
 msgstr ""
 
@@ -2240,7 +2240,7 @@ msgstr ""
 
 #. Keep the placeholders: {{max}} {{what}}
 #: src/agent/agent.ts:517
-msgid "[System] This turn has reached the {{max}}-step limit per turn. You get one more step to wrap up; the turn ends after it, and anything unfinished has to wait until you are woken next time. {{what}}"
+msgid "[System] This turn has reached the {{max}}-step limit per turn. You get one more step to wrap up; the turn ends after it. {{what}}"
 msgstr ""
 
 #: src/agent/agent.ts:532
@@ -2564,7 +2564,7 @@ msgstr ""
 
 #. Keep the placeholders: {{range}}
 #: src/agent/agent.ts:2137
-msgid "replaced {{range}} with a handoff note; "
+msgid "replaced {{range}} with a summary; "
 msgstr ""
 
 #: src/agent/lines.ts:185
@@ -2914,7 +2914,7 @@ msgstr ""
 
 #. Keep the placeholders: {{bot}} {{minutes}}
 #: src/agent/presence.ts:205
-msgid "{{bot}} went offline by itself: no real players on the server and nothing on its hands for {{minutes}} minutes. It comes back by itself when a real player joins, the owner sends an instruction, or one of its reminders is due."
+msgid "{{bot}} went offline by itself: no real players on the server and nothing on its hands for {{minutes}} minutes. It comes back by itself when a real player joins, the owner sends a direct message, or one of its reminders is due."
 msgstr ""
 
 #. Keep the placeholders: {{bus}} {{machine}}
@@ -2984,22 +2984,22 @@ msgstr ""
 
 #. Keep the placeholders: {{cost}} {{error}} {{first}}
 #: src/agent/agent.ts:2150
-msgid "{{first}}; it was time to write a handoff note, but it failed: {{error}} ({{cost}}). The history is untouched."
+msgid "{{first}}; it was time to write a summary, but it failed: {{error}} ({{cost}}). The history is untouched."
 msgstr ""
 
 #. Keep the placeholders: {{cost}} {{error}} {{first}}
 #: src/agent/agent.ts:2151
-msgid "{{first}}; it was time to write a handoff note, but it failed: {{error}} ({{cost}}). Trying again next turn."
+msgid "{{first}}; it was time to write a summary, but it failed: {{error}} ({{cost}}). Trying again next turn."
 msgstr ""
 
 #. Keep the placeholders: {{cap}} {{chars}} {{cost}} {{first}} {{now}} {{partly}} {{range}}
 #: src/agent/agent.ts:2133
-msgid "{{first}}; replaced {{range}} with a handoff note ({{chars}} characters, limit {{cap}}), {{cost}}{{partly}}. {{now}}."
+msgid "{{first}}; replaced {{range}} with a summary ({{chars}} characters, limit {{cap}}), {{cost}}{{partly}}. {{now}}."
 msgstr ""
 
 #. Keep the placeholders: {{cost}} {{dropped}} {{error}} {{first}} {{kept}} {{now}}
 #: src/agent/agent.ts:2140
-msgid "{{first}}; the handoff note was not written ({{error}}; {{cost}}): {{kept}}dropped {{dropped}} from the history without a note (the activity log still has them). {{now}}."
+msgid "{{first}}; the summary was not written ({{error}}; {{cost}}): {{kept}}dropped {{dropped}} from the history without a summary (the activity log still has them). {{now}}."
 msgstr ""
 
 #. Keep the placeholders: {{free}} {{total}}
@@ -3030,12 +3030,12 @@ msgstr ""
 
 #. Keep the placeholders: {{line}}
 #: src/agent/agent.ts:2219
-msgid "{{line}} has no model available yet, so it cannot write a handoff note"
+msgid "{{line}} has no model available yet, so it cannot write a summary"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
 #: src/agent/agent.ts:1340
-msgid "{{line}} has no model service available yet, so these events cannot be handled. Add one and select it under Settings → Models."
+msgid "{{line}} has no model service available yet, so these events cannot be handled."
 msgstr ""
 
 #. Keep the placeholders: {{line}}
@@ -3045,7 +3045,7 @@ msgstr ""
 
 #. Keep the placeholders: {{line}}
 #: src/agent/agent.ts:2242
-msgid "{{line}} is writing a handoff note in the background; wait for it before compacting (or pass dryRun to only try it without saving)"
+msgid "{{line}} is writing a summary in the background; wait for it before compacting (or pass dryRun to only try it without saving)"
 msgstr ""
 
 #. Keep the placeholders: {{item}} {{list}}

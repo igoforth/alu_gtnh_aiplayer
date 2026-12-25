@@ -29,14 +29,14 @@ Read this when you need to put a copter pack, jetpack or adventure backpack on y
   - Normal mode (1): hold jump to rise (below y 100, 0.18 blocks per tick, 3.6 blocks per second; slower the higher you go, and no more rising above 250); let go and you slowly sink (about 0.19 blocks per tick); hold sneak to descend (0.3 blocks per tick).
   - Hover mode (2): with no keys pressed you stay at that height (still burning fuel); hold jump to rise just the same, hold sneak to descend. There are a few seconds between finishing one step and your next step, so to stop in mid-air and wait, switch to hover; switching to hover on the ground works too.
 - Flying forward: at most about 0.7 blocks per tick in the air (14 blocks per second). After you let go, you keep gliding forward: letting go at full speed glides another 7.7 blocks. Giving `range` about 8 lets go early so you glide to about that point; or press `toward` once more to come back.
-- `hold_keys` doesn't find a path: if there is a hill or a tree ahead, you fly into it and stop. Before flying, look with scan_area at how high the ground is along the way. Walking tasks such as go_to find paths on the ground; when you are flying, land first and then use them.
+- `hold_keys` doesn't find a path: if there is a hill or a tree ahead, you fly into it and stop; scan_area shows how high the ground is along the way. Walking tasks such as go_to find paths on the ground; when you are flying, land first and then use them.
 - Falling into water switches it off by itself. When out of fuel: on the ground it switches off, and hover drops back to normal (slowly sinking). While it is on you take no fall damage.
 
 # Flying as in creative mode
 - Some things you wear or carry let you fly the way a player flies in creative mode (the Robes of the Stratosphere, for one; whatever grants it works the same). get_status then says `able to fly`.
 - A player starts that flight by tapping jump twice. `hold_keys { fly: true }` taps for you: from the ground the first tap is a jump, and the flight starts once your feet have left it. `fly: false` ends it and you fall.
 - In flight, hold jump to climb and sneak to sink; with neither you stay at that height, also between tasks. `toward` flies forward, with no path finding. The flight ends by itself when you touch the ground.
-- You seldom need to fly by hand: while you are able to fly, go_to and the tasks that walk somewhere fly by themselves where it helps (travel manual).
+- While you are able to fly, go_to and the tasks that walk somewhere fly by themselves where it helps (travel manual).
 - The result of hold_keys says whether you are flying. If it says nothing lets you fly, look at what you wear: its own switch may be off (a key in press_key), or it may need something it lacks.
 
 # Coal jetpack

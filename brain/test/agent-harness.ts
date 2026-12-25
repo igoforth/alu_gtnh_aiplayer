@@ -290,7 +290,7 @@ export interface AgentHarness {
   memory: MemoryStore
   /** The base methods (methods.json in the temporary directory). */
   methods: MethodStore
-  /** The to-do list (todo.json in the temporary directory). */
+  /** The todo list (todo.json in the temporary directory). */
   todo: TodoStore
   /** The default manuals are those shipped with the code; the owner's go into this test's temporary directory. */
   manuals: ManualStore

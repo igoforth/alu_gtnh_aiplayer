@@ -325,7 +325,7 @@ export class Helpers {
         now: () => this.now(),
         nextId: this.deps.nextProgramId,
         tools: HELPER_TOOLS,
-        toAct: "Acting is the worker line's; say in what you hand back what should be done.",
+        toAct: "Acting is the work line's; say in what you hand back what should be done.",
       }),
       trace: [],
       done: Promise.resolve(),

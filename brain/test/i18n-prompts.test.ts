@@ -121,7 +121,7 @@ describe('prompts in English', () => {
     assert.equal(CJK.test(system), false, system)
     assert.equal(/\{\{\w+\}\}/.test(system), false)
     for (const part of [
-      '# Manuals\nHow each kind of job is done is written in the manuals, not here.',
+      '# Manuals\nHow each kind of job is done is written in the manuals.',
       '\n- crafting: Read before making things.\n- base-layout (written by the owner): Read to find things in the base.\n- my-notes (written by you): What I learned about the furnace row.\n',
       "the owner's manuals win.",
       '# In-game guide\nThe in-game guide (the book players open with G, 7 pages; read_guide)',
@@ -131,7 +131,7 @@ describe('prompts in English', () => {
       "\nThe owner's rules for this world, in their own words:\nUse any materials you like.\n",
       [
         '# Base methods',
-        "The squad's shared record of this base in this world: how it makes things (what the owner taught, and what you decided yourself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry.",
+        "The squad's shared record of this base in this world: how it makes things, where things are (locations) and how its parts are arranged and run (setups). total_materials follows it; base_methods shows all of it, and set_base_method changes it.",
         'How each kind of part is made (2 entries, by ore dictionary prefix):',
         '- plate ← Bending Machine, from ingot (set by the owner: one ingot per plate)',
         '- stick (Steel only) ← Extruder (set by you)',
@@ -158,7 +158,7 @@ describe('prompts in English', () => {
     const system = buildHelperPrompt({ botName: 'Alu', steps: 40, memory: [], manuals: [{ name: 'design', summary: 'Read before drawing a schematic.', source: 'default' }], methods: [METHODS[0]!] })
     assert.match(system, /^You are a part of Alu's mind tasked with thinking about one thing\. Alu is a player/)
     assert.match(system, /Your step limit is 40 \(each model call is one step\)\./)
-    assert.match(system, /For drawing drafts, see the design manual; for what a program can use and how it calls tools, see the programs manual\./)
+    assert.match(system, /How each kind of job is done and how to use the tools and programs is written in the manuals; read one with read_manual\./)
     assert.match(system, /Write whatever is worth recording into the text you hand back because your chain of thought and tool calls\/results are not saved\./)
     assert.match(system, /- plate ← Bending Machine, from ingot \(set by the owner: one ingot per plate\)/)
     assert.match(system, /# Her memory \(read-only: this is the same one both lines see every turn\)\n\(Nothing remembered yet\)$/)
@@ -180,7 +180,7 @@ describe('prompts in English', () => {
     assert.match(note, /^\[The state snapshot from the start of this turn was taken out of the history/)
     assert.deepEqual(out.map(opening), [`[For you to handle]\n[10:00:01] Task t1 finished.\n\n${note}`, `[需要你处理的事]\n[10:00:02] 任务 t2 完成了。\n\n${note}`, note, opening(turns[3]!)])
 
-    // The model that writes the handoff note sees English labels, without the note about the dropped state
+    // The model that writes the summary sees English labels, without the note about the dropped state
     const [segment] = transcriptSegments(out.slice(0, 1))
     assert.equal(
       segment!.text,
@@ -193,7 +193,7 @@ describe('prompts in English', () => {
     assert.equal(transcriptSegments(chinese.slice(0, 1))[0]!.text, '=== Turn 3 ===\n[What it saw] \n[It called a tool] scan_area {"x1":0}\n[Tool result scan_area (error)] Nothing unusual.\n[Its thoughts] done with 3')
   })
 
-  it('the handoff note at the head of the history, and the record sent to write it, are English', async () => {
+  it('the summary at the head of the history, and the record sent to write it, are English', async () => {
     setFallbackLanguage('eng')
     const head = (range?: Parameters<typeof summaryMessage>[1]): string => {
       const part = summaryMessage('the note', range).content[0]!
@@ -222,7 +222,7 @@ describe('prompts in English', () => {
     assert.match(seen[0]!, /^\[Existing summary\]\nThe owner wants a wheat farm\.\n\n\[What happened next\]\n=== Turn 1 ===\n\[What it saw\] \[For you to handle\]\n/)
     assert.match(seen[0]!, /\n\nWrite <analysis> first, then the complete merged summary in <summary>\.$/)
     assert.equal(res.action, 'dropped')
-    assert.match(res.summary, /^The owner wants a wheat farm\.\n\(Turns 1 to 4, 4 turns in all, were discarded because the history had grown too long; no handoff note could be written for them at the time\. The original records are still in the activity log\.\)$/)
+    assert.match(res.summary, /^The owner wants a wheat farm\.\n\(Turns 1 to 4, 4 turns in all, were discarded because the history had grown too long; no summary could be written for them at the time\. The original records are still in the activity log\.\)$/)
     // The language is the bot's at the time of the call
     setFallbackLanguage('zho')
     assert.match(summarySystem(false, 300), /^你在给 GTNH Minecraft 服务器里的一个 AI 玩家压缩经历。.*写在 300 字的上限以内/s)

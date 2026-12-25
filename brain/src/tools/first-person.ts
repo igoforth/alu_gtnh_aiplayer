@@ -21,7 +21,7 @@ async function observe<T>(operation: Promise<T>, signal: AbortSignal): Promise<T
 /** Real current-eye observation. It never moves the player or substitutes a schematic/other camera. */
 export async function firstPersonView(ctx: ToolContext, input: { radius?: number; x1?: number; y1?: number; z1?: number; x2?: number; y2?: number; z2?: number; from?: string; layer?: number }): Promise<ToolResult> {
   if ([input.x1, input.y1, input.z1, input.x2, input.y2, input.z2, input.from, input.layer].some(value => value !== undefined)) {
-    return fail('view:"eyes" captures your actual current eye and aim. Give only radius (0–31); corners, from and layer select schematic views instead. This observation does not turn or move you.')
+    return fail('view:"eyes" captures your actual current eye and aim. Give only radius (0–31); corners, from and layer select diagram views instead. This observation does not turn or move you.')
   }
   const radius = input.radius ?? 12
   if (!Number.isInteger(radius) || radius < 0 || radius > 31) return fail('view:"eyes" radius must be 0–31 blocks (default 12; the world query allows at most 64 cells per side).')
@@ -57,7 +57,7 @@ export async function firstPersonView(ctx: ToolContext, input: { radius?: number
     if (ctx.signal?.aborted) return fail('First-person observation canceled. No completed picture was returned.')
     if (timeout.aborted) return fail(`First-person observation timed out after ${timeoutMs / 1000} seconds. No completed picture was returned; try again when the local renderer is available.`)
     if (error instanceof BridgeError && /unknown|no such|not found/i.test(error.message)) {
-      return fail(`First-person snapshot was unavailable from the body (${error.code}: ${error.message}). Check that the bot is online and the body includes bot.snapshot; no schematic was substituted.`)
+      return fail(`First-person snapshot was unavailable from the body (${error.code}: ${error.message}). Check that the bot is online and the body includes bot.snapshot; no diagram was substituted.`)
     }
     return fail(`First-person observation failed: ${error instanceof Error ? error.message : String(error)}. No completed picture was returned.`)
   }

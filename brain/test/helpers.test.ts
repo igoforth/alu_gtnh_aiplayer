@@ -283,10 +283,10 @@ describe('helpers: look up, change nothing', () => {
     'computer_edit', 'computer_screen',
   ]
   const RECORDING = 'records something, and what gets kept is for the line that sent you to decide. Put what is worth keeping in what you hand back.'
-  const NOT_ITS = "is not a helper's: you do not speak in the game, hand work to the worker or send helpers. What you write last goes back to the line that sent you, which decides what to say, to whom, and what to do."
-  const ACTS = 'acts with the body or changes something in the game or on the brain (publishing or deleting a draft included), and only the worker line does that, when the talk line hands it the job. Say in what you hand back what should be done.'
+  const NOT_ITS = "is not a helper's tool. What you write last goes back to the line that sent you."
+  const ACTS = 'acts with the body or changes something (publishing or deleting a draft included), and only the work line does that. Say in what you hand back what should be done.'
 
-  it("Its list has only what looks things up, run_program and the feedback book: no speaking, handing over jobs, asking or sending out more, moving the body, memory, reminders, recording and changing base methods, the to-do list, writing manuals, or deleting and publishing drafts; the lookups the talk line leaves to ask are all in it", async ({ h }) => {
+  it("Its list has only what looks things up, run_program and the feedback book: no speaking, handing over jobs, asking or sending out more, moving the body, memory, reminders, recording and changing base methods, the todo list, writing manuals, or deleting and publishing drafts; the lookups the talk line leaves to ask are all in it", async ({ h }) => {
     h.helper!.enqueue(reply('Nothing to look up.'))
     h.agent.helpers.access('talk').start('Just take a look')
     await h.helper!.asked(1)
@@ -352,14 +352,14 @@ describe('helpers: look up, change nothing', () => {
     await askedInAll(h, h.helper!, 4)
 
     assert.match(h.helper!.toolResult(1, 'd1').content, /^The program finished in [\d.]+ s\.\nReturned: ok\nSaved draft "hut": 2×1×1/)
-    assert.match(h.helper!.toolResult(1, 'd1').content, /\nCheck the design\. The talk line sees only what you hand back: put in the draft's name, .* Publishing and building it are for the worker, once your owner agrees\.$/)
+    assert.match(h.helper!.toolResult(1, 'd1').content, /\nCheck the design, and hand back the draft's name, what it looks like, what it needs and where it would go\.$/)
     for (const [n, [name]] of tried.entries()) {
       const res = h.helper!.toolResult(2, `x${n}`)
       const why = ['remember', 'forget', 'set_reminder', 'set_base_method', 'todo', 'write_manual'].includes(name) ? RECORDING : ['say', 'whisper', 'tell_worker', 'stop_work', 'ask', 'start_helper', 'helper_status'].includes(name) ? NOT_ITS : ACTS
       assert.deepEqual([res.isError, res.content], [true, `Not done: "${name}" ${why}`], name)
     }
     const inProgram = h.helper!.toolResult(3, 'p1').content
-    assert.match(inProgram, /Returned: \[false,"remember cannot be called from run_program: a program there can only look things up \(get_status, .*\)\. Acting is the worker line's; say in what you hand back what should be done\.",true\]$/)
+    assert.match(inProgram, /Returned: \[false,"remember cannot be called from run_program: a program there can only look things up \(get_status, .*\)\. Acting is the work line's; say in what you hand back what should be done\.",true\]$/)
     assert.equal(h.helper!.toolResult(3, 'q1').isError, false)
     assert.equal(h.helper!.toolResult(3, 'q2').isError, false)
 
@@ -374,9 +374,9 @@ describe('helpers: look up, change nothing', () => {
     // Each line has its own way to a helper: the work line calling ask and the talk line calling start_helper are
     // told which is theirs, and nobody is sent
     const worker = await lineCalls(h, 'work', 'ask', { question: 'Look it up for me' })
-    assert.deepEqual([worker.isError, worker.content], [true, 'Not done: "ask" is the talk line\'s. You have the lookup tools and run_program yourself; to have something thought through while you go on with the body, send a helper with start_helper.'])
+    assert.deepEqual([worker.isError, worker.content], [true, 'Not done: "ask" is the talk line\'s; start_helper sends a helper.'])
     const talker = await lineCalls(h, 'talk', 'start_helper', { task: 'Look it up for me' })
-    assert.deepEqual([talker.isError, talker.content], [true, "Not done: the talk line's way to a helper is ask: put what you want looked up or worked out as its question. When the answer takes long, the helper goes on by itself and what it hands back wakes you."])
+    assert.deepEqual([talker.isError, talker.content], [true, "Not done: the talk line's way to a helper is ask."])
     assert.equal(h.helperStore.state().nextId, 2)
   })
 })
@@ -493,7 +493,7 @@ describe('helpers: how they end', () => {
 })
 
 describe('helpers: how they relate to the rest', () => {
-  it("With a helper thinking it doesn't go offline automatically (for the same reason as with open items on the to-do list); once it is done and the talk line has read it, it goes offline after 5 minutes as usual", async ({ h }) => {
+  it("With a helper thinking it doesn't go offline automatically (for the same reason as with open items on the todo list); once it is done and the talk line has read it, it goes offline after 5 minutes as usual", async ({ h }) => {
     const gate = held(reply('Worked out'))
     h.helper!.enqueue(gate.script)
     const MIN = 60_000

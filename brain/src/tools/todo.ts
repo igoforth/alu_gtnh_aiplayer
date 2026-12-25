@@ -58,7 +58,7 @@ export function todoStateText(items: readonly TodoItem[], now: number): string {
   const done = doneLatest(items).slice(0, TODO_DONE_IN_STATE).map(line)
   return joined(
     '\n',
-    `To-do list (todo): ${countsText(items)}`,
+    `Todo list (todo): ${countsText(items)}`,
     items.filter((i) => i.state !== 'done').map(line),
     done.length > 0 && 'Latest done:',
     done,
@@ -77,7 +77,7 @@ export function todoChangesText(items: readonly TodoItem[], changed: readonly To
   }
   return joined(
     '\n',
-    `To-do list (todo): not done ${of('open')}, waiting ${of('waiting')}, done ${of('done')}`,
+    `Todo list (todo): not done ${of('open')}, waiting ${of('waiting')}, done ${of('done')}`,
     changed.length === 0 && gone.length === 0 && 'Unchanged since it was last shown to you; todo without input shows all of it.',
     changed.length > 0 && 'New or changed since it was last shown to you:',
     changed.map((i) => todoLine(i, now)),
@@ -87,10 +87,10 @@ export function todoChangesText(items: readonly TodoItem[], changed: readonly To
 
 /** The whole list (the tool's result when called without input). */
 export function todoListText(items: readonly TodoItem[], now: number): string {
-  if (items.length === 0) return 'The to-do list is empty.'
+  if (items.length === 0) return 'The todo list is empty.'
   const line = (i: TodoItem): string => todoLine(i, now)
   const done = doneLatest(items).map(line)
-  return joined('\n', `To-do list: ${countsText(items)}.`, items.filter((i) => i.state !== 'done').map(line), done.length > 0 && 'Done (latest first):', done)
+  return joined('\n', `Todo list: ${countsText(items)}.`, items.filter((i) => i.state !== 'done').map(line), done.length > 0 && 'Done (latest first):', done)
 }
 
 const ids = (list: readonly number[]): string => list.map((id) => `#${id}`).join(', ')
@@ -123,14 +123,14 @@ const note = { type: 'string' as const }
 export const todo: Tool = {
   name: 'todo',
   description:
-    'The to-do list, kept apart from your history: both lines and your owner see and change the same one; it outlasts restarts. Without input it returns the list. ' +
+    'The todo list: both lines and your owner see and change the same one. Without input it returns the list. ' +
     'add: new items (not done). change, by id: text, note ("" removes it), state ("open" = not done, also to reopen; "waiting" with waitingFor = who or what it waits for; "done"), or remove: true. Returns the items that were added or changed.',
   inputSchema: obj({
     add: arr(undefined, obj({ text: must(str()), note })),
     change: arr(undefined, obj({ id: must(int()), text: str(), note, state: str(undefined, { enum: ['open', 'waiting', 'done'] }), waitingFor: str(), remove: bool() })),
   }),
   async run(ctx, input: TodoInput) {
-    if (!ctx.todo) return fail('There is no to-do list on this brain.')
+    if (!ctx.todo) return fail('There is no todo list on this brain.')
     const before = ctx.todo.list()
     if ((input.add ?? []).length === 0 && (input.change ?? []).length === 0) {
       return { content: todoListText(before, ctx.now()), data: { items: before, added: [], changed: [], removed: [], cleared: [] } }

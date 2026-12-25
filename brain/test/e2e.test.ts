@@ -461,7 +461,7 @@ it('end to end: the owner writes a manual on the panel and then asks "what comes
   assert.match(JSON.stringify(s.saw(0)), /Manuals in this conversation: none/)
   // What it read is the whole quest book manual
   assert.match(JSON.stringify(s.saw(1)), /Manual \\"quests\\": /)
-  assert.match(JSON.stringify(s.saw(1)), /You have a local copy of the quest book's content in Chinese/)
+  assert.match(JSON.stringify(s.saw(1)), /You have a local copy of the quest book's content/)
   // This brain started without local packdata (the log says so), so the quest book is asked from the server
   assert.match(s.brain.output(), /\[packdata\] No packdata \([^)]*no-packdata does not exist\): the quest book is asked of the server/)
   // No owner list is set: the progress looked at is that of whoever just spoke with it
@@ -863,7 +863,7 @@ it('end to end: the owner points at a chest and says "move everything under 128 
     '- (15,64,-6) slot 0: 40× Coal [minecraft:coal], room for 2008 more',
     '- (16,64,-6) slot 0: 7× Steel Ingot [gregtech:gt.metaitem.01/11305], room for 2041 more',
   ])
-  assert.match(s.saw(4), /^Routine r1 \("Sort the drawers"\) started in the background\. It may run for up to 120 minutes\. Its outcome and log come to you by themselves when it ends; /)
+  assert.match(s.saw(4), /^Routine r1 \("Sort the drawers"\) started in the background\. It may run for up to 120 minutes\. Its outcome and log come to you by themselves when it ends\. /)
 
   // The routine did it step by step by itself, one fetched and one stored at a time. None of the four tasks woke the
   // model separately, and the model was only called for two turns in all
@@ -1112,7 +1112,7 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
   // The work line sent this to the talk line as a question (it doesn't speak to players itself), and the talk line
   // said it to the owner for it
   assert.ok(talk.requests.some((r) => /The work line asks \(it is waiting for an answer; pass one to it with tell_worker\): This is what I found/.test(JSON.stringify(r.body.messages.at(-1)))))
-  assert.ok(s.sights().some((x) => x.startsWith('Sent to the talk line as a question.')))
+  assert.ok(s.sights().some((x) => x.startsWith('Sent to the talk line as a question;')))
   // The tools told it facts and chose nothing for it: at the shafts it says where the extruder is and what state it
   // is in
   assert.match(s.sights().find((x) => x.startsWith('Shaft (Refined Iron) ['))!, /\n1\. 压模机 — 1 recipe\(s\); CAN RUN NOW on Advanced Extruder at \(18,64,-8\) MV\n/)
@@ -1207,7 +1207,7 @@ it('end to end: going online and offline automatically is on → with no real pe
   //    by itself after a few seconds
   await s.until('it came online', () => alu().online)
   await s.until('it went offline by itself', () => !alu().online, 15_000)
-  const first = await s.untilLogged('Alu went offline by itself: no real players on the server and nothing on its hands for 0.05 minutes. It comes back by itself when a real player joins, the owner sends an instruction, or one of its reminders is due.')
+  const first = await s.untilLogged('Alu went offline by itself: no real players on the server and nothing on its hands for 0.05 minutes. It comes back by itself when a real player joins, the owner sends a direct message, or one of its reminders is due.')
   // It went offline by itself: the owner's choice is still "online", and it wasn't taken for "taken offline by
   // someone"
   assert.deepEqual(saved(), { ...saved(), wantOnline: true, awayIdle: true })

@@ -113,7 +113,7 @@ async function setup({ env = {}, dir, packdata, lines, login = true, ...parts }:
     // Base methods: stored in the same data directory; the recipe book for checking entries is there only when given
     methods: new MethodStore(tmp.dir),
     methodsEnv: () => ({ book: packdata?.recipes, items: packdata?.items, fluids: packdata?.fluids }),
-    // To-do list: with the two real lines connected, use theirs (so that what is changed on the panel is seen by the
+    // Todo list: with the two real lines connected, use theirs (so that what is changed on the panel is seen by the
     // work line)
     todo: lines?.todo ?? new TodoStore(tmp.dir),
     bridge: new BridgeApi(game),
@@ -961,7 +961,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual([s.config.get().bot.wantOnline, s.config.get().bot.awayIdle], [true, false])
   })
 
-  itWithLines("To-do list: the owner sees the whole list on the panel and can add, change, mark done and delete (the writer is noted as the owner); a wrong change isn't made at all, with an explanation; when he adds something open, the stopped work line is woken", async ({ s, lines }) => {
+  itWithLines("Todo list: the owner sees the whole list on the panel and can add, change, mark done and delete (the writer is noted as the owner); a wrong change isn't made at all, with an explanation; when he adds something open, the stopped work line is woken", async ({ s, lines }) => {
     assert.deepEqual((await s.call('GET', '/api/todo')).json, { available: true, counts: { open: 0, waiting: 0, done: 0 }, items: [] })
     const added = await s.ok('POST', '/api/todo', { add: [{ text: 'Repair blast furnace 2', note: 'no hurry' }, { text: 'Finish the northern mine' }] })
     assert.deepEqual([added.json.added, added.json.counts], [[1, 2], { open: 2, waiting: 0, done: 0 }])
@@ -975,7 +975,7 @@ describe('panel: conversation, AI player, memory', () => {
     // Each has the line the model sees in the list
     assert.match(added.json.items[0].line, /^- #1 not done: Repair blast furnace 2 \(your owner, \d\d:\d\d\) — note: no hurry$/)
     // The work line is idle: the list has something new to do, so it is woken and sees which items
-    await waitFor('the worker was woken by the list', () => lines.llm.requests.length >= 1)
+    await waitFor('the work line was woken by the list', () => lines.llm.requests.length >= 1)
     assert.match(lines.llm.lastUserText(0), /2 items on the todo list are not done and not marked as waiting: #1 Repair blast furnace 2, #2 Finish the northern mine/)
     const changed = await s.call('POST', '/api/todo', { change: [{ id: 1, state: 'done' }, { id: 2, waitingFor: 'Steve to come back' }] })
     assert.deepEqual([changed.status, changed.json.changed, changed.json.counts], [200, [1, 2], { open: 0, waiting: 1, done: 1 }])
@@ -2134,7 +2134,7 @@ describe('panel: the two lines', () => {
     await lines.agent.whenIdle()
   })
 
-  it('While a handoff note is being written in the background: that line in GET /api/status has compacting (which turns it covers, up to which turn the snapshot goes, when it began), and really compacting gives a 409; the switch limits.backgroundCompaction is on by default and PUT /api/bot can turn it off', async () => {
+  it('While a summary is being written in the background: that line in GET /api/status has compacting (which turns it covers, up to which turn the snapshot goes, when it began), and really compacting gives a 409; the switch limits.backgroundCompaction is on by default and PUT /api/bot can turn it off', async () => {
     const lines = makeAgent({ settings: { historyTokenThreshold: 1_000_000 } })
     const s = await setup({ lines })
     for (let i = 1; i <= 5; i++) {
@@ -2156,7 +2156,7 @@ describe('panel: the two lines', () => {
     assert.deepEqual([range.from, range.upTo, Object.keys(range).sort()], [ids[0], ids.at(-1), ['from', 'to', 'turns', 'upTo']])
     assert.ok(range.to < range.upTo && since >= started && since <= Date.now(), JSON.stringify(work.compacting))
     const busy = await s.call('POST', '/api/history/compact', { line: 'work' })
-    assert.deepEqual([busy.status, busy.json.error.code, busy.json.error.message], [409, 'busy', 'The work line is writing a handoff note in the background; wait for it before compacting (or pass dryRun to only try it without saving)'])
+    assert.deepEqual([busy.status, busy.json.error.code, busy.json.error.message], [409, 'busy', 'The work line is writing a summary in the background; wait for it before compacting (or pass dryRun to only try it without saving)'])
     note.answer()
     await lines.agent.whenIdle()
     const after = (await s.call('GET', '/api/status')).json.agents[1]

@@ -85,7 +85,7 @@ describe('a squad: whispers', () => {
     assert.deepEqual(gone, { content: 'Beta did not get it: it is not in the game. A whisper does not wait for it.', isError: true })
     await lineCalls(alpha.h, 'talk', 'whisper', { player: 'Steve', message: 'hello' }, 'Alpha, say hello')
     assert.deepEqual(alpha.h.game.callsOf('bot.command').map((c) => c.command), ['tell Steve hello'])
-    await fails(lineCalls(alpha.h, 'work', 'whisper', { player: 'Beta', message: 'hello' }), /^Not done: "whisper" is not yours\./)
+    await fails(lineCalls(alpha.h, 'work', 'whisper', { player: 'Beta', message: 'hello' }), /^Not done: "whisper" is not yours: /)
   })
 
   it('a body from before long whispers sends a short one as to a player, and refuses a long one', async () => {
@@ -264,7 +264,7 @@ describe('a squad: what each sees', () => {
     assert.match(beta.h.llm.requests[0]!.system ?? '', mine)
     const leader = alpha.h.talk.requests[0]!.system ?? ''
     assert.equal(mine.test(leader), false)
-    assert.ok(leader.includes("A member that is not running cannot hear you. summon starts one, creates one or sends one out, and which members run is your owner's decision."))
+    assert.ok(leader.includes("A member that is not running cannot hear you: summon starts one, creates one or sends one out, and which members run is your owner's decision."))
     assert.equal(squadSection('member', 'talk').includes('Your job'), false)
     assert.equal(squadSection('member', 'talk', '  ').includes('Your job'), false)
   })

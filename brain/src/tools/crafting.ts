@@ -60,7 +60,7 @@ export const PROCESS_WAIT_MAX_SEC = 3600
 export const findItem: Tool = {
   name: 'find_item',
   description: N_(
-    'Find items, and fluids, by name: words of the English or Chinese name, the id, or an ore-dictionary name (every word must match). Gives the name, id/meta, how many recipes make and use each, its ore names, and its chisel group if it is in one; a fluid with its internal name. Names are the English ones shown in the game, the ones your owner says. With 5 or fewer items listed, each also has its tooltip (what a player reads hovering over it) and its page in the in-game guide; an id/meta as query is that one item.',
+    'Find items and fluids by name: words of the English or Chinese name, the id, or an ore-dictionary name (every word must match). Gives the name, id/meta, how many recipes make and use each, its ore names and its chisel group; a fluid with its internal name. With 5 or fewer items listed, each also has its tooltip and its page in the in-game guide; an id/meta as query is that one item.',
   ),
   inputSchema: obj({
     query: str(N_('Words to look for, e.g. "steel plate", "electric motor", "plateSteel".'), { maxLength: 80 }),
@@ -117,7 +117,7 @@ function withMethodNote(ctx: ToolContext, i: { id?: string; meta?: number; fluid
 export const findRecipes: Tool = {
   name: 'find_recipes',
   description:
-    'How an item or a fluid is made (NEI\'s "R"). With only id/meta or "fluid": every way to make it (a way is one kind of machine, or hand crafting), what each costs, the power tier, and whether a machine or crafting table near you can do it now. With "way", "contains", "circuit" or "page": the exact recipes with everything they take and give, and how many of each ingredient you carry. Every recipe has a # number for craft_item / process_items. How to choose: crafting manual.',
+    'How an item or a fluid is made (NEI\'s "R"). With only id/meta or "fluid": every way to make it (a way is one kind of machine, or hand crafting), what each costs, the power tier, and whether a machine or crafting table near you can do it now. With "way", "contains", "circuit" or "page": the exact recipes with everything they take and give, and how many of each ingredient you carry. Every recipe has a # number for craft_item / process_items. Details: crafting manual.',
   inputSchema: obj({ ...recipeQuery, machine: pos('Optional machine position for its NEI overclock prediction.'), tier: str('Instead of machine: standard electric 1A model, e.g. MV; not multiblock/custom rules.') }),
   async run(ctx, i: { id?: string; meta?: number; fluid?: string; way?: string; contains?: string; circuit?: number; page?: number; machine?: BlockPos; tier?: string }) {
     if (i.machine && i.tier) return fail('Give machine or tier, not both.')

@@ -40,7 +40,7 @@ describe('the Anthropic-compatible adapter', () => {
     assert.equal(JSON.stringify(sent.body).includes('cache_control'), false)
   })
 
-  it('This call asks for "at least this much output" (the calls that write handoff notes): used when the configured limit is smaller or missing, while a larger configured one stays', async () => {
+  it('This call asks for "at least this much output" (the calls that write summaries): used when the configured limit is smaller or missing, while a larger configured one stays', async () => {
     for (const configured of [{ maxOutputTokens: 900 }, {}, { maxOutputTokens: 64_000 }]) await client(configured).generate(request('hello', { minOutputTokens: 30_000 }))
     assert.deepEqual(llm.requests.map((r) => r.body.max_tokens), [30_000, 30_000, 64_000])
   })

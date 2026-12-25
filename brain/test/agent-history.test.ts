@@ -36,7 +36,7 @@ const openingOf = (messages: Message[]): string => {
 /** The Anthropic thinking blocks left in the turns. */
 const thinkingIn = (...turns: Turn[]) => turns.flatMap((t) => t.messages).flatMap((m) => (m.role === 'assistant' ? m.content.filter((p) => p.type === 'opaque') : []))
 
-/** A text answered by the model (the kind of call that writes a handoff note). */
+/** A text answered by the model (the kind of call that writes a summary). */
 function wrote(text: string, more: Partial<GenerateResult> = {}): GenerateResult {
   return { message: assistant(text), stopReason: 'end', usage: { inputTokens: 1, outputTokens: 1 }, model: 'm', ...more }
 }
@@ -48,7 +48,7 @@ function shownTo(req: GenerateRequest): string {
 
 type Model = LlmClient & { requests: GenerateRequest[] }
 
-/** A fake model that writes handoff notes by `answer` (call: 1 for the first) and records the requests it received. */
+/** A fake model that writes summaries by `answer` (call: 1 for the first) and records the requests it received. */
 function model(answer: (req: GenerateRequest, call: number) => GenerateResult): Model {
   const requests: GenerateRequest[] = []
   return { requests, generate: async (req) => answer(req, requests.push(req)) }
@@ -78,7 +78,7 @@ describe('history compaction', () => {
     assert.equal(llm.requests.length, 0)
   })
 
-  it('The default thresholds: work line 240,000, talk line 120,000; the limit of the handoff note: twenty thousand characters for the work line, ten thousand for the talk line, and smaller with a smaller threshold (15% of the threshold in characters)', () => {
+  it('The default thresholds: work line 240,000, talk line 120,000; the limit of the summary: twenty thousand characters for the work line, ten thousand for the talk line, and smaller with a smaller threshold (15% of the threshold in characters)', () => {
     assert.deepEqual([DEFAULT_LIMITS.historyTokenThreshold, DEFAULT_LIMITS.talkHistoryTokenThreshold], [240_000, 120_000])
     assert.deepEqual([summaryCap(240_000, false), summaryCap(120_000, true)], [20_000, 10_000])
     // A threshold of 24,000 is 72,000 characters, 15% of which is 10,800; the talk line also has its own cap of ten
@@ -86,7 +86,7 @@ describe('history compaction', () => {
     assert.deepEqual([summaryCap(24_000, false), summaryCap(24_000, true), summaryCap(6000, true)], [10_800, 10_000, 2700])
   })
 
-  it("In auto mode the first step isn't stored by itself (rewriting old turns in place would break the cache): even when tidying alone would get below 70%, a handoff note is written in one go and the old turns are tidied along with it", async () => {
+  it("In auto mode the first step isn't stored by itself (rewriting old turns in place would break the cache): even when tidying alone would get below 70%, a summary is written in one go and the old turns are tidied along with it", async () => {
     // A turn is a little over 3,100 tokens, six turns 18,900; the threshold is 16,000. The most recent stretch is two
     // turns.
     const turns = turnsOf(6, 9000)
@@ -108,7 +108,7 @@ describe('history compaction', () => {
     assert.equal(onceMore.tidied?.results ?? 0, 0)
   })
 
-  it("In auto mode, when writing the handoff note fails (within twice the threshold), the history is returned unchanged and the first step isn't stored by itself", async () => {
+  it("In auto mode, when writing the summary fails (within twice the threshold), the history is returned unchanged and the first step isn't stored by itself", async () => {
     const turns = stateTurns(8)
     const before = structuredClone(turns)
     const res = await compactHistory('', turns, { threshold: Math.floor(historyTokens('', turns) * 0.8), llm: failing })
@@ -119,7 +119,7 @@ describe('history compaction', () => {
 
   it('In all / overflow mode the first step still removes the "Current state" part at the start of old turns and puts a sentence there; "For you to handle" and "Recent events" stay; the most recent stretch isn\'t touched', async () => {
     // A turn is about 370 tokens, most of it state; with eight turns, all mode tidies the first six and writes them
-    // up as a handoff note
+    // up as a summary
     const turns = stateTurns(8)
     const llm = summarizer()
     const res = await compactHistory('', turns, { threshold: Math.floor(historyTokens('', turns) * 0.8), llm, mode: 'all' })
@@ -145,7 +145,7 @@ describe('history compaction', () => {
     assert.deepEqual(idsOf(res.turns), [17, 18, 19, 20])
   })
 
-  it('Second step: when it is still over 70% of the threshold after tidying, the earlier turns are replaced with a handoff note, ending up around half the threshold; the turns that stay are complete, with tool calls and results in pairs', async () => {
+  it('Second step: when it is still over 70% of the threshold after tidying, the earlier turns are replaced with a summary, ending up around half the threshold; the turns that stay are complete, with tool calls and results in pairs', async () => {
     // Twelve turns of 257 tokens each, 3,090 in all; the threshold is 2,400. The most recent stretch is two turns;
     // the note's limit is 1,080 characters (15% of the threshold in characters);
     // half is 1,200, and without the 360 reserved for the note it holds three turns: the first nine are replaced
@@ -184,7 +184,7 @@ describe('history compaction', () => {
     assert.match(text, /\n\nWrite <analysis> first, then the complete merged summary in <summary>\.$/)
   })
 
-  it("The model didn't use the tags: all of it is stored as the handoff note; with only the draft tag, what is outside the draft is the note", async () => {
+  it("The model didn't use the tags: all of it is stored as the summary; with only the draft tag, what is outside the draft is the note", async () => {
     const turns = turnsOf(12)
     const plain = await compactHistory('', turns, { threshold: 2400, llm: summarizer('The owner wants the ground flattened; half done.') })
     assert.deepEqual([plain.summary, plain.analysis], ['The owner wants the ground flattened; half done.', undefined])
@@ -336,7 +336,7 @@ describe('history compaction', () => {
     assert.equal(res.action, 'dropped')
     assert.deepEqual([res.folded, res.discarded], [{ from: 1, to: 3, turns: 3 }, { from: 4, to: 10, turns: 7 }])
     assert.deepEqual(idsOf(res.turns), [11, 12])
-    assert.equal(res.summary, 'A note on the first three turns\n(Turns 4 to 10, 7 turns in all, were discarded because the history had grown too long; no handoff note could be written for them at the time. The original records are still in the activity log.)')
+    assert.equal(res.summary, 'A note on the first three turns\n(Turns 4 to 10, 7 turns in all, were discarded because the history had grown too long; no summary could be written for them at the time. The original records are still in the activity log.)')
   })
 
   it("No part of the note was written: when it isn't far over the limit the history stays as it is for the next try, and only over twice the threshold are old turns dropped", async () => {
@@ -362,7 +362,7 @@ describe('history compaction', () => {
     assert.deepEqual([res.action, idsOf(res.turns), res.summary, res.discarded], ['nothing', idsOf(turns), '', undefined])
     assert.match(res.error ?? '', /model is down/)
     assert.deepEqual(told, [{ from: 1, to: 8, turns: 8 }])
-    // In auto mode the note is no longer skipped because tidying up in the first step was enough: the handoff note is
+    // In auto mode the note is no longer skipped because tidying up in the first step was enough: the summary is
     // written right away (no turns are dropped, as with noDrop)
     const calls: unknown[] = []
     const states = stateTurns(8)
@@ -400,7 +400,7 @@ describe('history compaction', () => {
     assert.deepEqual([odd.tokensBefore, odd.action], [3090, 'nothing'])
   })
 
-  it('"Compact now" (regardless of the threshold): everything outside the most recent stretch is replaced with a handoff note', async () => {
+  it('"Compact now" (regardless of the threshold): everything outside the most recent stretch is replaced with a summary', async () => {
     const turns = turnsOf(12)
     const llm = summarizer('记录')
     // 3,090 is below the threshold of 4,000 and is normally left alone
@@ -418,7 +418,7 @@ describe('history compaction', () => {
     assert.deepEqual([res.action, res.removedTurns, idsOf(res.turns)], ['summarized', 10, [11, 12]])
     const lost = await compactHistory('', turns, { threshold: 1_000_000, llm: failing, mode: 'overflow' })
     assert.deepEqual([lost.action, lost.discarded, idsOf(lost.turns)], ['dropped', { from: 1, to: 10, turns: 10 }, [11, 12]])
-    assert.equal(lost.summary, '(Turns 1 to 10, 10 turns in all, were discarded because the history had grown too long; no handoff note could be written for them at the time. The original records are still in the activity log.)')
+    assert.equal(lost.summary, '(Turns 1 to 10, 10 turns in all, were discarded because the history had grown too long; no summary could be written for them at the time. The original records are still in the activity log.)')
     // The history has only the most recent stretch: tidy inside it as well (leaving the latest turn alone at first)
     const two = await compactHistory('', [stateTurn(1), stateTurn(2)], { threshold: 1_000_000, llm: failing, mode: 'overflow' })
     assert.deepEqual([two.action, two.tidied?.states, two.turns.length], ['truncated', 1, 2])
@@ -493,12 +493,12 @@ function compactionLog(h: ReturnType<typeof makeAgent>): string[] {
   return compactionEntries(h).map((e) => e.text.replace(/(?<=from (?:about )?)\d+(?= to )|\d+(?= (?:characters|tokens|s)\b)/g, 'N'))
 }
 const compactionEntries = (h: ReturnType<typeof makeAgent>) =>
-  h.log.recent(0, 500).filter((e) => e.agent === 'work' && (e.kind === 'info' || e.kind === 'error') && /history|handoff note|context/i.test(e.text))
+  h.log.recent(0, 500).filter((e) => e.agent === 'work' && (e.kind === 'info' || e.kind === 'error') && /history|summary|context/i.test(e.text))
 
 describe('the history after the agent has run for a long time', () => {
-  it('The context is over the threshold: the earlier turns are replaced with a handoff note and the last two stay unchanged; messages sent to the model after that begin with the note, whose first sentence states the facts in full; the log explains each step', async () => {
+  it('The context is over the threshold: the earlier turns are replaced with a summary and the last two stay unchanged; messages sent to the model after that begin with the note, whose first sentence states the facts in full; the log explains each step', async () => {
     // This is about what compacting gives and how the log words it: the switch is off, so it compacts in place at the
-    // end of a turn (for the background see "Writing the handoff note in the background" below)
+    // end of a turn (for the background see "Writing the summary in the background" below)
     const h = makeAgent({ settings: { historyTokenThreshold: 6000, backgroundCompaction: false } })
     // Each turn: scan the terrain once (a result of about 800 tokens), then end. The call that writes the note
     // (without tools) answers with a draft and the text in their tags.
@@ -546,8 +546,8 @@ describe('the history after the agent has run for a long time', () => {
       compactionLog(h),
       [
         'The history is over the threshold (the context is about N tokens), so first tidied up everything outside the last 2 turns: removed 6 old state snapshots (the "Current state" section at the start of each turn). The history went from N to N characters.',
-        `After tidying up it was still too long; replaced 6 earlier turns (turns ${ids[0]}–${ids[5]}) with a handoff note (N characters, limit 2700), writing it took 1 model call, showing it N characters, waiting N s. The context went from about N to about N tokens.`,
-        'The draft it made before writing the handoff note (not kept in the history).',
+        `After tidying up it was still too long; replaced 6 earlier turns (turns ${ids[0]}–${ids[5]}) with a summary (N characters, limit 2700), writing it took 1 model call, showing it N characters, waiting N s. The context went from about N to about N tokens.`,
+        'The draft it made before writing the summary (not kept in the history).',
       ],
     )
     assert.deepEqual([log[1]!.detail, log[2]!.detail], [state.summary, 'The owner wants the ground flattened; the terrain was scanned eight times.'])
@@ -596,9 +596,9 @@ describe('the history after the agent has run for a long time', () => {
     // Past 1.5 times the threshold at once with nothing being written in the background: compact in place, and take
     // up the next turn only once it is written
     assert.deepEqual(compactionLog(h), [
-      'The context is about N tokens, more than 1.5 times the threshold (N tokens), and no handoff note is being written in the background: compacting in place, and taking the next turn once that is done.',
+      'The context is about N tokens, more than 1.5 times the threshold (N tokens), and no summary is being written in the background: compacting in place, and taking the next turn once that is done.',
       'The history is over the threshold (the context is about N tokens), so first tidied up everything outside the last 2 turns: removed 17 old state snapshots (the "Current state" section at the start of each turn). The history went from N to N characters.',
-      `After tidying up it was still too long; replaced 17 earlier turns (turns ${ids[0]}–${ids[16]}) with a handoff note (N characters, limit 9000), writing it took 2 model calls, showing it N characters, waiting N s. The context went from about N to about N tokens.`,
+      `After tidying up it was still too long; replaced 17 earlier turns (turns ${ids[0]}–${ids[16]}) with a summary (N characters, limit 9000), writing it took 2 model calls, showing it N characters, waiting N s. The context went from about N to about N tokens.`,
     ])
   })
 
@@ -666,7 +666,7 @@ describe('the history after the agent has run for a long time', () => {
     assert.equal(openingOf(h.llm.requests.at(-1)!.messages).split('\n')[0], headLine('some earlier turns (exactly which was not recorded at the time), plus turns 41 to 42 (2 turns)', 42))
   })
 
-  it('When the model says the context is too long, the history is compacted first and the same turn is tried again: the most recent stretch stays, and everything earlier is replaced with a handoff note', async () => {
+  it('When the model says the context is too long, the history is compacted first and the same turn is tried again: the most recent stretch stays, and everything earlier is replaced with a summary', async () => {
     // The threshold is very high, so it normally doesn't compact
     const h = makeAgent({ settings: { historyTokenThreshold: 1_000_000 } })
     for (let i = 1; i <= 8; i++) {
@@ -701,7 +701,7 @@ describe('the history after the agent has run for a long time', () => {
     assert.deepEqual(compactionLog(h).slice(0, 3), [
       'The model says the context is too long; compacting the history first, then trying again.',
       'The model says the context is too long, so first tidied up everything outside the last 2 turns: removed 6 old state snapshots (the "Current state" section at the start of each turn). The history went from N to N characters.',
-      `After tidying up it was still too long; replaced 6 earlier turns (turns ${ids[0]}–${ids[5]}) with a handoff note (N characters, limit 20000), writing it took 1 model call, showing it N characters, waiting N s. The context went from about N to about N tokens.`,
+      `After tidying up it was still too long; replaced 6 earlier turns (turns ${ids[0]}–${ids[5]}) with a summary (N characters, limit 20000), writing it took 1 model call, showing it N characters, waiting N s. The context went from about N to about N tokens.`,
     ])
   })
 
@@ -716,7 +716,7 @@ describe('the history after the agent has run for a long time', () => {
     await h.settle(told('Alu are you there'))
     assert.deepEqual(sentToTalk(h).at(-1), 'OK')
     const state = h.history.get()
-    assert.equal(state.summary, '(Turns 5 to 6, 2 in all, were dropped because the context was too long, and could not be written into a handoff note. The original record is still in the activity log.)')
+    assert.equal(state.summary, '(Turns 5 to 6, 2 in all, were dropped because the context was too long, and could not be written into a summary. The original record is still in the activity log.)')
     assert.equal(state.turns.length, 1)
     assert.ok(h.log.recent(0, 100).some((e) => e.kind === 'error' && e.text === 'The model says the context is too long, and the history (turns 5–6, 2 in all) cannot be compacted any further, so it was dropped (the activity log still has it).'))
   })
@@ -753,7 +753,7 @@ describe('the history after the agent has run for a long time', () => {
     const turn9 = held(reply('Turn 9 is done'))
     h.llm.enqueue(turn9.script)
     h.agent.handleEvent(told('Alu do job 9'))
-    await waitFor('the worker to be in a turn', () => h.agent.statusOf('work').busy)
+    await waitFor('the work line to be in a turn', () => h.agent.statusOf('work').busy)
     assert.deepEqual(await h.agent.compactNow('work', {}), { ok: false, reason: 'busy', message: 'The work line is in the middle of a turn; wait for it to stop before compacting (or pass dryRun to only try it without saving)' })
     h.llm.enqueue(reply('A trial'))
     const meanwhile = await h.agent.compactNow('work', { dryRun: true })
@@ -770,10 +770,10 @@ describe('the history after the agent has run for a long time', () => {
     assert.deepEqual([state.summary, state.turns.length, state.summaryOf], ['The note from really compacting', 3, { from: ids[0], to: ids[5], turns: 6 }])
     assert.deepEqual(compactionLog(h).slice(-2), [
       'The owner asked for compaction now, so first tidied up everything outside the last 3 turns: removed 6 old state snapshots (the "Current state" section at the start of each turn). The history went from N to N characters.',
-      `Tidied up; replaced 6 earlier turns (turns ${ids[0]}–${ids[5]}) with a handoff note (N characters, limit 2250), writing it took 1 model call, showing it N characters, waiting N s. The context went from about N to about N tokens.`,
+      `Tidied up; replaced 6 earlier turns (turns ${ids[0]}–${ids[5]}) with a summary (N characters, limit 2250), writing it took 1 model call, showing it N characters, waiting N s. The context went from about N to about N tokens.`,
     ])
     // The two trials have an entry each as well, stating that the history wasn't changed
-    assert.equal(compactionLog(h).filter((text) => text.startsWith('Trial-wrote a handoff note for the owner (the history is untouched): ')).length, 2)
+    assert.equal(compactionLog(h).filter((text) => text.startsWith('Trial-wrote a summary for the owner (the history is untouched): ')).length, 2)
   })
 
   it('When a model response has input_transformations (such as the server dropping thinking blocks that are no longer valid), it is noted in the activity log', async () => {

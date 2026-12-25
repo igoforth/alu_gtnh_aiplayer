@@ -323,7 +323,7 @@ export function findToolsSpec(deferred: readonly string[], foundBy: FoundBy, sch
     // Chosen by blind review among three wordings (three reviewers, one fixed rubric: knows to search and how, no
     // needless searches, accuracy, clarity for a small model, economy): this one 63 of 75, a two-sentence one 62, the
     // first draft 46
-    description: `Find a tool that is not in your tool list. Your list holds the tools used most; every other tool you have is named below, under its group. Put tool names, a group name, or a few words for what you want to do in query, ${then} One lookup is enough while its result is still in the conversation.\nTools by group:\n${rosterIndex(deferred)}`,
+    description: `Find a tool that is not in your tool list; every such tool is named below, under its group. Put tool names, a group name, or a few words for what you want to do in query, ${then}\nTools by group:\n${rosterIndex(deferred)}`,
     inputSchema: schema,
   }
 }

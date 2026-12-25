@@ -96,7 +96,7 @@ const FAILED_CALLS_SHOWN = 3
 export const runProgramTool: Tool = {
   name: 'run_program',
   description:
-    'Run a JavaScript program you write, in a sandbox, and get its result in this turn: look many things up at once with await tool(name, input) (query tools only; it cannot start tasks), calculate, design blueprint drafts, read image pixels. The code is the body of an async function; "return" a value to see it. The "programs" manual has what a program can use; "design" has drawing drafts.',
+    'Run a JavaScript program you write, in a sandbox, and get its result in this turn: it looks many things up at once with await tool(name, input) (query tools only; it starts no tasks), calculates, draws blueprint drafts, reads image pixels. The code is the body of an async function; "return" a value to see it. Details: programs manual; drawing drafts: design manual.',
   inputSchema: obj({
     code: must(str('The program: JavaScript statements (the body of an async function). No import or require.', { maxLength: PROGRAM_MAX_CHARS })),
     timeout: int('Seconds it may compute before it is stopped (default 10).', { min: 1, max: PROGRAM_TIMEOUT_MAX_MS / 1000 }),
@@ -206,7 +206,7 @@ function waitInTurn(ms: number, leftMs: number, signal: AbortSignal): Promise<{ 
 export const startRoutine: Tool = {
   name: 'start_routine',
   description:
-    'Start a JavaScript program that runs in the background and acts: it calls your tools with await tool(name, input), and a tool that starts a task returns when the task has ended; await wait(seconds) pauses it. Many similar steps (moving every item of a list, a chain of crafts) fit in one routine instead of one tool call each: its calls cost no model call, and there is no limit on how many it makes. The library functions listed under run_program can be called here too. It returns at once; you are woken with its log when it finishes, fails or is stopped. Details: routines manual.',
+    'Start a JavaScript program that runs in the background and acts: it calls your tools with await tool(name, input), and a tool that starts a task returns when the task has ended; await wait(seconds) pauses it. There is no limit on how many calls it makes. The library functions listed under run_program can be called here too. It returns at once; you are woken with its log when it finishes, fails or is stopped. Details: routines manual.',
   inputSchema: obj({
     code: must(str('The program: JavaScript statements (the body of an async function).', { maxLength: PROGRAM_MAX_CHARS })),
     name: str('A few words saying what it does (shown to your owner).', { maxLength: 60 }),

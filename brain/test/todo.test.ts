@@ -1,4 +1,4 @@
-// The to-do list (store/todo.ts, tools/todo.ts, and the part of agent/lines.ts that wakes the work line): when the
+// The todo list (store/todo.ts, tools/todo.ts, and the part of agent/lines.ts that wakes the work line): when the
 // owner asks for a series of things at once,
 // "what is still to be done" is kept on a list that both lines can see and change instead of only in the conversation
 // history.
@@ -31,10 +31,10 @@ function setup(opts: MakeAgentOptions = {}) {
   return { h, clock }
 }
 
-/** The lines of the to-do list in the "current state" of a request (up to Real time); undefined when there are none. */
+/** The lines of the todo list in the "current state" of a request (up to Real time); undefined when there are none. */
 function listInState(text: string): string[] | undefined {
   const lines = text.split('\n')
-  const start = lines.findIndex((l) => l.startsWith('To-do list (todo)'))
+  const start = lines.findIndex((l) => l.startsWith('Todo list (todo)'))
   if (start < 0) return undefined
   const end = lines.findIndex((l, i) => i > start && l.startsWith('Real time:'))
   return lines.slice(start, end)
@@ -45,7 +45,7 @@ function nudges(h: AgentHarness): string[] {
   return h.llm.requests.map((_, i) => h.llm.lastUserText(i)).flatMap((text) => text.split('\n').filter((l) => l.includes('[System] You have stopped')).map((l) => l.replace(/^\[[\d:]+\] /, '')))
 }
 
-describe('the to-do list: both lines write and see it', () => {
+describe('the todo list: both lines write and see it', () => {
   it('What the talk line adds and the work line changes is the same list; the result of a change says what changed and lists only the items touched, and without parameters it is the whole list; the first "current state" both lines see lists the unfinished ones, those waiting for someone and those done lately', async () => {
     // Waking the work line isn't looked at here: the wait is long enough that it doesn't happen during the test
     const { h, clock } = setup({ timing: { todoNudgeMs: 600_000 } })
@@ -81,7 +81,7 @@ describe('the to-do list: both lines write and see it', () => {
     clock.t += MIN
     const looked = await lineCalls(h, 'talk', 'todo', {})
     assert.deepEqual(looked.content.split('\n'), [
-      'To-do list: 1 not done, 1 waiting, 1 done.',
+      'Todo list: 1 not done, 1 waiting, 1 done.',
       '- #2 waiting for Steve to give me the key of the blast furnace: Repair blast furnace 2 (the talk line, 22:30) — note: The owner says there is no hurry',
       '- #3 not done: Finish the northern mine (the talk line, 22:30) — note: There is lava at the mine entrance',
       'Done (latest first):',
@@ -89,7 +89,7 @@ describe('the to-do list: both lines write and see it', () => {
     ])
     // In the state: the talk line saw all three last time and the work line changed them since, so the changed ones
     // are listed; the work line's were all changed by itself and seen in results, so they aren't listed again
-    const head = 'To-do list (todo): not done 1 (#3), waiting 1 (#2), done 1'
+    const head = 'Todo list (todo): not done 1 (#3), waiting 1 (#2), done 1'
     assert.deepEqual(listInState(h.talk.lastUserText(h.talk.requests.length - 2)), [
       head,
       'New or changed since it was last shown to you:',
@@ -109,7 +109,7 @@ describe('the to-do list: both lines write and see it', () => {
     h.history.clear()
     await hears(h, told('Carry on'))
     assert.deepEqual(listInState(h.llm.lastUserText(h.llm.requests.length - 1)), [
-      'To-do list (todo): 0 not done, 1 waiting, 1 done',
+      'Todo list (todo): 0 not done, 1 waiting, 1 done',
       '- #2 waiting for Steve to give me the key of the blast furnace: Repair blast furnace 2 (the talk line, 22:30) — note: The owner says there is no hurry',
       'Latest done:',
       '- #1 done 22:32: Move the steel ingots from the east chest to the storage',
@@ -149,7 +149,7 @@ describe('the to-do list: both lines write and see it', () => {
     const again = h.restart({ timing: { todoNudgeMs: 600_000 }, now: () => T0 })
     await hears(again, told('Carry on'))
     assert.deepEqual(listInState(again.llm.lastUserText(again.llm.requests.length - 1)), [
-      'To-do list (todo): 2 not done, 0 waiting, 0 done',
+      'Todo list (todo): 2 not done, 0 waiting, 0 done',
       '- #1 not done: Move the steel ingots from the east chest to the storage (the talk line, 22:30)',
       '- #2 not done: Repair blast furnace 2 (the talk line, 22:30)',
     ])
@@ -158,7 +158,7 @@ describe('the to-do list: both lines write and see it', () => {
   })
 })
 
-describe('the to-do list: going offline automatically', () => {
+describe('the todo list: going offline automatically', () => {
   /**
    * A Presence on a server where it is alone and without tasks, with "is there anything to do" asked of the two real
    * lines.
@@ -251,7 +251,7 @@ describe('the to-do list: going offline automatically', () => {
   })
 })
 
-describe('the to-do list: being woken after the work line stopped', () => {
+describe('the todo list: being woken after the work line stopped', () => {
   it("With only waiting items left it isn't urged; when the same item is opened again it goes on, although the number didn't change", async ({ s: { h } }) => {
     h.llm.enqueue(reply('', [{ name: 'todo', input: { change: [{ id: 1, waitingFor: 'the key of the blast furnace' }] } }]), reply(''))
     h.todo.apply({ add: [{ text: 'Repair the blast furnace' }] }, 'owner', T0)
@@ -392,7 +392,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
       return reply('', [{ name: 'todo', input: times.length < 9 ? { add: [{ text: 'Check the storage again' }] } : { change: h.todo.list().map(i => ({ id: i.id, waitingFor: 'the key of the storage' })) } }])
     }
     h.todo.apply({ add: [{ text: 'Repair blast furnace 2' }] }, 'owner', T0)
-    await waitFor('the worker can handle its list after nine nudges', () => h.todo.list().every(i => i.state === 'waiting'))
+    await waitFor('the work line can handle its list after nine nudges', () => h.todo.list().every(i => i.state === 'waiting'))
     assert.equal(times.length, 9)
     assert.ok(times[8]! - times[7]! >= 50, 'at the slower retry interval, not the initial 5 ms')
     assert.equal(h.log.recent(0, 500).filter(e => e.kind === 'info' && e.text.includes('slow down')).length, 1)

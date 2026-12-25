@@ -49,7 +49,7 @@ describe('retries, usage callback, testing the connection', () => {
     assert.equal(llm.requests.length, 1)
   })
 
-  it('Timeouts are retried as usual; a call that said "don\'t retry timeouts" (the kind that writes handoff notes) makes only one request, while other retryable errors are still retried', async () => {
+  it('Timeouts are retried as usual; a call that said "don\'t retry timeouts" (the kind that writes summaries) makes only one request, while other retryable errors are still retried', async () => {
     // The model's timeout is 60 ms and the API answers after 400 ms: every try times out
     const slow = { text: 'too late', delayMs: 400 }
     const client = (kind: 'openai' | 'anthropic') =>
@@ -72,7 +72,7 @@ describe('retries, usage callback, testing the connection', () => {
     assert.deepEqual([result.message.content, llm.requests.length], [[{ type: 'text', text: 'ok now' }], 2])
   })
 
-  it('This call asks to "wait at least this long" (the kind that writes handoff notes): used when the model\'s configured timeout is shorter, while a longer one stays; when the wait is longer than fetch\'s own five minutes, a connector without a limit is used', async () => {
+  it('This call asks to "wait at least this long" (the kind that writes summaries): used when the model\'s configured timeout is shorter, while a longer one stays; when the wait is longer than fetch\'s own five minutes, a connector without a limit is used', async () => {
     // The model's timeout is 60 ms and the API answers after 300 ms: normally a timeout; this call asks to wait at
     // least 2 seconds, so it gets the answer
     llm.enqueue({ text: 'slow but fine', delayMs: 300 })

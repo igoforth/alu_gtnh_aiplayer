@@ -159,7 +159,7 @@ describe('the talk line speaks: the text it writes is only for the owner on the 
     assert.deepEqual(h.game.said, [])
     // Looking through its own log shows that it was a whisper and to whom
     assert.match((await lineCalls(h, 'talk', 'read_log', { kinds: ['said'] })).content, /· say Alu \(whisper to Steve\): The chest is at 30 64 30/)
-    const notMine = 'Not done: "say" is not yours. The worker line does not speak to players; the talk line does. Tell it in the text that ends your turn, or with report (question: true when you need an answer), and it decides what to say to whom.'
+    const notMine = 'Not done: "say" is not yours: the talk line speaks to players. Tell it in the text that ends your turn, or with report.'
     assert.deepEqual(await lineCalls(h, 'work', 'say', { text: 'Not enough stone bricks' }), { content: notMine, isError: true })
     assert.deepEqual(h.game.said, [])
   })
@@ -207,7 +207,7 @@ describe('the talk line speaks: the text it writes is only for the owner on the 
     assert.deepEqual(h.chatLog.recent().lines.filter((l) => l.kind === 'said').map((l) => l.text), ["I can't reach my model interface right now. I'll rest a bit and carry on when it's back."])
   })
 
-  it('The first time after the brain upgrade: the history has turns from before (when what was written was what was said), and the talk line is told once in the background of its next turn; not again after that or after a restart; when the handoff note is written, the text from before is marked as said aloud', async () => {
+  it('The first time after the brain upgrade: the history has turns from before (when what was written was what was said), and the talk line is told once in the background of its next turn; not again after that or after a restart; when the summary is written, the text from before is marked as said aloud', async () => {
     const h = makeAgent({ talkSettings: { historyTokenThreshold: 3000 } })
     await h.agent.stop()
     // Data from before: the talk line's history has a turn from when the text it wrote was said in public chat; the
@@ -235,7 +235,7 @@ describe('the talk line speaks: the text it writes is only for the owner on the 
     assert.equal(again.talkPersisted.state?.textNotSaidTold, true)
     await again.settle({ type: 'panel_command', time: Date.now(), text: 'Still there?' })
     assert.equal(background(again.talk.requests.filter((r) => r.tools.length > 0).length - 1).includes('The brain has been upgraded'), false)
-    // When the handoff note is written, the text of that earlier turn is "said in public chat" and that from after
+    // When the summary is written, the text of that earlier turn is "said in public chat" and that from after
     // the upgrade is "written"
     for (const words of ['One more thing', 'Another line', 'The last line']) {
       await again.settle({ type: 'panel_command', time: Date.now(), text: words })
@@ -298,7 +298,7 @@ describe('the talk line gives jobs to the work line', () => {
     const result = h.talk.toolResult(1, 'tell').content
     assert.equal(
       result,
-      'Handed to the worker. The worker was idle and starts on it now. Attached verbatim: 1 line(s) said to you this turn, with where the speakers stood. It is woken by itself when its task or routine ends. Only its questions and what it leaves when it has stopped wake you; plain reports are background.',
+      'Handed to the work line. The work line was idle and starts on it now. Attached verbatim: 1 line(s) said to you this turn, with where the speakers stood. It is woken by itself when its task or routine ends. Only its questions and what it leaves when it has stopped wake you; plain reports are background.',
     )
     // In the panel's log this exchange is a relay: who handed it to whom and how many original sentences were
     // attached, with the full text in the details
@@ -321,7 +321,7 @@ describe('the talk line gives jobs to the work line', () => {
       reply(''),
     )
     h.agent.handleEvent(chat('Steve', 'Alu get some iron from the storage and put it into the chest'))
-    await waitFor('the worker got all three', () => relays(h, 'tell').length >= 3)
+    await waitFor('the work line got all three', () => relays(h, 'tell').length >= 3)
     await h.agent.whenIdle()
     assert.deepEqual(relays(h, 'tell').map((e) => e.relay!.quotes), [1, 0, 1])
     const seen = h.llm.requests.map((_, n) => h.llm.lastUserText(n)).join('\n')
@@ -478,7 +478,7 @@ describe('stopping', () => {
     const result = h.talk.toolResult(1).content
     assert.equal(
       result,
-      `Stopped. The worker was interrupted in turn ${turn} at step 2; the tool calls it had not yet made were not made. Routine r1 was stopped. 1 task(s) of the body were canceled (t1); what they had already done stays done. 2 event(s) the worker had not handled yet were set aside (it can still see them as background). The worker has been told it was stopped, with your reason and what was said to you this turn. It does nothing more until something new reaches it, such as a tell_worker.`,
+      `Stopped. The work line was interrupted in turn ${turn} at step 2; the tool calls it had not yet made were not made. Routine r1 was stopped. 1 task(s) of the body were canceled (t1); what they had already done stays done. 2 event(s) the work line had not handled yet were set aside (it can still see them as background). The work line has been told it was stopped, with your reason and what was said to you this turn. It does nothing more until something new reaches it, such as a tell_worker.`,
     )
     const relay = relays(h, 'stop')
     assert.deepEqual([relay.length, relay[0]!.agent, relay[0]!.relay], [1, 'talk', { type: 'stop', from: 'talk', to: 'work', quotes: 1 }])
@@ -549,7 +549,7 @@ describe('stopping', () => {
     assert.deepEqual(res, { tasks: ['t1'], dropped: 0, helpers: [] })
     const relay = relays(h, 'stop')[0]!
     assert.deepEqual([relay.agent, relay.relay, relay.text], [undefined, { type: 'stop', from: 'panel', to: 'work', quotes: 0 }, 'Owner → work line: stop (Slip of the hand); the work line was idle, canceled 1 task of the body.'])
-    await h.llm.staysAt(2, 40, 'being stopped does not wake the worker')
+    await h.llm.staysAt(2, 40, 'being stopped does not wake the work line')
 
     h.game.connected = false
     const failed = await h.agent.stopWork('', 'panel')
@@ -561,7 +561,7 @@ describe('stopping', () => {
       throw new BridgeError('offline', 'bot Alu is not online')
     }
     const told2 = await lineCalls(h, 'talk', 'stop_work', {}, 'Alu stop')
-    assert.match(told2.content, /^Stopped in part\. The worker was idle \(no turn was running\)\. No routine was running\. The body's tasks could NOT be canceled: offline: bot Alu is not online\. They may still be running\./)
+    assert.match(told2.content, /^Stopped in part\. The work line was idle \(no turn was running\)\. No routine was running\. The body's tasks could NOT be canceled: offline: bot Alu is not online\. They may still be running\./)
   })
 })
 
@@ -587,14 +587,14 @@ describe('the work line reports and asks', () => {
       return undefined
     }
     h.agent.handleEvent(chat('Steve', 'Alu make a copter blade'))
-    await waitFor('the worker asked both questions', () => relays(h, 'question').length >= 2)
+    await waitFor('the work line asked both questions', () => relays(h, 'question').length >= 2)
     await h.agent.whenIdle()
     assert.equal(relays(h, 'question').length, 2)
 
     const workSaw = h.llm.requests.map((_, n) => h.llm.lastUserText(n))
     const talkSaw = h.talk.requests.map((_, n) => h.talk.lastUserText(n))
     // The work line knows from the tool result that the question was sent and how the answer will come back
-    assert.ok(workSaw.some((text) => /^Sent to the talk line as a question\. The answer comes back as a message from the talk line; it can take a while/.test(text)))
+    assert.ok(workSaw.some((text) => /^Sent to the talk line as a question; the answer comes back as a message from it\.$/.test(text)))
     // The talk line answered the first question itself: the message says that no original words are attached this
     // time (the owner didn't say it, it was its own decision)
     assert.ok(talkSaw.some((text) => /The work line asks \(it is waiting for an answer; pass one to it with tell_worker\): Which chest do the finished blades go into\?/.test(text)))
@@ -641,8 +641,8 @@ describe('the work line reports and asks', () => {
     ])
     const results = h.llm.requests[1]!.messages.at(-1)!.content.filter((p) => p.type === 'tool_result')
     assert.deepEqual(results.map((r) => [r.content, r.isError ?? false]), [
-      ['Sent as background: the talk line is listening for questions only on this job and reads this when it is next woken. When you need an answer, or it has to act on this now, send a question.', false],
-      ['Not done: "say" is not yours. The worker line does not speak to players; the talk line does. Tell it in the text that ends your turn, or with report (question: true when you need an answer), and it decides what to say to whom.', true],
+      ['Sent as background: the talk line is listening for questions only on this job and reads this when it is next woken.', false],
+      ['Not done: "say" is not yours: the talk line speaks to players. Tell it in the text that ends your turn, or with report.', true],
     ])
     assert.deepEqual(h.game.said, [])
     // The talk line woke only once (when the work line stopped): the reports are in the background, and what it left
@@ -710,7 +710,7 @@ describe('what the work line leaves while still working', () => {
     // The sentence reached the talk line, but only as background: it didn't think for another turn because of it and
     // so had no occasion to urge
     assert.deepEqual(relays(h).map((e) => [e.relay!.type, e.relay!.waiting ?? null]), [['tell', null], ['progress', 'waiting for the task it started to end: t1 (withdraw)']])
-    assert.equal(h.talk.requests.length, 2, 'the talk line is not woken by what the worker leaves while its task runs')
+    assert.equal(h.talk.requests.length, 2, 'the talk line is not woken by what the work line leaves while its task runs')
     assert.equal(h.llm.requests.length, 2)
     // The result of handing over states the fact: when the work line's task ends, it goes on by itself
     const told1 = h.talk.toolResult(1, 'tell').content
@@ -770,7 +770,7 @@ describe('what the work line leaves while still working', () => {
     const status = h.talk.toolResult(1).content
     assert.match(
       status,
-      /^Worker: still at work, not thinking right now: it is waiting for the task\(s\) it started to end\. Its last turn \(\d+\) ended \d+ s ago after 2 step\(s\)\. It is woken by itself when its task or routine ends\.\nStarted by the worker and not ended yet:\n- its task t1 \(goto\): running, 3\/8, for 1[23] s\nBody: on task t1 goto \[running\] 3\/8\./,
+      /^Work line: still at work, not thinking right now: it is waiting for the task\(s\) it started to end\. Its last turn \(\d+\) ended \d+ s ago after 2 step\(s\)\. It is woken by itself when its task or routine ends\.\nStarted by the work line and not ended yet:\n- its task t1 \(goto\): running, 3\/8, for 1[23] s\nBody: on task t1 goto \[running\] 3\/8\./,
     )
     // The task is still running, and it asks a question: the talk line is woken
     const before = h.talk.requests.length
@@ -815,7 +815,7 @@ describe('the two lines wake each other', () => {
   it('The two models keep being polite without end (passing a message on → "OK" → passing on again …) with no one speaking and nothing happening in the game: after 12 times messages are still delivered but no longer wake the other, and both are told so truthfully; it recovers once someone speaks', async ({ h }) => {
     // Talk line: whatever the work line says, it passes on another message; work line: whatever it is told, it
     // answers with a sentence
-    h.talk.auto = (seen) => (/The work line has stopped|Steve says/.test(seen) && !/Handed to the worker|Delivered, but/.test(seen) ? reply('', [{ name: 'tell_worker', input: { text: 'Received, thanks' } }]) : undefined)
+    h.talk.auto = (seen) => (/The work line has stopped|Steve says/.test(seen) && !/Handed to the work line|Delivered, but/.test(seen) ? reply('', [{ name: 'tell_worker', input: { text: 'Received, thanks' } }]) : undefined)
     h.llm.auto = (seen) => (/From the talk line/.test(seen.split('\n\n[')[0]!) ? reply('You are welcome') : undefined)
     await h.settle(chat('Steve', 'Alu you two have a chat'))
 
@@ -827,7 +827,7 @@ describe('the two lines wake each other', () => {
     assert.equal(h.llm.requests.length, 6)
     // The sending side knows from the tool result that this one didn't wake the other, why, and when that returns to
     // normal
-    assert.match(h.talk.lastUserText(h.talk.requests.length - 1), /^Delivered, but it does not wake the worker\. The two lines have now woken each other 12 times in a row with no one speaking and nothing happening in the game \(no task or routine ending\), so the program has stopped waking them for each other\./)
+    assert.match(h.talk.lastUserText(h.talk.requests.length - 1), /^Delivered, but it does not wake the work line\. The two lines have now woken each other 12 times in a row with no one speaking and nothing happening in the game \(no task or routine ending\), so the program has stopped waking them for each other\./)
     assert.ok(h.log.recent(0, 300).some((e) => e.kind === 'error' && e.text.startsWith('The two lines have woken each other 12 times in a row with no one speaking and nothing happening in the game')))
     await h.llm.staysAt(6, 40)
 
@@ -1022,7 +1022,7 @@ describe('the talk line chooses which reports wake it', () => {
     await startedTasks(h, 1)
     assert.equal(h.links.state?.reports, 'all')
     assert.match(h.llm.lastUserText(0), ALL)
-    assert.match(result(h.talk, 1, 'tell'), / Every report on this job wakes you, until the worker has stopped or a tell_worker says reports: "questions"\.$/)
+    assert.match(result(h.talk, 1, 'tell'), / Every report on this job wakes you, until the work line has stopped or a tell_worker says reports: "questions"\.$/)
     assert.equal(h.talk.requests.length, 2, 'what it left while walking is background')
 
     // 2. On the way it reports a place and walks on: the talk line is woken by the report
@@ -1033,7 +1033,7 @@ describe('the talk line chooses which reports wake it', () => {
     assert.match(todo(h.talk.lastUserText(2)), /The work line reports: Passed a village at \(10,64,10\)/)
     assert.match(h.talk.lastUserText(2), /\n {2}You are listening to every report on this job: each of its report calls wakes you\.\n/)
     assert.match(result(h.talk, 3, 'ws'), /\nReports: you are listening to every report on this job \(each report call wakes you\)\./)
-    assert.equal(result(h.llm, 3, 'r'), 'Sent, and it wakes the talk line now (it is listening to every report on this job). When you need an answer, send a question.')
+    assert.equal(result(h.llm, 3, 'r'), 'Sent, and it wakes the talk line now (it is listening to every report on this job).')
     assert.ok(relays(h, 'report').some((e) => e.text === 'Work line → talk line (report): Passed a village at (10,64,10)'))
 
     // 3. One more requirement, without reports: the choice stays, and both lines are told so
@@ -1049,7 +1049,7 @@ describe('the talk line chooses which reports wake it', () => {
     // 4. It arrives and stops: the job is over, and so is the choice
     h.llm.enqueue(reply('Arrived at the base'))
     h.agent.handleEvent(taskEnded('t2', 'done', { type: 'goto' }))
-    await waitFor('the worker stopped', () => relays(h, 'result').length >= 1)
+    await waitFor('the work line stopped', () => relays(h, 'result').length >= 1)
     await h.agent.whenIdle()
     assert.equal(relays(h, 'result').length, 1)
     assert.equal(h.links.state?.reports, undefined)
@@ -1141,7 +1141,7 @@ describe('the owner asks "what are you doing"', () => {
     assert.match(h.talk.lastUserText(2), new RegExp(`Work line: busy\\. Turn ${turn} \\(started \\d+ s ago, because of: From the talk line: Move the cobblestone into the chest\\); 1 step thought through, now thinking about step 2\\.`))
     // The details
     const text = h.talk.toolResult(3).content
-    assert.match(text, new RegExp(`^Worker: busy\\. Turn ${turn}, started \\d+ s ago; 1 of at most 16 steps done, now thinking about step 2 for \\d+ s\\.\\nWhat started the turn: From the talk line: Move the cobblestone into the chest\\nIts last 1 tool call\\(s\\) this turn:\\n- step 1: get_status \\{\\} → Alu: online in overworld`))
+    assert.match(text, new RegExp(`^Work line: busy\\. Turn ${turn}, started \\d+ s ago; 1 of at most 16 steps done, now thinking about step 2 for \\d+ s\\.\\nWhat started the turn: From the talk line: Move the cobblestone into the chest\\nIts last 1 tool call\\(s\\) this turn:\\n- step 1: get_status \\{\\} → Alu: online in overworld`))
     assert.match(text, /\nBody: on task t7 haul \[running\] 3\/8\.\nQueued: t8 craft\.\nRoutine: none\.\nReports: you are listening for questions only \(a plain report reaches you as background\)\.$/)
     assert.deepEqual(h.game.said, ['Nothing right now', 'Hauling cobblestone, 3/8 so far'])
     thinking.answer(reply(''))

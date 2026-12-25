@@ -13,20 +13,20 @@ import type { Tool } from './types.ts'
 export const listManuals: Tool = {
   name: 'list_manuals',
   description:
-    'List the manuals: how-to guides for each kind of work, the ones that come with the pack and the ones your owner or you wrote. Gives each name with one line saying when to read it.',
+    'List the manuals, the built-in ones and the ones your owner or you wrote: each name with one line saying when to read it.',
   inputSchema: obj({}),
   async run(ctx) {
     const all = ctx.manuals.list()
     if (all.length === 0) return 'There are no manuals.'
     const lines = all.map((m) => `- ${m.name}${m.self ? ' (written by you)' : m.source === 'user' ? ' (written by your owner)' : ''}: ${m.summary}`)
-    return `${all.length} manual(s). Read one with read_manual before you start that kind of work:\n${lines.join('\n')}`
+    return `${all.length} manual(s):\n${lines.join('\n')}`
   },
 }
 
 export const readManual: Tool = {
   name: 'read_manual',
   description:
-    'One manual in full: how a kind of work is done here, which the tool descriptions leave out.',
+    'One manual in full.',
   inputSchema: obj({ name: must(str('Name of the manual, as listed.', { maxLength: 60 })) }),
   async run(ctx, i: { name: string }) {
     const manual = ctx.manuals.get(i.name)
@@ -50,11 +50,11 @@ export function blockPositions(text: string): number {
 
 export const writeManual: Tool = {
   name: 'write_manual',
-  description: `Save a manual of your own: general know-how on how a thing is operated or done, which holds in any world and is shared with the squad (a place or one particular chest, machine or room of this base goes to set_base_method; a note on current work to remember). It is listed with the other manuals and read with read_manual; your owner can see, edit and delete it. Saving under the name of one of your own manuals replaces it. At most ${SELF_MANUAL_BODY_MAX_CHARS} characters.`,
+  description: `Save a manual of your own: how a thing is operated or done in any world, shared with the squad. It is listed with the other manuals and read with read_manual; your owner can see, edit and delete it. Saving under the name of one of your own manuals replaces it. At most ${SELF_MANUAL_BODY_MAX_CHARS} characters.`,
   inputSchema: obj({
     name: must(str(N_('A short name without spaces, e.g. "mold-sources".'), { maxLength: 40 })),
     when: must(str('One line: when this manual should be read.', { maxLength: 150 })),
-    text: must(str('The manual itself: what to do, step by step, and what your owner said about it.', { maxLength: SELF_MANUAL_BODY_MAX_CHARS })),
+    text: must(str('The manual itself: what to do, step by step.', { maxLength: SELF_MANUAL_BODY_MAX_CHARS })),
   }),
   async run(ctx, i: { name: string; when: string; text: string }) {
     return answered(async () => {

@@ -737,8 +737,8 @@ export async function compactHistory(summary: string, turns: readonly Turn[], op
     const gone = rangeOf(lost)!
     const note =
       gone.turns === 1
-        ? _('(Turn {{turn}} was discarded because the history had grown too long; no handoff note could be written for it at the time. The original record is still in the activity log.)', { turn: gone.from })
-        : _('(Turns {{from}} to {{to}}, {{n}} turns in all, were discarded because the history had grown too long; no handoff note could be written for them at the time. The original records are still in the activity log.)', { from: gone.from, to: gone.to, n: gone.turns })
+        ? _('(Turn {{turn}} was discarded because the history had grown too long; no summary could be written for it at the time. The original record is still in the activity log.)', { turn: gone.from })
+        : _('(Turns {{from}} to {{to}}, {{n}} turns in all, were discarded because the history had grown too long; no summary could be written for them at the time. The original records are still in the activity log.)', { from: gone.from, to: gone.to, n: gone.turns })
     return done('dropped', wrote.summary.trim().length > 0 ? `${wrote.summary.trim()}\n${note}` : note, stripThinkingInTurns(current.slice(cut)), { removedTurns: cut, discarded: gone, ...partly })
   }
   if (folded.length > 0) return done('summarized', wrote.summary, stripThinkingInTurns(left), { removedTurns: folded.length, ...partly })

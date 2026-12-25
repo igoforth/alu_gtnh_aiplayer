@@ -1,8 +1,8 @@
 Read this when the owner asks about the quest book or "what should I do next", asks you to help with a quest, or when you work on your own quest book.
 
 # What the quest book is
-- The server has a quest book (BetterQuesting) holding GTNH's main line and every side line, several thousand quests in all. When the owner asks you to help with a quest or asks what to do next, look it up in the quest book first; don't answer from memory.
-- You have a local copy of the quest book's content in Chinese, the same as the game shows in Chinese: chapter names, quest names and descriptions are all Chinese. You can search with Chinese or English words; when you mention a quest to the owner, use the name you found.
+- The server has a quest book (BetterQuesting) holding GTNH's main line and every side line, several thousand quests in all.
+- You have a local copy of the quest book's content: chapter names, quest names and descriptions. You can search with Chinese or English words; when you mention a quest to the owner, use the name you found.
 - Who has finished which quests is asked of the server each time, and "can do now" and "not unlocked yet" are worked out from the prerequisite quests. When the owner has just handed in a quest, it takes about twenty seconds before you can see it.
 - You also have a quest book of your own, with your own progress. You can press the buttons in your own quest book (quest_book; see "Your own quest book" below); the owner's quests you can only look up, and you can't hand in or claim rewards for them.
 
@@ -25,17 +25,13 @@ Read this when the owner asks about the quest book or "what should I do next", a
 - When you are in a quest book party, the result says who your party members are: ticks and handed-in things count for the whole party, and rewards are claimed by each person (if the server is set up that way).
 - While a task is running, the buttons can't be pressed; wait for it to end first.
 
-# When the owner asks "what should I do next"
-- Use find_quests with state: "available" to see what can be done now; when there are many, filter by chapter, starting from the chapter they are working on, and mention the main line first.
-- Pick a few to tell them: the quest name and roughly what it needs, in a sentence or two; don't read out a list. If they want a closer look at one, then get_quest.
-- Those whose state says reward unclaimed are finished but the reward hasn't been claimed: remind them in passing to claim it. The end of list_quest_lines's result says how many are unclaimed in all; find_quests with state: "unclaimed" lists which ones.
+# Unclaimed rewards
+- A state saying reward unclaimed: finished, with the reward not claimed yet. The end of list_quest_lines's result says how many are unclaimed in all; find_quests with state: "unclaimed" lists which ones.
 
-# When the owner asks you to help with a quest
-- First get_quest to see clearly what it needs. If it isn't unlocked (locked), first say clearly which prerequisite it is stuck on.
-- For tasks that need items (retrieval, crafting and the like), go on with the usual round of looking up recipes, finding stock, taking materials and crafting (see the crafting manual); the items' id/meta are in the quest details, so use them directly. Those marked taken when handed in are taken away when the quest is handed in, and those marked optional can be skipped.
-- Once the things are made, hand them to the owner with give_items, or put them in the chest they named, and tell them they can go and hand in the quest.
-- A crafting-type task only counts when the owner makes it with their own hands: for these, gather the ingredients and intermediate parts and give them to the owner, explaining that the last step is theirs to craft.
-- Tasks to go somewhere, kill a kind of mob, hand in fluids or tick a box in the book are things you can't do for them: tell them so.
+# The owner's quests
+- For tasks that need items (retrieval, crafting and the like), the items' id/meta are in the quest details. Those marked taken when handed in are taken away at hand-in, and those marked optional can be skipped.
+- A crafting-type task only counts when the owner makes it with their own hands: the last craft is theirs.
+- Tasks to go somewhere, kill a kind of mob, hand in fluids or tick a box in the book can only be done by the player whose quest it is.
 
 # When the results come back in English
-- English chapter and quest names mean the local packdata wasn't loaded this time, and the server was asked directly. Then you can only search with English words, and the results can't be paged; when telling the owner about them, translate them yourself if the owner doesn't read English.
+- English chapter and quest names mean the local packdata wasn't loaded this time, and the server was asked directly. Then only English words find anything, and the results can't be paged.

@@ -22,11 +22,11 @@ The body operates the container slots the server can open, and the controls it r
    - Every click gives you what it looks like afterwards; go by that for the next step.
 4. **close_screen when you are done.** While a screen is open you can't do anything else; while a task is running you can't open a screen either (wait for the task to end first).
 5. Machines work slowly: after clicking things in, close the screen, then open it again after a while to look at the product slot, or take with withdraw_items (on a machine it takes only the product slots by default; to take from the ingredient slots, give fromInputs:true).
-6. **If it still doesn't work** (the screen has no slots and no listed controls, and clicking does nothing): tell the owner where you are stuck (which block, what the screen is called, what you tried) and record it with report_problem. Only the buttons listed in controls can be pressed; some screens (ones not built the way GregTech's new-style screens are) can't list a single one.
+6. Only the buttons listed in controls can be pressed; some screens (ones not built the way GregTech's new-style screens are) list none.
 
 # Things on a screen other than slots
 - Besides slots, a machine's screen has switches, numbers, text, options, panels that open further (tabs), fluid slots and buttons. open_screen (and the screen that comes back after every click or press) lists them under Its controls besides slots: name, kind and current value, grouped by the panel they are on.
-- **The names are given by the screen itself** (fluidAutoOutput, itemAutoOutput, powerSwitch, cover_panel_west, ghostCircuitPanel, sideSelection_…), and neither the body nor this manual knows what each one does: reading its name, looking at its current value, and pressing it to see what the screen turns into is how you work it out yourself.
+- **The names are given by the screen itself** (fluidAutoOutput, itemAutoOutput, powerSwitch, cover_panel_west, ghostCircuitPanel, sideSelection_…): a control's name, its current value and what the screen turns into when it is pressed are all there is to go by.
 - Those marked display only are just a display and take no changes; a shown value is only a display too.
 - Some screens are drawn entirely in the client and don't exist on the server (the quest book): open_screen says right away that it can't open it, and which tool presses its buttons.
 - Some mods' buttons are drawn only in their own client (equip / unequip on the screens of the Adventure Backpack items: putting it on your back, taking it off; the shape buttons of the Tinkers' Construct Stencil Table; assemble on the Steve's Carts Cart Assembler). The body does what that mod's client does when the button is pressed, so they are also listed as `[button]`, followed by what it says when the mouse is over it. After pressing, the screen may close, and the result goes on to say what you are now wearing on your back.
@@ -59,12 +59,11 @@ The body operates the container slots the server can open, and the controls it r
 - How a player uses it: put the blocks to change into the slot of the screen that holds the input, the screen shows the patterns of its group, click the one you want, and the whole stack you put in turns into that pattern; then take it back into your inventory. One for one, using nothing else.
 - Which slot of the screen takes the input and where each pattern is: go by the slot list open_screen gives you (each slot says what is in it): look before clicking, and look again afterwards to check the result is right.
 - Which blocks form a group, and whether the pattern you want is in that group: look up the block with find_recipes, or data.chiselGroupsOf(id, meta) in a program; see "Chisel patterns" in the crafting manual.
-- Once this way of clicking works and there is a lot to do (a schematic wants thousands of one pattern), you can write it as a routine, or as a manual of your own (write_manual) to keep for next time.
 
 # Tinkers' Construct Part Builder
 - It has 8 slots of its own, in two rows. Top row 0 (SlotPattern, takes only patterns and casts), 2 (material), 4–5 (products); the bottom row 1, 3, 6–7 is the same. Something comes out only when the pattern and the material are in the same row: binding pattern in 0 and Oak Wood Planks in 2 → 4 gives a Wooden Binding and 5 one stick; cobblestone in 2 → a Stone Binding and a stone shard. With the pattern in 2 (the material slot takes anything) and cobblestone in 3, neither row adds up, and the product slots stay empty.
 - What the product slots show only counts as made once taken out (shift-click that slot), and the material is used up only when it is taken. Closing the screen doesn't give you back the pattern and material; they stay in the Part Builder's slots, and you have to shift-click them back yourself.
-- GTNH limits which parts some materials can make (wood only makes tool rods, crossbars, bindings, signs and a few bow and crossbow parts, and flint, bone and cactus each have their own list): when the slots are right and nothing comes out, most likely this material can't make this part; use another material or ask the owner.
+- GTNH limits which parts some materials can make (wood only makes tool rods, crossbars, bindings, signs and a few bow and crossbow parts, and flint, bone and cactus each have their own list): when the slots are right and nothing comes out, most likely this material can't make this part.
 
 # Tinkers' Construct Stencil Table
 - `open_screen` lists `stencil:number` shape buttons, with labels giving the pattern's name and id/meta. First put a Blank Pattern into SlotBlankPattern (0), then `use_control {key:"stencil:number"}` to choose one of the listed shapes; this is the native screen's selection protocol and doesn't hand out the finished pattern directly.
@@ -83,7 +82,3 @@ The body operates the container slots the server can open, and the controls it r
 - Screens of things you carry (backpacks): give open_screen item. To store things in a bag or take them out, deposit_items / withdraw_items with bag is easier.
 - Screens of things worn on your back (copter pack, adventure backpack): open them by pressing that mod's key with press_key; see the wear manual.
 - These tools can be called in routines too (open_screen, click_slot, use_control, close_screen): when the same clicks have to be repeated many times, write a routine. In a program, r.data.controls is every control [{ panel, key, kind, value / open / fluid, amount…, readOnly? }].
-
-# Take care
-- What was already in a machine (molds, fuel, other people's ingredients) is the owner's: put it back where it was when you are done. For machines marked AUTOMATED, see the containers manual.
-- If you click the wrong thing, shift-click it back; don't leave things in slots you don't recognize.

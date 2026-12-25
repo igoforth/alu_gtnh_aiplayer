@@ -278,8 +278,8 @@ describe('the tooltips of items', () => {
       ].join('\n'),
     )
     // Lines that are only GUI hints aren't found (they weren't read in)
-    assert.equal((await f.find({ tip: '打开指南' })).text, 'No item has "打开指南" in its tooltip (every word must be there; a tooltip is the text a player reads hovering over the item, in Chinese here).')
-    assert.equal((await f.find({ query: '石头', tip: '覆盖板' })).text, 'No item has "覆盖板" in its tooltip and "石头" in its name (every word must be there; a tooltip is the text a player reads hovering over the item, in Chinese here). 8 item(s) have "覆盖板" in their tooltip under any name.')
+    assert.equal((await f.find({ tip: '打开指南' })).text, 'No item has "打开指南" in its tooltip (every word must be there; a tooltip is the text a player reads hovering over the item).')
+    assert.equal((await f.find({ query: '石头', tip: '覆盖板' })).text, 'No item has "覆盖板" in its tooltip and "石头" in its name (every word must be there; a tooltip is the text a player reads hovering over the item). 8 item(s) have "覆盖板" in their tooltip under any name.')
   })
 
   it('Many found by tooltip, with the matching line in the version shown while a key is held: it says which version', async ({ f }) => {

@@ -375,9 +375,9 @@ function ruleText(note: Note | undefined): string {
 
 export const totalMaterials: Tool = {
   name: 'total_materials',
-  brief: "{id | fluid, meta?, count?, recipes?, chisel?, stock?, from?}: what making it takes down the whole tree, by the base's methods, storage deducted -> undecided[{ways}], missing[], jobs[{wave, way, recipe, rounds, makes, rule}], raw[], fluids[], kept[]",
+  brief: "{id | fluid, meta?, count?, recipes?, chisel?, stock?, from?}: what making it takes down the whole tree, by the base methods, storage deducted -> undecided[{ways}], missing[], jobs[{wave, way, recipe, rounds, makes, rule}], raw[], fluids[], kept[]",
   description:
-    "What making a thing takes, down its whole tree, and what to do first. For each thing to make the recipe is: one you name in \"recipes\" (or a \"chisel\" step); else the one the base's methods record for it; else the way they record for its kind of part; else the first way of their order that makes it; else its only recipe, when it has just one. Otherwise it is NOT DECIDED: the tree stops there and its ways are laid out — nothing is chosen for you; record a choice with set_base_method (or name a recipe) and run it again. " +
+    "What making a thing takes, down its whole tree, and what to do first. For each thing to make the recipe is: one you name in \"recipes\" (or a \"chisel\" step); else the one the base methods record for it; else the way they record for its kind of part; else the first way of their order that makes it; else its only recipe, when it has just one. Otherwise it is NOT DECIDED: the tree stops there and its ways are laid out — nothing is chosen for you; record a choice with set_base_method (or name a recipe) and run it again. " +
     'Storage is looked into first: what is there is used, only what is short is expanded, and where it was taken from is listed; what sits in containers with pipes or hoppers attached is listed apart and not counted (automated: true counts it too); stock: false counts everything from nothing. ' +
     'Amounts are multiplied down the tree, rounds rounded up, molds and tools counted once.',
   inputSchema: obj({
@@ -385,7 +385,7 @@ export const totalMaterials: Tool = {
     meta: int('Item meta of the target (default 0).', { min: 0 }),
     fluid: str('Instead of "id": a fluid as the target, by its name or internal name; "count" is then mB.', { maxLength: 80 }),
     count: int('How many of the target to make (default 1); for a fluid, mB.', { min: 1, max: 100_000_000 }),
-    recipes: arr('Recipe # numbers to use this time: each for the thing it makes, before anything the base\'s methods say.', int('recipe #', { min: 0 }), { max: RECIPES_MAX }),
+    recipes: arr('Recipe # numbers to use this time: each for the thing it makes, before anything the base methods say.', int('recipe #', { min: 0 }), { max: RECIPES_MAX }),
     chisel: arr(
       'Things to make with a chisel from another block of the same chisel group (find_recipes shows the group): one block gives one block.',
       obj({ id: must(str('The block wanted.')), meta: int('Its meta (default 0).', { min: 0 }), from: must(obj({ id: must(str('The block it is chiselled from.')), meta: int('Its meta (default 0).', { min: 0 }) })) }),
@@ -501,7 +501,7 @@ export const totalMaterials: Tool = {
       const entry: MachineMethod | undefined = methods?.machineAt(m)
       if (!entry) return undefined
       const parts = [entry.does, ...(entry.feed ? [`feed: ${formatPos(entry.feed)}`] : []), ...(entry.collect ? [`collect: ${formatPos(entry.collect)}`] : []), ...(entry.keep ? [`do not touch: ${entry.keep}`] : [])]
-      return `${machineText(m)} — base's methods: ${parts.join('; ')} (${methodSource(entry)})`
+      return `${machineText(m)} — base methods: ${parts.join('; ')} (${methodSource(entry)})`
     }
 
     // ── The text ──
@@ -519,12 +519,12 @@ export const totalMaterials: Tool = {
     const forWhat = `For ${liquid ? `${count} mB` : `${count}×`} ${targetLabel}`
     const head: string[] = []
     const parts = [
-      byMethod > 0 ? `${byMethod} by the base's methods` : '',
+      byMethod > 0 ? `${byMethod} by the base methods` : '',
       byRule('named') > 0 ? `${byRule('named')} named by you` : '',
       byRule('only') > 0 ? `${byRule('only')} with only one recipe` : '',
     ].filter(Boolean)
     head.push(
-      `${forWhat}: ${jobs.length} thing(s) to make${jobs.length > 0 ? ` in ${waves} wave(s) (${parts.join(', ')})` : ''}; ${undecided.length} thing(s) NOT DECIDED${undecided.length > 0 ? ' — the tree stops at them' : ''}. This adds up amounts by the base\'s methods (${(methods?.list() ?? []).length} entr${(methods?.list() ?? []).length === 1 ? 'y' : 'ies'}); it chooses no recipe.`,
+      `${forWhat}: ${jobs.length} thing(s) to make${jobs.length > 0 ? ` in ${waves} wave(s) (${parts.join(', ')})` : ''}; ${undecided.length} thing(s) NOT DECIDED${undecided.length > 0 ? ' — the tree stops at them' : ''}. This adds up amounts by the base methods (${(methods?.list() ?? []).length} entr${(methods?.list() ?? []).length === 1 ? 'y' : 'ies'}); it chooses no recipe.`,
     )
     if (!wantStock) head.push('Storage was not looked into (stock: false): everything is counted from nothing.')
     else if (stockError !== undefined) head.push(`Storage could not be looked into (${stockError}): nothing is deducted${around.error ? ', and which machines stand in the base is not known' : ''}.`)
@@ -540,7 +540,7 @@ export const totalMaterials: Tool = {
       head.push(`Nothing is expanded: no recipe is settled for the target itself — ${why}.`)
     }
     if (tree.cut) head.push(`The tree was cut off at ${TREE_MAX_THINGS} things to make: what lies below that is counted as raw.`)
-    if (stale.length > 0) head.push(`Recorded in the base's methods but no longer in the recipe book (set_base_method records it anew, or removes it): ${stale.map((t) => `${thingName(t, nm, false)} — it was ${t.note!.stale!.recipe.wayName}: ${t.note!.stale!.recipe.text} [key ${t.note!.stale!.key}]`).join('; ')}`)
+    if (stale.length > 0) head.push(`Recorded in the base methods but no longer in the recipe book (set_base_method records it anew, or removes it): ${stale.map((t) => `${thingName(t, nm, false)} — it was ${t.note!.stale!.recipe.wayName}: ${t.note!.stale!.recipe.text} [key ${t.note!.stale!.key}]`).join('; ')}`)
 
     /** An undecided thing: lay out one of each of its methods. */
     const waysOf = (t: TreeThing<Note>): { way: RecipeHandler; recipe: Recipe; more: number; state: string }[] => {
@@ -575,7 +575,7 @@ export const totalMaterials: Tool = {
       if (missing.length > 0) {
         out.push(`${held ? 'Raw materials still missing after storage' : 'Raw materials needed'} (${missing.length}):`)
         const groups: [string, (t: TreeThing<Note>) => boolean, (t: TreeThing<Note>) => string][] = [
-          ['taken ready-made, by the base\'s methods', (t) => t.note?.ready !== undefined, (t) => ` [${t.note!.ready!.key}]`],
+          ['taken ready-made, by the base methods', (t) => t.note?.ready !== undefined, (t) => ` [${t.note!.ready!.key}]`],
           ['nothing in the recipe book makes it', (t) => !t.loop && !t.unfit && !t.cut && !t.note?.onlyOther && !t.note?.ready, () => ''],
           ['no supported crafting/machine step to expand; other player actions may apply', (t) => t.note?.onlyOther !== undefined, (t) => ` (${t.note!.onlyOther!.join(', ')})`],
           ['its recipe needs something above it in the tree (loop)', (t) => t.loop !== undefined, (t) => ` (#${t.loop!.recipe.ref} ${t.loop!.recipe.handler.name} needs ${t.loop!.needs === t ? 'itself' : thingName(t.loop!.needs, nm, false)})`],
@@ -602,7 +602,7 @@ export const totalMaterials: Tool = {
           const holding = fluidAmounts(t, 1).flatMap((f) => around.machines.map((m) => ({ m, f, mb: fluidInside(m, f.f) ?? 0 }))).filter((x) => x.mb > 0)
           return holding.length > 0 ? ` (tanks here hold ${listed(holding, (x) => `${quantity(x.mb)} mB${t.fluidAlt ? ` ${nm.fluid(x.f)}` : ''} in ${machineText(x.m)}`)})` : ' (no machine tank here holds any that can be read)'
         }
-        lacking.push(`- fluids to supply (a fluid is made only by a recipe you name or one the base's methods record for it): ${listed(fluids, (t) => `${amount(t, short(t))}${tank(t)}`, '; ')}`)
+        lacking.push(`- fluids to supply (a fluid is made only by a recipe you name or one the base methods record for it): ${listed(fluids, (t) => `${amount(t, short(t))}${tank(t)}`, '; ')}`)
       }
       if (keptMissing.length > 0) lacking.push(`- needed at hand but not used up, one of each${held ? ', none in storage' : ''}: ${listed(keptMissing, (t) => thingName(t, nm, true))}`)
       if (usesChisel) lacking.push(_('- for the chisel steps: a chisel (an item; find_item "chisel"), which is not used up as an ingredient — {{cost}}.', { cost: CHISEL_COST }))

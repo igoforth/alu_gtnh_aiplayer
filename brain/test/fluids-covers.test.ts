@@ -379,13 +379,13 @@ describe('fluids', () => {
     // extractor's for the molten steel
     const sum = await program(h, `const r = await tool('total_materials', { id: '${GT}', meta: 28305, count: 5, stock: false, recipes: [1, 0] }); return { text: r.text.split('\\n'), data: r.data }`)
     assert.deepEqual(sum.text, [
-      "For 5× Steel Ring [gregtech:gt.metaitem.01/28305]: 3 thing(s) to make in 3 wave(s) (2 named by you, 1 with only one recipe); 0 thing(s) NOT DECIDED. This adds up amounts by the base's methods (0 entries); it chooses no recipe.",
+      "For 5× Steel Ring [gregtech:gt.metaitem.01/28305]: 3 thing(s) to make in 3 wave(s) (2 named by you, 1 with only one recipe); 0 thing(s) NOT DECIDED. This adds up amounts by the base methods (0 entries); it chooses no recipe.",
       'Storage was not looked into (stock: false): everything is counted from nothing.',
       'No raw material is needed.',
       'Missing capability:',
       // Steel plates have only one recipe: cast from the other fluid called "Molten Steel" (Tinkers'), which isn't
       // the one the extractor makes, so it has to be supplied
-      "- fluids to supply (a fluid is made only by a recipe you name or one the base's methods record for it): 288 mB Molten Steel [fluid steel.molten] (no machine tank here holds any that can be read)",
+      "- fluids to supply (a fluid is made only by a recipe you name or one the base methods record for it): 288 mB Molten Steel [fluid steel.molten] (no machine tank here holds any that can be read)",
       '- needed at hand but not used up, one of each: Mold (Ring) [gregtech:gt.metaitem.01/32322]',
       'Jobs, 3, by when they can start and by way:',
       'Wave 1 — these take only raw materials and what is in storage:',
@@ -408,13 +408,13 @@ describe('fluids', () => {
     // supply; the solidifier's tank has 144 mB now, which is stated
     const only = await program(h, `const r = await tool('total_materials', { id: '${GT}', meta: 28305, count: 5, stock: false, recipes: [1] }); return [r.text.split('\\n').find((line) => line.startsWith('- fluids')), r.data.fluids]`)
     assert.deepEqual(only, [
-      "- fluids to supply (a fluid is made only by a recipe you name or one the base's methods record for it): 180 mB Molten Steel [fluid molten.steel] (tanks here hold 144 mB in Basic Fluid Solidifier at (-525,70,41) LV)",
+      "- fluids to supply (a fluid is made only by a recipe you name or one the base methods record for it): 180 mB Molten Steel [fluid molten.steel] (tanks here hold 144 mB in Basic Fluid Solidifier at (-525,70,41) LV)",
       [{ fluid: 'molten.steel', name: 'Molten Steel', mb: 180 }],
     ])
     // The target itself is a fluid: the amount is in mB
     const liquid = await program(h, `const r = await tool('total_materials', { fluid: 'molten.steel', count: 1000, stock: false, recipes: [0] }); return [r.text.split('\\n')[0], r.text.split('\\n').at(-1), r.data.target]`)
     assert.deepEqual(liquid, [
-      "For 1000 mB Molten Steel [fluid molten.steel]: 2 thing(s) to make in 2 wave(s) (1 named by you, 1 with only one recipe); 0 thing(s) NOT DECIDED. This adds up amounts by the base's methods (0 entries); it chooses no recipe.",
+      "For 1000 mB Molten Steel [fluid molten.steel]: 2 thing(s) to make in 2 wave(s) (1 named by you, 1 with only one recipe); 0 thing(s) NOT DECIDED. This adds up amounts by the base methods (0 entries); it chooses no recipe.",
       '  - #0 × 7 → 1008 mB Molten Steel [fluid molten.steel]; 8 left over [named by you]',
       { fluid: 'molten.steel', name: 'Molten Steel', count: 1000 },
     ])

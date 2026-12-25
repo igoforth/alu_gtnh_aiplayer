@@ -15,7 +15,7 @@ Read this before clicking a GT machine, bus, hatch or pipe with a GregTech tool 
 # What each tool does when you click
 - "The face it acts on" below is the face worked out with the 3×3 grid above; but **when the face you click already has a cover on it, it acts on that clicked face itself** (except the wrench, soldering iron and wire cutter, which always follow the 3×3 grid).
 - Wrench on a machine, bus or hatch: turns its facing (the output face) to the face it acts on. Wrench on a single-block machine while sneaking: turns its front (the face with the screen).
-- Wrench on a **GT6-style fluid pipe**: in normal mode, not sneaking, it toggles the connection of the face it acts on by the 3×3 grid; while sneaking it toggles that face's input disable instead, which is a different operation. Connections and disabled inputs are read separately in `mConnections` and `mDisableInput`. Don't mix up the tools for fluid pipes and for wires.
+- Wrench on a **GT6-style fluid pipe**: in normal mode, not sneaking, it toggles the connection of the face it acts on by the 3×3 grid; while sneaking it toggles that face's input disable instead, which is a different operation. Connections and disabled inputs are read separately in `mConnections` and `mDisableInput`.
 - Screwdriver: changes the mode of the cover on the face you click (each click moves to the next one). The screwdriver doesn't follow the 3×3 grid: to change a face's cover, click that face.
 - The front of a single-block machine is always one of the four side faces, and the output face is never the front: sneak-wrenching toward up or down turns the output face instead, and turning the front onto the output face moves the output to the opposite face.
 - Screwdriver on a single-block machine, on its output face or its front only: it toggles whether items and fluids may enter through the output face (`mAllowInputFromOutputSide`); while sneaking it toggles the input filter (`mDisableFilter`; with the filter on, pipes and hoppers can insert only what the machine's recipes take). When that face has a cover, the same click also steps the cover's mode: read both afterwards.
@@ -23,7 +23,7 @@ Read this before clicking a GT machine, bus, hatch or pipe with a GregTech tool 
 - Soft mallet: stops the machine / lets it carry on (each click toggles).
 - Hammer (hard hammer): when the face it acts on has no cover, clicking while sneaking toggles the machine's auto-input and auto-output, and clicking without sneaking toggles mute; with a cover, it changes that cover's work interval.
 - Crowbar: click while sneaking to take the cover off the face it acts on; it drops on the ground.
-- Wire cutter: toggles the connection of the face it acts on for GT6-style wires/cables by the 3×3 grid; it is not the tool for connecting fluid pipes. The soldering iron also connects cables, and whether it uses solder depends on the configuration; its redstone settings on machines are another use. First make sure whether you are clicking a fluid pipe, a cable or a machine, rather than choosing a tool by lumping them together as "pipes and cables".
+- Wire cutter: toggles the connection of the face it acts on for GT6-style wires/cables by the 3×3 grid; it is not the tool for connecting fluid pipes. The soldering iron also connects cables, and whether it uses solder depends on the configuration; its redstone settings on machines are another use.
 - Putting on a cover: click **while sneaking** holding the cover (sneak: true), and it goes on the face it acts on (if that face already has a cover, it won't go on). Clicking without sneaking opens the machine's screen instead and doesn't put it on.
 - Clicking with an empty hand or holding something else: a face with a cover hands the click to the cover first (some covers open their own screen); otherwise it opens the machine's screen.
 
@@ -47,15 +47,11 @@ Read this before clicking a GT machine, bus, hatch or pipe with a GregTech tool 
 - An ordinary cell takes exactly 1000 mB or nothing. A Large Fluid Cell takes any amount up to its size, one cell at a time (a stack of several takes none).
 
 # Fluid units and flow rates
-- **mB is a millibucket, a thousandth of a bucket, not a millilitre (mL). 1 L in GregTech fluid tooltips is the same amount as 1 mB in tool results; 1 bucket = 1000 mB = 1000 GT L.** Don't apply the real-world `1 L = 1000 mL` and multiply GT fluid numbers by an extra 1000.
+- **mB is a millibucket, a thousandth of a bucket, not a millilitre (mL). 1 L in GregTech fluid tooltips is the same amount as 1 mB in tool results; 1 bucket = 1000 mB = 1000 GT L.**
 - `200 L/s` (or `L/sec`) in a GT pipe tooltip is `200 mB/s`, `10 mB/t` at the nominal 20 ticks per second; when the server lags, throughput per real second is lower.
-- The nominal flow rate is not the amount actually supplied. Connections, disabled inputs, whether the pipe suits the temperature or a gas, supply and demand upstream and downstream, splits and bottlenecks can all affect what flows; don't say a production line is fully supplied from the pipe's name, the tank capacity or the nominal speed alone.
+- The nominal flow rate is not the amount supplied: connections, disabled inputs, whether the pipe suits the temperature or a gas, supply and demand upstream and downstream, splits and bottlenecks all affect what flows.
 
 # Fluid cells and fluid slots
 - A cell's name doesn't change with the fluid inside it. The inventory slots and cursor in open_screen, and the items in get_status, show `container: contents/capacity`; that is the real content of this cell, not a hint about a sample item. When this isn't reported, it doesn't mean the cell is empty.
 - The fills/drains of a fluid control describe the slot's direction. When the cursor holds a container that supports the native fluid interface, `one cursor container can accept N mB` is the amount it can take right now, as the item's own simulation gives it (worked out on a copy, without changing the container); 0 can mean it already holds another fluid, is full, or doesn't accept this one; read it together with container.
 - The GT Large Stainless Steel Fluid Cell (32408, 64000 mB) fills partially: it takes what fits, and nothing when full or holding another fluid. Hold the cell on the cursor, then click the fluid slot with use_control; there is no remote, exact fluid transfer.
-- Look at the amounts in both the machine's tank and the container before and after filling or emptying.
-
-# Think before you change things
-- The facings and covers of buses, hatches and machines are part of the owner's automation: turn an output face and things get sent somewhere else. Before changing one, note the original value (the result has was), and if you get it wrong, change it back to that value.

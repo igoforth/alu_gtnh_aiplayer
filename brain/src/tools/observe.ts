@@ -202,7 +202,7 @@ export const lookAround: Tool = {
 
 export const scanArea: Tool = {
   name: 'scan_area',
-  description: `Surface heights of a rectangle (any two opposite corners, at most ${SCAN_MAX_SIDE}×${SCAN_MAX_SIDE} columns). Up to 24×24 you get the exact height of every column; larger areas give a histogram and a downsampled grid. It shows which y level to flatten or build at.`,
+  description: `Surface heights of a rectangle (any two opposite corners, at most ${SCAN_MAX_SIDE}×${SCAN_MAX_SIDE} columns). Up to 24×24 you get the exact height of every column; larger areas give a histogram and a downsampled grid.`,
   inputSchema: obj({ x1: must(int()), z1: must(int()), x2: must(int()), z2: must(int()) }),
   async run(ctx, input: { x1: number; z1: number; x2: number; z2: number }) {
     const width = Math.abs(input.x2 - input.x1) + 1
@@ -388,7 +388,7 @@ export const probeBlock: Tool = {
   name: 'probe_block',
   brief: '{x, y, z}: can you dig it, with what, how long, what tool it needs -> canDig, digTicks, needs, candidates[]',
   description:
-    'Check whether you could dig a block right now: which of your tools would be used, how long it takes, and whether it is within reach. Use it before a digging task when you are unsure your tools can break that kind of block.',
+    'Check whether you could dig a block right now: which of your tools would be used, how long it takes, and whether it is within reach.',
   inputSchema: obj({ x: must(int('x')), y: must(int('y', { min: 0, max: 255 })), z: must(int('z')) }),
   async run(ctx, input: BlockPos): Promise<ToolResult | string> {
     const p = await ctx.bridge.botProbe(ctx.botName, input)

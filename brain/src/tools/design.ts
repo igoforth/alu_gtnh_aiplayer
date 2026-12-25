@@ -101,8 +101,8 @@ export function savedDraftLines(ctx: ToolContext, design: DesignWorkspace, run: 
     // work line's business once the owner has agreed
     out.push(
       ctx.helper !== undefined
-        ? 'Check the design. The talk line sees only what you hand back: put in the draft\'s name, what it looks like, what it needs and where it would go. Publishing and building it are for the worker, once your owner agrees.'
-        : 'Check the design, then tell your owner what it looks like, what it needs and where you would build it. Publish it with publish_draft only after they agree.',
+        ? 'Check the design, and hand back the draft\'s name, what it looks like, what it needs and where it would go.'
+        : 'Check the design, then tell your owner what it looks like, what it needs and where you would build it.',
     )
   }
   return out
@@ -270,7 +270,7 @@ function drawn(ctx: ToolContext, i: ViewInput, grid: VoxelGrid, looks: BlockLook
       ...(ctx.canSeeImages?.() === true ? [`Picture: ${words}, ${picture.width}×${picture.height} px, 1 block = ${picture.cell} px.`] : []),
       `${spec.view === 'layer' ? 'In that layer' : 'In it'} (most common first):`,
       ...legendLines(picture.legend, of.nameOf),
-      'The picture is a schematic drawing made from block colours, not what it will look like in the game: use it for shape and looks; the materials list is what counts.',
+      'The picture is a diagram drawn from block colours, not what it will look like in the game: use it for shape and looks; the materials list is what counts.',
       ...of.tail,
     ],
     toImage(picture, `${words} of the ${of.what} "${of.name}"`, grid),

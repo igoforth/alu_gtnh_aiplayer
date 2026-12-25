@@ -521,14 +521,14 @@ export function methodNoteForThing(methods: MethodAccess | undefined, env: { boo
     const now = resolveMark(own.recipe, env.book, env.items)
     lines.push(
       now
-        ? `The base's methods have a recipe for this thing: #${now.ref} (${own.recipe.wayName}) — ${methodSource(own)}.`
-        : `The base's methods have a recipe for this thing, but it is no longer in the recipe book (it was ${own.recipe.wayName}: ${own.recipe.text}) — ${methodSource(own)}. [key ${own.key}]`,
+        ? `The base methods have a recipe for this thing: #${now.ref} (${own.recipe.wayName}) — ${methodSource(own)}.`
+        : `The base methods have a recipe for this thing, but it is no longer in the recipe book (it was ${own.recipe.wayName}: ${own.recipe.text}) — ${methodSource(own)}. [key ${own.key}]`,
     )
   }
   const ready = readyMethodFor(methods.list(), thing, env.items)
-  if (ready) lines.push(`The base's methods take ${readyWhat(ready)} ready-made (total_materials does not make them) — ${methodSource(ready)}.`)
+  if (ready) lines.push(`The base methods take ${readyWhat(ready)} ready-made (total_materials does not make them) — ${methodSource(ready)}.`)
   const part = partMethodFor(methods.list(), oresOfThing(thing, env.items))
-  if (part) lines.push(`The base's methods for ${part.entry.prefix} parts${part.entry.material ? ` of ${part.entry.material}` : ''}: ${part.entry.way}${part.entry.from ? `, from ${part.entry.from}` : ''} — ${methodSource(part.entry)}.${own ? ' (The recipe recorded for this thing itself comes first.)' : ''}`)
+  if (part) lines.push(`The base methods for ${part.entry.prefix} parts${part.entry.material ? ` of ${part.entry.material}` : ''}: ${part.entry.way}${part.entry.from ? `, from ${part.entry.from}` : ''} — ${methodSource(part.entry)}.${own ? ' (The recipe recorded for this thing itself comes first.)' : ''}`)
   return lines.length > 0 ? lines.join('\n') : undefined
 }
 
@@ -536,12 +536,12 @@ export function methodNoteForThing(methods: MethodAccess | undefined, env: { boo
 export function methodNoteForMachine(methods: MethodAccess | undefined, at: MethodPos): string | undefined {
   const m = methods?.machineAt(at)
   if (!m) return undefined
-  return `in the base's methods: ${machineUse(m)} — ${methodSource(m)}`
+  return `in the base methods: ${machineUse(m)} — ${methodSource(m)}`
 }
 
 // ── Tools ──
 
-const NO_STORE = "The base's methods are not available on this brain."
+const NO_STORE = "The base methods are not available on this brain."
 const KINDS: Method['kind'][] = ['part', 'ready', 'same', 'order', 'thing', 'machine', 'location', 'setup']
 /** How far around a position "near" looks when no distance is given, and the farthest it may be asked to. */
 const NEAR_DEFAULT = 64
@@ -560,7 +560,7 @@ const KIND_HEAD: Record<Method['kind'], string> = {
 export const baseMethods: Tool = {
   name: 'base_methods',
   description:
-    'Look up the base\'s methods, the squad\'s shared record of this base in this world: (1) how it makes things: the way for a kind of part, the recipe for a particular thing, the order of ways, what a machine is for (total_materials follows these); (2) locations: named spots, each with its position and one line on what is there; (3) setups: how a part of the base is arranged and run. Every entry shows who set it, when, why, and its key. Narrow with "kind", "query" (name or text) or "near" (locations and machines around a position, nearest first). Use it to answer "where is X" before searching the world.',
+    'Look up the base methods, the squad\'s shared record of this base in this world: (1) how it makes things: the way for a kind of part, the recipe for a particular thing, the order of ways, what a machine is for (total_materials follows these); (2) locations: named spots, each with its position and one line on what is there; (3) setups: how a part of the base is arranged and run. Every entry shows who set it, when, why, and its key. Narrow with "kind", "query" (name or text) or "near" (locations and machines around a position, nearest first).',
   inputSchema: obj({
     kind: str('Only this kind.', { enum: KINDS }),
     query: str('Only entries containing this text.', { maxLength: 80 }),
@@ -574,9 +574,9 @@ export const baseMethods: Tool = {
     const all = methods.list()
     const env = { book: ctx.packdata?.recipes, items: ctx.packdata?.items }
     const wanted = (i.query ?? '').trim().toLowerCase()
-    if (all.length === 0) return { content: "The base's methods are empty: nothing has been recorded in this world yet. set_base_method records an entry.", data: { total: 0, entries: [] } }
+    if (all.length === 0) return { content: "The base methods are empty: nothing has been recorded in this world yet. set_base_method records an entry.", data: { total: 0, entries: [] } }
     let shown = all.filter((m) => (i.kind === undefined || m.kind === i.kind) && (wanted.length === 0 || methodLine(m, env).toLowerCase().includes(wanted)))
-    const head = `The base's methods: ${all.length} entr${all.length === 1 ? 'y' : 'ies'}`
+    const head = `The base methods: ${all.length} entr${all.length === 1 ? 'y' : 'ies'}`
     if (i.near !== undefined) {
       const dim = i.dim ?? (await currentDim(ctx))
       const within = i.within ?? NEAR_DEFAULT
@@ -614,7 +614,7 @@ async function currentDim(ctx: ToolContext): Promise<number | undefined> {
 export const setBaseMethod: Tool = {
   name: 'set_base_method',
   description:
-    'Record, change or remove one entry of the base\'s methods (the same key replaces). Give exactly one kind. How things are made: "part" + "way" (a kind of part is made this way); "ready" (taken ready-made, not made); "use" + "over" (when both ways make a thing from the same ingredients, tools not counted, "use" is used); "id" or "fluid" + "recipe" (this particular thing is made by that recipe); "order" (ways, in the order to use them when nothing more specific applies); "machine" + "does" (what the machine there is for). Where things are and how they are arranged: "location" + "at" + "what" (a named spot; add "to" for an area, and "dim" when it is not in the dimension you are in); "setup" + "text" (how a part of the base is arranged and run: its locations by name, what feeds what, the settings that matter). "remove": the key of an entry to delete.',
+    'Record, change or remove one entry of the base methods (the same key replaces). Give exactly one kind. How things are made: "part" + "way" (a kind of part is made this way); "ready" (taken ready-made, not made); "use" + "over" (when both ways make a thing from the same ingredients, tools not counted, "use" is used); "id" or "fluid" + "recipe" (this particular thing is made by that recipe); "order" (ways, in the order to use them when nothing more specific applies); "machine" + "does" (what the machine there is for). Where things are and how they are arranged: "location" + "at" + "what" (a named spot; add "to" for an area, and "dim" when it is not in the dimension you are in); "setup" + "text" (how a part of the base is arranged and run: its locations by name, what feeds what, the settings that matter). "remove": the key of an entry to delete.',
   inputSchema: obj({
     part: str('Ore-dictionary prefix of a kind of part: "plate", "stick", "screw", "wireGt01".'),
     material: str('With "part": only this material, e.g. "Steel".'),
@@ -651,8 +651,8 @@ export const setBaseMethod: Tool = {
     const env = { book: ctx.packdata?.recipes, items: ctx.packdata?.items }
     if (i.remove !== undefined) {
       const gone = methods.get(i.remove.trim())
-      if (!gone || !methods.remove(gone.key)) return fail(`The base's methods have no entry with the key "${i.remove.trim()}". base_methods shows the keys.`)
-      return `Removed from the base's methods: ${methodLine(gone, env)}`
+      if (!gone || !methods.remove(gone.key)) return fail(`The base methods have no entry with the key "${i.remove.trim()}". base_methods shows the keys.`)
+      return `Removed from the base methods: ${methodLine(gone, env)}`
     }
     // What the machine is called: recorded when it can be seen nearby (not seeing it doesn't hold up the entry)
     let machineName: string | undefined
@@ -671,6 +671,6 @@ export const setBaseMethod: Tool = {
     } catch (e) {
       return fail(errorText(e))
     }
-    return `${before ? 'Changed in' : 'Recorded in'} the base's methods: ${methodLine(built.entry, env)}${before ? `\nIt replaces: ${methodLine(before, env)}` : ''}`
+    return `${before ? 'Changed in' : 'Recorded in'} the base methods: ${methodLine(built.entry, env)}${before ? `\nIt replaces: ${methodLine(before, env)}` : ''}`
   },
 }

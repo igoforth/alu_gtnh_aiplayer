@@ -435,7 +435,7 @@ describe.skipIf(skip)('the in-game guide: the work line and helpers', () => {
     for (const llm of [h.llm, h.helper!]) assert.ok(reachable(llm.requests[0]!.tools).includes('read_guide'))
     assert.equal(reachable(h.talk.requests[0]!.tools).includes('read_guide'), false)
     const talk = await lineCalls(h, 'talk', 'read_guide', { id: VF.id, meta: VF.meta }, 'Alu how does the freezer work')
-    assert.deepEqual([talk.isError, talk.content], [true, `Not done: "read_guide" is a helper's tool, not the talk line's. Put what you want to know to ask in plain words: a helper looks it up with read_guide and its answer comes back as that call's result.`])
+    assert.deepEqual([talk.isError, talk.content], [true, `Not done: "read_guide" is a helper's tool, not the talk line's. Put what you want to know to ask: a helper looks it up with read_guide.`])
     // Called in a program written by a helper: it gets the whole page, without the limit for a single result
     await ok(helperCalls(h, 'run_program', { code: `const r = await tool('read_guide', { path: '${VF_PAGE}' }); return [r.ok, r.data.text.length, r.data.text.includes('第 40 条')]` }, 'Alu look again'), /\[true,\d{4},true\]/)
     // data.structure in a program takes machines by name: the Chinese name and the item table's English name

@@ -33,8 +33,8 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
       assert.equal(system.includes('The storage is around (100,64,200)'), false)
       assert.equal(/needsClimbingBlocks|maxFillDepth|craftingTool|Tinkers/.test(system), false)
     }
-    assert.match(work, /Before one of the kinds of things below, read its manual with read_manual, unless "Current state" says its text is still in this conversation\./)
-    assert.match(talk, /the work line reads them itself before it acts\. When you need to answer questions about such things, or want to give the work line clearer instructions, you can read them with read_manual\./)
+    assert.match(work, /Before one of the kinds of job below, read its manual with read_manual, unless "Current state" says its text is still in this conversation\./)
+    assert.match(talk, /How each kind of job is done is written in the manuals; read one with read_manual\./)
     assert.equal(talk.includes('read its manual with read_manual'), false)
   })
 
@@ -47,7 +47,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     const work = h.llm.requests[0]!.system ?? ''
     const talk = h.talk.requests[0]!.system ?? ''
     assert.match(work, /先用 read_manual 看完再动手/)
-    assert.match(talk, /干活线动手之前会自己看。你要回答这类问题、或者想把事交代得更清楚时，可以用 read_manual 读。/)
+    assert.match(talk, /各类活具体怎么做写在手册里；用 read_manual 读。/)
     // The user asked for preparing the inventory, checking for its own mistakes and basic game units to be included;
     // the work line's core is now 2,450 characters, details stay in the manuals, and no whole manual goes into every
     // turn.
@@ -196,9 +196,9 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     assert.equal(manualLine(h.llm.lastUserText(0)), 'Manuals in this conversation: none; read_manual before you start a kind of job.')
   })
 
-  it("Once history compaction has folded an earlier manual's text into the handoff note, it no longer counts as read, while the one read most recently is still there", async () => {
+  it("Once history compaction has folded an earlier manual's text into the summary, it no longer counts as read, while the one read most recently is still there", async () => {
     // The history limit is lowered so that two large manuals don't fit; in auto mode the first step isn't saved on
-    // its own any more, and the handoff note is written right away
+    // its own any more, and the summary is written right away
     const h = makeAgent({ settings: { historyTokenThreshold: 3000, backgroundCompaction: false } })
     h.manuals.save({ name: 'base-layout', summary: 'When you need to find something in the base.', body: `The storage is in the east. ${'Rows and rows of chests. '.repeat(210)}` })
     h.manuals.save({ name: 'machine-list', summary: 'When you need to know which machines the base has.', body: `The lathe is on the second floor. ${'One machine after another. '.repeat(210)}` })
