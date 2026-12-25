@@ -147,7 +147,7 @@ return looks + " looks; " + took.text`
         expect(seen, /It returned: \d+ looks; t\w+ withdraw \[done\] result=\{"moved":2\}/, 'the 2 wheels were taken from the chest once done')
         // On leaving the circuit was cleared to 0; when this batch is done the body changes it back to 1 and tells
         // her (only background)
-        expect(seen, new RegExp(`The drop-and-go batch for task t\\w+ is done: the programmed circuit at \\(${machine.x},${machine.y},${machine.z}\\) has been set back to the original 1 \\(this batch used 0 \\(none\\)\\)`), 'the circuit was set back')
+        expect(seen, new RegExp(`The batch for task t\\w+ is over: the programmed circuit at \\(${machine.x},${machine.y},${machine.z}\\) has been set back to the original 1 \\(this batch used 0 \\(none\\)\\)`), 'the circuit was set back')
         return { text: 'The wheels are taken out.' }
       },
     )

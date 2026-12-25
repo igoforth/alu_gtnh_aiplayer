@@ -21,7 +21,7 @@ export type AgentEvent =
   | { type: 'task_started'; time: number; task: TaskInfo }
   | { type: 'task_ended'; time: number; task: TaskInfo }
   /**
-   * A batch that was dropped off and left (leave) is done, and the body set the programmed circuit it had changed
+   * A batch that was dropped off and left (leave), or whose task was canceled, is over, and the body set the programmed circuit it had changed
    * back to its original value (restored), or didn't, and why (reason: someone changed it meanwhile, the machine is
    * gone).
    * at is where the circuit is (the machine for a single block, the input bus for a multiblock); set is what the task
@@ -296,12 +296,12 @@ export function describeEvent(ev: AgentEvent): string {
       const where = ev.machine ? _('{{bus}} (an input bus; the machine is at {{machine}})', { bus: at, machine: `(${ev.machine.x},${ev.machine.y},${ev.machine.z})` }) : at
       const circuit = { task: ev.task, where, was: circuitWord(ev.was) }
       if (ev.restored) {
-        return _('The drop-and-go batch for task {{task}} is done: the programmed circuit at {{where}} has been set back to the original {{was}} (this batch used {{set}})', { ...circuit, set: circuitWord(ev.set) })
+        return _('The batch for task {{task}} is over: the programmed circuit at {{where}} has been set back to the original {{was}} (this batch used {{set}})', { ...circuit, set: circuitWord(ev.set) })
       }
       const reason = ev.reason ?? _('no reason given')
       return ev.now !== undefined
-        ? _('After the drop-and-go batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}} (it is {{now}} now): {{reason}}', { ...circuit, now: circuitWord(ev.now), reason })
-        : _('After the drop-and-go batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}}: {{reason}}', { ...circuit, reason })
+        ? _('After the batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}} (it is {{now}} now): {{reason}}', { ...circuit, now: circuitWord(ev.now), reason })
+        : _('After the batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}}: {{reason}}', { ...circuit, reason })
     }
     case 'hurt':
       return _('You took {{amount}} damage (source: {{source}}); health left: {{health}}', { amount: ev.amount, source: ev.source, health: ev.health })

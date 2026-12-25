@@ -377,8 +377,8 @@ describe("a turn of the agent's decisions", () => {
     h.agent.handleBridgeEvent({ event: 'machine.circuit', time: Date.now(), data: { bot: 'Other', task: 't9', machine: { x: 0, y: 64, z: 0 }, set: 2, was: 0, restored: true } })
     await h.llm.staysAt(turns, 50, 'she is not woken for it')
     const text = await h.workSees(told('Look at the bending machine'))
-    assert.match(text, /The drop-and-go batch for task t7 is done: the programmed circuit at \(-538,69,40\) has been set back to the original 1 \(this batch used 9\)/)
-    assert.match(text, /After the drop-and-go batch for task t8, the programmed circuit at \(-536,69,40\) was not set back to the original 1 \(it is 24 now\): it was set to 24 meanwhile, not by this task, so it is left as it is/)
+    assert.match(text, /The batch for task t7 is over: the programmed circuit at \(-538,69,40\) has been set back to the original 1 \(this batch used 9\)/)
+    assert.match(text, /After the batch for task t8, the programmed circuit at \(-536,69,40\) was not set back to the original 1 \(it is 24 now\): it was set to 24 meanwhile, not by this task, so it is left as it is/)
     assert.equal(text.includes('t9'), false)
   })
 

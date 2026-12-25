@@ -872,19 +872,33 @@ public final class ProcessTask extends TripTask {
     /** What the circuit goes back to once this batch is done (leave), or -1. */
     private int setBackTo = -1;
 
+    /** A task that was canceled or broken off could not set the circuit back itself: what went in may still need it. */
+    @Override
+    public void cleanup() {
+        super.cleanup();
+        // Not when the bot only goes offline: the task then starts afresh.
+        if (finished()) watchCircuit();
+    }
+
+    /** What the circuit this task set is still to go back to, or -1. */
+    private int circuitBefore() {
+        int was = joined != null && circuit == joined.set ? joined.was : oldCircuit;
+        return circuitSet && was != circuit ? was : -1;
+    }
+
     /**
-     * Leave: the circuit this task set stays for the rounds still to come; the body sets it back to what it was
-     * once the batch is done (CircuitWatch), and says so then (machine.circuit).
+     * The circuit this task set stays for the rounds still to come (leave), or for what a canceled task left in the
+     * machine; the body sets it back to what it was once the batch is done (CircuitWatch), and says so then
+     * (machine.circuit).
      */
     private void watchCircuit() {
-        if (!circuitSet) return;
+        int was = circuitBefore();
         circuitSet = false;
-        int was = joined != null && circuit == joined.set ? joined.was : oldCircuit;
-        if (was == circuit || was < 0) return;
+        if (was < 0) return;
         List<ItemFilter> usedUp = new ArrayList<>();
         for (int i = 0; i < inputs.size(); i++) if (!stays[i]) usedUp.add(inputs.get(i));
         bot.manager()
-            .watchCircuit(new CircuitWatch(bot.name, id, bot.player().dimension, at, loadAt, circuit, was), usedUp);
+            .watchCircuit(new CircuitWatch(bot.name, id, startDim, at, loadAt, circuit, was), usedUp);
         setBackTo = was;
     }
 
@@ -1089,8 +1103,10 @@ public final class ProcessTask extends TripTask {
             Json.put(o, "returnedInputs", returnedInputs, "inputsNotReturned", notReturned, "returnFailure", returnFailure);
         }
         loadingFacts(o);
+        int circuitWas = finished() ? circuitBefore() : -1;
         Json.put(
             o,
+            "circuit", circuitWas < 0 ? null : Json.of("now", circuit, "was", circuitWas, "setBack", true),
             "making", makingFact(),
             "rounds", Json.some(rounds),
             "made", Json.some(made.toJson()),

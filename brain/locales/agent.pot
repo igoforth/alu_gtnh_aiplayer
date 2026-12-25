@@ -406,12 +406,12 @@ msgstr ""
 
 #. Keep the placeholders: {{now}} {{reason}} {{task}} {{was}} {{where}}
 #: src/agent/events.ts:303
-msgid "After the drop-and-go batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}} (it is {{now}} now): {{reason}}"
+msgid "After the batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}} (it is {{now}} now): {{reason}}"
 msgstr ""
 
 #. Keep the placeholders: {{reason}} {{task}} {{was}} {{where}}
 #: src/agent/events.ts:304
-msgid "After the drop-and-go batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}}: {{reason}}"
+msgid "After the batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}}: {{reason}}"
 msgstr ""
 
 #: src/agent/agent.ts:2115
@@ -1345,6 +1345,11 @@ msgstr ""
 msgid "Text it wrote (only the owner sees it, on the panel)"
 msgstr ""
 
+#. Keep the placeholders: {{set}} {{task}} {{was}} {{where}}
+#: src/agent/events.ts:299
+msgid "The batch for task {{task}} is over: the programmed circuit at {{where}} has been set back to the original {{was}} (this batch used {{set}})"
+msgstr ""
+
 #: src/tools/computers.ts:147
 msgid "The body on the game server is older than computers: it cannot read or use OpenComputers computers."
 msgstr ""
@@ -1449,11 +1454,6 @@ msgstr ""
 #. Keep the placeholders: {{count}}
 #: src/agent/agent.ts:2174
 msgid "The draft it made before writing the handoff note ({{count}} parts; not kept in the history)."
-msgstr ""
-
-#. Keep the placeholders: {{set}} {{task}} {{was}} {{where}}
-#: src/agent/events.ts:299
-msgid "The drop-and-go batch for task {{task}} is done: the programmed circuit at {{where}} has been set back to the original {{was}} (this batch used {{set}})"
 msgstr ""
 
 #. Keep the placeholders: {{path}}

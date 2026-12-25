@@ -18,7 +18,7 @@ import alu.aiplayer.bot.Json;
 import alu.aiplayer.util.J;
 
 /**
- * A programmed circuit a process task with leave set on a machine (a multiblock: on its input bus), to be set back
+ * A programmed circuit a process task with leave, or one that was canceled, set on a machine (a multiblock: on its input bus), to be set back
  * to what it was once that batch is done: the machine is not running a recipe and none of what the bot put in and
  * the recipe uses up is left in its input slots. Every round of a batch put in at once needs the circuit, so it
  * cannot be set back when the task ends. Someone setting it to something else meanwhile is left alone. Kept in the
