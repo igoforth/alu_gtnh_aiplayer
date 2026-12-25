@@ -15,6 +15,9 @@ public final class Leaps {
 
     private Leaps() {}
 
+    /** Where a body starts a jump from, against where it means to: the jump has to work from all of these. */
+    private static final double[] STARTS = { -0.1, 0, 0.1 };
+
     /** Half the body's width and a little, as beside a line that is walked: what has to be open beside the jump. */
     private static final double BESIDE = 0.35;
     /** How far the middle of a body may be from the middle of a block, on either axis, and still stand on it. */
@@ -123,9 +126,24 @@ public final class Leaps {
         public final boolean level;
         /** How high the body is over each cell it comes over, as {@link Offset#swept} lists them. */
         public final Sweep sweep;
+        /**
+         * Where along its line the body is, and how fast it goes, when it has come down on the other floor with
+         * forward held all the way: one for each start the jump was worked out from, NaN for a start left out. A
+         * jump made on from there starts with these.
+         */
+        final double[] landAt, landSpeed;
+        /** Made on from the jump before it, at the speed that one came down with, without stopping. */
+        public final boolean chained;
+        /** Jumps the moment it is down from the jump before, where it otherwise runs on to where the floor ends. */
+        public final boolean hop;
 
-        Jump(boolean run, int back, int airTicks, double spare, double last, boolean level, Sweep sweep) {
+        Jump(boolean run, int back, int airTicks, double spare, double last, boolean level, Sweep sweep,
+            double[] landAt, double[] landSpeed, boolean chained, boolean hop) {
             this.sweep = sweep;
+            this.landAt = landAt;
+            this.landSpeed = landSpeed;
+            this.chained = chained;
+            this.hop = hop;
             this.last = last;
             this.level = level;
             this.run = run;
@@ -138,7 +156,7 @@ public final class Leaps {
     /** Every floor that some jump reaches, nearest first. */
     public static final Offset[] OFFSETS = offsets();
     private static final Map<Long, Jump> JUMPS = new HashMap<>();
-    private static final Jump NONE = new Jump(false, 0, 0, 0, 0, true, null);
+    private static final Jump NONE = new Jump(false, 0, 0, 0, 0, true, null, null, null, false, false);
 
     private static Offset[] offsets() {
         List<Offset> all = new ArrayList<>();
@@ -293,10 +311,14 @@ public final class Leaps {
                     // The body starts within a little of where it means to: the jump has to work from all of that.
                     double least = Double.MAX_VALUE;
                     int ticks = 0;
-                    for (double off = -0.1; off <= 0.11; off += 0.1) {
+                    double[] landAt = { Double.NaN, Double.NaN, Double.NaN }, landSpeed = landAt.clone();
+                    for (int i = 0; i < STARTS.length; i++) {
+                        double off = STARTS[i];
                         // Where it starts is short of where it leaves the floor.
                         if (back == 0 && off > last) continue;
-                        double[] r = fly(o, rise, back - off, run == 1, pace, ground, last, null);
+                        double[] r = fly(o, rise, off - back, 0, false, run == 1, pace, ground, last, null);
+                        landAt[i] = r[2];
+                        landSpeed[i] = r[3];
                         if (r[0] < least) {
                             least = r[0];
                             ticks = (int) r[1];
@@ -309,12 +331,12 @@ public final class Leaps {
                     Sweep sweep = null;
                     if (most == null) {
                         sweep = new Sweep(o);
-                        for (double off = -0.1; off <= 0.11; off += 0.1) {
+                        for (double off : STARTS) {
                             if (back == 0 && off > last) continue;
-                            fly(o, rise, back - off, run == 1, pace, ground, last, sweep);
+                            fly(o, rise, off - back, 0, false, run == 1, pace, ground, last, sweep);
                         }
                     }
-                    Jump j = new Jump(run == 1, back, ticks, least, last, ground.flat, sweep);
+                    Jump j = new Jump(run == 1, back, ticks, least, last, ground.flat, sweep, landAt, landSpeed, false, false);
                     // One with room to spare, which also holds under a low ceiling, before one that just works.
                     if (least >= ROOMY && most == null) return j;
                     if (works == null) works = j;
@@ -322,6 +344,56 @@ public final class Leaps {
             }
         }
         return works;
+    }
+
+    /**
+     * How a jump is made on from the jump before it, along the same line, by a body that comes down from that one
+     * with forward held and does not stop: it jumps the moment it is down, or runs on to where the floor ends,
+     * whichever comes down further onto the other floor. It keeps the speed it came down with, which a body that
+     * stops and runs up again does not have. Null when neither way reaches, or the jump before was not at a run.
+     *
+     * @param before       the jump that brings the body here
+     * @param beforeLength how long that jump's line is, middle to middle
+     */
+    public static Jump chain(Offset o, double rise, double pace, Ground ground, Jump before, double beforeLength) {
+        if (before == null || !before.run || before.landAt == null) return null;
+        double[] edges = ground.edges();
+        Jump best = null;
+        // The hop first, then from each place the floor ends.
+        for (int e = edges.length; e >= 0; e--) {
+            boolean hop = e == edges.length;
+            double last = hop ? -Double.MAX_VALUE : edges[e];
+            double least = Double.MAX_VALUE, furthest = -Double.MAX_VALUE;
+            int ticks = 0;
+            double[] landAt = { Double.NaN, Double.NaN, Double.NaN }, landSpeed = landAt.clone();
+            for (int i = 0; i < STARTS.length; i++) {
+                if (Double.isNaN(before.landAt[i])) continue;
+                double from = before.landAt[i] - beforeLength;
+                furthest = Math.max(furthest, from);
+                double[] r = fly(o, rise, from, before.landSpeed[i], hop, true, pace, ground, last, null);
+                landAt[i] = r[2];
+                landSpeed[i] = r[3];
+                if (r[0] < least) {
+                    least = r[0];
+                    ticks = (int) r[1];
+                }
+            }
+            if (least == Double.MAX_VALUE || least < 0 || best != null && least <= best.spare) continue;
+            Sweep sweep = new Sweep(o);
+            for (int i = 0; i < STARTS.length; i++) {
+                if (Double.isNaN(before.landAt[i])) continue;
+                fly(o, rise, before.landAt[i] - beforeLength, before.landSpeed[i], hop, true, pace, ground, last, sweep);
+            }
+            best = new Jump(true, 0, ticks, least, hop ? furthest : last, false, sweep, landAt, landSpeed, true, hop);
+        }
+        return best;
+    }
+
+    /** The slowest the body comes down from this jump, along its line: what a jump made on from it counts on. */
+    public static double slowestLanding(Jump j) {
+        double slowest = Double.MAX_VALUE;
+        if (j.landSpeed != null) for (double v : j.landSpeed) if (!Double.isNaN(v)) slowest = Math.min(slowest, v);
+        return slowest;
     }
 
     /** The speed a tick of holding forward adds on the ground, and in the air, at a walk and at a run. */
@@ -356,25 +428,27 @@ public final class Leaps {
     private static final double GROUND_PULL = 0.0784;
 
     /**
-     * One jump by the game's rules: from still, {@code back} behind the middle of the cell it leaves, forward along
+     * One jump by the game's rules: from {@code from} along the line (0 is the middle of the cell it leaves) at
+     * {@code speed}, which is still and behind the middle for a jump of its own and where and how fast the jump
+     * before came down for one made on from it ({@code hop}: jumping at once), forward along
      * the line over the ground as it is (down a step it falls, up half a block it steps), jumping on the last tick
      * it stands on the floor before its next step would take its middle past {@code last}. Gives {how far past the
      * first place it can stand on the other floor it comes down (negative: short of it, into the side of it, or
      * never on the ground to jump), ticks in the air}.
      */
-    private static double[] fly(Offset o, double rise, double back, boolean run, double pace, Ground ground,
-        double last, Sweep sweep) {
+    private static double[] fly(Offset o, double rise, double from, double speed, boolean hop, boolean run,
+        double pace, Ground ground, double last, Sweep sweep) {
         double first = o.length - o.onBlock;
-        double x = -back, v = 0, push = (run ? RUN_PUSH : WALK_PUSH) * pace, air = run ? RUN_AIR : WALK_AIR;
+        double x = from, v = speed, push = (run ? RUN_PUSH : WALK_PUSH) * pace, air = run ? RUN_AIR : WALK_AIR;
         double y = ground.under(x, Double.MAX_VALUE / 4, 0), vy = 0;
-        if (Double.isNaN(y)) return new double[] { -1, 0 };
+        if (Double.isNaN(y)) return new double[] { -1, 0, Double.NaN, Double.NaN };
         boolean standing = true, justLeft = false;
-        for (int t = 0;; t++) {
-            if (t >= 400) return new double[] { -1, 0 };
+        for (int t = 0; !hop; t++) {
+            if (t >= 400) return new double[] { -1, 0, Double.NaN, Double.NaN };
             if (standing) {
                 if (x + v + push > last) break;
                 double nx = x + v + push;
-                if (ground.wall(nx, y, 0.5)) return new double[] { -1, 0 };
+                if (ground.wall(nx, y, 0.5)) return new double[] { -1, 0, Double.NaN, Double.NaN };
                 v += push;
                 x = nx;
                 v *= GROUND_KEEPS;
@@ -384,7 +458,7 @@ public final class Leaps {
                 } else {
                     // Off the edge of what it stood on, toward the jump: only a step down of half a block is gone
                     // on over. The game still has it on the ground for the tick that follows.
-                    if (Double.isNaN(h) || h < y - 0.5 - 1.0e-6) return new double[] { -1, 0 };
+                    if (Double.isNaN(h) || h < y - 0.5 - 1.0e-6) return new double[] { -1, 0, Double.NaN, Double.NaN };
                     standing = false;
                     justLeft = true;
                     vy = -GROUND_PULL;
@@ -399,10 +473,10 @@ public final class Leaps {
                 } else {
                     y += vy;
                     vy = (vy - 0.08) * 0.98;
-                    if (y < -3) return new double[] { -1, 0 };
+                    if (y < -3) return new double[] { -1, 0, Double.NaN, Double.NaN };
                 }
                 double add = justLeft ? push : air;
-                if (ground.wall(x + v + add, y, 0)) return new double[] { -1, 0 };
+                if (ground.wall(x + v + add, y, 0)) return new double[] { -1, 0, Double.NaN, Double.NaN };
                 v += add;
                 x += v;
                 v *= justLeft ? GROUND_KEEPS : AIR_KEEPS;
@@ -420,7 +494,7 @@ public final class Leaps {
         if (sweep != null) sweep.add(fromX, fromY, x, y);
         for (int t = 1; t < 400; t++) {
             // Over the other floor before being as high as it: into its side.
-            if (y < rise && x > first) return new double[] { -1, t };
+            if (y < rise && x > first) return new double[] { -1, t, Double.NaN, Double.NaN };
             // It comes to stand on the other floor only if it is over that floor already, and still above it, when
             // the tick that brings it down begins.
             if (vy < 0 && y + vy <= rise) {
@@ -430,11 +504,12 @@ public final class Leaps {
                     sweep.add(x, y, x, rise);
                     sweep.add(first, rise, o.length, rise);
                 }
-                return new double[] { y >= rise ? x - first : -1, t + 1 };
+                // In the tick it comes down it still moves along, as in the air.
+                return new double[] { y >= rise ? x - first : -1, t + 1, x + v + air, (v + air) * AIR_KEEPS };
             }
             // Down again on the floor it left, short of the gap: no jump across.
             double h = ground.under(x, y, 0);
-            if (vy < 0 && !Double.isNaN(h) && y + vy <= h) return new double[] { -1, t };
+            if (vy < 0 && !Double.isNaN(h) && y + vy <= h) return new double[] { -1, t, Double.NaN, Double.NaN };
             fromX = x;
             fromY = y;
             v += air;
@@ -444,7 +519,7 @@ public final class Leaps {
             vy = (vy - 0.08) * 0.98;
             if (sweep != null) sweep.add(fromX, fromY, x, y);
         }
-        return new double[] { -1, 400 };
+        return new double[] { -1, 400, Double.NaN, Double.NaN };
     }
 
     /**
