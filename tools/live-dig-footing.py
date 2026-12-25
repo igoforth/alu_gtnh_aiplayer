@@ -131,14 +131,13 @@ def main():
             ok = (task['state'] == 'done' and after['onGround']
                   and cap_after == (cap if expected == 'keep' else AIR)
                   and r['removed'] == (0 if expected == 'keep' else 1))
-            if expected == 'keep':
-                ok &= actual_y == feet and skipped_for(r, limit)
-            elif expected == 'beside':
-                ok &= actual_y == feet and int(after['pos']['x']) == X+1
-            elif expected == 'edge':
-                ok &= after['pos'] == before['pos']
-            else:
-                ok &= actual_y == feet - (1 if expected == 'down_one' else 8)
+            ok &= {
+                'keep': actual_y == feet and skipped_for(r, limit),
+                'beside': actual_y == feet and int(after['pos']['x']) == X+1,
+                'edge': after['pos'] == before['pos'],
+                'down_one': actual_y == feet - 1,
+                'down_eight': actual_y == feet - 8,
+            }[expected]
             record(name, ok, [f'{before["pos"]} -> {after["pos"]}, cap={cap_after}, {r},'],
                    before=before, column=column, side=side_before, task=task, after=after, capAfter=cap_after)
             if name == 'isolated':

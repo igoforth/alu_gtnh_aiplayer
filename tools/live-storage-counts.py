@@ -145,10 +145,27 @@ def nowhere(item):
     return item["total"] == 0 and not places(item)
 
 
-def check_once(answer, *rows):
-    """One check for each (item, total, where all of it is, what the check is called)."""
-    for item, total, p, name in rows:
-        check(name, once(answer[item], total, p), answer[item])
+def split(item, at_places, networks=(), **fields):
+    """Whether it is counted at these places ({position: count}, with these fields) and in networks, and adds up to that."""
+    return (item["total"] == sum(at_places.values()) + sum(networks) and counts(in_networks(item)) == list(networks)
+            and all(any(p["count"] == n and at([p], where) and all(p.get(k) == v for k, v in fields.items()) for p in places(item))
+                    for where, n in at_places.items()))
+
+
+def shared(item):
+    """The key of the inventory (an ender chest's) its first place stands for."""
+    return places(item)[0].get("shared")
+
+
+def check_items(answer, *rows):
+    """One check for each (item, what the check is called, what must hold for the answer's part about it)."""
+    for item, name, holds in rows:
+        check(name, holds(answer[item]), answer[item])
+
+
+def whole(total, p):
+    """All of it is counted at one place."""
+    return lambda item: once(item, total, p)
 
 
 def box(c, r):
@@ -226,21 +243,16 @@ try:
     keep("inventory_left", body.call("bot.status").get("inventory", []))
 
     # ---- everything in range: each item counted once ----------------------------------------------------------------
-    wide = keep("stock_wide", stock(CABLES[2], 16))
-    s = wide[STONE]
-    check("cobblestone: 310 in all, 300 at the super chest (bulk storage), 10 in A's network",
-          s["total"] == 310 and any(p["count"] == 300 and at([p], GT_CHEST) for p in places(s, "deep_storage"))
-          and counts(in_networks(s)) == [10], s)
-    s = wide[IRON]
-    check("iron: 120 in all, 100 in the barrel, the 20 named ones in A's network (what the bus sees is taken off once, not from each NBT variant)",
-          s["total"] == 120 and any(p["count"] == 100 and at([p], BARREL) for p in places(s)) and counts(in_networks(s)) == [20], s)
-    s = wide[GOLD]
-    check("gold: 40, counted at the ender chest the bus faces; not again in the network",
-          once(s, 40, ENDER_1) and places(s)[0].get("shared", "").startswith("ender:"), s)
-    check_once(
-        wide,
-        (REDSTONE, 50, DRAWER, "redstone: 50, counted at the drawer; not at the controller or its slave, not in the network"),
-        (DIAMOND, 30, TERM_B, "diamonds: 30, counted in network B only (A sees them through B's interface)"),
+    check_items(
+        keep("stock_wide", stock(CABLES[2], 16)),
+        (STONE, "cobblestone: 310 in all, 300 at the super chest (bulk storage), 10 in A's network",
+         lambda s: split(s, {GT_CHEST: 300}, [10], kind="deep_storage")),
+        (IRON, "iron: 120 in all, 100 in the barrel, the 20 named ones in A's network (what the bus sees is taken off once, not from each NBT variant)",
+         lambda s: split(s, {BARREL: 100}, [20])),
+        (GOLD, "gold: 40, counted at the ender chest the bus faces; not again in the network",
+         lambda s: once(s, 40, ENDER_1) and (shared(s) or "").startswith("ender:")),
+        (REDSTONE, "redstone: 50, counted at the drawer; not at the controller or its slave, not in the network", whole(50, DRAWER)),
+        (DIAMOND, "diamonds: 30, counted in network B only (A sees them through B's interface)", whole(30, TERM_B)),
     )
 
     found = keep("containers", containers(CABLES[2]))
@@ -263,58 +275,51 @@ try:
     # ---- a narrow range that leaves the ender chest, the drawer and network B out --------------------------------------
     near = (62, Y, 61)
     narrow = keep("stock_narrow", stock(near, 2))
-    s = narrow[GOLD]
-    shared_key = places(s)[0].get("shared") if places(s) else None
-    check("narrow: the ender chest is out of range, but A's bus reaches it: its 40 gold are listed at it, by its key, read by A",
-          once(s, 40, readBy=[a_id]) and shared_key, s)
-    s = narrow[REDSTONE]
-    check("narrow: the drawer is out of range: its 50 redstone are listed at the drawer, read by A", once(s, 50, DRAWER, readBy=[a_id]), s)
-    s = narrow[DIAMOND]
-    dp = in_networks(s)
-    check("narrow: network B's terminal is out of range: its 30 diamonds are listed as B's, through A's terminal",
-          s["total"] == 30 and counts(dp) == [30] and at(dp, TERM_A) and dp[0].get("through") == a_id
-          and dp[0].get("network") not in (None, a_id), s)
-    s = narrow[STONE]
-    check("narrow: the super chest is in range: 300 there, 10 in the network", s["total"] == 310 and counts(in_networks(s)) == [10], s)
-
-    covered = keep("stock_narrow_areas", stock(near, 2, areas=[box(near, 2), box(DRAWER, 0)]))
-    s = covered[REDSTONE]
-    check("narrow with the drawer in areas: the network no longer counts the redstone (another answer counts it at the drawer)",
-          s["total"] == 0 and not in_networks(s), s)
-    s = covered[GOLD]
-    check("narrow with areas that leave both ender chests out: the gold is still listed at the ender chest A reads", once(s, 40, shared=shared_key), s)
-
-    far = keep("stock_far_twin", stock(ENDER_2, 4))
-    s = far[GOLD]
-    check("the far twin, asked on its own: 40 gold, under the same shared key the network marked", once(s, 40, ENDER_2, shared=shared_key), s)
+    shared_key = shared(narrow[GOLD]) if places(narrow[GOLD]) else None
+    check_items(
+        narrow,
+        (GOLD, "narrow: the ender chest is out of range, but A's bus reaches it: its 40 gold are listed at it, by its key, read by A",
+         lambda s: once(s, 40, readBy=[a_id]) and shared_key),
+        (REDSTONE, "narrow: the drawer is out of range: its 50 redstone are listed at the drawer, read by A",
+         lambda s: once(s, 50, DRAWER, readBy=[a_id])),
+        (DIAMOND, "narrow: network B's terminal is out of range: its 30 diamonds are listed as B's, through A's terminal",
+         lambda s: split(s, {}, [30]) and at(in_networks(s), TERM_A) and in_networks(s)[0].get("through") == a_id
+         and in_networks(s)[0].get("network") not in (None, a_id)),
+        (STONE, "narrow: the super chest is in range: 300 there, 10 in the network",
+         lambda s: s["total"] == 310 and counts(in_networks(s)) == [10]),
+    )
+    check_items(
+        keep("stock_narrow_areas", stock(near, 2, areas=[box(near, 2), box(DRAWER, 0)])),
+        (REDSTONE, "narrow with the drawer in areas: the network no longer counts the redstone (another answer counts it at the drawer)",
+         lambda s: split(s, {})),
+        (GOLD, "narrow with areas that leave both ender chests out: the gold is still listed at the ender chest A reads",
+         lambda s: once(s, 40, shared=shared_key)),
+    )
+    check_items(
+        keep("stock_far_twin", stock(ENDER_2, 4)),
+        (GOLD, "the far twin, asked on its own: 40 gold, under the same shared key the network marked",
+         lambda s: once(s, 40, ENDER_2, shared=shared_key)),
+    )
 
     # ---- a double chest, an AE block that is only a chest, a network with no terminal --------------------------------
-    wide2 = keep("stock_wide_2", stock(CABLES[2], 16, WANTED_2))
-    s = wide2[COAL]
-    check("coal: 100, at the two halves of the double chest (64 and 36); not in a network",
-          s["total"] == 100 and sorted(counts(places(s))) == [36, 64] and not in_networks(s), s)
-    check_once(
-        wide2,
-        (EMERALD, 25, SKY_CHEST, "emeralds: 25, at the sky stone chest (an AE block that only keeps items); not in a network"),
-        (GLOWSTONE, 15, CHEST_C, "glowstone: 15, at the chest network C's bus faces; not in B, which sees it through C's interface, nor in A"),
+    check_items(
+        keep("stock_wide_2", stock(CABLES[2], 16, WANTED_2)),
+        (COAL, "coal: 100, at the two halves of the double chest (64 and 36); not in a network",
+         lambda s: s["total"] == 100 and sorted(counts(places(s))) == [36, 64] and not in_networks(s)),
+        (EMERALD, "emeralds: 25, at the sky stone chest (an AE block that only keeps items); not in a network", whole(25, SKY_CHEST)),
+        (GLOWSTONE, "glowstone: 15, at the chest network C's bus faces; not in B, which sees it through C's interface, nor in A", whole(15, CHEST_C)),
     )
-    half = keep("stock_half_chest", stock(TERM_B, 1, WANTED_2))
-    s = half[COAL]
-    check("a range with one half of the double chest: 64 there, the other 36 listed at the other half, read by B",
-          s["total"] == 100 and not in_networks(s) and any(p["count"] == 64 and at([p], CHEST_1) for p in places(s))
-          and any(p["count"] == 36 and at([p], CHEST_2) and p.get("readBy") for p in places(s)), s)
-    s = half[GLOWSTONE]
-    check("a range without C's chest: the 15 glowstone listed at that chest, read by C (which B reads through C's interface)",
-          once(s, 15, CHEST_C) and len(places(s)[0].get("readBy") or []) == 1, s)
+    check_items(
+        keep("stock_half_chest", stock(TERM_B, 1, WANTED_2)),
+        (COAL, "a range with one half of the double chest: 64 there, the other 36 listed at the other half, read by B",
+         lambda s: split(s, {CHEST_1: 64, CHEST_2: 36}) and any(at([p], CHEST_2) and p["count"] == 36 and p.get("readBy") for p in places(s))),
+        (GLOWSTONE, "a range without C's chest: the 15 glowstone listed at that chest, read by C (which B reads through C's interface)",
+         lambda s: once(s, 15, CHEST_C) and len(places(s)[0].get("readBy") or []) == 1),
+    )
 
     # ---- east of x=100 ---------------------------------------------------------------------------------------------
     stand(120.5, 64.5)
     wide3 = keep("stock_wide_3", stock((120, Y, 64), 24, WANTED_3))
-    s = wide3[QUARTZ]
-    check("quartz: 70, 50 at the chest D's bus faces and 20 in D (in its ME chest); not again in M, whose bus reads the ME chest",
-          s["total"] == 70 and any(p["count"] == 50 and at([p], QUARTZ_CHEST) for p in places(s))
-          and counts(in_networks(s)) == [20] and at(in_networks(s), TERM_D), s)
-    check_once(wide3, (FLINT, 30, GT_BUS, "flint: 30, at the GregTech output bus; not again in G, whose bus faces it"))
     found = containers(TERM_G, 2)
     g, gbus = keep("terminal_g", at(found, TERM_G)), keep("gt_bus", at(found, GT_BUS))
     check("G's terminal shows the 30 flint its bus sees, none of it its own; the GT bus is listed, read by G",
@@ -323,18 +328,24 @@ try:
     check("the GT bus asked about with G's terminal out of range: still marked read by G, in both queries",
           all(len(found) == 1 and found[0].get("readBy") == [network(g)]
               for found in ([c for c in [alone["containers"]] if c], places(alone["stock"]))), alone)
-    check_once(wide3, (BLAZE, 25, TERM_R, "blaze rods: 25, in R only (P sees them through Q and Q through R)"))
-    s = wide3[PEARL]
-    check("ender pearls: 16, counted once in a loop of three networks (LA reads LB, LB reads LC, LC reads LA)",
-          s["total"] == 16 and counts(in_networks(s)) == [16], s)
-    s = wide3[SLIME]
-    check("slime balls: 40, at one of the orange ender chests; not in F or H", once(s, 40) and places(s)[0].get("shared"), s)
+    check_items(
+        wide3,
+        (QUARTZ, "quartz: 70, 50 at the chest D's bus faces and 20 in D (in its ME chest); not again in M, whose bus reads the ME chest",
+         lambda s: split(s, {QUARTZ_CHEST: 50}, [20]) and at(in_networks(s), TERM_D)),
+        (FLINT, "flint: 30, at the GregTech output bus; not again in G, whose bus faces it", whole(30, GT_BUS)),
+        (BLAZE, "blaze rods: 25, in R only (P sees them through Q and Q through R)", whole(25, TERM_R)),
+        (PEARL, "ender pearls: 16, counted once in a loop of three networks (LA reads LB, LB reads LC, LC reads LA)",
+         lambda s: split(s, {}, [16])),
+        (SLIME, "slime balls: 40, at one of the orange ender chests; not in F or H", lambda s: once(s, 40) and shared(s)),
+        # Two networks that read each other.
+        (BRICK, "bricks: 12, counted once, in MA (MB reads them through MA's interface)", whole(12, TERM_MA)),
+        (CLAY, "clay balls: 7, counted once, in MB (MA reads them through MB's interface)", whole(7, TERM_MB)),
+    )
 
     s = keep("stock_without_d", stock((104, Y, 60), 1, WANTED_3)[QUARTZ])
     mp = in_networks(s)
     check("without D's terminal: 50 at the chest (read by D), and D's 20 as D's network through M's terminal",
-          s["total"] == 70 and counts(mp) == [20] and at(mp, TERM_M) and mp[0].get("through")
-          and any(p["count"] == 50 and at([p], QUARTZ_CHEST) and p.get("readBy") == [mp[0]["network"]] for p in places(s)), s)
+          counts(mp) == [20] and at(mp, TERM_M) and mp[0].get("through") and split(s, {QUARTZ_CHEST: 50}, [20], readBy=[mp[0]["network"]]), s)
 
     only_p, only_r = (keep(key, stock(p, 1, WANTED_3)[BLAZE]) for key, p in (("stock_only_p", TERM_P), ("stock_only_r", TERM_R)))
     pp, rp = in_networks(only_p), in_networks(only_r)
@@ -344,14 +355,9 @@ try:
 
     both = keep("stock_f_and_h", stock((137, Y, 66), 1, WANTED_3)[SLIME])
     check("F and H without their ender chests: the 40 slime balls listed once, at an orange ender chest, read by both",
-          once(both, 40) and places(both)[0].get("shared") and len(places(both)[0].get("readBy") or []) == 2, both)
+          once(both, 40) and shared(both) and len(places(both)[0].get("readBy") or []) == 2, both)
 
     # ---- two networks that read each other -----------------------------------------------------------------------------
-    check_once(
-        wide3,
-        (BRICK, 12, TERM_MA, "bricks: 12, counted once, in MA (MB reads them through MA's interface)"),
-        (CLAY, 7, TERM_MB, "clay balls: 7, counted once, in MB (MA reads them through MB's interface)"),
-    )
     mutual = keep("containers_mutual", containers((107, Y, 66), 3))
     seen = keep("terminals_mutual", {
         name: {k: (shown(at(mutual, p), k), own(at(mutual, p), k)) for k in (BRICK, CLAY)} for name, p in (("ma", TERM_MA), ("mb", TERM_MB))})
@@ -391,11 +397,11 @@ try:
     check("X2's terminal shows the feathers its two buses see in the Nether (the bridge is up: AE2 shows 80), none of them its own",
           shown(x2, FEATHER) == 80 and own(x2, FEATHER) == 0, x2)
     check("X2 and the overworld twin in range: 40 feathers, once, at the ender chest, read by X2; not again for the two Nether twins",
-          once(near, 40, readBy=read_by_x2) and places(near)[0].get("shared"), near)
+          once(near, 40, readBy=read_by_x2) and shared(near), near)
     check("X2 with the overworld twin out of range: the 40 feathers once, at the Nether twins' shared inventory, read by X2",
-          once(far, 40, readBy=read_by_x2, dim=-1, count=40) and places(far)[0].get("shared"), far)
+          once(far, 40, readBy=read_by_x2, dim=-1, count=40) and shared(far), far)
     check("the overworld twin asked about alone has the same shared key, so the brain merges the two answers into one place",
-          len(places(far)) == 1 and once(alone, 40, shared=places(far)[0].get("shared")), {"alone": alone, "far": far})
+          len(places(far)) == 1 and once(alone, 40, shared=shared(far)), {"alone": alone, "far": far})
     string = keep("quantum_bridge_chest", stock(TERM_X2, 1, WANTED_4)[STRING])
     check("an ordinary chest X2 reads in the Nether: its 15 string as that chest, in dimension -1, read by X2; not in X2's own storage",
           once(string, 15, (4, 100, -1), dim=-1, readBy=read_by_x2) and not in_networks(string), string)

@@ -266,14 +266,15 @@ def scenario_safety(s, pad):
     r = s.task({"type": "goto", "x": s.status()["block"]["x"] + 5000, "z": 0}, 30)
     check("a destination kilometres away is refused instead of walked to",
           failed_with(r, "unreachable"), outcome(r))
-    refused = refusal("task.start", task={"type": "clear", "x1": -1500000000, "y1": 60, "z1": 0, "x2": 1500000000, "y2": 60, "z2": 0})
-    if not refused:
-        s.call("task.cancel")
-    check("a box with absurd coordinates is rejected up front", refused)
-    refused = refusal("bot.spawn", name="Skinny", skin={"value": "abc"})
-    if not refused:
-        remove(s, "Skinny")
-    check("a skin without a signature is rejected", refused)
+    absurd = {"type": "clear", "x1": -1500000000, "y1": 60, "z1": 0, "x2": 1500000000, "y2": 60, "z2": 0}
+    for name, method, params, undo in (
+        ("a box with absurd coordinates is rejected up front", "task.start", {"task": absurd}, lambda: s.call("task.cancel")),
+        ("a skin without a signature is rejected", "bot.spawn", {"name": "Skinny", "skin": {"value": "abc"}}, lambda: remove(s, "Skinny")),
+    ):
+        refused = refusal(method, **params)
+        if not refused:
+            undo()
+        check(name, refused)
 
 
 def remove(s, bot):
@@ -360,29 +361,24 @@ def scenario_nav(s, origin):
         res = r.get("result") or {}
         return r["state"] == "done" and res.get("dy") == 0 and "climbingBlocks" not in res and "dugOnTheWay" not in res
 
+    def arrives(name, *p, holds=lambda: True):
+        r = walk(*p)
+        check(name, clean(r) and is_at(*p) and holds(), outcome(r))
+
     # Something traces a ray through the threshold stair, as a player pointing at it does: since then every spruce
     # stair keeps the bounds of an eighth of a block until an entity bumps into one.
     point_at_stair()
-    r = walk(x1 + 2, f, z1 + 4)
-    check("through a door whose threshold stair was just pointed at: in, at the height asked, nothing dug or stacked",
-          clean(r) and is_at(x1 + 2, f, z1 + 4), outcome(r))
+    arrives("through a door whose threshold stair was just pointed at: in, at the height asked, nothing dug or stacked", x1 + 2, f, z1 + 4)
     point_at_stair()
-    r = walk(x1 + 2, f, z1)
-    check("and out again the same way", clean(r) and is_at(x1 + 2, f, z1), outcome(r))
+    arrives("and out again the same way", x1 + 2, f, z1)
 
-    r = walk(x1 + 10, f + 5, z1 + 1)
-    check("up a ladder onto a platform, no blocks stacked", clean(r) and is_at(x1 + 10, f + 5, z1 + 1) and placed_here() == 0,
-          outcome(r))
+    arrives("up a ladder onto a platform, no blocks stacked", x1 + 10, f + 5, z1 + 1, holds=lambda: placed_here() == 0)
     s.call("bot.configure", settings={"invulnerable": False})
     health = s.status()["health"]
-    r = walk(x1 + 9, f, z1 + 2)
-    check("down the ladder again when a five-block drop would hurt", clean(r) and is_at(x1 + 9, f, z1 + 2) and s.status()["health"] == health,
-          outcome(r))
+    arrives("down the ladder again when a five-block drop would hurt", x1 + 9, f, z1 + 2, holds=lambda: s.status()["health"] == health)
     s.call("bot.configure", settings={"invulnerable": True})
 
-    r = walk(x1 + 7, f + 4, z1 + 11)
-    check("up a stairwell of four stairs to the floor above, no blocks stacked",
-          clean(r) and is_at(x1 + 7, f + 4, z1 + 11) and placed_here() == 0, outcome(r))
+    arrives("up a stairwell of four stairs to the floor above, no blocks stacked", x1 + 7, f + 4, z1 + 11, holds=lambda: placed_here() == 0)
 
     started = time.time()
     r = walk(x1 + 7, f + 4, z1 + 7)

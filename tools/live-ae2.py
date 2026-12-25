@@ -90,6 +90,21 @@ def fresh_inventory(*gives):
     time.sleep(0.4)
 
 
+def exact(name, way, container, count, network, change, holds=lambda t: True):
+    """Moves cobblestone, and checks what the network and the bot hold of it afterwards: network, and `change` more."""
+    had = carried(STONE)
+    t = move(way, container, stones(count))
+    net, now, where = stored(terminal(), STONE), carried(STONE), body.call("bot.status").get("pos")
+    check(name, done(t) and net == network and now == had + change and holds(t),
+          {"task": summary(t), "network": net, "carried": now, "had": had, "stoodAt": where})
+
+
+def refused(name, t, code=None):
+    """A checked failure that leaves the network's 200 cobblestone where they are."""
+    net = stored(terminal(), STONE)
+    check(name, failed(t, code) and net == 200, {"task": summary(t), "network": net})
+
+
 def kinds_of(item):
     return [(item, 1, meta) for meta in range(16)]
 
@@ -151,10 +166,7 @@ try:
 
     # ---- deposit: a whole stack, then part of a stack -------------------------------------------------------------
     fresh_inventory((STONE, 64, 0), (STONE, 64, 0), (STONE, 64, 0), (STONE, 8, 0), (IRON, 10, 0))
-    had = carried(STONE)
-    t = move("deposit", CABLE1, stones(100))
-    net = stored(terminal(), STONE)
-    check("deposit 100 of 200 cobblestone: exactly 100 in the network, 100 still carried", done(t) and net == 100 and carried(STONE) == had - 100, {"task": summary(t), "network": net, "carried": carried(STONE), "had": had})
+    exact("deposit 100 of 200 cobblestone: exactly 100 in the network, 100 still carried", "deposit", CABLE1, 100, 100, -100)
     check("the iron that was not asked for stayed", carried(IRON) == 10, carried(IRON))
 
     # ---- the network seen from elsewhere --------------------------------------------------------------------------
@@ -169,18 +181,11 @@ try:
     # ---- withdraw: a stack and a bit, exact -----------------------------------------------------------------------
     rc(f"tp {BOT} 46.5 {Y} 42.5")  # behind the terminals: it has to walk round to their front
     time.sleep(0.6)
-    had = carried(STONE)
-    t = move("withdraw", CABLE2, stones(70))
-    net = stored(terminal(), STONE)
-    where = body.call("bot.status").get("pos")
-    check("withdraw 70 through the other terminal, starting behind it: exactly 70 came, 30 left in the network", done(t) and carried(STONE) == had + 70 and net == 30, {"task": summary(t), "network": net, "carried": carried(STONE), "had": had, "stoodAt": where})
+    exact("withdraw 70 through the other terminal, starting behind it: exactly 70 came, 30 left in the network", "withdraw", CABLE2, 70, 30, 70)
 
     # ---- asking for more than there is ----------------------------------------------------------------------------
-    had = carried(STONE)
-    t = move("withdraw", CABLE1, stones(500))
-    missing = ((t or {}).get("result") or {}).get("missing")
-    net = stored(terminal(), STONE)
-    check("asking for 500 when 30 are there: the 30 come, the task is done and says 470 are missing", done(t) and carried(STONE) == had + 30 and net == 0 and missing and missing[0].get("count") == 470, {"task": summary(t), "network": net, "carried": carried(STONE)})
+    exact("asking for 500 when 30 are there: the 30 come, the task is done and says 470 are missing", "withdraw", CABLE1, 500, 0, 30,
+          lambda t: [m.get("count") for m in (t.get("result") or {}).get("missing") or []][:1] == [470])
 
     # ---- everything but tools, as a dump ---------------------------------------------------------------------------
     t = move("deposit", CABLE1)
@@ -190,9 +195,7 @@ try:
 
     # ---- a full inventory ------------------------------------------------------------------------------------------
     fresh_inventory(*[("minecraft:stick", 64, 0)] * 36)
-    t = move("withdraw", CABLE1, stones(5))
-    net = stored(terminal(), STONE)
-    check("with no room at all: inventory_full, nothing left the network", failed(t, "inventory_full") and net == 200, {"task": summary(t), "network": net})
+    refused("with no room at all: inventory_full, nothing left the network", move("withdraw", CABLE1, stones(5)), "inventory_full")
 
     # ---- a network with no room: the 1k cell fills up ----------------------------------------------------------------
     # A 1k cell holds 63 kinds at most and two are in it already. 32 more go in; of the next 32 only 29 can.
@@ -228,16 +231,12 @@ try:
     check("a plain chest beside the network is unaffected: 2 of 3 iron go in", done(t) and stored(chest, IRON) == 2 and carried(IRON) == 1, {"task": summary(t), "chest": chest})
 
     # ---- carrying a whole source is refused for a network -------------------------------------------------------------
-    t = task({"type": "haul", "from": pos(CABLE1), "to": pos(CHEST)})
-    net = stored(terminal(), STONE)
-    check("haul without a list from a terminal is refused; the network is not emptied", failed(t) and net == 200, {"task": summary(t), "network": net})
+    refused("haul without a list from a terminal is refused; the network is not emptied", task({"type": "haul", "from": pos(CABLE1), "to": pos(CHEST)}))
 
     # ---- a few of a stack: the other way of splitting ------------------------------------------------------------------
     fresh_inventory((STONE, 64, 0))
-    before = stored(terminal(), STONE)
-    t = move("deposit", CABLE1, stones(5))
-    net = stored(terminal(), STONE)
-    check("deposit 5 of a stack of 64: exactly 5 more in the network, 59 still carried", done(t) and net == before + 5 and carried(STONE) == 59, {"task": summary(t), "before": before, "network": net, "carried": carried(STONE)})
+    exact("deposit 5 of a stack of 64: exactly 5 more in the network, 59 still carried", "deposit", CABLE1, 5, stored(terminal(), STONE) + 5, -5,
+          lambda t: carried(STONE) == 59)
 
     # ---- a crafting terminal is the same list ---------------------------------------------------------------------------
     fresh_inventory((PART, 1, CABLE_META), (PART, 1, CRAFTING_TERMINAL_META))
@@ -247,10 +246,8 @@ try:
     found = containers(CABLE3)
     t3 = at(found, CABLE3)
     check("a crafting terminal is listed as an ME terminal of the same network", t3 and t3.get("kind") == "me_terminal" and t3.get("online") is True and t3.get("network") == (at(found, CABLE1) or {}).get("network"), t3)
-    before = stored(terminal(), STONE)
-    t = move("withdraw", CABLE3, stones(7))
-    net = stored(terminal(), STONE)
-    check("withdraw 7 through the crafting terminal: exactly 7", done(t) and carried(STONE) == 7 and net == before - 7, {"task": summary(t), "before": before, "network": net, "carried": carried(STONE)})
+    exact("withdraw 7 through the crafting terminal: exactly 7", "withdraw", CABLE3, 7, stored(terminal(), STONE) - 7, 7,
+          lambda t: carried(STONE) == 7)
 finally:
     report.write()
 
