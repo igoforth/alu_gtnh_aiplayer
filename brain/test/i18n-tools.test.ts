@@ -5,10 +5,9 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, it } from 'vitest'
+import { beforeEach, describe, it as base } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { setFallbackLanguage } from '../src/i18n/index.ts'
-import { loadPackData } from '../src/packdata/index.ts'
 import type { PackData } from '../src/packdata/index.ts'
 import { gameDescription, gameName, otherName, ownName } from '../src/packdata/names.ts'
 import { ManualStore } from '../src/store/manuals.ts'
@@ -19,7 +18,9 @@ import { ALL_TOOLS, modelToolSpecs, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/index.ts'
 import { blockNames } from '../src/tools/pictures.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
-import { tmpDir } from './helpers.ts'
+import { openPackData, tmpDir } from './helpers.ts'
+
+const it = base.extend('s', () => setup())
 
 const GT = 'gregtech:gt.metaitem.01'
 const FLUID_DISPLAY = 'NotEnoughItems:neiFluidDisplay'
@@ -55,14 +56,11 @@ function writePack(dir: string): void {
   fs.writeFileSync(path.join(dir, 'guide.jsonl'), jsonl(guide))
 }
 
-function setup(t: { onTestFinished(fn: () => void): void }) {
+function setup() {
   const tmp = tmpDir()
-  t.onTestFinished(tmp.cleanup)
   writePack(tmp.dir)
-  const packdata: PackData = loadPackData(tmp.dir)
-  t.onTestFinished(() => packdata.recipes?.close())
+  const packdata: PackData = openPackData(tmp.dir)
   useLocalNames(packdata.items, packdata.fluids)
-  t.onTestFinished(() => useLocalNames(undefined))
   const game = new FakeGame()
   game.handlers['world.machines'] = () => ({ machines: [], total: 0 })
   game.handlers['world.containers'] = () => ({ containers: [], total: 0 })
@@ -87,7 +85,6 @@ function setup(t: { onTestFinished(fn: () => void): void }) {
 
 describe('tools in English', () => {
   beforeEach(() => setFallbackLanguage('zho'))
-  afterEach(() => setFallbackLanguage('eng'))
 
   it('one choice for every game name: the English variant in English, the Chinese name otherwise', () => {
     const plate = { name: '钢板', en: 'Steel Plate' }
@@ -101,8 +98,8 @@ describe('tools in English', () => {
     assert.deepEqual([gameName(plate), otherName(plate), ownName('凿子', () => 'Chisel')], ['钢板', 'Steel Plate', '凿子'])
   })
 
-  it('what the server names takes the English name from the item table; fluids prefer packdata English, then the body\'s name', (t) => {
-    setup(t)
+  it('what the server names takes the English name from the item table; fluids prefer packdata English, then the body\'s name', () => {
+    setup()
     setFallbackLanguage('eng')
     assert.equal(nameOf({ id: GT, meta: 17305, name: 'gt.metaitem.01.17305.name' }), 'Steel Plate')
     assert.equal(fluidName('oxygen', 'Oxygen Gas'), 'Oxygen')
@@ -118,8 +115,7 @@ describe('tools in English', () => {
     assert.equal(fluidName('nitrogen', 'Nitrogen'), '氮气')
   })
 
-  it('find_item names items and fluids in English and still finds them by their Chinese names', async (t) => {
-    const s = setup(t)
+  it('find_item names items and fluids in English and still finds them by their Chinese names', async ({ s }) => {
     setFallbackLanguage('eng')
     const english = await s.run('find_item', { query: 'steel plate' })
     assert.match(english.text, /^- Steel Plate \[gregtech:gt\.metaitem\.01\/17305\]: 1 recipe\(s\) make it/m)
@@ -133,8 +129,7 @@ describe('tools in English', () => {
     assert.match((await s.run('find_item', { query: 'steel plate' })).text, /^- 钢板 \[gregtech:gt\.metaitem\.01\/17305\] \(Steel Plate\): /m)
   })
 
-  it('find_recipes gives the recipe in English names; a fluid is found and filtered by either name', async (t) => {
-    const s = setup(t)
+  it('find_recipes gives the recipe in English names; a fluid is found and filtered by either name', async ({ s }) => {
     setFallbackLanguage('eng')
     const made = await s.run('find_recipes', { id: GT, meta: 17305, way: 'gt.recipe.metalbender' })
     assert.match(made.text, /^Steel Plate \[gregtech:gt\.metaitem\.01\/17305\]: 1 recipe\(s\)\./)
@@ -146,8 +141,7 @@ describe('tools in English', () => {
     assert.equal(uses.data.fluid.name, 'Oxygen')
   })
 
-  it('the quest book reads its English names and descriptions, with the Chinese title beside it', async (t) => {
-    const s = setup(t)
+  it('the quest book reads its English names and descriptions, with the Chinese title beside it', async ({ s }) => {
     setFallbackLanguage('eng')
     const quest = await s.run('get_quest', { id: '47' })
     assert.match(quest.text, /^Quest 47 "Basic Crafting: Motors" \(基础合成：马达\), chapter "Chapter One"\./)
@@ -158,8 +152,7 @@ describe('tools in English', () => {
     assert.match((await s.run('get_quest', { id: '47' })).text, /^Quest 47 "基础合成：马达" \(Basic Crafting: Motors\), chapter "第一章"\./)
   })
 
-  it('read_guide gives the English version of a page, with English item names; english: false gives the Chinese one', async (t) => {
-    const s = setup(t)
+  it('read_guide gives the English version of a page, with English item names; english: false gives the Chinese one', async ({ s }) => {
     setFallbackLanguage('eng')
     const page = await s.run('read_guide', { path: 'gregtech:plates.md' })
     assert.match(page.text, /^Guide page "Plates" — gregtech:plates\.md, English; english: false gives the Chinese version\./)

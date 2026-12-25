@@ -16,7 +16,7 @@ import { ALL_TOOLS, QuestProgressCache, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
 import { NIGHT_WATCH, TRAVEL_LINE, buildFixturePackdata, pythonMissing, runGenerator } from './fixture-pack.ts'
-import { tmpDir } from './helpers.ts'
+import { has, sharedTmpDir, tmpDir } from './helpers.ts'
 
 type Json = Record<string, any>
 
@@ -33,7 +33,7 @@ describe.skipIf(pythonMissing())('local packdata', () => {
   let made: { zip: string; packdata: string }
   let quests: Map<string, Json>
   let lines: Json[]
-  const shared = tmpDir('aiplayer-packdata-')
+  const shared = sharedTmpDir('aiplayer-packdata-')
   afterAll(shared.cleanup)
   beforeAll(() => {
     made = buildFixturePackdata(shared.dir)
@@ -48,12 +48,9 @@ describe.skipIf(pythonMissing())('local packdata', () => {
 
     it("Names and descriptions are in Chinese, with the English originals kept separately; quests the modpack hasn't translated use the English from the quest file", () => {
       const motors = quests.get('47')!
-      assert.equal(motors.name, '基础制作：马达')
-      assert.equal(motors.en, 'Basic Crafting: Motors')
-      assert.equal(motors.descEn, 'Motors are little devices that turn electricity into motion. You will need a lot of them.')
+      has(motors, { name: '基础制作：马达', en: 'Basic Crafting: Motors', descEn: 'Motors are little devices that turn electricity into motion. You will need a lot of them.' })
       const untranslated = quests.get('52')!
-      assert.equal(untranslated.name, 'Tools of the Trade 4 - Rubber Boots')
-      assert.equal(untranslated.desc, 'Some crops do not enjoy being stepped on.\n\nWear rubber boots.')
+      has(untranslated, { name: 'Tools of the Trade 4 - Rubber Boots', desc: 'Some crops do not enjoy being stepped on.\n\nWear rubber boots.' })
       const steam = lines.find((l) => l.id === '2')!
       assert.deepEqual([steam.name, steam.en, steam.desc], ['第0.5阶 - 蒸汽时代', 'Tier 0.5 - Steam', '蒸汽动力。'])
     })
@@ -105,9 +102,8 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       assert.deepEqual(daily.rewards, [{ type: 'xp', amount: 3, levels: true }, { type: 'questcompletion', quest: '60' }])
     })
 
-    it("meta.json records the source pack's name, the time of generation and the counts; what other subcommands recorded stays as it is", (t) => {
+    it("meta.json records the source pack's name, the time of generation and the counts; what other subcommands recorded stays as it is", () => {
       const tmp = tmpDir()
-      t.onTestFinished(tmp.cleanup)
       fs.writeFileSync(path.join(tmp.dir, 'meta.json'), JSON.stringify({ items: { source: 'nei-export', items: 12345 }, quests: { quests: 1 } }))
       const run = runGenerator(made.zip, tmp.dir)
       assert.equal(run.status, 0, run.stderr)
@@ -127,9 +123,8 @@ describe.skipIf(pythonMissing())('local packdata', () => {
    * The context for the tools: real tools, real local packdata, and for the game a fake server that answers by method
    * name.
    */
-  function setup(t: { onTestFinished(fn: () => void): void }, packdata: PackData) {
+  function setup(packdata: PackData) {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     const game = new FakeGame()
     const clock = { now: NOW }
     const who: { defaultPlayer: string | undefined } = { defaultPlayer: 'Steve' }
@@ -161,14 +156,13 @@ describe.skipIf(pythonMissing())('local packdata', () => {
   }
 
   describe('loading', () => {
-    it("The packdata directory doesn't exist: there is nothing, the log says that the quest book asks the server instead, and the tools go through the server's three methods as before", async (t) => {
+    it("The packdata directory doesn't exist: there is nothing, the log says that the quest book asks the server instead, and the tools go through the server's three methods as before", async () => {
       const said: string[] = []
       const packdata = loadPackData(path.join(made.packdata, 'no-such-dir'), (m) => said.push(m))
-      assert.equal(packdata.quests, undefined)
-      assert.equal(packdata.items, undefined)
+      has(packdata, { quests: undefined, items: undefined })
       assert.match(said.join('\n'), /No packdata.*the quest book is asked of the server/)
 
-      const s = setup(t, packdata)
+      const s = setup(packdata)
       s.game.handlers['quest.lines'] = () => ({ lines: [{ name: 'Tier 0 - Stone Age', quests: 52, complete: 45, available: 3 }], quests: 3814 })
       const res = await s.run('list_quest_lines')
       assert.deepEqual(s.game.calls.map((c) => c.method), ['quest.lines'])
@@ -191,8 +185,8 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       packdata = loadPackData(made.packdata)
     })
 
-    it('list_quest_lines: chapters in the book\'s order with their names; for progress the server is only asked "which are complete", and what can be done is worked out here', async (t) => {
-      const s = setup(t, packdata)
+    it('list_quest_lines: chapters in the book\'s order with their names; for progress the server is only asked "which are complete", and what can be done is worked out here', async () => {
+      const s = setup(packdata)
       const res = await s.run('list_quest_lines')
       assert.equal(res.isError, undefined, res.content)
       assert.deepEqual(s.game.calls, [{ method: 'quest.progress', params: { player: 'Steve' } }])
@@ -207,8 +201,8 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       ])
     })
 
-    it("find_quests by state only: it lists what the owner can do now, without locked ones, completed ones and internal quests the book doesn't show", async (t) => {
-      const s = setup(t, packdata)
+    it("find_quests by state only: it lists what the owner can do now, without locked ones, completed ones and internal quests the book doesn't show", async () => {
+      const s = setup(packdata)
       const res = await s.run('find_quests', { state: 'available' })
       assert.equal(res.isError, undefined, res.content)
       assert.match(res.content, /^6 quest\(s\) match \(state available\) for Steve:/)
@@ -230,8 +224,8 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       assert.deepEqual(s.game.calls.map((c) => c.method), ['quest.progress'], 'nothing but the progress is asked of the server, and only once')
     })
 
-    it('find_quests by words: Chinese or English, in names and descriptions, with matches in the name first', async (t) => {
-      const s = setup(t, packdata)
+    it('find_quests by words: Chinese or English, in names and descriptions, with matches in the name first', async () => {
+      const s = setup(packdata)
       // "马达" (motor) is in the name of 47 and also in the description of 53
       assert.deepEqual(idsIn((await s.run('find_quests', { query: '马达' })).content), ['47', '53'])
       assert.deepEqual(idsIn((await s.run('find_quests', { query: 'motors' })).content), ['47'])
@@ -247,8 +241,8 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       assert.equal(none.content, 'No quest matches (words "核聚变") for Steve.')
     })
 
-    it("find_quests by chapter: a part of the chapter's Chinese or English name; it can be combined with words and state; when no chapter matches it says so", async (t) => {
-      const s = setup(t, packdata)
+    it("find_quests by chapter: a part of the chapter's Chinese or English name; it can be combined with words and state; when no chapter matches it says so", async () => {
+      const s = setup(packdata)
       assert.deepEqual(idsIn((await s.run('find_quests', { line: '蒸汽' })).content).sort(), ['43', '47', '4a', '50', '51', '52'])
       assert.deepEqual(idsIn((await s.run('find_quests', { line: 'steam', state: 'available' })).content).sort(), ['43', '4a', '50'])
       // 4a is in two chapters: the result names the chapter that was filtered for
@@ -259,8 +253,8 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       assert.match(wrong.content, /No chapter of the quest book has "核物理" in its name/)
     })
 
-    it('find_quests pages when there are many results: how many there are and which page this is, with none missing and none twice over all pages', async (t) => {
-      const s = setup(t, packdata)
+    it('find_quests pages when there are many results: how many there are and which page this is, with none missing and none twice over all pages', async () => {
+      const s = setup(packdata)
       const first = await s.run('find_quests', { limit: 5 })
       // The book has 11 quests in all (not counting the internal one)
       assert.match(first.content, /^11 quests match for Steve\. This is page 1 of 3 \(quests 1-5\); pass page 2 for the next ones/)
@@ -281,10 +275,9 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       assert.match(beyond.content, /There is no page 4: 11 quest\(s\) match for Steve, which is 3 page\(s\) of 5\./)
     })
 
-    it('get_quest: everything about a quest in Chinese: the Chinese name and the English original, chapter, state, prerequisites (done or not), what each task wants, rewards, description', async (t) => {
+    it('get_quest: everything about a quest in Chinese: the Chinese name and the English original, chapter, state, prerequisites (done or not), what each task wants, rewards, description', async () => {
       setFallbackLanguage('zho')
-      t.onTestFinished(() => setFallbackLanguage('eng'))
-      const s = setup(t, packdata)
+      const s = setup(packdata)
       const res = await s.run('get_quest', { id: ' 47 ' })
       assert.equal(res.isError, undefined, res.content)
       assert.deepEqual(res.content.split('\n'), [
@@ -310,8 +303,8 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       ])
     })
 
-    it('get_quest: hunting, locations, fluids, choose one, items that must match NBT, repeatable, experience and rewards that complete another quest are all explained', async (t) => {
-      const s = setup(t, packdata)
+    it('get_quest: hunting, locations, fluids, choose one, items that must match NBT, repeatable, experience and rewards that complete another quest are all explained', async () => {
+      const s = setup(packdata)
       const watch = (await s.run('get_quest', { id: NIGHT_WATCH })).content.split('\n')
       assert.equal(watch[0], `Quest ${NIGHT_WATCH} "Night Watch" (守夜人), chapter "Tier 0 - Stone Age". State for Steve: available (unlocked, not complete yet).`)
       assert.deepEqual(watch.slice(1, 5), [
@@ -342,8 +335,8 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       assert.match(choice, /^- reward 1: choice \(the player picks one\): option 1: 8× minecraft:bread, option 2: 16× minecraft:torch$/m)
     })
 
-    it('get_quest: prerequisites combined as "any one" or "exactly one", and those pointing to a quest that doesn\'t exist, each have their state worked out their own way', async (t) => {
-      const s = setup(t, packdata)
+    it('get_quest: prerequisites combined as "any one" or "exactly one", and those pointing to a quest that doesn\'t exist, each have their state worked out their own way', async () => {
+      const s = setup(packdata)
       const either = (await s.run('get_quest', { id: '50' })).content.split('\n')
       assert.match(either[0]!, /State for Steve: available/)
       assert.deepEqual(either.slice(1, 4), ['Requires any one of these quests to be complete first:', '- 2 "Tools of the Trade": done', '- 47 "Basic Crafting: Motors": NOT done'])
@@ -361,9 +354,8 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       assert.match(missing.content, /There is no quest with id 7777 in the quest book/)
     })
 
-    it("With an item table (items.jsonl) the items a quest wants and rewards have their display names; items the table doesn't have show only the id", async (t) => {
+    it("With an item table (items.jsonl) the items a quest wants and rewards have their display names; items the table doesn't have show only the id", async () => {
       const tmp = tmpDir()
-      t.onTestFinished(tmp.cleanup)
       fs.cpSync(made.packdata, tmp.dir, { recursive: true })
       fs.writeFileSync(
         path.join(tmp.dir, 'items.jsonl'),
@@ -378,7 +370,7 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       const said: string[] = []
       const withItems = loadPackData(tmp.dir, (m) => said.push(m))
       assert.match(said.join('\n'), /Item table: 3 items/)
-      const s = setup(t, withItems)
+      const s = setup(withItems)
       const motors = (await s.run('get_quest', { id: '47' })).content
       assert.match(motors, /^- task 1: crafting, the player has to make it \(craft or smelt\): 2× gregtech:gt\.metaitem\.01\/32600 "Electric Motor \(LV\)"$/m)
       assert.match(motors, /^- task 2: optional_retrieval, optional, the items are kept: 2× gregtech:gt\.metaitem\.01\/23032$/m)
@@ -387,8 +379,8 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       assert.match((await s.run('get_quest', { id: '1' })).content, /4× minecraft:log \(any meta\) "橡木" \(or any logWood\)/)
     })
 
-    it("Whose progress: the owner's by default, someone's when named; with no one to look at the server isn't asked and the results have no state", async (t) => {
-      const s = setup(t, packdata)
+    it("Whose progress: the owner's by default, someone's when named; with no one to look at the server isn't asked and the results have no state", async () => {
+      const s = setup(packdata)
       s.game.handlers['quest.progress'] = (p) => ({ player: p.player, completed: p.player === 'Alex' ? ['1', '2', '43'] : ['1'] })
       assert.match((await s.run('get_quest', { id: '47' })).content, /State for Steve: locked/)
       assert.match((await s.run('get_quest', { id: '47', player: 'Alex' })).content, /State for Alex: available/)
@@ -408,8 +400,8 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       assert.equal(s.game.calls.length, calls)
     })
 
-    it('Progress is kept for a little while: several queries in a row ask the server only once, and again after the time limit', async (t) => {
-      const s = setup(t, packdata)
+    it('Progress is kept for a little while: several queries in a row ask the server only once, and again after the time limit', async () => {
+      const s = setup(packdata)
       let completed = ['1', '2']
       s.game.handlers['quest.progress'] = (p) => ({ player: p.player, completed })
       assert.match((await s.run('get_quest', { id: '43' })).content, /State for Steve: available/)
@@ -423,8 +415,8 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       assert.equal(s.game.callsOf('quest.progress').length, 2)
     })
 
-    it('Quests with unclaimed rewards: details and search results say so, they can be listed on their own, and listing chapters mentions how many there are', async (t) => {
-      const s = setup(t, packdata)
+    it('Quests with unclaimed rewards: details and search results say so, they can be listed on their own, and listing chapters mentions how many there are', async () => {
+      const s = setup(packdata)
       // 1 and 2 are both complete; the reward of 2 hasn't been claimed yet
       s.game.handlers['quest.progress'] = (p) => ({ player: p.player, completed: ['1', '2'], unclaimed: ['2'] })
       assert.match((await s.run('get_quest', { id: '2' })).content, /State for Steve: complete, reward unclaimed \(done; the reward has not been collected\)\./)
@@ -437,8 +429,8 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       assert.match((await s.run('list_quest_lines')).content, /^1 finished quest\(s\) still have a reward Steve has not collected: find_quests with state "unclaimed" lists them\.$/m)
     })
 
-    it("The server has never seen this player (known:false): the quests' content is given as usual without progress, which is explained; filtering by state isn't possible", async (t) => {
-      const s = setup(t, packdata)
+    it("The server has never seen this player (known:false): the quests' content is given as usual without progress, which is explained; filtering by state isn't possible", async () => {
+      const s = setup(packdata)
       s.who.defaultPlayer = 'Ghost'
       s.game.handlers['quest.progress'] = (p) => ({ player: p.player, completed: [], known: false })
       const res = await s.run('get_quest', { id: '47' })
@@ -451,8 +443,8 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       assert.match(byState.content, /Cannot filter by state: the game server has never seen a player named Ghost\./)
     })
 
-    it("Progress can't be asked for (not connected to the game, mod too old): the quest book's content can still be looked up, with the reason why there is no progress", async (t) => {
-      const s = setup(t, packdata)
+    it("Progress can't be asked for (not connected to the game, mod too old): the quest book's content can still be looked up, with the reason why there is no progress", async () => {
+      const s = setup(packdata)
       s.game.connected = false
       const offline = await s.run('find_quests', { query: '马达' })
       assert.equal(offline.isError, undefined, offline.content)

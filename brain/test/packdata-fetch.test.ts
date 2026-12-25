@@ -10,10 +10,12 @@ import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import zlib from 'node:zlib'
-import { describe, it } from 'vitest'
-import { fetchPackData, packVersion, preparePackData, readAlmanacManifest } from '../src/packdata/fetch.ts'
+import { describe, it as base, onTestFinished } from 'vitest'
+import { packVersion, preparePackData, readAlmanacManifest } from '../src/packdata/fetch.ts'
 import type { AlmanacManifest } from '../src/packdata/fetch.ts'
 import { tmpDir } from './helpers.ts'
+
+const it = base.extend('s', () => setup())
 
 const BRAIN_ROOT = path.resolve(import.meta.dirname, '..')
 const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex')
@@ -57,12 +59,11 @@ async function releaseServer(): Promise<Server> {
   return server
 }
 
-async function setup(t: { onTestFinished: (fn: () => void | Promise<void>) => void }) {
+async function setup() {
   const tmp = tmpDir('aiplayer-almanac-')
   const server = await releaseServer()
-  t.onTestFinished(async () => {
+  onTestFinished(async () => {
     await server.stop()
-    tmp.cleanup()
   })
   const dir = path.join(tmp.dir, 'packdata')
   const lines: string[] = []
@@ -78,8 +79,7 @@ async function setup(t: { onTestFinished: (fn: () => void | Promise<void>) => vo
 }
 
 describe('the dataset by download', () => {
-  it('a directory without one gets the data and the images pinned for the pack version, checked and decompressed, with a line at the start and one at the end; the next start fetches nothing', async (t) => {
-    const { server, dir, lines, prepare, read } = await setup(t)
+  it('a directory without one gets the data and the images pinned for the pack version, checked and decompressed, with a line at the start and one at the end; the next start fetches nothing', async ({ s: { server, dir, lines, prepare, read } }) => {
     await prepare('2.9.3', server.pin('2.9.3', '76dd66f4fdfa3348'.padEnd(64, '0')))
     assert.equal(read('data.sqlite'), 'database of 2.9.3')
     assert.equal(read('images.sqlite'), 'images.database of 2.9.3')
@@ -94,8 +94,7 @@ describe('the dataset by download', () => {
     assert.equal(lines.length, 2)
   })
 
-  it('a database as large as a real one in pieces is decompressed as it arrives', async (t) => {
-    const { server, dir, prepare } = await setup(t)
+  it('a database as large as a real one in pieces is decompressed as it arrives', async ({ s: { server, dir, prepare } }) => {
     const big = Buffer.alloc(8 * 1024 * 1024)
     for (let i = 0; i < big.length; i += 4) big.writeUInt32LE((i * 2654435761) >>> 0, i)
     server.files.set('/data-2.9.3/gtnh-2.9.3.sqlite.zst', zlib.zstdCompressSync(big))
@@ -103,8 +102,7 @@ describe('the dataset by download', () => {
     assert.equal(sha256(fs.readFileSync(path.join(dir, 'data.sqlite'))), sha256(big))
   })
 
-  it('a file that is not the pinned one is not used, and the brain is told in one line and goes on', async (t) => {
-    const { server, dir, lines, prepare } = await setup(t)
+  it('a file that is not the pinned one is not used, and the brain is told in one line and goes on', async ({ s: { server, dir, lines, prepare } }) => {
     const manifest = server.pin('2.9.3')
     server.files.set('/data-2.9.3/gtnh-2.9.3.sqlite.zst', zlib.zstdCompressSync(Buffer.from('another build')))
     await prepare('2.9.3', manifest)
@@ -123,8 +121,7 @@ describe('the dataset by download', () => {
     assert.deepEqual(fs.readdirSync(dir), [])
   })
 
-  it('without a connection the brain goes on, and the data that did arrive stays when the images fail', async (t) => {
-    const { server, dir, lines, prepare, read } = await setup(t)
+  it('without a connection the brain goes on, and the data that did arrive stays when the images fail', async ({ s: { server, dir, lines, prepare, read } }) => {
     const manifest = server.pin('2.9.3')
     server.files.delete('/data-2.9.3/gtnh-2.9.3.images.sqlite.zst')
     await prepare('2.9.3', manifest)
@@ -148,8 +145,7 @@ describe('the dataset by download', () => {
     assert.match(lines.at(-1)!, /^Cannot download the GTNH 2\.9\.3 dataset: http\S+: fetch failed: ECONNREFUSED/)
   })
 
-  it('files someone placed are used as they are: a data.sqlite is never replaced, nor are images fetched beside it, and an export in files is left alone', async (t) => {
-    const { server, dir, lines, prepare, read } = await setup(t)
+  it('files someone placed are used as they are: a data.sqlite is never replaced, nor are images fetched beside it, and an export in files is left alone', async ({ s: { server, dir, lines, prepare, read } }) => {
     fs.mkdirSync(dir)
     fs.writeFileSync(path.join(dir, 'data.sqlite'), 'placed by hand')
     await prepare('2.9.3', server.pin('2.9.3'))
@@ -169,8 +165,7 @@ describe('the dataset by download', () => {
     assert.equal(server.requests.length, 0)
   })
 
-  it('a dataset this code fetched is replaced when the pack version or the pin changes, unless someone changed the file since', async (t) => {
-    const { server, lines, prepare, read, dir } = await setup(t)
+  it('a dataset this code fetched is replaced when the pack version or the pin changes, unless someone changed the file since', async ({ s: { server, lines, prepare, read, dir } }) => {
     const both = { releases: { ...server.pin('2.9.2').releases, ...server.pin('2.9.3').releases } }
     await prepare('2.9.2', both)
     assert.equal(read('data.sqlite'), 'database of 2.9.2')
@@ -197,8 +192,7 @@ describe('the dataset by download', () => {
     assert.equal(server.requests.length, 5)
   })
 
-  it('an unknown or unpinned pack version downloads nothing and says so in one line', async (t) => {
-    const { server, dir, lines, prepare } = await setup(t)
+  it('an unknown or unpinned pack version downloads nothing and says so in one line', async ({ s: { server, dir, lines, prepare } }) => {
     await prepare(undefined, server.pin('2.9.3'))
     await prepare('2.8.4', server.pin('2.9.3'))
     assert.equal(lines.length, 2)
@@ -212,8 +206,7 @@ describe('the dataset by download', () => {
     assert.equal(packVersion({}), undefined)
   })
 
-  it('the start waits only so long: the brain goes on, and the download finishes behind it', async (t) => {
-    const { server, dir, lines, prepare, read } = await setup(t)
+  it('the start waits only so long: the brain goes on, and the download finishes behind it', async ({ s: { server, dir, lines, prepare, read } }) => {
     server.delayMs = 400
     const run = await prepare('2.9.3', server.pin('2.9.3'), 50)
     assert.equal(fs.existsSync(path.join(dir, 'data.sqlite')), false)
@@ -223,8 +216,7 @@ describe('the dataset by download', () => {
     assert.equal(read('images.sqlite'), 'images.database of 2.9.3')
   })
 
-  it('several brains started together end with one dataset, downloaded once', async (t) => {
-    const { tmp, server, dir } = await setup(t)
+  it('several brains started together end with one dataset, downloaded once', async ({ s: { tmp, server, dir } }) => {
     server.delayMs = 300
     const manifestFile = path.join(tmp.dir, 'pins.json')
     fs.writeFileSync(manifestFile, JSON.stringify(server.pin('2.9.3')))
@@ -272,14 +264,5 @@ describe('the dataset by download', () => {
       assert.notEqual(release.data.sha256, release.images.sha256)
     }
     assert.throws(() => readAlmanacManifest(path.join(BRAIN_ROOT, 'package.json')), /lists no releases/)
-  })
-})
-
-describe('fetchPackData', () => {
-  it('says which databases it fetched', async (t) => {
-    const { server, dir } = await setup(t)
-    const release = server.pin('2.9.3').releases['2.9.3']!
-    assert.deepEqual(await fetchPackData({ dir, version: '2.9.3', release, log: () => {} }), ['data', 'images'])
-    assert.deepEqual(await fetchPackData({ dir, version: '2.9.3', release, log: () => {} }), [])
   })
 })

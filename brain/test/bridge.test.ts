@@ -14,6 +14,7 @@ import { MockBridge, NO_REPLY } from './mock-bridge.ts'
 
 interface Harness {
   client: BridgeClient
+  api: BridgeApi
   events: BridgeEvent[]
   readies: ReadyInfo[]
   saved: { state: ResumeState | undefined }
@@ -23,11 +24,11 @@ describe('the bridge client', () => {
   let bridge: MockBridge
   const clients: BridgeClient[] = []
 
-  function connect(opts: { token?: string; saved?: { state: ResumeState | undefined }; requestTimeoutMs?: number } = {}): Harness {
+  function connect(opts: { token?: () => string | undefined; saved?: { state: ResumeState | undefined }; requestTimeoutMs?: number } = {}): Harness {
     const saved = opts.saved ?? { state: undefined }
     const client = new BridgeClient({
       address: () => ({ host: '127.0.0.1', port: bridge.port }),
-      token: () => opts.token ?? bridge.token,
+      token: opts.token ?? (() => bridge.token),
       clientName: 'brain/test',
       requestTimeoutMs: opts.requestTimeoutMs ?? 2000,
       reconnectMinMs: 20,
@@ -40,10 +41,20 @@ describe('the bridge client', () => {
     client.onReady((r) => readies.push(r))
     client.start()
     clients.push(client)
-    return { client, events, readies, saved }
+    return { client, api: new BridgeApi(client), events, readies, saved }
   }
 
   const connected = (h: Harness) => waitFor('bridge connected', () => h.client.isConnected())
+  async function online(opts?: Parameters<typeof connect>[0]): Promise<Harness> {
+    const h = connect(opts)
+    await connected(h)
+    return h
+  }
+  /** At least: an event too many must fail the assertion that follows, not the wait. */
+  const heardAtLeast = (h: Harness, events: number) => waitFor(`${events} event(s)`, () => h.events.length >= events)
+  /** The text of each event it got (or who it is about). */
+  const heard = (h: Harness) => h.events.map((e) => e.data.message ?? e.data.player)
+  const refused = (code: string) => (e: unknown) => e instanceof BridgeError && e.code === code
 
   beforeEach(async () => {
     bridge = new MockBridge({ bots: ['Alu'] })
@@ -55,11 +66,10 @@ describe('the bridge client', () => {
   })
 
   it('The handshake carries the token and the client name, and after it requests get their results', async () => {
-    const h = connect()
-    await connected(h)
+    const h = await online()
     assert.equal(bridge.hellos[0]!.token, bridge.token)
     assert.equal(bridge.hellos[0]!.client, 'brain/test')
-    const status = await new BridgeApi(h.client).botStatus('Alu')
+    const status = await h.api.botStatus('Alu')
     assert.equal(status.name, 'Alu')
     assert.equal(status.online, true)
     assert.deepEqual(status.block, { x: 10, y: 64, z: -4 })
@@ -68,11 +78,10 @@ describe('the bridge client', () => {
   })
 
   it('world.blocks: the blocks of a box come back in the order of the protocol (x fastest, then z, y last; number 0 is air; unloaded ones are "?"), and the brain can tell what every cell is', async () => {
-    const h = connect()
-    await connected(h)
+    const h = await online()
     // Fake world: y=64 is grass, below it stone, above it air; (12,64,-4) is a chest, (14,64,-4) a drawer; chunks
     // with x over 1000 aren't loaded
-    const raw = await new BridgeApi(h.client).worldBlocks({ x2: 14, y2: 65, z2: -4, x1: 12, y1: 63, z1: -5, dim: 0 })
+    const raw = await h.api.worldBlocks({ x2: 14, y2: 65, z2: -4, x1: 12, y1: 63, z1: -5, dim: 0 })
     assert.deepEqual([raw.x, raw.y, raw.z, raw.sx, raw.sy, raw.sz, raw.unloaded], [12, 63, -5, 3, 3, 2, 0])
     assert.deepEqual(raw.palette[0], { id: 'minecraft:air', meta: 0 })
     assert.equal(raw.runs.filter((_, i) => i % 2 === 1).reduce((a, b) => a + b, 0), 3 * 3 * 2)
@@ -83,28 +92,21 @@ describe('the bridge client', () => {
       ['minecraft:chest', 'minecraft:grass', 'StorageDrawers:fullDrawers2', 'minecraft:grass', 'minecraft:stone', 'minecraft:air'],
     )
     // Half of it is in chunks that aren't loaded
-    const edge = gridFromBlocks(await new BridgeApi(h.client).worldBlocks({ x1: 999, y1: 64, z1: 0, x2: 1002, y2: 64, z2: 0 }))
+    const edge = gridFromBlocks(await h.api.worldBlocks({ x1: 999, y1: 64, z1: 0, x2: 1002, y2: 64, z2: 0 }))
     assert.deepEqual([edge.unloaded, edge.kinds.map((k) => k.id)], [2, ['minecraft:air', 'minecraft:grass', '?']])
     // At most 64 blocks per side
-    await assert.rejects(new BridgeApi(h.client).worldBlocks({ x1: 0, y1: 0, z1: 0, x2: 64, y2: 0, z2: 0 }), (e) => e instanceof BridgeError && e.code === 'too_large')
+    await assert.rejects(h.api.worldBlocks({ x1: 0, y1: 0, z1: 0, x2: 64, y2: 0, z2: 0 }), refused('too_large'))
   })
 
   it('When the other side returns an error, the request fails with a BridgeError that has the error code', async () => {
-    const h = connect()
-    await connected(h)
-    await assert.rejects(new BridgeApi(h.client).botStatus('Nobody'), (e: unknown) => {
-      assert.ok(e instanceof BridgeError)
-      assert.equal(e.code, 'not_found')
-      assert.match(e.message, /Nobody/)
-      return true
-    })
+    const h = await online()
+    await assert.rejects(h.api.botStatus('Nobody'), (e: Error) => refused('not_found')(e) && /Nobody/.test(e.message))
   })
 
   it('When the other side never answers, the request fails with timeout after a while and the connection stays usable', async () => {
     bridge.on('server.info', () => NO_REPLY)
-    const h = connect({ requestTimeoutMs: 80 })
-    await connected(h)
-    await assert.rejects(h.client.request('server.info'), (e: unknown) => e instanceof BridgeError && e.code === 'timeout')
+    const h = await online({ requestTimeoutMs: 80 })
+    await assert.rejects(h.client.request('server.info'), refused('timeout'))
     const list = (await h.client.request('bot.list')) as { bots: unknown[] }
     assert.equal(list.bots.length, 1)
   })
@@ -112,11 +114,11 @@ describe('the bridge client', () => {
   it('When not connected, a request fails at once with disconnected', async () => {
     await bridge.stop()
     const h = connect()
-    await assert.rejects(h.client.request('server.info'), (e: unknown) => e instanceof BridgeError && e.code === 'disconnected')
+    await assert.rejects(h.client.request('server.info'), refused('disconnected'))
   })
 
   it("With the wrong token it can't connect, and the state says that the token was refused", async () => {
-    const h = connect({ token: 'wrong-token' })
+    const h = connect({ token: () => 'wrong-token' })
     const status = await waitFor('unauthorized reported', () => {
       const s = h.client.status()
       return s.lastError && /unauthorized/.test(s.lastError) ? s : undefined
@@ -127,20 +129,12 @@ describe('the bridge client', () => {
 
   it("With no token configured it doesn't connect or retry at all; it connects once configured and restarted", async () => {
     let token: string | undefined
-    const client = new BridgeClient({
-      address: () => ({ host: '127.0.0.1', port: bridge.port }),
-      token: () => token,
-      clientName: 'brain/test',
-      reconnectMinMs: 10,
-      reconnectMaxMs: 20,
-    })
-    clients.push(client)
-    client.start()
+    const { client } = connect({ token: () => token })
     await sleep(80)
     assert.equal(client.status().state, 'unconfigured')
     assert.equal(client.status().lastError, undefined)
     assert.equal(bridge.hellos.length, 0)
-    await assert.rejects(client.request('server.info'), (e: unknown) => e instanceof BridgeError && e.code === 'disconnected')
+    await assert.rejects(client.request('server.info'), refused('disconnected'))
 
     token = bridge.token // Filled in on the panel
     client.restart()
@@ -150,18 +144,12 @@ describe('the bridge client', () => {
 
   it("The token can't be read yet at the start (the game server hasn't written the token file): it says why and keeps trying, and connects by itself once the token is there", async () => {
     let tokenFileExists = false
-    const client = new BridgeClient({
-      address: () => ({ host: '127.0.0.1', port: bridge.port }),
+    const { client } = connect({
       token: () => {
         if (!tokenFileExists) throw new Error('Cannot read the bridge token file /somewhere/bridge-token.txt (ENOENT)')
         return bridge.token
       },
-      clientName: 'brain/test',
-      reconnectMinMs: 20,
-      reconnectMaxMs: 60,
     })
-    clients.push(client)
-    client.start()
     assert.equal(client.status().state, 'waiting')
     assert.match(client.status().lastError ?? '', /Cannot read the bridge token file/)
     assert.equal(bridge.connectedClients, 0)
@@ -183,19 +171,17 @@ describe('the bridge client', () => {
 
   it('When the connection breaks while waiting for a response, the request fails with disconnected', async () => {
     bridge.on('server.info', () => NO_REPLY)
-    const h = connect()
-    await connected(h)
+    const h = await online()
     const pending = h.client.request('server.info')
     bridge.dropConnections()
-    await assert.rejects(pending, (e: unknown) => e instanceof BridgeError && e.code === 'disconnected')
+    await assert.rejects(pending, refused('disconnected'))
   })
 
   it('A large response over several TCP packets with multi-byte characters is received whole', async () => {
     const big = '方块'.repeat(300_000) // About 1.8 MB of UTF-8
     bridge.on('world.block', () => ({ id: 'minecraft:stone', name: big }))
-    const h = connect()
-    await connected(h)
-    const block = await new BridgeApi(h.client).worldBlock({ x: 0, y: 0, z: 0 })
+    const h = await online()
+    const block = await h.api.worldBlock({ x: 0, y: 0, z: 0 })
     assert.equal(block.name?.length, big.length)
     assert.equal(block.name, big)
   })
@@ -208,35 +194,26 @@ describe('the bridge client', () => {
       received = Buffer.from(String(p.data), 'base64')
       return { name: p.name, size: { x: 1, y: 1, z: 1 }, blocks: 1 }
     })
-    const h = connect()
-    await connected(h)
-    const saved = await new BridgeApi(h.client).blueprintPut('big', file.toString('base64'))
+    const h = await online()
+    const saved = await h.api.blueprintPut('big', file.toString('base64'))
     assert.equal(saved.name, 'big')
     assert.ok(received && received.equals(file), 'the body got every byte of the file')
   })
 
   it('Events are handed to the listener in the order they happened', async () => {
-    const h = connect()
-    await connected(h)
+    const h = await online()
     bridge.chat('Steve', 'one')
     bridge.chat('Steve', 'two')
     bridge.emit('player.join', { player: 'Alex', uuid: 'u' })
-    await waitFor('3 events', () => h.events.length === 3)
-    assert.deepEqual(
-      h.events.map((e) => [e.event, e.seq, e.data.message ?? e.data.player]),
-      [
-        ['chat', 1, 'one'],
-        ['chat', 2, 'two'],
-        ['player.join', 3, 'Alex'],
-      ],
-    )
+    await heardAtLeast(h, 3)
+    assert.deepEqual(heard(h), ['one', 'two', 'Alex'])
+    assert.deepEqual(h.events.map((e) => [e.event, e.seq]), [['chat', 1], ['chat', 2], ['player.join', 3]])
   })
 
   it('After the connection was lost it reconnects by itself and gets the events missed meanwhile, without repeating those already received', async () => {
-    const h = connect()
-    await connected(h)
+    const h = await online()
     bridge.chat('Steve', 'before')
-    await waitFor('first event', () => h.events.length === 1)
+    await heardAtLeast(h, 1)
 
     await bridge.stop() // Disconnect and refuse connections for now
     await waitFor('client noticed', () => !h.client.isConnected())
@@ -244,43 +221,36 @@ describe('the bridge client', () => {
     bridge.chat('Steve', 'missed 2')
     await bridge.start()
 
-    await waitFor('caught up', () => h.events.length === 3)
-    assert.deepEqual(
-      h.events.map((e) => e.data.message),
-      ['before', 'missed 1', 'missed 2'],
-    )
+    await heardAtLeast(h, 3)
+    assert.deepEqual(heard(h), ['before', 'missed 1', 'missed 2'])
     // The second handshake has the previous epoch and lastSeq
     const second = bridge.hellos[1]!
     assert.equal(second.serverEpoch, bridge.epoch)
     assert.equal(second.lastSeq, 1)
-    assert.deepEqual(
-      h.readies.map((r) => r.epochChanged),
-      [true, false],
-    )
+    assert.deepEqual(h.readies.map((r) => r.epochChanged), [true, false])
     // New events after reconnecting arrive as usual
     bridge.chat('Steve', 'after')
-    await waitFor('live again', () => h.events.length === 4)
+    await heardAtLeast(h, 4)
+    assert.deepEqual(heard(h), ['before', 'missed 1', 'missed 2', 'after'])
   })
 
   it('After the brain process restarted (a new client instance) it goes on from the position saved on disk', async () => {
-    const first = connect()
-    await connected(first)
+    const first = await online()
     bridge.chat('Steve', 'seen by first')
-    await waitFor('first event', () => first.events.length === 1)
+    await heardAtLeast(first, 1)
     first.client.stop()
 
     bridge.chat('Steve', 'while brain was down')
     const second = connect({ saved: first.saved })
-    await waitFor('replayed', () => second.events.length === 1)
-    assert.equal(second.events[0]!.data.message, 'while brain was down')
+    await heardAtLeast(second, 1)
+    assert.deepEqual(heard(second), ['while brain was down'])
     assert.equal(first.saved.state?.lastSeq, 2)
   })
 
   it("An entirely new client doesn't get earlier events and listens from the handshake on; later reconnects only get what was really missed", async () => {
     bridge.chat('Steve', 'long before the brain existed 1')
     bridge.chat('Steve', 'long before the brain existed 2')
-    const h = connect()
-    await connected(h)
+    const h = await online()
     assert.equal(bridge.hellos[0]!.serverEpoch, undefined)
     assert.deepEqual(h.saved.state, { serverEpoch: bridge.epoch, lastSeq: 2 })
 
@@ -289,29 +259,25 @@ describe('the bridge client', () => {
     await waitFor('client noticed', () => !h.client.isConnected())
     bridge.chat('Steve', 'missed while disconnected')
     await bridge.start()
-    await waitFor('caught up', () => h.events.length === 1)
+    await heardAtLeast(h, 1)
     await sleep(50)
-    assert.deepEqual(
-      h.events.map((e) => e.data.message),
-      ['missed while disconnected'],
-    )
+    assert.deepEqual(heard(h), ['missed while disconnected'])
     assert.equal(bridge.hellos[1]!.lastSeq, 2)
   })
 
   it('After the server restarted (the epoch changed): it gets the events since this start, tells the upper layer to fetch the state again, and receives new events as usual', async () => {
-    const h = connect()
-    await connected(h)
+    const h = await online()
     bridge.chat('Steve', 'a')
     bridge.chat('Steve', 'b')
-    await waitFor('two events', () => h.events.length === 2)
+    await heardAtLeast(h, 2)
     const oldEpoch = bridge.epoch
 
     // After the restart the bot comes online by itself: the welcome message and bot.spawned both happen before the
     // brain reconnects
     bridge.restart()
-    await waitFor('reconnected to new epoch', () => h.readies.length === 2 && h.client.isConnected())
+    await waitFor('reconnected to new epoch', () => h.readies.length >= 2 && h.client.isConnected())
     assert.notEqual(bridge.epoch, oldEpoch)
-    assert.equal(h.readies[1]!.epochChanged, true)
+    assert.deepEqual(h.readies.map((r) => r.epochChanged), [true, true])
     // The handshake still has the old epoch and the old position
     assert.equal(bridge.hellos[1]!.serverEpoch, oldEpoch)
     const spawned = await waitFor('replayed bot.spawned of the new epoch', () => h.events.find((e) => e.event === 'bot.spawned'))
@@ -330,9 +296,8 @@ describe('the bridge client', () => {
 })
 
 describe('the bridge token', () => {
-  it('Without configuration it returns undefined; a token written directly takes precedence over the file', (t) => {
+  it('Without configuration it returns undefined; a token written directly takes precedence over the file', () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'token.txt'), 'from-file-123\n')
     assert.equal(readBridgeToken({ token: '', tokenFile: '' }, tmp.dir), undefined)
     assert.equal(readBridgeToken({ token: '', tokenFile: 'token.txt' }, tmp.dir), 'from-file-123')
@@ -340,17 +305,15 @@ describe('the bridge token', () => {
     assert.equal(readBridgeToken({ token: 'inline-456', tokenFile: 'token.txt' }, tmp.dir), 'inline-456')
   })
 
-  it("When the token file doesn't exist or is empty, it says why", (t) => {
+  it("When the token file doesn't exist or is empty, it says why", () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'empty.txt'), '  \n')
     assert.throws(() => readBridgeToken({ token: '', tokenFile: 'missing.txt' }, tmp.dir), /Cannot read the bridge token file .*missing\.txt \(ENOENT\)/)
     assert.throws(() => readBridgeToken({ token: '', tokenFile: 'empty.txt' }, tmp.dir), /is empty/)
   })
 
-  it("When the path points to something that isn't a token file (several lines, with spaces), its content isn't sent as the token", (t) => {
+  it("When the path points to something that isn't a token file (several lines, with spaces), its content isn't sent as the token", () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'passwd'), 'root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1::/usr/sbin:/usr/sbin/nologin\n')
     fs.writeFileSync(path.join(tmp.dir, 'note.txt'), 'this is a sentence with spaces')
     fs.writeFileSync(path.join(tmp.dir, 'huge.txt'), 'a'.repeat(300))

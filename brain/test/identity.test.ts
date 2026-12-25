@@ -4,21 +4,21 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { ConfigStore, defaultConfig } from '../src/store/config.ts'
 import type { BotSkin, BrainConfig } from '../src/store/config.ts'
 import { readIdentity, seedIdentity } from '../src/store/identity.ts'
 import type { SkinAnswer } from '../src/store/identity.ts'
 import { tmpDir } from './helpers.ts'
 
-type T = { onTestFinished(fn: () => void): void }
+const it = base.extend('s', () => setup())
+
 
 const VALUE = Buffer.from(JSON.stringify({ textures: { SKIN: { url: 'http://textures.minecraft.net/texture/abc' } } })).toString('base64')
 const skinOf = (account: string): BotSkin => ({ account, value: VALUE, signature: 'c2ln' })
 
-function setup(t: T) {
+function setup() {
   const tmp = tmpDir()
-  t.onTestFinished(tmp.cleanup)
   const leaderDir = path.join(tmp.dir, 'leader')
   const dataDir = path.join(tmp.dir, 'beta')
   fs.mkdirSync(leaderDir)
@@ -61,8 +61,7 @@ function setup(t: T) {
 }
 
 describe('a managed member starts from its identity', () => {
-  it("a new member's config is the leader's models, keys, owners, language, server, limits and wake, with its own name, job, speaking style and skin", async (t) => {
-    const s = setup(t)
+  it("a new member's config is the leader's models, keys, owners, language, server, limits and wake, with its own name, job, speaking style and skin", async ({ s }) => {
     s.identity({ id: 'beta', name: 'Beta', job: 'Mines ores.', style: 'Gruff, few words.', skin: 'Notch', createdAt: 1 })
     assert.deepEqual(await s.seed(), { seeded: true, applied: ['job', 'style', 'skin'] })
     const c = s.config()
@@ -84,8 +83,7 @@ describe('a managed member starts from its identity', () => {
     assert.equal(fs.statSync(path.join(s.dataDir, 'config.json')).mode & 0o777, 0o600)
   })
 
-  it('nothing is seeded twice: what the owner changed on its panel stays, and the leader changing its own settings changes nothing here', async (t) => {
-    const s = setup(t)
+  it('nothing is seeded twice: what the owner changed on its panel stays, and the leader changing its own settings changes nothing here', async ({ s }) => {
     s.identity({ id: 'beta', name: 'Beta', job: 'Mines ores.', style: 'Gruff.', skin: 'Notch' })
     await s.seed()
     const store = new ConfigStore(s.dataDir)
@@ -104,8 +102,7 @@ describe('a managed member starts from its identity', () => {
     assert.deepEqual(s.asked, ['Notch'])
   })
 
-  it('what the leader set for the next start (pending) is taken over once, and an empty value clears', async (t) => {
-    const s = setup(t)
+  it('what the leader set for the next start (pending) is taken over once, and an empty value clears', async ({ s }) => {
     s.identity({ id: 'beta', name: 'Beta', job: 'Mines ores.', style: 'Gruff.', skin: 'Notch' })
     await s.seed()
     s.identity({ id: 'beta', name: 'Beta', job: 'Mines ores.', style: 'Gruff.', skin: 'Notch', pending: { job: 'Smelts.', skin: 'jeb_' } })
@@ -124,8 +121,7 @@ describe('a managed member starts from its identity', () => {
     assert.deepEqual(s.asked, ['Notch', 'jeb_'])
   })
 
-  it('a skin Mojang cannot be asked about now is asked about again at the next start, and the member starts without it', async (t) => {
-    const s = setup(t)
+  it('a skin Mojang cannot be asked about now is asked about again at the next start, and the member starts without it', async ({ s }) => {
     s.identity({ id: 'beta', name: 'Beta', skin: 'Dinnerbone' })
     assert.deepEqual(await s.seed(), { seeded: true, applied: [] })
     assert.equal(s.config().bot.skin, null)
@@ -137,8 +133,7 @@ describe('a managed member starts from its identity', () => {
     assert.deepEqual(s.asked, ['Dinnerbone', 'Dinnerbone'])
   })
 
-  it('a member that ran before identities were kept keeps its config; only a change asked for since is taken over', async (t) => {
-    const s = setup(t)
+  it('a member that ran before identities were kept keeps its config; only a change asked for since is taken over', async ({ s }) => {
     const store = new ConfigStore(s.dataDir)
     store.update((c) => {
       c.bot.name = 'Beta'
@@ -152,8 +147,7 @@ describe('a managed member starts from its identity', () => {
     assert.deepEqual([s.config().bot.job, s.config().bot.systemPrompt], ['Mines.', 'As it always spoke.'])
   })
 
-  it('a data directory without identity.json is left alone, and a leader that cannot be read gives a member with no model set up', async (t) => {
-    const s = setup(t)
+  it('a data directory without identity.json is left alone, and a leader that cannot be read gives a member with no model set up', async ({ s }) => {
     assert.deepEqual(await s.seed(), { seeded: false, applied: [] })
     assert.equal(fs.existsSync(path.join(s.dataDir, 'config.json')), false)
     assert.equal(readIdentity(s.dataDir), undefined)

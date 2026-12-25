@@ -1,10 +1,14 @@
+import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import type { BridgeErrorCode } from '../src/bridge/protocol.ts'
-import type { Message, ProviderConfig } from '../src/llm/index.ts'
+import type { ProviderConfig } from '../src/llm/index.ts'
+import type { AssistantMessage, AssistantPart, OpaquePart, ToolCallPart, ToolResultPart, UserMessage, UserPart } from '../src/llm/types.ts'
+import { loadPackData } from '../src/packdata/index.ts'
+import type { PackData } from '../src/packdata/index.ts'
 import { readBlueprintAnswer } from './mock-bridge.ts'
 import type { MockBlueprint } from './mock-bridge.ts'
 
@@ -18,22 +22,45 @@ export function reachable(tools: readonly { name: string; description: string }[
   return [...tools.map((tool) => tool.name).filter((name) => name !== 'find_tools' && name !== 'use_tool'), ...found]
 }
 
-/** Creates a temporary data directory; the caller deletes it at the end of the test with t.onTestFinished(cleanup). */
-export function tmpDir(prefix = 'aiplayer-test-'): { dir: string; cleanup: () => void } {
+/**
+ * What the helpers clean up after a test goes through here, last made first. test/setup.ts connects it to Vitest; a
+ * script run with plain node (eval-talk-channels.ts) has no tests, and there nothing is cleaned up.
+ */
+export const testEnd: { register(clean: () => void | Promise<void>): void } = { register: () => {} }
+
+/** Creates a temporary directory outside a test (for a whole describe); the caller deletes it with cleanup. */
+export function sharedTmpDir(prefix = 'aiplayer-test-'): { dir: string; cleanup: () => void } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
   return { dir, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) }
 }
 
+/** Creates a temporary data directory, deleted when the test ends. */
+export function tmpDir(prefix?: string): ReturnType<typeof sharedTmpDir> {
+  const tmp = sharedTmpDir(prefix)
+  testEnd.register(tmp.cleanup)
+  return tmp
+}
+
+/** loadPackData, with the recipe database closed when the test ends. */
+export function openPackData(...args: Parameters<typeof loadPackData>): PackData {
+  const packdata = loadPackData(...args)
+  testEnd.register(() => packdata.recipes?.close())
+  return packdata
+}
+
+/** What a probe gives while the condition doesn't hold yet. */
+export type Pending<T> = T | undefined | false | null
+
 /** Polls until a condition holds; on a timeout throws an error with the description. */
 export async function waitFor<T>(
   what: string,
-  probe: () => T | undefined | false | null,
+  probe: () => Pending<T> | Promise<Pending<T>>,
   timeoutMs = 5000,
   intervalMs = 10,
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs
   for (;;) {
-    const value = probe()
+    const value = await probe()
     if (value) return value
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
     await new Promise((r) => setTimeout(r, intervalMs))
@@ -44,9 +71,27 @@ export function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms))
 }
 
-export function user(text: string): Message {
-  return { role: 'user', content: [{ type: 'text', text }] }
+/** A message to the model: texts, tool results and pictures, in this order. */
+export function user(...parts: (string | UserPart)[]): UserMessage {
+  return { role: 'user', content: parts.map((p) => (typeof p === 'string' ? { type: 'text', text: p } : p)) }
 }
+
+/** A message of the model: texts, tool calls and opaque blocks, in this order. */
+export function assistant(...parts: (string | AssistantPart)[]): AssistantMessage {
+  return { role: 'assistant', content: parts.map((p) => (typeof p === 'string' ? { type: 'text', text: p } : p)) }
+}
+
+export const toolCall = (id: string, name: string, input: ToolCallPart['input'] = {}): ToolCallPart => ({ type: 'tool_call', id, name, input })
+
+export const toolResult = (toolCallId: string, content: string, extra: Partial<ToolResultPart> = {}): ToolResultPart => ({ type: 'tool_result', toolCallId, content, ...extra })
+
+/** These fields of the value are deeply equal to the expected ones; a difference shows all of them. */
+export function has<T extends object>(value: T | null | undefined, expected: { [K in keyof T]?: unknown }): void {
+  assert.deepEqual(Object.fromEntries(Object.keys(expected).map((field) => [field, value?.[field as keyof T]])), expected)
+}
+
+/** A thinking block of an Anthropic model, as the adapter stores it. */
+export const thinking = (text: string, signature: string): OpaquePart => ({ type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: text, signature } })
 
 export function openaiConfig(baseUrl: string, extra: Partial<ProviderConfig> = {}): ProviderConfig {
   return { id: 'oa', label: 'mock openai', kind: 'openai-chat', baseUrl, apiKey: 'sk-test-openai-1234', model: 'gpt-mock', ...extra }

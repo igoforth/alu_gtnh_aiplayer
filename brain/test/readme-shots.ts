@@ -11,24 +11,28 @@
 // everything is stopped and deleted afterwards.
 // --trace prints what each line was asked and whether the script had an answer.
 
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
+import { once } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { BRAIN_ROOT, panelOrigin, spawnBrain } from './brain-process.ts'
+import type { Brain } from './brain-process.ts'
+import { sleep, waitFor } from './helpers.ts'
 import { MockBridge } from './mock-bridge.ts'
-import { MockLlm, isTalkLine } from './mock-llm.ts'
+import { MockLlm, isTalkLine, textOf } from './mock-llm.ts'
 import type { MockReply, Responder } from './mock-llm.ts'
+import { panelClient } from './panel-harness.ts'
 
 type Json = Record<string, any>
 type Lang = 'eng' | 'zho'
 
-const BRAIN = path.resolve(import.meta.dirname, '..')
 const arg = (name: string, fallback: string): string => {
   const i = process.argv.indexOf(`--${name}`)
   return i !== -1 && process.argv[i + 1] !== undefined ? process.argv[i + 1]! : fallback
 }
-const OUT = path.resolve(arg('out', path.join(BRAIN, '../docs/img')))
+const OUT = path.resolve(arg('out', path.join(BRAIN_ROOT, '../docs/img')))
 const CHROME = arg('chrome', '')
 const TRACE = process.argv.includes('--trace')
 const OWNER = 'Steve'
@@ -120,7 +124,7 @@ function scripted(who: string, rules: Rule[]): Responder {
     if (!Array.isArray(req.body?.tools) || req.body.tools.length === 0) return { text: 'pong' }
     const line = isTalkLine(req) ? 'talk' : 'work'
     const last = messages.at(-1)
-    const text = typeof last?.content === 'string' ? last.content : ''
+    const text = textOf(last?.content)
     const afterTool = last?.role === 'tool'
     const given = afterTool ? '' : (text.split(TO_HANDLE).at(-1)?.split(BACKGROUND)[0] ?? '')
     const fits = (when: Rule['when']): boolean => (when === 'tool' ? afterTool : !afterTool && (typeof when === 'string' ? given.includes(when) : when.test(given)))
@@ -170,12 +174,6 @@ function betaRules(s: Session): Rule[] {
 
 // ── One session: start everything, play it, take the picture, stop everything ──
 
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
-
-function ended(child: ChildProcess): Promise<void> {
-  return new Promise((resolve) => (child.exitCode !== null || child.signalCode !== null ? resolve() : child.once('exit', () => resolve())))
-}
-
 async function shoot(lang: Lang): Promise<void> {
   const s = SESSIONS[lang]
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'readme-shots-'))
@@ -185,7 +183,7 @@ async function shoot(lang: Lang): Promise<void> {
   const bridge = new MockBridge({ bots: [LEADER, ...MEMBERS] })
   const bridgePort = await bridge.start()
   const models: MockLlm[] = []
-  const brains: ChildProcess[] = []
+  const brains: Brain[] = []
   try {
     const start = async (name: string, role: 'leader' | 'member', rules: Rule[]): Promise<{ panel: string; model: string }> => {
       const data = path.join(dir, name.toLowerCase())
@@ -196,58 +194,34 @@ async function shoot(lang: Lang): Promise<void> {
       llm.fallback = scripted(name, rules)
       models.push(llm)
       const model = `http://127.0.0.1:${await llm.start()}/v1`
-      const child = spawn(process.execPath, ['--disable-sigusr1', 'src/main.ts'], {
-        cwd: BRAIN,
-        env: { ...process.env, AIPLAYER_DATA_DIR: data, AIPLAYER_PANEL_HOST: '127.0.0.1', AIPLAYER_PANEL_PORT: '0', AIPLAYER_BRIDGE_PORT: String(bridgePort), AIPLAYER_BRIDGE_TOKEN: bridge.token, AIPLAYER_PACKDATA: path.join(dir, 'no-packdata'), AIPLAYER_SQUAD_DIR: path.join(dir, 'squad'), AIPLAYER_SQUAD_ROLE: role },
-        stdio: ['ignore', 'pipe', 'inherit'],
-      })
-      brains.push(child)
-      const panel = await new Promise<string>((resolve, reject) => {
-        let seen = ''
-        child.stdout!.on('data', (chunk: Buffer) => {
-          seen += chunk.toString()
-          const address = /panel address: (http:\/\/[^/\s]+)\//.exec(seen)
-          if (address) resolve(address[1]!)
-        })
-        child.once('exit', (code) => reject(new Error(`The brain of ${name} exited (${code}):\n${seen}`)))
-      })
-      return { panel, model }
+      const brain = spawnBrain({ AIPLAYER_DATA_DIR: data, AIPLAYER_BRIDGE_PORT: String(bridgePort), AIPLAYER_BRIDGE_TOKEN: bridge.token, AIPLAYER_PACKDATA: path.join(dir, 'no-packdata'), AIPLAYER_SQUAD_DIR: path.join(dir, 'squad'), AIPLAYER_SQUAD_ROLE: role })
+      brains.push(brain)
+      return { panel: await brain.until(`the panel of ${name}`, () => panelOrigin(brain.output()), 60_000), model }
     }
     const leader = await start(LEADER, 'leader', leaderRules(s))
     const members = [await start('Beta', 'member', betaRules(s)), await start('Gamma', 'member', [])]
 
     // Log in on the leader's panel and give every bot the mock model, the members through the leader as the owner would
-    const login = await fetch(`${leader.panel}/api/login`, { method: 'POST', headers: { origin: leader.panel, 'content-type': 'application/json' }, body: JSON.stringify({ password }) })
-    const cookie = login.headers.getSetCookie()[0]?.split(';')[0] ?? ''
-    const post = async (route: string, body: unknown): Promise<Json> => {
-      const res = await fetch(`${leader.panel}${route}`, { method: 'POST', headers: { cookie, origin: leader.panel, 'content-type': 'application/json' }, body: JSON.stringify(body) })
-      return (await res.json()) as Json
-    }
+    const panel = panelClient(() => leader.panel, () => password)
+    await panel.login()
+    const post = async (route: string, body: unknown): Promise<Json> => (await panel.call('POST', route, body)).json
     const provider = (model: string) => ({ kind: 'openai-chat', label: s.provider, baseUrl: model, apiKey: 'sk-mock-not-a-real-key', model: 'mock-model' })
     await post('/api/providers', provider(leader.model))
     for (const [n, name] of MEMBERS.entries()) {
-      for (let tries = 0; ; tries++) {
-        const added = await post(`/bots/${name.toLowerCase()}/api/providers`, provider(members[n]!.model))
-        if (added.provider) break
-        if (tries === 40) throw new Error(`Could not give ${name} a model: ${JSON.stringify(added)}`)
-        await sleep(250)
-      }
+      await waitFor(`${name} has a model`, async () => (await post(`/bots/${name.toLowerCase()}/api/providers`, provider(members[n]!.model))).provider, 10_000, 250)
     }
 
     /** Waits until no model has been asked anything for a while: every line has finished what it was doing. */
     const settled = async (quietMs: number): Promise<void> => {
+      const asked = (): number => models.reduce((n, m) => n + m.requests.length, 0)
       const lastAsked = (): number => Math.max(0, ...models.map((m) => m.requests.at(-1)?.at ?? 0))
-      const before = models.reduce((n, m) => n + m.requests.length, 0)
-      const deadline = Date.now() + 90_000
-      while (models.reduce((n, m) => n + m.requests.length, 0) === before || Date.now() - lastAsked() < quietMs) {
-        if (Date.now() > deadline) throw new Error('The session did not go on: run with --trace to see what each line was asked')
-        await sleep(200)
-      }
+      const before = asked()
+      await waitFor('the session goes on (--trace shows what each line was asked)', () => asked() > before && Date.now() - lastAsked() >= quietMs, 90_000, 200)
     }
     await post('/api/command', { text: s.ask })
     // The lathe takes a moment, then the script ends its task as the game would
     const alu = bridge.bots.get(LEADER)!
-    for (const deadline = Date.now() + 60_000; alu.task?.type !== 'process'; await sleep(200)) if (Date.now() > deadline) throw new Error('The lathe never started: run with --trace to see what each line was asked')
+    await waitFor('the lathe starts (--trace shows what each line was asked)', () => alu.task?.type === 'process', 60_000, 200)
     await sleep(5000)
     bridge.completeTask(LEADER)
     await settled(8000)
@@ -255,16 +229,16 @@ async function shoot(lang: Lang): Promise<void> {
     await settled(6000)
 
     const plan = [{ size: [1440, 1060], scale: 2 }, { eval: `localStorage.setItem('panel.lang', '${lang}')` }, { reload: true }, { waitFor: '.roster' }, { goto: '#chat' }, { wait: 2000 }, { shot: s.file }]
-    const shots = spawn(process.execPath, ['test/panel-shots.ts', '--base', leader.panel, '--out', OUT, '--password', password, ...(CHROME ? ['--chrome', CHROME] : []), '--plan', JSON.stringify(plan)], { cwd: BRAIN, stdio: 'inherit' })
-    await ended(shots)
+    const shots = spawn(process.execPath, ['test/panel-shots.ts', '--base', leader.panel, '--out', OUT, '--password', password, ...(CHROME ? ['--chrome', CHROME] : []), '--plan', JSON.stringify(plan)], { cwd: BRAIN_ROOT, stdio: 'inherit' })
+    await once(shots, 'exit')
     if (shots.exitCode !== 0) throw new Error(`panel-shots.ts failed (${shots.exitCode})`)
     // A palette of 128 colors is enough for the panel and makes the file a third of the size
     const file = path.join(OUT, s.file)
     const smaller = spawnSync('magick', [file, '-dither', 'None', '-colors', '128', '-strip', '-define', 'png:compression-level=9', `PNG8:${file}`])
     if (smaller.status !== 0) console.log(`${s.file} is left as Chrome wrote it: ImageMagick (magick) did not run`)
   } finally {
-    for (const brain of brains) brain.kill('SIGTERM')
-    await Promise.all(brains.map(ended))
+    for (const brain of brains) brain.child.kill('SIGTERM')
+    await Promise.all(brains.map((brain) => brain.exited))
     await Promise.all(models.map((m) => m.stop()))
     await bridge.stop()
     fs.rmSync(dir, { recursive: true, force: true })
@@ -272,7 +246,7 @@ async function shoot(lang: Lang): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  if (!fs.existsSync(path.join(BRAIN, 'panel/out/index.html'))) throw new Error('The panel is not built: run pnpm build:panel first')
+  if (!fs.existsSync(path.join(BRAIN_ROOT, 'panel/out/index.html'))) throw new Error('The panel is not built: run pnpm build:panel first')
   for (const lang of ['eng', 'zho'] as const) await shoot(lang)
 }
 

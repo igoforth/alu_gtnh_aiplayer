@@ -4,23 +4,21 @@
 // the model uses (both lines) and the panel's HTTP API.
 
 import assert from 'node:assert/strict'
-import path from 'node:path'
-import { describe, it } from 'vitest'
-import { BridgeApi } from '../src/bridge/api.ts'
+import { describe, it as base } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { setFallbackLanguage } from '../src/i18n/index.ts'
-import { loadPackData } from '../src/packdata/index.ts'
 import type { PackData } from '../src/packdata/index.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { LINE_TOOLS, runTool } from '../src/tools/index.ts'
 import type { LineName } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame, chat, helperCalls, lineCalls, makeAgent, modelCalls, reply, told } from './agent-harness.ts'
+import { FakeGame, chat, helperCalls, lineCalls, makeAgent, modelCalls, reply, told } from './agent-harness.ts'
 import { EBF, VF, buildGuidePackdata, pythonMissing } from './fixture-guide.ts'
 import { writeStructureFixture } from './fixture-structures.ts'
-import { reachable, tmpDir } from './helpers.ts'
+import { openPackData, reachable, tmpDir } from './helpers.ts'
+import { hears, ok, toolContext } from './tool-harness.ts'
+
+const it = base.extend('f', () => setup())
 
 const skip = pythonMissing()
 
@@ -34,32 +32,16 @@ interface Fixture {
   call(name: string, input: unknown): Promise<{ text: string; data: any; isError: boolean }>
 }
 
-function setup(t: { onTestFinished(fn: () => void): void }, opts: { guide?: boolean } = {}): Fixture {
+function setup(opts: { guide?: boolean } = {}): Fixture {
   const tmp = tmpDir()
   const dir = buildGuidePackdata(tmp.dir, opts)
   writeStructureFixture(dir)
   const log: string[] = []
-  const packdata = loadPackData(dir, (m) => log.push(m))
+  const packdata = openPackData(dir, (m) => log.push(m))
   // This is how it is set when the brain starts: items and fluids are both called by their display names
   useLocalNames(packdata.items, packdata.fluids)
-  t.onTestFinished(() => {
-    useLocalNames(undefined)
-    packdata.recipes?.close()
-    tmp.cleanup()
-  })
   const game = new FakeGame()
-  const ctx = (line: LineName, cap: number): ToolContext => ({
-    botName: 'Alu',
-    line,
-    bridge: new BridgeApi(game),
-    memory: new MemoryStore(tmp.dir, () => 4000),
-    manuals: new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals')),
-    reminders: { add: (dueAt) => ({ id: 'r1', dueAt }) },
-    packdata,
-    maxResultChars: () => cap,
-    hooks: {},
-    now: () => 0,
-  })
+  const ctx = (line: LineName, cap: number): ToolContext => toolContext(game, tmp.dir, { line, packdata, maxResultChars: () => cap, now: () => 0 })
   const call = async (name: string, input: unknown, line: LineName = 'work', cap = 20_000) => {
     const res = await runTool(LINE_TOOLS[line], ctx(line, cap), name, input)
     return { text: res.content, data: res.data as any, isError: res.isError === true }
@@ -71,13 +53,12 @@ const VF_PAGE = 'gregtech:multiblocks/hv/vacuum_freezer.md'
 const EBF_PAGE = 'gregtech:multiblocks/lv/electric_blast_furnace.md'
 
 describe.skipIf(skip)('the in-game guide', () => {
-  it('Read in at startup with one line in the log: how many books, how many pages (two languages of the same path count as one), and how many pages are only in English', (t) => {
-    const f = setup(t)
+  it('Read in at startup with one line in the log: how many books, how many pages (two languages of the same path count as one), and how many pages are only in English', ({ f }) => {
     assert.deepEqual(f.log.filter((line) => line.includes('guide')), ['In-game guide: 2 books, 7 pages (1 of them in English only; 11 lines in the file for both languages).'])
   })
 
-  it("These data weren't exported: the tool says truthfully that there are none, other tools work as usual without mentioning the guide, and the log doesn't mention it", async (t) => {
-    const f = setup(t, { guide: false })
+  it("These data weren't exported: the tool says truthfully that there are none, other tools work as usual without mentioning the guide, and the log doesn't mention it", async () => {
+    const f = setup({ guide: false })
     assert.equal(f.packdata.guide, undefined)
     assert.deepEqual(f.log.filter((line) => line.includes('guide')), [])
     const res = await f.read({ query: '冷冻' })
@@ -85,8 +66,7 @@ describe.skipIf(skip)('the in-game guide', () => {
     assert.equal((await f.call('find_item', { query: '真空冷冻机' })).text.includes('guide'), false)
   })
 
-  it('Without parameters: which books there are, how many pages each has and which chapters are at the top, and the four ways to ask', async (t) => {
-    const f = setup(t)
+  it('Without parameters: which books there are, how many pages each has and which chapters are at the top, and the four ways to ask', async ({ f }) => {
     assert.equal(
       (await f.read({})).text,
       [
@@ -98,8 +78,7 @@ describe.skipIf(skip)('the in-game guide', () => {
     )
   })
 
-  it("A book's table of contents: a line per page, indented by level; what exists in both languages at the same path is listed only once (by its English name), and what exists only in Chinese is listed as usual and marked [zh]; under looks only at what is below a page", async (t) => {
-    const f = setup(t)
+  it("A book's table of contents: a line per page, indented by level; what exists in both languages at the same path is listed only once (by its English name), and what exists only in Chinese is listed as usual and marked [zh]; under looks only at what is below a page", async ({ f }) => {
     const toc = await f.read({ book: 'gregtech' })
     assert.equal(
       toc.text,
@@ -137,8 +116,7 @@ describe.skipIf(skip)('the in-game guide', () => {
     assert.equal((await f.read({ book: 'thaumcraft' })).text, 'There is no book "thaumcraft" in the guide. Its books: changelog, gregtech.')
   })
 
-  it('Reading a page: items are "name [id/meta]", recipe boxes, 3D scenes and pictures are each a sentence on "what the game shows here", layout tags leave only their text, links between pages can be used for reading as they are, and unknown tags and code stay as they are', async (t) => {
-    const f = setup(t)
+  it('Reading a page: items are "name [id/meta]", recipe boxes, 3D scenes and pictures are each a sentence on "what the game shows here", layout tags leave only their text, links between pages can be used for reading as they are, and unknown tags and code stay as they are', async ({ f }) => {
     const res = await f.read({ path: VF_PAGE })
     const [head, body] = res.text.split('\n---\n')
     assert.equal(
@@ -191,10 +169,9 @@ describe.skipIf(skip)('the in-game guide', () => {
     assert.deepEqual([res.data.path, res.data.title, res.data.lang, res.data.parent, res.data.items, res.data.quests, res.data.author, res.data.date], [VF_PAGE, '真空冷冻机', 'zh_cn', 'gregtech:multiblocks/multiblocks_index.md', [VF], ['AAAAAAAAAAAAAAAAAAAFMQ=='], 'Skorched', '2026-05-27'])
   })
 
-  it('Reading a page: what is placed in a scene and the text of its annotations are all there, charts keep their title, axes and curve formulas, tabs keep their titles, floating pictures keep title and annotation, and formulas and keys stay as they are', async (t) => {
+  it('Reading a page: what is placed in a scene and the text of its annotations are all there, charts keep their title, axes and curve formulas, tabs keep their titles, floating pictures keep title and annotation, and formulas and keys stay as they are', async () => {
     setFallbackLanguage('zho')
-    t.onTestFinished(() => setFallbackLanguage('eng'))
-    const f = setup(t)
+    const f = setup()
     const body = (await f.read({ path: EBF_PAGE })).text.split('\n---\n')[1]
     assert.equal(
       body,
@@ -231,10 +208,9 @@ describe.skipIf(skip)('the in-game guide', () => {
     assert.ok(cable.includes('电流越大，线损越大：$P = U \\times I$。按 [key binding key.gt.wire] 看导线的参数。'))
   })
 
-  it('Reading a page: <SubPages /> and <Category /> list the pages they point to (which can be read as they are); <PlayerName /> is a neutral word', async (t) => {
+  it('Reading a page: <SubPages /> and <Category /> list the pages they point to (which can be read as they are); <PlayerName /> is a neutral word', async () => {
     setFallbackLanguage('zho')
-    t.onTestFinished(() => setFallbackLanguage('eng'))
-    const f = setup(t)
+    const f = setup()
     const index = await f.read({ path: 'gregtech:index.md' })
     assert.equal(
       index.text,
@@ -254,10 +230,9 @@ describe.skipIf(skip)('the in-game guide', () => {
     assert.equal(machines, ['# 多方块机器', '', '## 机器一览', '', `- 工业高炉 (${EBF_PAGE})`, `- 真空冷冻机 (${VF_PAGE})`, '- Vacuum Freezer [en] (gregtech:multiblocks/vacuum_freezer.md)'].join('\n'))
   })
 
-  it('Language: what exists in both at the same path is given in Chinese, saying that there is an English one and how to ask for it; what is only in English says truthfully that there is no Chinese version', async (t) => {
+  it('Language: what exists in both at the same path is given in Chinese, saying that there is an English one and how to ask for it; what is only in English says truthfully that there is no Chinese version', async () => {
     setFallbackLanguage('zho')
-    t.onTestFinished(() => setFallbackLanguage('eng'))
-    const f = setup(t)
+    const f = setup()
     const zh = await f.read({ path: 'gregtech:power/cable.md' })
     assert.match(zh.text, /^Guide page "导线与线缆" — gregtech:power\/cable\.md, Chinese; english: true gives the English version\.\n/)
     const en = await f.read({ path: 'gregtech:power/cable.md', english: true })
@@ -279,8 +254,7 @@ describe.skipIf(skip)('the in-game guide', () => {
     )
   })
 
-  it('A page is longer than the limit of a single result: as much as fits is given, saying from which to which character, how many there are and how to read on, with where each section starts; reading on gets to the end; a program gets the whole text at once', async (t) => {
-    const f = setup(t)
+  it('A page is longer than the limit of a single result: as much as fits is given, saying from which to which character, how many there are and how to read on, with where each section starts; reading on gets to the end; a program gets the whole text at once', async ({ f }) => {
     const first = await f.read({ path: VF_PAGE }, { cap: 3000 })
     assert.ok(first.text.length <= 3000, `${first.text.length} chars`)
     const total = first.data.text.length
@@ -305,10 +279,9 @@ describe.skipIf(skip)('the in-game guide', () => {
     assert.match(missing.text, /^Guide page "真空冷冻机" — [^\n]+ No heading of this page matches "#没有这一节": this is from the top\.\n/)
   })
 
-  it('Finding by words: in titles, in the text as it reads, and in the names (Chinese and English) of the items a page is about; all words have to be there; title matches come first; a short piece around the match is given', async (t) => {
+  it('Finding by words: in titles, in the text as it reads, and in the names (Chinese and English) of the items a page is about; all words have to be there; title matches come first; a short piece around the match is given', async () => {
     setFallbackLanguage('zho')
-    t.onTestFinished(() => setFallbackLanguage('eng'))
-    const f = setup(t)
+    const f = setup()
     // "防冻" isn't in the original (which has <ItemLink id=…>) and appears only once it is turned into text
     const casing = await f.read({ query: '防冻' })
     assert.match(casing.text, new RegExp(`^1 guide page\\(s\\) match "防冻", title matches first\\. Read one with path\\.\\n- 真空冷冻机 — ${VF_PAGE.replace(/[.]/g, '\\.')}\\n    [^\\n]*防冻机械方块 \\[gregtech:gt\\.blockcasings2/1\\][^\\n]*$`))
@@ -324,8 +297,7 @@ describe.skipIf(skip)('the in-game guide', () => {
     assert.equal((await f.read({ query: '久等', book: 'gregtech' })).data.matched, 0)
   })
 
-  it("Finding the pages about an item: those in the bot's language first, and those only in the other one are listed too; when no page is about it, that is said truthfully", async (t) => {
-    const f = setup(t)
+  it("Finding the pages about an item: those in the bot's language first, and those only in the other one are listed too; when no page is about it, that is said truthfully", async ({ f }) => {
     assert.equal(
       (await f.read({ id: VF.id, meta: VF.meta })).text,
       ['2 guide page(s) about Vacuum Freezer [gregtech:gt.blockmachines/1002]. Read one with path.', '- Vacuum Freezer — gregtech:multiblocks/vacuum_freezer.md', '- 真空冷冻机 [zh] — gregtech:multiblocks/hv/vacuum_freezer.md'].join('\n'),
@@ -338,8 +310,7 @@ describe.skipIf(skip)('the in-game guide', () => {
     assert.match((await f.read({ id: VF.id, meta: 5 })).text, /^No guide page names gregtech:gt\.blockmachines\/5 as its subject \(other metas of gregtech:gt\.blockmachines have pages: leave out meta to see them\)\./)
   })
 
-  it('A wrong page: it says truthfully that there is none and lists pages with the same file name', async (t) => {
-    const f = setup(t)
+  it('A wrong page: it says truthfully that there is none and lists pages with the same file name', async ({ f }) => {
     const res = await f.read({ path: 'gregtech:multiblocks/mv/vacuum_freezer.md' })
     assert.equal(res.isError, true)
     assert.equal(
@@ -348,8 +319,7 @@ describe.skipIf(skip)('the in-game guide', () => {
     )
   })
 
-  it('When other tools mention an item they add a line "the guide has a page on this" (the page\'s name and how to read it): find_item, find_structure, inspect_block, find_machines; what the guide doesn\'t have gets none', async (t) => {
-    const f = setup(t)
+  it('When other tools mention an item they add a line "the guide has a page on this" (the page\'s name and how to read it): find_item, find_structure, inspect_block, find_machines; what the guide doesn\'t have gets none', async ({ f }) => {
     const note = `in the guide: "Vacuum Freezer" — read_guide {path: "gregtech:multiblocks/vacuum_freezer.md"} (+1 more: read_guide {id: "gregtech:gt.blockmachines", meta: 1002})`
     // find_item: when more than one page is about it, the first is written, with how many more there are and how to
     // list them
@@ -399,8 +369,7 @@ describe.skipIf(skip)('the in-game guide', () => {
 })
 
 describe.skipIf(skip)('finding machines by name: Chinese and English names both count', () => {
-  it("find_structure's name: the Chinese name in the structure data and the English name of the controller in the item table both count, and several words have to be in the same name", async (t) => {
-    const f = setup(t)
+  it("find_structure's name: the Chinese name in the structure data and the English name of the controller in the item table both count, and several words have to be in the same name", async ({ f }) => {
     const zh = await f.call('find_structure', { name: '工业高炉' })
     const en = await f.call('find_structure', { name: 'electric blast furnace' })
     assert.match(zh.text, /^Electric Blast Furnace \[gregtech:gt\.blockmachines\/1000\]: a multiblock machine with 6 tier\(s\)/)
@@ -414,8 +383,7 @@ describe.skipIf(skip)('finding machines by name: Chinese and English names both 
     )
   })
 
-  it("find_machines' name: filtering by the Chinese name works too (the body knows only the English names, so everything in range is asked for and filtered here); an English name is left to the body to filter as before", async (t) => {
-    const f = setup(t)
+  it("find_machines' name: filtering by the Chinese name works too (the body knows only the English names, so everything in range is asked for and filtered here); an English name is left to the body to filter as before", async ({ f }) => {
     const machines = [
       { x: 1, y: 64, z: 1, name: 'Vacuum Freezer', ...VF, kind: 'multiblock', formed: true, recipes: 'Vacuum Freezer', recipeKey: 'gt.recipe.vacuumfreezer', tier: 'HV', active: false, storedEU: 100 },
       { x: 5, y: 64, z: 5, name: 'Electric Blast Furnace', ...EBF, kind: 'multiblock', formed: true, recipes: 'Blast Furnace', tier: 'MV', active: false, storedEU: 100 },
@@ -447,24 +415,18 @@ describe.skipIf(skip)('finding machines by name: Chinese and English names both 
 })
 
 describe.skipIf(skip)('the in-game guide: the work line and helpers', () => {
-  function agents(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts: { guide?: boolean } = {}) {
+  function agents(opts: { guide?: boolean } = {}) {
     const tmp = tmpDir()
     const dir = buildGuidePackdata(tmp.dir, opts)
     writeStructureFixture(dir)
-    const packdata = loadPackData(dir)
+    const packdata = openPackData(dir)
     useLocalNames(packdata.items, packdata.fluids)
     const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir, packdata }), packdata, helper: true })
-    t.onTestFinished(async () => {
-      await h.agent.stop()
-      useLocalNames(undefined)
-      packdata.recipes?.close()
-      tmp.cleanup()
-    })
     return h
   }
 
-  it("The work line and a helper have read_guide and get the same thing from it; the talk line doesn't have it and asks; it can be called in programs too (it only looks things up), with the full text in data", async (t) => {
-    const h = agents(t)
+  it("The work line and a helper have read_guide and get the same thing from it; the talk line doesn't have it and asks; it can be called in programs too (it only looks things up), with the full text in data", async () => {
+    const h = agents()
     const work = await modelCalls(h, 'read_guide', { id: VF.id, meta: VF.meta })
     const helper = await helperCalls(h, 'read_guide', { id: VF.id, meta: VF.meta }, 'Alu how does the freezer work')
     assert.deepEqual([work.isError, helper.isError], [false, false])
@@ -475,27 +437,22 @@ describe.skipIf(skip)('the in-game guide: the work line and helpers', () => {
     const talk = await lineCalls(h, 'talk', 'read_guide', { id: VF.id, meta: VF.meta }, 'Alu how does the freezer work')
     assert.deepEqual([talk.isError, talk.content], [true, `Not done: "read_guide" is a helper's tool, not the talk line's. Put what you want to know to ask in plain words: a helper looks it up with read_guide and its answer comes back as that call's result.`])
     // Called in a program written by a helper: it gets the whole page, without the limit for a single result
-    const program = await helperCalls(h, 'run_program', { code: `const r = await tool('read_guide', { path: '${VF_PAGE}' }); return [r.ok, r.data.text.length, r.data.text.includes('第 40 条')]` }, 'Alu look again')
-    assert.match(program.content, /\[true,\d{4},true\]/)
+    await ok(helperCalls(h, 'run_program', { code: `const r = await tool('read_guide', { path: '${VF_PAGE}' }); return [r.ok, r.data.text.length, r.data.text.includes('第 40 条')]` }, 'Alu look again'), /\[true,\d{4},true\]/)
     // data.structure in a program takes machines by name: the Chinese name and the item table's English name
     // (ignoring case) both count
-    const named = await modelCalls(h, 'run_program', { code: `return [data.structure('工业高炉').meta, data.structure('electric blast furnace').name, data.structure('Fusion Reactor')]` }, 'Alu check the structure')
-    assert.match(named.content, /\[1000,"工业高炉",null\]/)
+    await ok(modelCalls(h, 'run_program', { code: `return [data.structure('工业高炉').meta, data.structure('electric blast furnace').name, data.structure('Fusion Reactor')]` }, 'Alu check the structure'), /\[1000,"工业高炉",null\]/)
   })
 
-  it("When the guide was read, both lines' prompts have the same statement of facts: the pack has this guide, the owner sees the same one, it was written by people, and for recipes and structures the exported data counts; without the guide there is no such section", async (t) => {
-    const h = agents(t)
-    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
-    h.agent.handleEvent(told('Go to the storage'))
-    await h.agent.whenIdle()
+  it("When the guide was read, both lines' prompts have the same statement of facts: the pack has this guide, the owner sees the same one, it was written by people, and for recipes and structures the exported data counts; without the guide there is no such section", async () => {
+    const h = agents()
+    await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
     const section =
       '# In-game guide\nThis modpack comes with an in-game guide (the book players open with G in the game, 7 pages), and what read_guide reads is the same text the owner sees. It is a human-written guide for version 2.9, from around May 2026; for recipes and multiblock structures, the data exported from this client is what counts (find_recipes, find_structure).'
     for (const llm of [h.llm, h.talk]) assert.ok(llm.requests[0]!.system.includes(`\n\n${section}\n\n`), llm.requests[0]!.system.slice(-600))
 
-    const bare = agents(t, { guide: false })
+    const bare = agents({ guide: false })
     bare.llm.enqueue(reply('OK'))
-    bare.agent.handleEvent(told('Go to the storage'))
-    await bare.agent.whenIdle()
+    await hears(bare, told('Go to the storage'))
     assert.equal(bare.llm.requests[0]!.system.includes('the in-game guide'), false)
   })
 })

@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { it } from 'vitest'
+import { it, onTestFinished } from 'vitest'
 import { PlannerEngine } from '../src/planner/engine.ts'
 import { PlannerWorkspace } from '../src/planner/workspace.ts'
 import { ALL_TOOLS, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/index.ts'
 import { tmpDir } from './helpers.ts'
 
-it('helpers can discover and page the full original English contracts, not only an example graph', async (t) => {
+it('helpers can discover and page the full original English contracts, not only an example graph', async () => {
   const tmp = tmpDir(), engine = new PlannerEngine()
   const directory = path.join(tmp.dir, 'analyses')
   const planner = new PlannerWorkspace({ directory, engine })
-  t.onTestFinished(async () => { await planner.close(); tmp.cleanup() })
+  onTestFinished(async () => { await planner.close();  })
   const ctx = { helper: 'h1', planner } as ToolContext
   const call = (input: unknown) => runTool(ALL_TOOLS, ctx, 'planner', input)
   const described = await call({ action: 'describe' })

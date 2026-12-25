@@ -7,17 +7,18 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { describe, it } from 'vitest'
+import { describe, it, onTestFinished } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { loadItemIcons, itemIconsStillValid } from '../src/packdata/icons.ts'
 import { loadPackData } from '../src/packdata/index.ts'
+import type { PackData } from '../src/packdata/index.ts'
 import { decodePngTopTile, encodeRgbaPng } from '../src/packdata/png.ts'
 import { ALMANAC_APP_ID, openAlmanacDb, splitItemKey } from '../src/packdata/sqlite.ts'
 import { VENDING_HANDLER } from '../src/packdata/recipes.ts'
 import { describeRecipes, portHandle, prepareProject } from '../src/planner/adapter.ts'
 import type { DescribedRecipe, FactoryProject } from '../src/planner/model.ts'
 import { craftGrid, namer, processPlan, recipeData, recipeLine } from '../src/tools/recipe-book.ts'
-import { tmpDir } from './helpers.ts'
+import { has, tmpDir } from './helpers.ts'
 
 const DATA_DDL = `
 PRAGMA application_id = ${ALMANAC_APP_ID};
@@ -138,6 +139,36 @@ CREATE TABLE icon_gaps (kind TEXT NOT NULL, key TEXT NOT NULL, reason TEXT NOT N
 CREATE TABLE block_textures (texture TEXT PRIMARY KEY, image TEXT NOT NULL REFERENCES images (sha256), frames INTEGER NOT NULL DEFAULT 1) STRICT, WITHOUT ROWID;
 `
 
+/** One row, also for a table with some of its columns named. Returns its rowid. */
+function insert(db: DatabaseSync, table: string, ...row: (string | number | Buffer | null)[]): number {
+  return Number(db.prepare(`INSERT INTO ${table} VALUES (${row.map(() => '?').join(', ')})`).run(...row).lastInsertRowid)
+}
+
+/** Changes a database file in one transaction. */
+function change(file: string, act: (db: DatabaseSync) => void): void {
+  const db = new DatabaseSync(file)
+  db.exec('BEGIN')
+  act(db)
+  db.exec('COMMIT')
+  db.close()
+}
+const changeData = (dir: string, act: (db: DatabaseSync) => void) => change(path.join(dir, 'data.sqlite'), act)
+
+interface Synthetic { withZh?: boolean; withImages?: boolean; withCjkFts?: boolean }
+
+/** Loads a synthetic dataset for one test, after some changes to its files. */
+function dataset(opts: Synthetic = {}, edit: (dir: string) => void = () => {}): PackData {
+  const { dir } = tmpDir('sqlite-')
+  buildSyntheticDb(dir, opts)
+  edit(dir)
+  return load(dir)
+}
+function load(dir: string, log: (line: string) => void = () => {}): PackData {
+  const data = loadPackData(dir, log)
+  onTestFinished(() => data.close?.())
+  return data
+}
+
 function solidPng(w: number, h: number, r: number, g: number, b: number, a = 255): Buffer {
   const rgba = new Uint8Array(w * h * 4)
   for (let i = 0; i < w * h; i++) {
@@ -153,52 +184,47 @@ function sha256(buf: Buffer): string {
   return crypto.createHash('sha256').update(buf).digest('hex')
 }
 
-function buildSyntheticDb(dir: string, opts: { withZh?: boolean; withImages?: boolean; withCjkFts?: boolean } = {}): void {
+function buildSyntheticDb(dir: string, opts: Synthetic = {}): void {
   const db = new DatabaseSync(path.join(dir, 'data.sqlite'))
   db.exec(DATA_DDL)
+  db.exec('BEGIN')
   if (opts.withCjkFts) {
     db.exec("CREATE VIRTUAL TABLE search_cjk USING fts5 (grams, kind UNINDEXED, key UNINDEXED, lang UNINDEXED, tokenize = 'unicode61');")
   }
 
-  const insDataset = db.prepare('INSERT INTO dataset (key, value) VALUES (?, ?)')
-  insDataset.run('release', '2.9.3')
-  insDataset.run('build_key', 'test-build-key-0123456789abcdef')
-  insDataset.run('content_hash', 'test-content-hash-0123456789abcdef')
-  insDataset.run('languages', JSON.stringify(opts.withZh ? ['en_US', 'zh_CN'] : ['en_US']))
+  insert(db, 'dataset', 'release', '2.9.3')
+  insert(db, 'dataset', 'build_key', 'test-build-key-0123456789abcdef')
+  insert(db, 'dataset', 'content_hash', 'test-content-hash-0123456789abcdef')
+  insert(db, 'dataset', 'languages', JSON.stringify(opts.withZh ? ['en_US', 'zh_CN'] : ['en_US']))
 
-  const insCol = db.prepare('INSERT INTO collectors VALUES (?, ?, ?, ?, ?, ?)')
-  insCol.run('server', 'gregtech-maps', 'complete', 3, 10, '[]')
-  insCol.run('client', 'tooltips', 'partial', 1, 5, '["sample note"]')
+  insert(db, 'collectors', 'server', 'gregtech-maps', 'complete', 3, 10, '[]')
+  insert(db, 'collectors', 'client', 'tooltips', 'partial', 1, 5, '["sample note"]')
 
   let nextId = 1
   const subjects = new Map<string, number>()
-  const insSub = db.prepare('INSERT INTO subjects (id, kind, key) VALUES (?, ?, ?)')
   const sub = (kind: string, key: string): number => {
     const k = `${kind}:${key}`
     let id = subjects.get(k)
     if (id === undefined) {
       id = nextId++
       subjects.set(k, id)
-      insSub.run(id, kind, key)
+      insert(db, 'subjects', id, kind, key)
     }
     return id
   }
 
-  const insItem = db.prepare('INSERT INTO items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-  const insName = db.prepare('INSERT INTO names VALUES (?, ?, ?, ?)')
-  const insFts = db.prepare('INSERT INTO search VALUES (?, ?, ?, ?)')
   const addItem = (reg: string, meta: number, en: string, zh?: string, inNei = 1, neiIdx = 0): number => {
     const key = `${reg}@${meta}`
     const id = sub('item', key)
-    insItem.run(id, reg, meta, reg.split(':')[0], inNei, inNei ? neiIdx : null, 64, 0, null)
-    insName.run(id, 'en_US', en, 'game')
-    insFts.run(en, 'item', key, 'en_US')
+    insert(db, 'items', id, reg, meta, reg.split(':')[0], inNei, inNei ? neiIdx : null, 64, 0, null)
+    insert(db, 'names', id, 'en_US', en, 'game')
+    insert(db, 'search', en, 'item', key, 'en_US')
     if (opts.withZh && zh) {
-      insName.run(id, 'zh_CN', zh, 'translations')
-      insFts.run(zh, 'item', key, 'zh_CN')
+      insert(db, 'names', id, 'zh_CN', zh, 'translations')
+      insert(db, 'search', zh, 'item', key, 'zh_CN')
       if (opts.withCjkFts) {
         const grams = [...zh].join(' ')
-        db.prepare('INSERT INTO search_cjk VALUES (?, ?, ?, ?)').run(grams, 'item', key, 'zh_CN')
+        insert(db, 'search_cjk', grams, 'item', key, 'zh_CN')
       }
     }
     return id
@@ -223,32 +249,32 @@ function buildSyntheticDb(dir: string, opts: { withZh?: boolean; withImages?: bo
 
   // Stack subject with identity NBT (culture)
   const sCultureA = sub('stack', 'bartworks:BioLabParts@0#1111111111111111')
-  db.prepare('INSERT INTO stacks VALUES (?, ?, ?)').run(sCultureA, sCultureBase, '{"Name":{"str":"Culture Alpha"}}')
+  insert(db, 'stacks', sCultureA, sCultureBase, '{"Name":{"str":"Culture Alpha"}}')
   const sCultureB = sub('stack', 'bartworks:BioLabParts@0#2222222222222222')
-  db.prepare('INSERT INTO stacks VALUES (?, ?, ?)').run(sCultureB, sCultureBase, '{"Name":{"str":"Culture Beta"}}')
+  insert(db, 'stacks', sCultureB, sCultureBase, '{"Name":{"str":"Culture Beta"}}')
 
   // Fluids
   const fWater = sub('fluid', 'water')
-  db.prepare('INSERT INTO fluids VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(fWater, 'minecraft', 300, 1000, 1000, 0, 0, 0x3366ff, 'fluid.water')
-  insName.run(fWater, 'en_US', 'Water', 'game')
-  if (opts.withZh) insName.run(fWater, 'zh_CN', '水', 'translations')
+  insert(db, 'fluids', fWater, 'minecraft', 300, 1000, 1000, 0, 0, 0x3366ff, 'fluid.water')
+  insert(db, 'names', fWater, 'en_US', 'Water', 'game')
+  if (opts.withZh) insert(db, 'names', fWater, 'zh_CN', '水', 'translations')
 
   const fPlasma = sub('fluid', 'plasma.helium')
-  db.prepare('INSERT INTO fluids VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(fPlasma, 'gregtech', 10000, 100, 100, 15, 1, 0xffffaa, 'fluid.plasma.helium')
-  insName.run(fPlasma, 'en_US', 'Helium Plasma', 'game')
+  insert(db, 'fluids', fPlasma, 'gregtech', 10000, 100, 100, 15, 1, 0xffffaa, 'fluid.plasma.helium')
+  insert(db, 'names', fPlasma, 'en_US', 'Helium Plasma', 'game')
 
   const fMedium = sub('fluid', 'binnie.growthmedium')
-  db.prepare('INSERT INTO fluids VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(fMedium, 'bartworks', 300, 1000, 1000, 0, 0, 0x44aa44, 'fluid.growthmedium')
-  insName.run(fMedium, 'en_US', 'Growth Medium', 'game')
+  insert(db, 'fluids', fMedium, 'bartworks', 300, 1000, 1000, 0, 0, 0x44aa44, 'fluid.growthmedium')
+  insert(db, 'names', fMedium, 'en_US', 'Growth Medium', 'game')
 
   // Ore dict
   const oIngotSteel = sub('ore', 'ingotSteel')
-  db.prepare('INSERT INTO ore_members VALUES (?, ?, ?)').run(oIngotSteel, 'gregtech:gt.metaitem.01', 11305)
+  insert(db, 'ore_members', oIngotSteel, 'gregtech:gt.metaitem.01', 11305)
 
   // Choice
   const chStone = sub('choice', 'aaaa1111bbbb2222')
-  db.prepare('INSERT INTO choice_members VALUES (?, ?, ?, ?)').run(chStone, 0, sStone, null)
-  db.prepare('INSERT INTO choice_members VALUES (?, ?, ?, ?)').run(chStone, 1, sCobble, null)
+  insert(db, 'choice_members', chStone, 0, sStone, null)
+  insert(db, 'choice_members', chStone, 1, sCobble, null)
 
   // Categories
   const cMac = sub('category', 'gt:gt.recipe.macerator')
@@ -257,92 +283,88 @@ function buildSyntheticDb(dir: string, opts: { withZh?: boolean; withImages?: bo
   const cCraft = sub('category', 'minecraft:crafting')
   const cVending = sub('category', `nei:vendingmachine/${VENDING_HANDLER}`)
 
-  const insCat = db.prepare('INSERT INTO categories VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-  insCat.run(cMac, 'gt.recipe.macerator', 'registry', 'gregtech', 'gregtech', null, 0, 'registry', 0, 1)
-  insCat.run(cFusion, 'gt.recipe.fusionreactor', 'registry', 'gregtech', 'gregtech', null, 0, 'registry', 0, 1)
-  insCat.run(cVat, 'bw.recipe.BacteriaVat', 'registry', 'gregtech', 'gregtech', null, 0, 'registry', 1, 1)
-  insCat.run(cCraft, 'minecraft:crafting', 'registry', 'crafting', 'minecraft', null, 1, 'registry', 0, 1)
-  insCat.run(cVending, 'vendingmachine', 'nei', 'nei', 'vendingmachine', VENDING_HANDLER, 0, 'all', 0, 1)
-  db.prepare('INSERT INTO category_machines VALUES (?, ?, ?, ?)').run(cMac, sMacerator, 0, 0)
+  insert(db, 'categories', cMac, 'gt.recipe.macerator', 'registry', 'gregtech', 'gregtech', null, 0, 'registry', 0, 1)
+  insert(db, 'categories', cFusion, 'gt.recipe.fusionreactor', 'registry', 'gregtech', 'gregtech', null, 0, 'registry', 0, 1)
+  insert(db, 'categories', cVat, 'bw.recipe.BacteriaVat', 'registry', 'gregtech', 'gregtech', null, 0, 'registry', 1, 1)
+  insert(db, 'categories', cCraft, 'minecraft:crafting', 'registry', 'crafting', 'minecraft', null, 1, 'registry', 0, 1)
+  insert(db, 'categories', cVending, 'vendingmachine', 'nei', 'nei', 'vendingmachine', VENDING_HANDLER, 0, 'all', 0, 1)
+  insert(db, 'category_machines', cMac, sMacerator, 0, 0)
 
-  const insRec = db.prepare('INSERT INTO recipes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-  const insSlot = db.prepare('INSERT INTO slots VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
 
   // Recipe 1: macerator (choice input, non-consumed circuit, chanced output, slot NBT, display_only=1)
-  insRec.run(1, 'key-macerator-001', cMac, null, 2, 100, 0, null, null, 1, 1, 0, null)
-  insSlot.run(1, 'in', 0, chStone, 1, 1, null, '{"tag":{"str":"sample"}}')
-  insSlot.run(1, 'in', 1, sCircuit, 1, 0, null, null)
-  insSlot.run(1, 'out', 0, sSand, 2, 1, 2500, null)
+  insert(db, 'recipes', 1, 'key-macerator-001', cMac, null, 2, 100, 0, null, null, 1, 1, 0, null)
+  insert(db, 'slots', 1, 'in', 0, chStone, 1, 1, null, '{"tag":{"str":"sample"}}')
+  insert(db, 'slots', 1, 'in', 1, sCircuit, 1, 0, null, null)
+  insert(db, 'slots', 1, 'out', 0, sSand, 2, 1, 2500, null)
 
   // Recipe 2: fusion reactor with fusion_threshold in extra
-  insRec.run(2, 'key-fusion-0001', cFusion, null, 32768, 64, 0, null, null, 1, 0, 0, '{"fusion_threshold":350000000}')
-  insSlot.run(2, 'in', 0, fWater, 1000, 1, null, null)
-  insSlot.run(2, 'out', 0, fPlasma, 500, 1, null, null)
+  insert(db, 'recipes', 2, 'key-fusion-0001', cFusion, null, 32768, 64, 0, null, null, 1, 0, 0, '{"fusion_threshold":350000000}')
+  insert(db, 'slots', 2, 'in', 0, fWater, 1000, 1, null, null)
+  insert(db, 'slots', 2, 'out', 0, fPlasma, 500, 1, null, null)
 
   // Recipe 3: Bacterial Vat with GLASS + cleanroom + distinct stack NBT
-  insRec.run(3, 'key-vat-0000001', cVat, null, 480, 150, 0, null, null, 1, 0, 0, '{"GLASS":4,"cleanroom":1}')
-  insSlot.run(3, 'in', 0, sCultureA, 1, 0, null, null)
-  insSlot.run(3, 'in', 1, fWater, 100, 1, null, null)
-  insSlot.run(3, 'out', 0, fMedium, 100, 1, null, null)
+  insert(db, 'recipes', 3, 'key-vat-0000001', cVat, null, 480, 150, 0, null, null, 1, 0, 0, '{"GLASS":4,"cleanroom":1}')
+  insert(db, 'slots', 3, 'in', 0, sCultureA, 1, 0, null, null)
+  insert(db, 'slots', 3, 'in', 1, fWater, 100, 1, null, null)
+  insert(db, 'slots', 3, 'out', 0, fMedium, 100, 1, null, null)
 
   // Recipe 4: shaped crafting using ore dict
-  insRec.run(4, 'key-craft-00001', cCraft, null, null, null, null, 2, 2, 1, 0, 0, null)
-  insSlot.run(4, 'in', 0, oIngotSteel, 1, 1, null, null)
-  insSlot.run(4, 'out', 0, sPlate, 1, 1, null, null)
+  insert(db, 'recipes', 4, 'key-craft-00001', cCraft, null, null, null, null, 2, 2, 1, 0, 0, null)
+  insert(db, 'slots', 4, 'in', 0, oIngotSteel, 1, 1, null, null)
+  insert(db, 'slots', 4, 'out', 0, sPlate, 1, 1, null, null)
 
   // Recipe 5: vending machine using side='other' as output
-  insRec.run(5, 'key-vendor-0001', cVending, null, null, null, null, null, null, 1, 0, 0, null)
-  insSlot.run(5, 'in', 0, sVendorCoin, 1, 1, null, null)
-  insSlot.run(5, 'other', 0, sReward, 4, 1, null, null)
+  insert(db, 'recipes', 5, 'key-vendor-0001', cVending, null, null, null, null, null, null, 1, 0, 0, null)
+  insert(db, 'slots', 5, 'in', 0, sVendorCoin, 1, 1, null, null)
+  insert(db, 'slots', 5, 'other', 0, sReward, 4, 1, null, null)
 
   // Recipe 6: second culture stack NBT to verify non-merging
-  insRec.run(6, 'key-vat-0000002', cVat, null, 480, 150, 0, null, null, 1, 0, 0, '{"GLASS":5}')
-  insSlot.run(6, 'in', 0, sCultureB, 1, 0, null, null)
-  insSlot.run(6, 'out', 0, fMedium, 100, 1, null, null)
+  insert(db, 'recipes', 6, 'key-vat-0000002', cVat, null, 480, 150, 0, null, null, 1, 0, 0, '{"GLASS":5}')
+  insert(db, 'slots', 6, 'in', 0, sCultureB, 1, 0, null, null)
+  insert(db, 'slots', 6, 'out', 0, fMedium, 100, 1, null, null)
   void sSteel
 
   // Recipe 7: hidden recipe, reachable by ref and key only
-  insRec.run(7, 'key-hidden-0001', cMac, null, 2, 100, 0, null, null, 1, 0, 1, null)
-  insSlot.run(7, 'in', 0, sStone, 1, 1, null, null)
-  insSlot.run(7, 'in', 1, fWater, 10, 1, null, null)
-  insSlot.run(7, 'out', 0, sSand, 1, 1, null, null)
+  insert(db, 'recipes', 7, 'key-hidden-0001', cMac, null, 2, 100, 0, null, null, 1, 0, 1, null)
+  insert(db, 'slots', 7, 'in', 0, sStone, 1, 1, null, null)
+  insert(db, 'slots', 7, 'in', 1, fWater, 10, 1, null, null)
+  insert(db, 'slots', 7, 'out', 0, sSand, 1, 1, null, null)
 
   // Recipe 8: fluid choice, one member with its own amount and one with the slot's
   const chFluid = sub('choice', 'cccc3333dddd4444')
-  db.prepare('INSERT INTO choice_members VALUES (?, ?, ?, ?)').run(chFluid, 0, fMedium, 72)
-  db.prepare('INSERT INTO choice_members VALUES (?, ?, ?, ?)').run(chFluid, 1, fWater, null)
-  insRec.run(8, 'key-solder-0001', cMac, null, 2, 100, 0, null, null, 1, 0, 0, null)
-  insSlot.run(8, 'in', 0, sSteel, 1, 1, null, null)
-  insSlot.run(8, 'in', 1, chFluid, 144, 1, null, null)
-  insSlot.run(8, 'out', 0, sPlate, 1, 1, null, null)
+  insert(db, 'choice_members', chFluid, 0, fMedium, 72)
+  insert(db, 'choice_members', chFluid, 1, fWater, null)
+  insert(db, 'recipes', 8, 'key-solder-0001', cMac, null, 2, 100, 0, null, null, 1, 0, 0, null)
+  insert(db, 'slots', 8, 'in', 0, sSteel, 1, 1, null, null)
+  insert(db, 'slots', 8, 'in', 1, chFluid, 144, 1, null, null)
+  insert(db, 'slots', 8, 'out', 0, sPlate, 1, 1, null, null)
 
   // Recipe 9: a product slot with two items; 10: one item of any meta; 11: the ingredient's own choice as the product
   const chOre = sub('choice', 'eeee5555ffff6666')
-  db.prepare('INSERT INTO choice_members VALUES (?, ?, ?, ?)').run(chOre, 0, sMarble0, null)
-  db.prepare('INSERT INTO choice_members VALUES (?, ?, ?, ?)').run(chOre, 1, sMarble1, null)
-  insRec.run(9, 'key-choice-0001', cCraft, null, null, null, null, 1, 1, 1, 0, 0, null)
-  insSlot.run(9, 'in', 0, sSand, 1, 1, null, null)
-  insSlot.run(9, 'in', 1, sWild, 1, 0, null, null)
-  insSlot.run(9, 'out', 0, chOre, 1, 1, null, null)
+  insert(db, 'choice_members', chOre, 0, sMarble0, null)
+  insert(db, 'choice_members', chOre, 1, sMarble1, null)
+  insert(db, 'recipes', 9, 'key-choice-0001', cCraft, null, null, null, null, 1, 1, 1, 0, 0, null)
+  insert(db, 'slots', 9, 'in', 0, sSand, 1, 1, null, null)
+  insert(db, 'slots', 9, 'in', 1, sWild, 1, 0, null, null)
+  insert(db, 'slots', 9, 'out', 0, chOre, 1, 1, null, null)
   const chWild = sub('choice', '1212121234343434')
-  db.prepare('INSERT INTO choice_members VALUES (?, ?, ?, ?)').run(chWild, 0, sWild, null)
-  insRec.run(10, 'key-wild-000001', cCraft, null, null, null, null, 1, 1, 1, 0, 0, null)
-  insSlot.run(10, 'in', 0, sSand, 1, 1, null, null)
-  insSlot.run(10, 'out', 0, chWild, 1, 1, null, null)
+  insert(db, 'choice_members', chWild, 0, sWild, null)
+  insert(db, 'recipes', 10, 'key-wild-000001', cCraft, null, null, null, null, 1, 1, 1, 0, 0, null)
+  insert(db, 'slots', 10, 'in', 0, sSand, 1, 1, null, null)
+  insert(db, 'slots', 10, 'out', 0, chWild, 1, 1, null, null)
   const chCulture = sub('choice', '5656565678787878')
-  db.prepare('INSERT INTO choice_members VALUES (?, ?, ?, ?)').run(chCulture, 0, sCultureA, null)
-  db.prepare('INSERT INTO choice_members VALUES (?, ?, ?, ?)').run(chCulture, 1, sCultureB, null)
-  insRec.run(11, 'key-same-000001', cVat, null, 480, 150, 0, null, null, 1, 0, 0, null)
-  insSlot.run(11, 'in', 0, chCulture, 1, 1, null, null)
-  insSlot.run(11, 'out', 0, chCulture, 1, 1, null, null)
+  insert(db, 'choice_members', chCulture, 0, sCultureA, null)
+  insert(db, 'choice_members', chCulture, 1, sCultureB, null)
+  insert(db, 'recipes', 11, 'key-same-000001', cVat, null, 480, 150, 0, null, null, 1, 0, 0, null)
+  insert(db, 'slots', 11, 'in', 0, chCulture, 1, 1, null, null)
+  insert(db, 'slots', 11, 'out', 0, chCulture, 1, 1, null, null)
 
   // Blocks
-  const insBlock = db.prepare('INSERT INTO blocks VALUES (?, ?, ?, ?, ?, ?, ?)')
-  insBlock.run(sStone, 0x808080, null, 0, 0, 'minecraft:stone', null)
-  insBlock.run(sCobble, 0x777777, 0x999999, 0, 0, 'minecraft:cobblestone', 'minecraft:stone')
+  insert(db, 'blocks', sStone, 0x808080, null, 0, 0, 'minecraft:stone', null)
+  insert(db, 'blocks', sCobble, 0x777777, 0x999999, 0, 0, 'minecraft:cobblestone', 'minecraft:stone')
 
   // Structures
-  db.prepare('INSERT INTO structures VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+  insert(db, 'structures',
     sController,
     '[1]',
     3,
@@ -353,42 +375,43 @@ function buildSyntheticDb(dir: string, opts: { withZh?: boolean; withImages?: bo
     '[1,3,0,1]',
   )
   // Tooltips (with a UI-only line that TooltipTable filters out, plus shift & ctrl)
-  const insTip = db.prepare('INSERT INTO tooltips VALUES (?, ?, ?, ?)')
-  insTip.run(sController, 'en_US', 'plain', JSON.stringify(['Controller info', '长按 [G] 打开指南']))
-  insTip.run(sController, 'en_US', 'shift', JSON.stringify(['Structure: 2x2x1']))
-  insTip.run(sController, 'en_US', 'ctrl', JSON.stringify(['Ctrl details']))
+  insert(db, 'tooltips', sController, 'en_US', 'plain', JSON.stringify(['Controller info', '长按 [G] 打开指南']))
+  insert(db, 'tooltips', sController, 'en_US', 'shift', JSON.stringify(['Structure: 2x2x1']))
+  insert(db, 'tooltips', sController, 'en_US', 'ctrl', JSON.stringify(['Ctrl details']))
 
   // Carving
-  db.prepare('INSERT INTO carving_groups VALUES (?, ?)').run('marble', 'blockMarble')
-  db.prepare('INSERT INTO carving_members VALUES (?, ?)').run('marble', sMarble0)
-  db.prepare('INSERT INTO carving_members VALUES (?, ?)').run('marble', sMarble1)
+  insert(db, 'carving_groups', 'marble', 'blockMarble')
+  insert(db, 'carving_members', 'marble', sMarble0)
+  insert(db, 'carving_members', 'marble', sMarble1)
 
   // Quests
-  db.prepare('INSERT INTO quest_lines VALUES (?, ?, ?, ?)').run('1', 0, 'NORMAL', sStone)
-  db.prepare('INSERT INTO quest_line_text VALUES (?, ?, ?, ?, ?)').run('1', 'en_US', 'Chapter One', 'Begin here', 'pack')
-  if (opts.withZh) db.prepare('INSERT INTO quest_line_text VALUES (?, ?, ?, ?, ?)').run('1', 'zh_CN', '第一章', '从这里开始', 'translations')
-  db.prepare('INSERT INTO quests VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run('a', 1, 'NORMAL', 'AND', 'AND', null, 0, sStone)
-  db.prepare('INSERT INTO quest_text VALUES (?, ?, ?, ?, ?)').run('a', 'en_US', 'First Quest', 'Mine stone', 'pack')
-  if (opts.withZh) db.prepare('INSERT INTO quest_text VALUES (?, ?, ?, ?, ?)').run('a', 'zh_CN', '首个任务', '挖石头', 'translations')
-  db.prepare('INSERT INTO quest_line_members VALUES (?, ?, ?, ?, ?)').run('1', 'a', 0, 0, 0)
-  db.prepare('INSERT INTO quest_tasks VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run('a', 0, 'bq_standard:retrieval', 0, 0, 0, null, null, null, null, null)
-  db.prepare('INSERT INTO quest_task_items VALUES (?, ?, ?, ?, ?, ?, ?)').run('a', 0, 0, sStone, 4, null, null)
-  db.prepare('INSERT INTO quest_task_items VALUES (?, ?, ?, ?, ?, ?, ?)').run('a', 0, 1, fWater, 1000, null, null)
-  db.prepare('INSERT INTO quest_rewards VALUES (?, ?, ?, ?, ?, ?)').run('a', 0, 'bq_standard:item', null, null, null)
-  db.prepare('INSERT INTO quest_reward_items VALUES (?, ?, ?, ?, ?, ?, ?)').run('a', 0, 0, sReward, 2, null, null)
+  insert(db, 'quest_lines', '1', 0, 'NORMAL', sStone)
+  insert(db, 'quest_line_text', '1', 'en_US', 'Chapter One', 'Begin here', 'pack')
+  if (opts.withZh) insert(db, 'quest_line_text', '1', 'zh_CN', '第一章', '从这里开始', 'translations')
+  insert(db, 'quests', 'a', 1, 'NORMAL', 'AND', 'AND', null, 0, sStone)
+  insert(db, 'quest_text', 'a', 'en_US', 'First Quest', 'Mine stone', 'pack')
+  if (opts.withZh) insert(db, 'quest_text', 'a', 'zh_CN', '首个任务', '挖石头', 'translations')
+  insert(db, 'quest_line_members', '1', 'a', 0, 0, 0)
+  insert(db, 'quest_tasks', 'a', 0, 'bq_standard:retrieval', 0, 0, 0, null, null, null, null, null)
+  insert(db, 'quest_task_items', 'a', 0, 0, sStone, 4, null, null)
+  insert(db, 'quest_task_items', 'a', 0, 1, fWater, 1000, null, null)
+  insert(db, 'quest_rewards', 'a', 0, 'bq_standard:item', null, null, null)
+  insert(db, 'quest_reward_items', 'a', 0, 0, sReward, 2, null, null)
 
   // Guide
-  db.prepare('INSERT INTO guide_pages VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+  insert(db, 'guide_pages',
     'gtnh', 'index.md', 'en_US', 'Welcome', null, 0, null,
     JSON.stringify([{ id: 'minecraft:stone', meta: 0 }]), '[]', '[]', 'Author', '2026-01-01',
     '# Welcome\n\nSee <ItemLink id="minecraft:stone:0" />.', 'pack',
   )
+  db.exec('COMMIT')
   db.close()
 
   if (opts.withImages) {
     const img = new DatabaseSync(path.join(dir, 'images.sqlite'))
     img.exec(IMAGES_DDL)
-    img.prepare('INSERT INTO dataset VALUES (?, ?)').run('content_hash', 'img-hash-v1')
+    img.exec('BEGIN')
+    insert(img, 'dataset', 'content_hash', 'img-hash-v1')
     const stonePng = solidPng(32, 32, 128, 128, 128)
     const cobblePng = solidPng(32, 32, 90, 90, 90)
     // Animated 16x32 vertical strip (2 frames): frame 0 red, frame 1 green.
@@ -407,34 +430,31 @@ function buildSyntheticDb(dir: string, opts: { withZh?: boolean; withImages?: bo
     for (const [buf, w, h] of [[stonePng, 32, 32], [cobblePng, 32, 32], [animPng, 16, 32], [stoneTile, 16, 16]] as const) {
       insImg.run(sha256(buf), buf, w, h)
     }
-    img.prepare('INSERT INTO icons VALUES (?, ?, ?)').run('item', 'minecraft:stone@0', sha256(stonePng))
-    img.prepare('INSERT INTO icons VALUES (?, ?, ?)').run('item', 'minecraft:cobblestone@0', sha256(cobblePng))
-    img.prepare('INSERT INTO icons VALUES (?, ?, ?)').run('item', 'mod:tool@32767', sha256(stonePng))
-    img.prepare('INSERT INTO icons VALUES (?, ?, ?)').run('stack', 'TConstruct:pickaxe@0#aaaa1111bbbb2222', sha256(cobblePng))
-    img.prepare('INSERT INTO icons VALUES (?, ?, ?)').run('stack', 'TConstruct:pickaxe@0#cccc3333dddd4444', sha256(stonePng))
-    img.prepare('INSERT INTO icons VALUES (?, ?, ?)').run('stack', 'minecraft:stone@0#eeee5555ffff6666', sha256(cobblePng))
-    img.prepare('INSERT INTO block_textures VALUES (?, ?, ?)').run('minecraft:stone', sha256(stoneTile), 1)
-    img.prepare('INSERT INTO block_textures VALUES (?, ?, ?)').run('minecraft:cobblestone', sha256(animPng), 2)
+    insert(img, 'icons', 'item', 'minecraft:stone@0', sha256(stonePng))
+    insert(img, 'icons', 'item', 'minecraft:cobblestone@0', sha256(cobblePng))
+    insert(img, 'icons', 'item', 'mod:tool@32767', sha256(stonePng))
+    insert(img, 'icons', 'stack', 'TConstruct:pickaxe@0#aaaa1111bbbb2222', sha256(cobblePng))
+    insert(img, 'icons', 'stack', 'TConstruct:pickaxe@0#cccc3333dddd4444', sha256(stonePng))
+    insert(img, 'icons', 'stack', 'minecraft:stone@0#eeee5555ffff6666', sha256(cobblePng))
+    insert(img, 'block_textures', 'minecraft:stone', sha256(stoneTile), 1)
+    insert(img, 'block_textures', 'minecraft:cobblestone', sha256(animPng), 2)
+    img.exec('COMMIT')
     img.close()
   }
 }
 
 describe('SQLite PackData loader', () => {
-  it('validates application_id and user_version strictly', (t) => {
+  it('validates application_id and user_version strictly', () => {
     const tmp = tmpDir('sqlite-hdr-')
-    t.onTestFinished(tmp.cleanup)
 
-    const badApp = path.join(tmp.dir, 'bad-app.sqlite')
-    const d1 = new DatabaseSync(badApp)
-    d1.exec('PRAGMA application_id = 12345; PRAGMA user_version = 1;')
-    d1.close()
+    const withHeader = (name: string, app: number, version: number) => {
+      const file = path.join(tmp.dir, name)
+      change(file, (db) => db.exec(`PRAGMA application_id = ${app}; PRAGMA user_version = ${version};`))
+      return file
+    }
+    const badApp = withHeader('bad-app.sqlite', 12345, 1)
     assert.throws(() => openAlmanacDb(badApp), /application_id/)
-
-    const badVer = path.join(tmp.dir, 'bad-ver.sqlite')
-    const d2 = new DatabaseSync(badVer)
-    d2.exec(`PRAGMA application_id = ${ALMANAC_APP_ID}; PRAGMA user_version = 99;`)
-    d2.close()
-    assert.throws(() => openAlmanacDb(badVer), /user_version/)
+    assert.throws(() => openAlmanacDb(withHeader('bad-ver.sqlite', ALMANAC_APP_ID, 99)), /user_version/)
 
     const badDir = path.join(tmp.dir, 'bad-dir')
     fs.mkdirSync(badDir)
@@ -445,331 +465,283 @@ describe('SQLite PackData loader', () => {
     assert.match(logs.join('\n'), /application_id/)
   })
 
-  it('loads all domains, handles missing optional M8/M9 tables, and closes cleanly', (t) => {
+  it('loads all domains, handles missing optional M8/M9 tables, and closes cleanly', () => {
     const tmp = tmpDir('sqlite-all-')
-    t.onTestFinished(tmp.cleanup)
     buildSyntheticDb(tmp.dir, { withImages: true })
 
     const logs: string[] = []
-    const data = loadPackData(tmp.dir, (m) => logs.push(m))
-    try {
-      assert.equal(data.source, 'sqlite')
-      assert.equal(data.datasetInfo?.release, '2.9.3')
-      assert.match(logs.join('\n'), /release 2\.9\.3/)
-      assert.match(logs.join('\n'), /client\/tooltips=partial/)
-      assert.match(logs.join('\n'), /Truncated recipe categories \(1\): bw\.recipe\.BacteriaVat/)
+    const data = load(tmp.dir, (m) => logs.push(m))
+    assert.equal(data.source, 'sqlite')
+    assert.equal(data.datasetInfo?.release, '2.9.3')
+    assert.match(logs.join('\n'), /release 2\.9\.3/)
+    assert.match(logs.join('\n'), /client\/tooltips=partial/)
+    assert.match(logs.join('\n'), /Truncated recipe categories \(1\): bw\.recipe\.BacteriaVat/)
 
-      // Items + FTS5 search
-      assert.ok(data.items)
-      assert.equal(data.items.get('minecraft:stone', 0)?.name, 'Stone')
-      assert.equal(data.items.get('minecraft:stone', 0)?.en, undefined)
-      assert.deepEqual(data.items.get('gregtech:gt.metaitem.01', 11305)?.ores, ['ingotSteel'])
-      const searchHits = data.items.search('Steel Plate')
-      assert.equal(searchHits.hits[0]?.id, 'gregtech:gt.metaitem.01')
+    // Items + FTS5 search
+    assert.ok(data.items)
+    assert.equal(data.items.get('minecraft:stone', 0)?.name, 'Stone')
+    assert.equal(data.items.get('minecraft:stone', 0)?.en, undefined)
+    assert.deepEqual(data.items.get('gregtech:gt.metaitem.01', 11305)?.ores, ['ingotSteel'])
+    const searchHits = data.items.search('Steel Plate')
+    assert.equal(searchHits.hits[0]?.id, 'gregtech:gt.metaitem.01')
 
-      // Fluids
-      assert.equal(data.fluids?.get('water')?.name, 'Water')
-      assert.equal(data.fluids?.get('plasma.helium')?.name, 'Helium Plasma')
+    // Fluids
+    assert.equal(data.fluids?.get('water')?.name, 'Water')
+    assert.equal(data.fluids?.get('plasma.helium')?.name, 'Helium Plasma')
 
-      // Blocks
-      assert.ok(data.blocks)
-      const stoneBlock = data.blocks.find((b) => b.id === 'minecraft:stone' && b.meta === 0)
-      assert.deepEqual(stoneBlock?.color, [0x80, 0x80, 0x80])
-      const cobbleBlock = data.blocks.find((b) => b.id === 'minecraft:cobblestone' && b.meta === 0)
-      assert.deepEqual(cobbleBlock?.top, [0x99, 0x99, 0x99])
-      assert.equal(cobbleBlock?.texTop, 'minecraft:stone')
+    // Blocks
+    assert.ok(data.blocks)
+    const stoneBlock = data.blocks.find((b) => b.id === 'minecraft:stone' && b.meta === 0)
+    assert.deepEqual(stoneBlock?.color, [0x80, 0x80, 0x80])
+    const cobbleBlock = data.blocks.find((b) => b.id === 'minecraft:cobblestone' && b.meta === 0)
+    has(cobbleBlock, { top: [0x99, 0x99, 0x99], texTop: 'minecraft:stone' })
 
-      // Structures + tooltips
-      const ebf = data.structures?.get('gregtech:gt.blockmachines', 1000)
-      assert.ok(ebf)
-      assert.equal(ebf.name, 'Electric Blast Furnace')
-      assert.deepEqual(ebf.info, ['Controller info', '长按 [G] 打开指南'])
-      assert.deepEqual(ebf.structureInfo, ['Structure: 2x2x1'])
-      const tip = data.tooltips?.get('gregtech:gt.blockmachines', 1000)
-      assert.deepEqual(tip?.tip, ['Controller info'])
-      assert.deepEqual(tip?.shift, ['Structure: 2x2x1'])
-      assert.deepEqual(tip?.ctrl, ['Ctrl details'])
+    // Structures + tooltips
+    const ebf = data.structures?.get('gregtech:gt.blockmachines', 1000)
+    assert.ok(ebf)
+    has(ebf, { name: 'Electric Blast Furnace', info: ['Controller info', '长按 [G] 打开指南'], structureInfo: ['Structure: 2x2x1'] })
+    const tip = data.tooltips?.get('gregtech:gt.blockmachines', 1000)
+    has(tip, { tip: ['Controller info'], shift: ['Structure: 2x2x1'], ctrl: ['Ctrl details'] })
 
-      // Carving
-      assert.equal(data.carving?.between({ id: 'chisel:marble', meta: 0 }, { id: 'chisel:marble', meta: 1 })?.group, 'marble')
+    // Carving
+    assert.equal(data.carving?.between({ id: 'chisel:marble', meta: 0 }, { id: 'chisel:marble', meta: 1 })?.group, 'marble')
 
-      // Quests (bq_standard: prefix stripped, fluids split from items)
-      const q = data.quests?.get('a')
-      assert.ok(q)
-      assert.equal(q.name, 'First Quest')
-      assert.equal(q.tasks[0]?.type, 'retrieval')
-      assert.equal(q.tasks[0]?.consume, false)
-      assert.deepEqual(q.tasks[0]?.items, [{ id: 'minecraft:stone', meta: 0, count: 4 }])
-      assert.deepEqual(q.tasks[0]?.fluids, [{ fluid: 'water', mb: 1000 }])
-      assert.equal(q.rewards[0]?.type, 'item')
+    // Quests (bq_standard: prefix stripped, fluids split from items)
+    const q = data.quests?.get('a')
+    assert.ok(q)
+    assert.equal(q.name, 'First Quest')
+    has(q.tasks[0], { type: 'retrieval', consume: false, items: [{ id: 'minecraft:stone', meta: 0, count: 4 }], fluids: [{ fluid: 'water', mb: 1000 }] })
+    assert.equal(q.rewards[0]?.type, 'item')
 
-      // Guide
-      const page = data.guide?.get('gtnh:index.md')
-      assert.ok(page)
-      assert.match(data.guide!.render(page).text, /Stone \[minecraft:stone\/0\]/)
+    // Guide
+    const page = data.guide?.get('gtnh:index.md')
+    assert.ok(page)
+    assert.match(data.guide!.render(page).text, /Stone \[minecraft:stone\/0\]/)
 
-      // Recipes: choice, non-consumed, chance, slot NBT, display_only, hidden, vending, ore
-      const recipes = data.recipes!
-      assert.equal(recipes.isSqlite, true)
-      assert.equal(recipes.size, 10)
-      assert.equal(recipes.fake, 1)
-      assert.equal(recipes.isSourceCurrent(), true)
-      assert.equal(recipes.refOfKey('key-macerator-001'), 1)
+    // Recipes: choice, non-consumed, chance, slot NBT, display_only, hidden, vending, ore
+    const recipes = data.recipes!
+    has(recipes, { isSqlite: true, size: 10, fake: 1 })
+    assert.equal(recipes.isSourceCurrent(), true)
+    assert.equal(recipes.refOfKey('key-macerator-001'), 1)
 
-      const mac = recipes.getByKey('key-macerator-001')!
-      assert.equal(mac.fake, true)
-      assert.equal(mac.in[0]?.kind, 'any')
-      assert.equal(mac.in[1]?.kind === 'item' ? mac.in[1].n : -1, 0)
-      assert.equal(mac.out[0]?.chance, 0.25)
+    const mac = recipes.getByKey('key-macerator-001')!
+    assert.equal(mac.fake, true)
+    assert.equal(mac.in[0]?.kind, 'any')
+    assert.equal(mac.in[1]?.kind === 'item' ? mac.in[1].n : -1, 0)
+    assert.equal(mac.out[0]?.chance, 0.25)
 
-      // usesOf traverses choice_members and ore_members and stacks
-      assert.ok(recipes.usesOf('minecraft:stone', 0).includes(1))
-      assert.ok(recipes.usesOf('minecraft:cobblestone', 0).includes(1))
-      assert.ok(recipes.usesOf('gregtech:gt.metaitem.01', 11305, ['ingotSteel']).includes(4))
-      assert.ok(recipes.usesOf('bartworks:BioLabParts', 0).includes(3))
-      assert.ok(recipes.usesOf('bartworks:BioLabParts', 0).includes(6))
-      assert.ok(recipes.makesOf('minecraft:sand', 0).includes(1))
-      // Vending machine uses side='other' as output
-      assert.ok(recipes.makesOf('minecraft:bread', 0).includes(5))
-      // Hidden recipes stay out of every lookup but resolve by ref and key
-      assert.equal(recipes.usesOf('minecraft:stone', 0).includes(7), false)
-      assert.equal(recipes.makesOf('minecraft:sand', 0).includes(7), false)
-      assert.equal(recipes.get(7)?.hidden, true)
-      assert.equal(recipes.getByKey('key-hidden-0001')?.ref, 7)
-      // Fluids
-      assert.deepEqual(recipes.usesFluid('water'), [2, 3, 8])
-      assert.deepEqual(recipes.usesFluid('binnie.growthmedium'), [8])
-      const solder = recipes.get(8)!
-      assert.deepEqual(solder.fin, [{
-        f: 'binnie.growthmedium', name: 'Growth Medium', mb: 72,
-        alt: [{ f: 'binnie.growthmedium', name: 'Growth Medium', mb: 72 }, { f: 'water', name: 'Water', mb: 144 }],
-      }])
-      const nm = namer(data.items, data.fluids)
-      assert.match(recipeLine(solder, nm), /72 mB Growth Medium or 144 mB Water \(fluid\)/)
-      assert.equal(nm.fluidHas(solder.fin[0]!, 'water'), true)
-      assert.deepEqual((recipeData(solder, nm).fluidsIn as { alt?: unknown }[])[0]?.alt, [
-        { fluid: 'binnie.growthmedium', name: 'Growth Medium', mb: 72 },
-        { fluid: 'water', name: 'Water', mb: 144 },
-      ])
-      assert.deepEqual(processPlan(solder, 2).fluids[0]?.alt?.map((c) => c.mb), [144, 288])
-      assert.ok(describeRecipes(data, [8]).recipes[0]?.issues.some((i) => i.code === 'FLUID_ALTERNATIVES' && /144 mB water/.test(i.message)))
-      assert.deepEqual(recipes.makesFluid('plasma.helium'), [2])
-      // Product slots that list items: one of several, any meta of one, the same kind as the ingredient
-      const either = recipes.get(9)!
-      assert.deepEqual(either.out, [{ id: 'chisel:marble', meta: 0, n: 1, alt: [['chisel:marble', 0], ['chisel:marble', 1]] }])
-      assert.deepEqual(recipes.makesOf('chisel:marble', 1), [9])
-      assert.match(recipeLine(either, nm), /→ 1× one of 2 items: Marble \/ Pillar Marble \(the book does not say which\)/)
-      assert.deepEqual((recipeData(either, nm).out as { any?: unknown }[])[0]?.any, ['chisel:marble', 'chisel:marble/1'])
-      assert.deepEqual(processPlan(either, 1).expect, [])
-      assert.ok(describeRecipes(data, [9]).recipes[0]?.issues.some((i) => i.code === 'UNSUPPORTED_OUTPUT_VARIANTS'))
-      const wild = recipes.get(10)!
-      assert.deepEqual(wild.out, [{ id: 'mod:tool', meta: 32767, n: 1 }])
-      assert.deepEqual(recipes.makesOf('mod:tool', 0), [10])
-      assert.deepEqual(recipes.makesOf('mod:tool', 5), [10])
-      assert.deepEqual(recipes.usesOf('mod:tool', 5), [9])
-      assert.deepEqual(processPlan(wild, 2).expect, [{ id: 'mod:tool', count: 2 }])
-      const same = recipes.get(11)!
-      assert.equal(same.out[0]?.sameAsInput, true)
-      assert.equal(same.out[0]?.alt, undefined)
-      assert.match(recipeLine(same, nm), /Culture \(the same kind as the one put in\)/)
-      // performedBy
-      const perf = recipes.performedBy('gregtech:gt.blockmachines', 301)
-      assert.equal(perf.length, 1)
-      assert.deepEqual(perf[0]?.refs, [1, 8])
+    // usesOf traverses choice_members and ore_members and stacks
+    assert.ok(recipes.usesOf('minecraft:stone', 0).includes(1))
+    assert.ok(recipes.usesOf('minecraft:cobblestone', 0).includes(1))
+    assert.ok(recipes.usesOf('gregtech:gt.metaitem.01', 11305, ['ingotSteel']).includes(4))
+    assert.ok(recipes.usesOf('bartworks:BioLabParts', 0).includes(3))
+    assert.ok(recipes.usesOf('bartworks:BioLabParts', 0).includes(6))
+    assert.ok(recipes.makesOf('minecraft:sand', 0).includes(1))
+    // Vending machine uses side='other' as output
+    assert.ok(recipes.makesOf('minecraft:bread', 0).includes(5))
+    // Hidden recipes stay out of every lookup but resolve by ref and key
+    assert.equal(recipes.usesOf('minecraft:stone', 0).includes(7), false)
+    assert.equal(recipes.makesOf('minecraft:sand', 0).includes(7), false)
+    assert.equal(recipes.get(7)?.hidden, true)
+    assert.equal(recipes.getByKey('key-hidden-0001')?.ref, 7)
+    // Fluids
+    assert.deepEqual(recipes.usesFluid('water'), [2, 3, 8])
+    assert.deepEqual(recipes.usesFluid('binnie.growthmedium'), [8])
+    const solder = recipes.get(8)!
+    assert.deepEqual(solder.fin, [{
+      f: 'binnie.growthmedium', name: 'Growth Medium', mb: 72,
+      alt: [{ f: 'binnie.growthmedium', name: 'Growth Medium', mb: 72 }, { f: 'water', name: 'Water', mb: 144 }],
+    }])
+    const nm = namer(data.items, data.fluids)
+    assert.match(recipeLine(solder, nm), /72 mB Growth Medium or 144 mB Water \(fluid\)/)
+    assert.equal(nm.fluidHas(solder.fin[0]!, 'water'), true)
+    assert.deepEqual((recipeData(solder, nm).fluidsIn as { alt?: unknown }[])[0]?.alt, [
+      { fluid: 'binnie.growthmedium', name: 'Growth Medium', mb: 72 },
+      { fluid: 'water', name: 'Water', mb: 144 },
+    ])
+    assert.deepEqual(processPlan(solder, 2).fluids[0]?.alt?.map((c) => c.mb), [144, 288])
+    assert.ok(describeRecipes(data, [8]).recipes[0]?.issues.some((i) => i.code === 'FLUID_ALTERNATIVES' && /144 mB water/.test(i.message)))
+    assert.deepEqual(recipes.makesFluid('plasma.helium'), [2])
+    // Product slots that list items: one of several, any meta of one, the same kind as the ingredient
+    const either = recipes.get(9)!
+    assert.deepEqual(either.out, [{ id: 'chisel:marble', meta: 0, n: 1, alt: [['chisel:marble', 0], ['chisel:marble', 1]] }])
+    assert.deepEqual(recipes.makesOf('chisel:marble', 1), [9])
+    assert.match(recipeLine(either, nm), /→ 1× one of 2 items: Marble \/ Pillar Marble \(the book does not say which\)/)
+    assert.deepEqual((recipeData(either, nm).out as { any?: unknown }[])[0]?.any, ['chisel:marble', 'chisel:marble/1'])
+    assert.deepEqual(processPlan(either, 1).expect, [])
+    assert.ok(describeRecipes(data, [9]).recipes[0]?.issues.some((i) => i.code === 'UNSUPPORTED_OUTPUT_VARIANTS'))
+    const wild = recipes.get(10)!
+    assert.deepEqual(wild.out, [{ id: 'mod:tool', meta: 32767, n: 1 }])
+    assert.deepEqual(recipes.makesOf('mod:tool', 0), [10])
+    assert.deepEqual(recipes.makesOf('mod:tool', 5), [10])
+    assert.deepEqual(recipes.usesOf('mod:tool', 5), [9])
+    assert.deepEqual(processPlan(wild, 2).expect, [{ id: 'mod:tool', count: 2 }])
+    const same = recipes.get(11)!
+    has(same.out[0], { sameAsInput: true, alt: undefined })
+    assert.match(recipeLine(same, nm), /Culture \(the same kind as the one put in\)/)
+    // performedBy
+    const perf = recipes.performedBy('gregtech:gt.blockmachines', 301)
+    assert.equal(perf.length, 1)
+    assert.deepEqual(perf[0]?.refs, [1, 8])
 
-      // images.sqlite: block_textures (with bare minecraft: alias + animated frame 0)
-      assert.ok(data.textures)
-      assert.ok(data.textures.tiles.has('minecraft:stone'))
-      assert.ok(data.textures.tiles.has('stone'))
-      assert.ok(data.textures.tiles.has('minecraft:cobblestone'))
-      const atlasPng = data.textures.readPng!()
-      assert.equal(atlasPng.readUInt32BE(0), 0x89504e47)
-      // Verify frame 0 of cobblestone (red) was extracted into the atlas
-      const cobbleIdx = data.textures.tiles.get('minecraft:cobblestone')!
-      const atlasRgba = decodePngTopTile(atlasPng, data.textures.columns * data.textures.tile)
-      const pxX = (cobbleIdx % data.textures.columns) * 16
-      const pxY = Math.floor(cobbleIdx / data.textures.columns) * 16
-      const off = (pxY * data.textures.columns * 16 + pxX) * 4
-      assert.equal(atlasRgba[off], 255)
-      assert.equal(atlasRgba[off + 1], 0)
+    // images.sqlite: block_textures (with bare minecraft: alias + animated frame 0)
+    assert.ok(data.textures)
+    assert.ok(data.textures.tiles.has('minecraft:stone'))
+    assert.ok(data.textures.tiles.has('stone'))
+    assert.ok(data.textures.tiles.has('minecraft:cobblestone'))
+    const atlasPng = data.textures.readPng!()
+    assert.equal(atlasPng.readUInt32BE(0), 0x89504e47)
+    // Verify frame 0 of cobblestone (red) was extracted into the atlas
+    const cobbleIdx = data.textures.tiles.get('minecraft:cobblestone')!
+    const atlasRgba = decodePngTopTile(atlasPng, data.textures.columns * data.textures.tile)
+    const pxX = (cobbleIdx % data.textures.columns) * 16
+    const pxY = Math.floor(cobbleIdx / data.textures.columns) * 16
+    const off = (pxY * data.textures.columns * 16 + pxX) * 4
+    assert.equal(atlasRgba[off], 255)
+    assert.equal(atlasRgba[off + 1], 0)
 
-      // images.sqlite: icons (3 item + 1 stack-only fallback)
-      assert.ok(data.icons)
-      assert.equal(data.icons.count, 4)
-      assert.equal(itemIconsStillValid(data.icons), true)
-      assert.equal(data.icons.indexOf('minecraft:stone', 37), data.icons.indexOf('minecraft:stone', 0))
-      assert.equal(data.icons.indexOf('mod:tool', 5), data.icons.indexOf('mod:tool', 32767))
-      const sheet0 = data.icons.readSheet!(0)
-      assert.ok(sheet0 && sheet0.readUInt32BE(0) === 0x89504e47)
+    // images.sqlite: icons (3 item + 1 stack-only fallback)
+    assert.ok(data.icons)
+    assert.equal(data.icons.count, 4)
+    assert.equal(itemIconsStillValid(data.icons), true)
+    assert.equal(data.icons.indexOf('minecraft:stone', 37), data.icons.indexOf('minecraft:stone', 0))
+    assert.equal(data.icons.indexOf('mod:tool', 5), data.icons.indexOf('mod:tool', 32767))
+    const sheet0 = data.icons.readSheet!(0)
+    assert.ok(sheet0 && sheet0.readUInt32BE(0) === 0x89504e47)
 
-      // Standalone loadItemIcons(dir) also supports images.sqlite
-      const standalone = loadItemIcons(tmp.dir)
-      assert.ok(standalone)
-      assert.equal(standalone.count, 4)
-      standalone.close?.()
-    } finally {
-      data.close?.()
-    }
+    // Standalone loadItemIcons(dir) also supports images.sqlite
+    const standalone = loadItemIcons(tmp.dir)
+    assert.ok(standalone)
+    assert.equal(standalone.count, 4)
+    standalone.close?.()
 
+    data.close?.()
     assert.equal(data.recipes?.isSourceCurrent(), false)
     assert.equal(data.recipes?.get(1), undefined)
   })
 
-  it('leaves out the registry families whose recipes the NEI pages already list', (t) => {
+  it('leaves out the registry families whose recipes the NEI pages already list', () => {
     const tmp = tmpDir('sqlite-twins-')
-    t.onTestFinished(tmp.cleanup)
     buildSyntheticDb(tmp.dir)
     const read = () => {
-      const data = loadPackData(tmp.dir, () => {})
-      try {
-        const book = data.recipes!
-        return {
-          size: book.size,
-          fake: book.fake,
-          counts: book.counts,
-          handlers: book.handlers.map((h) => h.key),
-          makes: book.makesOf('gregtech:gt.metaitem.01', 17305),
-          uses: book.usesOf('minecraft:stone', 0),
-          twins: [900, 901, 902, 903].map((ref) => [book.get(ref), book.refOfKey(`key-twin-${ref}`), book.getByKey(`key-twin-${ref}`), book.handlerOfRecipe(ref)]),
-        }
-      } finally {
-        data.close?.()
+      const book = load(tmp.dir).recipes!
+      return {
+        size: book.size,
+        fake: book.fake,
+        counts: book.counts,
+        handlers: book.handlers.map((h) => h.key),
+        makes: book.makesOf('gregtech:gt.metaitem.01', 17305),
+        uses: book.usesOf('minecraft:stone', 0),
+        twins: [900, 901, 902, 903].map((ref) => [book.get(ref), book.refOfKey(`key-${ref}`), book.getByKey(`key-${ref}`), book.handlerOfRecipe(ref)]),
       }
     }
     const before = read()
     assert.ok(before.makes.length > 0 && before.uses.length > 0)
 
-    const db = new DatabaseSync(path.join(tmp.dir, 'data.sqlite'))
-    const subject = (kind: string, key: string) => (db.prepare('SELECT id FROM subjects WHERE kind = ? AND key = ?').get(kind, key) as { id: number }).id
-    const [stone, plate] = [subject('item', 'minecraft:stone@0'), subject('item', 'gregtech:gt.metaitem.01@17305')]
-    for (const [i, family] of ['thaumcraft', 'bees', 'crops', 'mobs'].entries()) {
-      const ref = 900 + i
-      db.prepare("INSERT INTO subjects (id, kind, key) VALUES (?, 'category', ?)").run(90_000 + i, `${family}:page`)
-      db.prepare('INSERT INTO categories VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(90_000 + i, `${family}:page`, 'registry', family, family, null, 0, 'registry', 0, 1)
-      db.prepare('INSERT INTO recipes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(ref, `key-twin-${ref}`, 90_000 + i, null, null, null, null, null, null, 1, 1, 0, null)
-      db.prepare('INSERT INTO slots VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(ref, 'in', 0, stone, 1, 1, null, null)
-      db.prepare('INSERT INTO slots VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(ref, 'out', 0, plate, 1, 1, null, null)
-    }
-    db.close()
+    addRecipes(tmp.dir, ['thaumcraft', 'bees', 'crops', 'mobs'].map((family, i) => ({
+      id: 900 + i, category: `${family}:page`, family, displayOnly: true, slots: [{ side: 'in', key: 'minecraft:stone@0' }, { side: 'out', key: 'gregtech:gt.metaitem.01@17305' }],
+    })))
     assert.deepEqual(read(), before)
   })
 
-  it('gives a recipe\'s NEI page and the game\'s order of its outputs where the build records them', (t) => {
+  it('gives a recipe\'s NEI page and the game\'s order of its outputs where the build records them', () => {
     const tmp = tmpDir('sqlite-game-page-')
-    t.onTestFinished(tmp.cleanup)
     buildSyntheticDb(tmp.dir)
-    const page = (key: string) => {
-      const data = loadPackData(tmp.dir, () => {})
-      try { return data.recipes!.gamePage(key) } finally { data.close?.() }
-    }
+    const page = (key: string) => load(tmp.dir).recipes!.gamePage(key)
     assert.deepEqual(page('key-macerator-001'), {}, 'a build without the table and the column records neither')
     assert.equal(page('no-such-key'), undefined)
 
-    const db = new DatabaseSync(path.join(tmp.dir, 'data.sqlite'))
-    db.exec('CREATE TABLE gt_recipe_categories (recipe INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY (recipe, name)) STRICT, WITHOUT ROWID; ALTER TABLE slots ADD COLUMN position INTEGER')
-    db.prepare('INSERT INTO gt_recipe_categories VALUES (?, ?)').run(1, 'gt.recipe.category.macerator_recycling')
-    db.prepare("UPDATE slots SET position = slot WHERE recipe IN (1, 2) AND side = 'out'").run()
-    db.close()
+    changeData(tmp.dir, (db) => {
+      db.exec('CREATE TABLE gt_recipe_categories (recipe INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY (recipe, name)) STRICT, WITHOUT ROWID; ALTER TABLE slots ADD COLUMN position INTEGER')
+      insert(db, 'gt_recipe_categories', 1, 'gt.recipe.category.macerator_recycling')
+      db.exec("UPDATE slots SET position = slot WHERE recipe IN (1, 2) AND side = 'out'")
+    })
     assert.deepEqual(page('key-macerator-001'), { category: 'gt.recipe.category.macerator_recycling', out: [0], fout: [] })
     assert.deepEqual(page('key-fusion-0001'), { category: null, out: [], fout: [0] }, 'no page of its own, and a fluid output')
     assert.deepEqual(page('key-vat-0000001'), { category: null, out: [], fout: [null] }, 'an order the game does not keep')
   })
 
   /** Adds recipes with their category, items and stacks to a synthetic database. */
-  function addRecipes(dir: string, rows: { id: number; category: string; family?: string; handlerClass?: string; native?: string; natural?: string; eut?: number; ticks?: number; width?: number; extra?: object
+  function addRecipes(dir: string, rows: { id: number; category: string; family?: string; handlerClass?: string; native?: string; natural?: string; eut?: number; ticks?: number; width?: number; displayOnly?: boolean; extra?: object
     slots: { side: string; kind?: string; key: string; amount?: number; kept?: boolean; chance?: number; nbt?: object; name?: string }[] }[]) {
-    const db = new DatabaseSync(path.join(dir, 'data.sqlite'))
-    let next = 91_000
-    const subject = (kind: string, key: string): number => {
-      const known = db.prepare('SELECT id FROM subjects WHERE kind = ? AND key = ?').get(kind, key) as { id: number } | undefined
-      if (known) return known.id
-      db.prepare('INSERT INTO subjects (id, kind, key) VALUES (?, ?, ?)').run(++next, kind, key)
-      return next
-    }
-    for (const r of rows) {
-      const isNew = !db.prepare("SELECT 1 FROM subjects WHERE kind = 'category' AND key = ?").get(r.category)
-      const category = subject('category', r.category)
-      if (isNew) db.prepare('INSERT INTO categories VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(category, r.native ?? r.category, r.handlerClass ? 'nei' : 'registry', r.family ?? 'minecraft', r.family ?? 'minecraft', r.handlerClass ?? null, 0, 'registry', 0, 1)
-      db.prepare('INSERT INTO recipes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(r.id, `key-${r.id}`, category, r.natural ?? null, r.eut ?? null, r.ticks ?? null, null, r.width ?? null, r.width ?? null, 1, 0, 0, r.extra ? JSON.stringify(r.extra) : null)
-      r.slots.forEach((slot, index) => {
-        const id = subject(slot.kind ?? 'item', slot.key)
-        if (slot.kind === 'stack') {
-          db.prepare('INSERT INTO stacks (subject, item, nbt) VALUES (?, ?, ?)').run(id, subject('item', slot.key.slice(0, slot.key.indexOf('#'))), JSON.stringify(slot.nbt))
-          if (slot.name) db.prepare("INSERT INTO names (subject, lang, name, source) VALUES (?, 'en_US', ?, 'game')").run(id, slot.name)
-        }
-        db.prepare('INSERT INTO slots VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(r.id, slot.side, index, id, slot.amount ?? 1, slot.kept ? 0 : 1, slot.chance ?? null, null)
-      })
-    }
-    db.close()
+    changeData(dir, (db) => {
+      let next = 91_000
+      const subject = (kind: string, key: string): number => {
+        const known = db.prepare('SELECT id FROM subjects WHERE kind = ? AND key = ?').get(kind, key) as { id: number } | undefined
+        if (known) return known.id
+        insert(db, 'subjects', ++next, kind, key)
+        return next
+      }
+      for (const r of rows) {
+        const isNew = !db.prepare("SELECT 1 FROM subjects WHERE kind = 'category' AND key = ?").get(r.category)
+        const category = subject('category', r.category)
+        if (isNew) insert(db, 'categories', category, r.native ?? r.category, r.handlerClass ? 'nei' : 'registry', r.family ?? 'minecraft', r.family ?? 'minecraft', r.handlerClass ?? null, 0, 'registry', 0, 1)
+        insert(db, 'recipes', r.id, `key-${r.id}`, category, r.natural ?? null, r.eut ?? null, r.ticks ?? null, null, r.width ?? null, r.width ?? null, 1, r.displayOnly ? 1 : 0, 0, r.extra ? JSON.stringify(r.extra) : null)
+        r.slots.forEach((slot, index) => {
+          const id = subject(slot.kind ?? 'item', slot.key)
+          if (slot.kind === 'stack') {
+            insert(db, 'stacks', id, subject('item', slot.key.slice(0, slot.key.indexOf('#'))), JSON.stringify(slot.nbt))
+            if (slot.name) insert(db, 'names', id, 'en_US', slot.name, 'game')
+          }
+          insert(db, 'slots', r.id, slot.side, index, id, slot.amount ?? 1, slot.kept ? 0 : 1, slot.chance ?? null, null)
+        })
+      }
+    })
   }
+  const withRecipes = (rows: Parameters<typeof addRecipes>[1]) => dataset({}, (dir) => addRecipes(dir, rows))
   const errors = (result: { issues: { severity: string; code: string }[] }) => result.issues.filter((i) => i.severity === 'error').map((i) => i.code)
   const planOf = (d: DescribedRecipe, patch: object = {}) => ({ schemaVersion: 1, id: 'p', name: 'p', recipes: [d.recipe], nodes: [{ ...d.nodeTemplate, ...patch }], storages: [], edges: [], fuelProfiles: [] })
 
-  it('lays a shaped recipe out by its own width, and leaves a shapeless one to the free cells', (t) => {
-    const tmp = tmpDir('sqlite-shape-')
-    t.onTestFinished(tmp.cleanup)
-    buildSyntheticDb(tmp.dir)
+  it('lays a shaped recipe out by its own width, and leaves a shapeless one to the free cells', () => {
     const stone = { side: 'in', key: 'minecraft:stone@0' }
     const out = { side: 'out', key: 'minecraft:slab@0' }
-    addRecipes(tmp.dir, [
+    const data = withRecipes([
       { id: 710, category: 'minecraft:crafting', width: 1, slots: [stone, stone, { side: 'in', kind: 'ore', key: 'craftingToolSaw' }, out] },
       { id: 711, category: 'minecraft:crafting', width: 2, slots: [stone, stone, stone, stone, out] },
       { id: 712, category: 'minecraft:crafting', width: 3, slots: [stone, stone, stone, stone, out] },
       { id: 713, category: 'minecraft:crafting', slots: [stone, stone, stone, out] },
     ])
-    const data = loadPackData(tmp.dir, () => {})
-    try {
-      const cells = (ref: number) => craftGrid(data.recipes!.get(ref)!).flatMap((c, n) => (c === null ? [] : [n]))
-      assert.deepEqual(cells(710), [0, 3, 6], 'one wide: a column')
-      assert.deepEqual(cells(711), [0, 1, 3, 4], 'two wide: a 2×2')
-      assert.deepEqual(cells(712), [0, 1, 2, 3], 'three wide: the slot is the cell')
-      assert.deepEqual(cells(713), [0, 1, 3], 'shapeless: the free cells in turn, a 2×2 first')
-    } finally { data.close?.() }
+    const cells = (ref: number) => craftGrid(data.recipes!.get(ref)!).flatMap((c, n) => (c === null ? [] : [n]))
+    assert.deepEqual(cells(710), [0, 3, 6], 'one wide: a column')
+    assert.deepEqual(cells(711), [0, 1, 3, 4], 'two wide: a 2×2')
+    assert.deepEqual(cells(712), [0, 1, 2, 3], 'three wide: the slot is the cell')
+    assert.deepEqual(cells(713), [0, 1, 3], 'shapeless: the free cells in turn, a 2×2 first')
   })
 
-  it('plans crafting and furnace recipes, which carry no time of their own', (t) => {
-    const tmp = tmpDir('sqlite-craft-')
-    t.onTestFinished(tmp.cleanup)
-    buildSyntheticDb(tmp.dir)
-    addRecipes(tmp.dir, [
+  it('plans crafting and furnace recipes, which carry no time of their own', () => {
+    const data = withRecipes([
       { id: 700, category: 'minecraft:crafting', width: 3, slots: [{ side: 'in', key: 'minecraft:stone@0' }, { side: 'in', kind: 'ore', key: 'craftingToolSaw' }, { side: 'out', key: 'minecraft:slab@0', amount: 2 }] },
       { id: 701, category: 'minecraft:crafting', slots: [{ side: 'in', key: 'minecraft:stone@0' }, { side: 'out', key: 'minecraft:button@0' }] },
       { id: 702, category: 'minecraft:smelting', slots: [{ side: 'in', key: 'minecraft:cobblestone@0' }, { side: 'out', key: 'minecraft:stone@0' }] },
     ])
-    const data = loadPackData(tmp.dir, () => {})
-    try {
-      const [shaped, shapeless, smelt] = describeRecipes(data, [700, 701, 702]).recipes as [DescribedRecipe, DescribedRecipe, DescribedRecipe]
-      assert.deepEqual([shaped, shapeless, smelt].map((d) => [errors(d), d.recipe.machineType]), [[[], 'Shaped Crafting'], [[], 'Shapeless Crafting'], [[], 'Furnace']])
-      assert.deepEqual(shaped.recipe.inputs.map((i) => i.consumed), [true, false])
-      assert.ok(shaped.issues.some((i) => i.code === 'CRAFTING_TOOLS') && !shapeless.issues.some((i) => i.code === 'CRAFTING_TOOLS'))
-      assert.ok(shaped.issues.some((i) => i.code === 'CRAFTING_MACHINE_CHOICE'))
-      assert.deepEqual([shaped.nodeTemplate.machineHandlerId, shaped.nodeTemplate.overclockTier], ['auto-workbench', 'LV'])
+    const [shaped, shapeless, smelt] = describeRecipes(data, [700, 701, 702]).recipes as [DescribedRecipe, DescribedRecipe, DescribedRecipe]
+    assert.deepEqual([shaped, shapeless, smelt].map((d) => [errors(d), d.recipe.machineType]), [[[], 'Shaped Crafting'], [[], 'Shapeless Crafting'], [[], 'Furnace']])
+    assert.deepEqual(shaped.recipe.inputs.map((i) => i.consumed), [true, false])
+    assert.ok(shaped.issues.some((i) => i.code === 'CRAFTING_TOOLS') && !shapeless.issues.some((i) => i.code === 'CRAFTING_TOOLS'))
+    assert.ok(shaped.issues.some((i) => i.code === 'CRAFTING_MACHINE_CHOICE'))
+    assert.deepEqual([shaped.nodeTemplate.machineHandlerId, shaped.nodeTemplate.overclockTier], ['auto-workbench', 'LV'])
 
-      const byHand = describeRecipes(data, [700], { machineHandlerId: 'shaped-crafting' }).recipes[0] as DescribedRecipe
-      assert.ok(byHand.issues.some((i) => i.code === 'HAND_CRAFTING_RATE') && !byHand.issues.some((i) => i.code === 'CRAFTING_MACHINE_CHOICE'))
-      assert.deepEqual(errors(prepareProject(data, planOf(byHand))), [])
-      assert.ok(prepareProject(data, planOf(byHand)).issues.some((i) => i.code === 'HAND_CRAFTING_RATE'))
-      assert.ok(!prepareProject(data, planOf(shaped)).issues.some((i) => i.code === 'HAND_CRAFTING_RATE'))
+    const byHand = describeRecipes(data, [700], { machineHandlerId: 'shaped-crafting' }).recipes[0] as DescribedRecipe
+    assert.ok(byHand.issues.some((i) => i.code === 'HAND_CRAFTING_RATE') && !byHand.issues.some((i) => i.code === 'CRAFTING_MACHINE_CHOICE'))
+    assert.deepEqual(errors(prepareProject(data, planOf(byHand))), [])
+    assert.ok(prepareProject(data, planOf(byHand)).issues.some((i) => i.code === 'HAND_CRAFTING_RATE'))
+    assert.ok(!prepareProject(data, planOf(shaped)).issues.some((i) => i.code === 'HAND_CRAFTING_RATE'))
 
-      assert.deepEqual([smelt.recipe.durationTicks, smelt.recipe.eut, smelt.nodeTemplate.overclockTier], [200, 0, 'NONE'])
-      assert.deepEqual(errors(prepareProject(data, planOf(smelt))), [])
-      assert.deepEqual(errors(prepareProject(data, planOf(smelt, { machineHandlerId: 'electric-furnace' }))), ['INVALID_MACHINE_TIER'])
-      const handler = (id: string) => smelt.machineOptions.find((o) => o.handler.id === id)
-      assert.deepEqual([handler('electric-furnace')?.handler.durationTicks, handler('electric-furnace')?.handler.eut], [128, 4])
-      assert.deepEqual([handler('multi-smelter')?.handler.durationTicks, handler('multi-smelter')?.handler.eut, handler('multi-smelter')?.supported], [128, 4, true])
-      assert.equal(handler('steam-furnace')?.supported, false)
-    } finally { data.close?.() }
+    assert.deepEqual([smelt.recipe.durationTicks, smelt.recipe.eut, smelt.nodeTemplate.overclockTier], [200, 0, 'NONE'])
+    assert.deepEqual(errors(prepareProject(data, planOf(smelt))), [])
+    assert.deepEqual(errors(prepareProject(data, planOf(smelt, { machineHandlerId: 'electric-furnace' }))), ['INVALID_MACHINE_TIER'])
+    const handler = (id: string) => smelt.machineOptions.find((o) => o.handler.id === id)
+    assert.deepEqual([handler('electric-furnace')?.handler.durationTicks, handler('electric-furnace')?.handler.eut], [128, 4])
+    assert.deepEqual([handler('multi-smelter')?.handler.durationTicks, handler('multi-smelter')?.handler.eut, handler('multi-smelter')?.supported], [128, 4, true])
+    assert.equal(handler('steam-furnace')?.supported, false)
   })
 
-  it('plans a listed bee or crop page from its registry record, without listing that record', (t) => {
-    const tmp = tmpDir('sqlite-passive-')
-    t.onTestFinished(tmp.cleanup)
-    buildSyntheticDb(tmp.dir)
+  it('plans a listed bee or crop page from its registry record, without listing that record', () => {
     const queen = (uid: string) => ({ Genome: { c: { Chromosomes: { list: [{ c: { Slot: { b: 1 }, UID0: { str: 'speed' } } }, { c: { Slot: { b: 0 }, UID0: { str: uid } } }] } } } })
     const beePage = { category: 'nei:bees', family: 'nei', handlerClass: 'net.bdew.neiaddons.forestry.bees.BeeProduceHandler' }
     const cropPage = { category: 'nei:crops', family: 'nei', handlerClass: 'com.gtnewhorizon.cropsnh.compatibility.NEI.NEICropsNHCropHandler' }
     const crop = { tier: 3, growth_duration: 600, drop_chance: 9500, growth_cycle_ticks: 256, growth_multiplier: 10000, min_seed_bed_tier: -1, machine_only: false, liked_biomes: 'WET,PLAINS' }
-    addRecipes(tmp.dir, [
+    const data = withRecipes([
       { id: 710, ...beePage, slots: [{ side: 'in', kind: 'stack', key: 'Forestry:beeQueenGE@0#aa', nbt: queen('mod.speciesTest') }, { side: 'out', key: 'test:comb@0', chance: 3000 }] },
       { id: 711, ...beePage, slots: [{ side: 'in', kind: 'stack', key: 'Forestry:beeQueenGE@0#bb', nbt: queen('mod.speciesUnknown') }, { side: 'out', key: 'test:comb@0' }] },
       { id: 712, ...cropPage, slots: [{ side: 'in', kind: 'stack', key: 'cropsnh:genericSeed@0#cc', nbt: { crop: { str: 'cropsnh:testReed' } }, name: 'Test Reed Seeds' }, { side: 'out', key: 'minecraft:reeds@0' }] },
@@ -779,47 +751,40 @@ describe('SQLite PackData loader', () => {
       { id: 722, category: 'cropsnh:crops', family: 'crops', natural: 'cropsnh:testReed', extra: { ...crop, requirements: 'Needs sand under it to grow' }, slots: [{ side: 'in', key: 'cropsnh:genericSeed@0', kept: true }, { side: 'out', key: 'minecraft:reeds@0', amount: 2, chance: 5000 }] },
       { id: 723, category: 'cropsnh:crops', family: 'crops', natural: 'cropsnh:farmOnly', extra: { ...crop, machine_only: true, min_seed_bed_tier: 3 }, slots: [{ side: 'in', key: 'cropsnh:genericSeed@0', kept: true }, { side: 'out', key: 'minecraft:reeds@0' }] },
     ])
-    const data = loadPackData(tmp.dir, () => {})
-    try {
-      const [bee, unknown, reed, farmOnly] = describeRecipes(data, [710, 711, 712, 713]).recipes as [DescribedRecipe, DescribedRecipe, DescribedRecipe, DescribedRecipe]
-      assert.deepEqual(errors(bee), [])
-      assert.deepEqual([bee.recipe.kind, bee.recipe.name, bee.recipe.durationTicks, bee.recipe.metadata?.beeLifespan], ['bee_produce', 'Test Produce', 550, 30])
-      assert.deepEqual(bee.recipe.inputs.map((i) => [i.id, i.consumed]), [['factoryflow:bee_species:mod-speciestest', false]])
-      assert.deepEqual(bee.recipe.outputs.map((o) => [o.id, o.chance, o.byproduct === true]), [['test:comb', 0.3, false], ['test:jelly', 0.05, true]])
-      assert.ok(bee.issues.some((i) => i.code === 'PASSIVE_REQUIREMENTS' && /Mega Apiary/.test(i.message)))
-      assert.ok(errors(unknown).includes('MISSING_RECIPE_MATH'))
+    const [bee, unknown, reed, farmOnly] = describeRecipes(data, [710, 711, 712, 713]).recipes as [DescribedRecipe, DescribedRecipe, DescribedRecipe, DescribedRecipe]
+    assert.deepEqual(errors(bee), [])
+    assert.deepEqual([bee.recipe.kind, bee.recipe.name, bee.recipe.durationTicks, bee.recipe.metadata?.beeLifespan], ['bee_produce', 'Test Produce', 550, 30])
+    assert.deepEqual(bee.recipe.inputs.map((i) => [i.id, i.consumed]), [['factoryflow:bee_species:mod-speciestest', false]])
+    assert.deepEqual(bee.recipe.outputs.map((o) => [o.id, o.chance, o.byproduct === true]), [['test:comb', 0.3, false], ['test:jelly', 0.05, true]])
+    assert.ok(bee.issues.some((i) => i.code === 'PASSIVE_REQUIREMENTS' && /Mega Apiary/.test(i.message)))
+    assert.ok(errors(unknown).includes('MISSING_RECIPE_MATH'))
 
-      // Supply (5 + 10 + 10 + 2 + 28) × 5 = 275 against a demand of 30: 37 × 3.45 = 127 points a cycle, 5 cycles for 600.
-      assert.deepEqual(errors(reed), [])
-      assert.deepEqual([reed.recipe.name, reed.recipe.durationTicks], ['Crop Farm: Test Reed', 5 * 256])
-      assert.equal(reed.recipe.outputs[0]?.amount, Number((0.95 * 1.03 ** 31 * 0.5 * 2.32).toFixed(6)))
-      assert.deepEqual(reed.machineOptions.map((o) => o.handler.id), ['crop-manager', 'crop-industrial-farm'])
-      assert.deepEqual(farmOnly.machineOptions.map((o) => o.handler.id), ['crop-industrial-farm'])
+    // Supply (5 + 10 + 10 + 2 + 28) × 5 = 275 against a demand of 30: 37 × 3.45 = 127 points a cycle, 5 cycles for 600.
+    assert.deepEqual(errors(reed), [])
+    assert.deepEqual([reed.recipe.name, reed.recipe.durationTicks], ['Crop Farm: Test Reed', 5 * 256])
+    assert.equal(reed.recipe.outputs[0]?.amount, Number((0.95 * 1.03 ** 31 * 0.5 * 2.32).toFixed(6)))
+    assert.deepEqual(reed.machineOptions.map((o) => o.handler.id), ['crop-manager', 'crop-industrial-farm'])
+    assert.deepEqual(farmOnly.machineOptions.map((o) => o.handler.id), ['crop-industrial-farm'])
 
-      for (const d of [bee, reed, farmOnly]) assert.deepEqual(errors(prepareProject(data, JSON.parse(JSON.stringify(planOf(d))))), [])
-      const note = prepareProject(data, planOf(reed, reed.machineOptions[1]?.defaults)).issues.find((i) => i.code === 'CROP_COUNTS_PLANTS')
-      assert.match(note?.message ?? '', /up to 225 plants and draws 120 EU\/t/)
+    for (const d of [bee, reed, farmOnly]) assert.deepEqual(errors(prepareProject(data, JSON.parse(JSON.stringify(planOf(d))))), [])
+    const note = prepareProject(data, planOf(reed, reed.machineOptions[1]?.defaults)).issues.find((i) => i.code === 'CROP_COUNTS_PLANTS')
+    assert.match(note?.message ?? '', /up to 225 plants and draws 120 EU\/t/)
 
-      const book = data.recipes!
-      assert.ok(!book.handlers.some((h) => h.key === 'forestry:bees' || h.key === 'cropsnh:crops'))
-      for (const ref of [720, 722]) assert.deepEqual([book.get(ref), book.getByKey(`key-${ref}`), book.refOfKey(`key-${ref}`)], [undefined, undefined, undefined])
-      assert.equal(book.get(710)?.handler.key, beePage.handlerClass)
-    } finally { data.close?.() }
+    const book = data.recipes!
+    assert.ok(!book.handlers.some((h) => h.key === 'forestry:bees' || h.key === 'cropsnh:crops'))
+    for (const ref of [720, 722]) assert.deepEqual([book.get(ref), book.getByKey(`key-${ref}`), book.refOfKey(`key-${ref}`)], [undefined, undefined, undefined])
+    assert.equal(book.get(710)?.handler.key, beePage.handlerClass)
   })
 
-  it('plans a vat recipe only where the planner\'s glass and radiation table agrees with the export', (t) => {
+  it('plans a vat recipe only where the planner\'s glass and radiation table agrees with the export', () => {
     // xenoxene in the original planner's table: glass 8, 140 Sv.
     const vat = (id: number, extra: object) => ({ id, category: 'gt:bw.recipe.BacteriaVat', eut: 7864320, ticks: 3600, extra, slots: [
       { side: 'in', kind: 'fluid', key: 'oil', amount: 20 }, { side: 'in', kind: 'stack', key: `bartworks:BioLabParts@0#${id}`, nbt: { Name: { str: 'Xenoxene Xenoxsis' } }, kept: true },
       { side: 'out', kind: 'fluid', key: 'xenoxene', amount: 20 },
     ] })
     const missing = (rows: ReturnType<typeof vat>[]) => {
-      const tmp = tmpDir('sqlite-vat-')
-      t.onTestFinished(tmp.cleanup)
-      buildSyntheticDb(tmp.dir)
-      addRecipes(tmp.dir, rows)
-      const data = loadPackData(tmp.dir, () => {})
-      try { return describeRecipes(data, rows.map((r) => r.id)).recipes.map((d) => d.issues.find((i) => i.code === 'MISSING_MACHINE_METADATA')?.message) } finally { data.close?.() }
+      const data = withRecipes(rows)
+      return describeRecipes(data, rows.map((r) => r.id)).recipes.map((d) => d.issues.find((i) => i.code === 'MISSING_MACHINE_METADATA')?.message)
     }
     const [agrees, tooLow, none] = missing([vat(730, { GLASS: 8, SIEVERT: 140 }), vat(731, { GLASS: 8, SIEVERT: 100 }), vat(732, { GLASS: 8 })])
     assert.equal(agrees, undefined)
@@ -828,112 +793,86 @@ describe('SQLite PackData loader', () => {
     assert.match(missing([vat(733, { GLASS: 8 })])[0] ?? '', /no radiation requirements/)
   })
 
-  it('prefers zh_CN when available and uses search_cjk for CJK queries', (t) => {
-    const tmp = tmpDir('sqlite-zh-')
-    t.onTestFinished(tmp.cleanup)
-    buildSyntheticDb(tmp.dir, { withZh: true, withCjkFts: true })
-
-    const data = loadPackData(tmp.dir)
-    try {
-      const steel = data.items?.get('gregtech:gt.metaitem.01', 11305)
-      assert.equal(steel?.name, '钢锭')
-      assert.equal(steel?.en, 'Steel Ingot')
-      assert.equal(data.items?.search('钢').hits[0]?.id, 'gregtech:gt.metaitem.01')
-      assert.equal(data.quests?.get('a')?.name, '首个任务')
-      assert.equal(data.quests?.get('a')?.en, 'First Quest')
-      assert.equal(data.fluids?.get('water')?.name, '水')
-      assert.equal(data.fluids?.get('water')?.en, 'Water')
-    } finally {
-      data.close?.()
-    }
+  it('prefers zh_CN when available and uses search_cjk for CJK queries', () => {
+    const data = dataset({ withZh: true, withCjkFts: true })
+    const steel = data.items?.get('gregtech:gt.metaitem.01', 11305)
+    has(steel, { name: '钢锭', en: 'Steel Ingot' })
+    assert.equal(data.items?.search('钢').hits[0]?.id, 'gregtech:gt.metaitem.01')
+    has(data.quests?.get('a'), { name: '首个任务', en: 'First Quest' })
+    has(data.fluids?.get('water'), { name: '水', en: 'Water' })
   })
 
-  it('integrates with planner: recipeKey, fusion_threshold, GLASS/cleanroom/SIEVERT, stack NBT, and provenance', (t) => {
-    const tmp = tmpDir('sqlite-plan-')
-    t.onTestFinished(tmp.cleanup)
-    buildSyntheticDb(tmp.dir)
+  it('integrates with planner: recipeKey, fusion_threshold, GLASS/cleanroom/SIEVERT, stack NBT, and provenance', () => {
+    const data = dataset()
+    const described = describeRecipes(data, [2, 3, 6])
+    const [fusion, vatA, vatB] = described.recipes as [DescribedRecipe, DescribedRecipe, DescribedRecipe]
 
-    const data = loadPackData(tmp.dir)
-    try {
-      const described = describeRecipes(data, [2, 3, 6])
-      const [fusion, vatA, vatB] = described.recipes as [DescribedRecipe, DescribedRecipe, DescribedRecipe]
+    // Fusion reactor gets verified fusionStartupEu from extra.fusion_threshold
+    assert.equal(fusion.provenance.binding?.recipeKey, 'key-fusion-0001')
+    assert.equal(fusion.recipe.metadata?.fusionStartupEu, 350000000)
+    assert.equal(fusion.issues.some((i) => /fusionStartupEu/i.test(i.message)), false)
 
-      // Fusion reactor gets verified fusionStartupEu from extra.fusion_threshold
-      assert.equal(fusion.provenance.binding?.recipeKey, 'key-fusion-0001')
-      assert.equal(fusion.recipe.metadata?.fusionStartupEu, 350000000)
-      assert.equal(fusion.issues.some((i) => /fusionStartupEu/i.test(i.message)), false)
+    // Bacterial Vat preserves GLASS, cleanroom, and distinct culture stackKeys, and honestly reports missing SIEVERT
+    assert.equal(vatA.provenance.binding?.recipeKey, 'key-vat-0000001')
+    assert.equal(vatA.recipe.metadata?.glassTier, 4)
+    assert.equal(vatA.recipe.nei?.requiresCleanroom, true)
+    assert.ok(vatA.issues.some((i) => i.code === 'MISSING_MACHINE_METADATA' && /SIEVERT/.test(i.message)))
+    assert.notEqual(vatA.recipe.inputs[0]?.id, vatB.recipe.inputs[0]?.id)
+    assert.equal(vatA.recipe.inputs[0]?.id, 'bartworks:BioLabParts@0#1111111111111111')
+    assert.equal(vatB.recipe.inputs[0]?.id, 'bartworks:BioLabParts@0#2222222222222222')
 
-      // Bacterial Vat preserves GLASS, cleanroom, and distinct culture stackKeys, and honestly reports missing SIEVERT
-      assert.equal(vatA.provenance.binding?.recipeKey, 'key-vat-0000001')
-      assert.equal(vatA.recipe.metadata?.glassTier, 4)
-      assert.equal(vatA.recipe.nei?.requiresCleanroom, true)
-      assert.ok(vatA.issues.some((i) => i.code === 'MISSING_MACHINE_METADATA' && /SIEVERT/.test(i.message)))
-      assert.notEqual(vatA.recipe.inputs[0]?.id, vatB.recipe.inputs[0]?.id)
-      assert.equal(vatA.recipe.inputs[0]?.id, 'bartworks:BioLabParts@0#1111111111111111')
-      assert.equal(vatB.recipe.inputs[0]?.id, 'bartworks:BioLabParts@0#2222222222222222')
-
-      // Provenance validation passes for fusion recipe and rejects tampered binding
-      const out = fusion.recipe.outputs[0]!
-      const project: FactoryProject = {
-        schemaVersion: 1,
-        id: 'fusion-test',
-        name: 'SQLite Fusion test',
-        solveMode: true,
-        planMode: true,
-        recipes: [fusion.recipe],
-        nodes: [fusion.nodeTemplate],
-        storages: [{ id: 'prod', kind: out.kind, resourceId: out.id, targetMode: 'at-least', targetPerSecond: 1, position: { x: 100, y: 0 } }],
-        edges: [{ id: 'e1', source: fusion.nodeTemplate.id, target: 'prod', resourceKind: out.kind, resourceId: out.id, sourceHandle: portHandle('output', out.kind, out.id) }],
-        fuelProfiles: [],
-      }
-      const prepared = prepareProject(data, project)
-      assert.equal(prepared.provenance[0]?.status, 'local-current')
-      assert.equal(prepared.issues.some((i) => i.code === 'STALE_LOCAL_RECIPE' || i.code === 'BINDING_CHANGED'), false)
-
-      const tampered = structuredClone(project)
-      tampered.recipes[0]!.eut = 1
-      assert.ok(prepareProject(data, tampered).issues.some((i) => i.code === 'BINDING_CHANGED'))
-    } finally {
-      data.close?.()
+    // Provenance validation passes for fusion recipe and rejects tampered binding
+    const out = fusion.recipe.outputs[0]!
+    const project: FactoryProject = {
+      schemaVersion: 1,
+      id: 'fusion-test',
+      name: 'SQLite Fusion test',
+      solveMode: true,
+      planMode: true,
+      recipes: [fusion.recipe],
+      nodes: [fusion.nodeTemplate],
+      storages: [{ id: 'prod', kind: out.kind, resourceId: out.id, targetMode: 'at-least', targetPerSecond: 1, position: { x: 100, y: 0 } }],
+      edges: [{ id: 'e1', source: fusion.nodeTemplate.id, target: 'prod', resourceKind: out.kind, resourceId: out.id, sourceHandle: portHandle('output', out.kind, out.id) }],
+      fuelProfiles: [],
     }
+    const prepared = prepareProject(data, project)
+    assert.equal(prepared.provenance[0]?.status, 'local-current')
+    assert.equal(prepared.issues.some((i) => i.code === 'STALE_LOCAL_RECIPE' || i.code === 'BINDING_CHANGED'), false)
+
+    const tampered = structuredClone(project)
+    tampered.recipes[0]!.eut = 1
+    assert.ok(prepareProject(data, tampered).issues.some((i) => i.code === 'BINDING_CHANGED'))
   })
 
-  it('serves sandbox data.* from the database, also while a tool result is on its way', async (t) => {
-    const tmp = tmpDir('sqlite-sandbox-')
-    t.onTestFinished(tmp.cleanup)
-    buildSyntheticDb(tmp.dir)
-    const data = loadPackData(tmp.dir)
-    try {
-      const design = new DesignWorkspace({ dataDir: path.join(tmp.dir, 'brain'), packdata: data })
-      const read = await design.run(`return {
-        available: data.available(),
-        steel: data.item('gregtech:gt.metaitem.01', 11305),
-        quests: data.quests().map((q) => q.id),
-        lines: data.questLines().length,
-        cells: [...data.structure('gregtech:gt.blockmachines', 1000).rows[0].cells],
-        groups: data.chiselGroupsOf('chisel:marble', 1).map((g) => g.group),
-      }`)
-      assert.equal(read.outcome.status, 'ok', JSON.stringify(read.outcome))
-      assert.deepEqual(JSON.parse((read.outcome as { value: string }).value), {
-        available: ['items', 'quests', 'questLines', 'structures', 'carving'],
-        steel: { id: 'gregtech:gt.metaitem.01', meta: 11305, name: 'Steel Ingot', ores: ['ingotSteel'] },
-        quests: ['a'],
-        lines: 1,
-        cells: [1, 1, 1, 0],
-        groups: ['marble'],
-      })
+  it('serves sandbox data.* from the database, also while a tool result is on its way', async () => {
+    const data = dataset()
+    const design = new DesignWorkspace({ dataDir: tmpDir().dir, packdata: data })
+    const read = await design.run(`return {
+      available: data.available(),
+      steel: data.item('gregtech:gt.metaitem.01', 11305),
+      quests: data.quests().map((q) => q.id),
+      lines: data.questLines().length,
+      cells: [...data.structure('gregtech:gt.blockmachines', 1000).rows[0].cells],
+      groups: data.chiselGroupsOf('chisel:marble', 1).map((g) => g.group),
+    }`)
+    assert.equal(read.outcome.status, 'ok', JSON.stringify(read.outcome))
+    assert.deepEqual(JSON.parse((read.outcome as { value: string }).value), {
+      available: ['items', 'quests', 'questLines', 'structures', 'carving'],
+      steel: { id: 'gregtech:gt.metaitem.01', meta: 11305, name: 'Steel Ingot', ores: ['ingotSteel'] },
+      quests: ['a'],
+      lines: 1,
+      cells: [1, 1, 1, 0],
+      groups: ['marble'],
+    })
 
-      // The tool answers at once, so its result line reaches the program ahead of the data it is blocked on
-      const mixed = await design.run(`const pending = tool('find_item', {})
-        const until = Date.now() + 200
-        while (Date.now() < until);
-        const items = data.items().length
-        return [items > 0, (await pending).text]`, { hooks: { onCall: async () => ({ ok: true, text: 'answered' }) } })
-      assert.equal(mixed.outcome.status, 'ok', JSON.stringify(mixed.outcome))
-      assert.deepEqual(JSON.parse((mixed.outcome as { value: string }).value), [true, 'answered'])
-    } finally {
-      data.close?.()
-    }
+    // The tool answers at once, so its result line reaches the program ahead of the data it is blocked on
+    const mixed = await design.run(`const pending = tool('find_item', {})
+      const until = Date.now() + 200
+      while (Date.now() < until);
+      const items = data.items().length
+      return [items > 0, (await pending).text]`, { hooks: { onCall: async () => ({ ok: true, text: 'answered' }) } })
+    assert.equal(mixed.outcome.status, 'ok', JSON.stringify(mixed.outcome))
+    assert.deepEqual(JSON.parse((mixed.outcome as { value: string }).value), [true, 'answered'])
   })
 
   it('parses almanac item/stack keys cleanly', () => {
@@ -942,55 +881,39 @@ describe('SQLite PackData loader', () => {
     assert.deepEqual(splitItemKey('mod:thing'), { id: 'mod:thing', meta: 0 })
   })
 
-  it('an item that only has names with NBT: its first named stack gives it its name and tooltip; fluids have icons of their own', (t) => {
-    const tmp = tmpDir('sqlite-forms-')
-    t.onTestFinished(tmp.cleanup)
-    buildSyntheticDb(tmp.dir, { withImages: true })
-    const db = new DatabaseSync(path.join(tmp.dir, 'data.sqlite'))
-    const subject = (kind: string, key: string) => Number(db.prepare('INSERT INTO subjects (kind, key) VALUES (?, ?)').run(kind, key).lastInsertRowid)
-    const axe = subject('item', 'TConstruct:hatchetHead@7')
-    db.prepare('INSERT INTO items (subject, registry, meta, mod_id, in_nei, nei_index, max_stack, block, unlocalized) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(axe, 'TConstruct:hatchetHead', 7, 'TConstruct', 0, null, 64, null, null)
-    // Inserted out of key order, and the first by key has no name
-    for (const [hash, name, tip] of [['cccc', 'Copper Axe Head', 'Durability: 180'], ['aaaa', undefined, 'nameless'], ['bbbb', 'Bronze Axe Head', 'Durability: 350']] as const) {
-      const stack = subject('stack', `TConstruct:hatchetHead@7#${hash}`)
-      db.prepare('INSERT INTO stacks VALUES (?, ?, ?)').run(stack, axe, '{}')
-      if (name) db.prepare('INSERT INTO names VALUES (?, ?, ?, ?)').run(stack, 'en_US', name, 'game')
-      db.prepare('INSERT INTO tooltips VALUES (?, ?, ?, ?)').run(stack, 'en_US', 'plain', JSON.stringify([tip]))
-    }
-    db.close()
-    const img = new DatabaseSync(path.join(tmp.dir, 'images.sqlite'))
-    img.prepare("INSERT INTO icons SELECT 'fluid', 'water', image FROM icons WHERE kind = 'item' AND key = 'minecraft:stone@0'").run()
-    img.close()
-
-    const data = loadPackData(tmp.dir)
-    try {
-      const item = data.items?.get('TConstruct:hatchetHead', 7)
-      assert.deepEqual([item?.name, item?.variants], ['Bronze Axe Head', 1])
-      assert.deepEqual(data.tooltips?.get('TConstruct:hatchetHead', 7), { tip: ['Durability: 350'] })
-      assert.deepEqual(data.tooltips?.search('350').map((h) => [h.id, h.meta]), [['TConstruct:hatchetHead', 7]])
-      // An item with a name of its own keeps it, whatever its stacks are called
-      assert.equal(data.items?.get('bartworks:BioLabParts', 0)?.name, 'Culture')
-      const icons = data.icons!
-      assert.equal(icons.indexOfFluid!('water'), icons.count - 1)
-      assert.equal(icons.indexOfFluid!('lava'), undefined)
-      assert.equal(icons.indexOf('water', 0), undefined)
-    } finally {
-      data.close?.()
-    }
+  it('an item that only has names with NBT: its first named stack gives it its name and tooltip; fluids have icons of their own', () => {
+    const data = dataset({ withImages: true }, (dir) => {
+      changeData(dir, (db) => {
+        const subject = (kind: string, key: string) => insert(db, 'subjects (kind, key)', kind, key)
+        const axe = subject('item', 'TConstruct:hatchetHead@7')
+        insert(db, 'items', axe, 'TConstruct:hatchetHead', 7, 'TConstruct', 0, null, 64, null, null)
+        // Inserted out of key order, and the first by key has no name
+        for (const [hash, name, tip] of [['cccc', 'Copper Axe Head', 'Durability: 180'], ['aaaa', undefined, 'nameless'], ['bbbb', 'Bronze Axe Head', 'Durability: 350']] as const) {
+          const stack = subject('stack', `TConstruct:hatchetHead@7#${hash}`)
+          insert(db, 'stacks', stack, axe, '{}')
+          if (name) insert(db, 'names', stack, 'en_US', name, 'game')
+          insert(db, 'tooltips', stack, 'en_US', 'plain', JSON.stringify([tip]))
+        }
+      })
+      change(path.join(dir, 'images.sqlite'), (db) => db.exec("INSERT INTO icons SELECT 'fluid', 'water', image FROM icons WHERE kind = 'item' AND key = 'minecraft:stone@0'"))
+    })
+    const item = data.items?.get('TConstruct:hatchetHead', 7)
+    assert.deepEqual([item?.name, item?.variants], ['Bronze Axe Head', 1])
+    assert.deepEqual(data.tooltips?.get('TConstruct:hatchetHead', 7), { tip: ['Durability: 350'] })
+    assert.deepEqual(data.tooltips?.search('350').map((h) => [h.id, h.meta]), [['TConstruct:hatchetHead', 7]])
+    // An item with a name of its own keeps it, whatever its stacks are called
+    assert.equal(data.items?.get('bartworks:BioLabParts', 0)?.name, 'Culture')
+    const icons = data.icons!
+    assert.equal(icons.indexOfFluid!('water'), icons.count - 1)
+    assert.equal(icons.indexOfFluid!('lava'), undefined)
+    assert.equal(icons.indexOf('water', 0), undefined)
   })
 
-  it('falls back to representative stack icons for NBT-only items without overriding item icons', (t) => {
-    const tmp = tmpDir('sqlite-stack-icons-')
-    t.onTestFinished(tmp.cleanup)
-    buildSyntheticDb(tmp.dir, { withImages: true })
-    const data = loadPackData(tmp.dir)
-    try {
-      assert.ok(data.icons)
-      assert.equal(data.icons.indexOf('TConstruct:pickaxe', 0) !== undefined, true)
-      // Item icons keep precedence over stack icons for the same id/meta.
-      assert.notEqual(data.icons.indexOf('minecraft:stone', 0), data.icons.indexOf('TConstruct:pickaxe', 0))
-    } finally {
-      data.close?.()
-    }
+  it('falls back to representative stack icons for NBT-only items without overriding item icons', () => {
+    const data = dataset({ withImages: true })
+    assert.ok(data.icons)
+    assert.equal(data.icons.indexOf('TConstruct:pickaxe', 0) !== undefined, true)
+    // Item icons keep precedence over stack icons for the same id/meta.
+    assert.notEqual(data.icons.indexOf('minecraft:stone', 0), data.icons.indexOf('TConstruct:pickaxe', 0))
   })
 })

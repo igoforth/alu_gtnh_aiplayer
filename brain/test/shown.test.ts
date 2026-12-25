@@ -2,20 +2,19 @@
 // the prompt cache must stay valid, and the changes are written at the start of the next turn.
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { dropOldStates } from '../src/agent/compaction.ts'
 import { lineCalls, llmDown, makeAgent, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { waitFor } from './helpers.ts'
+import { hears } from './tool-harness.ts'
+
+const it = base.extend('h', () => setup())
 
 const HEADING = '[Changed in your memory, manuals and base methods]'
 
-function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }) {
+function setup() {
   const h = makeAgent()
-  t.onTestFinished(async () => {
-    await h.agent.stop()
-    h.cleanup()
-  })
   return h
 }
 
@@ -25,15 +24,13 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }) {
  */
 async function workTurn(h: AgentHarness, text = 'Carry on'): Promise<{ system: string; changes: string | undefined }> {
   const n = h.llm.requests.length
-  h.agent.handleEvent(told(text))
-  await h.agent.whenIdle()
+  await hears(h, told(text))
   const opening = h.llm.lastUserText(n)
   return { system: h.llm.requests[n]!.system ?? '', changes: opening.split('\n\n').find((p) => p.startsWith(HEADING)) }
 }
 
 describe('the system prompt stays the same through a conversation', () => {
-  it("Either line sets, changes or deletes a memory note: neither line's system prompt changes by a character, and the change is told once at the start of each line's next turn", async (t) => {
-    const h = setup(t)
+  it("Either line sets, changes or deletes a memory note: neither line's system prompt changes by a character, and the change is told once at the start of each line's next turn", async ({ h }) => {
     h.memory.set('storage', 'in the east')
     h.memory.set('old mine', 'mined out')
     const first = await workTurn(h)
@@ -54,8 +51,7 @@ describe('the system prompt stays the same through a conversation', () => {
     assert.equal(third.changes, undefined)
   })
 
-  it('The same for manuals and base methods', async (t) => {
-    const h = setup(t)
+  it('The same for manuals and base methods', async ({ h }) => {
     const first = await workTurn(h)
     h.manuals.save({ name: 'oil-line', summary: 'how to start the oil line', body: 'Start the pump first.' })
     h.methods.set({ kind: 'part', key: 'part:plate', by: 'owner', at: 1, why: 'one ingot per plate', prefix: 'plate', way: '卷板机', from: 'ingot' })
@@ -70,23 +66,22 @@ describe('the system prompt stays the same through a conversation', () => {
     assert.match(third.changes ?? '', /- plate ← 卷板机/)
   })
 
-  it("The turn that told the change didn't go through (the model failed and it isn't in the history): the turn that retries tells it again", async (t) => {
-    const h = setup(t)
+  it("The turn that told the change didn't go through (the model failed and it isn't in the history): the turn that retries tells it again", async ({ h }) => {
     await workTurn(h)
     h.memory.set('storage', 'in the east')
     h.llm.enqueue(llmDown())
     const n = h.llm.requests.length
     h.agent.handleEvent(told('Carry on'))
     // The first try fails, and after a while it retries by itself
-    await waitFor('the failed turn was retried', () => h.llm.requests.length === n + 2)
+    await waitFor('the failed turn was retried', () => h.llm.requests.length >= n + 2)
     await h.agent.whenIdle()
+    assert.equal(h.llm.requests.length, n + 2)
     for (const request of [n, n + 1]) assert.match(h.llm.lastUserText(request), /Changed in your memory, manuals and base methods\]\nMemory, new or changed:\n- storage /)
     assert.equal(h.history.get().turns.length, 2)
     assert.equal((await workTurn(h)).changes, undefined)
   })
 
-  it("The history was replaced as a whole (compacted, cleared) or the owner changed the settings: the system prompt is written anew as things are now, and the changes aren't told separately", async (t) => {
-    const h = setup(t)
+  it("The history was replaced as a whole (compacted, cleared) or the owner changed the settings: the system prompt is written anew as things are now, and the changes aren't told separately", async ({ h }) => {
     await workTurn(h)
     h.memory.set('storage', 'in the east')
     h.history.clear()
@@ -100,8 +95,7 @@ describe('the system prompt stays the same through a conversation', () => {
     assert.equal(renamed.changes, undefined)
   })
 
-  it('Changes are written before the state: when old state is removed later they are still there', async (t) => {
-    const h = setup(t)
+  it('Changes are written before the state: when old state is removed later they are still there', async ({ h }) => {
     await workTurn(h)
     h.memory.set('storage', 'in the east')
     await workTurn(h)

@@ -82,23 +82,19 @@ setup() {
     mkdir "$TS"
     # World data, logs and per-world caches stay behind; everything else is static pack content.
     copy_pack
-    local props="$TS/server.properties" pass
+    local props="$TS/server.properties" pass property
     pass=$(head -c 18 /dev/urandom | base64 | tr -d '/+=')
     sed -i -E \
-        -e "s/^server-port=.*/server-port=$GAME_PORT/" \
-        -e "s/^rcon\.port=.*/rcon.port=$RCON_PORT/" \
-        -e "s/^rcon\.password=.*/rcon.password=$pass/" \
-        -e "s/^enable-rcon=.*/enable-rcon=true/" \
         -e "s/^motd=.*/motd=AI player test instance/" \
         -e "s/^white-list=.*/white-list=false/" \
         -e "s/^level-name=.*/level-name=world/" \
         "$props"
     # The pack's own server.properties ends without a newline: what is appended must not join its last line.
     [[ -z $(tail -c1 "$props") ]] || echo >>"$props"
-    grep -q '^server-port=' "$props" || echo "server-port=$GAME_PORT" >>"$props"
-    grep -q '^enable-rcon=' "$props" || echo "enable-rcon=true" >>"$props"
-    grep -q '^rcon.port=' "$props" || echo "rcon.port=$RCON_PORT" >>"$props"
-    grep -q '^rcon.password=' "$props" || echo "rcon.password=$pass" >>"$props"
+    for property in "server-port=$GAME_PORT" "enable-rcon=true" "rcon.port=$RCON_PORT" "rcon.password=$pass"; do
+        grep -q "^${property%%=*}=" "$props" || echo "$property" >>"$props"
+        sed -i "s/^${property%%=*}=.*/$property/" "$props"
+    done
     (umask 077; printf '%s\n' "$pass" >"$TS/.rcon-password")
     mkdir -p "$TS/config/aiplayer"
     printf '{\n  "bridgePort": %s,\n  "panelPort": %s\n}\n' "$BRIDGE_PORT" "$PANEL_PORT" >"$TS/config/aiplayer/aiplayer.json"

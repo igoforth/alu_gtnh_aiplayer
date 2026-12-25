@@ -2,7 +2,7 @@
 // Only the model and game boundary are scripted; this does not claim autonomous LLM acceptance.
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { it } from 'vitest'
+import { it, onTestFinished } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { PlannerEngine } from '../src/planner/engine.ts'
 import { NATIVE_PROJECT_EXAMPLE } from '../src/planner/model.ts'
@@ -11,7 +11,18 @@ import { SAVED_PLAN_NAME_CHARS, savedPlansLine } from '../src/agent/context.ts'
 import { recordSummary } from '../src/planner/store.ts'
 import type { PlannerRecordInput } from '../src/planner/store.ts'
 import { chat, helperCalls, lineCalls, makeAgent, reply, told } from './agent-harness.ts'
+import type { MakeAgentOptions } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
+
+/** The lines with a planner of their own; both stop with the test. */
+function brain(options: MakeAgentOptions = {}, engine = new PlannerEngine()) {
+  const planner = new PlannerWorkspace({ directory: path.join(tmpDir().dir, 'production-plans'), engine })
+  const h = makeAgent({ planner, ...options })
+  onTestFinished(async () => {
+    await Promise.all([h.agent.stop(), planner.close()])
+  })
+  return { h, planner }
+}
 
 const PROGRAM = `
 const d = await tool('planner', {action:'describe'});
@@ -26,16 +37,8 @@ return { id:r.data.id, averageEuT:saved.data.summary.averageEuT,
   buildPeakEuT:saved.data.summary.buildPeakEuT, staticAnalysis:saved.data.summary.staticAnalysis };
 `
 
-it('the work line and an actual helper the talk line asks can construct and solve native plans without body actions; the talk line runs no program and reads the saved plans by name', async (t) => {
-  const tmp = tmpDir()
-  const engine = new PlannerEngine()
-  const planner = new PlannerWorkspace({ directory: path.join(tmp.dir, 'production-plans'), engine })
-  const design = new DesignWorkspace({ dataDir: tmp.dir })
-  const h = makeAgent({ dir: tmp.dir, planner, design, helper: true })
-  t.onTestFinished(async () => {
-    await Promise.all([h.agent.stop(), planner.close()])
-    tmp.cleanup()
-  })
+it('the work line and an actual helper the talk line asks can construct and solve native plans without body actions; the talk line runs no program and reads the saved plans by name', async () => {
+  const { h, planner } = brain({ design: new DesignWorkspace({ dataDir: tmpDir().dir }), helper: true })
   const results = [await lineCalls(h, 'work', 'run_program', { code: PROGRAM }), await helperCalls(h, 'run_program', { code: PROGRAM }, 'Alu construct and calculate a native production example, then return the analysis facts')]
   for (const result of results) {
     assert.equal(result.isError, false, result.content)
@@ -65,35 +68,28 @@ it('the work line and an actual helper the talk line asks can construct and solv
   for (const method of ['task.start', 'bot.command', 'screen.click', 'blueprint.put']) assert.deepEqual(h.game.callsOf(method), [], method)
 })
 
-it('stopping a brain turn cancels its planner invocation and does not poison the next turn', async (t) => {
-  const tmp = tmpDir()
+it('stopping a brain turn cancels its planner invocation and does not poison the next turn', async () => {
   const engine = new PlannerEngine()
   // Pause at the scheduling boundary, then forward to the real native engine.
   // No result or mathematical behavior is faked; native worker interruption is tested separately.
   const original = engine.calculateDetailed.bind(engine)
-  let release!: () => void
-  const gate = new Promise<void>((resolve) => { release = resolve })
+  const gate = Promise.withResolvers<void>()
   const observed: { entered: boolean; signal?: AbortSignal } = { entered: false }
   engine.calculateDetailed = async (project, options) => {
     observed.entered = true
     observed.signal = options?.signal
-    await gate
+    await gate.promise
     return original(project, options)
   }
-  const planner = new PlannerWorkspace({ directory: path.join(tmp.dir, 'production-plans'), engine })
-  const h = makeAgent({ dir: tmp.dir, planner })
-  t.onTestFinished(async () => {
-    release()
-    await Promise.all([h.agent.stop(), planner.close()])
-    tmp.cleanup()
-  })
+  const { h, planner } = brain({}, engine)
+  onTestFinished(() => gate.resolve())
   h.llm.enqueue(reply('', [{ name: 'planner', input: { action: 'solve', project: NATIVE_PROJECT_EXAMPLE } }]))
   h.agent.handleEvent(told('Calculate a production plan, without starting any world action.'))
   await waitFor('planner entered from the actual work line', () => observed.entered)
   assert.ok(observed.signal, 'the turn AbortSignal must reach the calculator')
   const stopping = h.agent.stopWork('Stop the current calculation.', 'panel')
   await waitFor('turn signal aborted', () => observed.signal?.aborted)
-  release()
+  gate.resolve()
   await stopping
   await h.agent.whenIdle()
   const canceled = await planner.list()
@@ -113,21 +109,12 @@ function savedPlan(index: number, name: string | undefined, outcome: PlannerReco
   }
 }
 
-it('"Current state" tells both lines how many production plans are saved and names the newest, and says nothing when there are none', async (t) => {
-  const tmp = tmpDir()
-  const planner = new PlannerWorkspace({ directory: path.join(tmp.dir, 'production-plans'), engine: new PlannerEngine() })
-  const h = makeAgent({ dir: tmp.dir, planner })
-  t.onTestFinished(async () => {
-    await Promise.all([h.agent.stop(), planner.close()])
-    tmp.cleanup()
-  })
+it('"Current state" tells both lines how many production plans are saved and names the newest, and says nothing when there are none', async () => {
+  const { h, planner } = brain()
   const stateOf = async (line: 'talk' | 'work'): Promise<string> => {
     const llm = line === 'talk' ? h.talk : h.llm
     const before = llm.requests.length
-    llm.enqueue(reply(''))
-    h.agent.handleEvent(line === 'talk' ? chat('Steve', 'Alu plan out the chain first') : told('Plan out the chain first'))
-    await waitFor(`the ${line} line took a turn`, () => llm.requests.length > before)
-    await h.agent.whenIdle()
+    await h.settle(line === 'talk' ? chat('Steve', 'Alu plan out the chain first') : told('Plan out the chain first'))
     return llm.lastUserText(before).split('[Current state]')[1] ?? ''
   }
   for (const line of ['talk', 'work'] as const) assert.doesNotMatch(await stateOf(line), /production plans/)

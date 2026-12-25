@@ -7,13 +7,16 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { decodePng } from '../src/design/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import { BlockLooks, gridFromBlocks, sceneOf } from '../src/render/index.ts'
 import { pythonMissing } from './fixture-pack.ts'
 import { TEXTURE_FIXTURES } from './fixture-textures.ts'
 import { makeZip, tmpDir, worldBlocksAnswer } from './helpers.ts'
+import { writePackdata } from './tool-harness.ts'
+
+const it = base.extend('tmp', () => tmpDir())
 
 const GENERATOR = path.resolve(import.meta.dirname, '../../tools/make-packdata.py')
 const png = (name: keyof typeof TEXTURE_FIXTURES): Buffer => Buffer.from(TEXTURE_FIXTURES[name].png, 'base64')
@@ -65,9 +68,8 @@ function writeFixture(dir: string): { client: string; vanilla: string; out: stri
   )
   const out = path.join(dir, 'packdata')
   fs.mkdirSync(out)
-  fs.writeFileSync(path.join(out, 'blocks.jsonl'), BLOCK_ROWS.map((r) => JSON.stringify(r)).join('\n'))
   // What other subcommands recorded has to stay
-  fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify({ nei: { blocks: 7 } }))
+  writePackdata(out, { blocks: BLOCK_ROWS, meta: { nei: { blocks: 7 } } })
   return { client, vanilla, out }
 }
 
@@ -78,9 +80,7 @@ function generate(args: string[]): { status: number | null; stdout: string; stde
 }
 
 describe.skipIf(pythonMissing())('block textures', () => {
-  it('Generator: takes the textures named in the color table from mod jars nested in the pack and from a vanilla jar given separately, reads PNGs stored in every way and puts them together into an atlas', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('Generator: takes the textures named in the color table from mod jars nested in the pack and from a vanilla jar given separately, reads PNGs stored in every way and puts them together into an atlas', ({ tmp }) => {
     const f = writeFixture(tmp.dir)
     const run = generate(['--client', f.client, '--jar', f.vanilla, '--out', f.out])
     assert.equal(run.status, 0, run.stderr)
@@ -119,9 +119,7 @@ describe.skipIf(pythonMissing())('block textures', () => {
     assert.equal(meta.textures.generatedAt, index.generatedAt)
   })
 
-  it('Generator: a single jar will do; without a color table or with not a single texture found it says so and leaves no half-written file', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('Generator: a single jar will do; without a color table or with not a single texture found it says so and leaves no half-written file', ({ tmp }) => {
     const f = writeFixture(tmp.dir)
     const only = generate(['--jar', f.vanilla, '--out', f.out])
     assert.equal(only.status, 0, only.stderr)
@@ -146,9 +144,7 @@ describe.skipIf(pythonMissing())('block textures', () => {
     assert.match(generate(['--out', empty]).stderr, /give --client .* --jar .* or both/)
   })
 
-  it('The brain reads the atlas directory; in the data for the 3D preview, blocks with a texture point to their cell in the atlas (and separately when the top has its own), and those without only have a color', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('The brain reads the atlas directory; in the data for the 3D preview, blocks with a texture point to their cell in the atlas (and separately when the top has its own), and those without only have a color', ({ tmp }) => {
     const f = writeFixture(tmp.dir)
     assert.equal(generate(['--client', f.client, '--jar', f.vanilla, '--out', f.out]).status, 0)
     const lines: string[] = []
@@ -184,9 +180,7 @@ describe.skipIf(pythonMissing())('block textures', () => {
     assert.ok(plain.kinds.every((k) => k === null || (k.tex === undefined && k.texTop === undefined)))
   })
 
-  it('The atlas directory is broken or a picture is missing: the brain starts as usual and says why, and the 3D preview draws with colors', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('The atlas directory is broken or a picture is missing: the brain starts as usual and says why, and the 3D preview draws with colors', ({ tmp }) => {
     const dir = path.join(tmp.dir, 'packdata')
     fs.mkdirSync(path.join(dir, 'textures'), { recursive: true })
     const load = (): { textures: unknown; lines: string[] } => {

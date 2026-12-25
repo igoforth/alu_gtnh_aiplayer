@@ -26,6 +26,20 @@ const FILE_MODE = (0o100644 << 16) >>> 0
 const FIELD_MAX = 0xffffffff
 const COUNT_MAX = 0xffff
 
+/** The numbers one after the other, two bytes each. */
+function u16(...values: number[]): Buffer {
+  const out = Buffer.alloc(values.length * 2)
+  for (const [i, value] of values.entries()) out.writeUInt16LE(value, i * 2)
+  return out
+}
+
+/** The numbers one after the other, four bytes each. */
+function u32(...values: number[]): Buffer {
+  const out = Buffer.alloc(values.length * 4)
+  for (const [i, value] of values.entries()) out.writeUInt32LE(value, i * 4)
+  return out
+}
+
 export function comparePaths(a: string, b: string): number {
   return Buffer.compare(Buffer.from(a), Buffer.from(b))
 }
@@ -54,47 +68,18 @@ export function writeZip(entries: readonly ZipEntry[]): Buffer {
     const crc = zlib.crc32(entry.data)
     if (entry.data.length > FIELD_MAX || offset > FIELD_MAX) throw new Error('zip: too large without zip64')
 
-    const local = Buffer.alloc(30)
-    local.writeUInt32LE(LOCAL_HEADER, 0)
-    local.writeUInt16LE(20, 4)
-    local.writeUInt16LE(FLAG_UTF8, 6)
-    local.writeUInt16LE(method, 8)
-    local.writeUInt16LE(FIXED_DOS_TIME, 10)
-    local.writeUInt16LE(FIXED_DOS_DATE, 12)
-    local.writeUInt32LE(crc, 14)
-    local.writeUInt32LE(body.length, 18)
-    local.writeUInt32LE(entry.data.length, 22)
-    local.writeUInt16LE(name.length, 26)
-    local.writeUInt16LE(0, 28)
-
-    const record = Buffer.alloc(46)
-    record.writeUInt32LE(CENTRAL_HEADER, 0)
-    record.writeUInt16LE(MADE_BY, 4)
-    record.writeUInt16LE(20, 6)
-    record.writeUInt16LE(FLAG_UTF8, 8)
-    record.writeUInt16LE(method, 10)
-    record.writeUInt16LE(FIXED_DOS_TIME, 12)
-    record.writeUInt16LE(FIXED_DOS_DATE, 14)
-    record.writeUInt32LE(crc, 16)
-    record.writeUInt32LE(body.length, 20)
-    record.writeUInt32LE(entry.data.length, 24)
-    record.writeUInt16LE(name.length, 28)
-    record.writeUInt32LE(FILE_MODE, 38)
-    record.writeUInt32LE(offset, 42)
-
-    parts.push(local, name, body)
-    central.push(record, name)
-    offset += local.length + name.length + body.length
+    // Both headers: the version it takes to unpack, flags, method, time, date, CRC, sizes, and no extra field.
+    const common = [u16(20, FLAG_UTF8, method, FIXED_DOS_TIME, FIXED_DOS_DATE), u32(crc, body.length, entry.data.length), u16(name.length, 0)]
+    const local = Buffer.concat([u32(LOCAL_HEADER), ...common, name, body])
+    parts.push(local)
+    // In the directory also: no comment, disk 0, no internal attributes.
+    central.push(u32(CENTRAL_HEADER), u16(MADE_BY), ...common, u16(0, 0, 0), u32(FILE_MODE, offset), name)
+    offset += local.length
   }
   const directory = Buffer.concat(central)
   if (offset > FIELD_MAX) throw new Error('zip: too large without zip64')
-  const end = Buffer.alloc(22)
-  end.writeUInt32LE(END_OF_CENTRAL, 0)
-  end.writeUInt16LE(sorted.length, 8)
-  end.writeUInt16LE(sorted.length, 10)
-  end.writeUInt32LE(directory.length, 12)
-  end.writeUInt32LE(offset, 16)
-  return Buffer.concat([...parts, directory, end])
+  const end = [u32(END_OF_CENTRAL), u16(0, 0, sorted.length, sorted.length), u32(directory.length, offset), u16(0)]
+  return Buffer.concat([...parts, directory, ...end])
 }
 
 /** Reads an archive that writeZip made (or any plain one without zip64), checking every entry's CRC. */

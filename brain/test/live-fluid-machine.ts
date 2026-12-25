@@ -6,18 +6,15 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { BridgeApi } from '../src/bridge/api.ts'
-import { BridgeClient } from '../src/bridge/client.ts'
-import { TESTSERVER_BRIDGE_PORT, TOKEN_FILE, lastTurnText, openRcon, sleep, startBrain, until } from './live-brain.ts'
+import { lastTurnText, openRcon, sleep, startBrain, until } from './live-brain.ts'
+import { brainIdle, observe, useModel } from './live-script.ts'
 import { MockLlm, talkRelay } from './mock-llm.ts'
 
 const BOT = 'Alu'
 const reactor = { x: 10, y: 100, z: 7 }
 const solidifier = { x: 12, y: 100, z: 8 }
 const GT = 'gregtech:gt.metaitem.01'
-const observer = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: TESTSERVER_BRIDGE_PORT }), token: () => fs.readFileSync(TOKEN_FILE, 'utf8').trim(), clientName: 'live-fluid-machine' })
-observer.start()
-const game = new BridgeApi(observer)
+const { observer, game } = observe('live-fluid-machine')
 const work = new MockLlm(), talk = new MockLlm()
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aiplayer-fluid-machine-'))
 const transcript = path.join(dir, 'transcript.txt')
@@ -36,10 +33,8 @@ const brain = await startBrain(dir, undefined, 28783)
 const rcon = await openRcon()
 try {
   await until('test bridge', () => observer.isConnected(), 10000)
-  for (const [line, model] of [['work', work], ['talk', talk]] as const) {
-    const p = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: `script-${line}`, baseUrl: model.anthropicBaseUrl, apiKey: 'fake-local-only', model: `script-${line}` })
-    await brain.call('POST', '/models/use', { providerId: p.provider.id, modelId: p.provider.models[0].id, line })
-  }
+  await useModel(brain, 'work', work, 'script-work', 'script-work')
+  await useModel(brain, 'talk', talk, 'script-talk', 'script-talk')
   await brain.call('POST', '/bot/spawn', {}).catch(() => undefined)
   await until('online', async () => (await game.botStatus(BOT)).online, 10000)
   await game.taskCancel(BOT)
@@ -60,7 +55,7 @@ try {
     await until(name, () => seen.slice(from).some((s) => s.includes(`It returned: PASS ${name}`) || /Routine .*FAILED:/.test(s)), 160000)
     const result = seen.slice(from).join('\n')
     assert.match(result, new RegExp(`It returned: PASS ${name}`), result)
-    await until('brain idle', async () => { const o = await brain.call('GET', '/overview'); return !o.agent.busy && !o.talk.busy && !o.agent.pending && !o.talk.pending }, 10000)
+    await until('brain idle', () => brainIdle(brain), 10000)
     console.log(`PASS ${name}`)
   }
   const prelude = `async function call(n,a={}) { const r=await tool(n,a); if(!r.ok) throw Error(n+': '+r.text); return r; } function check(ok,msg) { if(!ok) throw Error(msg); }`

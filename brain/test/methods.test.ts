@@ -8,11 +8,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
-import { BridgeApi } from '../src/bridge/api.ts'
-import { loadPackData } from '../src/packdata/index.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
+import { describe, it as base } from 'vitest'
 import { MethodStore } from '../src/store/methods.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { LINE_TOOLS, runTool } from '../src/tools/index.ts'
@@ -22,42 +18,29 @@ import { blockPositions } from '../src/tools/manuals.ts'
 import type { Method } from '../src/store/methods.ts'
 import type { LineName } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame, chat, makeAgent, told } from './agent-harness.ts'
+import { FakeGame, chat, makeAgent, told } from './agent-harness.ts'
 import { BENDER, P, R, RECIPES, chest, installBase, stack, writePlanFixture } from './fixture-plan.ts'
-import { tmpDir } from './helpers.ts'
+import { openPackData, tmpDir } from './helpers.ts'
+import { hears, NOW, toolContext, writePackdata } from './tool-harness.ts'
+
+const it = base.extend('s', () => setup())
 
 /** 2027-01-15: the "when" written on the entries. */
-const NOW = 1_800_000_000_000
 const DAY = '2027-01-15'
 const BENDER_AT = { x: BENDER.x, y: BENDER.y, z: BENDER.z }
 
-function setup(t: { onTestFinished(fn: () => void): void }, opts: { dir?: string; recipes?: Record<string, unknown>[] } = {}) {
-  const tmp = opts.dir === undefined ? tmpDir() : undefined
-  if (tmp) t.onTestFinished(tmp.cleanup)
-  const dir = opts.dir ?? tmp!.dir
+function setup(opts: { dir?: string; recipes?: Record<string, unknown>[] } = {}) {
+  const dir = opts.dir ?? tmpDir().dir
   if (!fs.existsSync(path.join(dir, 'items.jsonl'))) writePlanFixture(dir)
   // Another recipe book (exported again: other numbers, a few recipes gone)
-  if (opts.recipes) fs.writeFileSync(path.join(dir, 'recipes.jsonl'), `${opts.recipes.map((r) => JSON.stringify(r)).join('\n')}\n`)
-  const packdata = loadPackData(dir)
-  t.onTestFinished(() => packdata.recipes?.close())
+  if (opts.recipes) writePackdata(dir, { recipes: opts.recipes })
+  const packdata = openPackData(dir)
   useLocalNames(packdata.items)
-  t.onTestFinished(() => useLocalNames(undefined))
   const game = new FakeGame()
   installBase(game, { boxes: [chest([stack(P.steelIngot, 20)])] })
   game.handlers['world.block'] = () => ({ id: 'gregtech:gt.blockmachines', meta: 221, name: 'Basic Bending Machine', loaded: true, tileEntity: true })
   const methods = new MethodStore(dir)
-  const ctx = (line: LineName): ToolContext => ({
-    botName: 'Alu',
-    line,
-    bridge: new BridgeApi(game),
-    memory: new MemoryStore(dir, () => 300),
-    manuals: new ManualStore(DEFAULT_MANUALS_DIR, `${dir}/manuals`),
-    packdata,
-    methods,
-    reminders: { add: (dueAt) => ({ id: 'r1', dueAt }) },
-    hooks: {},
-    now: () => NOW,
-  })
+  const ctx = (line: LineName): ToolContext => toolContext(game, dir, { line, packdata, methods })
   const run = async (line: LineName, name: string, input: unknown) => {
     const res = await runTool(LINE_TOOLS[line], ctx(line), name, input)
     return { ok: res.isError !== true, text: res.content, lines: res.content.split('\n'), data: res.data as any }
@@ -90,8 +73,7 @@ const TAUGHT = [
 ]
 
 describe('base methods', () => {
-  it('The four kinds of things the owner teaches (which way a kind of part is made, which recipe for a thing, the general order, what a machine is for) can be recorded by either line, with who decided it, when and why; both lines see the same ones; they are still there after a brain restart', async (t) => {
-    const s = setup(t)
+  it('The four kinds of things the owner teaches (which way a kind of part is made, which recipe for a thing, the general order, what a machine is for) can be recorded by either line, with who decided it, when and why; both lines see the same ones; they are still there after a brain restart', async ({ s }) => {
     assert.equal((await s.run('talk', 'base_methods', {})).text, "The base's methods are empty: nothing has been recorded in this world yet. set_base_method records an entry.")
     // The name written when recording only has to be recognizable as one of the ways: "压模" is the extruder ("压模机")
     assert.equal((await s.run('talk', 'set_base_method', { part: 'stick', material: 'Steel', way: '压模', from: 'ingot', by: 'owner', why: 'two rods per ingot' })).text, `Recorded in the base's methods: stick of Steel ← 压模机, from ingot — your owner, ${DAY}: two rods per ingot [key part:stick:Steel]`)
@@ -105,7 +87,7 @@ describe('base methods', () => {
       TAUGHT[3],
     ])
     // Restart: another one on the same data directory
-    const again = setup(t, { dir: s.dir })
+    const again = setup({ dir: s.dir })
     assert.deepEqual((await again.run('work', 'base_methods', {})).lines, TAUGHT)
     // Programs get structured entries
     assert.deepEqual(
@@ -117,8 +99,7 @@ describe('base methods', () => {
     )
   })
 
-  it('Changing an entry is recording it again under the same key, and the result says which one it replaced; deleting one takes its key; a wrong key is said truthfully', async (t) => {
-    const s = setup(t)
+  it('Changing an entry is recording it again under the same key, and the result says which one it replaced; deleting one takes its key; a wrong key is said truthfully', async ({ s }) => {
     await teach(s)
     // The owner changed his mind: steel rods on the lathe … there is no such way of making as a lathe, so by hand
     // instead
@@ -132,8 +113,7 @@ describe('base methods', () => {
     assert.deepEqual([gone.ok, gone.text], [false, 'The base\'s methods have no entry with the key "part:gear". base_methods shows the keys.'])
   })
 
-  it("What is wrong can't be recorded, and it says what is wrong: a way whose name isn't recognized or fits several, a recipe that doesn't make the thing, no such recipe, a material without such a part, two kinds given at once, or not saying who decided it", async (t) => {
-    const s = setup(t)
+  it("What is wrong can't be recorded, and it says what is wrong: a way whose name isn't recognized or fits several, a recipe that doesn't make the thing, no such recipe, a material without such a part, two kinds given at once, or not saying who decided it", async ({ s }) => {
     const refused = async (input: Record<string, unknown>) => {
       const res = await s.run('work', 'set_base_method', input)
       assert.equal(res.ok, false, res.text)
@@ -151,8 +131,7 @@ describe('base methods', () => {
     assert.deepEqual(s.methods.list(), [])
   })
 
-  it('The places it would look at anyway come with the entry that applies: looking up how to make a thing says what the base decided for it (or its kind of part), and looking at a machine says what it is for, where materials go in and products come out; the ways listed are complete as before', async (t) => {
-    const s = setup(t)
+  it('The places it would look at anyway come with the entry that applies: looking up how to make a thing says what the base decided for it (or its kind of part), and looking at a machine says what it is for, where materials go in and products come out; the ways listed are complete as before', async ({ s }) => {
     const plain = await s.run('work', 'find_recipes', { ...P.pin })
     await teach(s)
     // Steel pin: a recipe of its own is recorded
@@ -177,15 +156,14 @@ describe('base methods', () => {
     ])
   })
 
-  it('The recipe book is exported again and all numbers change: the recipe recorded is recognized by what it looks like (way, ingredients, products), with its number now; for one whose recipe is gone that is said truthfully, with what it was', async (t) => {
-    const s = setup(t)
+  it('The recipe book is exported again and all numbers change: the recipe recorded is recognized by what it looks like (way, ingredients, products), with its number now; for one whose recipe is gone that is said truthfully, with what it was', async ({ s }) => {
     await s.run('work', 'set_base_method', { ...P.pin, recipe: R.furnacePin, by: 'self', why: 'eight per ingot, the cheapest' })
     await s.run('work', 'set_base_method', { ...P.shaftShape, recipe: R.shaftShape, by: 'owner' })
     // A newly exported book: two other recipes at the very front, the dark steel plate recipe for the die (shaft) is
     // gone, and all numbers after them have changed
     const added = { h: 'gt.recipe.metalbender', in: [{ ...P.titanPlate, n: 9 }], out: [{ ...P.sheet, n: 1 }], eut: 24, ticks: 56 }
     const reexported = [added, { ...added, in: [{ ...P.titanPlate, n: 8 }] }, ...RECIPES.filter((_, n) => n !== R.shaftShape)]
-    const again = setup(t, { dir: s.dir, recipes: reexported })
+    const again = setup({ dir: s.dir, recipes: reexported })
     const pinNow = reexported.findIndex((r) => r === RECIPES[R.furnacePin])
     assert.notEqual(pinNow, R.furnacePin)
     assert.deepEqual((await again.run('work', 'base_methods', { kind: 'thing' })).lines.slice(2), [
@@ -228,8 +206,7 @@ describe('base methods', () => {
     assert.deepEqual(hit([part('plate'), part('plate', 'Steel')], 'plateIron'), ['part:plate', 'Iron'])
   })
 
-  it('"Taken ready-made" and "which way for the same ingredients" can be recorded too: ore dictionary prefixes, ore names and specific items all count, and what is written wrong is explained; looking up how to make a thing says that it is taken ready-made', async (t) => {
-    const s = setup(t)
+  it('"Taken ready-made" and "which way for the same ingredients" can be recorded too: ore dictionary prefixes, ore names and specific items all count, and what is written wrong is explained; looking up how to make a thing says that it is taken ready-made', async ({ s }) => {
     assert.equal((await s.run('talk', 'set_base_method', { ready: 'ingot', by: 'owner', why: 'counting from nothing, stop at ingots' })).text, `Recorded in the base's methods: ingot parts: taken ready-made, not made — your owner, ${DAY}: counting from nothing, stop at ingots [key ready:ingot]`)
     assert.equal((await s.run('work', 'set_base_method', { ready: 'dustSteel', by: 'self' })).text, `Recorded in the base's methods: dustSteel: taken ready-made, not made — you, ${DAY} [key ready:dustSteel]`)
     assert.equal((await s.run('work', 'set_base_method', { ready: 'gregtech:gt.metaitem.01/2365', by: 'owner' })).text, `Recorded in the base's methods: Magnetic Steel Dust [gregtech:gt.metaitem.01/2365]: taken ready-made, not made — your owner, ${DAY} [key ready:gregtech:gt.metaitem.01/2365]`)
@@ -259,12 +236,9 @@ describe('base methods', () => {
     ])
   })
 
-  it('Every turn both lines\' system prompts have the "Base methods" section: how a kind of part is made and the general order in full, and for specific things and machines only how many there are and how to see them; a new entry is listed at the start of the next turn with the prompt unchanged, and is written into it only once the history was replaced; with none it still says that nothing is recorded', async (t) => {
+  it('Every turn both lines\' system prompts have the "Base methods" section: how a kind of part is made and the general order in full, and for specific things and machines only how many there are and how to see them; a new entry is listed at the start of the next turn with the prompt unchanged, and is written into it only once the history was replaced; with none it still says that nothing is recorded', async () => {
     const h = makeAgent()
-    t.onTestFinished(h.cleanup)
-    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
-    h.agent.handleEvent(told('Go to the storage'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
     const empty = "# Base methods\nThe squad's shared record of this base in this world: how it makes things (what the owner taught, and what you decided yourself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry.\n(Nothing recorded yet.)\n\n# Your memory\n"
     for (const system of [h.llm.requests[0]!.system ?? '', h.talk.requests[0]!.system ?? '']) assert.ok(system.includes(empty), system.slice(-500))
     // A few entries are recorded (the store is the one both lines share)
@@ -276,9 +250,7 @@ describe('base methods', () => {
     h.methods.set({ kind: 'same', key: 'same:有序合成>组装机', use: '有序合成', over: '组装机', noTools: true, by: 'owner', at: NOW, why: 'the assembler uses power too' })
     h.methods.set({ kind: 'thing', key: 'thing:demo:pin/0', thing: 'demo:pin/0', name: '钢销', recipe: { ref: 51, way: 'k', wayName: '烧制', in: [], out: [], fin: [], fout: [], text: '1× Steel Ingot → 8× Steel Pin' }, by: 'self', at: NOW, why: '' })
     h.methods.set({ kind: 'machine', key: 'machine:16,64,-8', x: 16, y: 64, z: -8, does: 'only presses plates', by: 'owner', at: NOW, why: '' })
-    h.agent.handleEvent(chat('Steve', 'Alu still there?'))
-    h.agent.handleEvent(told('Go once more'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu still there?'), told('Go once more'))
     for (const llm of [h.llm, h.talk]) {
       assert.equal(llm.requests.at(-1)!.system, llm.requests[0]!.system)
       const opening = llm.lastUserText(llm.requests.length - 1)
@@ -287,9 +259,7 @@ describe('base methods', () => {
     }
     h.history.clear()
     h.talkHistory.clear()
-    h.agent.handleEvent(chat('Steve', 'Alu still there?'))
-    h.agent.handleEvent(told('Go once more'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu still there?'), told('Go once more'))
     const section = [
       '# Base methods',
       "The squad's shared record of this base in this world: how it makes things (what the owner taught, and what you decided yourself), where things are (locations) and how its parts are arranged and run (setups). total_materials follows the ways of making things when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry.",
@@ -312,8 +282,7 @@ describe('base methods', () => {
 describe('base methods: locations and setups', () => {
   const ORE = { location: 'Ore storage', at: { x: -510, y: 70, z: 233 }, what: 'double chests of raw ores, sorted by tier', by: 'owner', why: 'the owner showed it' }
 
-  it('A location is a named spot with its position and dimension (or a box) and one line on what is there; a setup is free text on how a part of the base is arranged; either line records them and both see them, after a restart too', async (t) => {
-    const s = setup(t)
+  it('A location is a named spot with its position and dimension (or a box) and one line on what is there; a setup is free text on how a part of the base is arranged; either line records them and both see them, after a restart too', async ({ s }) => {
     // The dimension is the one the bot is in when none is given
     assert.equal((await s.run('work', 'set_base_method', ORE)).text, `Recorded in the base's methods: Ore storage at (-510,70,233), dimension 0: double chests of raw ores, sorted by tier — your owner, ${DAY}: the owner showed it [key location:ore storage]`)
     assert.equal((await s.run('talk', 'set_base_method', { location: 'Nether hub', at: { x: 10, y: 60, z: 10 }, to: { x: 20, y: 70, z: 20 }, dim: -1, what: 'portal room', by: 'self' })).text, `Recorded in the base's methods: Nether hub at (10,60,10) to (20,70,20), dimension -1: portal room — you, ${DAY} [key location:nether hub]`)
@@ -336,15 +305,14 @@ describe('base methods: locations and setups', () => {
     assert.deepEqual((await s.run('work', 'base_methods', { query: 'nether' })).data.entries.map((m: Method) => m.key), ['location:nether hub'])
     assert.deepEqual((await s.run('work', 'base_methods', { query: 'centrifuge' })).data.entries.map((m: Method) => m.key), ['setup:ore line'])
     // Restart
-    const again = setup(t, { dir: s.dir })
+    const again = setup({ dir: s.dir })
     assert.deepEqual(again.methods.list().map((m) => m.key), ['location:nether hub', 'location:ore storage', 'setup:ore line'])
     // Removing
     assert.match((await again.run('talk', 'set_base_method', { remove: 'setup:ore line' })).text, /^Removed from the base's methods: Ore line:/)
     assert.equal(again.methods.list().length, 2)
   })
 
-  it('Near a position: the locations and machines recorded around it, nearest first, in that dimension; an area counts from its edge; a machine recorded before locations is found too', async (t) => {
-    const s = setup(t)
+  it('Near a position: the locations and machines recorded around it, nearest first, in that dimension; an area counts from its edge; a machine recorded before locations is found too', async ({ s }) => {
     await s.run('work', 'set_base_method', ORE)
     await s.run('work', 'set_base_method', { location: 'Workshop', at: { x: -520, y: 64, z: 200 }, to: { x: -500, y: 72, z: 220 }, what: 'crafting tables and the anvil', by: 'self' })
     await s.run('work', 'set_base_method', { location: 'Nether hub', at: { x: -505, y: 70, z: 230 }, dim: -1, what: 'portal room', by: 'self' })
@@ -366,8 +334,7 @@ describe('base methods: locations and setups', () => {
     assert.deepEqual((await s.run('talk', 'base_methods', { near: { x: 5000, y: 70, z: 5000 } })).lines, ["The base's methods: 5 entries; 0 with a place within 64 blocks of (5000,70,5000), dimension 0, nearest first.", 'Nothing is recorded there.'])
   })
 
-  it('What cannot be recorded says why: no position, no line on what is there, a text that is too long, a name that is too long; nothing is cut silently', async (t) => {
-    const s = setup(t)
+  it('What cannot be recorded says why: no position, no line on what is there, a text that is too long, a name that is too long; nothing is cut silently', async ({ s }) => {
     assert.equal((await s.run('work', 'set_base_method', { location: 'Ore storage', what: 'ores', by: 'self' })).text, 'A location needs "at": its position {x, y, z}; for an area, one corner in "at" and the opposite one in "to".')
     assert.equal((await s.run('work', 'set_base_method', { location: 'Ore storage', at: { x: 1, y: 2, z: 3 }, by: 'self' })).text, 'A location needs "what": one line on what is there or what it is for.')
     assert.match((await s.run('work', 'set_base_method', { location: 'Ore storage', at: { x: 1, y: 2, z: 3 }, what: 'x'.repeat(301), by: 'self' })).text, /^"what" is one line, at most 300 characters \(this is 301\)\. How the place is arranged and run goes into a setup\.$/)
@@ -377,15 +344,12 @@ describe('base methods: locations and setups', () => {
     assert.equal(s.methods.list().length, 0)
   })
 
-  it('The prompt counts locations and setups and leaves their details to base_methods; a helper reads the same and cannot record', async (t) => {
+  it('The prompt counts locations and setups and leaves their details to base_methods; a helper reads the same and cannot record', async () => {
     const h = makeAgent()
-    t.onTestFinished(h.cleanup)
     h.methods.set({ kind: 'location', key: 'location:ore storage', name: 'Ore storage', x: -510, y: 70, z: 233, dim: 0, what: 'raw ores', by: 'owner', at: NOW, why: '' })
     h.methods.set({ kind: 'location', key: 'location:workshop', name: 'Workshop', x: -520, y: 64, z: 200, dim: 0, what: 'crafting', by: 'self', at: NOW, why: '' })
     h.methods.set({ kind: 'setup', key: 'setup:ore line', name: 'Ore line', text: 'Ore storage feeds the macerators.', by: 'self', at: NOW, why: '' })
-    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
-    h.agent.handleEvent(told('Go to the storage'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
     for (const system of [h.llm.requests[0]!.system ?? '', h.talk.requests[0]!.system ?? '']) {
       assert.ok(system.includes('\nAlso recorded: 2 locations, 1 setup. base_methods has the details.\n\n# Your memory\n'), system.slice(-400))
       assert.equal(system.includes('-510'), false)
@@ -395,8 +359,7 @@ describe('base methods: locations and setups', () => {
 })
 
 describe('what goes where: manuals and memory', () => {
-  it('A manual with block coordinates is saved, and the result says where positions belong; one without is saved without a word', async (t) => {
-    const s = setup(t)
+  it('A manual with block coordinates is saved, and the result says where positions belong; one without is saved without a word', async ({ s }) => {
     const plain = await s.run('work', 'write_manual', { name: 'ebf', when: 'Before running an electric blast furnace.', text: 'Put the coil tier first. Heat 1800 K needs cupronickel coils. Use 2 mufflers at most, 4 input buses.' })
     assert.equal(plain.text, 'Saved as your manual "ebf" (100 characters). It is in the list of manuals from now on, and your owner can see and edit it on the control panel.')
     const placed = await s.run('work', 'write_manual', { name: 'ore-line', when: 'Before processing ores.', text: 'Ores are in the chests at -510 70 233. The macerator is at (-508, 70, 236); output chest x=-506 y=70 z=236.' })

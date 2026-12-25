@@ -5,19 +5,16 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import { BridgeClient } from '../src/bridge/client.ts'
-import { BridgeApi } from '../src/bridge/api.ts'
-import { TESTSERVER_BRIDGE_PORT, TOKEN_FILE, lastTurnText, openRcon, sleep, startBrain, until } from './live-brain.ts'
+import { lastTurnText, openRcon, sleep, startBrain, until } from './live-brain.ts'
+import { arg, brainIdle, observe, useModel } from './live-script.ts'
 import { MockLlm, talkRelay } from './mock-llm.ts'
 
 const BOT = 'Alu'
-const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : undefined
+const only = arg('--only')
 const baseline = process.argv.includes('--baseline')
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aiplayer-materials-'))
 console.log(`Evidence: ${dir}`)
-const observer = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: TESTSERVER_BRIDGE_PORT }), token: () => fs.readFileSync(TOKEN_FILE, 'utf8').trim(), clientName: 'live-materials' })
-observer.start()
-const game = new BridgeApi(observer)
+const { observer, game } = observe('live-materials')
 const work = new MockLlm(), talk = new MockLlm(), seen: string[] = []
 work.fallback = (req) => { const text = lastTurnText(req); seen.push(text); fs.appendFileSync(path.join(dir, 'transcript.txt'), `\nMODEL SAW\n${text}\n`); return { text: '' } }
 talk.fallback = talkRelay()
@@ -36,17 +33,15 @@ const execute = async (name: string, code: string) => {
   fs.appendFileSync(path.join(dir,'evidence.jsonl'),JSON.stringify({name,before,after:await game.botStatus(BOT),tasks:(await game.taskList(BOT)).recent?.filter(t=>!oldTasks.has(t.id)),containers:await game.worldContainers({x:10,y:100,z:8},{radius:8})})+'\n')
   if (!result.includes(`It returned: PASS ${name}`)) failures.push(name)
   console.log(`${result.includes(`It returned: PASS ${name}`) ? 'PASS' : 'FAIL'} ${name}`)
-  await until('brain idle', async () => { const o = await brain.call('GET', '/overview'); return !o.agent.busy && !o.talk.busy && !o.agent.pending && !o.talk.pending }, 10000)
+  await until('brain idle', () => brainIdle(brain), 10000)
 }
 const pre = `async function call(n,a={}) { const r=await tool(n,a); return r; } function check(ok,msg) { if(!ok) throw Error(msg); }`
 const stage = async () => { await game.taskCancel(BOT); await game.screenClose(BOT); await rcon.send('clear Alu'); await rcon.send('tp Alu 10 100 10'); await sleep(300) }
 const fillBag = async () => { for (let i=0;i<35;i++) await rcon.send('give Alu minecraft:wooden_sword 1') }
 try {
   await until('bridge', () => observer.isConnected(), 10000)
-  for (const [line, model] of [['work', work], ['talk', talk]] as const) {
-    const p = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: `script-${line}`, baseUrl: model.anthropicBaseUrl, apiKey: 'fake-local-only', model: `script-${line}` })
-    await brain.call('POST', '/models/use', { providerId: p.provider.id, modelId: p.provider.models[0].id, line })
-  }
+  await useModel(brain, 'work', work, 'script-work', 'script-work')
+  await useModel(brain, 'talk', talk, 'script-talk', 'script-talk')
   await brain.call('POST', '/bot/spawn', {}).catch(() => undefined)
   await until('online', async () => (await game.botStatus(BOT)).online, 10000)
   await rcon.send('tp Alu 10 100 10'); await sleep(1000)

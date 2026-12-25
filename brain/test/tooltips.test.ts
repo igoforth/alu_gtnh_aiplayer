@@ -4,21 +4,20 @@
 // docs/PACKDATA.en.md); the entry points are the tools the model uses and the panel's HTTP API.
 
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
-import { BridgeApi } from '../src/bridge/api.ts'
+import { describe, it as base } from 'vitest'
 import { itemLines } from '../src/packdata/icons.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import type { PackData } from '../src/packdata/index.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { LINE_TOOLS, runTool } from '../src/tools/index.ts'
 import type { LineName } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
+import { FakeGame } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
+import { toolContext, writePackdata } from './tool-harness.ts'
+
+const it = base.extend('f', () => setup())
 
 const GT = 'gregtech:gt.metaitem.01'
 const M = 'gregtech:gt.blockmachines'
@@ -100,35 +99,18 @@ interface Fixture {
  * tooltips: false writes no tooltips.jsonl; sha: "taken by which item table" in meta.json, where same is the current
  * one, other another one, and none not recorded.
  */
-function setup(t: { onTestFinished(fn: () => void): void }, opts: { tooltips?: boolean; sha?: 'same' | 'other' | 'none' } = {}): Fixture {
+function setup(opts: { tooltips?: boolean; sha?: 'same' | 'other' | 'none' } = {}): Fixture {
   const tmp = tmpDir()
-  const dir = path.join(tmp.dir, 'packdata')
-  fs.mkdirSync(dir, { recursive: true })
+  const dir = writePackdata(path.join(tmp.dir, 'packdata'), { items: ITEMS })
   const lines = (rows: unknown[]) => `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`
-  fs.writeFileSync(path.join(dir, 'items.jsonl'), lines(ITEMS))
   if (opts.tooltips !== false) {
-    fs.writeFileSync(path.join(dir, 'tooltips.jsonl'), lines(TOOLTIPS))
     const sha = opts.sha === 'other' ? '0000000000000000000000000000000000000000' : opts.sha === 'none' ? undefined : itemLines(lines(ITEMS)).sha1
-    fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ tooltips: { format: 1, items: TOOLTIPS.length, ...(sha !== undefined ? { itemsSha1: sha } : {}) } }))
+    writePackdata(dir, { tooltips: TOOLTIPS, meta: { tooltips: { format: 1, items: TOOLTIPS.length, ...(sha !== undefined ? { itemsSha1: sha } : {}) } } })
   }
   const log: string[] = []
   const packdata = loadPackData(dir, (m) => log.push(m))
   useLocalNames(packdata.items, packdata.fluids)
-  t.onTestFinished(() => {
-    useLocalNames(undefined)
-    tmp.cleanup()
-  })
-  const ctx = (line: LineName): ToolContext => ({
-    botName: 'Alu',
-    line,
-    bridge: new BridgeApi(new FakeGame()),
-    memory: new MemoryStore(tmp.dir, () => 4000),
-    manuals: new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals')),
-    reminders: { add: (dueAt) => ({ id: 'r1', dueAt }) },
-    packdata,
-    hooks: {},
-    now: () => 0,
-  })
+  const ctx = (line: LineName): ToolContext => toolContext(new FakeGame(), tmp.dir, { line, packdata, now: () => 0 })
   const find = async (input: unknown, line: LineName = 'work') => {
     const res = await runTool(LINE_TOOLS[line], ctx(line), 'find_item', input)
     return { text: res.content, data: res.data as any, isError: res.isError === true }
@@ -137,28 +119,26 @@ function setup(t: { onTestFinished(fn: () => void): void }, opts: { tooltips?: b
 }
 
 describe('the tooltips of items', () => {
-  it("Read at startup with one line in the log: how many items have a tooltip (those with nothing left but interface hints don't count), and how many have a Shift and a Ctrl version", (t) => {
-    const f = setup(t)
+  it("Read at startup with one line in the log: how many items have a tooltip (those with nothing left but interface hints don't count), and how many have a Shift and a Ctrl version", ({ f }) => {
     assert.deepEqual(f.log.filter((line) => line.includes('tooltip')), ['Item tooltips: 14 items have them (2 with another version while Shift is held, 1 while Ctrl is held; that is what is left of the 15 lines of the file after dropping the lines that are only interface hints).'])
   })
 
-  it("It wasn't taken from the item table of now: the log mentions it and it is used by id/meta as usual; when it doesn't record which one it was taken from, nothing is said", async (t) => {
-    const other = setup(t, { sha: 'other' })
+  it("It wasn't taken from the item table of now: the log mentions it and it is used by id/meta as usual; when it doesn't record which one it was taken from, nothing is said", async () => {
+    const other = setup({ sha: 'other' })
     assert.match(other.log.find((line) => line.includes('tooltip'))!, /^Item tooltips: 14 items have them \([^)]*\); they were not taken against the current item table \(itemsSha1 differs\), so they are matched by id\/meta anyway\.$/)
     assert.ok((await other.find({ query: '基础槽位扩展' })).text.includes('      | 作为覆盖板在机器GUI中使用，可容纳9个物品'))
-    assert.equal(setup(t, { sha: 'none' }).log.find((line) => line.includes('tooltip'))!.includes('itemsSha1 differs'), false)
+    assert.equal(setup({ sha: 'none' }).log.find((line) => line.includes('tooltip'))!.includes('itemsSha1 differs'), false)
   })
 
-  it("These data weren't exported: find_item finds items as usual without tooltips; searching by words in tooltips says truthfully that the data isn't there", async (t) => {
-    const f = setup(t, { tooltips: false })
+  it("These data weren't exported: find_item finds items as usual without tooltips; searching by words in tooltips says truthfully that the data isn't there", async () => {
+    const f = setup({ tooltips: false })
     assert.deepEqual(f.log.filter((line) => line.includes('tooltip')), [])
     assert.equal((await f.find({ query: '基础卷板机' })).text, '"基础卷板机" matches 1 item(s), most alike first.\n- Basic Bending Machine [gregtech:gt.blockmachines/221] (基础卷板机)')
     const res = await f.find({ tip: '覆盖板' })
     assert.deepEqual([res.isError, res.text], [true, 'This brain has no tooltips of the items: its packdata has none. "query" searches names.'])
   })
 
-  it('Few items found (at most five): each has its tooltip below it, the lines as they are; the end says once who saw these words and on what; items without a tooltip are listed as usual', async (t) => {
-    const f = setup(t)
+  it('Few items found (at most five): each has its tooltip below it, the lines as they are; the end says once who saw these words and on what; items without a tooltip are listed as usual', async ({ f }) => {
     const res = await f.find({ query: '基础' })
     assert.equal(
       res.text,
@@ -182,8 +162,7 @@ describe('the tooltips of items', () => {
     assert.equal((await f.find({ query: '基础' }, 'talk')).text, res.text)
   })
 
-  it('The three versions are given separately, each marked: without a key, the one Shift changes it to, and the one Ctrl changes it to; when there is nothing without a key, only the version with the key is given', async (t) => {
-    const f = setup(t)
+  it('The three versions are given separately, each marked: without a key, the one Shift changes it to, and the one Ctrl changes it to; when there is nothing without a key, only the version with the key is given', async ({ f }) => {
     assert.equal(
       (await f.find({ query: '铁杖端' })).text,
       [
@@ -203,8 +182,7 @@ describe('the tooltips of items', () => {
     )
   })
 
-  it('Lines that are only interface hints and not about the item aren\'t given: "hold [G] to open the guide", the two lines Spice of Life shows new players, and Ztones\' scroll wheel hint; an item with nothing left after that counts as having no tooltip', async (t) => {
-    const f = setup(t)
+  it('Lines that are only interface hints and not about the item aren\'t given: "hold [G] to open the guide", the two lines Spice of Life shows new players, and Ztones\' scroll wheel hint; an item with nothing left after that counts as having no tooltip', async ({ f }) => {
     // Food: hunger and saturation stay, and those two lines with the empty line before them are gone
     const apple = await f.find({ query: '苹果' })
     assert.equal(apple.text, ['"苹果" matches 1 item(s), most alike first.', '- Apple [minecraft:apple] (苹果)', '    tooltip:', '      | 饥饿值：2', '      | 饱和度：0.3', FACT].join('\n'))
@@ -222,8 +200,7 @@ describe('the tooltips of items', () => {
     assert.ok(separator.text.endsWith(`\n      | ---\n      | 使用多方块机器全息投影仪来查看或建造整体结构！\n${FACT}`))
   })
 
-  it('With a single item the whole tooltip is given; with several, at most twelve lines per version, saying how many lines are left and how to see all; a query written as id/meta is that one item', async (t) => {
-    const f = setup(t)
+  it('With a single item the whole tooltip is given; with several, at most twelve lines per version, saying how many lines are left and how to see all; a query written as id/meta is that one item', async ({ f }) => {
     // Searching for "机" (machine): three machines
     const two = await f.find({ query: '机' })
     assert.deepEqual(two.data.items.map((i: any) => i.name), ['Basic Bending Machine', 'Advanced Bending Machine', 'Steam Separator'])
@@ -245,8 +222,7 @@ describe('the tooltips of items', () => {
     assert.deepEqual((await f.find({ query: 'minecraft:apple/0' })).data.items.map((i: any) => i.name), ['Apple'])
   })
 
-  it("Many items found (more than five): they don't come with tooltips, and the end says that tooltips come only with few items and how to see one; in a program every item's tooltip is complete as before", async (t) => {
-    const f = setup(t)
+  it("Many items found (more than five): they don't come with tooltips, and the end says that tooltips come only with few items and how to see one; in a program every item's tooltip is complete as before", async ({ f }) => {
     const res = await f.find({ query: '框架' })
     assert.equal(
       res.text,
@@ -265,8 +241,7 @@ describe('the tooltips of items', () => {
     assert.deepEqual([res.data.total, res.data.page, res.data.pages], [6, 1, 1])
   })
 
-  it('Finding items by words in the tooltip (tip) is separate from finding by name: things without "覆盖板" in their name are found too, and searching by name doesn\'t bring up a pile through tooltips; when there are many, each comes with the line that matched', async (t) => {
-    const f = setup(t)
+  it('Finding items by words in the tooltip (tip) is separate from finding by name: things without "覆盖板" in their name are found too, and searching by name doesn\'t bring up a pile through tooltips; when there are many, each comes with the line that matched', async ({ f }) => {
     // No name has "覆盖板" (cover) in it: not found by name
     assert.match((await f.find({ query: '覆盖板' })).text, /^No item or fluid matches "覆盖板"\./)
     // Found by tooltip: eight (two slot extensions, six frames), in the order of the item table; each has the line
@@ -307,8 +282,7 @@ describe('the tooltips of items', () => {
     assert.equal((await f.find({ query: '石头', tip: '覆盖板' })).text, 'No item has "覆盖板" in its tooltip and "石头" in its name (every word must be there; a tooltip is the text a player reads hovering over the item, in Chinese here). 8 item(s) have "覆盖板" in their tooltip under any name.')
   })
 
-  it('Many found by tooltip, with the matching line in the version shown while a key is held: it says which version', async (t) => {
-    const f = setup(t)
+  it('Many found by tooltip, with the matching line in the version shown while a key is held: it says which version', async ({ f }) => {
     // More than five results: six frames plus a centrifuge, all of which have "方块" (block)
     const res = await f.find({ tip: '方块' })
     assert.equal(res.data.total, 7)

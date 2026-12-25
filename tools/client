@@ -22,7 +22,8 @@ import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from bridge import ROOT, local_env
+
 HOME = os.path.join(ROOT, "client")
 INSTANCE = os.path.join(HOME, "instance")
 GAME = os.path.join(INSTANCE, ".minecraft")
@@ -33,22 +34,7 @@ PIDFILE = os.path.join(HOME, "client.pid")
 LOG = os.path.join(HOME, "client.log")
 
 
-def local_env():
-    """tools/local.env (not in git): where things are on this machine, as NAME=value lines."""
-    out = {}
-    try:
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "local.env"), encoding="utf8") as f:
-            for line in f:
-                line = line.strip()
-                if line and not line.startswith("#") and "=" in line:
-                    name, value = line.split("=", 1)
-                    out[name.strip()] = value.strip().strip("'\"")
-    except OSError:
-        pass
-    return out
-
-
-DEFAULT_PACK = os.environ.get("AIPLAYER_CLIENT_PACK") or local_env().get("AIPLAYER_CLIENT_PACK") or ""
+DEFAULT_PACK = local_env("AIPLAYER_CLIENT_PACK")
 PROXY = os.environ.get("AIPLAYER_PROXY", "http://127.0.0.1:7890")
 JAVA = os.environ.get("AIPLAYER_CLIENT_JAVA", "/usr/lib/jvm/java-25-openjdk-amd64/bin/java")
 ORDER = ["net.minecraft", "org.lwjgl3", "me.eigenraven.lwjgl3ify.forgepatches", "net.minecraftforge",
@@ -89,36 +75,42 @@ def sha1sum(path):
     return h.hexdigest()
 
 
+def read_json(path):
+    with open(path, encoding="utf8") as f:
+        return json.load(f)
+
+
 def patches():
-    out = []
-    for uid in ORDER:
-        with open(os.path.join(INSTANCE, "patches", uid + ".json"), encoding="utf8") as f:
-            out.append(json.load(f))
-    return out
+    return [read_json(os.path.join(INSTANCE, "patches", uid + ".json")) for uid in ORDER]
 
 
 def allowed(lib):
-    rules = lib.get("rules")
-    if not rules:
-        return True
-    ok = False
-    for r in rules:
-        name = (r.get("os") or {}).get("name")
-        if name is None or name == "linux":
-            ok = r.get("action") == "allow"
-    return ok
+    rules = [r for r in lib.get("rules") or [] if (r.get("os") or {}).get("name") in (None, "linux")]
+    return rules[-1].get("action") == "allow" if rules else not lib.get("rules")
 
 
-def maven_path(name, classifier=None):
-    parts = name.split(":")
-    group, artifact, version = parts[0], parts[1], parts[2]
-    classifier = classifier or (parts[3] if len(parts) > 3 else None)
-    file = f"{artifact}-{version}" + (f"-{classifier}" if classifier else "") + ".jar"
-    return os.path.join(group.replace(".", "/"), artifact, version, file)
+def coordinates(name):
+    """group, artifact, version and classifier (empty for none) of a Maven name."""
+    return (*name.split(":"), "")[:4]
 
 
-def version_key(v):
-    return [int(x) if x.isdigit() else x for x in re.split(r"[.\-_]", v)]
+def jar_file(name, classifier=""):
+    _, artifact, version, own = coordinates(name)
+    return "-".join(filter(None, (artifact, version, classifier or own))) + ".jar"
+
+
+def maven_path(name, classifier=""):
+    group, artifact, version, _ = coordinates(name)
+    return os.path.join(group.replace(".", "/"), artifact, version, jar_file(name, classifier))
+
+
+def newer(a, b):
+    """Whether version a is newer than b; not when the two cannot be compared."""
+    key_a, key_b = ([int(x) if x.isdigit() else x for x in re.split(r"[.\-_]", v)] for v in (a, b))
+    try:
+        return key_a > key_b
+    except TypeError:
+        return False
 
 
 def libraries():
@@ -127,43 +119,27 @@ def libraries():
     Two parts of the description may name the same library in different versions (the game wants Guava 15,
     Forge 17). As the launcher does, the newer one takes the older one's place."""
     chosen = {}
-    for patch in patches():
-        for lib in (patch.get("libraries") or []) + (patch.get("+libraries") or []):
-            if not allowed(lib):
-                continue
-            parts = lib["name"].split(":")
-            key = (parts[0], parts[1], parts[3] if len(parts) > 3 else "", bool(lib.get("natives")))
-            old = chosen.get(key)
-            if old is not None:
-                try:
-                    if version_key(old["name"].split(":")[2]) > version_key(parts[2]):
-                        continue
-                except TypeError:
-                    pass
-            chosen[key] = lib
+    listed = [lib for patch in patches() for lib in (patch.get("libraries") or []) + (patch.get("+libraries") or [])]
+    for lib in filter(allowed, listed):
+        group, artifact, version, classifier = coordinates(lib["name"])
+        key = (group, artifact, classifier, bool(lib.get("natives")))
+        if key in chosen and newer(coordinates(chosen[key]["name"])[2], version):
+            continue
+        chosen[key] = lib
     out = []
     for lib in chosen.values():
-        if True:
-            name = lib["name"]
-            if lib.get("MMC-hint") == "local":
-                parts = name.split(":")
-                file = f"{parts[1]}-{parts[2]}" + (f"-{parts[3]}" if len(parts) > 3 else "") + ".jar"
-                out.append((os.path.join(INSTANCE, "libraries", file), None, None, False))
-                continue
-            downloads = lib.get("downloads") or {}
-            natives = (lib.get("natives") or {}).get("linux")
-            if natives:
-                art = (downloads.get("classifiers") or {}).get(natives)
-                if art:
-                    out.append((os.path.join(LIBS, maven_path(name, natives)), art["url"], art.get("sha1"), True))
-                continue
-            art = downloads.get("artifact")
-            if art:
-                out.append((os.path.join(LIBS, maven_path(name)), art["url"], art.get("sha1"), False))
-            else:
-                base = lib.get("url") or "https://libraries.minecraft.net/"
-                rel = maven_path(name)
-                out.append((os.path.join(LIBS, rel), base.rstrip("/") + "/" + rel.replace(os.sep, "/"), None, False))
+        name = lib["name"]
+        downloads = lib.get("downloads") or {}
+        natives = (lib.get("natives") or {}).get("linux")
+        art = (downloads.get("classifiers") or {}).get(natives) if natives else downloads.get("artifact")
+        if lib.get("MMC-hint") == "local":
+            out.append((os.path.join(INSTANCE, "libraries", jar_file(name)), None, None, False))
+        elif art:
+            out.append((os.path.join(LIBS, maven_path(name, natives)), art["url"], art.get("sha1"), bool(natives)))
+        elif not natives:
+            base = lib.get("url") or "https://libraries.minecraft.net/"
+            rel = maven_path(name)
+            out.append((os.path.join(LIBS, rel), base.rstrip("/") + "/" + rel.replace(os.sep, "/"), None, False))
     return out
 
 
@@ -184,10 +160,9 @@ def setup(pack):
     index = patches()[0]["assetIndex"]
     index_path = os.path.join(ASSETS, "indexes", index["id"] + ".json")
     fetch(index["url"], index_path, index.get("sha1"))
-    with open(index_path, encoding="utf8") as f:
-        for obj in json.load(f)["objects"].values():
-            h = obj["hash"]
-            jobs.append((f"https://resources.download.minecraft.net/{h[:2]}/{h}", os.path.join(ASSETS, "objects", h[:2], h), None))
+    for obj in read_json(index_path)["objects"].values():
+        h = obj["hash"]
+        jobs.append((f"https://resources.download.minecraft.net/{h[:2]}/{h}", os.path.join(ASSETS, "objects", h[:2], h), None))
     todo = [j for j in jobs if not os.path.exists(j[1])]
     print(f"{len(jobs)} files, {len(todo)} to fetch")
     with ThreadPoolExecutor(8) as pool:
@@ -211,29 +186,21 @@ def running():
 
 def set_options(pairs):
     path = os.path.join(GAME, "options.txt")
-    lines = open(path, encoding="utf8").read().splitlines() if os.path.exists(path) else []
-    seen = set()
-    for i, line in enumerate(lines):
-        key = line.split(":", 1)[0]
-        if key in pairs:
-            lines[i] = f"{key}:{pairs[key]}"
-            seen.add(key)
-    lines += [f"{k}:{v}" for k, v in pairs.items() if k not in seen]
+    options = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf8") as f:
+            options = {key: rest for key, *rest in (line.split(":", 1) for line in f.read().splitlines())}
+    options.update((key, [value]) for key, value in pairs.items())
     with open(path, "w", encoding="utf8") as f:
-        f.write("\n".join(lines) + "\n")
+        f.writelines(":".join([key, *rest]) + "\n" for key, rest in options.items())
 
 
 def start(join, name, defines, memory, lang="zh_CN"):
     if running():
         raise SystemExit("already running")
     ps = patches()
-    jvm = []
-    main = None
-    tweakers = []
-    for p in ps:
-        jvm += p.get("+jvmArgs") or []
-        main = p.get("mainClass") or main
-        tweakers += p.get("+tweakers") or []
+    jvm = [arg for p in ps for arg in p.get("+jvmArgs") or []]
+    main = next((p["mainClass"] for p in reversed(ps) if p.get("mainClass")), None)
     cp = [path for path, _, _, natives in libraries() if not natives] + [main_jar()[0]]
     missing = [c for c in cp if not os.path.exists(c)]
     if missing:
@@ -246,8 +213,9 @@ def start(join, name, defines, memory, lang="zh_CN"):
               "assets_index_name": ps[0]["assetIndex"]["id"], "auth_uuid": uuid, "auth_access_token": "0",
               "user_properties": "{}", "user_type": "legacy"}
     args = [re.sub(r"\$\{(\w+)\}", lambda m: values[m.group(1)], a) for a in ps[0]["minecraftArguments"].split()]
-    for t in tweakers:
-        args += ["--tweakClass", t]
+    for p in ps:
+        for tweaker in p.get("+tweakers") or []:
+            args += ["--tweakClass", tweaker]
     args += ["--width", "854", "--height", "480"]
     if join:
         host, _, port = join.partition(":")

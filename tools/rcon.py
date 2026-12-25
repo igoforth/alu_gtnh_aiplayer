@@ -4,6 +4,7 @@
 Usage: rcon.py [--host H] [--port P] --password-file FILE command...
 """
 import argparse
+import contextlib
 import socket
 import struct
 import sys
@@ -30,15 +31,31 @@ def _recv(sock):
     return req_id, kind, data[8:-2].decode("utf-8", "replace")
 
 
-def run(host, port, password, command, timeout=10.0):
-    with socket.create_connection((host, port), timeout=timeout) as sock:
-        _send(sock, 1, 3, password)
-        req_id, _, _ = _recv(sock)
-        if req_id == -1:
+class Rcon:
+    """One authenticated connection, for as many commands as it is open."""
+
+    def __init__(self, host, port, password, timeout=10.0):
+        self.sock = socket.create_connection((host, port), timeout=timeout)
+        self.requests = 0
+        if self._request(3, password)[0] == -1:
+            self.close()
             raise PermissionError("rcon authentication failed")
-        _send(sock, 2, 2, command)
-        _, _, body = _recv(sock)
-        return body
+
+    def _request(self, kind, body):
+        self.requests += 1
+        _send(self.sock, self.requests, kind, body)
+        return _recv(self.sock)
+
+    def cmd(self, command):
+        return self._request(2, command)[2]
+
+    def close(self):
+        self.sock.close()
+
+
+def run(host, port, password, command, timeout=10.0):
+    with contextlib.closing(Rcon(host, port, password, timeout)) as rcon:
+        return rcon.cmd(command)
 
 
 def main():

@@ -75,9 +75,8 @@ describe('limits from the context window', () => {
 })
 
 describe('a line whose model has a small window', () => {
-  it('compacts at the threshold the window allows, far below the configured one, and the panel is told that threshold', async (t) => {
+  it('compacts at the threshold the window allows, far below the configured one, and the panel is told that threshold', async () => {
     const h = makeAgent({ settings: { historyTokenThreshold: 240_000, contextWindow: 32_000 } })
-    t.onTestFinished(h.cleanup)
     assert.equal(h.agent.historyThreshold('work'), 18_602)
     let notes = 0
     const noteRequests: GenerateRequest[] = []
@@ -91,8 +90,7 @@ describe('a line whose model has a small window', () => {
     }
     for (let i = 1; i <= 12 && notes === 0; i++) {
       h.llm.enqueue(respond, respond)
-      h.agent.handleEvent(told(`Job ${i}`))
-      await h.agent.whenIdle()
+      await h.settle(told(`Job ${i}`))
     }
     assert.equal(notes, 1)
     // The history was a few turns of 4,000 tokens each: under a tenth of the configured threshold
@@ -103,14 +101,12 @@ describe('a line whose model has a small window', () => {
     assert.match(noteRequests[0]!.system, /8370/)
   })
 
-  it('measures each request of a turn, and compacts the history once before one that would not fit with room for the reply', async (t) => {
+  it('measures each request of a turn, and compacts the history once before one that would not fit with room for the reply', async () => {
     const h = makeAgent({ settings: { historyTokenThreshold: 240_000, contextWindow: 32_000, toolResultMaxChars: 100_000 } })
-    t.onTestFinished(h.cleanup)
     // A history under the threshold
     for (let i = 1; i <= 3; i++) {
       h.llm.enqueue(reply(`Done.${'word '.repeat(2400)}`))
-      h.agent.handleEvent(told(`Job ${i}`))
-      await h.agent.whenIdle()
+      await h.settle(told(`Job ${i}`))
     }
     const turnsBefore = h.history.get().turns.length
     assert.equal(turnsBefore, 3)
@@ -121,8 +117,7 @@ describe('a line whose model has a small window', () => {
     // Whenever the note is asked for in between, it is written
     const next = (req: GenerateRequest) => (req.tools.length === 0 ? reply('<summary>Note</summary>') : steps.shift()!)
     h.llm.enqueue(next, next, next, next)
-    h.agent.handleEvent(told('Read it twice'))
-    await h.agent.whenIdle()
+    await h.settle(told('Read it twice'))
     const line = h.log.recent(0, 300).find((e) => e.text.startsWith('The next request would be about'))
     assert.ok(line, 'the request was measured and found too large')
     assert.match(line.text, /more than fits the model's context window with room for its reply \(27904\); compacting the history first\.$/)
@@ -132,14 +127,12 @@ describe('a line whose model has a small window', () => {
     assert.deepEqual(after.turns.map((turn) => turn.messages.filter((m) => m.role === 'assistant').length), [1, 1, 3])
   })
 
-  it('cuts a tool result to an eighth of the window', async (t) => {
+  it('cuts a tool result to an eighth of the window', async () => {
     const h = makeAgent({ settings: { contextWindow: 16_000, toolResultMaxChars: 20_000 } })
-    t.onTestFinished(h.cleanup)
     // The configured cut is 20,000 characters; an eighth of 16,000 tokens is 6,000
     for (let i = 0; i < 100; i++) h.chatLog.add({ time: Date.now(), kind: 'chat', who: 'Steve', text: `line ${i} ${'chest '.repeat(40)}` })
     h.llm.enqueue(reply('', [{ id: 'a', name: 'recent_chat', input: { limit: 100 } }]), reply('ok'))
-    h.agent.handleEvent(told('What does it say?'))
-    await h.agent.whenIdle()
+    await h.settle(told('What does it say?'))
     const part = h.llm.requests[1]!.messages.at(-1)!.content.find((p) => p.type === 'tool_result')
     assert.ok(part && part.type === 'tool_result')
     assert.ok(part.content.length > 5000 && part.content.length <= 6200, `${part.content.length} characters: ${part.content.slice(0, 200)}`)
@@ -149,15 +142,11 @@ describe('a line whose model has a small window', () => {
 describe('a helper whose model has a small window', () => {
   it('writes up what it has when the next request would not fit, as at the step limit, and says why', async (t) => {
     const h = makeAgent({ helper: true, helperWindow: { contextWindow: 16_000 } })
-    t.onTestFinished(async () => {
-      await h.agent.stop()
-      h.cleanup()
-    })
+    t.onTestFinished(() => h.agent.stop())
     h.manuals.save({ name: 'long-one', summary: 'A long manual.', body: 'chest '.repeat(3000) })
     h.helper!.enqueue(reply('', [{ id: 'a', name: 'read_manual', input: { name: 'long-one' } }]), reply('What I have so far.', [{ id: 'c', name: 'get_status', input: {} }]))
     h.talk.enqueue(reply('', [{ id: 'q', name: 'ask', input: { question: 'Read the long manual twice' } }]), reply(''))
-    h.agent.handleEvent(chat('Steve', 'Alu read it'))
-    await h.agent.whenIdle()
+    await h.settle(chat('Steve', 'Alu read it'))
     const last = h.helper!.requests.at(-1)!
     const note = last.messages.at(-1)!.content.at(-1)!
     assert.ok(note.type === 'text' && note.text.startsWith('[System] Your context is nearly full. Tools cannot be called in this step'))

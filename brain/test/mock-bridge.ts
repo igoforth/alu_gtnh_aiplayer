@@ -16,31 +16,36 @@ import crypto from 'node:crypto'
 import net from 'node:net'
 import readline from 'node:readline'
 import zlib from 'node:zlib'
+import type { BlockPos, SkinProperty, Tank, TaskInfo, TaskState, Vec3 } from '../src/bridge/protocol.ts'
 import { MockSquad } from './mock-squad.ts'
 import { MOCK_BRIDGE_DEFAULT_PORT, checkMockPort } from './ports.ts'
 
 type Json = Record<string, unknown>
 
-export interface MockTask {
-  id: string
-  type: string
-  /** As in the real mod, type is in params too. */
-  params: Json
-  state: 'queued' | 'running' | 'done' | 'failed' | 'canceled'
-  progress: { done: number; total: number; phase: string; note: string }
-  createdAt: number
-  startedAt?: number
-  finishedAt?: number
+type Kind = { id: string; meta: number }
+type TaskError = { code: string; message: string; detail?: Json }
+
+/** How a task ends: failed when it has an error, otherwise done. */
+interface Outcome {
   result?: Json
-  error?: { code: string; message: string; detail?: Json }
+  error?: TaskError
 }
 
-export interface MockItem {
-  slot: number
-  id: string
-  meta: number
+export interface MockTask extends TaskInfo {
+  /** As in the real mod, type is in params too. */
+  params: Json
+  progress: { done: number; total: number; phase: string; note: string }
+  createdAt: number
+  error?: TaskError
+}
+
+export interface MockStack extends Kind {
   count: number
   name: string
+}
+
+export interface MockItem extends MockStack {
+  slot: number
   durability?: number
 }
 
@@ -49,10 +54,10 @@ export interface MockBot {
   /** Which player it is: decided when created, unchanged by renaming. */
   uuid: string
   /** The signed skin (given by bot.spawn or bot.profile). */
-  skin?: { value: string; signature: string }
+  skin?: SkinProperty
   online: boolean
   dim: number
-  pos: { x: number; y: number; z: number }
+  pos: Vec3
   health: number
   food: number
   inventory: MockItem[]
@@ -66,24 +71,21 @@ export interface MockBot {
    * What is worn on the back (the slot of the Adventure Backpack mod): put there by tests. data is exactly as the
    * real body gives it (a copter pack's wearableData.status is 0 off, 1 normal, 2 hover).
    */
-  worn?: { slot: string; id: string; meta: number; count: number; name: string; tanks?: MockTank[]; data?: Json }[]
+  worn?: (MockStack & { slot: string; tanks?: MockTank[]; data?: Json })[]
 }
 
-export interface MockContainer {
-  x: number
-  y: number
-  z: number
+export interface MockContainer extends BlockPos {
   id: string
   name: string
   slots: number
-  items: { id: string; meta: number; count: number; name: string; dataSlots?: number[]; moreDataSlots?: number }[]
+  items: (MockStack & { dataSlots?: number[]; moreDataSlots?: number })[]
   /**
    * Drawers (Storage Drawers) are "drawers": count is the real stock and slots the number of compartments.
    * "drawer_controller" is a drawer controller: it holds nothing itself and manages all drawers.
    */
   kind?: 'drawers' | 'drawer_controller'
   /** Hoppers and pipes attached to it (then it is an automated container). */
-  attached?: { x: number; y: number; z: number; name: string; kind: string }[]
+  attached?: (BlockPos & { name: string; kind: string })[]
   /** Its fluid tanks (tanks, super tanks). */
   tanks?: MockTank[]
 }
@@ -91,7 +93,7 @@ export interface MockContainer {
 /** A fake blueprint. A readable one has a size and what each cell is; an unreadable one only a name and the reason. */
 export interface MockBlueprint {
   name: string
-  size: { x: number; y: number; z: number }
+  size: BlockPos
   /** kinds[0] is "no block here". byHand: why a person has to place it. */
   kinds: { id: string; meta: number; name: string; byHand?: string }[]
   /**
@@ -103,23 +105,18 @@ export interface MockBlueprint {
 export type MockBlueprintFile = MockBlueprint | { name: string; error: string }
 
 /** An item in the fake recipe book, with how it is made. */
-export interface MockRecipeItem {
-  id: string
-  meta: number
+export interface MockRecipeItem extends Kind {
   name: string
   /** The ore dictionary names it is registered under. */
   ores?: string[]
   crafting?: MockCrafting[]
   /** Machine recipes in the shape of an entry of machines in the protocol's recipe.find. */
   machines?: Json[]
-  smeltedFrom?: { id: string; meta: number; name: string; count: number }[]
+  smeltedFrom?: MockStack[]
 }
 
 /** A GregTech single-block processing machine. */
-export interface MockMachine {
-  x: number
-  y: number
-  z: number
+export interface MockMachine extends BlockPos {
   name: string
   /** Which kind of recipe it runs: the same word as machine in the recipe book's machine recipes. */
   recipes: string
@@ -146,12 +143,12 @@ export interface MockMachine {
    * withdraw with fromInputs can take them out, and deposit can put them back; when the occupied slots plus what is
    * to be put in exceed inputSlots, process can't put anything in.
    */
-  inputs?: { id: string; meta: number; count: number; name: string }[]
+  inputs?: MockStack[]
   /**
    * What is in the output slots now: with leave, process leaves the products here, and withdraw (without fromInputs)
    * takes from here.
    */
-  outputs?: { id: string; meta: number; count: number; name: string }[]
+  outputs?: MockStack[]
   /** The programmed circuit set in the GUI (0 or absent is none). Set by process with leave, it isn't changed back. */
   circuit?: number
   /**
@@ -181,22 +178,6 @@ export interface MockMachine {
    * items (cover_panel_<side>).
    */
   controls?: MockControl[]
-  /**
-   * Once the switch fluidAutoOutput is on, which machine's tank the fluid in its tank goes into (a real machine
-   * pushes it out of its output side).
-   */
-  autoOutputTo?: { x: number; y: number; z: number }
-  /**
-   * Item auto output is on: what it makes is pushed from this side into the container next to it (the one at that
-   * position in containers) and doesn't stay in the output slots.
-   * As with the real body, world.machines has autoOutput, and in process's result the products are in elsewhere and
-   * not in outputs.
-   */
-  itemAutoOutput?: { side: string; to: { x: number; y: number; z: number; name: string } }
-  /**
-   * What it can melt into a fluid (when process puts such a thing in, no item comes out and the tank has more fluid).
-   */
-  melts?: { id: string; meta: number; fluid: string; name: string; mb: number }[]
   /** The buttons that were pressed (for tests to look at). */
   pressed?: string[]
 }
@@ -212,22 +193,18 @@ export interface MockControl {
 }
 
 /** A cover on one side of a machine. */
-export interface MockCover {
+export interface MockCover extends Kind {
   side: string
-  id: string
-  meta: number
   name: string
   /** Only covers that hold items have it. */
   slots?: number
-  items?: { id: string; meta: number; count: number; name: string }[]
+  items?: MockStack[]
 }
 
-export interface MockTank {
-  fluid?: string
-  name?: string
-  amount?: number
-  capacity: number
-}
+export type MockTank = Tank & { capacity: number }
+
+/** An empty tank has only a capacity. */
+const describeTank = (t: MockTank): Json => ((t.amount ?? 0) > 0 ? { ...t } : { amount: 0, capacity: t.capacity })
 
 /** Gives out covers and fluid tanks in the protocol's form (in world.block, world.containers and world.machines). */
 function attachments(x: { covers?: MockCover[]; tanks?: MockTank[] }): Json {
@@ -244,8 +221,13 @@ function attachments(x: { covers?: MockCover[]; tanks?: MockTank[] }): Json {
           })),
         }
       : {}),
-    ...(x.tanks && x.tanks.length > 0 ? { tanks: x.tanks.map((t) => ((t.amount ?? 0) > 0 ? { ...t } : { amount: 0, capacity: t.capacity })) } : {}),
+    ...(x.tanks && x.tanks.length > 0 ? { tanks: x.tanks.map(describeTank) } : {}),
   }
+}
+
+interface MockSlot {
+  kind: 'in' | 'out' | 'ghost'
+  item?: MockStack
 }
 
 /**
@@ -254,18 +236,15 @@ function attachments(x: { covers?: MockCover[]; tanks?: MockTank[] }): Json {
  * What it does by itself is in recipes: once the slots that accept things have all of inputs (and fuel for those that
  * need it), they become outputs in the output slot.
  */
-export interface MockDevice {
-  x: number
-  y: number
-  z: number
+export interface MockDevice extends BlockPos {
   id: string
   name: string
   /**
    * Its own slots in the GUI, numbered by index: in accepts things, out only gives products (takesNothing), ghost
    * only displays.
    */
-  slots: { kind: 'in' | 'out' | 'ghost'; item?: { id: string; meta: number; count: number; name: string } }[]
-  recipes: { inputs: { id: string; meta: number; count: number }[]; fuel?: { id: string; meta: number }; outputs: { id: string; meta: number; count: number; name: string }[] }[]
+  slots: MockSlot[]
+  recipes: { inputs: (Kind & { count: number })[]; fuel?: Kind; outputs: MockStack[] }[]
   /** How many more rounds the fuel that is burning lasts (one piece of fuel burns for 8 rounds). */
   burning?: number
 }
@@ -287,15 +266,23 @@ export interface MockQuest {
   rewards: Json[]
 }
 
+/**
+ * An ingredient: a definite item (id; without meta any variant), or an ore dictionary name (ore). tool is a tool
+ * that only wears and isn't consumed.
+ */
+interface MockIngredient {
+  count: number
+  id?: string
+  meta?: number
+  ore?: string
+  tool?: boolean
+}
+
 export interface MockCrafting {
   /** How many one craft gives. */
   gives: number
   grid: '2x2' | '3x3'
-  /**
-   * An ingredient: a definite item (id; without meta any variant), or an ore dictionary name (ore). tool is a tool
-   * that only wears and isn't consumed.
-   */
-  ingredients: { count: number; id?: string; meta?: number; ore?: string; tool?: boolean }[]
+  ingredients: MockIngredient[]
   /** Another mod's own recipe type whose ingredients can't be read. */
   unreadable?: boolean
 }
@@ -365,6 +352,8 @@ const MAX_TRAVEL = 256
 const MOCK_BLOCK_ITEM = /stairs|slab|minecraft:log|planks|minecraft:stone$|cobblestone|minecraft:dirt$|ladder|blockcasings/
 /** GregTech's wrench (one of gt.metatool.01): the tool that takes machine casings apart in the fake world. */
 const MOCK_WRENCH = 'gregtech:gt.metatool.01'
+/** GregTech's items: one id, the meta says which. */
+const GT_ITEM = 'gregtech:gt.metaitem.01'
 /** The limit of the task queue. */
 const MAX_QUEUE = 32
 
@@ -386,10 +375,302 @@ const BLUEPRINT_FOLDER = 'config/aiplayer/schematics'
 const TIERS = ['ULV', 'LV', 'MV', 'HV', 'EV', 'IV', 'LuV', 'ZPM', 'UV', 'UHV']
 /** The range in which the craft task looks for a crafting table. */
 const CRAFT_TABLE_SEARCH = 24
+const NO_TABLE = `this recipe needs a crafting table and none is within ${CRAFT_TABLE_SEARCH} blocks; give the position of one`
+/** Where the cell outside each side of a block is, seen from the block. */
+const SIDES: Record<string, Vec3> = {
+  down: { x: 0, y: -1, z: 0 },
+  up: { x: 0, y: 1, z: 0 },
+  north: { x: 0, y: 0, z: -1 },
+  south: { x: 0, y: 0, z: 1 },
+  west: { x: -1, y: 0, z: 0 },
+  east: { x: 1, y: 0, z: 0 },
+}
+/** What world.block says of a solid block without contents. */
+const SOLID = { air: false, solid: true, liquid: false, replaceable: false, hardness: 2, tileEntity: false, inventory: false }
+/** … and of one that holds things. */
+const HOLDER = { ...SOLID, tileEntity: true, inventory: true }
 /** "natural" in clear: the configured natural blocks. */
 const NATURAL_BLOCKS = new Set(['minecraft:dirt', 'minecraft:grass', 'minecraft:sand', 'minecraft:gravel', 'minecraft:snow_layer', 'minecraft:leaves'])
 /** "plants" in clear: what grows. */
 const PLANT_BLOCKS = new Set(['minecraft:leaves', 'minecraft:tallgrass', 'minecraft:red_flower', 'minecraft:yellow_flower', 'minecraft:wheat'])
+
+// ── What requests ask for ──
+
+const numberOr = <T>(v: unknown, otherwise: T): number | T => (typeof v === 'number' ? v : otherwise)
+/** A number a request may give, kept within what the body allows. */
+const clamped = (v: unknown, least: number, most: number, otherwise: number): number => Math.max(least, Math.min(most, numberOr(v, otherwise)))
+const listOf = (v: unknown): Json[] => (Array.isArray(v) ? (v as Json[]) : [])
+/** A text to search for, or nothing when it is blank. */
+const needle = (v: unknown): string | undefined => (typeof v === 'string' && v.trim().length > 0 ? v.trim().toLowerCase() : undefined)
+
+/** supply / dropoff: a position or an array of positions. */
+const positions = (v: unknown): BlockPos[] =>
+  (Array.isArray(v) ? v : [v]).filter((p): p is BlockPos => p !== null && typeof p === 'object' && typeof (p as Json).x === 'number')
+
+function num(p: Json, key: string): number {
+  const v = p[key]
+  if (typeof v !== 'number') throw badRequest(`missing or non-numeric field: ${key}`)
+  return v
+}
+
+const position = (p: Json): BlockPos => ({ x: num(p, 'x'), y: num(p, 'y'), z: num(p, 'z') })
+
+/** Two opposite edges of a box, the lower one first. */
+function span(p: Json, a: string, b: string): [number, number] {
+  const [u, v] = [num(p, a), num(p, b)]
+  return [Math.min(u, v), Math.max(u, v)]
+}
+
+function radiusOf(p: Json, least: number, otherwise: number, most: number): number {
+  const radius = Math.max(least, numberOr(p.radius, otherwise))
+  if (radius > most) throw new RpcError('too_large', `radius is limited to ${most}`)
+  return radius
+}
+
+function botName(raw: unknown): string {
+  const name = String(raw)
+  if (!/^[A-Za-z0-9_]{1,16}$/.test(name)) throw badRequest('invalid bot name')
+  return name
+}
+
+function signedSkin(raw: unknown): SkinProperty {
+  const { value, signature } = (raw ?? {}) as Json
+  if (typeof value !== 'string' || typeof signature !== 'string') throw badRequest('skin needs both value and signature')
+  return { value, signature }
+}
+
+// ── Places ──
+
+const posOf = ({ x, y, z }: BlockPos): BlockPos => ({ x, y, z })
+const blockOf = (pos: Vec3): BlockPos => ({ x: Math.floor(pos.x), y: Math.floor(pos.y), z: Math.floor(pos.z) })
+const cellKey = (p: BlockPos): string => `${p.x},${p.y},${p.z}`
+const distance = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+const roundedDistance = (a: Vec3, b: Vec3): number => Math.round(distance(a, b) * 10) / 10
+/** Whether a is in the cube of radius blocks in each direction around b. */
+const within = (a: BlockPos, b: BlockPos, radius: number): boolean => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.z - b.z)) <= radius
+
+function findAt<T extends BlockPos>(things: readonly T[], at: unknown): T | undefined {
+  const pos = (at ?? {}) as Json
+  return things.find((t) => t.x === pos.x && t.y === pos.y && t.z === pos.z)
+}
+
+/**
+ * The cells of a box as a palette and "index, run length", x fastest, then z, then y. Two entries with the same id
+ * and meta are the same kind.
+ */
+function encodeCells(from: BlockPos, to: BlockPos, entryAt: (at: BlockPos) => { id: string; meta?: number }): Json {
+  const palette: { id: string; meta?: number }[] = [{ id: 'minecraft:air', meta: 0 }]
+  const index = new Map<string, number>([['minecraft:air/0', 0]])
+  const runs: number[] = []
+  for (let y = from.y; y <= to.y; y++) {
+    for (let z = from.z; z <= to.z; z++) {
+      for (let x = from.x; x <= to.x; x++) {
+        const entry = entryAt({ x, y, z })
+        const key = `${entry.id}/${entry.meta ?? ''}`
+        const at = index.get(key) ?? palette.push(entry) - 1
+        index.set(key, at)
+        if (runs.at(-2) === at) runs[runs.length - 1]++
+        else runs.push(at, 1)
+      }
+    }
+  }
+  return { ...posOf(from), sx: to.x - from.x + 1, sy: to.y - from.y + 1, sz: to.z - from.z + 1, palette, runs }
+}
+
+/** A block as task results name it: registry name/meta. */
+const blockRef = (block: Json | Kind): string => `${String(block.id)}/${Number(block.meta ?? 0)}`
+
+// ── Items ──
+
+const total = (stacks: readonly { count: number }[]): number => stacks.reduce((n, i) => n + i.count, 0)
+const stackOf = (i: MockStack, count = i.count): MockStack => ({ id: i.id, meta: i.meta, count, name: i.name })
+/** Whether an item is what a request or a recipe names: without a meta any variant is. */
+const matches = (want: Json | Kind) => (i: { id: unknown; meta?: unknown }): boolean => i.id === want.id && (typeof want.meta !== 'number' || i.meta === want.meta)
+const sameKind = (a: Kind) => (b: Kind): boolean => a.id === b.id && a.meta === b.meta
+/** id and meta as a request gave them. */
+const selector = (want: Json): Json => ({ id: want.id, ...(typeof want.meta === 'number' ? { meta: want.meta } : {}) })
+/** An entry of a machine recipe, with this many of it. */
+const recipeItem = (i: Json, count: number): MockStack => ({ id: String(i.id), meta: Number(i.meta ?? 0), name: String(i.name ?? i.id), count })
+
+/** Takes up to n matching ones from a group of items and returns what was taken (by kind). */
+function takeItems(items: MockStack[], fits: (item: MockStack) => boolean, n: number): MockStack[] {
+  const taken: MockStack[] = []
+  for (const stack of items) {
+    if (n <= 0) break
+    if (!fits(stack) || stack.count <= 0) continue
+    const take = Math.min(stack.count, n)
+    stack.count -= take
+    n -= take
+    taken.push(stackOf(stack, take))
+  }
+  return taken
+}
+
+/** Adds a stack to a group of items: onto the one of its kind if there is one. */
+function addTo(items: MockStack[], item: MockStack): void {
+  const stack = items.find(sameKind(item))
+  if (stack) stack.count += item.count
+  else items.push({ ...item })
+}
+
+const freeSlots = (bot: MockBot): number => 36 - bot.inventory.length
+
+function dropEmpty(bot: MockBot): void {
+  bot.inventory = bot.inventory.filter((i) => i.count > 0)
+}
+
+/** Uses up to n matching ones of what the bot carries, and returns what was used. */
+function spend(bot: MockBot, fits: (item: MockStack) => boolean, n: number): MockStack[] {
+  const spent = takeItems(bot.inventory, fits, n)
+  dropEmpty(bot)
+  return spent
+}
+
+/** Puts something into the lowest empty slot of the inventory. */
+function putInFreeSlot(bot: MockBot, item: MockStack): void {
+  let slot = 0
+  while (bot.inventory.some((i) => i.slot === slot)) slot++
+  bot.inventory.push({ slot, ...stackOf(item) })
+}
+
+/**
+ * Puts something into the inventory: stacked onto the slot that has the same kind (the limit of 64 per stack is
+ * ignored here), otherwise into an empty slot.
+ */
+function putInInventory(bot: MockBot, item: MockStack, count = item.count): void {
+  if (count <= 0) return
+  const stack = bot.inventory.find(sameKind(item))
+  if (stack) stack.count += count
+  else putInFreeSlot(bot, stackOf(item, count))
+}
+
+// ── Slots of a GUI ──
+
+const itemsIn = (slots: MockSlot[]): MockStack[] => slots.flatMap((x) => (x.item ? [x.item] : []))
+/** This many slots that accept things, with these items in the first ones. */
+const slotsWith = (items: MockStack[], size: number): MockSlot[] => Array.from({ length: size }, (_, n) => ({ kind: 'in', item: items[n] }))
+
+function clearEmpty(slots: MockSlot[]): void {
+  for (const x of slots) if (x.item && x.item.count <= 0) delete x.item
+}
+
+function putInSlot(slot: MockSlot, item: MockStack, count = item.count): void {
+  if (slot.item) slot.item.count += count
+  else slot.item = stackOf(item, count)
+}
+
+/** Puts a stack where a player's Shift-click would: onto the same kind, otherwise into an empty slot. False: no room. */
+function putInSlots(slots: MockSlot[], item: MockStack): boolean {
+  const open = slots.filter((x) => x.kind === 'in')
+  const slot = open.find((x) => x.item && sameKind(item)(x.item)) ?? open.find((x) => !x.item)
+  if (slot) putInSlot(slot, item)
+  return slot !== undefined
+}
+
+/** A GUI a bot has open. panels: the tabs that are open, with where their slots begin. */
+interface Screen {
+  title: string
+  slots: MockSlot[]
+  device?: MockDevice
+  cursor?: MockStack
+  machine?: MockMachine
+  panels?: Map<string, number>
+}
+
+function refuseReadOnly(control: MockControl, p: Json): void {
+  if (control.readOnly) throw new RpcError('denied', `the screen only shows "${String(p.key)}"; it does not take a change of it from a player`)
+}
+
+/** What the deposit and withdraw tasks move things into and out of. */
+interface Store {
+  items: MockStack[]
+  /** Puts a stack in; false when it has no room for it. */
+  put(item: MockStack): boolean
+  /** What happens once things were moved. */
+  settle(): void
+}
+
+/** A plain group of items; slots: how many kinds fit (without it any number). */
+const storeOf = (items: MockStack[], slots = Number.POSITIVE_INFINITY): Store => ({
+  items,
+  put(item) {
+    const fits = items.length < slots || items.some(sameKind(item))
+    if (fits) addTo(items, item)
+    return fits
+  },
+  settle() {
+    // In place: a bag and what is in it are the same array
+    for (let n = items.length - 1; n >= 0; n--) if (items[n].count <= 0) items.splice(n, 1)
+  },
+})
+
+/** Moves what is wanted out of the inventory into a store; refused: some of it had no room and was kept. */
+function store(bot: MockBot, into: Store, wanted: Json[], mayGo: (item: Kind) => boolean = () => true): { moved: number; refused: boolean } {
+  let moved = 0
+  let refused = false
+  for (const want of wanted) {
+    for (const got of takeItems(bot.inventory, (i) => matches(want)(i) && mayGo(i), numberOr(want.count, Number.POSITIVE_INFINITY))) {
+      if (into.put(got)) {
+        moved += got.count
+      } else {
+        putInInventory(bot, got)
+        refused = true
+      }
+    }
+  }
+  dropEmpty(bot)
+  return { moved, refused }
+}
+
+/** Moves what is wanted out of a store into the inventory; what the store is short of is in missing. */
+function retrieve(bot: MockBot, from: Store, wanted: Json[]): Json {
+  const missing: Json[] = []
+  let moved = 0
+  for (const want of wanted) {
+    const got = takeItems(from.items, matches(want), numberOr(want.count, Number.POSITIVE_INFINITY))
+    for (const item of got) putInInventory(bot, item)
+    moved += total(got)
+    const short = numberOr(want.count, 0) - total(got)
+    if (short > 0) missing.push({ ...selector(want), count: short })
+  }
+  return missing.length > 0 ? { moved, missing } : { moved }
+}
+
+// ── Quests ──
+
+interface QuestProgress {
+  complete: Set<string>
+  claimed: Set<string>
+}
+
+/** What a process task will do. given: how much of each ingredient goes in. */
+interface ProcessPlan {
+  machine: MockMachine
+  recipe: Json
+  rounds: number
+  given: { id: string; meta: number | undefined; count: number }[]
+}
+
+/** One press of a button in the quest book. slot: this quest of this player; before: the quest's state until now. */
+interface QuestPress {
+  q: MockQuest
+  who: QuestProgress
+  slot: string
+  before: string
+}
+
+const questRef = ({ q, before }: QuestPress, state = before): Json => ({ id: q.id, name: q.name, state, ...(state !== before ? { was: before } : {}) })
+const notPressed = (press: QuestPress, button: string, why: string): Json => ({ pressed: false, button, why, quest: questRef(press) })
+
+// ── Outcomes ──
+
+type Failure = Outcome & { error: TaskError }
+const failed = (code: string, message: string, result?: Json, detail?: Json): Failure => ({
+  error: { code, message, ...(detail ? { detail } : {}) },
+  ...(result ? { result } : {}),
+})
+const badRequest = (message: string): RpcError => new RpcError('bad_request', message)
+const unknownMethod = (method: string): RpcError => new RpcError('unknown_method', `unknown method: ${method}`)
 
 export class MockBridge {
   readonly token: string
@@ -416,13 +697,12 @@ export class MockBridge {
   /** The commands the bots ran. */
   readonly commandLog: { bot: string; command: string }[] = []
   readonly bots = new Map<string, MockBot>()
-  players: { name: string; uuid: string; dim: number; pos: { x: number; y: number; z: number } }[] = [
-    { name: 'Steve', uuid: 'uuid-steve', dim: 0, pos: { x: 12.5, y: 64, z: 3.5 } },
-  ]
+  players: { name: string; uuid: string; dim: number; pos: Vec3 }[] = [{ name: 'Steve', uuid: 'uuid-steve', dim: 0, pos: { x: 12.5, y: 64, z: 3.5 } }]
   /** A real person joins the server (the event is sent whether or not the bot is online). */
   playerJoin(name: string): void {
-    if (!this.players.some((p) => p.name === name)) this.players.push({ name, uuid: `uuid-${name.toLowerCase()}`, dim: 0, pos: { x: 12.5, y: 64, z: 3.5 } })
-    this.emit('player.join', { player: name, uuid: `uuid-${name.toLowerCase()}` })
+    const uuid = `uuid-${name.toLowerCase()}`
+    if (!this.players.some((p) => p.name === name)) this.players.push({ name, uuid, dim: 0, pos: { x: 12.5, y: 64, z: 3.5 } })
+    this.emit('player.join', { player: name, uuid })
   }
 
   /** A real person leaves the server. */
@@ -435,7 +715,7 @@ export class MockBridge {
    * Stacks that carry data of their own (world.stacks), put there by tests: in the bot's inventory ("inventory"), in
    * the container at a position, or in a player's hand.
    */
-  stacks: { where: 'inventory' | { x: number; y: number; z: number } | { player: string }; slot: number; item: { id: string; meta: number; count: number; name: string; durability?: number }; data?: Json }[] = []
+  stacks: { where: 'inventory' | BlockPos | { player: string }; slot: number; item: MockStack & { durability?: number }; data?: Json }[] = []
   containers: MockContainer[] = [
     {
       x: 12,
@@ -467,14 +747,14 @@ export class MockBridge {
       items: [{ id: 'minecraft:cobblestone', meta: 0, count: 12800, name: 'Cobblestone' }],
     },
   ]
-  /** GregTech single-block machines: an MV lathe with power and an LV assembler without. */
   /**
    * Machines the body doesn't know (furnaces, other mods' machines): they aren't in world.machines but in
    * world.containers; process, storing, retrieving and GUI actions all work on them.
    */
   devices: MockDevice[] = []
   /** The GUI each bot has open now (opened by screen.open). */
-  private readonly screens = new Map<string, { title: string; slots: MockDevice['slots']; device?: MockDevice; cursor?: { id: string; meta: number; count: number; name: string }; machine?: MockMachine; panels?: Map<string, number> }>()
+  private readonly screens = new Map<string, Screen>()
+  /** GregTech single-block machines: an MV lathe with power and an LV assembler without. */
   machines: MockMachine[] = [
     { x: 16, y: 64, z: -4, name: 'Advanced Lathe', recipes: 'Lathe', tier: 'MV', inputSlots: 1, storedEU: 51200, inputVoltage: 128 },
     { x: 18, y: 64, z: -4, name: 'Basic Assembling Machine', recipes: 'Assembler', tier: 'LV', inputSlots: 6, storedEU: 0, inputVoltage: 0 },
@@ -483,22 +763,22 @@ export class MockBridge {
    * Bags that are carried: items whose right-click opens a GUI, item id → what is in the bag. When container in
    * deposit / withdraw is {item:{id}}, this is what they work on.
    */
-  readonly bags = new Map<string, { id: string; meta: number; count: number; name: string }[]>([['Backpack:backpack', []]])
-  /**
-   * The use task: what right-clicking with this item does. food: one is eaten and the food level rises by this much;
-   * wear: it is put on (and disappears from the inventory). A bag opens a GUI; anything else has no visible change.
-   */
+  readonly bags = new Map<string, MockStack[]>([['Backpack:backpack', []]])
   /**
    * Every click of the use task on a block (pressing buttons with an empty hand, clicking blocks with something in
    * hand): who, which block, which side, how many.
    */
   readonly clickLog: Json[] = []
+  /**
+   * The use task: what right-clicking with this item does. food: one is eaten and the food level rises by this much;
+   * wear: it is put on (and disappears from the inventory). A bag opens a GUI; anything else has no visible change.
+   */
   readonly usable = new Map<string, { food?: number; wear?: boolean }>([
     ['minecraft:bread', { food: 5 }],
     ['minecraft:iron_helmet', { wear: true }],
   ])
   /** Crafting tables (a 3x3 recipe can only be made next to one, after walking there). */
-  craftingTables: { x: number; y: number; z: number }[] = [{ x: 8, y: 64, z: -4 }]
+  craftingTables: BlockPos[] = [{ x: 8, y: 64, z: -4 }]
   /** The recipe book: used by item.search, recipe.find and the craft task. */
   recipeBook: MockRecipeItem[] = defaultRecipeBook()
   /**
@@ -512,7 +792,7 @@ export class MockBridge {
    * Each player's progress: player name (lower case) → which quests are complete and for which of them the reward was
    * claimed. The quest book only knows the players here and those online.
    */
-  readonly questProgress = new Map<string, { complete: Set<string>; claimed: Set<string> }>([
+  readonly questProgress = new Map<string, QuestProgress>([
     ['steve', { complete: new Set(['1', '2']), claimed: new Set(['1']) }],
   ])
   /** The blueprints on the server (the files in config/aiplayer/schematics), by name. */
@@ -520,9 +800,9 @@ export class MockBridge {
   /**
    * The blocks the blueprint task placed or dug, laid over the fake terrain: "x,y,z" → block; null was dug into air.
    */
-  readonly changedBlocks = new Map<string, { id: string; meta: number; name: string } | null>()
+  readonly changedBlocks = new Map<string, (Kind & { name: string }) | null>()
   /** Liquids put there by tests ("x,y,z" → water, lava; meta 0 is a source block). */
-  readonly liquids = new Map<string, { id: string; meta: number; name: string; fluid: string }>()
+  readonly liquids = new Map<string, Kind & { name: string; fluid: string }>()
   autoFinishMs: number | undefined
 
   private readonly host: string
@@ -563,12 +843,24 @@ export class MockBridge {
 
   /** Stops listening and closes all connections (the port number is kept, so start can go back to the same port). */
   stop(): Promise<void> {
-    for (const t of this.timers) clearTimeout(t)
-    this.timers.clear()
+    this.clearTimers()
     this.dropConnections()
     const server = this.server
     this.server = undefined
     return new Promise((resolve) => (server ? server.close(() => resolve()) : resolve()))
+  }
+
+  private later(ms: number, act: () => void): void {
+    const timer = setTimeout(() => {
+      this.timers.delete(timer)
+      act()
+    }, ms)
+    this.timers.add(timer)
+  }
+
+  private clearTimers(): void {
+    for (const t of this.timers) clearTimeout(t)
+    this.timers.clear()
   }
 
   /** Disconnects all clients while the server keeps running (simulates a short network failure). */
@@ -586,17 +878,14 @@ export class MockBridge {
     // When the real mod shuts down, it first sends server.stopping and then for each bot that is online a
     // bot.despawned with the reason "server stopping"
     this.emit('server.stopping', {})
-    for (const bot of this.bots.values()) if (bot.online) this.emit('bot.despawned', { bot: bot.name, reason: 'server stopping' })
+    for (const bot of this.onlineBots()) this.emit('bot.despawned', { bot: bot.name, reason: 'server stopping' })
     this.dropConnections()
-    for (const t of this.timers) clearTimeout(t)
-    this.timers.clear()
+    this.clearTimers()
     this.epoch = crypto.randomBytes(9).toString('hex')
     this.seq = 0
     this.buffer = []
-    for (const bot of this.bots.values()) {
-      if (!bot.online) continue
-      for (const text of JOIN_MESSAGES) this.emit('bot.message', { bot: bot.name, text })
-      this.emit('bot.spawned', { bot: bot.name })
+    for (const bot of this.onlineBots()) {
+      this.welcome(bot)
       if (bot.task) {
         const task = bot.task
         task.state = 'queued'
@@ -646,23 +935,36 @@ export class MockBridge {
     return this.emit('whisper', { bot, from, message, ...(speaker ? { speaker } : {}) })
   }
 
+  private playerNamed(name: string): MockBridge['players'][number] | undefined {
+    return this.players.find((pl) => pl.name.toLowerCase() === name.toLowerCase())
+  }
+
+  private onlineBots(): MockBot[] {
+    return [...this.bots.values()].filter((b) => b.online)
+  }
+
+  /** Whether a player or a bot of this name is online, whatever its case. */
+  private isOnline(name: string): boolean {
+    return this.playerNamed(name) !== undefined || this.onlineBots().some((b) => b.name.toLowerCase() === name.toLowerCase())
+  }
+
   /**
    * Where an online player stands, looks and points (the result of world.player, and speaker in chat events).
    * In the fake world he always faces north, with the crosshair on the container nearest to him and the nearest
    * containers in front of him.
    */
   private playerView(name: string): Json | undefined {
-    const player = this.players.find((pl) => pl.name.toLowerCase() === name.toLowerCase())
+    const player = this.playerNamed(name)
     if (!player) return undefined
-    const { pos } = player
+    const { dim, pos } = player
     const seen = this.containers
-      .map((c) => ({ x: c.x, y: c.y, z: c.z, id: c.id, meta: 3, name: c.name, kind: c.kind ?? 'container', dist: Math.round(Math.hypot(c.x - pos.x, c.y - pos.y, c.z - pos.z) * 10) / 10, ...(c.attached ? { attached: c.attached } : {}) }))
+      .map((c) => ({ ...posOf(c), id: c.id, meta: 3, name: c.name, kind: c.kind ?? 'container', dist: roundedDistance(c, pos), ...(c.attached ? { attached: c.attached } : {}) }))
       .filter((c) => c.dist <= 12)
       .sort((a, b) => a.dist - b.dist)
     return {
-      dim: player.dim,
+      dim,
       pos,
-      block: { x: Math.floor(pos.x), y: Math.floor(pos.y), z: Math.floor(pos.z) },
+      block: blockOf(pos),
       yaw: 180,
       pitch: 0,
       facing: 'north',
@@ -701,16 +1003,12 @@ export class MockBridge {
   }
 
   /** Ends a bot's current task. Without an id it is the one being executed. */
-  finishTask(
-    botName: string,
-    outcome: { state?: 'done' | 'failed' | 'canceled'; result?: Json; error?: { code: string; message: string; detail?: Json } } = {},
-    id?: string,
-  ): MockTask {
+  finishTask(botName: string, outcome: Outcome & { state?: 'done' | 'failed' | 'canceled' } = {}, id?: string): MockTask {
     const bot = this.bot(botName)
     const task = bot.task
     if (!task || (id !== undefined && task.id !== id)) throw new Error(`no running task${id ? ` ${id}` : ''} for ${botName}`)
     this.markRunning(bot, task)
-    this.endTask(bot, task, outcome.state ?? (outcome.error ? 'failed' : 'done'), outcome)
+    this.endTask(bot, task, outcome, outcome.state)
     return task
   }
 
@@ -721,14 +1019,18 @@ export class MockBridge {
    * its own use it.
    */
   completeTask(botName: string): MockTask {
-    const task = this.bot(botName).task
-    if (!task) throw new Error(`no running task for ${botName}`)
     const bot = this.bot(botName)
-    if (task.type === 'blueprint') return this.finishTask(botName, this.buildBlueprint(bot, task))
-    if (task.type === 'craft') return this.finishTask(botName, this.craft(bot, task))
-    if (task.type === 'process' && this.deviceAt(task.params.machine)) return this.finishTask(botName, this.processOnDevice(bot, task, this.deviceAt(task.params.machine)!, true))
-    if (task.type === 'process') return this.finishTask(botName, this.process(bot, task))
-    return this.finishTask(botName, { result: sampleResult(task) })
+    const task = bot.task
+    if (!task) throw new Error(`no running task for ${botName}`)
+    return this.finishTask(botName, this.naturalEnd(bot, task))
+  }
+
+  private naturalEnd(bot: MockBot, task: MockTask): Outcome {
+    if (task.type === 'blueprint') return this.buildBlueprint(bot, task)
+    if (task.type === 'craft') return this.craft(bot, task)
+    if (task.type !== 'process') return { result: sampleResult(task) }
+    const device = findAt(this.devices, task.params.machine)
+    return device ? this.processOnDevice(bot, task, device, true) : this.process(bot, task)
   }
 
   /**
@@ -740,28 +1042,24 @@ export class MockBridge {
     bot.health = 0
     this.emit('bot.message', { bot: bot.name, text: `${bot.name} was slain by ${cause}` })
     this.emit('bot.death', { bot: bot.name, cause })
-    const queued = bot.queue
-    bot.queue = []
-    if (bot.task) {
-      const task = bot.task
-      bot.task = null
-      this.finalize(bot, task, 'failed', { error: { code: 'interrupted', message: 'the bot died' } })
-    }
-    for (const t of queued) this.finalize(bot, t, 'canceled', {})
-    const timer = setTimeout(() => {
-      this.timers.delete(timer)
+    this.interrupt(bot, 'the bot died')
+    this.cancelAll(bot)
+    this.later(1500, () => {
       bot.health = 20
       this.emit('bot.spawned', { bot: bot.name })
-    }, 1500)
-    this.timers.add(timer)
+    })
   }
 
   /** The bot is kicked: it goes offline and stays offline. */
   kick(botName: string, reason = 'Kicked by an operator.'): void {
-    const bot = this.onlineBot(botName)
+    this.despawn(this.onlineBot(botName), reason)
+  }
+
+  private despawn(bot: MockBot, reason: string): Json {
     this.interrupt(bot, 'the bot went offline')
     bot.online = false
     this.emit('bot.despawned', { bot: bot.name, reason })
+    return {}
   }
 
   /** Waits for a request that meets a condition (one that has already arrived counts too). */
@@ -862,8 +1160,9 @@ export class MockBridge {
     }
     const after: (() => void)[] = []
     try {
-      const override = this.overrides.get(method)
-      const result = override ? override(params) : this.handle(method, params, after)
+      const answer = this.overrides.get(method) ?? (Object.hasOwn(this.methods, method) ? this.methods[method] : undefined)
+      if (!answer) throw unknownMethod(method)
+      const result = answer(params, after)
       if (result !== NO_REPLY) this.reply(conn, msg.id, result ?? {})
     } catch (e) {
       if (e instanceof RpcError) this.replyError(conn, msg.id, e.code, e.message)
@@ -887,22 +1186,20 @@ export class MockBridge {
     return bot
   }
 
-  private blockOf(bot: MockBot): { x: number; y: number; z: number } {
-    return { x: Math.floor(bot.pos.x), y: Math.floor(bot.pos.y), z: Math.floor(bot.pos.z) }
+  /** A bot that is given has to be online; the answer then has how much of each thing it carries. */
+  private carrier(p: Json): MockBot | undefined {
+    return p.bot === undefined ? undefined : this.onlineBot(p.bot)
   }
 
   /** The center of world.find / containers / entities: {x,y,z} or {bot}. */
-  private center(p: Json): { x: number; y: number; z: number } {
-    if (typeof p.bot === 'string') return this.blockOf(this.onlineBot(p.bot))
-    for (const k of ['x', 'y', 'z']) {
-      if (typeof p[k] !== 'number') throw new RpcError('bad_request', `missing or non-numeric field: ${k}`)
-    }
-    return { x: p.x as number, y: p.y as number, z: p.z as number }
+  private center(p: Json): BlockPos {
+    return typeof p.bot === 'string' ? blockOf(this.onlineBot(p.bot).pos) : position(p)
   }
 
-  private num(p: Json, key: string): number {
-    if (typeof p[key] !== 'number') throw new RpcError('bad_request', `missing or non-numeric field: ${key}`)
-    return p[key] as number
+  /** The welcome messages arrive before bot.spawned. */
+  private welcome(bot: MockBot, more: Json = {}): void {
+    for (const text of JOIN_MESSAGES) this.emit('bot.message', { bot: bot.name, text })
+    this.emit('bot.spawned', { bot: bot.name, ...more })
   }
 
   private statusOf(bot: MockBot): Json {
@@ -913,7 +1210,7 @@ export class MockBridge {
       ...base,
       dim: bot.dim,
       pos: bot.pos,
-      block: this.blockOf(bot),
+      block: blockOf(bot.pos),
       yaw: 90,
       pitch: 0,
       onGround: true,
@@ -929,7 +1226,7 @@ export class MockBridge {
       ...(bot.worn && bot.worn.length > 0 ? { worn: bot.worn } : {}),
       aboveGround: 0,
       motion: { x: 0, y: -0.08, z: 0 },
-      freeSlots: 36 - bot.inventory.length,
+      freeSlots: freeSlots(bot),
     }
   }
 
@@ -942,7 +1239,7 @@ export class MockBridge {
   private pressKey(bot: MockBot, p: Json): Json {
     if (bot.task) throw new RpcError('busy', 'a task is running; keys are pressed when the bot is idle')
     const key = String(p.key ?? '')
-    if (!MOCK_KEYS.some((k) => k.key === key)) throw new RpcError('bad_request', `no such key: ${key}; the keys are ${JSON.stringify(MOCK_KEYS)}`)
+    if (!MOCK_KEYS.some((k) => k.key === key)) throw badRequest(`no such key: ${key}; the keys are ${JSON.stringify(MOCK_KEYS)}`)
     const copter = bot.worn?.find((w) => w.id === 'adventurebackpack:copterPack')
     const data = copter?.data?.wearableData as Json | undefined
     if (key !== 'keys.adventureBackpack.toggleActions' || !data) return { key }
@@ -957,872 +1254,658 @@ export class MockBridge {
    * What a cell of the fake world is: y=64 is grass, below it stone, above it air; cells the blueprint task changed
    * are as changed.
    */
-  private blockAt(x: number, y: number, z: number, detail = false, path?: string): Json {
-    if (Math.abs(x) > LOADED_RADIUS || Math.abs(z) > LOADED_RADIUS) return { x, y, z, loaded: false }
-    const chest = this.containers.find((c) => c.x === x && c.y === y && c.z === z)
-    if (chest) {
-      return { x, y, z, id: chest.id, meta: 3, name: chest.name, air: false, solid: true, liquid: false, replaceable: false, hardness: 2.5, tileEntity: true, inventory: true, ...attachments(chest) }
-    }
-    const machine = this.machines.find((m) => m.x === x && m.y === y && m.z === z)
-    if (machine) {
-      const block = { x, y, z, id: 'gregtech:gt.blockmachines', meta: 0, name: machine.name, air: false, solid: true, liquid: false, replaceable: false, hardness: 2, tileEntity: true, inventory: true, ...attachments(machine) }
-      if (!detail) return block
-      // Everything it knows about itself: like the real body, path looks at just one key of the saved data (only
-      // top-level keys here)
-      const saved = (machine.saved ?? {}) as Json
-      const part = path !== undefined && path.length > 0 ? saved[path] : saved
-      return {
-        ...block,
-        class: 'gregtech.api.metatileentity.BaseMetaTileEntity',
-        ...(machine.says ? { says: machine.says } : {}),
-        ...(path !== undefined && path.length > 0 ? { path, ...(part === undefined ? { pathNotFound: true } : {}) } : {}),
-        saved: part === undefined ? saved : part,
-      }
-    }
+  private blockAt({ x, y, z }: BlockPos): Json {
+    const at = { x, y, z }
+    if (Math.abs(x) > LOADED_RADIUS || Math.abs(z) > LOADED_RADIUS) return { ...at, loaded: false }
+    const chest = findAt(this.containers, at)
+    if (chest) return { ...at, id: chest.id, meta: 3, name: chest.name, ...HOLDER, hardness: 2.5, ...attachments(chest) }
+    const machine = findAt(this.machines, at)
+    if (machine) return { ...at, id: 'gregtech:gt.blockmachines', meta: 0, name: machine.name, ...HOLDER, ...attachments(machine) }
+    if (findAt(this.craftingTables, at)) return { ...at, id: 'minecraft:crafting_table', meta: 0, name: 'Crafting Table', ...SOLID, hardness: 2.5 }
+    const liquid = this.liquids.get(cellKey(at))
+    if (liquid) return { ...at, id: liquid.id, meta: liquid.meta, name: liquid.name, ...SOLID, solid: false, liquid: true, replaceable: true, hardness: 100 }
+    const changed = this.changedBlocks.get(cellKey(at))
+    if (changed) return { ...at, id: changed.id, meta: changed.meta, name: changed.name, ...SOLID }
+    if (y > 64 || changed === null) return { ...at, id: 'minecraft:air', meta: 0, name: 'Air', ...SOLID, air: true, solid: false, replaceable: true, hardness: 0 }
+    if (y === 64) return { ...at, id: 'minecraft:grass', meta: 0, name: 'Grass Block', ...SOLID, hardness: 0.6 }
+    return { ...at, id: 'minecraft:stone', meta: 0, name: 'Stone', ...SOLID, hardness: 1.5 }
+  }
 
-    if (this.craftingTables.some((t) => t.x === x && t.y === y && t.z === z)) {
-      return { x, y, z, id: 'minecraft:crafting_table', meta: 0, name: 'Crafting Table', air: false, solid: true, liquid: false, replaceable: false, hardness: 2.5, tileEntity: false, inventory: false }
-    }
-    const liquid = this.liquids.get(`${x},${y},${z}`)
-    if (liquid) return { x, y, z, id: liquid.id, meta: liquid.meta, name: liquid.name, air: false, solid: false, liquid: true, replaceable: true, hardness: 100, tileEntity: false, inventory: false }
-    const changed = this.changedBlocks.get(`${x},${y},${z}`)
-    if (changed) {
-      return { x, y, z, id: changed.id, meta: changed.meta, name: changed.name, air: false, solid: true, liquid: false, replaceable: false, hardness: 2, tileEntity: false, inventory: false }
-    }
-    if (y > 64 || changed === null) return { x, y, z, id: 'minecraft:air', meta: 0, name: 'Air', air: true, solid: false, liquid: false, replaceable: true, hardness: 0, tileEntity: false, inventory: false }
-    const grass = y === 64
+  /**
+   * world.block with detail: everything a machine knows about itself. Like the real body, path looks at just one key
+   * of the saved data (only top-level keys here).
+   */
+  private blockInDetail(at: BlockPos, path: string): Json {
+    const block = this.blockAt(at)
+    if (block.loaded === false) return block
+    const machine = findAt(this.containers, at) ? undefined : findAt(this.machines, at)
+    // A block without data of its own: only the usual fields plus a sentence saying so
+    if (!machine) return { ...block, detail: 'this block keeps no data of its own: its id and meta are all there is' }
+    const saved = machine.saved ?? {}
+    const part = path ? saved[path] : saved
     return {
-      x,
-      y,
-      z,
-      id: grass ? 'minecraft:grass' : 'minecraft:stone',
-      meta: 0,
-      name: grass ? 'Grass Block' : 'Stone',
-      air: false,
-      solid: true,
-      liquid: false,
-      replaceable: false,
-      hardness: grass ? 0.6 : 1.5,
-      tileEntity: false,
-      inventory: false,
+      ...block,
+      class: 'gregtech.api.metatileentity.BaseMetaTileEntity',
+      ...(machine.says ? { says: machine.says } : {}),
+      ...(path ? { path, ...(part === undefined ? { pathNotFound: true } : {}) } : {}),
+      saved: part === undefined ? saved : part,
     }
   }
 
-  private handle(method: string, p: Json, after: (() => void)[]): unknown {
-    switch (method) {
-      case 'server.info':
-        return {
-          tick: 123456,
-          tps: 20,
-          tickMs: 3.4,
-          worldTime: 123456,
-          dayTime: 3000,
-          isDay: true,
-          raining: false,
-          difficulty: 3,
-          players: [
-            ...this.players.map((pl) => ({ ...pl, isBot: false })),
-            ...[...this.bots.values()]
-              .filter((b) => b.online)
-              .map((b) => ({ name: b.name, uuid: `uuid-${b.name}`, dim: b.dim, pos: b.pos, isBot: true })),
-          ],
-          bots: [...this.bots.keys()],
-        }
-      case 'world.block': {
-        const path = typeof p.path === 'string' ? p.path.trim() : undefined
-        const block = this.blockAt(this.num(p, 'x'), this.num(p, 'y'), this.num(p, 'z'), p.detail === true || (path !== undefined && path.length > 0), path)
-        // A block without data of its own: only the usual fields plus a sentence saying so
-        if ((p.detail === true || path) && block.loaded !== false && block.saved === undefined) return { ...block, detail: 'this block keeps no data of its own: its id and meta are all there is' }
-        return block
+  private blueprintFile(raw: unknown): MockBlueprint {
+    const name = blueprintName(raw)
+    const file = this.blueprints.get(name)
+    if (!file) throw badRequest(`there is no blueprint named "${name}"; blueprint.list shows the ones there are`)
+    if ('error' in file) throw badRequest(`blueprint "${name}": ${file.error}`)
+    return file
+  }
+
+  /** What only a body that starts brains itself answers. */
+  private forManaged<T>(method: string, answer: () => T): T {
+    if (!this.managesBrains) throw unknownMethod(method)
+    return answer()
+  }
+
+  private squadCall(method: 'squad.list' | 'squad.start' | 'squad.stop', p: Json): unknown {
+    return this.forManaged(method, () => this.squad.handle(method, p, typeof this.helloExtra.role === 'string' ? this.helloExtra.role : undefined))
+  }
+
+  /** The protocol's methods. after: what happens only once the response is written. */
+  private readonly methods: Record<string, (p: Json, after: (() => void)[]) => unknown> = {
+    'server.info': () => ({
+      tick: 123456,
+      tps: 20,
+      tickMs: 3.4,
+      worldTime: 123456,
+      dayTime: 3000,
+      isDay: true,
+      raining: false,
+      difficulty: 3,
+      players: [
+        ...this.players.map((pl) => ({ ...pl, isBot: false })),
+        ...this.onlineBots().map((b) => ({ name: b.name, uuid: `uuid-${b.name}`, dim: b.dim, pos: b.pos, isBot: true })),
+      ],
+      bots: [...this.bots.keys()],
+    }),
+    'world.block': (p) => {
+      const path = typeof p.path === 'string' ? p.path.trim() : ''
+      return p.detail === true || path ? this.blockInDetail(position(p), path) : this.blockAt(position(p))
+    },
+    'world.stacks': (p) => {
+      const slots = Array.isArray(p.slots) && p.slots.length > 0 ? (p.slots as number[]) : undefined
+      if (slots && slots.length > 16) throw new RpcError('too_large', 'at most 16 slots at a time')
+      const one = (s: (typeof this.stacks)[number] | undefined, slot: number): Json => (s ? { ...s.item, slot, ...(s.data !== undefined ? { data: s.data } : {}) } : { slot, empty: true })
+      if (typeof p.player === 'string') {
+        const name = p.player
+        if (!this.playerNamed(name)) throw new RpcError('not_found', `no player named ${name} is online`)
+        const held = this.stacks.find((s) => typeof s.where === 'object' && 'player' in s.where && s.where.player.toLowerCase() === name.toLowerCase())
+        return { where: 'held', stacks: [one(held, held?.slot ?? 0)] }
       }
-      case 'world.stacks': {
-        const slots = Array.isArray(p.slots) && p.slots.length > 0 ? (p.slots as number[]) : undefined
-        if (slots && slots.length > 16) throw new RpcError('too_large', 'at most 16 slots at a time')
-        const one = (s: (typeof this.stacks)[number] | undefined, slot: number): Json => (s ? { ...s.item, slot, ...(s.data !== undefined ? { data: s.data } : {}) } : { slot, empty: true })
-        if (typeof p.player === 'string') {
-          const name = p.player
-          if (!this.players.some((pl) => pl.name.toLowerCase() === name.toLowerCase())) throw new RpcError('not_found', `no player named ${name} is online`)
-          const held = this.stacks.find((s) => typeof s.where === 'object' && 'player' in s.where && s.where.player.toLowerCase() === name.toLowerCase())
-          return { where: 'held', stacks: [one(held, held?.slot ?? 0)] }
-        }
-        const at = typeof p.x === 'number' ? { x: this.num(p, 'x'), y: this.num(p, 'y'), z: this.num(p, 'z') } : undefined
-        const box = at ? this.containers.find((c) => c.x === at.x && c.y === at.y && c.z === at.z) : undefined
-        if (at && !box) throw new RpcError('not_found', `no inventory at ${at.x},${at.y},${at.z}`)
-        const here = this.stacks.filter((s) => (at ? typeof s.where === 'object' && 'x' in s.where && s.where.x === at.x && s.where.y === at.y && s.where.z === at.z : s.where === 'inventory'))
-        const size = box ? box.slots : 36
-        if (!slots) return { where: at ? 'container' : 'inventory', slots: size, stacks: here.filter((s) => s.data !== undefined).map((s) => ({ ...s.item, slot: s.slot, dataChars: JSON.stringify(s.data).length })) }
-        for (const slot of slots) if (slot < 0 || slot >= size) throw new RpcError('bad_request', `no slot ${slot}: the slots are 0..${size - 1}`)
-        return { where: at ? 'container' : 'inventory', slots: size, stacks: slots.map((slot) => one(here.find((s) => s.slot === slot), slot)) }
+      const at = typeof p.x === 'number' ? position(p) : undefined
+      const box = at && findAt(this.containers, at)
+      if (at && !box) throw new RpcError('not_found', `no inventory at ${cellKey(at)}`)
+      const here = this.stacks.filter((s) => (at ? typeof s.where === 'object' && 'x' in s.where && cellKey(s.where) === cellKey(at) : s.where === 'inventory'))
+      const size = box ? box.slots : 36
+      const where = at ? 'container' : 'inventory'
+      if (!slots) return { where, slots: size, stacks: here.filter((s) => s.data !== undefined).map((s) => ({ ...s.item, slot: s.slot, dataChars: JSON.stringify(s.data).length })) }
+      for (const slot of slots) if (slot < 0 || slot >= size) throw badRequest(`no slot ${slot}: the slots are 0..${size - 1}`)
+      return { where, slots: size, stacks: slots.map((slot) => one(here.find((s) => s.slot === slot), slot)) }
+    },
+    'world.scan': (p) => {
+      const [x1, x2] = span(p, 'x1', 'x2')
+      const [z1, z2] = span(p, 'z1', 'z2')
+      const [wide, deep] = [x2 - x1 + 1, z2 - z1 + 1]
+      if (wide > 64 || deep > 64) throw new RpcError('too_large', 'at most 64x64 columns')
+      // A small fixed terrain: mostly grass at y=64, a small mound, a cell of water in the corner
+      const columns = (of: (x: number, z: number) => number): number[][] => Array.from({ length: deep }, (_, z) => Array.from({ length: wide }, (_, x) => of(x, z)))
+      const pond = (x: number, z: number): boolean => x === wide - 1 && z === deep - 1
+      const heights = columns((x, z) => (pond(x, z) ? 63 : 64 + Math.max(0, 3 - Math.floor(Math.hypot(x - 4, z - 4)))))
+      const flat = heights.flat()
+      return {
+        x1,
+        z1,
+        x2,
+        z2,
+        heights,
+        tops: columns((x, z) => (pond(x, z) ? 1 : 0)),
+        palette: ['minecraft:grass', 'minecraft:water'],
+        liquidPalette: [1],
+        stats: { minY: Math.min(...flat), maxY: Math.max(...flat), modeY: 64, meanY: flat.reduce((a, b) => a + b, 0) / flat.length, columns: flat.length, unloaded: 0 },
+        liquidColumns: 1,
+        tileEntities: this.containers.filter((c) => c.x >= x1 && c.x <= x2 && c.z >= z1 && c.z <= z2).map((c) => ({ ...posOf(c), id: c.id })),
       }
-      case 'world.scan': {
-        const x1 = Math.min(this.num(p, 'x1'), this.num(p, 'x2'))
-        const x2 = Math.max(this.num(p, 'x1'), this.num(p, 'x2'))
-        const z1 = Math.min(this.num(p, 'z1'), this.num(p, 'z2'))
-        const z2 = Math.max(this.num(p, 'z1'), this.num(p, 'z2'))
-        if (x2 - x1 + 1 > 64 || z2 - z1 + 1 > 64) throw new RpcError('too_large', 'at most 64x64 columns')
-        const heights: number[][] = []
-        const tops: number[][] = []
-        for (let z = z1; z <= z2; z++) {
-          const hr: number[] = []
-          const tr: number[] = []
-          for (let x = x1; x <= x2; x++) {
-            // A small fixed terrain: mostly grass at y=64, a small mound, a cell of water in the corner
-            const hill = Math.max(0, 3 - Math.floor(Math.hypot(x - (x1 + 4), z - (z1 + 4))))
-            const pond = x === x2 && z === z2
-            hr.push(pond ? 63 : 64 + hill)
-            tr.push(pond ? 1 : 0)
-          }
-          heights.push(hr)
-          tops.push(tr)
-        }
-        const flat = heights.flat()
-        return {
-          x1,
-          z1,
-          x2,
-          z2,
-          heights,
-          tops,
-          palette: ['minecraft:grass', 'minecraft:water'],
-          liquidPalette: [1],
-          stats: { minY: Math.min(...flat), maxY: Math.max(...flat), modeY: 64, meanY: flat.reduce((a, b) => a + b, 0) / flat.length, columns: flat.length, unloaded: 0 },
-          liquidColumns: 1,
-          tileEntities: this.containers.filter((c) => c.x >= x1 && c.x <= x2 && c.z >= z1 && c.z <= z2).map((c) => ({ x: c.x, y: c.y, z: c.z, id: c.id })),
-        }
-      }
-      case 'world.blocks': {
-        // All blocks in a box: the palette plus "index, run length", x fastest, then z, then y; cells that aren't
-        // loaded are {id:"?"}
-        const lo = (a: string, b: string): number => Math.min(this.num(p, a), this.num(p, b))
-        const hi = (a: string, b: string): number => Math.max(this.num(p, a), this.num(p, b))
-        const [x1, y1, z1, x2, y2, z2] = [lo('x1', 'x2'), lo('y1', 'y2'), lo('z1', 'z2'), hi('x1', 'x2'), hi('y1', 'y2'), hi('z1', 'z2')]
-        const [sx, sy, sz] = [x2 - x1 + 1, y2 - y1 + 1, z2 - z1 + 1]
-        if (sx > 64 || sy > 64 || sz > 64) throw new RpcError('too_large', 'at most 64 blocks along each side')
-        const palette: { id: string; meta?: number }[] = [{ id: 'minecraft:air', meta: 0 }]
-        const index = new Map<string, number>([['minecraft:air/0', 0]])
-        const runs: number[] = []
-        let unloaded = 0
-        for (let y = y1; y <= y2; y++) {
-          for (let z = z1; z <= z2; z++) {
-            for (let x = x1; x <= x2; x++) {
-              const block = this.blockAt(x, y, z) as { loaded?: boolean; id?: string; meta?: number }
-              const entry = block.loaded === false ? { id: '?' } : { id: block.id ?? 'minecraft:air', meta: block.meta ?? 0 }
-              if (block.loaded === false) unloaded++
-              const key = `${entry.id}/${entry.meta ?? ''}`
-              let at = index.get(key)
-              if (at === undefined) {
-                at = palette.push(entry) - 1
-                index.set(key, at)
-              }
-              if (runs.length > 0 && runs[runs.length - 2] === at) runs[runs.length - 1]!++
-              else runs.push(at, 1)
-            }
-          }
-        }
-        return { x: x1, y: y1, z: z1, sx, sy, sz, palette, runs, unloaded }
-      }
-      case 'world.find': {
-        const c = this.center(p)
-        const wanted = Array.isArray(p.blocks) ? (p.blocks as string[]) : []
-        const matches = [
-          ...this.containers.map((box) => ({ x: box.x, y: box.y, z: box.z, id: box.id, meta: 3 })),
-          ...this.craftingTables.map((t) => ({ ...t, id: 'minecraft:crafting_table', meta: 0 })),
-        ]
-          .filter((b) => wanted.includes(b.id))
-          .map((b) => ({ ...b, dist: Math.hypot(b.x - c.x, b.y - c.y, b.z - c.z) }))
-          .sort((a, b) => a.dist - b.dist)
-        return { matches, total: matches.length }
-      }
-      case 'world.containers': {
-        const c = this.center(p)
-        const offset = Math.max(0, typeof p.offset === 'number' ? p.offset : 0)
-        const limit = Math.max(1, Math.min(100, typeof p.limit === 'number' ? p.limit : 40))
-        const controller = this.containers.find((x) => x.kind === 'drawer_controller')
-        const drawers = this.containers.filter((x) => x.kind === 'drawers')
-        // From near to far; drawers have kind:"drawers", which ordinary chests don't; the drawer controller holds
-        // nothing itself
-        const containers = [...this.containers]
-          .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y, a.z - c.z) - Math.hypot(b.x - c.x, b.y - c.y, b.z - c.z))
-          .map((box) => ({
-            x: box.x,
-            y: box.y,
-            z: box.z,
-            id: box.id,
-            name: box.name,
-            slots: box.kind === 'drawer_controller' ? drawers.reduce((n, d) => n + d.slots, 0) : box.slots,
-            usedSlots: box.kind === 'drawer_controller' ? drawers.reduce((n, d) => n + d.items.length, 0) : box.items.length,
-            items: box.kind === 'drawer_controller' ? [] : box.items,
-            ...(box.kind ? { kind: box.kind } : {}),
-            ...(box.kind === 'drawer_controller' ? { drawers: drawers.length } : {}),
-            ...(box.kind === 'drawers' && controller ? { controller: { x: controller.x, y: controller.y, z: controller.z } } : {}),
-            ...(box.attached ? { attached: box.attached } : {}),
-            ...attachments(box),
-          }))
-        // Machines with something in their input slots are containers too (input and output slots listed together);
-        // so are machines with covers or tanks, which come along as usual
-        const machines = this.machines.filter((m) => m.inputs !== undefined || m.covers !== undefined || m.tanks !== undefined).map((m) => ({ ...attachments(m), x: m.x, y: m.y, z: m.z, id: m.id ?? 'gregtech:gt.blockmachines', name: m.name, kind: 'machine', slots: m.inputSlots + 1, usedSlots: (m.inputs ?? []).length, items: m.inputs ?? [] }))
-        const merge = (slots: MockDevice['slots']): { id: string; meta: number; count: number; name: string }[] => slots.filter((x) => x.item && x.kind !== 'ghost').map((x) => ({ ...x.item! }))
-        const devices = this.devices.map((d) => ({ x: d.x, y: d.y, z: d.z, id: d.id, name: d.name, slots: d.slots.length, usedSlots: merge(d.slots).length, items: merge(d.slots) }))
-        // Like the real body: only those in the cube of radius blocks in each direction around the center (radius 0
-        // is the container on the center block itself)
-        const radius = Math.max(0, typeof p.radius === 'number' ? p.radius : 12)
-        if (radius > 32) throw new RpcError('too_large', 'radius is limited to 32')
-        const all = [...containers, ...machines, ...devices].filter((box) => Math.max(Math.abs(box.x - c.x), Math.abs(box.y - c.y), Math.abs(box.z - c.z)) <= radius)
-        // At most kinds kinds are listed per container (60 by default), with those not listed counted in moreKinds
-        const kinds = Math.max(1, Math.min(2000, typeof p.kinds === 'number' ? p.kinds : 60))
-        const listed = all.slice(offset, offset + limit).map((box) => (box.items.length > kinds ? { ...box, items: box.items.slice(0, kinds), moreKinds: box.items.length - kinds } : box))
-        // total is the number in range, containers just the page from offset on
-        return { containers: listed, total: all.length, offset }
-      }
-      case 'world.drawers': {
-        // All drawers a drawer controller manages, compartment by compartment; when the given position is an ordinary
-        // drawer, only that one
-        const at = { x: this.num(p, 'x'), y: this.num(p, 'y'), z: this.num(p, 'z') }
-        const here = this.containers.find((box) => box.x === at.x && box.y === at.y && box.z === at.z)
-        if (!here || (here.kind !== 'drawers' && here.kind !== 'drawer_controller')) throw new RpcError('bad_request', 'there are no drawers at that position')
-        const managed = here.kind === 'drawer_controller' ? this.containers.filter((box) => box.kind === 'drawers') : [here]
-        const below = typeof p.below === 'number' ? p.below : undefined
-        const slots: Json[] = []
-        let slotsTotal = 0
-        let slotsUsed = 0
-        for (const box of managed) {
-          slotsTotal += box.slots
-          slotsUsed += box.items.length
-          box.items.forEach((item, slot) => {
-            // front / hit: the side and position a player clicks for this compartment (the drawers here all face
-            // south, and a block's compartments are arranged from top to bottom)
-            const hit = { x: 0.5, y: Math.round((1 - (slot + 0.5) / box.slots) * 100) / 100, z: 1 }
-            if (below === undefined || item.count < below) slots.push({ x: box.x, y: box.y, z: box.z, slot, id: item.id, meta: item.meta, name: item.name, count: item.count, room: Math.max(0, 2048 - item.count), front: 'south', hit })
-          })
-          // Empty compartments without an item assigned (only listed when not filtering by count)
-          if (below === undefined) for (let slot = box.items.length; slot < box.slots; slot++) slots.push({ x: box.x, y: box.y, z: box.z, slot, empty: true })
-        }
-        const offset = Math.max(0, typeof p.offset === 'number' ? p.offset : 0)
-        const limit = Math.max(1, Math.min(500, typeof p.limit === 'number' ? p.limit : 200))
-        return {
-          ...(here.kind === 'drawer_controller' ? { controller: at } : {}),
-          drawers: managed.length,
-          slotsTotal,
-          slotsUsed,
-          slots: slots.slice(offset, offset + limit),
-          total: slots.length,
-          offset,
-        }
-      }
-      case 'world.player': {
-        const name = String(p.name ?? '')
-        const view = this.playerView(name)
-        if (!view) throw new RpcError('not_found', `player ${name} is not online`)
-        return { name: this.players.find((pl) => pl.name.toLowerCase() === name.toLowerCase())!.name, isBot: false, ...view }
-      }
-      case 'item.search': {
-        this.requireRecipes()
-        const query = String(p.query ?? '').trim().toLowerCase()
-        if (query.length < 2) throw new RpcError('bad_request', 'query needs at least two characters')
-        const limit = Math.max(1, Math.min(40, typeof p.limit === 'number' ? p.limit : 12))
-        const words = query.split(/\s+/)
-        // The name or id contains every word of query; an exact name comes first, then names that begin with it, and
-        // those that can be made come before those that can't
-        const hits = this.recipeBook
-          .filter((e) => words.every((w) => e.name.toLowerCase().includes(w) || e.id.toLowerCase().includes(w)))
-          .map((e) => {
-            const lower = e.name.toLowerCase()
-            const made = (e.crafting?.length ?? 0) + (e.machines?.length ?? 0) + (e.smeltedFrom?.length ?? 0) > 0
-            return { e, score: (lower === query ? 0 : (lower.startsWith(query) ? 1000 : 2000) + lower.length) + (made ? 0 : 500) }
-          })
-          .sort((a, b) => a.score - b.score)
-          .slice(0, limit)
-        return {
-          items: hits.map(({ e }) => ({
-            id: e.id,
-            meta: e.meta,
-            name: e.name,
-            recipes: { crafting: e.crafting?.length ?? 0, machine: e.machines?.length ?? 0, smelting: e.smeltedFrom?.length ?? 0 },
-            ...(e.ores && e.ores.length > 0 ? { ores: e.ores } : {}),
-          })),
-        }
-      }
-      case 'recipe.find': {
-        this.requireRecipes()
-        const meta = typeof p.meta === 'number' ? Math.max(0, p.meta) : 0
-        const entry = this.recipeEntry(p.id, meta)
-        if (!entry) throw new RpcError('not_found', `no such item is known: ${String(p.id)}/${meta}; item.search finds ids`)
-        // A bot that is given has to be online, and the ingredients have how many of each it carries
-        const bot = p.bot !== undefined ? this.onlineBot(p.bot) : undefined
-        const craftingLimit = Math.max(0, Math.min(12, typeof p.crafting === 'number' ? p.crafting : 4))
-        const machineLimit = Math.max(0, Math.min(24, typeof p.machines === 'number' ? p.machines : 8))
-        const filter = typeof p.machine === 'string' && p.machine.trim().length > 0 ? p.machine.trim().toLowerCase() : undefined
-        const crafting = (entry.crafting ?? []).slice(0, craftingLimit).map((r, index) =>
-          r.unreadable
-            ? { index, gives: r.gives, unreadable: true }
-            : { index, gives: r.gives, grid: r.grid, ingredients: r.ingredients.map((ing) => this.ingredientJson(ing, ing.count, bot)) },
-        )
-        // Two of each kind of machine are listed first; with machine only those of that kind
-        const all = [...(entry.machines ?? [])].sort((a, b) => Number(a.eut) - Number(b.eut) || Number(a.seconds) - Number(b.seconds))
-        const perMachine: Record<string, number> = {}
-        for (const m of all) perMachine[String(m.machine)] = (perMachine[String(m.machine)] ?? 0) + 1
-        const shown: Record<string, number> = {}
-        const machines: Json[] = []
-        for (const m of all) {
-          const name = String(m.machine)
-          if (machines.length >= machineLimit) break
-          if (filter !== undefined && !name.toLowerCase().includes(filter)) continue
-          if (filter === undefined && (shown[name] = (shown[name] ?? 0) + 1) > 2) continue
-          machines.push(m)
-        }
-        return {
-          item: { id: entry.id, meta: entry.meta, name: entry.name },
-          crafting,
-          machines,
-          ...(all.length > 0 ? { machineRecipeCounts: perMachine } : {}),
-          ...(entry.smeltedFrom && entry.smeltedFrom.length > 0 ? { smeltedFrom: entry.smeltedFrom.slice(0, 6) } : {}),
-          total: { crafting: entry.crafting?.length ?? 0, machines: all.length, smelting: entry.smeltedFrom?.length ?? 0 },
-        }
-      }
-      case 'world.machines': {
-        const c = this.center(p)
-        const radius = Math.max(1, typeof p.radius === 'number' ? p.radius : 32)
-        if (radius > 64) throw new RpcError('too_large', 'radius is limited to 64')
-        const want = typeof p.name === 'string' && p.name.trim().length > 0 ? p.name.trim().toLowerCase() : undefined
-        const limit = Math.max(1, Math.min(60, typeof p.limit === 'number' ? p.limit : 30))
-        // From near to far; with name only those whose name or kind of recipe contains it
-        const found = this.machines
-          .filter((m) => Math.max(Math.abs(m.x - c.x), Math.abs(m.y - c.y), Math.abs(m.z - c.z)) <= radius)
-          .filter((m) => want === undefined || `${m.name} ${m.recipes}`.toLowerCase().includes(want))
-          .map((m) => ({ ...describeMachine(m), dist: Math.round(Math.hypot(m.x - c.x, m.y - c.y, m.z - c.z) * 10) / 10 }))
-          .sort((a, b) => a.dist - b.dist)
-        return { machines: found.slice(0, limit), total: found.length }
-      }
-      case 'world.stock': {
-        const c = this.center(p)
-        const wanted = Array.isArray(p.items) ? (p.items as Json[]) : []
-        if (wanted.length === 0 || wanted.length > 24) throw new RpcError('bad_request', 'items must list 1 to 24 items')
-        const radius = Math.max(1, typeof p.radius === 'number' ? p.radius : 32)
-        if (radius > 64) throw new RpcError('too_large', 'radius is limited to 64')
-        const near = this.containers.filter((box) => Math.max(Math.abs(box.x - c.x), Math.abs(box.y - c.y), Math.abs(box.z - c.z)) <= radius)
-        const items = wanted.map((want) => {
-          const ore = typeof want.ore === 'string' ? want.ore : undefined
-          const id = String(want.id ?? '')
-          const meta = typeof want.meta === 'number' ? want.meta : undefined
-          const matches = (i: { id: string; meta: number }) => (ore !== undefined ? this.hasOre(i, ore) : i.id === id && (meta === undefined || i.meta === meta))
-          const places: (Json & { count: number })[] = near
-            .map((box) => ({ box, found: box.items.filter((i) => matches(i) && i.count > 0) }))
-            .filter((x) => x.found.length > 0)
-            .map(({ box, found }) => ({
-              x: box.x,
-              y: box.y,
-              z: box.z,
-              container: box.name,
-              ...(box.kind ? { kind: box.kind } : {}),
-              count: found.reduce((n, i) => n + i.count, 0),
-              // For a search by ore dictionary name or without meta, say which kinds this place has
-              ...(ore !== undefined || meta === undefined ? { items: found.slice(0, 4).map((i) => ({ id: i.id, meta: i.meta, count: i.count, name: i.name })) } : {}),
-            }))
-            .sort((a, b) => b.count - a.count)
-          // Covers on a machine's sides that hold items: what is in them counts as stock too, and that place has
-          // kind:"cover", the cover's name and the side
-          for (const m of this.machines) {
-            if (Math.max(Math.abs(m.x - c.x), Math.abs(m.y - c.y), Math.abs(m.z - c.z)) > radius) continue
-            for (const cover of m.covers ?? []) {
-              const found = (cover.items ?? []).filter((i) => matches(i) && i.count > 0)
-              if (found.length === 0) continue
-              places.push({
-                x: m.x,
-                y: m.y,
-                z: m.z,
-                container: m.name,
-                kind: 'cover',
-                cover: cover.name,
-                side: cover.side,
-                count: found.reduce((n, i) => n + i.count, 0),
-                ...(ore !== undefined || meta === undefined ? { items: found.slice(0, 4).map((i) => ({ id: i.id, meta: i.meta, count: i.count, name: i.name })) } : {}),
-              })
-            }
-          }
-          places.sort((a, b) => b.count - a.count)
-          return {
-            ...(ore !== undefined ? { ore } : meta === undefined ? { id } : { id, meta }),
-            total: places.reduce((n, pl) => n + pl.count, 0),
-            places: places.slice(0, 6),
-            ...(places.length > 6 ? { morePlaces: places.length - 6 } : {}),
-          }
+    },
+    // All blocks in a box; cells that aren't loaded are {id:"?"}
+    'world.blocks': (p) => {
+      const [[x1, x2], [y1, y2], [z1, z2]] = [span(p, 'x1', 'x2'), span(p, 'y1', 'y2'), span(p, 'z1', 'z2')]
+      if (x2 - x1 >= 64 || y2 - y1 >= 64 || z2 - z1 >= 64) throw new RpcError('too_large', 'at most 64 blocks along each side')
+      let unloaded = 0
+      const cells = encodeCells({ x: x1, y: y1, z: z1 }, { x: x2, y: y2, z: z2 }, (at) => {
+        const block = this.blockAt(at) as { loaded?: boolean } & Kind
+        if (block.loaded !== false) return { id: block.id, meta: block.meta }
+        unloaded++
+        return { id: '?' }
+      })
+      return { ...cells, unloaded }
+    },
+    'world.find': (p) => {
+      const c = this.center(p)
+      const matches = [
+        ...this.containers.map((box) => ({ ...posOf(box), id: box.id, meta: 3 })),
+        ...this.craftingTables.map((t) => ({ ...t, id: 'minecraft:crafting_table', meta: 0 })),
+      ]
+        .filter((b) => Array.isArray(p.blocks) && p.blocks.includes(b.id))
+        .map((b) => ({ ...b, dist: distance(b, c) }))
+        .sort((a, b) => a.dist - b.dist)
+      return { matches, total: matches.length }
+    },
+    'world.containers': (p) => {
+      const c = this.center(p)
+      const offset = Math.max(0, numberOr(p.offset, 0))
+      const controller = this.containers.find((x) => x.kind === 'drawer_controller')
+      const drawers = this.containers.filter((x) => x.kind === 'drawers')
+      const listing = (items: MockStack[], slots: number): { slots: number; usedSlots: number; items: MockStack[] } => ({ slots, usedSlots: items.length, items })
+      // From near to far; drawers have kind:"drawers", which ordinary chests don't; the drawer controller holds
+      // nothing itself
+      const containers = [...this.containers]
+        .sort((a, b) => distance(a, c) - distance(b, c))
+        .map((box) => ({
+          ...posOf(box),
+          id: box.id,
+          name: box.name,
+          ...listing(box.items, box.slots),
+          ...(box.kind ? { kind: box.kind } : {}),
+          ...(box.kind === 'drawer_controller'
+            ? { slots: drawers.reduce((n, d) => n + d.slots, 0), usedSlots: drawers.reduce((n, d) => n + d.items.length, 0), items: [], drawers: drawers.length }
+            : {}),
+          ...(box.kind === 'drawers' && controller ? { controller: posOf(controller) } : {}),
+          ...(box.attached ? { attached: box.attached } : {}),
+          ...attachments(box),
+        }))
+      // Machines with something in their input slots are containers too (input and output slots listed together);
+      // so are machines with covers or tanks, which come along as usual
+      const machines = this.machines
+        .filter((m) => m.inputs ?? m.covers ?? m.tanks)
+        .map((m) => ({ ...attachments(m), ...posOf(m), id: m.id ?? 'gregtech:gt.blockmachines', name: m.name, kind: 'machine', ...listing(m.inputs ?? [], m.inputSlots + 1) }))
+      const devices = this.devices.map((d) => ({ ...posOf(d), id: d.id, name: d.name, ...listing(itemsIn(d.slots.filter((x) => x.kind !== 'ghost')), d.slots.length) }))
+      // Like the real body: only those in the cube of radius blocks in each direction around the center (radius 0
+      // is the container on the center block itself)
+      const radius = radiusOf(p, 0, 12, 32)
+      const all = [...containers, ...machines, ...devices].filter((box) => within(box, c, radius))
+      // At most kinds kinds are listed per container (60 by default), with those not listed counted in moreKinds
+      const kinds = clamped(p.kinds, 1, 2000, 60)
+      const listed = all.slice(offset, offset + clamped(p.limit, 1, 100, 40)).map((box) => (box.items.length > kinds ? { ...box, items: box.items.slice(0, kinds), moreKinds: box.items.length - kinds } : box))
+      // total is the number in range, containers just the page from offset on
+      return { containers: listed, total: all.length, offset }
+    },
+    // All drawers a drawer controller manages, compartment by compartment; when the given position is an ordinary
+    // drawer, only that one
+    'world.drawers': (p) => {
+      const at = position(p)
+      const here = findAt(this.containers, at)
+      if (here?.kind !== 'drawers' && here?.kind !== 'drawer_controller') throw badRequest('there are no drawers at that position')
+      const managed = here.kind === 'drawer_controller' ? this.containers.filter((box) => box.kind === 'drawers') : [here]
+      const below = numberOr(p.below, undefined)
+      const slots: Json[] = []
+      for (const box of managed) {
+        box.items.forEach((item, slot) => {
+          // front / hit: the side and position a player clicks for this compartment (the drawers here all face
+          // south, and a block's compartments are arranged from top to bottom)
+          const hit = { x: 0.5, y: Math.round((1 - (slot + 0.5) / box.slots) * 100) / 100, z: 1 }
+          if (below === undefined || item.count < below) slots.push({ ...posOf(box), slot, ...stackOf(item), room: Math.max(0, 2048 - item.count), front: 'south', hit })
         })
-        return { items, containersLookedInto: near.length }
+        // Empty compartments without an item assigned (only listed when not filtering by count)
+        if (below === undefined) for (let slot = box.items.length; slot < box.slots; slot++) slots.push({ ...posOf(box), slot, empty: true })
       }
-      case 'quest.progress': {
-        // Who completed which quests. The brain has the quests' content itself (local packdata), so there are only
-        // ids here.
-        this.quests()
-        if (typeof p.player !== 'string' || p.player.length === 0) throw new RpcError('bad_request', 'missing or non-text field: player')
-        const key = p.player.toLowerCase()
-        const known = this.questProgress.get(key)
-        const online = this.players.some((pl) => pl.name.toLowerCase() === key) || [...this.bots.values()].some((b) => b.online && b.name.toLowerCase() === key)
-        // A player who was never online isn't an error: no completed quests, with known:false
-        if (!known && !online) return { player: p.player, completed: [], known: false }
-        const completed = [...(known?.complete ?? [])]
-        // Complete, with a reward that hasn't been claimed yet
-        const withReward = new Set(this.quests().filter((q) => q.rewards.length > 0).map((q) => q.id))
-        return { player: p.player, completed, unclaimed: completed.filter((id) => withReward.has(id) && !known?.claimed.has(id)) }
+      const offset = Math.max(0, numberOr(p.offset, 0))
+      return {
+        ...(here.kind === 'drawer_controller' ? { controller: at } : {}),
+        drawers: managed.length,
+        slotsTotal: managed.reduce((n, box) => n + box.slots, 0),
+        slotsUsed: managed.reduce((n, box) => n + box.items.length, 0),
+        slots: slots.slice(offset, offset + clamped(p.limit, 1, 500, 200)),
+        total: slots.length,
+        offset,
       }
-      case 'quest.lines': {
-        const book = this.quests()
-        const who = this.questPlayer(p.player)
-        const lines: Json[] = []
-        for (const name of new Set(book.map((q) => q.line))) {
-          const inLine = book.filter((q) => q.line === name)
-          const states = inLine.map((q) => this.questState(q, who))
-          lines.push({
-            name,
-            quests: inLine.length,
-            // complete / available only when player is given
-            ...(who ? { complete: states.filter((st) => st?.startsWith('complete')).length, available: states.filter((st) => st === 'available').length } : {}),
-          })
-        }
-        return { lines, quests: book.length }
+    },
+    'world.player': (p) => {
+      const name = String(p.name ?? '')
+      const view = this.playerView(name)
+      if (!view) throw new RpcError('not_found', `player ${name} is not online`)
+      return { name: this.playerNamed(name)!.name, isBot: false, ...view }
+    },
+    'item.search': (p) => {
+      this.requireRecipes()
+      const query = String(p.query ?? '').trim().toLowerCase()
+      if (query.length < 2) throw badRequest('query needs at least two characters')
+      const words = query.split(/\s+/)
+      // The name or id contains every word of query; an exact name comes first, then names that begin with it, and
+      // those that can be made come before those that can't
+      const hits = this.recipeBook
+        .filter((e) => words.every((w) => e.name.toLowerCase().includes(w) || e.id.toLowerCase().includes(w)))
+        .map((e) => {
+          const lower = e.name.toLowerCase()
+          const recipes = { crafting: e.crafting?.length ?? 0, machine: e.machines?.length ?? 0, smelting: e.smeltedFrom?.length ?? 0 }
+          const made = recipes.crafting + recipes.machine + recipes.smelting > 0
+          return { e, recipes, score: (lower === query ? 0 : (lower.startsWith(query) ? 1000 : 2000) + lower.length) + (made ? 0 : 500) }
+        })
+        .sort((a, b) => a.score - b.score)
+        .slice(0, clamped(p.limit, 1, 40, 12))
+      return { items: hits.map(({ e, recipes }) => ({ id: e.id, meta: e.meta, name: e.name, recipes, ...(e.ores && e.ores.length > 0 ? { ores: e.ores } : {}) })) }
+    },
+    'recipe.find': (p) => {
+      this.requireRecipes()
+      const meta = Math.max(0, numberOr(p.meta, 0))
+      const entry = this.recipeEntry(p.id, meta)
+      if (!entry) throw new RpcError('not_found', `no such item is known: ${String(p.id)}/${meta}; item.search finds ids`)
+      const bot = this.carrier(p)
+      const filter = needle(p.machine)
+      const crafting = (entry.crafting ?? []).slice(0, clamped(p.crafting, 0, 12, 4)).map((r, index) =>
+        r.unreadable
+          ? { index, gives: r.gives, unreadable: true }
+          : { index, gives: r.gives, grid: r.grid, ingredients: r.ingredients.map((ing) => this.ingredientJson(ing, ing.count, bot)) },
+      )
+      const all = [...(entry.machines ?? [])].sort((a, b) => Number(a.eut) - Number(b.eut) || Number(a.seconds) - Number(b.seconds))
+      // Two of each kind of machine are listed first; with machine only those of that kind
+      const perMachine: Record<string, number> = {}
+      const shown = all.filter((m) => {
+        const name = String(m.machine)
+        perMachine[name] = (perMachine[name] ?? 0) + 1
+        return filter === undefined ? perMachine[name] <= 2 : name.toLowerCase().includes(filter)
+      })
+      return {
+        item: { id: entry.id, meta: entry.meta, name: entry.name },
+        crafting,
+        machines: shown.slice(0, clamped(p.machines, 0, 24, 8)),
+        ...(all.length > 0 ? { machineRecipeCounts: perMachine } : {}),
+        ...(entry.smeltedFrom && entry.smeltedFrom.length > 0 ? { smeltedFrom: entry.smeltedFrom.slice(0, 6) } : {}),
+        total: { crafting: entry.crafting?.length ?? 0, machines: all.length, smelting: entry.smeltedFrom?.length ?? 0 },
       }
-      case 'quest.search': {
-        const book = this.quests()
-        const state = typeof p.state === 'string' ? p.state : undefined
-        if (state !== undefined && !['available', 'complete', 'locked'].includes(state)) throw new RpcError('bad_request', 'state must be available, complete or locked')
-        const who = this.questPlayer(p.player)
-        if (state !== undefined && !who) throw new RpcError('bad_request', 'state needs a player')
-        const words = typeof p.query === 'string' && p.query.trim().length > 0 ? p.query.trim().toLowerCase().split(/\s+/) : []
-        const line = typeof p.line === 'string' ? p.line.trim().toLowerCase() : undefined
-        const limit = Math.max(1, Math.min(60, typeof p.limit === 'number' ? p.limit : 20))
-        const hits: { q: MockQuest; st: string | undefined; score: number }[] = []
-        for (const q of book) {
-          if (line !== undefined && !q.line.toLowerCase().includes(line)) continue
-          const st = this.questState(q, who)
-          if (state !== undefined && !st?.startsWith(state)) continue
-          const title = q.name.toLowerCase()
-          const text = q.description.toLowerCase()
-          if (!words.every((w) => title.includes(w) || text.includes(w))) continue
-          // Words that only occur in the description rank lower than those in the title
-          hits.push({ q, st, score: words.filter((w) => !title.includes(w)).length * 10 + (words.length > 0 ? Math.floor(title.length / 8) : 0) })
-        }
-        hits.sort((a, b) => a.score - b.score)
+    },
+    'world.machines': (p) => {
+      const c = this.center(p)
+      const radius = radiusOf(p, 1, 32, 64)
+      const want = needle(p.name)
+      // From near to far; with name only those whose name or kind of recipe contains it
+      const found = this.machines
+        .filter((m) => within(m, c, radius) && (want === undefined || `${m.name} ${m.recipes}`.toLowerCase().includes(want)))
+        .map((m) => ({ ...describeMachine(m), dist: roundedDistance(m, c) }))
+        .sort((a, b) => a.dist - b.dist)
+      return { machines: found.slice(0, clamped(p.limit, 1, 60, 30)), total: found.length }
+    },
+    'world.stock': (p) => {
+      const c = this.center(p)
+      const wanted = listOf(p.items)
+      if (wanted.length === 0 || wanted.length > 24) throw badRequest('items must list 1 to 24 items')
+      const radius = radiusOf(p, 1, 32, 64)
+      const near = this.containers.filter((box) => within(box, c, radius))
+      const sources = [
+        ...near.map((box) => ({ place: { ...posOf(box), container: box.name, ...(box.kind ? { kind: box.kind } : {}) }, items: box.items })),
+        // Covers on a machine's sides that hold items: what is in them counts as stock too, and that place has
+        // kind:"cover", the cover's name and the side
+        ...this.machines
+          .filter((m) => within(m, c, radius))
+          .flatMap((m) => (m.covers ?? []).map((cover) => ({ place: { ...posOf(m), container: m.name, kind: 'cover', cover: cover.name, side: cover.side }, items: cover.items ?? [] }))),
+      ]
+      const items = wanted.map((want) => {
+        const ore = typeof want.ore === 'string' ? want.ore : undefined
+        const id = String(want.id ?? '')
+        const meta = numberOr(want.meta, undefined)
+        const places = sources
+          .map(({ place, items }) => ({ place, found: items.filter((i) => i.count > 0 && (ore !== undefined ? this.hasOre(i, ore) : matches({ id, meta })(i))) }))
+          .filter(({ found }) => found.length > 0)
+          // For a search by ore dictionary name or without meta, say which kinds this place has
+          .map(({ place, found }) => ({ ...place, count: total(found), ...(ore !== undefined || meta === undefined ? { items: found.slice(0, 4).map((i) => stackOf(i)) } : {}) }))
+          .sort((a, b) => b.count - a.count)
         return {
-          quests: hits.slice(0, limit).map(({ q, st }) => ({ id: q.id, name: q.name, line: q.line, ...(st !== undefined ? { state: st } : {}) })),
-          total: hits.length,
+          ...(ore !== undefined ? { ore } : meta === undefined ? { id } : { id, meta }),
+          total: total(places),
+          places: places.slice(0, 6),
+          ...(places.length > 6 ? { morePlaces: places.length - 6 } : {}),
         }
-      }
-      case 'quest.get': {
-        const book = this.quests()
-        const id = String(p.id ?? '').trim().toLowerCase()
-        if (!/^[0-9a-f]{1,12}$/.test(id) && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) throw new RpcError('bad_request', `not a quest id: ${String(p.id)}`)
-        const q = book.find((x) => x.id === id)
-        if (!q) throw new RpcError('not_found', `there is no quest with id ${String(p.id)}`)
-        const who = this.questPlayer(p.player)
-        const done = who ? who.complete.has(q.id) : undefined
+      })
+      return { items, containersLookedInto: near.length }
+    },
+    // Who completed which quests. The brain has the quests' content itself (local packdata), so there are only ids
+    // here.
+    'quest.progress': (p) => {
+      const book = this.quests()
+      if (typeof p.player !== 'string' || p.player.length === 0) throw badRequest('missing or non-text field: player')
+      const known = this.questProgress.get(p.player.toLowerCase())
+      // A player who was never online isn't an error: no completed quests, with known:false
+      if (!known && !this.isOnline(p.player)) return { player: p.player, completed: [], known: false }
+      const completed = [...(known?.complete ?? [])]
+      // Complete, with a reward that hasn't been claimed yet
+      const withReward = new Set(book.filter((q) => q.rewards.length > 0).map((q) => q.id))
+      return { player: p.player, completed, unclaimed: completed.filter((id) => withReward.has(id) && !known?.claimed.has(id)) }
+    },
+    'quest.lines': (p) => {
+      const book = this.quests()
+      const who = this.questPlayer(p.player)
+      const lines = [...new Set(book.map((q) => q.line))].map((name) => {
+        const states = book.filter((q) => q.line === name).map((q) => this.questState(q, who))
+        // complete / available only when player is given
+        return { name, quests: states.length, ...(who ? { complete: states.filter((st) => st?.startsWith('complete')).length, available: states.filter((st) => st === 'available').length } : {}) }
+      })
+      return { lines, quests: book.length }
+    },
+    'quest.search': (p) => {
+      const book = this.quests()
+      const state = typeof p.state === 'string' ? p.state : undefined
+      if (state !== undefined && !['available', 'complete', 'locked'].includes(state)) throw badRequest('state must be available, complete or locked')
+      const who = this.questPlayer(p.player)
+      if (state !== undefined && !who) throw badRequest('state needs a player')
+      const words = needle(p.query)?.split(/\s+/) ?? []
+      const line = typeof p.line === 'string' ? p.line.trim().toLowerCase() : ''
+      const hits: { quest: Json; score: number }[] = []
+      for (const q of book) {
         const st = this.questState(q, who)
-        return {
-          id: q.id,
-          name: q.name,
-          line: q.line,
-          description: q.description,
-          ...(st !== undefined ? { state: st } : {}),
-          requires: q.requires
-            .map((r) => book.find((x) => x.id === r))
-            .filter((r): r is MockQuest => r !== undefined)
-            .map((r) => ({ id: r.id, name: r.name, ...(who ? { complete: who.complete.has(r.id) } : {}) })),
-          // Simplified here: when the quest is complete, each of its tasks counts as complete
-          tasks: q.tasks.map((t) => ({ type: t.type, ...(done !== undefined ? { complete: done } : {}), ...t })),
-          rewards: q.rewards,
+        const title = q.name.toLowerCase()
+        const text = q.description.toLowerCase()
+        if (!q.line.toLowerCase().includes(line) || (state !== undefined && !st?.startsWith(state)) || !words.every((w) => title.includes(w) || text.includes(w))) continue
+        // Words that only occur in the description rank lower than those in the title
+        const score = words.filter((w) => !title.includes(w)).length * 10 + (words.length > 0 ? Math.floor(title.length / 8) : 0)
+        hits.push({ quest: { id: q.id, name: q.name, line: q.line, ...(st !== undefined ? { state: st } : {}) }, score })
+      }
+      hits.sort((a, b) => a.score - b.score)
+      return { quests: hits.slice(0, clamped(p.limit, 1, 60, 20)).map((h) => h.quest), total: hits.length }
+    },
+    'quest.get': (p) => {
+      const book = this.quests()
+      const id = String(p.id ?? '').trim().toLowerCase()
+      if (!/^[0-9a-f]{1,12}$/.test(id) && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) throw badRequest(`not a quest id: ${String(p.id)}`)
+      const q = this.quest(p.id)
+      const who = this.questPlayer(p.player)
+      const st = this.questState(q, who)
+      return {
+        id: q.id,
+        name: q.name,
+        line: q.line,
+        description: q.description,
+        ...(st !== undefined ? { state: st } : {}),
+        requires: q.requires
+          .flatMap((r) => book.find((x) => x.id === r) ?? [])
+          .map((r) => ({ id: r.id, name: r.name, ...(who ? { complete: who.complete.has(r.id) } : {}) })),
+        // Simplified here: when the quest is complete, each of its tasks counts as complete
+        tasks: q.tasks.map((t) => ({ type: t.type, ...(who ? { complete: who.complete.has(q.id) } : {}), ...t })),
+        rewards: q.rewards,
+      }
+    },
+    'blueprint.list': () => ({
+      blueprints: [...this.blueprints.values()]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((b) => ({ name: b.name, ...('error' in b ? { error: b.error } : describeBlueprint(b)) })),
+      folder: BLUEPRINT_FOLDER,
+    }),
+    'blueprint.read': (p) => readBlueprintAnswer(this.blueprintFile(p.name), p),
+    'blueprint.check': (p) => this.surveyBlueprint(this.blueprintPlan(p), this.carrier(p), p.layers !== false),
+    'blueprint.put': (p) => {
+      const name = blueprintName(p.name)
+      if (typeof p.data !== 'string') throw badRequest('missing or non-text field: data')
+      if (!/^[A-Za-z0-9+/]*={0,2}$/.test(p.data)) throw badRequest('data must be the file in base64')
+      const bytes = Buffer.from(p.data, 'base64')
+      if (bytes.length > BLUEPRINT_MAX_BYTES) throw badRequest(`the file is larger than ${BLUEPRINT_MAX_BYTES / 1024} KiB`)
+      const blueprint = readSchematic(name, bytes)
+      this.blueprints.set(name, blueprint)
+      return { name, ...describeBlueprint(blueprint) }
+    },
+    'blueprint.remove': (p) => ({ removed: this.blueprints.delete(blueprintName(p.name)) }),
+    'world.entities': (p) => {
+      const c = this.center(p)
+      const entities = [
+        ...[...this.onlineBots(), ...this.players].map(({ name, pos }) => ({ type: 'player', name, pos, dist: Math.hypot(pos.x - c.x, pos.z - c.z) })),
+        { type: 'mob', name: 'Dirt Creeper', pos: { x: 20.5, y: 64, z: 5.5 }, dist: 12 },
+        { type: 'item', name: 'Dirt', pos: { x: 11, y: 64, z: -2 }, dist: 1.5, item: { id: 'minecraft:dirt', meta: 0, count: 3, name: 'Dirt' } },
+      ]
+      return { entities, total: entities.length }
+    },
+    'bot.list': () => ({
+      bots: [...this.bots.values()].map((b) => (b.online ? { name: b.name, online: true, dim: b.dim, block: blockOf(b.pos), task: b.task } : { name: b.name, online: false })),
+    }),
+    'bot.spawn': (p) => {
+      const name = botName(p.name ?? '')
+      // The same name as a real person who has played on this server: in offline mode the name is the identity, and
+      // it would take over that person's save
+      if (this.playerNamed(name)) throw new RpcError('denied', `${name} is the name of a real player on this server`)
+      const skin = p.skin === undefined ? undefined : signedSkin(p.skin)
+      const bot = this.bots.get(name) ?? this.addBot(name, false)
+      // The real mod: a bot that is online can't be spawned again
+      if (bot.online) throw badRequest(`bot is already online: ${name}`)
+      if (skin) bot.skin = skin
+      if (typeof p.x === 'number' && typeof p.y === 'number' && typeof p.z === 'number') bot.pos = { x: p.x + 0.5, y: p.y, z: p.z + 0.5 }
+      bot.online = true
+      bot.health = 20
+      this.welcome(bot)
+      return this.statusOf(bot)
+    },
+    // As with the real mod: the same player (uuid unchanged); when online it goes offline and online again, the task
+    // is interrupted and the queue cancelled, with the events before the response
+    'bot.profile': (p) => {
+      const bot = this.bot(p.bot)
+      const was = bot.name
+      const name = p.name === undefined ? was : botName(p.name)
+      // null takes the skin off
+      const skin = p.skin === undefined ? bot.skin : p.skin === null ? undefined : signedSkin(p.skin)
+      if (p.name === undefined && p.skin === undefined) throw badRequest('give name, skin or both')
+      const renamed = name !== was
+      if (renamed) {
+        if (this.bots.has(name)) throw new RpcError('denied', `another bot is named ${name}`)
+        if (this.playerNamed(name)) throw new RpcError('denied', `a player named ${name} is online`)
+      }
+      if (!renamed && skin?.value === bot.skin?.value && skin?.signature === bot.skin?.signature) return this.statusOf(bot)
+      if (bot.online) {
+        const reason = renamed ? `rejoining as ${name}` : 'rejoining with another skin'
+        this.interrupt(bot, `the bot went offline: ${reason}`)
+        this.cancelAll(bot)
+        this.screens.delete(was)
+        this.emit('bot.despawned', { bot: was, reason, rejoin: true })
+      }
+      if (renamed) {
+        this.bots.delete(was)
+        bot.name = name
+        this.bots.set(name, bot)
+      }
+      bot.skin = skin
+      if (bot.online) this.welcome(bot, renamed ? { was } : {})
+      return this.statusOf(bot)
+    },
+    'bot.despawn': (p) => this.despawn(this.onlineBot(p.bot), 'despawned'),
+    'bot.remove': (p) => {
+      const bot = this.bot(p.bot)
+      if (bot.online) throw badRequest(`bot is online: ${bot.name}`)
+      this.bots.delete(bot.name)
+      return {}
+    },
+    'screen.open': (p) => this.screenOpen(this.onlineBot(p.bot), p),
+    'screen.look': (p) => this.screenLook(this.onlineBot(p.bot)),
+    'screen.click': (p) => this.screenClick(this.onlineBot(p.bot), p),
+    'screen.press': (p) => this.screenPress(this.onlineBot(p.bot), p),
+    'screen.set': (p) => this.screenSet(this.onlineBot(p.bot), p),
+    'screen.close': (p) => {
+      const bot = this.onlineBot(p.bot)
+      const cursor = this.screens.get(bot.name)?.cursor
+      // What is still held on the cursor goes back into the inventory
+      if (cursor) putInInventory(bot, cursor)
+      this.screens.delete(bot.name)
+      return {}
+    },
+    'bot.status': (p) => this.statusOf(this.bot(p.bot)),
+    'bot.configure': (p) => ({ settings: Object.assign(this.bot(p.bot).settings, p.settings) }),
+    'bot.chat': (p) => {
+      const bot = this.onlineBot(p.bot)
+      this.throttle(bot)
+      // At most 1000 characters at a time; the / and whitespace at the start of each line are removed, so chat is
+      // never taken for a command
+      const whole = String(p.message ?? '')
+      const message = whole
+        .slice(0, 1000)
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^[\s/]+/, ''))
+        .filter((line) => line.length > 0)
+        .join(' ')
+      this.chatLog.push({ bot: bot.name, message })
+      this.emit('chat', { player: bot.name, uuid: `uuid-${bot.name}`, message, isBot: true })
+      // Answers like the real body: how many lines it was split into (at most 100 characters each, broken after
+      // punctuation or a space where possible) and how many characters beyond 1000 were cut
+      let lines = 0
+      for (let rest = message.trim(); rest.length > 0; lines++) {
+        let end = Math.min(rest.length, 100)
+        if (rest.length > 100) for (let i = 100; i > 60; i--) if ('。！？；，、：）,.!?;:) '.includes(rest[i - 1]!)) { end = i; break }
+        rest = rest.slice(end).trim()
+      }
+      return { lines, ...(whole.length > 1000 ? { cutChars: whole.length - 1000 } : {}) }
+    },
+    'waypoint.share': (p) => {
+      const bot = this.onlineBot(p.bot)
+      if (!this.waypointSharing) throw new RpcError('not_found', 'this server has no Share Where I am mod, so a waypoint cannot be shared; say the coordinates in chat')
+      const note = String(p.note ?? '')
+      const sent = { name: String(p.name), x: Number(p.x), y: Number(p.y), z: Number(p.z), dim: numberOr(p.dim, bot.dim), ...(note.length > 0 ? { note } : {}) }
+      // The mod passes it on to the clients; the body hears it on its way in, the bot's own included
+      this.emit('waypoint', { kind: 'share', player: bot.name, uuid: `uuid-${bot.name}`, isBot: true, ...sent })
+      return sent
+    },
+    'bot.command': (p) => ({ output: this.command(this.onlineBot(p.bot), String(p.command ?? '')) }),
+    'bot.tell': (p) => {
+      const bot = this.onlineBot(p.bot)
+      const to = [...this.bots.values()].find((b) => b !== bot && b.name.toLowerCase() === String(p.to).toLowerCase())
+      if (!to) throw new RpcError('not_found', `no other bot is named ${String(p.to)}`)
+      if (!to.online) throw new RpcError('offline', `${to.name} is not in the game`)
+      this.emit('whisper', { bot: to.name, from: bot.name, message: String(p.message), isBot: true })
+      return { output: [`You whisper to ${to.name}: ${String(p.message)}`] }
+    },
+    'bot.look': (p) => (this.onlineBot(p.bot), {}),
+    'bot.drop': (p) => (this.onlineBot(p.bot), { dropped: 0 }),
+    'bot.keys': () => ({ keys: MOCK_KEYS, clientOnly: [MOCK_CLIENT_ONLY] }),
+    'quest.submit': (p) => this.questPress(this.onlineBot(p.bot), p, 'submit'),
+    'quest.check': (p) => this.questPress(this.onlineBot(p.bot), p, 'check'),
+    'quest.choose': (p) => this.questPress(this.onlineBot(p.bot), p, 'choose'),
+    'quest.claim': (p) => this.questPress(this.onlineBot(p.bot), p, 'claim'),
+    'bot.key': (p) => this.pressKey(this.onlineBot(p.bot), p),
+    'bot.probe': (p) => {
+      const bot = this.onlineBot(p.bot)
+      const block = this.blockAt(position(p))
+      if (block.loaded === false || block.air === true) return { ...block, canDig: false, digTicks: 0, toolSlot: -1, inReach: true, candidates: [] }
+      // Stone needs a Tinkers' pickaxe; dirt and grass can be dug by hand and faster with a shovel; GregTech
+      // machine casings need a wrench (the tool class they name themselves is wrench, level 2)
+      const [rightTool, needs, ticks] = String(block.id).startsWith('gregtech:gt.blockcasings')
+        ? [MOCK_WRENCH, { tool: 'wrench', level: 2, toolRequired: true }, 3]
+        : block.id === 'minecraft:stone'
+          ? ['TConstruct:pickaxe', { tool: 'pickaxe', level: 0, toolRequired: true }, 8]
+          : ['TConstruct:shovel', { tool: 'shovel', level: 0, toolRequired: false }, 3]
+      const byHand = { harvest: !needs.toolRequired, ticks: needs.toolRequired ? 0 : 18 }
+      const candidates = [
+        { slot: -1, item: 'hand', strength: 0.05, ...byHand },
+        ...bot.inventory
+          .filter((i) => i.id.startsWith('TConstruct:') || i.id === MOCK_WRENCH)
+          .map((i) => ({
+            slot: i.slot,
+            item: `${i.id}:${i.meta}`,
+            ...(i.id === rightTool ? { harvest: true, strength: 0.4, ticks } : { ...byHand, strength: byHand.harvest ? 0.05 : 0 }),
+            level: i.id === rightTool || i.id === MOCK_WRENCH ? 3 : -1,
+          })),
+      ]
+      const best = candidates.filter((c) => c.harvest).sort((a, b) => a.ticks - b.ticks)[0]
+      return { ...block, canDig: best !== undefined, digTicks: best?.ticks ?? 0, toolSlot: best?.slot ?? -1, inReach: true, needs, candidates }
+    },
+    'task.start': (p, after) => this.taskStart(p, after),
+    // The "task cancelled" events are sent first, and the response comes after them
+    'task.cancel': (p) => {
+      const bot = this.bot(p.bot)
+      let ids: string[] = []
+      if (typeof p.id !== 'string') {
+        ids = this.cancelAll(bot)
+      } else if (bot.task?.id === p.id) {
+        ids = [p.id]
+        this.endTask(bot, bot.task, {}, 'canceled')
+      } else {
+        const at = bot.queue.findIndex((t) => t.id === p.id)
+        if (at >= 0) {
+          ids = [p.id]
+          this.finalize(bot, bot.queue.splice(at, 1)[0], 'canceled')
         }
       }
-      case 'blueprint.list':
-        return {
-          blueprints: [...this.blueprints.values()]
-            .sort((a, b) => a.name.localeCompare(b.name))
-            .map((b) => ('error' in b ? { name: b.name, error: b.error } : { name: b.name, ...describeBlueprint(b) })),
-          folder: BLUEPRINT_FOLDER,
-        }
-      case 'blueprint.read': {
-        const name = blueprintName(p.name)
-        const file = this.blueprints.get(name)
-        if (!file) throw new RpcError('bad_request', `there is no blueprint named "${name}"; blueprint.list shows the ones there are`)
-        if ('error' in file) throw new RpcError('bad_request', `blueprint "${name}": ${file.error}`)
-        return readBlueprintAnswer(file, p)
-      }
-      case 'blueprint.check': {
-        const plan = this.blueprintPlan(p)
-        // A bot that is given has to be online, and materials has how many of each it carries
-        const bot = p.bot !== undefined ? this.onlineBot(p.bot) : undefined
-        return this.surveyBlueprint(plan, bot, p.layers !== false)
-      }
-      case 'blueprint.put': {
-        const name = blueprintName(p.name)
-        if (typeof p.data !== 'string') throw new RpcError('bad_request', 'missing or non-text field: data')
-        if (!/^[A-Za-z0-9+/]*={0,2}$/.test(p.data)) throw new RpcError('bad_request', 'data must be the file in base64')
-        const bytes = Buffer.from(p.data, 'base64')
-        if (bytes.length > BLUEPRINT_MAX_BYTES) throw new RpcError('bad_request', `the file is larger than ${BLUEPRINT_MAX_BYTES / 1024} KiB`)
-        const blueprint = readSchematic(name, bytes)
-        this.blueprints.set(name, blueprint)
-        return { name, ...describeBlueprint(blueprint) }
-      }
-      case 'blueprint.remove':
-        return { removed: this.blueprints.delete(blueprintName(p.name)) }
-      case 'world.entities': {
-        const c = this.center(p)
-        const entities = [
-          ...[...this.bots.values()].filter((b) => b.online).map((b) => ({ type: 'player', name: b.name, pos: b.pos, dist: Math.hypot(b.pos.x - c.x, b.pos.z - c.z) })),
-          ...this.players.map((pl) => ({ type: 'player', name: pl.name, pos: pl.pos, dist: Math.hypot(pl.pos.x - c.x, pl.pos.z - c.z) })),
-          { type: 'mob', name: 'Dirt Creeper', pos: { x: 20.5, y: 64, z: 5.5 }, dist: 12 },
-          { type: 'item', name: 'Dirt', pos: { x: 11, y: 64, z: -2 }, dist: 1.5, item: { id: 'minecraft:dirt', meta: 0, count: 3, name: 'Dirt' } },
-        ]
-        return { entities, total: entities.length }
-      }
-      case 'bot.list':
-        return {
-          bots: [...this.bots.values()].map((b) => (b.online ? { name: b.name, online: true, dim: b.dim, block: this.blockOf(b), task: b.task } : { name: b.name, online: false })),
-        }
-      case 'bot.spawn': {
-        const name = String(p.name ?? '')
-        if (!/^[A-Za-z0-9_]{1,16}$/.test(name)) throw new RpcError('bad_request', 'invalid bot name')
-        // The same name as a real person who has played on this server: in offline mode the name is the identity, and
-        // it would take over that person's save
-        if (this.players.some((pl) => pl.name.toLowerCase() === name.toLowerCase())) {
-          throw new RpcError('denied', `${name} is the name of a real player on this server`)
-        }
-        const skin = p.skin as Json | undefined
-        if (skin !== undefined && (typeof skin?.value !== 'string' || typeof skin?.signature !== 'string')) {
-          throw new RpcError('bad_request', 'skin needs both value and signature')
-        }
-        const bot = this.bots.get(name) ?? this.addBot(name, false)
-        // The real mod: a bot that is online can't be spawned again
-        if (bot.online) throw new RpcError('bad_request', `bot is already online: ${name}`)
-        if (skin !== undefined) bot.skin = { value: String(skin.value), signature: String(skin.signature) }
-        if (typeof p.x === 'number' && typeof p.y === 'number' && typeof p.z === 'number') bot.pos = { x: p.x + 0.5, y: p.y, z: p.z + 0.5 }
-        bot.online = true
-        bot.health = 20
-        // The welcome messages arrive before bot.spawned
-        for (const text of JOIN_MESSAGES) this.emit('bot.message', { bot: name, text })
-        this.emit('bot.spawned', { bot: name })
-        return this.statusOf(bot)
-      }
-      // As with the real mod: the same player (uuid unchanged); when online it goes offline and online again, the
-      // task is interrupted and the queue cancelled, with the events before the response
-      case 'bot.profile': {
-        const bot = this.bot(p.bot)
-        const name = p.name === undefined ? undefined : String(p.name)
-        if (name !== undefined && !/^[A-Za-z0-9_]{1,16}$/.test(name)) throw new RpcError('bad_request', 'invalid bot name')
-        const skin = p.skin as Json | null | undefined
-        if (skin !== undefined && skin !== null && (typeof skin.value !== 'string' || typeof skin.signature !== 'string')) {
-          throw new RpcError('bad_request', 'skin needs both value and signature')
-        }
-        if (name === undefined && skin === undefined) throw new RpcError('bad_request', 'give name, skin or both')
-        const renamed = name !== undefined && name !== bot.name
-        if (renamed) {
-          const other = this.bots.get(name)
-          if (other && other !== bot) throw new RpcError('denied', `another bot is named ${other.name}`)
-          if (this.players.some((pl) => pl.name.toLowerCase() === name.toLowerCase())) throw new RpcError('denied', `a player named ${name} is online`)
-        }
-        const reskinned = skin === null ? bot.skin !== undefined : skin !== undefined && (skin.value !== bot.skin?.value || skin.signature !== bot.skin?.signature)
-        if (!renamed && !reskinned) return this.statusOf(bot)
-        const was = bot.name
-        const rejoin = bot.online
-        if (rejoin) {
-          const reason = renamed ? `rejoining as ${name}` : 'rejoining with another skin'
-          this.interrupt(bot, `the bot went offline: ${reason}`)
-          for (const t of bot.queue.splice(0)) this.finalize(bot, t, 'canceled', {})
-          this.screens.delete(bot.name)
-          this.emit('bot.despawned', { bot: was, reason, rejoin: true })
-        }
-        if (renamed) {
-          this.bots.delete(was)
-          bot.name = name
-          this.bots.set(name, bot)
-        }
-        if (reskinned) {
-          if (skin) bot.skin = { value: String(skin.value), signature: String(skin.signature) }
-          else delete bot.skin
-        }
-        if (rejoin) {
-          for (const text of JOIN_MESSAGES) this.emit('bot.message', { bot: bot.name, text })
-          this.emit('bot.spawned', { bot: bot.name, ...(renamed ? { was } : {}) })
-        }
-        return this.statusOf(bot)
-      }
-      case 'bot.despawn': {
-        const bot = this.onlineBot(p.bot)
-        this.interrupt(bot, 'the bot went offline')
-        bot.online = false
-        this.emit('bot.despawned', { bot: bot.name, reason: 'despawned' })
-        return {}
-      }
-      case 'bot.remove': {
-        const bot = this.bot(p.bot)
-        if (bot.online) throw new RpcError('bad_request', `bot is online: ${bot.name}`)
-        this.bots.delete(bot.name)
-        return {}
-      }
-      case 'screen.open':
-        return this.screenOpen(this.onlineBot(p.bot), p)
-      case 'screen.look':
-        return this.screenLook(this.onlineBot(p.bot))
-      case 'screen.click':
-        return this.screenClick(this.onlineBot(p.bot), p)
-      case 'screen.press':
-        return this.screenPress(this.onlineBot(p.bot), p)
-      case 'screen.set':
-        return this.screenSet(this.onlineBot(p.bot), p)
-      case 'screen.close': {
-        const bot = this.onlineBot(p.bot)
-        const open = this.screens.get(bot.name)
-        // What is still held on the cursor goes back into the inventory
-        if (open?.cursor) putInInventory(bot, open.cursor, open.cursor.count)
-        this.screens.delete(bot.name)
-        return {}
-      }
-      case 'bot.status':
-        return this.statusOf(this.bot(p.bot))
-      case 'bot.configure': {
-        const bot = this.bot(p.bot)
-        Object.assign(bot.settings, (p.settings ?? {}) as Json)
-        return { settings: bot.settings }
-      }
-      case 'bot.chat': {
-        const bot = this.onlineBot(p.bot)
-        this.throttle(bot)
-        // At most 1000 characters at a time; the / and whitespace at the start of each line are removed, so chat is
-        // never taken for a command
-        const whole = String(p.message ?? '')
-        const message = whole
-          .slice(0, 1000)
-          .split(/\r?\n/)
-          .map((line) => line.replace(/^[\s/]+/, ''))
-          .filter((line) => line.length > 0)
-          .join(' ')
-        this.chatLog.push({ bot: bot.name, message })
-        this.emit('chat', { player: bot.name, uuid: `uuid-${bot.name}`, message, isBot: true })
-        // Answers like the real body: how many lines it was split into (at most 100 characters each, broken after
-        // punctuation or a space where possible) and how many characters beyond 1000 were cut
-        let lines = 0
-        for (let rest = message.trim(); rest.length > 0; lines++) {
-          let end = Math.min(rest.length, 100)
-          if (rest.length > 100) for (let i = 100; i > 60; i--) if ('。！？；，、：）,.!?;:) '.includes(rest[i - 1]!)) { end = i; break }
-          rest = rest.slice(end).trim()
-        }
-        return { lines, ...(whole.length > 1000 ? { cutChars: whole.length - 1000 } : {}) }
-      }
-      case 'waypoint.share': {
-        const bot = this.onlineBot(p.bot)
-        if (!this.waypointSharing) throw new RpcError('not_found', 'this server has no Share Where I am mod, so a waypoint cannot be shared; say the coordinates in chat')
-        const note = String(p.note ?? '')
-        const sent = { name: String(p.name), x: Number(p.x), y: Number(p.y), z: Number(p.z), dim: typeof p.dim === 'number' ? p.dim : bot.dim, ...(note.length > 0 ? { note } : {}) }
-        // The mod passes it on to the clients; the body hears it on its way in, the bot's own included
-        this.emit('waypoint', { kind: 'share', player: bot.name, uuid: `uuid-${bot.name}`, isBot: true, ...sent })
-        return sent
-      }
-      case 'bot.command':
-        return { output: this.command(this.onlineBot(p.bot), String(p.command ?? '')) }
-      case 'bot.tell': {
-        const bot = this.onlineBot(p.bot)
-        const to = [...this.bots.values()].find((b) => b !== bot && b.name.toLowerCase() === String(p.to).toLowerCase())
-        if (!to) throw new RpcError('not_found', `no other bot is named ${String(p.to)}`)
-        if (!to.online) throw new RpcError('offline', `${to.name} is not in the game`)
-        this.emit('whisper', { bot: to.name, from: bot.name, message: String(p.message), isBot: true })
-        return { output: [`You whisper to ${to.name}: ${String(p.message)}`] }
-      }
-      case 'bot.look':
-        this.onlineBot(p.bot)
-        return {}
-      case 'bot.drop':
-        this.onlineBot(p.bot)
-        return { dropped: 0 }
-      case 'bot.keys':
-        return { keys: MOCK_KEYS, clientOnly: [MOCK_CLIENT_ONLY] }
-      case 'quest.submit':
-        return this.questPress(this.onlineBot(p.bot), p, 'submit')
-      case 'quest.check':
-        return this.questPress(this.onlineBot(p.bot), p, 'check')
-      case 'quest.choose':
-        return this.questPress(this.onlineBot(p.bot), p, 'choose')
-      case 'quest.claim':
-        return this.questPress(this.onlineBot(p.bot), p, 'claim')
-      case 'bot.key':
-        return this.pressKey(this.onlineBot(p.bot), p)
-      case 'bot.probe': {
-        const bot = this.onlineBot(p.bot)
-        const block = this.blockAt(this.num(p, 'x'), this.num(p, 'y'), this.num(p, 'z'))
-        if (block.loaded === false || block.air === true) return { ...block, canDig: false, digTicks: 0, toolSlot: -1, inReach: true, candidates: [] }
-        // Stone needs a Tinkers' pickaxe; dirt and grass can be dug by hand and faster with a shovel; GregTech
-        // machine casings need a wrench (the tool class they name themselves is wrench, level 2)
-        const stone = block.id === 'minecraft:stone'
-        const casing = typeof block.id === 'string' && block.id.startsWith('gregtech:gt.blockcasings')
-        const needs = casing ? { tool: 'wrench', level: 2, toolRequired: true } : stone ? { tool: 'pickaxe', level: 0, toolRequired: true } : { tool: 'shovel', level: 0, toolRequired: false }
-        const levelOf = (id: string): number => (id === 'TConstruct:pickaxe' ? (needs.tool === 'pickaxe' ? 3 : -1) : id === 'TConstruct:shovel' ? (needs.tool === 'shovel' ? 3 : -1) : id === MOCK_WRENCH ? 3 : -1)
-        const candidates = [
-          { slot: -1, item: 'hand', harvest: !stone && !casing, strength: 0.05, ticks: stone || casing ? 0 : 18 },
-          ...bot.inventory
-            .filter((i) => i.id.startsWith('TConstruct:') || i.id === MOCK_WRENCH)
-            .map((i) => {
-              const right = casing ? i.id === MOCK_WRENCH : stone ? i.id === 'TConstruct:pickaxe' : i.id === 'TConstruct:shovel'
-              const harvest = casing ? right : stone ? i.id === 'TConstruct:pickaxe' : true
-              return { slot: i.slot, item: `${i.id}:${i.meta}`, harvest, strength: right ? 0.4 : harvest ? 0.05 : 0, ticks: right ? (stone ? 8 : 3) : harvest ? 18 : 0, level: levelOf(i.id) }
-            }),
-        ]
-        const usable = candidates.filter((c) => c.harvest && c.ticks > 0).sort((a, b) => a.ticks - b.ticks)
-        const best = usable[0]
-        return { ...block, canDig: best !== undefined, digTicks: best?.ticks ?? 0, toolSlot: best?.slot ?? -1, inReach: true, needs, candidates }
-      }
-      case 'task.start':
-        return this.taskStart(p, after)
-      case 'task.cancel': {
-        const bot = this.bot(p.bot)
-        let ids: string[] = []
-        if (typeof p.id === 'string') {
-          const queued = bot.queue.find((t) => t.id === p.id)
-          if (queued) {
-            bot.queue = bot.queue.filter((t) => t !== queued)
-            this.finalize(bot, queued, 'canceled', {})
-            ids = [queued.id]
-          } else if (bot.task?.id === p.id) {
-            ids = [bot.task.id]
-            this.endTask(bot, bot.task, 'canceled', {})
-          }
-        } else {
-          ids = this.cancelAll(bot)
-        }
-        // The "task cancelled" events were already sent above, and the response comes after them
-        return { canceled: ids.length, ids }
-      }
-      case 'task.list': {
-        const bot = this.bot(p.bot)
-        return { active: bot.task, queue: bot.queue, recent: bot.recent.slice(0, 10) }
-      }
-      case 'squad.list':
-      case 'squad.start':
-      case 'squad.stop': {
-        if (!this.managesBrains) throw new RpcError('unknown_method', `unknown method: ${method}`)
-        return this.squad.handle(method, p, typeof this.helloExtra.role === 'string' ? this.helloExtra.role : undefined)
-      }
-      case 'brain.ready': {
-        if (!this.managesBrains) throw new RpcError('unknown_method', `unknown method: ${method}`)
+      return { canceled: ids.length, ids }
+    },
+    'task.list': (p) => {
+      const bot = this.bot(p.bot)
+      return { active: bot.task, queue: bot.queue, recent: bot.recent.slice(0, 10) }
+    },
+    'squad.list': (p) => this.squadCall('squad.list', p),
+    'squad.start': (p) => this.squadCall('squad.start', p),
+    'squad.stop': (p) => this.squadCall('squad.stop', p),
+    'brain.ready': (p) =>
+      this.forManaged('brain.ready', () => {
         const panel = p.panel as Json | undefined
-        if (typeof p.name !== 'string' || typeof panel?.host !== 'string' || typeof panel.port !== 'number') throw new RpcError('bad_request', 'name and panel {host, port} are required')
+        if (typeof p.name !== 'string' || typeof panel?.host !== 'string' || typeof panel.port !== 'number') throw badRequest('name and panel {host, port} are required')
         return {}
-      }
-      default:
-        throw new RpcError('unknown_method', `unknown method: ${method}`)
-    }
+      }),
   }
 
-  /** Runs a command as the bot. The echo is both in output and sent as a bot.message event (before the response). */
   /** Too much speaking and too many commands in a short time: refused (a real server would kick it for spamming). */
   private throttle(bot: MockBot): void {
     const now = Date.now()
     const recent = (this.chatTimes.get(bot.name) ?? []).filter((t) => now - t < CHAT_BURST_WINDOW_MS)
-    if (recent.length >= CHAT_BURST) {
-      this.chatTimes.set(bot.name, recent)
-      throw new RpcError('denied', 'too many chat lines and commands in a short time; try again in a few seconds')
-    }
-    recent.push(now)
     this.chatTimes.set(bot.name, recent)
+    if (recent.length >= CHAT_BURST) throw new RpcError('denied', 'too many chat lines and commands in a short time; try again in a few seconds')
+    recent.push(now)
   }
 
+  /** Runs a command as the bot. The echo is both in output and sent as a bot.message event (before the response). */
   private command(bot: MockBot, command: string): string[] {
     const words = command.trim().split(/\s+/)
-    const [verb = '', ...args] = words
-    if (command.length > COMMAND_MAX_CHARS) throw new RpcError('bad_request', 'the command is too long for a chat line')
+    const [verb = '', arg, ...rest] = words
+    if (command.length > COMMAND_MAX_CHARS) throw badRequest('the command is too long for a chat line')
     // A command has to begin with all words of an entry on the allow list
-    const allowed = ALLOWED_COMMANDS.some((entry) => {
-      const parts = entry.split(' ')
-      return parts.every((w, i) => words[i] === w)
-    })
-    if (!allowed) throw new RpcError('denied', `command is not on the bot allow list: ${words.slice(0, 2).join(' ')}`)
+    if (!ALLOWED_COMMANDS.some((entry) => entry.split(' ').every((w, i) => words[i] === w))) throw new RpcError('denied', `command is not on the bot allow list: ${words.slice(0, 2).join(' ')}`)
     this.throttle(bot)
     this.commandLog.push({ bot: bot.name, command })
-    const output: string[] = []
-    if (verb === 'team' && args[0] === 'join' && args[1]) {
-      if (this.teamInvites.get(args[1]) === bot.name) output.push(`Joined team '${args[1]}'`)
-      else output.push(`Team '${args[1]}' not found!`)
-    }
-    if (verb === 'sethome' && args[0]) {
-      if (!bot.homes.includes(args[0])) bot.homes.push(args[0])
-      output.push(`Home '${args[0]}' set!`)
-    } else if (verb === 'home' && args[0] === 'list') {
-      output.push(`${bot.name}: ${bot.homes.length} / 99: ${bot.homes.join(', ')}`)
-    } else if (verb === 'delhome' && args[0]) {
-      const had = bot.homes.includes(args[0])
-      bot.homes = bot.homes.filter((h) => h !== args[0])
-      output.push(had ? `Home '${args[0]}' deleted!` : `Unknown Home: '${args[0]}'!`)
-    } else if ((verb === 'tell' || verb === 'msg' || verb === 'w') && args[0]) {
-      const target = args[0]
-      const text = args.slice(1).join(' ')
-      const otherBot = [...this.bots.values()].find((b) => b.online && b.name === target)
-      if (otherBot || this.players.some((pl) => pl.name === target)) {
-        if (otherBot) this.emit('whisper', { bot: otherBot.name, from: bot.name, message: text })
-        output.push(`You whisper to ${target}: ${text}`)
-      } else {
-        output.push('That player cannot be found')
+    const output = this.commandEcho(bot, verb, arg, rest)
+    if (output === undefined) return []
+    this.emit('bot.message', { bot: bot.name, text: output })
+    return [output]
+  }
+
+  private commandEcho(bot: MockBot, verb: string, arg: string | undefined, rest: string[]): string | undefined {
+    if (verb === 'homes') return 'Unknown command at position 0: <--[HERE]'
+    if (!arg) return undefined
+    switch (verb) {
+      case 'team':
+        if (arg !== 'join' || !rest[0]) return undefined
+        return this.teamInvites.get(rest[0]) === bot.name ? `Joined team '${rest[0]}'` : `Team '${rest[0]}' not found!`
+      case 'sethome':
+        if (!bot.homes.includes(arg)) bot.homes.push(arg)
+        return `Home '${arg}' set!`
+      case 'home':
+        return arg === 'list' ? `${bot.name}: ${bot.homes.length} / 99: ${bot.homes.join(', ')}` : undefined
+      case 'delhome': {
+        const had = bot.homes.includes(arg)
+        bot.homes = bot.homes.filter((h) => h !== arg)
+        return had ? `Home '${arg}' deleted!` : `Unknown Home: '${arg}'!`
       }
-    } else if (verb === 'homes') {
-      output.push('Unknown command at position 0: <--[HERE]')
+      case 'tell':
+      case 'msg':
+      case 'w': {
+        const message = rest.join(' ')
+        const otherBot = this.onlineBots().find((b) => b.name === arg)
+        if (!otherBot && !this.players.some((pl) => pl.name === arg)) return 'That player cannot be found'
+        if (otherBot) this.emit('whisper', { bot: otherBot.name, from: bot.name, message })
+        return `You whisper to ${arg}: ${message}`
+      }
+      default:
+        return undefined
     }
-    for (const text of output) this.emit('bot.message', { bot: bot.name, text })
-    return output
   }
 
   // ── Tasks ──
 
   private taskStart(p: Json, after: (() => void)[]): unknown {
-    const bot = this.bot(p.bot)
-    if (!bot.online) throw new RpcError('offline', `bot is offline: ${bot.name}`)
+    const bot = this.onlineBot(p.bot)
     const spec = (p.task ?? {}) as Json
     const type = String(spec.type ?? '')
-    if (!TASK_TYPES.has(type)) throw new RpcError('bad_request', `unknown task type: ${type}`)
-    if (type === 'goto') {
-      this.num(spec, 'x')
-      this.num(spec, 'z')
-    }
-    if (type === 'process') {
-      if (positions(spec.machine).length === 0) throw new RpcError('bad_request', 'missing or non-numeric field: machine')
-      const inputs = Array.isArray(spec.inputs) ? (spec.inputs as Json[]) : []
-      if (inputs.length === 0 || inputs.length > 9) throw new RpcError('bad_request', 'inputs must list 1 to 9 items')
-      if (inputs.some((i) => typeof i.count !== 'number' || i.count <= 0)) throw new RpcError('bad_request', 'each input needs a count')
-    }
-    if (type === 'use') {
-      // Holds item (without it an empty hand, and then on is required); which side to click, where on it and how many
-      // times can be given
-      const item = spec.item as Json | undefined
-      if (item !== undefined && (item === null || typeof item !== 'object' || typeof item.id !== 'string')) throw new RpcError('bad_request', 'item must be {id, meta?}')
-      if (item === undefined && positions(spec.on).length === 0) throw new RpcError('bad_request', 'an empty hand needs a block to click: give on')
-      if (spec.side !== undefined && !['down', 'up', 'north', 'south', 'west', 'east'].includes(String(spec.side))) throw new RpcError('bad_request', 'side must be one of down, up, north, south, west, east')
-      if (spec.times !== undefined && (typeof spec.times !== 'number' || spec.times < 1 || spec.times > 64)) throw new RpcError('bad_request', 'times must be 1 to 64')
-    }
-    if (type === 'hold' && (typeof spec.ticks !== 'number' || spec.ticks < 1 || spec.ticks > 1200)) {
-      throw new RpcError('bad_request', 'ticks is how long to hold the keys: 1 to 1200 (20 make a second)')
-    }
-    if ((type === 'deposit' || type === 'withdraw') && (spec.container as Json | undefined)?.item !== undefined) {
-      // A carried bag as the container: {item:{id, meta?}}; storing in it requires a list of what to store
-      const item = (spec.container as Json).item as Json | null
-      if (item === null || typeof item !== 'object' || typeof item.id !== 'string') throw new RpcError('bad_request', 'container.item must be {id, meta?}')
-      if (type === 'deposit' && !(Array.isArray(spec.items) && spec.items.length > 0)) throw new RpcError('bad_request', 'items must list what goes into the bag')
-    }
-    if (type === 'craft' && spec.grid !== undefined) {
-      // The form in which the caller gives the layout: the 9 cells of the 3×3, row by row
-      if (!Array.isArray(spec.grid) || spec.grid.length !== 9) throw new RpcError('bad_request', 'grid must list the 9 cells of a 3x3 grid, row by row')
-      if (spec.grid.every((cell) => cell === null)) throw new RpcError('bad_request', 'the grid is empty')
-    } else if (type === 'craft' && !this.recipeBook.some((e) => e.id === spec.id)) {
-      throw new RpcError('bad_request', `unknown item id: ${String(spec.id)}`)
-    }
-    if (type === 'blueprint') {
-      // As with the real mod: wrong arguments, no such blueprint and an area beyond 64×64 columns are all refused
-      // with bad_request at the start
-      const plan = this.blueprintPlan(spec)
-      const wide = plan.x2 - plan.x1 + 1
-      const deep = plan.z2 - plan.z1 + 1
-      if (wide > BLUEPRINT_MAX_SIDE || deep > BLUEPRINT_MAX_SIDE) {
-        throw new RpcError(
-          'bad_request',
-          `one task works on at most ${BLUEPRINT_MAX_SIDE}x${BLUEPRINT_MAX_SIDE} columns and this covers ${wide}x${deep}; give x1, x2, z1, z2 to take it a part at a time`,
-        )
-      }
-    }
-    if (p.mode === 'append' && bot.task && bot.queue.length >= MAX_QUEUE) {
-      throw new RpcError('too_large', `at most ${MAX_QUEUE} tasks may wait in the queue`)
-    }
+    if (!TASK_TYPES.has(type)) throw badRequest(`unknown task type: ${type}`)
+    this.checkSpec(type, spec)
+    const append = p.mode === 'append'
+    if (append && bot.task && bot.queue.length >= MAX_QUEUE) throw new RpcError('too_large', `at most ${MAX_QUEUE} tasks may wait in the queue`)
     const task: MockTask = {
       id: `t${this.nextTask++}`,
       type,
@@ -1832,21 +1915,72 @@ export class MockBridge {
       progress: { done: 0, total: 100, phase: '', note: '' },
       createdAt: Date.now(),
     }
-    let replaced: string[] = []
-    if (p.mode === 'append') {
-      if (bot.task) {
-        bot.queue.push(task)
-      } else {
-        bot.task = task
-        after.push(() => this.run(bot, task))
-      }
+    // The canceled events of tasks that are replaced are sent before the response
+    const replaced = append ? [] : this.cancelAll(bot)
+    if (bot.task) {
+      bot.queue.push(task)
     } else {
-      // The canceled events of tasks that are replaced are sent before the response
-      replaced = this.cancelAll(bot)
       bot.task = task
       after.push(() => this.run(bot, task))
     }
     return { task: { ...task }, replaced }
+  }
+
+  /** What the real mod refuses with bad_request before a task exists. */
+  private checkSpec(type: string, spec: Json): void {
+    const isItem = (item: unknown): boolean => item !== null && typeof item === 'object' && typeof (item as Json).id === 'string'
+    const outside = (n: unknown, most: number): boolean => typeof n !== 'number' || n < 1 || n > most
+    switch (type) {
+      case 'goto':
+        num(spec, 'x')
+        num(spec, 'z')
+        break
+      case 'process': {
+        const inputs = listOf(spec.inputs)
+        if (positions(spec.machine).length === 0) throw badRequest('missing or non-numeric field: machine')
+        if (inputs.length === 0 || inputs.length > 9) throw badRequest('inputs must list 1 to 9 items')
+        if (inputs.some((i) => typeof i.count !== 'number' || i.count <= 0)) throw badRequest('each input needs a count')
+        break
+      }
+      case 'use':
+        // Holds item (without it an empty hand, and then on is required); which side to click, where on it and how
+        // many times can be given
+        if (spec.item !== undefined && !isItem(spec.item)) throw badRequest('item must be {id, meta?}')
+        if (spec.item === undefined && positions(spec.on).length === 0) throw badRequest('an empty hand needs a block to click: give on')
+        if (spec.side !== undefined && !Object.hasOwn(SIDES, String(spec.side))) throw badRequest(`side must be one of ${Object.keys(SIDES).join(', ')}`)
+        if (spec.times !== undefined && outside(spec.times, 64)) throw badRequest('times must be 1 to 64')
+        break
+      case 'hold':
+        if (outside(spec.ticks, 1200)) throw badRequest('ticks is how long to hold the keys: 1 to 1200 (20 make a second)')
+        break
+      case 'deposit':
+      case 'withdraw': {
+        // A carried bag as the container: {item:{id, meta?}}; storing in it requires a list of what to store
+        const bag = (spec.container as Json | undefined)?.item
+        if (bag === undefined) break
+        if (!isItem(bag)) throw badRequest('container.item must be {id, meta?}')
+        if (type === 'deposit' && listOf(spec.items).length === 0) throw badRequest('items must list what goes into the bag')
+        break
+      }
+      case 'craft':
+        // The form in which the caller gives the layout: the 9 cells of the 3×3, row by row
+        if (spec.grid === undefined) {
+          if (!this.recipeBook.some((e) => e.id === spec.id)) throw badRequest(`unknown item id: ${String(spec.id)}`)
+        } else {
+          if (!Array.isArray(spec.grid) || spec.grid.length !== 9) throw badRequest('grid must list the 9 cells of a 3x3 grid, row by row')
+          if (spec.grid.every((cell) => cell === null)) throw badRequest('the grid is empty')
+        }
+        break
+      case 'blueprint': {
+        // As with the real mod: wrong arguments, no such blueprint and an area beyond 64×64 columns are all refused
+        // at the start
+        const { from, to } = this.blueprintPlan(spec)
+        const [wide, deep] = [to.x - from.x + 1, to.z - from.z + 1]
+        if (wide > BLUEPRINT_MAX_SIDE || deep > BLUEPRINT_MAX_SIDE) {
+          throw badRequest(`one task works on at most ${BLUEPRINT_MAX_SIDE}x${BLUEPRINT_MAX_SIDE} columns and this covers ${wide}x${deep}; give x1, x2, z1, z2 to take it a part at a time`)
+        }
+      }
+    }
   }
 
   private markRunning(bot: MockBot, task: MockTask): void {
@@ -1859,307 +1993,242 @@ export class MockBridge {
   /** A task begins: sends running; some tasks have a result at once, as with the real mod. */
   private run(bot: MockBot, task: MockTask): void {
     if (bot.task !== task || task.state !== 'queued') return
-    bot.task = task
-    const p = task.params
-
     // A task bound to fail from the start. The real mod then sends two task.updates with failed in a row, the first
     // without finishedAt.
     const doomed = this.failsAtOnce(bot, task)
     if (doomed) {
-      task.state = 'failed'
-      task.startedAt = Date.now()
-      task.error = doomed.error
-      task.result = doomed.result
+      Object.assign(task, { state: 'failed', startedAt: Date.now(), ...doomed })
       this.emit('task.update', { bot: bot.name, task: { ...task } })
-      this.endTask(bot, task, 'failed', doomed)
+      this.endTask(bot, task, doomed)
       return
     }
     this.markRunning(bot, task)
-
-    if (task.type === 'home') {
-      const name = String(p.name ?? '')
-      if (!bot.homes.includes(name)) {
-        const message = `Unknown Home: '${name}'!`
-        this.emit('bot.message', { bot: bot.name, text: message })
-        this.endTask(bot, task, 'failed', { error: { code: 'invalid', message }, result: { dim: bot.dim, block: this.blockOf(bot) } })
-        return
-      }
-    }
-    if (task.type === 'withdraw' || task.type === 'deposit') {
-      const at = (p.container ?? {}) as Json
-      // The container is a position or "the GUI that opens when right-clicking with this carried item" (a carried
-      // bag)
-      const opener = at.item as { id: string; meta?: number } | undefined
-      let box: { items: { id: string; meta: number; count: number; name: string }[]; kind?: string; slots?: number } | undefined
-      if (opener) {
-        if (!bot.inventory.some((i) => i.id === opener.id && (typeof opener.meta !== 'number' || i.meta === opener.meta))) {
-          this.endTask(bot, task, 'failed', { error: { code: 'no_material', message: 'the bot carries no such item to open' } })
-          return
-        }
-        const inside = this.bags.get(opener.id)
-        if (!inside) {
-          this.endTask(bot, task, 'failed', { error: { code: 'invalid', message: 'using that item opened no screen; it may be something to place or to wear instead' } })
-          return
-        }
-        box = { items: inside }
-      } else if (typeof at.side === 'string') {
-        // Clicking that side (while sneaking) opens the GUI of the cover on it, for storing and retrieving there.
-        // When not sneaking, or when the side has no cover that holds items, there is no GUI to use
-        const owner = this.machines.find((m) => m.x === at.x && m.y === at.y && m.z === at.z)
-        const cover = at.sneak === true ? owner?.covers?.find((cv) => cv.side === at.side && cv.slots !== undefined) : undefined
-        if (!cover) {
-          this.endTask(bot, task, 'failed', { error: { code: 'invalid', message: `clicking the ${String(at.side)} face${at.sneak === true ? ' while sneaking' : ''} opened no screen that holds items` } })
-          return
-        }
-        box = { items: (cover.items ??= []), kind: 'machine', slots: cover.slots! }
-      } else {
-        box = this.containers.find((c) => c.x === at.x && c.y === at.y && c.z === at.z)
-        // GregTech machine: storing puts things into the input slots; retrieving takes only from the output slots by
-        // default (process without leave empties them when done, with leave the products stay there), and from the
-        // input slots only with fromInputs
-        const machine = box ? undefined : this.machines.find((m) => m.x === at.x && m.y === at.y && m.z === at.z)
-        if (machine) box = task.type === 'deposit' || p.fromInputs === true ? { items: (machine.inputs ??= []), kind: 'machine', slots: machine.inputSlots } : { items: (machine.outputs ??= []) }
-        // A machine the body doesn't know: a GUI with "slots that accept nothing" is a machine's; retrieving takes
-        // only from these output slots by default and from the others with fromInputs, and storing puts things into
-        // the slots that accept them
-        const device = box ? undefined : this.devices.find((d) => d.x === at.x && d.y === at.y && d.z === at.z)
-        if (device) {
-          this.endTask(bot, task, 'done', { result: task.type === 'deposit' ? this.deviceDeposit(bot, device, (Array.isArray(p.items) ? p.items : []) as Json[]) : this.deviceWithdraw(bot, device, (Array.isArray(p.items) ? p.items : []) as Json[], p.fromInputs === true) })
-          return
-        }
-      }
-      if (!box) {
-        this.endTask(bot, task, 'failed', { error: { code: 'invalid', message: 'there is no container at that position' } })
-        return
-      }
-      if (task.type === 'deposit') {
-        // Things really move from the inventory into the container. Without items: everything but tools (with
-        // durability), food and keep; the bag itself isn't put into itself
-        const keep = new Set((Array.isArray(p.keep) ? p.keep : []) as string[])
-        const isBag = (i: MockItem): boolean => opener !== undefined && i.id === opener.id
-        const wanted: Json[] = Array.isArray(p.items)
-          ? (p.items as Json[])
-          : bot.inventory.filter((i) => i.durability === undefined && this.usable.get(i.id)?.food === undefined && !keep.has(i.id)).map((i) => ({ id: i.id, meta: i.meta }))
-        let moved = 0
-        let full = false
-        for (const want of wanted) {
-          const fits = (i: MockItem): boolean => i.id === want.id && (typeof want.meta !== 'number' || i.meta === want.meta) && !isBag(i)
-          const have = bot.inventory.filter(fits).reduce((n, i) => n + i.count, 0)
-          for (const got of takeItems(bot.inventory, fits, typeof want.count === 'number' ? want.count : have)) {
-            const stack = box.items.find((i) => i.id === got.id && i.meta === got.meta)
-            // Drawers accept only the kinds they already hold, or take the item into a compartment without one
-            // assigned
-            if (!stack && (box.kind === 'drawers' || box.kind === 'machine') && box.items.length >= (box.slots ?? 0)) {
-              putInInventory(bot, got, got.count)
-              full = true
-              continue
-            }
-            if (stack) stack.count += got.count
-            else box.items.push(got)
-            moved += got.count
-          }
-        }
-        bot.inventory = bot.inventory.filter((i) => i.count > 0)
-        const result = { moved, freeSlots: 36 - bot.inventory.length }
-        if (full && moved === 0) this.endTask(bot, task, 'failed', { error: { code: 'container_full', message: 'the container has no room for these items' }, result })
-        else this.endTask(bot, task, 'done', { result })
-        return
-      }
-      if (task.type === 'withdraw') {
-        // Things really move from the chest (or drawers) into the inventory. What the chest is short of is noted in
-        // missing, and the task is done all the same
-        const missing: Json[] = []
-        let moved = 0
-        for (const want of (Array.isArray(p.items) ? p.items : []) as Json[]) {
-          const fits = (i: { id: string; meta: number }) => i.id === want.id && (typeof want.meta !== 'number' || i.meta === want.meta)
-          const have = box.items.filter(fits).reduce((n, i) => n + i.count, 0)
-          const count = typeof want.count === 'number' ? want.count : have
-          for (const got of takeItems(box.items, fits, count)) {
-            putInInventory(bot, got, got.count)
-            moved += got.count
-          }
-          if (have < count) missing.push({ id: want.id, ...(typeof want.meta === 'number' ? { meta: want.meta } : {}), count: count - have })
-        }
-        // Clear emptied entries in place (what is in a bag and what bags has are the same array)
-        for (let n = box.items.length - 1; n >= 0; n--) if (box.items[n]!.count <= 0) box.items.splice(n, 1)
-        this.endTask(bot, task, 'done', { result: missing.length > 0 ? { moved, missing } : { moved } })
-        return
-      }
-    }
-    if (task.type === 'use') {
-      // Takes a carried item into the hand (or an empty hand) and right-clicks: the result reports only visible
-      // changes, plus how many clicks and on which side
-      const want = p.item as { id: string; meta?: number } | undefined
-      const on = positions(p.on)[0]
-      const clicks = typeof p.times === 'number' ? p.times : 1
-      const clicked = on ? { clicks, side: typeof p.side === 'string' ? p.side : 'north' } : { clicks }
-      if (!want) {
-        this.clickLog.push({ bot: bot.name, on: on!, ...clicked, ...(p.hit !== undefined ? { hit: p.hit as Json } : {}) })
-        this.endTask(bot, task, 'done', { result: { used: 'an empty hand', gained: [], lost: [], ...clicked, health: bot.health, food: bot.food, freeSlots: 36 - bot.inventory.length } })
-        return
-      }
-      const held = bot.inventory.find((i) => i.id === want.id && (typeof want.meta !== 'number' || i.meta === want.meta))
-      if (!held) {
-        this.endTask(bot, task, 'failed', { error: { code: 'no_material', message: 'the bot carries no such item' } })
-        return
-      }
-      // Right-clicking drawers: the first click stores the stack in hand, and a second right after is a "double
-      // click" that stores all of that kind being carried
-      const drawer = on ? this.containers.find((box) => box.kind === 'drawers' && box.x === on.x && box.y === on.y && box.z === on.z) : undefined
-      if (drawer) {
-        const moved = clicks >= 2 ? held.count : Math.min(64, held.count)
-        const slot = drawer.items.find((i) => i.id === held.id && i.meta === held.meta)
-        if (slot) slot.count += moved
-        else drawer.items.push({ id: held.id, meta: held.meta, name: held.name, count: moved })
-        held.count -= moved
-        bot.inventory = bot.inventory.filter((i) => i.count > 0)
-        this.endTask(bot, task, 'done', { result: { used: held.name, gained: [], lost: [{ id: held.id, meta: held.meta, name: held.name, count: moved }], ...clicked, health: bot.health, food: bot.food, freeSlots: 36 - bot.inventory.length } })
-        return
-      }
-      if (on) this.clickLog.push({ bot: bot.name, on, item: held.id, ...clicked, ...(p.hit !== undefined ? { hit: p.hit as Json } : {}) })
-      const liquid = on ? this.liquids.get(`${on.x},${on.y},${on.z}`) : undefined
-      if (on && liquid) {
-        // At a liquid: like the real body, look at its upper surface and right-click, and when the crosshair falls on
-        // the block below and nothing happens, use it once more along the line of sight; empty buckets and cells are
-        // filled at a source block
-        const filledIs = held.id === 'minecraft:bucket' ? { id: `minecraft:${liquid.fluid}_bucket`, meta: 0, name: `${liquid.name} Bucket` } : held.id === 'IC2:itemCellEmpty' && held.meta === 0 ? { id: 'IC2:itemCellEmpty', meta: 1, name: `${liquid.name} Cell` } : undefined
-        const before = `${liquid.id}/${liquid.meta}`
-        const gained: Json[] = []
-        const lost: Json[] = []
-        if (filledIs && liquid.meta === 0) {
-          held.count -= 1
-          lost.push({ id: held.id, meta: held.meta, name: held.name, count: 1 })
-          gained.push({ ...filledIs, count: 1 })
-          const have = bot.inventory.find((i) => i.id === filledIs.id && i.meta === filledIs.meta)
-          if (have) have.count += 1
-          else bot.inventory.push({ slot: 35, id: filledIs.id, meta: filledIs.meta, count: 1, name: filledIs.name })
-          bot.inventory = bot.inventory.filter((i) => i.count > 0)
-          this.liquids.delete(`${on.x},${on.y},${on.z}`)
-        }
-        const now = this.blockAt(on.x, on.y, on.z)
-        const below = this.blockAt(on.x, on.y - 1, on.z)
-        this.endTask(bot, task, 'done', {
-          result: {
-            used: held.name, clicks: 1, lookedAt: 'up',
-            liquid: { fluid: liquid.fluid, name: liquid.name, source: liquid.meta === 0 },
-            crosshair: { x: on.x, y: on.y - 1, z: on.z, side: 'up', block: `${String(below.id)}/${Number(below.meta ?? 0)}` },
-            fluidContainer: filledIs ? { filledIs } : { none: true },
-            blockBefore: before, blockNow: `${String(now.id)}/${Number(now.meta ?? 0)}`,
-            alsoInAir: 1, looking: { ...on, side: 'up', block: before },
-            gained, lost, health: bot.health, food: bot.food, freeSlots: 36 - bot.inventory.length,
-          },
-        })
-        return
-      }
-      if (on && MOCK_BLOCK_ITEM.test(held.id)) {
-        // A block in hand: placed into the cell outside the clicked side (reporting what that cell was before and is
-        // now like the real body, with the reason when it wasn't placed)
-        const side = typeof p.side === 'string' ? p.side : 'north'
-        const d = ({ down: [0, -1, 0], up: [0, 1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] } as Record<string, number[]>)[side] ?? [0, 1, 0]
-        const cell = { x: on.x + d[0]!, y: on.y + d[1]!, z: on.z + d[2]! }
-        const there = this.blockAt(cell.x, cell.y, cell.z)
-        const before = `${String(there.id)}/${Number(there.meta ?? 0)}`
-        const blockBefore = (() => {
-          const b = this.blockAt(on.x, on.y, on.z)
-          return `${String(b.id)}/${Number(b.meta ?? 0)}`
-        })()
-        let notPlaced: string | undefined
-        if (there.air !== true) notPlaced = `the cell the block would go into, (${cell.x},${cell.y},${cell.z}), is taken by ${before} "${String(there.name ?? '')}"`
-        else if (held.id === 'minecraft:ladder' && side === 'up') notPlaced = `the block's own rule says it cannot stand in (${cell.x},${cell.y},${cell.z}) placed against that face (some blocks need a solid block behind them, or a certain ground)`
-        const lost: Json[] = []
-        if (notPlaced === undefined) {
-          this.changedBlocks.set(`${cell.x},${cell.y},${cell.z}`, { id: held.id, meta: 0, name: held.name })
-          held.count -= 1
-          lost.push({ id: held.id, meta: held.meta, name: held.name, count: 1 })
-          bot.inventory = bot.inventory.filter((i) => i.count > 0)
-        }
-        const after = this.blockAt(cell.x, cell.y, cell.z)
-        const placeCell = { ...cell, before, now: `${String(after.id)}/${Number(after.meta ?? 0)}` }
-        this.endTask(bot, task, 'done', {
-          result: { used: held.name, ...clicked, blockBefore, blockNow: blockBefore, placeCell, ...(notPlaced ? { notPlaced } : {}), gained: [], lost, health: bot.health, food: bot.food, freeSlots: 36 - bot.inventory.length },
-        })
-        return
-      }
-      const effect = this.usable.get(held.id) ?? {}
-      const lost: Json[] = []
-      if (effect.food !== undefined || effect.wear === true) {
-        held.count -= 1
-        lost.push({ id: held.id, meta: held.meta, name: held.name, count: 1 })
-        if (effect.food !== undefined) bot.food = Math.min(20, bot.food + effect.food)
-        bot.inventory = bot.inventory.filter((i) => i.count > 0)
-      }
-      this.endTask(bot, task, 'done', {
-        result: { used: held.name, gained: [], lost, ...(this.bags.has(held.id) ? { openedScreen: true } : {}), ...clicked, health: bot.health, food: bot.food, freeSlots: 36 - bot.inventory.length },
-      })
-      return
-    }
-    if (task.type === 'craft') {
-      // A recipe that can't be read, missing materials, or no crafting table nearby when one is needed: the real mod
-      // fails in the first moment. The grid form (the caller gives the layout) has checks of its own
-      const plan = Array.isArray(p.grid) ? this.craftGrid(bot, task, false) : this.craftPlan(bot, task)
-      if ('error' in plan && plan.error) {
-        this.endTask(bot, task, 'failed', { error: plan.error, result: plan.result })
-        return
-      }
-    }
-    if (task.type === 'process' && this.deviceAt(p.machine)) {
-      // A machine the body doesn't know: tried as a player would; one that doesn't start (nothing changed inside for
-      // 10 seconds) fails on the spot with the ingredients still carried
-      const tried = this.processOnDevice(bot, task, this.deviceAt(p.machine)!, false)
-      if (tried.error) {
-        this.endTask(bot, task, 'failed', tried)
-        return
-      }
-    } else if (task.type === 'process') {
-      // Not a machine, ingredients not carried, or the machine didn't start (the real mod waits 3 seconds to see,
-      // here it is known at once)
-      const plan = this.processPlan(bot, task)
-      if ('error' in plan) {
-        this.endTask(bot, task, 'failed', plan)
-        return
-      }
-    }
-    // Like the real body: with meta, only that kind counts
-    const meta = typeof p.meta === 'number' ? p.meta : undefined
-    if (task.type === 'fill' && typeof p.item === 'string' && !bot.inventory.some((i) => i.id === p.item && (meta === undefined || i.meta === meta))) {
-      this.endTask(bot, task, 'failed', {
-        error: { code: 'no_material', message: `out of ${p.item}${meta === undefined ? '' : `:${meta}`}; 1 more needed`, detail: { item: { id: p.item, ...(meta === undefined ? {} : { meta }) }, missing: 1 } },
-        result: { removed: 0, placed: 0, freeSlots: 36 - bot.inventory.length },
-      })
-      return
-    }
-
-    if (this.autoFinishMs !== undefined && task.type !== 'follow') {
-      const timer = setTimeout(() => {
-        this.timers.delete(timer)
+    const outcome = this.endsAtOnce(bot, task)
+    if (outcome) {
+      this.endTask(bot, task, outcome)
+    } else if (this.autoFinishMs !== undefined && task.type !== 'follow') {
+      this.later(this.autoFinishMs, () => {
         if (bot.task === task) this.completeTask(bot.name)
-      }, this.autoFinishMs)
-      this.timers.add(timer)
+      })
     }
   }
 
-  private failsAtOnce(bot: MockBot, task: MockTask): { error: NonNullable<MockTask['error']>; result: Json } | undefined {
+  private failsAtOnce(bot: MockBot, task: MockTask): Outcome | undefined {
     const p = task.params
-    const here = this.blockOf(bot)
     if (task.type === 'goto') {
-      const far = Math.round(Math.hypot(Number(p.x) - here.x, Number(p.z) - here.z))
-      if (far > MAX_TRAVEL) {
-        return { error: { code: 'unreachable', message: `that is ${far} blocks away and the bot walks at most ${MAX_TRAVEL}; teleport closer first` }, result: { block: here } }
-      }
+      const block = blockOf(bot.pos)
+      const far = Math.round(Math.hypot(Number(p.x) - block.x, Number(p.z) - block.z))
+      if (far > MAX_TRAVEL) return failed('unreachable', `that is ${far} blocks away and the bot walks at most ${MAX_TRAVEL}; teleport closer first`, { block })
     }
     if (task.type === 'give') {
       const target = String(p.player ?? '')
-      const present = this.players.some((pl) => pl.name === target) || [...this.bots.values()].some((b) => b.online && b.name === target && b !== bot)
-      if (!present) return { error: { code: 'unreachable', message: `${target} is not here` }, result: { dropped: 0 } }
-      const wanted = (Array.isArray(p.items) ? p.items : []) as Json[]
-      if (!wanted.some((w) => bot.inventory.some((i) => i.id === w.id))) {
-        return { error: { code: 'no_material', message: 'the bot carries none of those items' }, result: { dropped: 0 } }
-      }
+      if (![...this.players, ...this.onlineBots()].some((who) => who.name === target && who !== bot)) return failed('unreachable', `${target} is not here`, { dropped: 0 })
+      if (!listOf(p.items).some((w) => bot.inventory.some((i) => i.id === w.id))) return failed('no_material', 'the bot carries none of those items', { dropped: 0 })
     }
     return undefined
   }
 
-  private finalize(bot: MockBot, task: MockTask, state: 'done' | 'failed' | 'canceled', outcome: { result?: Json; error?: MockTask['error'] }): void {
+  /** How a task ends that is over in its first moment; undefined when it goes on. */
+  private endsAtOnce(bot: MockBot, task: MockTask): Outcome | undefined {
+    const p = task.params
+    const ifFailed = (outcome: object): Outcome | undefined => ('error' in outcome && outcome.error ? (outcome as Failure) : undefined)
+    switch (task.type) {
+      case 'home': {
+        const name = String(p.name ?? '')
+        if (bot.homes.includes(name)) return undefined
+        const message = `Unknown Home: '${name}'!`
+        this.emit('bot.message', { bot: bot.name, text: message })
+        return failed('invalid', message, { dim: bot.dim, block: blockOf(bot.pos) })
+      }
+      case 'deposit':
+      case 'withdraw':
+        return this.moveItems(bot, task)
+      case 'use':
+        return this.use(bot, p)
+      case 'craft':
+        // A recipe that can't be read, missing materials, or no crafting table nearby when one is needed: the real
+        // mod fails in the first moment. The grid form (the caller gives the layout) has checks of its own
+        return ifFailed(Array.isArray(p.grid) ? this.craftGrid(bot, task, false) : this.craftPlan(bot, task))
+      case 'process': {
+        // A machine the body doesn't know: tried as a player would; one that doesn't start (nothing changed inside
+        // for 10 seconds) fails on the spot with the ingredients still carried.
+        // Otherwise: not a machine, ingredients not carried, or the machine didn't start (the real mod waits 3
+        // seconds to see, here it is known at once)
+        const device = findAt(this.devices, p.machine)
+        return ifFailed(device ? this.processOnDevice(bot, task, device, false) : this.processPlan(bot, task))
+      }
+      case 'fill': {
+        // Like the real body: with meta, only that kind counts
+        const want = selector({ id: p.item, meta: p.meta })
+        if (typeof p.item !== 'string' || bot.inventory.some(matches(want))) return undefined
+        const name = want.meta === undefined ? p.item : `${p.item}:${want.meta}`
+        return failed('no_material', `out of ${name}; 1 more needed`, { removed: 0, placed: 0, freeSlots: freeSlots(bot) }, { item: want, missing: 1 })
+      }
+      default:
+        return undefined
+    }
+  }
+
+  /** The deposit and withdraw tasks: things really move between the inventory and the container. */
+  private moveItems(bot: MockBot, task: MockTask): Outcome {
+    const p = task.params
+    const storing = task.type === 'deposit'
+    const box = this.storeFor(bot, (p.container ?? {}) as Json, storing, p.fromInputs === true)
+    if ('error' in box) return box
+    if (!storing) {
+      const result = retrieve(bot, box, listOf(p.items))
+      box.settle?.()
+      return { result }
+    }
+    // Without items: everything but tools (with durability), food and keep (into a machine the body doesn't know:
+    // nothing); a bag itself isn't put into itself
+    const keep = listOf(p.keep) as unknown[]
+    const wanted = Array.isArray(p.items) || box.device ? listOf(p.items) : bot.inventory.filter((i) => i.durability === undefined && this.usable.get(i.id)?.food === undefined && !keep.includes(i.id)).map(({ id, meta }) => ({ id, meta }))
+    const { moved, refused } = store(bot, box, wanted, (i) => i.id !== box.bag)
+    box.settle?.()
+    const result = { moved, freeSlots: freeSlots(bot) }
+    return refused && moved === 0 && !box.device ? failed('container_full', 'the container has no room for these items', result) : { result }
+  }
+
+  /**
+   * What a container in deposit / withdraw stands for: a position, one side of a machine, or "the GUI that opens when
+   * right-clicking with this carried item" (a carried bag).
+   */
+  private storeFor(bot: MockBot, at: Json, storing: boolean, fromInputs: boolean): (Store & { bag?: string; device?: boolean }) | Failure {
+    const opener = at.item as (Kind & Json) | undefined
+    if (opener) {
+      if (!bot.inventory.some(matches(opener))) return failed('no_material', 'the bot carries no such item to open')
+      const inside = this.bags.get(opener.id)
+      if (!inside) return failed('invalid', 'using that item opened no screen; it may be something to place or to wear instead')
+      return { ...storeOf(inside), bag: opener.id }
+    }
+    if (typeof at.side === 'string') {
+      // Clicking that side (while sneaking) opens the GUI of the cover on it, for storing and retrieving there.
+      // When not sneaking, or when the side has no cover that holds items, there is no GUI to use
+      const cover = at.sneak === true ? this.coverAt(at, at.side) : undefined
+      return cover ? storeOf((cover.items ??= []), cover.slots) : failed('invalid', `clicking the ${at.side} face${at.sneak === true ? ' while sneaking' : ''} opened no screen that holds items`)
+    }
+    const chest = findAt(this.containers, at)
+    // Drawers accept only the kinds they already hold, or take the item into a compartment without one assigned
+    if (chest) return storeOf(chest.items, chest.kind === 'drawers' ? chest.slots : undefined)
+    // GregTech machine: storing puts things into the input slots; retrieving takes only from the output slots by
+    // default (process without leave empties them when done, with leave the products stay there), and from the
+    // input slots only with fromInputs
+    const machine = findAt(this.machines, at)
+    if (machine) return storing || fromInputs ? storeOf((machine.inputs ??= []), machine.inputSlots) : storeOf((machine.outputs ??= []))
+    const device = findAt(this.devices, at)
+    return device ? { ...this.deviceStore(device, storing, fromInputs), device: true } : failed('invalid', 'there is no container at that position')
+  }
+
+  /** The cover on this side of the machine there, when it is one that holds items. */
+  private coverAt(at: unknown, side: unknown): MockCover | undefined {
+    return findAt(this.machines, at)?.covers?.find((cv) => cv.side === side && cv.slots !== undefined)
+  }
+
+  /**
+   * The use task: takes a carried item into the hand (or an empty hand) and right-clicks. The result reports only
+   * visible changes, plus how many clicks and on which side.
+   */
+  private use(bot: MockBot, p: Json): Outcome {
+    const want = p.item as (Kind & Json) | undefined
+    const on = positions(p.on)[0] as BlockPos | undefined
+    const clicks = numberOr(p.times, 1)
+    const side = typeof p.side === 'string' ? p.side : 'north'
+    const clicked = on ? { clicks, side } : { clicks }
+    const log = (item: Json): void => void this.clickLog.push({ bot: bot.name, on, ...item, ...clicked, ...(p.hit !== undefined ? { hit: p.hit } : {}) })
+    const used = (what: string, changes: Json): Outcome => ({ result: { used: what, gained: [], lost: [], ...changes, health: bot.health, food: bot.food, freeSlots: freeSlots(bot) } })
+    if (!want) {
+      log({})
+      return used('an empty hand', clicked)
+    }
+    const held = bot.inventory.find(matches(want))
+    if (!held) return failed('no_material', 'the bot carries no such item')
+    /** This many of what is in hand are gone. */
+    const lose = (count: number): MockStack[] => {
+      held.count -= count
+      dropEmpty(bot)
+      return [stackOf(held, count)]
+    }
+    // Right-clicking drawers: the first click stores the stack in hand, and a second right after is a "double
+    // click" that stores all of that kind being carried
+    const drawer = on && findAt(this.containers.filter((box) => box.kind === 'drawers'), on)
+    if (drawer) {
+      const lost = lose(clicks >= 2 ? held.count : Math.min(64, held.count))
+      addTo(drawer.items, lost[0])
+      return used(held.name, { lost, ...clicked })
+    }
+    if (on) {
+      log({ item: held.id })
+      const liquid = this.liquids.get(cellKey(on))
+      if (liquid) return used(held.name, this.useOnLiquid(bot, held, on, liquid, lose))
+      if (MOCK_BLOCK_ITEM.test(held.id)) return used(held.name, { ...clicked, ...this.useBlock(held, on, side, lose) })
+    }
+    const effect = this.usable.get(held.id) ?? {}
+    const lost = effect.food !== undefined || effect.wear === true ? lose(1) : []
+    if (effect.food !== undefined) bot.food = Math.min(20, bot.food + effect.food)
+    return used(held.name, { lost, ...(this.bags.has(held.id) ? { openedScreen: true } : {}), ...clicked })
+  }
+
+  /**
+   * At a liquid: like the real body, look at its upper surface and right-click, and when the crosshair falls on the
+   * block below and nothing happens, use it once more along the line of sight; empty buckets and cells are filled at
+   * a source block.
+   */
+  private useOnLiquid(bot: MockBot, held: MockStack, on: BlockPos, liquid: Kind & { name: string; fluid: string }, lose: (count: number) => MockStack[]): Json {
+    const block = blockRef(liquid)
+    const source = liquid.meta === 0
+    const below = { ...on, y: on.y - 1 }
+    let filledIs: (Kind & { name: string }) | undefined
+    if (held.id === 'minecraft:bucket') filledIs = { id: `minecraft:${liquid.fluid}_bucket`, meta: 0, name: `${liquid.name} Bucket` }
+    if (held.id === 'IC2:itemCellEmpty' && held.meta === 0) filledIs = { id: 'IC2:itemCellEmpty', meta: 1, name: `${liquid.name} Cell` }
+    const gained: MockStack[] = []
+    let lost: MockStack[] = []
+    if (filledIs && source) {
+      lost = lose(1)
+      gained.push({ ...filledIs, count: 1 })
+      const have = bot.inventory.find(sameKind(filledIs))
+      if (have) have.count += 1
+      else bot.inventory.push({ slot: 35, ...filledIs, count: 1 })
+      this.liquids.delete(cellKey(on))
+    }
+    return {
+      clicks: 1,
+      lookedAt: 'up',
+      liquid: { fluid: liquid.fluid, name: liquid.name, source },
+      crosshair: { ...below, side: 'up', block: blockRef(this.blockAt(below)) },
+      fluidContainer: filledIs ? { filledIs } : { none: true },
+      blockBefore: block,
+      blockNow: blockRef(this.blockAt(on)),
+      alsoInAir: 1,
+      looking: { ...on, side: 'up', block },
+      gained,
+      lost,
+    }
+  }
+
+  /**
+   * A block in hand: placed into the cell outside the clicked side (reporting what that cell was before and is now
+   * like the real body, with the reason when it wasn't placed).
+   */
+  private useBlock(held: MockStack, on: BlockPos, side: string, lose: (count: number) => MockStack[]): Json {
+    const d = SIDES[side]
+    const cell = { x: on.x + d.x, y: on.y + d.y, z: on.z + d.z }
+    const there = this.blockAt(cell)
+    const before = blockRef(there)
+    const blockBefore = blockRef(this.blockAt(on))
+    let notPlaced: string | undefined
+    if (there.air !== true) notPlaced = `the cell the block would go into, (${cellKey(cell)}), is taken by ${before} "${String(there.name ?? '')}"`
+    else if (held.id === 'minecraft:ladder' && side === 'up') notPlaced = `the block's own rule says it cannot stand in (${cellKey(cell)}) placed against that face (some blocks need a solid block behind them, or a certain ground)`
+    if (notPlaced === undefined) this.changedBlocks.set(cellKey(cell), { id: held.id, meta: 0, name: held.name })
+    return {
+      blockBefore,
+      blockNow: blockBefore,
+      placeCell: { ...cell, before, now: blockRef(this.blockAt(cell)) },
+      ...(notPlaced ? { notPlaced } : { lost: lose(1) }),
+    }
+  }
+
+  private finalize(bot: MockBot, task: MockTask, state: TaskState, outcome: Outcome = {}): void {
     task.state = state
     task.finishedAt = Date.now()
     if (outcome.result) task.result = outcome.result
@@ -2170,7 +2239,7 @@ export class MockBridge {
     this.emit('task.update', { bot: bot.name, task: { ...task } })
   }
 
-  private endTask(bot: MockBot, task: MockTask, state: 'done' | 'failed' | 'canceled', outcome: { result?: Json; error?: MockTask['error'] }): void {
+  private endTask(bot: MockBot, task: MockTask, outcome: Outcome, state: TaskState = outcome.error ? 'failed' : 'done'): void {
     if (bot.task === task) bot.task = null
     this.finalize(bot, task, state, outcome)
     const next = bot.queue.shift()
@@ -2182,20 +2251,23 @@ export class MockBridge {
 
   /** Cancels the current task and the whole queue and returns the ids cancelled. */
   private cancelAll(bot: MockBot): string[] {
-    const ids: string[] = []
-    const queued = bot.queue
+    const tasks = [...(bot.task ? [bot.task] : []), ...bot.queue]
+    bot.task = null
     bot.queue = []
-    if (bot.task) {
-      const t = bot.task
-      bot.task = null
-      this.finalize(bot, t, 'canceled', {})
-      ids.push(t.id)
-    }
-    for (const t of queued) {
-      this.finalize(bot, t, 'canceled', {})
-      ids.push(t.id)
-    }
-    return ids
+    for (const t of tasks) this.finalize(bot, t, 'canceled')
+    return tasks.map((t) => t.id)
+  }
+
+  /**
+   * Going offline or dying: the current task fails with interrupted. (Going offline, a task stays in the save;
+   * simplified here to ending it directly.)
+   */
+  private interrupt(bot: MockBot, message: string): void {
+    if (!bot.task) return
+    const task = bot.task
+    bot.task = null
+    this.markRunning(bot, task)
+    this.finalize(bot, task, 'failed', failed('interrupted', message))
   }
 
   // ── Quest book ──
@@ -2205,15 +2277,18 @@ export class MockBridge {
     return this.questBook
   }
 
+  private quest(id: unknown): MockQuest {
+    const q = this.quests().find((x) => x.id === String(id ?? '').trim().toLowerCase())
+    if (!q) throw new RpcError('not_found', `there is no quest with id ${String(id)}`)
+    return q
+  }
+
   /** Whose progress to look at: someone online or known to the quest book. Without a name, no progress. */
-  private questPlayer(name: unknown): { complete: Set<string>; claimed: Set<string> } | undefined {
+  private questPlayer(name: unknown): QuestProgress | undefined {
     if (typeof name !== 'string' || name.length === 0) return undefined
-    const key = name.toLowerCase()
-    const known = this.questProgress.get(key)
-    if (known) return known
-    const online = this.players.some((pl) => pl.name.toLowerCase() === key) || [...this.bots.values()].some((b) => b.online && b.name.toLowerCase() === key)
-    if (!online) throw new RpcError('not_found', `the quest book knows no player named ${name}`)
-    return { complete: new Set(), claimed: new Set() }
+    const known = this.questProgress.get(name.toLowerCase())
+    if (!known && !this.isOnline(name)) throw new RpcError('not_found', `the quest book knows no player named ${name}`)
+    return known ?? { complete: new Set(), claimed: new Set() }
   }
 
   /**
@@ -2232,121 +2307,113 @@ export class MockBridge {
    */
   private questPress(bot: MockBot, p: Json, button: 'submit' | 'check' | 'choose' | 'claim'): Json {
     if (bot.task) throw new RpcError('busy', 'a task is running; the quest book is for when the bot is idle')
-    const book = this.quests()
-    const q = book.find((x) => x.id === String(p.id ?? '').trim().toLowerCase())
-    if (!q) throw new RpcError('not_found', `there is no quest with id ${String(p.id)}`)
+    const q = this.quest(p.id)
     const key = bot.name.toLowerCase()
-    let who = this.questProgress.get(key)
-    if (!who) this.questProgress.set(key, (who = { complete: new Set(), claimed: new Set() }))
+    const who = this.questProgress.get(key) ?? { complete: new Set(), claimed: new Set() }
+    this.questProgress.set(key, who)
     const slot = `${key}|${q.id}`
-    let tasks = this.questTasks.get(slot)
-    if (!tasks) this.questTasks.set(slot, (tasks = { done: q.tasks.map(() => who!.complete.has(q.id)), counted: q.tasks.map((t) => ((t.items as Json[] | undefined) ?? []).map(() => 0)) }))
+    const tasks = this.questTasks.get(slot) ?? { done: q.tasks.map(() => who.complete.has(q.id)), counted: q.tasks.map((t) => listOf(t.items).map(() => 0)) }
+    this.questTasks.set(slot, tasks)
     const before = this.questState(q, who)!
-    const quest = (state: string): Json => ({ id: q.id, name: q.name, state, ...(state !== before ? { was: before } : {}) })
-    const notPressed = (name: string, why: string): Json => ({ pressed: false, button: name, why, quest: quest(before) })
-    const lost: Json[] = []
-    const gained: Json[] = []
+    const press = { q, who, slot, tasks, before }
+    if (button === 'choose') return this.questChoose(bot, p, press)
+    if (button === 'claim') return this.questClaim(bot, press)
+
+    const locked = before === 'locked'
     const wasDone = [...tasks.done]
     const wasCounted = tasks.counted.map((c) => [...c])
-    const finish = (): void => {
-      if (before === 'locked' || who!.complete.has(q.id)) return
-      if (tasks!.done.every((d) => d)) who!.complete.add(q.id)
-    }
+    let lost: Json[] = []
     if (button === 'submit') {
-      if (before.startsWith('complete')) return notPressed('Detect/Submit', before === 'complete' ? 'the quest is complete and its reward has been claimed' : 'the quest is complete; its reward is waiting to be claimed')
-      if (before !== 'locked') {
-        q.tasks.forEach((t, n) => {
-          const items = (t.items as Json[] | undefined) ?? []
-          if (tasks!.done[n] || !/retrieval/.test(String(t.type)) || items.length === 0) return
-          items.forEach((want, k) => {
-            const need = Number(want.count) - tasks!.counted[n]![k]!
-            const have = bot.inventory.filter((i) => i.id === want.id).reduce((m, i) => m + i.count, 0)
-            const take = Math.min(need, have)
-            if (take <= 0) return
-            tasks!.counted[n]![k]! += take
-            if (t.consumed === true) {
-              let left = take
-              for (const i of [...bot.inventory]) {
-                if (left === 0 || i.id !== want.id) continue
-                const used = Math.min(left, i.count)
-                i.count -= used
-                left -= used
-                if (i.count === 0) bot.inventory.splice(bot.inventory.indexOf(i), 1)
-              }
-              lost.push({ id: want.id, meta: want.meta ?? 0, name: want.name, count: take })
-            }
-          })
-          tasks!.done[n] = items.every((want, k) => tasks!.counted[n]![k]! >= Number(want.count))
-        })
-        finish()
-      }
-    } else if (button === 'check') {
-      const n = this.num(p, 'task')
-      if (n < 0 || n >= q.tasks.length) throw new RpcError('bad_request', `the quest has ${q.tasks.length} task(s), numbered from 0; there is no task ${n}`)
-      if (q.tasks[n]!.type !== 'checkbox') throw new RpcError('bad_request', `task ${n} is a ${String(q.tasks[n]!.type)} task, not a checkbox`)
-      if (tasks.done[n]) return notPressed('checkbox', 'that checkbox is already ticked')
-      tasks.done[n] = true
-      finish()
-    } else if (button === 'choose') {
-      const r = this.num(p, 'reward')
-      const c = this.num(p, 'choice')
-      const reward = q.rewards[r]
-      if (!reward || reward.type !== 'choice') throw new RpcError('bad_request', `reward ${r} is not a choice`)
-      const items = (reward.items as Json[] | undefined) ?? []
-      if (c < 0 || c >= items.length) throw new RpcError('bad_request', `reward ${r} has ${items.length} item(s) to choose from, numbered from 0; there is no ${c}`)
-      this.questChoices.set(`${slot}|${r}`, c)
-      return { pressed: true, quest: quest(before), chosen: { reward: r, choice: c, item: items[c] }, note: 'the server keeps a choice in memory only, not in the save: if it restarts before the reward is claimed, the choice has to be made again', freeSlots: 36 - bot.inventory.length }
+      if (before.startsWith('complete')) return notPressed(press, 'Detect/Submit', before === 'complete' ? 'the quest is complete and its reward has been claimed' : 'the quest is complete; its reward is waiting to be claimed')
+      if (!locked) lost = this.questHandIn(bot, q, tasks)
     } else {
-      if (q.rewards.length === 0) return notPressed('Claim', 'the quest has no rewards')
-      if (!who.complete.has(q.id)) return { ...notPressed('Claim', `the quest is not complete (${before})`) }
-      if (who.claimed.has(q.id)) return notPressed('Claim', 'the reward has already been claimed')
-      const unpicked = q.rewards.flatMap((r, n) => (r.type === 'choice' && !this.questChoices.has(`${slot}|${n}`) ? [{ reward: n, items: r.items }] : []))
-      if (unpicked.length > 0) return { ...notPressed('Claim', 'a reward is one to pick from and nothing is picked yet (choices lists it): pick one first'), choices: unpicked }
-      q.rewards.forEach((r, n) => {
-        const items = (r.items as Json[] | undefined) ?? []
-        const given = r.type === 'choice' ? [items[this.questChoices.get(`${slot}|${n}`)!]!] : r.type === 'item' ? items : []
-        for (const it of given) {
-          const used = new Set(bot.inventory.map((i) => i.slot))
-          let free = 0
-          while (used.has(free)) free++
-          bot.inventory.push({ slot: free, id: String(it.id), meta: Number(it.meta ?? 0), count: Number(it.count), name: String(it.name ?? it.id) })
-          gained.push({ id: it.id, meta: it.meta ?? 0, name: it.name, count: it.count })
-        }
-      })
-      who.claimed.add(q.id)
+      const n = num(p, 'task')
+      if (n < 0 || n >= q.tasks.length) throw badRequest(`the quest has ${q.tasks.length} task(s), numbered from 0; there is no task ${n}`)
+      if (q.tasks[n].type !== 'checkbox') throw badRequest(`task ${n} is a ${String(q.tasks[n].type)} task, not a checkbox`)
+      if (tasks.done[n]) return notPressed(press, 'checkbox', 'that checkbox is already ticked')
+      tasks.done[n] = true
     }
-    // All tasks are met: the quest still has its old state in the result and is marked complete at the quest book's
-    // next check
-    const now = button === 'claim' ? this.questState(q, who)! : before
-    const out: Json = { pressed: true, quest: quest(now) }
-    if (button === 'submit' || button === 'check') {
-      out.tasks = q.tasks.map((t, n) => {
-        const items = (t.items as Json[] | undefined) ?? []
-        const changed = wasCounted[n]!.some((c, k) => c !== tasks!.counted[n]![k])
+    if (!locked && tasks.done.every((d) => d)) who.complete.add(q.id)
+    const unmet = `it needs ${q.requires.filter((r) => !who.complete.has(r)).join(', ')} (requirement logic AND)`
+    return {
+      pressed: true,
+      // All tasks are met: the quest still has its old state in the result and is marked complete at the quest book's
+      // next check
+      quest: questRef(press),
+      tasks: q.tasks.map((t, n) => {
+        const progress = tasks.counted[n]
+        const changed = progress.some((c, k) => c !== wasCounted[n][k])
         return {
           task: n,
           type: t.type,
-          complete: tasks!.done[n],
-          ...(wasDone[n] !== tasks!.done[n] ? { was: wasDone[n] } : {}),
-          ...(items.length > 0 ? { progress: tasks!.counted[n], ...(changed ? { progressWas: wasCounted[n] } : {}) } : {}),
+          complete: tasks.done[n],
+          ...(wasDone[n] !== tasks.done[n] ? { was: wasDone[n] } : {}),
+          ...(progress.length > 0 ? { progress, ...(changed ? { progressWas: wasCounted[n] } : {}) } : {}),
         }
-      })
-      if (before !== 'locked' && who.complete.has(q.id)) out.tasksDone = true
-      if (before === 'locked') {
-        const missing = q.requires.filter((r) => !who!.complete.has(r)).join(', ')
-        out.note =
-          button === 'check'
-            ? `the quest is locked: the tick is kept and counts once the quest unlocks; it needs ${missing} (requirement logic AND)`
-            : `the quest is locked: the quest book takes a submission only for an unlocked quest, so nothing was looked at; it needs ${missing} (requirement logic AND)`
-      }
+      }),
+      ...(!locked && who.complete.has(q.id) ? { tasksDone: true } : {}),
+      ...(!locked
+        ? {}
+        : button === 'check'
+          ? { note: `the quest is locked: the tick is kept and counts once the quest unlocks; ${unmet}` }
+          : { note: `the quest is locked: the quest book takes a submission only for an unlocked quest, so nothing was looked at; ${unmet}` }),
+      ...(lost.length > 0 ? { lost } : {}),
+      freeSlots: freeSlots(bot),
     }
-    if (lost.length > 0) out.lost = lost
-    if (gained.length > 0) out.gained = gained
-    out.freeSlots = 36 - bot.inventory.length
-    return out
   }
 
-  private questState(q: MockQuest, who: { complete: Set<string>; claimed: Set<string> } | undefined): string | undefined {
+  /** Counts what the bot carries for each retrieval task, and takes what is consumed. */
+  private questHandIn(bot: MockBot, q: MockQuest, tasks: { done: boolean[]; counted: number[][] }): Json[] {
+    const lost: Json[] = []
+    q.tasks.forEach((t, n) => {
+      const items = listOf(t.items)
+      const counted = tasks.counted[n]
+      if (tasks.done[n] || !/retrieval/.test(String(t.type)) || items.length === 0) return
+      items.forEach((want, k) => {
+        const fits = matches({ id: want.id })
+        const take = Math.min(Number(want.count) - counted[k], total(bot.inventory.filter(fits)))
+        if (take <= 0) return
+        counted[k] += take
+        if (t.consumed !== true) return
+        spend(bot, fits, take)
+        lost.push({ id: want.id, meta: want.meta ?? 0, name: want.name, count: take })
+      })
+      tasks.done[n] = items.every((want, k) => counted[k] >= Number(want.count))
+    })
+    return lost
+  }
+
+  private questChoose(bot: MockBot, p: Json, press: QuestPress): Json {
+    const r = num(p, 'reward')
+    const c = num(p, 'choice')
+    const reward = press.q.rewards[r]
+    if (reward?.type !== 'choice') throw badRequest(`reward ${r} is not a choice`)
+    const items = listOf(reward.items)
+    if (c < 0 || c >= items.length) throw badRequest(`reward ${r} has ${items.length} item(s) to choose from, numbered from 0; there is no ${c}`)
+    this.questChoices.set(`${press.slot}|${r}`, c)
+    return { pressed: true, quest: questRef(press), chosen: { reward: r, choice: c, item: items[c] }, note: 'the server keeps a choice in memory only, not in the save: if it restarts before the reward is claimed, the choice has to be made again', freeSlots: freeSlots(bot) }
+  }
+
+  private questClaim(bot: MockBot, press: QuestPress): Json {
+    const { q, who, slot, before } = press
+    if (q.rewards.length === 0) return notPressed(press, 'Claim', 'the quest has no rewards')
+    if (!who.complete.has(q.id)) return notPressed(press, 'Claim', `the quest is not complete (${before})`)
+    if (who.claimed.has(q.id)) return notPressed(press, 'Claim', 'the reward has already been claimed')
+    const picked = q.rewards.map((_, n) => this.questChoices.get(`${slot}|${n}`))
+    const choices = q.rewards.flatMap((r, n) => (r.type === 'choice' && picked[n] === undefined ? [{ reward: n, items: r.items }] : []))
+    if (choices.length > 0) return { ...notPressed(press, 'Claim', 'a reward is one to pick from and nothing is picked yet (choices lists it): pick one first'), choices }
+    const gained = q.rewards.flatMap((r, n) => (r.type === 'choice' ? [listOf(r.items)[picked[n]!]] : r.type === 'item' ? listOf(r.items) : []))
+    for (const it of gained) putInFreeSlot(bot, recipeItem(it, Number(it.count)))
+    who.claimed.add(q.id)
+    return {
+      pressed: true,
+      quest: questRef(press, this.questState(q, who)),
+      ...(gained.length > 0 ? { gained: gained.map((it) => ({ id: it.id, meta: it.meta ?? 0, name: it.name, count: it.count })) } : {}),
+      freeSlots: freeSlots(bot),
+    }
+  }
+
+  private questState(q: MockQuest, who: QuestProgress | undefined): string | undefined {
     if (!who) return undefined
     if (who.complete.has(q.id)) return who.claimed.has(q.id) ? 'complete' : 'complete, reward unclaimed'
     return q.requires.every((r) => who.complete.has(r)) ? 'available' : 'locked'
@@ -2363,18 +2430,21 @@ export class MockBridge {
   }
 
   /** Whether this item is registered under this ore dictionary name. */
-  private hasOre(item: { id: string; meta: number }, ore: string): boolean {
+  private hasOre(item: Kind, ore: string): boolean {
     return this.recipeEntry(item.id, item.meta)?.ores?.includes(ore) === true
   }
 
   /** Whether an item meets an ingredient's requirement. */
-  private fitsIngredient(item: { id: string; meta: number }, ing: MockCrafting['ingredients'][number]): boolean {
-    if (ing.ore !== undefined) return this.hasOre(item, ing.ore)
-    return item.id === ing.id && (ing.meta === undefined || item.meta === ing.meta)
+  private fitsIngredient(ing: MockIngredient): (item: Kind) => boolean {
+    return (item) => (ing.ore !== undefined ? this.hasOre(item, ing.ore) : item.id === ing.id && (ing.meta === undefined || item.meta === ing.meta))
+  }
+
+  private carried(bot: MockBot, ing: MockIngredient): number {
+    return total(bot.inventory.filter(this.fitsIngredient(ing)))
   }
 
   /** An ingredient of a recipe in the shape of the real mod's ingredients / missing; with a bot it has have. */
-  private ingredientJson(ing: MockCrafting['ingredients'][number], count: number, bot?: MockBot): Json {
+  private ingredientJson(ing: MockIngredient, count: number, bot?: MockBot): Json {
     const out: Json = { count }
     if (ing.ore !== undefined) {
       const fits = this.recipeBook.filter((e) => e.ores?.includes(ing.ore!))
@@ -2384,57 +2454,60 @@ export class MockBridge {
       if (fits.length > 1) out.alternatives = fits.length
     } else {
       // No meta means that any variant will do
-      const known = this.recipeBook.find((e) => e.id === ing.id && (ing.meta === undefined || e.meta === ing.meta))
-      out.name = ing.meta === undefined ? `${known?.name ?? ing.id} (any variant)` : (known?.name ?? ing.id)
+      const name = this.recipeBook.find(this.fitsIngredient(ing))?.name ?? ing.id
+      out.name = ing.meta === undefined ? `${name} (any variant)` : name
       out.id = ing.id
       if (ing.meta !== undefined) out.meta = ing.meta
     }
     if (ing.tool) out.tool = true
-    if (bot) out.have = bot.inventory.filter((i) => this.fitsIngredient(i, ing)).reduce((n, i) => n + i.count, 0)
+    if (bot) out.have = this.carried(bot, ing)
     return out
+  }
+
+  /** Fails when the bot doesn't carry the ingredients for this many rounds; describe: how the result names each. */
+  private lacking(bot: MockBot, ingredients: MockIngredient[], rounds: number, result: Json, describe: (ing: MockIngredient, count: number) => Json): Failure | undefined {
+    // A tool is put into its cell each round, so one is enough; the other ingredients are used up once per round
+    const missing = ingredients
+      .map((ing) => ({ ing, short: (ing.tool ? ing.count : ing.count * rounds) - this.carried(bot, ing) }))
+      .filter(({ short }) => short > 0)
+      .map(({ ing, short }) => describe(ing, short))
+    return missing.length > 0 ? failed('no_material', `the inventory lacks ingredients for ${rounds} round(s) of this recipe`, result, { missing }) : undefined
+  }
+
+  /** The crafting table that is given, or the first one near the bot. */
+  private tableFor(bot: MockBot, p: Json): BlockPos | undefined {
+    return positions(p.table)[0] ?? this.craftingTables.find((t) => within(t, blockOf(bot.pos), CRAFT_TABLE_SEARCH))
+  }
+
+  /** The ingredients are used up from the inventory (tools stay) and the product goes into it. */
+  private make(bot: MockBot, entry: MockRecipeItem, ingredients: MockIngredient[], crafted: number, rounds: number): Outcome {
+    for (const ing of ingredients) if (!ing.tool) spend(bot, this.fitsIngredient(ing), ing.count * rounds)
+    putInInventory(bot, { ...entry, count: crafted })
+    return { result: { crafted, item: { id: entry.id, meta: entry.meta, name: entry.name }, freeSlots: freeSlots(bot) } }
   }
 
   /**
    * What the craft task does in the first moment: find the recipe, count the materials, find a crafting table.
    * Whichever step fails is the reason the task fails (in the real mod's words).
    */
-  private craftPlan(
-    bot: MockBot,
-    task: MockTask,
-  ): { entry: MockRecipeItem; recipe: MockCrafting; rounds: number } | { error: NonNullable<MockTask['error']>; result: Json } {
+  private craftPlan(bot: MockBot, task: MockTask): { entry: MockRecipeItem; recipe: MockCrafting; rounds: number } | Failure {
     const p = task.params
-    const meta = typeof p.meta === 'number' ? Math.max(0, p.meta) : 0
-    const index = typeof p.recipe === 'number' ? Math.max(0, p.recipe) : 0
-    const wanted = Math.max(1, Math.min(2304, typeof p.count === 'number' ? p.count : 1))
-    const freeSlots = 36 - bot.inventory.length
+    const meta = Math.max(0, numberOr(p.meta, 0))
+    const index = Math.max(0, numberOr(p.recipe, 0))
+    const nothing = { crafted: 0, freeSlots: freeSlots(bot) }
     const entry = this.recipeEntry(p.id, meta)
-    const invalid = (message: string, result: Json) => ({ error: { code: 'invalid', message }, result })
-    if (!entry || !entry.crafting || entry.crafting.length === 0) {
-      return invalid(`no crafting-table recipe is known for ${String(p.id)}/${meta}`, { crafted: 0, freeSlots })
-    }
-    const result = { crafted: 0, item: { id: entry.id, meta: entry.meta, name: entry.name }, freeSlots }
+    if (!entry?.crafting?.length) return failed('invalid', `no crafting-table recipe is known for ${String(p.id)}/${meta}`, nothing)
     const recipe = entry.crafting[index]
-    if (!recipe) return invalid(`it has ${entry.crafting.length} crafting recipes; there is no number ${index}`, { crafted: 0, freeSlots })
-    if (recipe.unreadable) return invalid('this recipe is of a kind the bot cannot lay out by itself', { crafted: 0, freeSlots })
-    const rounds = Math.ceil(wanted / recipe.gives)
-    // A tool is put into its cell each round, so one is enough; the other ingredients are used up once per round
-    const missing: Json[] = []
-    for (const ing of recipe.ingredients) {
-      const need = ing.tool ? ing.count : ing.count * rounds
-      const have = bot.inventory.filter((i) => this.fitsIngredient(i, ing)).reduce((n, i) => n + i.count, 0)
-      if (have < need) missing.push(this.ingredientJson(ing, need - have))
-    }
-    if (missing.length > 0) {
-      return { error: { code: 'no_material', message: `the inventory lacks ingredients for ${rounds} round(s) of this recipe`, detail: { missing } }, result }
-    }
+    if (!recipe) return failed('invalid', `it has ${entry.crafting.length} crafting recipes; there is no number ${index}`, nothing)
+    if (recipe.unreadable) return failed('invalid', 'this recipe is of a kind the bot cannot lay out by itself', nothing)
+    const rounds = Math.ceil(clamped(p.count, 1, 2304, 1) / recipe.gives)
+    const result = { ...nothing, item: { id: entry.id, meta: entry.meta, name: entry.name } }
+    const lacking = this.lacking(bot, recipe.ingredients, rounds, result, (ing, count) => this.ingredientJson(ing, count))
+    if (lacking) return lacking
     if (recipe.grid === '3x3') {
-      const here = this.blockOf(bot)
-      const given = positions(p.table)[0]
-      const table = given ?? this.craftingTables.find((t) => Math.max(Math.abs(t.x - here.x), Math.abs(t.y - here.y), Math.abs(t.z - here.z)) <= CRAFT_TABLE_SEARCH)
-      if (!table) return invalid(`this recipe needs a crafting table and none is within ${CRAFT_TABLE_SEARCH} blocks; give the position of one`, result)
-      if (this.blockAt(table.x, table.y, table.z).air === true) {
-        return { error: { code: 'invalid', message: 'there is no crafting table at that position', detail: { x: table.x, y: table.y, z: table.z } }, result }
-      }
+      const table = this.tableFor(bot, p)
+      if (!table) return failed('invalid', NO_TABLE, result)
+      if (this.blockAt(table).air === true) return failed('invalid', 'there is no crafting table at that position', result, { ...posOf(table) })
     }
     return { entry, recipe, rounds }
   }
@@ -2446,77 +2519,41 @@ export class MockBridge {
    * of the item in gives; when they don't, it fails and the materials aren't touched.
    * With apply false it only checks (what the task does in the first moment) and doesn't touch the inventory.
    */
-  private craftGrid(bot: MockBot, task: MockTask, apply = true): { result: Json; error?: NonNullable<MockTask['error']> } {
+  private craftGrid(bot: MockBot, task: MockTask, apply = true): Outcome {
     const p = task.params
-    const cells = (p.grid as (Json | null)[]).map((cell, g) => ({ cell, g })).filter((c): c is { cell: Json; g: number } => c.cell !== null)
-    const rounds = Math.max(1, Math.min(64, typeof p.rounds === 'number' ? p.rounds : 1))
-    const freeSlots = 36 - bot.inventory.length
-    const fits = (item: { id: string; meta: number }, cell: Json): boolean =>
-      typeof cell.ore === 'string' ? this.hasOre(item, cell.ore) : item.id === cell.id && (cell.meta === undefined || item.meta === cell.meta)
-    const isTool = (cell: Json): boolean => typeof cell.ore === 'string' && cell.ore.startsWith('craftingTool')
+    const cells = (p.grid as (Json | null)[]).flatMap((cell, g) => (cell === null ? [] : [{ cell, row: Math.floor(g / 3), column: g % 3 }]))
+    const rounds = clamped(p.rounds, 1, 64, 1)
+    const nothing = { crafted: 0, freeSlots: freeSlots(bot) }
     // An ingredient takes as many as the cells it occupies; of a tool one is enough, and it isn't consumed
-    const groups = new Map<string, { cell: Json; cells: number }>()
-    for (const { cell } of cells) {
-      const key = JSON.stringify(cell)
-      const group = groups.get(key)
-      if (group) group.cells++
-      else groups.set(key, { cell, cells: 1 })
-    }
-    const missing: Json[] = []
-    for (const { cell, cells: n } of groups.values()) {
-      const need = isTool(cell) ? 1 : n * rounds
-      const have = bot.inventory.filter((i) => fits(i, cell)).reduce((sum, i) => sum + i.count, 0)
-      if (have < need) missing.push({ count: need - have, ...(typeof cell.ore === 'string' ? { ore: cell.ore } : { id: cell.id, ...(cell.meta !== undefined ? { meta: cell.meta } : {}) }) })
-    }
-    if (missing.length > 0) return { error: { code: 'no_material', message: `the inventory lacks ingredients for ${rounds} round(s) of this recipe`, detail: { missing } }, result: { crafted: 0, freeSlots } }
+    const ingredients = [...Map.groupBy(cells, ({ cell }) => JSON.stringify(cell)).values()].map((group): MockIngredient => {
+      const { ore, id, meta } = group[0].cell as Partial<MockIngredient>
+      if (typeof ore !== 'string') return { count: group.length, id, meta }
+      return ore.startsWith('craftingTool') ? { count: 1, ore, tool: true } : { count: group.length, ore }
+    })
+    const lacking = this.lacking(bot, ingredients, rounds, nothing, ({ id, meta, ore }, count) => ({ count, ...(ore !== undefined ? { ore } : { id, ...(meta !== undefined ? { meta } : {}) }) }))
+    if (lacking) return lacking
     // Whether it fits into 2×2: no more than two rows and two columns are occupied
-    const rows = cells.map((c) => Math.floor(c.g / 3))
-    const columns = cells.map((c) => c.g % 3)
-    const pocket = Math.max(...rows) - Math.min(...rows) <= 1 && Math.max(...columns) - Math.min(...columns) <= 1
-    if (!pocket) {
-      const here = this.blockOf(bot)
-      const table = positions(p.table)[0] ?? this.craftingTables.find((t) => Math.max(Math.abs(t.x - here.x), Math.abs(t.y - here.y), Math.abs(t.z - here.z)) <= CRAFT_TABLE_SEARCH)
-      if (!table) return { error: { code: 'invalid', message: `this recipe needs a crafting table and none is within ${CRAFT_TABLE_SEARCH} blocks; give the position of one` }, result: { crafted: 0, freeSlots } }
-    }
+    const pocket = [cells.map((c) => c.row), cells.map((c) => c.column)].every((lines) => Math.max(...lines) - Math.min(...lines) <= 1)
+    if (!pocket && !this.tableFor(bot, p)) return failed('invalid', NO_TABLE, nothing)
     // What "the game" gives: the crafting recipes of the item in gives, which only count when the amounts of the
     // ingredients match
     const gives = p.gives as Json | undefined
-    const entry = gives ? this.recipeEntry(gives.id, typeof gives.meta === 'number' ? gives.meta : 0) : undefined
-    const recipe = entry?.crafting?.find(
-      (r) => !r.unreadable && r.ingredients.length === groups.size && r.ingredients.every((ing) => [...groups.values()].some((group) => (ing.tool ? 1 : ing.count) === (isTool(group.cell) ? 1 : group.cells) && (ing.ore !== undefined ? group.cell.ore === ing.ore : group.cell.id === ing.id && (ing.meta === undefined || group.cell.meta === ing.meta)))),
-    )
-    if (!entry || !recipe) return { error: { code: 'invalid', message: `laid out like this the crafting grid gives ${gives ? 'something else than' : 'nothing; expected'} ${gives ? `${String(gives.id)}/${String(gives.meta ?? 0)}` : 'a product'}` }, result: { crafted: 0, freeSlots } }
-    if (!apply) return { result: { crafted: 0, item: { id: entry.id, meta: entry.meta, name: entry.name }, freeSlots } }
-    for (const { cell, cells: n } of groups.values()) if (!isTool(cell)) takeItems(bot.inventory, (i) => fits(i, cell), n * rounds)
-    bot.inventory = bot.inventory.filter((i) => i.count > 0)
-    const crafted = recipe.gives * rounds
-    putInInventory(bot, entry, crafted)
-    return { result: { crafted, item: { id: entry.id, meta: entry.meta, name: entry.name }, freeSlots: 36 - bot.inventory.length } }
+    const entry = gives ? this.recipeEntry(gives.id, numberOr(gives.meta, 0)) : undefined
+    const same = (a: MockIngredient, b: MockIngredient): boolean => (a.tool ? 1 : a.count) === b.count && (a.ore !== undefined ? b.ore === a.ore : b.id === a.id && (a.meta === undefined || b.meta === a.meta))
+    const recipe = entry?.crafting?.find((r) => !r.unreadable && r.ingredients.length === ingredients.length && r.ingredients.every((ing) => ingredients.some((given) => same(ing, given))))
+    if (!entry || !recipe) return failed('invalid', `laid out like this the crafting grid gives ${gives ? `something else than ${String(gives.id)}/${String(gives.meta ?? 0)}` : 'nothing; expected a product'}`, nothing)
+    if (!apply) return { result: { ...nothing, item: { id: entry.id, meta: entry.meta, name: entry.name } } }
+    return this.make(bot, entry, ingredients, recipe.gives * rounds, rounds)
   }
 
-  /**
-   * When the craft task is done: the ingredients are used up from the inventory (tools stay) and the product goes
-   * into it.
-   */
-  private craft(bot: MockBot, task: MockTask): { result: Json; error?: NonNullable<MockTask['error']> } {
+  /** When the craft task is done. */
+  private craft(bot: MockBot, task: MockTask): Outcome {
     if (Array.isArray(task.params.grid)) return this.craftGrid(bot, task)
     const plan = this.craftPlan(bot, task)
-    if ('error' in plan) return plan
-    for (const ing of plan.recipe.ingredients) {
-      if (!ing.tool) takeItems(bot.inventory, (i) => this.fitsIngredient(i, ing), ing.count * plan.rounds)
-    }
-    bot.inventory = bot.inventory.filter((i) => i.count > 0)
-    const crafted = plan.recipe.gives * plan.rounds
-    putInInventory(bot, plan.entry, crafted)
-    return { result: { crafted, item: { id: plan.entry.id, meta: plan.entry.meta, name: plan.entry.name }, freeSlots: 36 - bot.inventory.length } }
+    return 'error' in plan ? plan : this.make(bot, plan.entry, plan.recipe.ingredients, plan.recipe.gives * plan.rounds, plan.rounds)
   }
 
   // ── Machines the body doesn't know, and GUIs in general ──
-
-  private deviceAt(at: unknown): MockDevice | undefined {
-    const pos = (at ?? {}) as Json
-    return this.devices.find((d) => d.x === pos.x && d.y === pos.y && d.z === pos.z)
-  }
 
   /**
    * The machine works by itself: whenever the slots that accept things have a recipe's ingredients (and fuel for
@@ -2524,16 +2561,10 @@ export class MockBridge {
    */
   private runDevice(d: MockDevice): number {
     const ins = d.slots.filter((x) => x.kind === 'in')
-    const have = (want: { id: string; meta: number }): number => ins.reduce((n, x) => (x.item && x.item.id === want.id && x.item.meta === want.meta ? n + x.item.count : n), 0)
-    const take = (want: { id: string; meta: number }, count: number): void => {
-      for (const x of ins) {
-        if (count <= 0) break
-        if (!x.item || x.item.id !== want.id || x.item.meta !== want.meta) continue
-        const n = Math.min(count, x.item.count)
-        x.item.count -= n
-        count -= n
-        if (x.item.count <= 0) delete x.item
-      }
+    const have = (want: Kind): number => total(itemsIn(ins).filter(sameKind(want)))
+    const take = (want: Kind, count: number): void => {
+      takeItems(itemsIn(ins), sameKind(want), count)
+      clearEmpty(ins)
     }
     let rounds = 0
     for (;;) {
@@ -2549,62 +2580,24 @@ export class MockBridge {
       }
       for (const i of recipe.inputs) take(i, i.count)
       for (const o of recipe.outputs) {
-        const out = d.slots.find((x) => x.kind === 'out' && (!x.item || (x.item.id === o.id && x.item.meta === o.meta)))
+        const out = d.slots.find((x) => x.kind === 'out' && (!x.item || sameKind(o)(x.item)))
         if (!out) return rounds
-        if (out.item) out.item.count += o.count
-        else out.item = { ...o }
+        putInSlot(out, o)
       }
       rounds++
     }
   }
 
   /**
-   * Puts a stack into the slots of a machine that accept things: onto the same kind, otherwise into an empty slot;
-   * without room it isn't put in. Returns how many were.
+   * Its GUI for storing and retrieving: retrieving takes only from its output slots by default and from the others
+   * with fromInputs, and storing puts things into the slots that accept them, after which it works.
    */
-  private putIntoDevice(d: MockDevice, item: { id: string; meta: number; name: string }, count: number): number {
-    const same = d.slots.find((x) => x.kind === 'in' && x.item && x.item.id === item.id && x.item.meta === item.meta)
-    const free = same ?? d.slots.find((x) => x.kind === 'in' && !x.item)
-    if (!free || count <= 0) return 0
-    if (free.item) free.item.count += count
-    else free.item = { id: item.id, meta: item.meta, name: item.name, count }
-    return count
-  }
-
-  private deviceDeposit(bot: MockBot, d: MockDevice, wanted: Json[]): Json {
-    let moved = 0
-    for (const want of wanted) {
-      const fits = (i: MockItem): boolean => i.id === want.id && (typeof want.meta !== 'number' || i.meta === want.meta)
-      const have = bot.inventory.filter(fits).reduce((n, i) => n + i.count, 0)
-      for (const got of takeItems(bot.inventory, fits, typeof want.count === 'number' ? want.count : have)) {
-        const put = this.putIntoDevice(d, got, got.count)
-        moved += put
-        if (put < got.count) putInInventory(bot, got, got.count - put)
-      }
+  private deviceStore(d: MockDevice, storing: boolean, fromInputs: boolean): Store {
+    return {
+      items: itemsIn(d.slots.filter((x) => x.kind === (fromInputs ? 'in' : 'out'))),
+      put: (item) => putInSlots(d.slots, item),
+      settle: () => (storing ? void this.runDevice(d) : clearEmpty(d.slots)),
     }
-    bot.inventory = bot.inventory.filter((i) => i.count > 0)
-    this.runDevice(d)
-    return { moved, freeSlots: 36 - bot.inventory.length }
-  }
-
-  private deviceWithdraw(bot: MockBot, d: MockDevice, wanted: Json[], fromInputs: boolean): Json {
-    const from = d.slots.filter((x) => (fromInputs ? x.kind === 'in' : x.kind === 'out'))
-    const missing: Json[] = []
-    let moved = 0
-    for (const want of wanted) {
-      let left = typeof want.count === 'number' ? want.count : Infinity
-      for (const x of from) {
-        if (left <= 0 || !x.item || x.item.id !== want.id || (typeof want.meta === 'number' && x.item.meta !== want.meta)) continue
-        const n = Math.min(left, x.item.count)
-        putInInventory(bot, x.item, n)
-        x.item.count -= n
-        moved += n
-        left -= n
-        if (x.item.count <= 0) delete x.item
-      }
-      if (Number.isFinite(left) && left > 0) missing.push({ id: want.id, ...(typeof want.meta === 'number' ? { meta: want.meta } : {}), count: left })
-    }
-    return missing.length > 0 ? { moved, missing } : { moved }
   }
 
   /**
@@ -2613,86 +2606,67 @@ export class MockBridge {
    * With apply false it only looks at whether it starts (without touching anything). Nothing changing for 10 seconds
    * means that it didn't start: the ingredients are taken back and it fails with invalid.
    */
-  private processOnDevice(bot: MockBot, task: MockTask, d: MockDevice, apply: boolean): { result: Json; error?: NonNullable<MockTask['error']> } {
-    const wanted = (Array.isArray(task.params.inputs) ? task.params.inputs : []) as Json[]
+  private processOnDevice(bot: MockBot, task: MockTask, d: MockDevice, apply: boolean): Outcome {
     // tried on a copy
-    const trial: MockDevice = apply ? d : { ...d, slots: d.slots.map((x) => ({ kind: x.kind, ...(x.item ? { item: { ...x.item } } : {}) })) }
-    const pack: MockBot = apply ? bot : { ...bot, inventory: bot.inventory.map((i) => ({ ...i })) }
-    let put = 0
-    for (const want of wanted) {
-      const fits = (i: MockItem): boolean => i.id === want.id && (typeof want.meta !== 'number' || i.meta === want.meta)
-      for (const got of takeItems(pack.inventory, fits, Number(want.count))) {
-        const n = this.putIntoDevice(trial, got, got.count)
-        put += n
-        if (n < got.count) putInInventory(pack, got, got.count - n)
-      }
-    }
-    pack.inventory = pack.inventory.filter((i) => i.count > 0)
+    const trial = apply ? d : { ...d, slots: structuredClone(d.slots) }
+    const pack = apply ? bot : { ...bot, inventory: structuredClone(bot.inventory) }
+    const wanted = listOf(task.params.inputs)
+    const put = store(pack, this.deviceStore(trial, true, false), wanted).moved
     const rounds = put > 0 ? this.runDevice(trial) : 0
     // Leaving after loading: the body can't tell whether such a machine has started, so putting things in is enough;
     // the products stay in its output slot
     if (task.params.leave === true && put > 0) {
-      if (apply) bot.inventory = pack.inventory
-      return { result: { put, left: true, note: 'the things are in and the task ended without waiting; whether this machine started cannot be read. What it makes stays in it until it is taken out', freeSlots: 36 - pack.inventory.length } }
+      return { result: { put, left: true, note: 'the things are in and the task ended without waiting; whether this machine started cannot be read. What it makes stays in it until it is taken out', freeSlots: freeSlots(pack) } }
     }
     if (rounds === 0) {
       // What was put in is taken back as it was
-      if (apply) for (const want of wanted) this.deviceWithdraw(bot, d, [want], true)
-      return {
-        error: { code: 'invalid', message: put > 0 ? 'the machine did not start: nothing inside it changed in 10 seconds. It may need fuel, power, or something these inputs do not include. The inputs are back in the inventory.' : 'the machine took none of the inputs', detail: { x: d.x, y: d.y, z: d.z, name: d.name } },
-        result: { put, outputs: [], freeSlots: 36 - bot.inventory.length },
+      if (apply) {
+        retrieve(bot, this.deviceStore(d, false, true), wanted)
+        clearEmpty(d.slots)
       }
+      const message = put > 0 ? 'the machine did not start: nothing inside it changed in 10 seconds. It may need fuel, power, or something these inputs do not include. The inputs are back in the inventory.' : 'the machine took none of the inputs'
+      return failed('invalid', message, { put, outputs: [], freeSlots: freeSlots(bot) }, { ...posOf(d), name: d.name })
     }
-    const outputs: Json[] = []
+    const outputs: MockStack[] = []
     for (const x of trial.slots) {
       if (x.kind !== 'out' || !x.item) continue
       outputs.push({ ...x.item })
-      putInInventory(pack, x.item, x.item.count)
+      putInInventory(pack, x.item)
       delete x.item
     }
-    if (apply) bot.inventory = pack.inventory
-    return { result: { put, outputs, freeSlots: 36 - pack.inventory.length } }
+    return { result: { put, outputs, freeSlots: freeSlots(pack) } }
   }
 
   private screenOpen(bot: MockBot, p: Json): Json {
     if (bot.task) throw new RpcError('busy', 'a task is running; screens can only be used while the bot has no task')
-    const opener = p.item as { id: string; meta?: number } | undefined
+    const show = (screen: Screen): Json => {
+      this.screens.set(bot.name, screen)
+      return this.screenLook(bot)
+    }
+    const opener = p.item as (Kind & Json) | undefined
     if (opener) {
-      if (!bot.inventory.some((i) => i.id === opener.id && (typeof opener.meta !== 'number' || i.meta === opener.meta))) throw new RpcError('no_material', 'the bot carries no such item')
+      if (!bot.inventory.some(matches(opener))) throw new RpcError('no_material', 'the bot carries no such item')
       // Quest book: its GUI is drawn only in the client, and the real body says so truthfully
       if (opener.id === MOCK_CLIENT_ONLY.item.id) {
         return { open: false, clientOnly: { screen: MOCK_CLIENT_ONLY.screen, instead: MOCK_CLIENT_ONLY.instead, text: `${MOCK_CLIENT_ONLY.screen} is a screen drawn only by a game client` } }
       }
       const inside = this.bags.get(opener.id)
       // An item whose right-click opens no GUI: open is false
-      if (!inside) return { open: false }
-      this.screens.set(bot.name, { title: opener.id, slots: Array.from({ length: 27 }, (_, n) => (inside[n] ? { kind: 'in' as const, item: inside[n]! } : { kind: 'in' as const })) })
-      return this.screenLook(bot)
+      return inside ? show({ title: opener.id, slots: slotsWith(inside, 27) }) : { open: false }
     }
     const at = { x: Number(p.x), y: Number(p.y), z: Number(p.z) }
-    const me = this.blockOf(bot)
-    if (Math.max(Math.abs(at.x - me.x), Math.abs(at.y - me.y), Math.abs(at.z - me.z)) > 5) throw new RpcError('out_of_reach', `the block at ${at.x},${at.y},${at.z} is too far to reach`)
+    if (!within(at, blockOf(bot.pos), 5)) throw new RpcError('out_of_reach', `the block at ${cellKey(at)} is too far to reach`)
     // Clicking the side of a machine with a cover while sneaking: the cover's own GUI opens (its few slots)
     if (typeof p.side === 'string' && p.sneak === true) {
-      const cover = this.machines.find((m) => m.x === at.x && m.y === at.y && m.z === at.z)?.covers?.find((cv) => cv.side === p.side && cv.slots !== undefined)
-      if (!cover) return { open: false }
-      const items = (cover.items ??= [])
-      this.screens.set(bot.name, { title: cover.name, slots: Array.from({ length: cover.slots! }, (_, n) => (items[n] ? { kind: 'in' as const, item: items[n]! } : { kind: 'in' as const })) })
-      return this.screenLook(bot)
+      const cover = this.coverAt(at, p.side)
+      return cover ? show({ title: cover.name, slots: slotsWith((cover.items ??= []), cover.slots!) }) : { open: false }
     }
     // A GregTech machine with controls: its own GUI, with the input slots, an output slot and what there is besides
     // slots
-    const machine = this.machines.find((m) => m.x === at.x && m.y === at.y && m.z === at.z)
-    if (machine?.controls) {
-      const inputs = machine.inputs ?? []
-      const slots: MockDevice['slots'] = [...Array.from({ length: machine.inputSlots }, (_, n) => (inputs[n] ? { kind: 'in' as const, item: inputs[n]! } : { kind: 'in' as const })), { kind: 'out' as const }]
-      this.screens.set(bot.name, { title: machine.name, slots, machine, panels: new Map() })
-      return this.screenLook(bot)
-    }
-    const device = this.deviceAt(at)
-    if (!device) return { open: false }
-    this.screens.set(bot.name, { title: device.name, slots: device.slots, device })
-    return this.screenLook(bot)
+    const machine = findAt(this.machines, at)
+    if (machine?.controls) return show({ title: machine.name, slots: [...slotsWith(machine.inputs ?? [], machine.inputSlots), { kind: 'out' }], machine })
+    const device = findAt(this.devices, at)
+    return device ? show({ title: device.name, slots: device.slots, device }) : { open: false }
   }
 
   private screenLook(bot: MockBot): Json {
@@ -2706,10 +2680,10 @@ export class MockBridge {
       slots: [
         ...open.slots.map((x, slot) => ({ slot, ...(x.item ? { item: { ...x.item } } : {}), ...(x.kind === 'out' ? { takesNothing: true } : {}), ...(x.kind === 'ghost' ? { ghost: true } : {}) })),
         // The slots of its own inventory come after them; empty ones aren't listed
-        ...own.map((i) => ({ slot: open.slots.length + i.slot, own: true, item: { id: i.id, meta: i.meta, count: i.count, name: i.name } })),
+        ...own.map((i) => ({ slot: open.slots.length + i.slot, own: true, item: stackOf(i) })),
       ],
       ...(open.cursor ? { cursor: { ...open.cursor } } : {}),
-      ...(open.machine ? { controls: this.controlsOf(open.machine, open.panels ?? new Map()) } : {}),
+      ...(open.machine ? { controls: this.controlsOf(open.machine, open.panels) } : {}),
     }
   }
 
@@ -2717,27 +2691,31 @@ export class MockBridge {
    * What a machine's GUI has besides slots: its own controls, a fluid slot per tank, a tab per cover that holds
    * items.
    */
-  private controlsOf(machine: MockMachine, panels: Map<string, number>): Json[] {
+  private controlsOf(machine: MockMachine, panels?: Map<string, number>): Json[] {
     const main = machine.controls?.[0]?.panel ?? machine.name
     return [
       ...(machine.controls ?? []).map((c) => ({ panel: c.panel, key: c.key, kind: c.kind, ...(c.value !== undefined ? { value: c.value } : {}), ...(c.options ? { options: c.options } : {}), ...(c.readOnly ? { readOnly: true } : {}) })),
-      ...(machine.covers ?? []).filter((cv) => cv.slots !== undefined).map((cv) => ({ panel: main, key: `cover_panel_${cv.side}`, kind: 'panel', open: panels.has(`cover_panel_${cv.side}`) })),
+      ...(machine.covers ?? []).filter((cv) => cv.slots !== undefined).map((cv) => ({ panel: main, key: `cover_panel_${cv.side}`, kind: 'panel', open: panels?.has(`cover_panel_${cv.side}`) === true })),
       ...(machine.tanks ?? []).map((t, n) => ({ panel: main, key: `auto_sync:tank:${n}`, kind: 'fluid', ...((t.amount ?? 0) > 0 ? { fluid: t.fluid, name: t.name, amount: t.amount } : { amount: 0 }), capacity: t.capacity, fills: false, drains: true })),
     ]
   }
 
   /**
-   * Finds a control by name: in full (fluidAutoOutput:0) or only the part before the colon (when it is unique); panel
-   * is needed only when the name isn't unique.
+   * Finds a control of the open GUI by name: in full (fluidAutoOutput:0) or only the part before the colon (when it is
+   * unique); panel is needed only when the name isn't unique. own: the machine's record of it, when it has one.
    */
-  private findControl(machine: MockMachine | undefined, panels: Map<string, number>, p: Json): Json {
-    if (!machine) throw new RpcError('bad_request', 'this screen has no controls of that kind (only its slots can be clicked)')
+  private findControl(bot: MockBot, p: Json): { open: Screen; machine: MockMachine; control: Json; own: MockControl | undefined } {
+    const open = this.screens.get(bot.name)
+    if (!open) throw badRequest('no screen is open; open one first')
+    const { machine } = open
+    if (!machine) throw badRequest('this screen has no controls of that kind (only its slots can be clicked)')
     const key = String(p.key ?? '')
     const panel = typeof p.panel === 'string' ? p.panel : undefined
-    const found = this.controlsOf(machine, panels).filter((c) => (panel === undefined || c.panel === panel) && (c.key === key || (String(c.key).includes(':') && String(c.key).slice(0, String(c.key).lastIndexOf(':')) === key)))
-    if (found.length === 0) throw new RpcError('bad_request', `the screen has no control "${key}"${panel !== undefined ? ` in panel "${panel}"` : ''}; screen.look lists them`)
-    if (found.length > 1) throw new RpcError('bad_request', `more than one control is called "${key}": give its full key and its panel`)
-    return found[0]!
+    const found = this.controlsOf(machine, open.panels).filter((c) => (panel === undefined || c.panel === panel) && (c.key === key || /^(.*):/s.exec(String(c.key))?.[1] === key))
+    if (found.length === 0) throw badRequest(`the screen has no control "${key}"${panel !== undefined ? ` in panel "${panel}"` : ''}; screen.look lists them`)
+    if (found.length > 1) throw badRequest(`more than one control is called "${key}": give its full key and its panel`)
+    const [control] = found
+    return { open, machine, control, own: machine.controls?.find((c) => c.key === control.key && c.panel === control.panel) }
   }
 
   /**
@@ -2745,84 +2723,51 @@ export class MockBridge {
    * words.
    */
   private screenPress(bot: MockBot, p: Json): Json {
-    const open = this.screens.get(bot.name)
-    if (!open) throw new RpcError('bad_request', 'no screen is open; open one first')
-    const panels = (open.panels ??= new Map())
-    const control = this.findControl(open.machine, panels, p)
-    const machine = open.machine!
-    const own = machine.controls?.find((c) => c.key === control.key && c.panel === control.panel)
+    const { open, machine, control, own } = this.findControl(bot, p)
+    const key = String(control.key)
     if (control.kind === 'panel') {
       // A cover's tab: once open, its slots come after the machine's own; pressing it again closes it
-      const cover = machine.covers!.find((cv) => `cover_panel_${cv.side}` === control.key)!
-      const at = panels.get(String(control.key))
+      const cover = machine.covers!.find((cv) => `cover_panel_${cv.side}` === key)!
+      const panels = (open.panels ??= new Map())
+      const at = panels.get(key)
       if (at !== undefined) {
         open.slots = open.slots.filter((_, n) => n < at || n >= at + cover.slots!)
-        panels.delete(String(control.key))
+        panels.delete(key)
       } else {
-        panels.set(String(control.key), open.slots.length)
-        const items = (cover.items ??= [])
-        open.slots = [...open.slots, ...Array.from({ length: cover.slots! }, (_, n) => (items[n] ? { kind: 'in' as const, item: items[n]! } : { kind: 'in' as const }))]
+        panels.set(key, open.slots.length)
+        open.slots = [...open.slots, ...slotsWith((cover.items ??= []), cover.slots!)]
       }
     } else if (control.kind === 'fluid') {
       throw new RpcError('invalid', 'the screen did not take that: nothing on the cursor holds or takes a fluid')
     } else if (control.kind === 'button') {
-      ;(machine.pressed ??= []).push(String(control.key))
+      ;(machine.pressed ??= []).push(key)
     } else if (control.kind === 'switch' && own) {
-      if (own.readOnly) throw new RpcError('denied', `the screen only shows "${String(p.key)}"; it does not take a change of it from a player`)
+      refuseReadOnly(own, p)
       own.value = own.value !== true
-      this.afterSwitch(machine, own)
     } else {
-      throw new RpcError('bad_request', `"${String(p.key)}" is not something a click works; set its value instead`)
+      throw badRequest(`"${String(p.key)}" is not something a click works; set its value instead`)
     }
     return this.screenLook(bot)
   }
 
   /** Sets a value: a switch, a number, a text, an option. */
   private screenSet(bot: MockBot, p: Json): Json {
-    const open = this.screens.get(bot.name)
-    if (!open) throw new RpcError('bad_request', 'no screen is open; open one first')
-    const control = this.findControl(open.machine, (open.panels ??= new Map()), p)
-    const machine = open.machine!
-    const own = machine.controls?.find((c) => c.key === control.key && c.panel === control.panel)
+    const { own } = this.findControl(bot, p)
     const value = p.value
-    if (typeof value !== 'boolean' && typeof value !== 'number' && typeof value !== 'string') throw new RpcError('bad_request', 'value must be true/false, a number or a text')
-    if (!own || own.kind === 'button' || own.kind === 'value') throw new RpcError('bad_request', `"${String(p.key)}" is not a value that can be set; press it, or look at what kind it is`)
-    if (own.readOnly) throw new RpcError('denied', `the screen only shows "${String(p.key)}"; it does not take a change of it from a player`)
+    if (typeof value !== 'boolean' && typeof value !== 'number' && typeof value !== 'string') throw badRequest('value must be true/false, a number or a text')
+    if (!own || own.kind === 'button' || own.kind === 'value') throw badRequest(`"${String(p.key)}" is not a value that can be set; press it, or look at what kind it is`)
+    refuseReadOnly(own, p)
     if (own.kind === 'choice') {
-      const pick = (own.options ?? []).find((o) => o.toLowerCase() === String(value).toLowerCase())
-      if (pick === undefined) throw new RpcError('bad_request', `"${String(p.key)}" is one of: [${(own.options ?? []).join(', ')}]`)
+      const options = own.options ?? []
+      const pick = options.find((o) => o.toLowerCase() === String(value).toLowerCase())
+      if (pick === undefined) throw badRequest(`"${String(p.key)}" is one of: [${options.join(', ')}]`)
       own.value = pick
     } else if (own.kind === 'switch') {
-      own.value = typeof value === 'boolean' ? value : typeof value === 'number' ? value !== 0 : value === 'true'
-      this.afterSwitch(machine, own)
-    } else if (own.kind === 'number') {
-      own.value = Number(value)
+      own.value = typeof value === 'string' ? value === 'true' : Boolean(value)
     } else {
-      own.value = String(value)
+      own.value = own.kind === 'number' ? Number(value) : String(value)
     }
     return this.screenLook(bot)
-  }
-
-  /**
-   * What the machine does after a switch changes: with fluid auto output on, the fluid in the tank goes into the tank
-   * of the machine next to it.
-   */
-  private afterSwitch(machine: MockMachine, control: MockControl): void {
-    if (!control.key.startsWith('fluidAutoOutput') || control.value !== true || !machine.autoOutputTo) return
-    const to = machine.autoOutputTo
-    const target = this.machines.find((m) => m.x === to.x && m.y === to.y && m.z === to.z)
-    if (!target) return
-    for (const tank of machine.tanks ?? []) {
-      if (!tank.fluid || !((tank.amount ?? 0) > 0)) continue
-      const into = (target.tanks ??= [{ capacity: 16000 }]).find((t) => t.fluid === tank.fluid || !((t.amount ?? 0) > 0))
-      if (!into) continue
-      into.fluid = tank.fluid
-      if (tank.name !== undefined) into.name = tank.name
-      into.amount = (into.amount ?? 0) + tank.amount!
-      tank.amount = 0
-      delete tank.fluid
-      delete tank.name
-    }
   }
 
   /**
@@ -2836,45 +2781,29 @@ export class MockBridge {
     const right = p.button === 1
     const theirs = open.slots[slot]
     const mine = theirs ? undefined : bot.inventory.find((i) => i.slot === slot - open.slots.length)
-    if (p.shift === true) {
-      if (theirs?.item && theirs.kind !== 'ghost') {
-        putInInventory(bot, theirs.item, theirs.item.count)
+    const there = theirs?.item ?? mine
+    if (theirs?.kind === 'ghost') {
+      // It only displays
+    } else if (p.shift === true) {
+      if (theirs?.item) {
+        putInInventory(bot, theirs.item)
         delete theirs.item
-      } else if (mine) {
+      } else if (mine && putInSlots(open.slots, mine)) {
         // Going into the GUI, "where it belongs": the slots that accept things
-        const target = open.slots.find((x) => x.kind === 'in' && x.item && x.item.id === mine.id && x.item.meta === mine.meta) ?? open.slots.find((x) => x.kind === 'in' && !x.item)
-        if (target) {
-          if (target.item) target.item.count += mine.count
-          else target.item = { id: mine.id, meta: mine.meta, count: mine.count, name: mine.name }
-          mine.count = 0
-        }
+        mine.count = 0
       }
-    } else if (theirs && theirs.kind !== 'ghost') {
-      if (!open.cursor && theirs.item) {
-        const n = right ? Math.ceil(theirs.item.count / 2) : theirs.item.count
-        open.cursor = { ...theirs.item, count: n }
-        theirs.item.count -= n
-        if (theirs.item.count <= 0) delete theirs.item
-      } else if (open.cursor && theirs.kind === 'in' && (!theirs.item || (theirs.item.id === open.cursor.id && theirs.item.meta === open.cursor.meta))) {
-        const n = right ? 1 : open.cursor.count
-        if (theirs.item) theirs.item.count += n
-        else theirs.item = { ...open.cursor, count: n }
-        open.cursor.count -= n
-        if (open.cursor.count <= 0) delete open.cursor
-      }
-    } else if (mine || !theirs) {
-      if (!open.cursor && mine) {
-        const n = right ? Math.ceil(mine.count / 2) : mine.count
-        open.cursor = { id: mine.id, meta: mine.meta, name: mine.name, count: n }
-        mine.count -= n
-      } else if (open.cursor) {
-        const n = right ? 1 : open.cursor.count
-        putInInventory(bot, open.cursor, n)
-        open.cursor.count -= n
-        if (open.cursor.count <= 0) delete open.cursor
-      }
+    } else if (!open.cursor && there) {
+      open.cursor = stackOf(there, right ? Math.ceil(there.count / 2) : there.count)
+      there.count -= open.cursor.count
+    } else if (open.cursor && (!theirs || (theirs.kind === 'in' && (!theirs.item || sameKind(theirs.item)(open.cursor))))) {
+      const n = right ? 1 : open.cursor.count
+      if (theirs) putInSlot(theirs, open.cursor, n)
+      else putInInventory(bot, open.cursor, n)
+      open.cursor.count -= n
+      if (open.cursor.count <= 0) delete open.cursor
     }
-    bot.inventory = bot.inventory.filter((i) => i.count > 0)
+    dropEmpty(bot)
+    if (theirs) clearEmpty([theirs])
     if (open.device) this.runDevice(open.device)
     return this.screenLook(bot)
   }
@@ -2888,71 +2817,42 @@ export class MockBridge {
    * When it doesn't start, the ingredients are taken back and it fails with invalid, with the machine's state in
    * detail (in the real mod's words).
    */
-  private processPlan(
-    bot: MockBot,
-    task: MockTask,
-  ): { machine: MockMachine; recipe: Json; rounds: number; given: { id: string; meta: number | undefined; count: number }[] } | { error: NonNullable<MockTask['error']>; result: Json } {
+  private processPlan(bot: MockBot, task: MockTask): ProcessPlan | Failure {
     const p = task.params
-    const at = positions(p.machine)[0]!
-    const freeSlots = 36 - bot.inventory.length
-    const machine = this.machines.find((m) => m.x === at.x && m.y === at.y && m.z === at.z)
-    if (!machine) {
-      return { error: { code: 'invalid', message: 'that is not a processing machine', detail: { x: at.x, y: at.y, z: at.z } }, result: { put: 0, outputs: [], freeSlots } }
-    }
+    const [at] = positions(p.machine)
+    const machine = findAt(this.machines, at)
+    const refused = (put: number, message: string, detail: Json): Failure => failed('invalid', message, { put, outputs: [], freeSlots: freeSlots(bot) }, detail)
+    if (!machine) return refused(0, 'that is not a processing machine', { ...posOf(at) })
     // How many of each ingredient can really be put in: limited to what is carried
-    const given = ((Array.isArray(p.inputs) ? p.inputs : []) as Json[]).map((want) => {
-      const meta = typeof want.meta === 'number' ? want.meta : undefined
-      const have = bot.inventory.filter((i) => i.id === want.id && (meta === undefined || i.meta === meta)).reduce((n, i) => n + i.count, 0)
-      return { id: String(want.id), meta, count: Math.min(Number(want.count), have) }
-    })
+    const given = listOf(p.inputs).map((want) => ({ id: String(want.id), meta: numberOr(want.meta, undefined), count: Math.min(Number(want.count), total(bot.inventory.filter(matches(want)))) }))
+    const putIn = (kind: Json | Kind): number => total(given.filter((g) => matches(g)(kind as Kind)))
     // The input slots are occupied by something else (molds the owner left there) and what is to be put in doesn't
     // fit: nothing can be put in
     const inside = machine.inputs ?? []
-    const fresh = given.filter((g) => g.count > 0 && !inside.some((i) => i.id === g.id && (g.meta === undefined || i.meta === g.meta))).length
-    const put = inside.length + fresh > machine.inputSlots ? 0 : given.reduce((n, g) => n + g.count, 0)
-    if (put <= 0) {
-      return {
-        error: { code: 'invalid', message: 'the machine took none of the inputs: they are not in the inventory, or its input slots are occupied', detail: describeMachine(machine) },
-        result: { put: 0, outputs: [], freeSlots },
-      }
-    }
-    // Processing whose product is a fluid (a fluid extractor melting steel plates into molten steel): no item comes
-    // out, and what is in the tank changes
-    const melted = (machine.melts ?? []).find((m) => given.some((g) => g.count > 0 && g.id === m.id && (g.meta === undefined || g.meta === m.meta)))
-    if (melted && machine.storedEU > 0 && machine.switchedOff !== true && machine.active !== true) {
-      const rounds = given.filter((g) => g.id === melted.id && (g.meta === undefined || g.meta === melted.meta)).reduce((n, g) => n + g.count, 0)
-      return { machine, recipe: { inputs: [{ id: melted.id, meta: melted.meta, count: 1 }], outputs: [], melts: melted }, rounds, given }
-    }
+    const fresh = given.filter((g) => g.count > 0 && !inside.some(matches(g))).length
+    const put = inside.length + fresh > machine.inputSlots ? 0 : total(given)
+    if (put <= 0) return refused(0, 'the machine took none of the inputs: they are not in the inventory, or its input slots are occupied', describeMachine(machine))
+    const runs = machine.storedEU > 0 && machine.switchedOff !== true && machine.active !== true
     // A programmed circuit needn't be carried: the circuit parameter sets it directly, like a player clicking the
     // circuit slot in the machine's GUI (and it is changed back when done)
-    const circuit = typeof p.circuit === 'number' ? p.circuit : undefined
-    const has = (need: Json): number =>
-      need.id === 'gregtech:gt.integrated_circuit' && circuit !== undefined && need.meta === circuit
-        ? 1
-        : given.filter((g) => g.id === need.id && (g.meta === undefined || g.meta === need.meta)).reduce((n, g) => n + g.count, 0) +
-          // A mold that is already in the machine needn't be put in again
-          (need.notConsumed === true ? inside.filter((i) => i.id === need.id && i.meta === need.meta).reduce((n, i) => n + i.count, 0) : 0)
+    const has = (need: Json): number => {
+      if (need.id === 'gregtech:gt.integrated_circuit' && typeof p.circuit === 'number' && need.meta === p.circuit) return 1
+      // A mold that is already in the machine needn't be put in again
+      return putIn(need) + (need.notConsumed === true ? total(inside.filter((i) => i.id === need.id && i.meta === need.meta)) : 0)
+    }
     const recipe = this.recipeBook
       .flatMap((e) => e.machines ?? [])
       .find(
         (r) =>
           r.machine === machine.recipes &&
           TIERS.indexOf(String(r.tier)) <= TIERS.indexOf(machine.tier) &&
-          !(Array.isArray(r.fluidInputs) && r.fluidInputs.length > 0) &&
-          ((r.inputs ?? []) as Json[]).every((need) => has(need) >= Math.max(1, Number(need.count))),
+          listOf(r.fluidInputs).length === 0 &&
+          listOf(r.inputs).every((need) => has(need) >= Math.max(1, Number(need.count))),
       )
-    if (machine.storedEU <= 0 || machine.switchedOff === true || machine.active === true || !recipe) {
-      return {
-        error: {
-          code: 'invalid',
-          message:
-            'the machine did not start: it may lack power, a programmed circuit or a fluid, or these inputs are not a recipe it runs. The inputs are back in the inventory.',
-          detail: describeMachine(machine),
-        },
-        result: { put, outputs: [], freeSlots },
-      }
+    if (!runs || !recipe) {
+      return refused(put, 'the machine did not start: it may lack power, a programmed circuit or a fluid, or these inputs are not a recipe it runs. The inputs are back in the inventory.', describeMachine(machine))
     }
-    const consumed = ((recipe.inputs ?? []) as Json[]).filter((need) => need.notConsumed !== true)
+    const consumed = listOf(recipe.inputs).filter((need) => need.notConsumed !== true)
     const rounds = Math.min(...consumed.map((need) => Math.floor(has(need) / Number(need.count))))
     return { machine, recipe, rounds, given }
   }
@@ -2961,75 +2861,25 @@ export class MockBridge {
    * When the process task is done: the ingredients are used up and the products go into the inventory; circuits and
    * molds that weren't consumed and leftover ingredients are "taken back" too and count in outputs.
    */
-  private process(bot: MockBot, task: MockTask): { result: Json; error?: NonNullable<MockTask['error']> } {
+  private process(bot: MockBot, task: MockTask): Outcome {
     const plan = this.processPlan(bot, task)
     if ('error' in plan) return plan
-    const put = plan.given.reduce((n, g) => n + g.count, 0)
-    if (task.params.leave === true) return { result: this.processAndLeave(bot, task, plan, put) }
-    const outputs: Json[] = []
+    const { rounds } = plan
+    const put = total(plan.given)
     // What the machine recorded itself: how many rounds it finished and what it made in all (which the real body
     // reads by watching the machine run)
-    const made: Json[] = []
-    // Item auto output is on: the products went into the container at the output side, and none stay in the output
-    // slots
-    const away = plan.machine.itemAutoOutput
-    const into = away ? this.containers.find((c) => c.x === away.to.x && c.y === away.to.y && c.z === away.to.z) : undefined
-    for (const out of (plan.recipe.outputs ?? []) as Json[]) {
-      const item = { id: String(out.id), meta: Number(out.meta ?? 0), name: String(out.name ?? out.id), count: Number(out.count) * plan.rounds }
-      made.push(item)
-      if (away) {
-        const stack = into?.items.find((i) => i.id === item.id && i.meta === item.meta)
-        if (stack) stack.count += item.count
-        else into?.items.push({ ...item })
-        continue
-      }
-      putInInventory(bot, item, item.count)
-      outputs.push(item)
-    }
-    const watched = plan.rounds > 0 && made.length > 0 ? { rounds: plan.rounds, made } : {}
-    for (const need of (plan.recipe.inputs ?? []) as Json[]) {
-      const fits = (i: { id: string; meta: number }) => i.id === need.id && i.meta === Number(need.meta ?? 0)
-      const g = plan.given.find((x) => x.id === need.id && (x.meta === undefined || x.meta === need.meta))
-      const used = need.notConsumed === true ? 0 : Number(need.count) * plan.rounds
-      takeItems(bot.inventory, fits, used)
-      // What was put in and not used is taken back unchanged when done
-      const back = (g?.count ?? 0) - used
-      if (back > 0) outputs.push({ id: String(need.id), meta: Number(need.meta ?? 0), name: String(need.name ?? need.id), count: back })
-    }
-    bot.inventory = bot.inventory.filter((i) => i.count > 0)
-    const melts = plan.recipe.melts as { fluid: string; name: string; mb: number } | undefined
-    if (melts && outputs.length === 0) {
-      // There is no item to take and what is in the tank changed: that counts as done, and the result has note and
-      // fluids (what is in the tank now), like the real body
-      const tanks = (plan.machine.tanks ??= [{ capacity: 16000 }])
-      const tank = tanks.find((t) => t.fluid === melts.fluid) ?? tanks.find((t) => !((t.amount ?? 0) > 0)) ?? tanks[0]!
-      tank.fluid = melts.fluid
-      tank.name = melts.name
-      tank.amount = (tank.amount ?? 0) + melts.mb * plan.rounds
-      return {
-        result: {
-          put,
-          outputs,
-          freeSlots: 36 - bot.inventory.length,
-          note: 'the machine ran and gave no item: what it made is a fluid, which stays in its tank (fluids shows what is there now)',
-          fluids: tanks.map((t) => ((t.amount ?? 0) > 0 ? { ...t } : { amount: 0, capacity: t.capacity })),
-        },
-      }
-    }
-    if (away) {
-      return {
-        result: {
-          put,
-          outputs,
-          ...watched,
-          ...(into ? { elsewhere: [{ ...away.to, side: away.side, items: made }] } : {}),
-          autoOutput: { items: true, fluids: false, side: away.side, to: away.to },
-          note: 'the machine ran and made things, but none were left in it to take out: something moved them on while it worked (its auto-output, a cover or a pipe). elsewhere lists the containers around it that gained them; what is not there went further than can be seen from the machine',
-          freeSlots: 36 - bot.inventory.length,
-        },
-      }
-    }
-    return { result: { put, outputs, ...watched, freeSlots: 36 - bot.inventory.length } }
+    const made = listOf(plan.recipe.outputs).map((out) => recipeItem(out, Number(out.count) * rounds))
+    const inputs = listOf(plan.recipe.inputs).map((need) => {
+      const loaded = plan.given.find((g) => matches(g)(need as Kind & Json))?.count ?? 0
+      const used = need.notConsumed === true ? 0 : Number(need.count) * rounds
+      return { loaded, used, left: recipeItem(need, loaded - used) }
+    })
+    if (task.params.leave === true) return { result: this.processAndLeave(bot, task, plan, put, made, inputs) }
+    for (const item of made) putInInventory(bot, item)
+    for (const { left, used } of inputs) spend(bot, sameKind(left), used)
+    // What was put in and not used is taken back unchanged when done
+    const outputs = [...made, ...inputs.map((i) => i.left).filter((i) => i.count > 0)]
+    return { result: { put, outputs, freeSlots: freeSlots(bot), ...(rounds > 0 && made.length > 0 ? { rounds, made } : {}) } }
   }
 
   /**
@@ -3039,35 +2889,24 @@ export class MockBridge {
    * machine in the result is the state at the moment it started (1 second into the first round); no time passes for
    * the machines here, so it is done whenever someone comes to fetch it.
    */
-  private processAndLeave(bot: MockBot, task: MockTask, plan: { machine: MockMachine; recipe: Json; rounds: number; given: { id: string; meta: number | undefined; count: number }[] }, put: number): Json {
-    const m = plan.machine
-    const into = (box: { id: string; meta: number; count: number; name: string }[], item: { id: string; meta: number; name: string }, count: number): void => {
-      const stack = box.find((i) => i.id === item.id && i.meta === item.meta)
-      if (stack) stack.count += count
-      else box.push({ id: item.id, meta: item.meta, name: item.name, count })
-    }
-    for (const out of (plan.recipe.outputs ?? []) as Json[]) into((m.outputs ??= []), { id: String(out.id), meta: Number(out.meta ?? 0), name: String(out.name ?? out.id) }, Number(out.count) * plan.rounds)
-    for (const need of (plan.recipe.inputs ?? []) as Json[]) {
-      const fits = (i: { id: string; meta: number }) => i.id === need.id && i.meta === Number(need.meta ?? 0)
-      const g = plan.given.find((x) => x.id === need.id && (x.meta === undefined || x.meta === need.meta))
-      const used = need.notConsumed === true ? 0 : Number(need.count) * plan.rounds
+  private processAndLeave(bot: MockBot, task: MockTask, { machine: m, recipe }: ProcessPlan, put: number, made: MockStack[], inputs: { loaded: number; left: MockStack }[]): Json {
+    for (const item of made) addTo((m.outputs ??= []), item)
+    for (const { loaded, left } of inputs) {
       // Everything put in has left the inventory; what wasn't used stays in the input slots
-      takeItems(bot.inventory, fits, g?.count ?? 0)
-      const stays = (g?.count ?? 0) - used
-      if (stays > 0) into((m.inputs ??= []), { id: String(need.id), meta: Number(need.meta ?? 0), name: String(need.name ?? need.id) }, stays)
+      spend(bot, sameKind(left), loaded)
+      if (left.count > 0) addTo((m.inputs ??= []), left)
     }
-    bot.inventory = bot.inventory.filter((i) => i.count > 0)
     const was = m.circuit ?? 0
-    const circuit = typeof task.params.circuit === 'number' ? task.params.circuit : undefined
-    if (circuit !== undefined) m.circuit = circuit
-    const ticks = Math.round(Number(plan.recipe.seconds ?? 0) * 20)
+    const now = numberOr(task.params.circuit, undefined)
+    if (now !== undefined) m.circuit = now
+    const ticks = Math.round(Number(recipe.seconds ?? 0) * 20)
     return {
       put,
       left: true,
       note: 'the machine has started and the task ended without waiting for it. What it makes stays in it until it is taken out (withdraw with the machine as the container); what was put in and is not used up, such as a mould, stays in it too',
       machine: { ...describeMachine(m), active: true, ...(ticks > 0 ? { progress: Math.min(20, ticks), maxProgress: ticks } : {}) },
-      ...(circuit !== undefined ? { circuit: { now: circuit, was } } : {}),
-      freeSlots: 36 - bot.inventory.length,
+      ...(now !== undefined ? { circuit: { now, was } } : {}),
+      freeSlots: freeSlots(bot),
     }
   }
 
@@ -3078,71 +2917,47 @@ export class MockBridge {
    * handle, which blocks matter, what may be dug.
    */
   private blueprintPlan(p: Json): BlueprintPlan {
-    const name = blueprintName(p.name)
-    const file = this.blueprints.get(name)
-    if (!file) throw new RpcError('bad_request', `there is no blueprint named "${name}"; blueprint.list shows the ones there are`)
-    if ('error' in file) throw new RpcError('bad_request', `blueprint "${name}": ${file.error}`)
-    const ox = this.num(p, 'x')
-    const oy = this.num(p, 'y')
-    const oz = this.num(p, 'z')
+    const blueprint = this.blueprintFile(p.name)
+    const { size } = blueprint
+    const origin = position(p)
+    const far = { x: origin.x + size.x - 1, y: origin.y + size.y - 1, z: origin.z + size.z - 1 }
     const range = (a: string, b: string, lo: number, hi: number): [number, number] => {
       if (p[a] === undefined && p[b] === undefined) return [lo, hi]
-      if (p[a] === undefined || p[b] === undefined) throw new RpcError('bad_request', `${a} and ${b} go together`)
-      const u = this.num(p, a)
-      const v = this.num(p, b)
-      return [Math.max(lo, Math.min(u, v)), Math.min(hi, Math.max(u, v))]
+      if (p[a] === undefined || p[b] === undefined) throw badRequest(`${a} and ${b} go together`)
+      const [least, most] = span(p, a, b)
+      return [Math.max(lo, least), Math.min(hi, most)]
     }
-    const [x1, x2] = range('x1', 'x2', ox, ox + file.size.x - 1)
-    const [y1, y2] = range('y1', 'y2', Math.max(0, oy), Math.min(255, oy + file.size.y - 1))
-    const [z1, z2] = range('z1', 'z2', oz, oz + file.size.z - 1)
+    const [x1, x2] = range('x1', 'x2', origin.x, far.x)
+    const [y1, y2] = range('y1', 'y2', Math.max(0, origin.y), Math.min(255, far.y))
+    const [z1, z2] = range('z1', 'z2', origin.z, far.z)
     if (x1 > x2 || y1 > y2 || z1 > z2) {
-      throw new RpcError(
-        'bad_request',
-        `the given range does not touch the blueprint, which set down there spans x ${ox}..${ox + file.size.x - 1}, y ${oy}..${oy + file.size.y - 1}, z ${oz}..${oz + file.size.z - 1}`,
-      )
+      throw badRequest(`the given range does not touch the blueprint, which set down there spans x ${origin.x}..${far.x}, y ${origin.y}..${far.y}, z ${origin.z}..${far.z}`)
     }
-    const ids = (key: string): string[] | undefined => {
+    const ids = (key: string): Set<string> | undefined => {
       if (p[key] === undefined) return undefined
-      if (!Array.isArray(p[key])) throw new RpcError('bad_request', `${key} must be a list of block ids`)
-      return (p[key] as unknown[]).map(String)
+      if (!Array.isArray(p[key])) throw badRequest(`${key} must be a list of block ids`)
+      return new Set(p[key].map(String))
     }
-    const only = ids('only')
-    const clear = ids('clear') ?? []
-    return {
-      blueprint: file,
-      ox,
-      oy,
-      oz,
-      x1,
-      y1,
-      z1,
-      x2,
-      y2,
-      z2,
-      ...(only ? { only: new Set(only) } : {}),
-      skip: new Set(ids('skip') ?? []),
-      clear: new Set(clear.filter((id) => id !== 'natural' && id !== 'plants')),
-      clearNatural: clear.includes('natural'),
-      clearPlants: clear.includes('plants'),
-    }
+    return { blueprint, origin, from: { x: x1, y: y1, z: z1 }, to: { x: x2, y: y2, z: z2 }, only: ids('only'), clear: ids('clear') ?? new Set(), skip: ids('skip') ?? new Set() }
   }
 
   /**
-   * What the blueprint wants in this cell of the world: an index into kinds (0 is "should be empty"); undefined means
-   * that the blueprint doesn't care about it.
+   * The cells of the world the blueprint cares about, layer by layer: what it wants there (an index into kinds, 0 is
+   * "should be empty"), what is there, and whether that is already the right block.
    */
-  private blueprintWant(plan: BlueprintPlan, x: number, y: number, z: number): number | undefined {
-    const b = plan.blueprint
-    const index = b.cells[x - plan.ox + ((y - plan.oy) * b.size.z + (z - plan.oz)) * b.size.x]!
-    if (index === 0) return plan.only ? undefined : 0
-    const id = b.kinds[index]!.id
-    if ((plan.only && !plan.only.has(id)) || plan.skip.has(id)) return undefined
-    return index
-  }
-
-  /** Whether clear allows digging this kind of block when it is in the way. */
-  private blueprintMayRemove(plan: BlueprintPlan, id: string): boolean {
-    return plan.clear.has(id) || (plan.clearNatural && NATURAL_BLOCKS.has(id)) || (plan.clearPlants && PLANT_BLOCKS.has(id))
+  private *planCells({ blueprint: b, origin, from, to, only, skip }: BlueprintPlan): Generator<{ at: BlockPos; want: number; kind: MockBlueprint['kinds'][number]; block: Json; right: boolean }> {
+    for (let y = from.y; y <= to.y; y++) {
+      for (let x = from.x; x <= to.x; x++) {
+        for (let z = from.z; z <= to.z; z++) {
+          const want = b.cells[x - origin.x + ((y - origin.y) * b.size.z + (z - origin.z)) * b.size.x]
+          const kind = b.kinds[want]
+          if (want === 0 ? only : (only && !only.has(kind.id)) || skip.has(kind.id)) continue
+          const at = { x, y, z }
+          const block = this.blockAt(at)
+          yield { at, want, kind, block, right: want !== 0 && sameKind(kind)(block as Json & Kind) }
+        }
+      }
+    }
   }
 
   /**
@@ -3150,13 +2965,7 @@ export class MockBridge {
    * blueprint.check.
    */
   private surveyBlueprint(plan: BlueprintPlan, bot: MockBot | undefined, layers: boolean): Json {
-    const kinds = plan.blueprint.kinds
-    let cells = 0
-    let done = 0
-    let toPlace = 0
-    let byHand = 0
-    let blocked = 0
-    let extra = 0
+    const { kinds } = plan.blueprint
     let unloaded = 0
     let willRemove = 0
     const need = new Array<number>(kinds.length).fill(0)
@@ -3164,93 +2973,75 @@ export class MockBridge {
     type Tally = { id: string; name: string; count: number; removable: number; holdsData: number }
     const blockedBy = new Map<string, Tally>()
     const extras = new Map<string, Tally>()
-    const tally = (into: Map<string, Tally>, block: Json, removable: boolean): boolean => {
+    /** Counts what is in the way; true when it will be dug. */
+    const tally = (into: Map<string, Tally>, block: Json): boolean => {
       const id = String(block.id)
       const t = into.get(id) ?? { id, name: String(block.name), count: 0, removable: 0, holdsData: 0 }
       into.set(id, t)
       t.count++
       // Nobody touches blocks with data, even when clear names them
+      const goes = mayRemove(plan, block)
       if (block.tileEntity === true) t.holdsData++
-      else if (removable) t.removable++
-      return removable && block.tileEntity !== true
-    }
-    const perLayer: number[][] = []
-    for (let y = plan.y1; y <= plan.y2; y++) {
-      const row = [y, 0, 0, 0, 0, 0] // [y, blocks of the blueprint, done, toPlace, blocked, extra]
-      for (let x = plan.x1; x <= plan.x2; x++) {
-        for (let z = plan.z1; z <= plan.z2; z++) {
-          const want = this.blueprintWant(plan, x, y, z)
-          if (want === undefined) continue
-          if (want !== 0) row[1]!++
-          const block = this.blockAt(x, y, z)
-          if (block.loaded === false) {
-            unloaded++
-          } else if (want === 0) {
-            if (block.air === true) continue
-            row[5]!++
-            if (tally(extras, block, this.blueprintMayRemove(plan, String(block.id)))) willRemove++
-          } else if (block.id === kinds[want]!.id && block.meta === kinds[want]!.meta) {
-            row[2]!++
-          } else if (block.air === true) {
-            if (kinds[want]!.byHand === undefined) {
-              row[3]!++
-              need[want]!++
-            } else {
-              byHand++
-              hand[want]!++
-            }
-          } else {
-            row[4]!++
-            if (tally(blockedBy, block, this.blueprintMayRemove(plan, String(block.id)))) {
-              willRemove++
-              // Once dug, this cell has to be placed too
-              if (kinds[want]!.byHand === undefined) need[want]!++
-            }
-          }
-        }
+      if (goes) {
+        t.removable++
+        willRemove++
       }
-      cells += row[1]!
-      done += row[2]!
-      toPlace += row[3]!
-      blocked += row[4]!
-      extra += row[5]!
-      if (row[1]! > 0 || row[5]! > 0) perLayer.push(row)
+      return goes
     }
+    const rows = new Map<number, number[]>() // y → [y, blocks of the blueprint, done, toPlace, blocked, extra]
+    for (const { at, want, kind, block, right } of this.planCells(plan)) {
+      const row = rows.get(at.y) ?? [at.y, 0, 0, 0, 0, 0]
+      rows.set(at.y, row)
+      if (want !== 0) row[1]++
+      if (block.loaded === false) {
+        unloaded++
+      } else if (want === 0) {
+        if (block.air === true) continue
+        row[5]++
+        tally(extras, block)
+      } else if (right) {
+        row[2]++
+      } else if (block.air !== true) {
+        row[4]++
+        // Once dug, this cell has to be placed too
+        if (tally(blockedBy, block) && kind.byHand === undefined) need[want]++
+      } else if (kind.byHand === undefined) {
+        row[3]++
+        need[want]++
+      } else {
+        hand[want]++
+      }
+    }
+    const perLayer = [...rows.values()].filter((row) => row[1] > 0 || row[5] > 0)
+    const [cells, done, toPlace, blocked, extra] = [1, 2, 3, 4, 5].map((n) => perLayer.reduce((sum, row) => sum + row[n], 0))
 
     const byCount = (counts: number[]) =>
       kinds
-        .map((k, i) => ({ k, n: counts[i]! }))
-        .filter((e) => e.n > 0)
-        .sort((a, b) => b.n - a.n)
+        .map((k, i) => ({ ...k, count: counts[i] }))
+        .filter((e) => e.count > 0)
+        .sort((a, b) => b.count - a.count)
         .slice(0, BLUEPRINT_LIST_LIMIT)
     const tallies = (map: Map<string, Tally>) =>
       [...map.values()]
         .sort((a, b) => b.count - a.count)
         .slice(0, BLUEPRINT_LIST_LIMIT)
-        .map((t) => ({
-          id: t.id,
-          name: t.name,
-          count: t.count,
-          removable: t.removable,
-          ...(t.holdsData > 0 ? { holdsData: t.holdsData } : {}),
-          ...(NATURAL_BLOCKS.has(t.id) ? { natural: true } : {}),
-        }))
-    const byHandBlocks = byCount(hand).map(({ k, n }) => ({ id: k.id, meta: k.meta, name: k.name, count: n, why: k.byHand }))
+        .map(({ holdsData, ...t }) => ({ ...t, ...(holdsData > 0 ? { holdsData } : {}), ...(NATURAL_BLOCKS.has(t.id) ? { natural: true } : {}) }))
+    const byHandBlocks = byCount(hand).map(({ byHand: why, ...k }) => ({ ...k, why }))
     return {
       name: plan.blueprint.name,
-      origin: { x: plan.ox, y: plan.oy, z: plan.oz },
-      box: { x1: plan.x1, y1: plan.y1, z1: plan.z1, x2: plan.x2, y2: plan.y2, z2: plan.z2 },
+      origin: plan.origin,
+      box: { x1: plan.from.x, y1: plan.from.y, z1: plan.from.z, x2: plan.to.x, y2: plan.to.y, z2: plan.to.z },
       cells,
       done,
       toPlace,
-      byHand,
+      byHand: hand.reduce((a, b) => a + b, 0),
       blocked,
       extra,
       willRemove,
       // left out when 0
       ...(unloaded > 0 ? { unloaded } : {}),
       // have only when a bot is given
-      materials: byCount(need).map(({ k, n }) => ({ id: k.id, meta: k.meta, name: k.name, need: n, ...(bot ? { have: carried(bot, k) } : {}) })),
+      materials: byCount(need).map((k) => ({ id: k.id, meta: k.meta, name: k.name, need: k.count, ...(bot ? { have: total(bot.inventory.filter(sameKind(k))) } : {}) })),
       ...(byHandBlocks.length > 0 ? { byHandBlocks } : {}),
       ...(blockedBy.size > 0 ? { blockedBy: tallies(blockedBy) } : {}),
       ...(extras.size > 0 ? { extraBlocks: tallies(extras) } : {}),
@@ -3266,77 +3057,42 @@ export class MockBridge {
    * now in the result comes from comparing once more afterwards. (Out of reach, no tool and a full inventory aren't
    * simulated here.)
    */
-  private buildBlueprint(bot: MockBot, task: MockTask): { result: Json; error?: NonNullable<MockTask['error']> } {
+  private buildBlueprint(bot: MockBot, task: MockTask): Outcome {
     const plan = this.blueprintPlan(task.params)
-    const kinds = plan.blueprint.kinds
-    const supply = positions(task.params.supply)
-      .map((at) => this.containers.find((c) => c.x === at.x && c.y === at.y && c.z === at.z))
-      .filter((c): c is MockContainer => c !== undefined)
+    const { kinds } = plan.blueprint
+    const supply = positions(task.params.supply).flatMap((at) => findAt(this.containers, at) ?? [])
     let removed = 0
     let placed = 0
     const starved = new Array<number>(kinds.length).fill(0)
-    for (let y = plan.y2; y >= plan.y1; y--) {
-      for (let x = plan.x1; x <= plan.x2; x++) {
-        for (let z = plan.z1; z <= plan.z2; z++) {
-          const want = this.blueprintWant(plan, x, y, z)
-          const block = this.blockAt(x, y, z)
-          if (want === undefined || block.loaded === false || block.air === true || block.tileEntity === true) continue
-          if (want !== 0 && block.id === kinds[want]!.id && block.meta === kinds[want]!.meta) continue
-          if (!this.blueprintMayRemove(plan, String(block.id))) continue
-          this.changedBlocks.set(`${x},${y},${z}`, null)
-          removed++
-        }
+    for (const { at, block, right } of this.planCells(plan)) {
+      if (block.loaded === false || block.air === true || right || !mayRemove(plan, block)) continue
+      this.changedBlocks.set(cellKey(at), null)
+      removed++
+    }
+    for (const { at, want, kind, block } of this.planCells(plan)) {
+      if (want === 0 || kind.byHand !== undefined || block.air !== true) continue
+      if ([bot.inventory, ...supply.map((box) => box.items)].some((items) => takeItems(items, sameKind(kind), 1).length > 0)) {
+        this.changedBlocks.set(cellKey(at), { id: kind.id, meta: kind.meta, name: kind.name })
+        placed++
+      } else {
+        starved[want]++
       }
     }
-    for (let y = plan.y1; y <= plan.y2; y++) {
-      for (let x = plan.x1; x <= plan.x2; x++) {
-        for (let z = plan.z1; z <= plan.z2; z++) {
-          const want = this.blueprintWant(plan, x, y, z)
-          if (!want || kinds[want]!.byHand !== undefined || this.blockAt(x, y, z).air !== true) continue
-          const kind = kinds[want]!
-          if (takeOne(bot.inventory, kind) || supply.some((box) => takeOne(box.items, kind))) {
-            this.changedBlocks.set(`${x},${y},${z}`, { id: kind.id, meta: kind.meta, name: kind.name })
-            placed++
-          } else {
-            starved[want]!++
-          }
-        }
-      }
-    }
-    bot.inventory = bot.inventory.filter((i) => i.count > 0)
+    dropEmpty(bot)
     for (const box of supply) box.items = box.items.filter((i) => i.count > 0)
 
-    const now = this.surveyBlueprint(plan, bot, false)
-    const result: Json = { removed, placed, freeSlots: 36 - bot.inventory.length, now: {} }
-    for (const key of ['cells', 'done', 'toPlace', 'byHand', 'blocked', 'extra', 'unloaded']) {
-      if (now[key] !== undefined) (result.now as Json)[key] = now[key]
+    const survey = this.surveyBlueprint(plan, bot, false)
+    const pick = (keys: string[], of: (v: unknown) => unknown = (v) => v): Json => Object.fromEntries(keys.filter((k) => survey[k] !== undefined).map((k) => [k, of(survey[k])]))
+    const result = {
+      removed,
+      placed,
+      freeSlots: freeSlots(bot),
+      now: pick(['cells', 'done', 'toPlace', 'byHand', 'blocked', 'extra', 'unloaded']),
+      ...pick(['materials', 'byHandBlocks', 'blockedBy', 'extraBlocks'], (v) => (v as unknown[]).slice(0, BLUEPRINT_SUMMARY_LIMIT)),
     }
-    for (const key of ['materials', 'byHandBlocks', 'blockedBy', 'extraBlocks']) {
-      if (Array.isArray(now[key])) result[key] = (now[key] as unknown[]).slice(0, BLUEPRINT_SUMMARY_LIMIT)
-    }
-    const missing = starved.map((count, i) => ({ id: kinds[i]!.id, meta: kinds[i]!.meta, name: kinds[i]!.name, count })).filter((m) => m.count > 0)
+    const missing = kinds.map((k, i) => ({ id: k.id, meta: k.meta, name: k.name, count: starved[i] })).filter((m) => m.count > 0)
     if (missing.length === 0) return { result }
-    const total = missing.reduce((n, m) => n + m.count, 0)
-    return {
-      result,
-      error: {
-        code: 'no_material',
-        message: `${total} blocks were left unplaced for want of material${supply.length === 0 ? '; no supply container was given' : ''}`,
-        detail: { missing },
-      },
-    }
-  }
-
-  /**
-   * Going offline or dying: the current task fails with interrupted. (Going offline, a task stays in the save;
-   * simplified here to ending it directly.)
-   */
-  private interrupt(bot: MockBot, message: string): void {
-    if (!bot.task) return
-    const task = bot.task
-    bot.task = null
-    this.markRunning(bot, task)
-    this.finalize(bot, task, 'failed', { error: { code: 'interrupted', message } })
+    return failed('no_material', `${total(missing)} blocks were left unplaced for want of material${supply.length === 0 ? '; no supply container was given' : ''}`, result, { missing })
   }
 }
 
@@ -3357,20 +3113,14 @@ export function sampleResult(task: MockTask): Json {
       return { removed: 120, placed: 0, freeSlots: 12, clearedDownTo: Math.min(Number(p.y1 ?? 0), Number(p.y2 ?? 0)) }
     case 'fill':
       // From which item the blocks were placed (the real body goes by the stack in hand while placing)
-      return { removed: 0, placed: 64, ...(typeof p.item === 'string' ? { placedItems: [{ id: p.item, meta: typeof p.meta === 'number' ? p.meta : 0, count: 64 }] } : {}), freeSlots: 30 }
+      return { removed: 0, placed: 64, ...(typeof p.item === 'string' ? { placedItems: [{ id: p.item, meta: numberOr(p.meta, 0), count: 64 }] } : {}), freeSlots: 30 }
     case 'place': {
-      const kinds = new Map<string, { id: string; meta: number; count: number }>()
-      for (const b of (Array.isArray(p.blocks) ? p.blocks : []) as Json[]) {
-        const key = `${String(b.item)}/${typeof b.meta === 'number' ? b.meta : 0}`
-        const kind = kinds.get(key) ?? { id: String(b.item), meta: typeof b.meta === 'number' ? b.meta : 0, count: 0 }
-        kind.count++
-        kinds.set(key, kind)
-      }
-      const placed = [...kinds.values()].reduce((n, k) => n + k.count, 0)
-      return { removed: 0, placed, ...(placed > 0 ? { placedItems: [...kinds.values()] } : {}), freeSlots: 30 }
+      const blocks = listOf(p.blocks)
+      const placedItems = [...Map.groupBy(blocks, (b) => `${String(b.item)}/${numberOr(b.meta, 0)}`).values()].map((same) => ({ id: String(same[0].item), meta: numberOr(same[0].meta, 0), count: same.length }))
+      return { removed: 0, placed: blocks.length, ...(blocks.length > 0 ? { placedItems } : {}), freeSlots: 30 }
     }
     case 'dig':
-      return { removed: Array.isArray(p.blocks) ? p.blocks.length : 0, placed: 0, freeSlots: 28 }
+      return { removed: listOf(p.blocks).length, placed: 0, freeSlots: 28 }
     case 'deposit':
       return { moved: 64, freeSlots: 30 }
     case 'haul':
@@ -3378,7 +3128,7 @@ export function sampleResult(task: MockTask): Json {
     case 'collect':
       return { pickedUpStacks: 2 }
     case 'give':
-      return { dropped: (Array.isArray(p.items) ? (p.items as Json[]) : []).reduce((n, i) => n + (typeof i.count === 'number' ? i.count : 1), 0) }
+      return { dropped: listOf(p.items).reduce((n, i) => n + numberOr(i.count, 1), 0) }
     case 'goto':
       return { block: { x: Number(p.x ?? 0), y: Number(p.y ?? 64), z: Number(p.z ?? 0) } }
     case 'home':
@@ -3402,9 +3152,7 @@ export const NO_REPLY = Symbol('no-reply')
 /** What a machine looks like in world.machines, which is also the detail when a process task fails. */
 function describeMachine(m: MockMachine): Json {
   return {
-    x: m.x,
-    y: m.y,
-    z: m.z,
+    ...posOf(m),
     name: m.name,
     recipes: m.recipes,
     tier: m.tier,
@@ -3413,7 +3161,6 @@ function describeMachine(m: MockMachine): Json {
     storedEU: m.storedEU,
     inputVoltage: m.inputVoltage,
     ...(m.switchedOff ? { switchedOff: true } : {}),
-    ...(m.itemAutoOutput ? { autoOutput: { items: true, fluids: false, side: m.itemAutoOutput.side, to: m.itemAutoOutput.to } } : {}),
     ...(m.id !== undefined ? { id: m.id, meta: m.meta ?? 0 } : {}),
     ...(m.recipeKey !== undefined ? { recipeKey: m.recipeKey } : {}),
     ...(m.more ?? {}),
@@ -3430,107 +3177,52 @@ function describeMachine(m: MockMachine): Json {
  * so what he can do now is 43, 4a and the UUID quest, while 47 is still locked.
  */
 export function defaultQuestBook(): MockQuest[] {
-  const GT = 'gregtech:gt.metaitem.01'
+  const STONE_AGE = 'Tier 0 - Stone Age'
+  const STEAM = 'Tier 0.5 - Steam'
+  const quest = (id: string, line: string, name: string, description: string, requires: string[], tasks: Json[], rewards: Json[]): MockQuest => ({ id, name, line, description, requires, tasks, rewards })
+  const coins = (count: number): Json => ({ type: 'item', items: [{ id: GT_ITEM, meta: 32000, count, name: 'Copper Coin' }] })
   return [
-    {
-      id: '1',
-      name: 'The Beginning',
-      line: 'Tier 0 - Stone Age',
-      description: 'Welcome to GregTech: New Horizons! Punch a tree to get some wood.',
-      requires: [],
-      tasks: [{ type: 'retrieval', consumed: false, items: [{ id: 'minecraft:log', count: 4, name: 'Oak Wood', ore: 'logWood' }] }],
-      rewards: [{ type: 'item', items: [{ id: 'minecraft:apple', meta: 0, count: 4, name: 'Apple' }] }],
-    },
-    {
-      id: '2',
-      name: 'Tools of the Trade',
-      line: 'Tier 0 - Stone Age',
-      description: 'Vanilla tools do not work here. Build a Tinkers Construct pickaxe.',
-      requires: ['1'],
-      tasks: [{ type: 'crafting', items: [{ id: 'TConstruct:pickaxe', count: 1, name: 'Pickaxe' }] }],
-      rewards: [{ type: 'choice', items: [{ id: 'minecraft:bread', meta: 0, count: 8, name: 'Bread' }, { id: 'minecraft:torch', meta: 0, count: 16, name: 'Torch' }] }],
-    },
-    {
-      id: '43',
-      name: 'Wired, Weird?!',
-      line: 'Tier 0.5 - Steam',
-      description: 'Cables carry electricity. Make some tin cables to get started with LV.',
-      requires: ['2'],
-      tasks: [{ type: 'retrieval', consumed: true, items: [{ id: 'gregtech:gt.blockmachines', meta: 1246, count: 4, name: '1x Tin Cable' }] }],
-      rewards: [{ type: 'item', items: [{ id: GT, meta: 32000, count: 5, name: 'Copper Coin' }] }],
-    },
-    {
-      id: '47',
-      name: 'Basic Crafting: Motors',
-      line: 'Tier 0.5 - Steam',
-      description: 'Motors are little devices that turn electricity into motion. You will need a lot of them.',
-      requires: ['43'],
-      tasks: [
-        { type: 'crafting', items: [{ id: GT, meta: 32600, count: 2, name: 'Electric Motor (LV)' }] },
-        { type: 'optional_retrieval', consumed: false, items: [{ id: GT, meta: 23032, count: 2, name: 'Magnetic Iron Rod' }] },
+    quest(
+      '1', STONE_AGE, 'The Beginning', 'Welcome to GregTech: New Horizons! Punch a tree to get some wood.', [],
+      [{ type: 'retrieval', consumed: false, items: [{ id: 'minecraft:log', count: 4, name: 'Oak Wood', ore: 'logWood' }] }],
+      [{ type: 'item', items: [{ id: 'minecraft:apple', meta: 0, count: 4, name: 'Apple' }] }],
+    ),
+    quest(
+      '2', STONE_AGE, 'Tools of the Trade', 'Vanilla tools do not work here. Build a Tinkers Construct pickaxe.', ['1'],
+      [{ type: 'crafting', items: [{ id: 'TConstruct:pickaxe', count: 1, name: 'Pickaxe' }] }],
+      [{ type: 'choice', items: [{ id: 'minecraft:bread', meta: 0, count: 8, name: 'Bread' }, { id: 'minecraft:torch', meta: 0, count: 16, name: 'Torch' }] }],
+    ),
+    quest(
+      '43', STEAM, 'Wired, Weird?!', 'Cables carry electricity. Make some tin cables to get started with LV.', ['2'],
+      [{ type: 'retrieval', consumed: true, items: [{ id: 'gregtech:gt.blockmachines', meta: 1246, count: 4, name: '1x Tin Cable' }] }],
+      [coins(5)],
+    ),
+    quest(
+      '47', STEAM, 'Basic Crafting: Motors', 'Motors are little devices that turn electricity into motion. You will need a lot of them.', ['43'],
+      [
+        { type: 'crafting', items: [{ id: GT_ITEM, meta: 32600, count: 2, name: 'Electric Motor (LV)' }] },
+        { type: 'optional_retrieval', consumed: false, items: [{ id: GT_ITEM, meta: 23032, count: 2, name: 'Magnetic Iron Rod' }] },
       ],
-      rewards: [{ type: 'item', items: [{ id: GT, meta: 32000, count: 15, name: 'Copper Coin' }] }],
-    },
-    {
-      id: '4a',
-      name: 'Take to the Skies',
-      line: 'Tier 0.5 - Steam',
-      description: 'A Copter Pack lets you hover around your base. Build one and show it to me.',
-      requires: [],
-      tasks: [{ type: 'retrieval', consumed: false, items: [{ id: 'adventurebackpack:copterPack', meta: 0, count: 1, name: 'Copter Pack' }] }],
-      rewards: [{ type: 'item', items: [{ id: GT, meta: 32000, count: 10, name: 'Copper Coin' }] }],
-    },
-    {
-      id: 'a81f1f2c-3d7e-4a4c-9a55-1f2e3d4c5b6a',
-      name: 'Night Watch',
-      line: 'Tier 0 - Stone Age',
-      description: 'The nights are dangerous. Thin out the zombies, then visit the old watchtower and bring a bucket of water.',
-      requires: [],
-      tasks: [
+      [coins(15)],
+    ),
+    quest(
+      '4a', STEAM, 'Take to the Skies', 'A Copter Pack lets you hover around your base. Build one and show it to me.', [],
+      [{ type: 'retrieval', consumed: false, items: [{ id: 'adventurebackpack:copterPack', meta: 0, count: 1, name: 'Copter Pack' }] }],
+      [coins(10)],
+    ),
+    quest(
+      'a81f1f2c-3d7e-4a4c-9a55-1f2e3d4c5b6a', STONE_AGE, 'Night Watch', 'The nights are dangerous. Thin out the zombies, then visit the old watchtower and bring a bucket of water.', [],
+      [
         { type: 'hunt', target: 'Zombie', count: 10 },
         { type: 'location', location: { x: 120, y: 70, z: -340, dim: 0 } },
         { type: 'fluid', fluids: [{ fluid: 'water', mb: 1000 }] },
       ],
-      rewards: [],
-    },
+      [],
+    ),
   ]
 }
 
 // ── Items, recipes, crafting ──
-
-/** Takes up to n matching ones from a group of items and returns what was taken (by kind). */
-function takeItems<T extends { id: string; meta: number; name: string; count: number }>(
-  items: T[],
-  fits: (item: T) => boolean,
-  n: number,
-): { id: string; meta: number; name: string; count: number }[] {
-  const taken: { id: string; meta: number; name: string; count: number }[] = []
-  for (const stack of items) {
-    if (n <= 0) break
-    if (!fits(stack) || stack.count <= 0) continue
-    const take = Math.min(stack.count, n)
-    stack.count -= take
-    n -= take
-    taken.push({ id: stack.id, meta: stack.meta, name: stack.name, count: take })
-  }
-  return taken
-}
-
-/**
- * Puts something into the inventory: stacked onto the slot that has the same kind (the limit of 64 per stack is
- * ignored here), otherwise into an empty slot.
- */
-function putInInventory(bot: MockBot, item: { id: string; meta: number; name: string }, count: number): void {
-  if (count <= 0) return
-  const stack = bot.inventory.find((i) => i.id === item.id && i.meta === item.meta)
-  if (stack) {
-    stack.count += count
-    return
-  }
-  let slot = 0
-  while (bot.inventory.some((i) => i.slot === slot)) slot++
-  bot.inventory.push({ slot, id: item.id, meta: item.meta, count, name: item.name })
-}
 
 /**
  * The recipe book that comes with the mock bridge: enough to go through "give it a goal and it does the rest":
@@ -3539,105 +3231,67 @@ function putInInventory(bot: MockBot, item: { id: string; meta: number; name: st
  * screws only have a machine recipe; planks and sticks are 2x2; iron ingots are smelted in a furnace.
  */
 export function defaultRecipeBook(): MockRecipeItem[] {
-  const GT = 'gregtech:gt.metaitem.01'
+  const COPTER_PART = 'adventurebackpack:backpackComponent'
+  /** A GregTech item: a kind of thing (17 plate, 26 bolt, …) times 1000 plus the material (305 is steel). */
+  const gt = (meta: number, name: string, count: number): MockStack => ({ id: GT_ITEM, meta, name, count })
+  /** What has to be in the machine and isn't used up. */
+  const setting = (item: MockStack): Json => ({ ...item, notConsumed: true })
+  const recipe = (machine: string, tier: string, eut: number, seconds: number, inputs: object[], outputs: MockStack[]): Json => ({ machine, tier, eut, seconds, inputs, outputs })
+  const byHand = (gives: number, grid: MockCrafting['grid'], ...ingredients: MockIngredient[]): MockCrafting[] => [{ gives, grid, ingredients }]
   return [
     {
       id: 'adventurebackpack:copterPack',
       meta: 0,
       name: 'Copter Pack',
-      crafting: [
-        {
-          gives: 1,
-          grid: '3x3',
-          ingredients: [
-            { count: 1, id: 'adventurebackpack:backpackComponent', meta: 6 },
-            { count: 1, id: 'adventurebackpack:backpackComponent', meta: 5 },
-            { count: 4, ore: 'plateSteel' },
-          ],
-        },
-      ],
+      crafting: byHand(1, '3x3', { count: 1, id: COPTER_PART, meta: 6 }, { count: 1, id: COPTER_PART, meta: 5 }, { count: 4, ore: 'plateSteel' }),
     },
     {
-      id: 'adventurebackpack:backpackComponent',
+      id: COPTER_PART,
       meta: 6,
       name: 'Copter Blades',
-      crafting: [
-        {
-          gives: 1,
-          grid: '3x3',
-          ingredients: [
-            { count: 4, id: 'IC2:itemRecipePart', meta: 12 },
-            { count: 3, ore: 'screwSteel' },
-            { count: 1, ore: 'craftingToolScrewdriver', tool: true },
-          ],
-        },
-      ],
+      crafting: byHand(1, '3x3', { count: 4, id: 'IC2:itemRecipePart', meta: 12 }, { count: 3, ore: 'screwSteel' }, { count: 1, ore: 'craftingToolScrewdriver', tool: true }),
     },
     {
-      id: 'adventurebackpack:backpackComponent',
+      id: COPTER_PART,
       meta: 5,
       name: 'Copter Engine',
       machines: [
-        {
-          machine: 'Assembler',
-          tier: 'LV',
-          eut: 30,
-          seconds: 10,
-          inputs: [
-            { id: GT, meta: 32600, name: 'Electric Motor (LV)', count: 2 },
-            { id: GT, meta: 17305, name: 'Steel Plate', count: 4 },
-            { id: 'gregtech:gt.integrated_circuit', meta: 2, name: 'Programmed Circuit', count: 0, notConsumed: true },
-          ],
-          outputs: [{ id: 'adventurebackpack:backpackComponent', meta: 5, name: 'Copter Engine', count: 1 }],
-        },
+        recipe(
+          'Assembler', 'LV', 30, 10,
+          [gt(32600, 'Electric Motor (LV)', 2), gt(17305, 'Steel Plate', 4), setting({ id: 'gregtech:gt.integrated_circuit', meta: 2, name: 'Programmed Circuit', count: 0 })],
+          [{ id: COPTER_PART, meta: 5, name: 'Copter Engine', count: 1 }],
+        ),
       ],
     },
     { id: 'IC2:itemRecipePart', meta: 12, name: 'Shaft (Refined Iron)' },
     {
-      id: GT,
+      id: GT_ITEM,
       meta: 27305,
       name: 'Steel Screw',
       ores: ['screwSteel'],
       machines: [
-        { machine: 'Lathe', tier: 'LV', eut: 16, seconds: 2.5, inputs: [{ id: GT, meta: 26305, name: 'Steel Bolt', count: 1 }], outputs: [{ id: GT, meta: 27305, name: 'Steel Screw', count: 1 }] },
+        recipe('Lathe', 'LV', 16, 2.5, [gt(26305, 'Steel Bolt', 1)], [gt(27305, 'Steel Screw', 1)]),
         ...[8, 24, 30].map((eut) => ({
-          machine: 'Fluid Solidifier',
-          tier: eut <= 8 ? 'ULV' : 'LV',
-          eut,
-          seconds: 1.6,
-          inputs: [{ id: GT, meta: 32307, name: 'Mold (Screw)', count: 0, notConsumed: true }],
+          ...recipe('Fluid Solidifier', eut <= 8 ? 'ULV' : 'LV', eut, 1.6, [setting(gt(32307, 'Mold (Screw)', 0))], [gt(27305, 'Steel Screw', 1)]),
           fluidInputs: [{ name: 'Molten Steel', mb: 18 }],
-          outputs: [{ id: GT, meta: 27305, name: 'Steel Screw', count: 1 }],
         })),
       ],
     },
-    { id: GT, meta: 17305, name: 'Steel Plate', ores: ['plateSteel'] },
-    { id: GT, meta: 11305, name: 'Steel Ingot', ores: ['ingotSteel'] },
+    { id: GT_ITEM, meta: 17305, name: 'Steel Plate', ores: ['plateSteel'] },
+    { id: GT_ITEM, meta: 11305, name: 'Steel Ingot', ores: ['ingotSteel'] },
     {
-      // The one verified in the real base: a lathe turns steel ingots into steel rods and gives two small piles of
-      // steel dust along with them
-      id: GT,
+      id: GT_ITEM,
       meta: 23305,
       name: 'Steel Rod',
       ores: ['stickSteel'],
-      machines: [
-        {
-          machine: 'Lathe',
-          tier: 'LV',
-          eut: 16,
-          seconds: 8,
-          inputs: [{ id: GT, meta: 11305, name: 'Steel Ingot', count: 1 }],
-          outputs: [
-            { id: GT, meta: 23305, name: 'Steel Rod', count: 1 },
-            { id: GT, meta: 1305, name: 'Small Pile of Steel Dust', count: 2 },
-          ],
-        },
-      ],
+      // The one verified in the real base: a lathe turns steel ingots into steel rods and gives two small piles of
+      // steel dust along with them
+      machines: [recipe('Lathe', 'LV', 16, 8, [gt(11305, 'Steel Ingot', 1)], [gt(23305, 'Steel Rod', 1), gt(1305, 'Small Pile of Steel Dust', 2)])],
     },
     { id: 'gregtech:gt.metatool.01', meta: 22, name: 'Screwdriver', ores: ['craftingToolScrewdriver'] },
     { id: 'minecraft:log', meta: 0, name: 'Oak Wood', ores: ['logWood'] },
-    { id: 'minecraft:planks', meta: 0, name: 'Oak Wood Planks', ores: ['plankWood'], crafting: [{ gives: 4, grid: '2x2', ingredients: [{ count: 1, ore: 'logWood' }] }] },
-    { id: 'minecraft:stick', meta: 0, name: 'Stick', ores: ['stickWood'], crafting: [{ gives: 4, grid: '2x2', ingredients: [{ count: 2, ore: 'plankWood' }] }] },
+    { id: 'minecraft:planks', meta: 0, name: 'Oak Wood Planks', ores: ['plankWood'], crafting: byHand(4, '2x2', { count: 1, ore: 'logWood' }) },
+    { id: 'minecraft:stick', meta: 0, name: 'Stick', ores: ['stickWood'], crafting: byHand(4, '2x2', { count: 2, ore: 'plankWood' }) },
     { id: 'minecraft:iron_ingot', meta: 0, name: 'Iron Ingot', ores: ['ingotIron'], smeltedFrom: [{ id: 'minecraft:iron_ore', meta: 0, name: 'Iron Ore', count: 1 }] },
     { id: 'minecraft:cobblestone', meta: 0, name: 'Cobblestone', ores: ['cobblestone'] },
   ]
@@ -3648,29 +3302,28 @@ export function defaultRecipeBook(): MockRecipeItem[] {
 interface BlueprintPlan {
   blueprint: MockBlueprint
   /** Where the blueprint's lowest corner is in the world. */
-  ox: number
-  oy: number
-  oz: number
+  origin: BlockPos
   /** The area really handled (world coordinates). */
-  x1: number
-  y1: number
-  z1: number
-  x2: number
-  y2: number
-  z2: number
-  only?: Set<string>
+  from: BlockPos
+  to: BlockPos
+  only: Set<string> | undefined
   skip: Set<string>
+  /** Ids of blocks, and the groups "natural" and "plants". */
   clear: Set<string>
-  clearNatural: boolean
-  clearPlants: boolean
+}
+
+/** Whether a block that is in the way may be dug: nobody touches blocks with data, even when clear names them. */
+function mayRemove({ clear }: BlueprintPlan, block: Json): boolean {
+  const id = String(block.id)
+  return block.tileEntity !== true && (clear.has(id) || (clear.has('natural') && NATURAL_BLOCKS.has(id)) || (clear.has('plants') && PLANT_BLOCKS.has(id)))
 }
 
 /** A blueprint's name is its file name without the extension: no directories and no hidden files. */
 function blueprintName(raw: unknown): string {
-  if (typeof raw !== 'string') throw new RpcError('bad_request', 'missing or non-text field: name')
+  if (typeof raw !== 'string') throw badRequest('missing or non-text field: name')
   const name = raw.endsWith('.schematic') ? raw.slice(0, -'.schematic'.length) : raw
   if (name.length === 0 || name.length > 80 || name.startsWith('.') || name.includes('..') || /[/\\:*?"<>|\u0000-\u001f]/.test(name)) {
-    throw new RpcError('bad_request', `not a usable blueprint name: ${name}`)
+    throw badRequest(`not a usable blueprint name: ${name}`)
   }
   return name
 }
@@ -3697,25 +3350,6 @@ function blockLabel(id: string): string {
     .filter((w) => w.length > 0)
     .map((w) => w[0]!.toUpperCase() + w.slice(1))
     .join(' ')
-}
-
-/** How many blocks of this kind the inventory has. */
-function carried(bot: MockBot, kind: { id: string; meta: number }): number {
-  return bot.inventory.filter((i) => i.id === kind.id && i.meta === kind.meta).reduce((n, i) => n + i.count, 0)
-}
-
-/** Takes one block of this kind from a group of items; returns false when there is none. */
-function takeOne(items: { id: string; meta: number; count: number }[], kind: { id: string; meta: number }): boolean {
-  const stack = items.find((i) => i.id === kind.id && i.meta === kind.meta && i.count > 0)
-  if (!stack) return false
-  stack.count--
-  return true
-}
-
-/** supply / dropoff: a position or an array of positions. */
-function positions(v: unknown): { x: number; y: number; z: number }[] {
-  const list = Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]
-  return list.filter((p): p is { x: number; y: number; z: number } => p !== null && typeof p === 'object' && typeof (p as Json).x === 'number')
 }
 
 /**
@@ -3748,6 +3382,16 @@ export function hutBlueprint(name: string): MockBlueprint {
   }
 }
 
+/** The number tags of NBT: how many bytes each takes, and how it is read. */
+const NBT_NUMBERS: Record<number, [size: number, read: (buf: Buffer, at: number) => unknown]> = {
+  1: [1, (buf, at) => buf.readInt8(at)],
+  2: [2, (buf, at) => buf.readInt16BE(at)],
+  3: [4, (buf, at) => buf.readInt32BE(at)],
+  4: [8, (buf, at) => buf.readBigInt64BE(at)],
+  5: [4, (buf, at) => buf.readFloatBE(at)],
+  6: [8, (buf, at) => buf.readDoubleBE(at)],
+}
+
 /**
  * Reads uncompressed NBT and returns the root compound tag. Byte arrays are Buffers, integer arrays aren't needed and
  * are skipped. Throws when the data is incomplete.
@@ -3760,24 +3404,13 @@ function readNbt(buf: Buffer): Json {
     return buf.toString('utf8', at - n, at)
   }
   const payload = (type: number): unknown => {
+    const number = NBT_NUMBERS[type]
+    if (number) {
+      const [size, read] = number
+      at += size
+      return read(buf, at - size)
+    }
     switch (type) {
-      case 1:
-        return buf.readInt8(at++)
-      case 2:
-        at += 2
-        return buf.readInt16BE(at - 2)
-      case 3:
-        at += 4
-        return buf.readInt32BE(at - 4)
-      case 4:
-        at += 8
-        return buf.readBigInt64BE(at - 8)
-      case 5:
-        at += 4
-        return buf.readFloatBE(at - 4)
-      case 6:
-        at += 8
-        return buf.readDoubleBE(at - 8)
       case 7: {
         const n = buf.readInt32BE(at)
         at += 4 + n
@@ -3790,9 +3423,7 @@ function readNbt(buf: Buffer): Json {
         const itemType = buf.readUInt8(at)
         const n = buf.readInt32BE(at + 1)
         at += 5
-        const out: unknown[] = []
-        for (let i = 0; i < n; i++) out.push(payload(itemType))
-        return out
+        return Array.from({ length: n }, () => payload(itemType))
       }
       case 10: {
         const out: Json = {}
@@ -3803,11 +3434,9 @@ function readNbt(buf: Buffer): Json {
           out[name] = payload(t)
         }
       }
-      case 11: {
-        const n = buf.readInt32BE(at)
-        at += 4 + n * 4
+      case 11:
+        at += 4 + buf.readInt32BE(at) * 4
         return undefined
-      }
       default:
         throw new Error(`unknown NBT tag ${type}`)
     }
@@ -3818,81 +3447,67 @@ function readNbt(buf: Buffer): Json {
 }
 
 /**
- * Reads a Schematica .schematic file into a fake blueprint. As with the real mod, blocks are matched by the registry
- * names in the file (SchematicaMapping),
- * and anything that isn't a usable blueprint gives bad_request with the reason (in the real mod's words).
- */
-/**
  * The answer of blueprint.read, like the real body: the material list of the whole blueprint (largest first, with
  * byHand for what a person has to place), plus the cells in the box from..to
  * (palette + "index, run length", written as in world.blocks). At most 262144 cells at a time; cells:false gives only
  * the material list.
  */
-export function readBlueprintAnswer(b: MockBlueprint, p: Record<string, unknown>): Record<string, unknown> {
+export function readBlueprintAnswer(b: MockBlueprint, p: Json): Json {
   const counts = new Array<number>(b.kinds.length).fill(0)
   for (const index of b.cells) counts[index]!++
-  const kind = (k: MockBlueprint['kinds'][number]): Record<string, unknown> => ({ id: k.id, meta: k.meta, name: k.name, ...(k.byHand !== undefined ? { byHand: k.byHand } : {}) })
+  const kind = (k: MockBlueprint['kinds'][number]) => ({ id: k.id, meta: k.meta, name: k.name, ...(k.byHand !== undefined ? { byHand: k.byHand } : {}) })
   const materials = b.kinds
     .map((k, index) => ({ k, n: counts[index]! }))
     .filter(({ n }, index) => index > 0 && n > 0)
     .sort((x, y) => y.n - x.n)
     .map(({ k, n }) => ({ ...kind(k), count: n }))
-  const out: Record<string, unknown> = { name: b.name, size: b.size, blocks: materials.reduce((n, m) => n + (m.count as number), 0), materials }
+  const out: Json = { name: b.name, size: b.size, blocks: total(materials), materials }
   if (p.cells === false) return out
-  const corner = (v: unknown, fallback: { x: number; y: number; z: number }) => {
-    const o = v !== null && typeof v === 'object' ? (v as Record<string, unknown>) : undefined
-    return o ? { x: Number(o.x ?? fallback.x), y: Number(o.y ?? fallback.y), z: Number(o.z ?? fallback.z) } : fallback
+  const most = { x: b.size.x - 1, y: b.size.y - 1, z: b.size.z - 1 }
+  const corner = (v: unknown, fallback: BlockPos): BlockPos => {
+    const o = (v !== null && typeof v === 'object' ? v : {}) as Json
+    return { x: Number(o.x ?? fallback.x), y: Number(o.y ?? fallback.y), z: Number(o.z ?? fallback.z) }
   }
   const from = corner(p.from, { x: 0, y: 0, z: 0 })
-  const far = corner(p.to, { x: b.size.x - 1, y: b.size.y - 1, z: b.size.z - 1 })
-  const to = { x: Math.min(far.x, b.size.x - 1), y: Math.min(far.y, b.size.y - 1), z: Math.min(far.z, b.size.z - 1) }
+  const far = corner(p.to, most)
+  const to = { x: Math.min(far.x, most.x), y: Math.min(far.y, most.y), z: Math.min(far.z, most.z) }
   if (from.x < 0 || from.y < 0 || from.z < 0 || to.x < from.x || to.y < from.y || to.z < from.z) {
-    throw new RpcError('bad_request', `from and to are positions inside the plan, counted from 0 at its lowest corner; it is ${b.size.x} x ${b.size.y} x ${b.size.z}`)
+    throw badRequest(`from and to are positions inside the plan, counted from 0 at its lowest corner; it is ${b.size.x} x ${b.size.y} x ${b.size.z}`)
   }
-  const [sx, sy, sz] = [to.x - from.x + 1, to.y - from.y + 1, to.z - from.z + 1]
-  if (sx * sy * sz > 262144) {
-    throw new RpcError('too_large', `that is ${sx * sy * sz} cells; one read gives at most 262144: give from and to and read the plan a part at a time (cells:false gives the materials alone)`)
+  const cells = (to.x - from.x + 1) * (to.y - from.y + 1) * (to.z - from.z + 1)
+  if (cells > 262144) {
+    throw new RpcError('too_large', `that is ${cells} cells; one read gives at most 262144: give from and to and read the plan a part at a time (cells:false gives the materials alone)`)
   }
-  const palette: Record<string, unknown>[] = [{ id: 'minecraft:air', meta: 0 }]
-  const index = new Map<number, number>([[0, 0]])
-  const runs: number[] = []
-  for (let y = from.y; y <= to.y; y++) {
-    for (let z = from.z; z <= to.z; z++) {
-      for (let x = from.x; x <= to.x; x++) {
-        const k = b.cells[x + (y * b.size.z + z) * b.size.x]!
-        if (!index.has(k)) index.set(k, palette.push(kind(b.kinds[k]!)) - 1)
-        const i = index.get(k)!
-        if (runs.length > 0 && runs[runs.length - 2] === i) runs[runs.length - 1]!++
-        else runs.push(i, 1)
-      }
-    }
-  }
-  return { ...out, x: from.x, y: from.y, z: from.z, sx, sy, sz, palette, runs }
+  return { ...out, ...encodeCells(from, to, ({ x, y, z }) => kind(b.kinds[b.cells[x + (y * b.size.z + z) * b.size.x]])) }
 }
 
+/**
+ * Reads a Schematica .schematic file into a fake blueprint. As with the real mod, blocks are matched by the registry
+ * names in the file (SchematicaMapping),
+ * and anything that isn't a usable blueprint gives bad_request with the reason (in the real mod's words).
+ */
 export function readSchematic(name: string, bytes: Buffer): MockBlueprint {
-  const bad = (message: string) => new RpcError('bad_request', message)
   let tag: Json
   try {
     tag = readNbt(zlib.gunzipSync(bytes))
   } catch {
-    throw bad('not a .schematic file (it is not gzip-compressed NBT)')
+    throw badRequest('not a .schematic file (it is not gzip-compressed NBT)')
   }
   const size = { x: Number(tag.Width ?? 0), y: Number(tag.Height ?? 0), z: Number(tag.Length ?? 0) }
-  if (!(size.x > 0 && size.y > 0 && size.z > 0)) throw bad('the file gives no size')
-  if (size.y > 256) throw bad(`the plan is ${size.y} high; the world is 256`)
+  if (!(size.x > 0 && size.y > 0 && size.z > 0)) throw badRequest('the file gives no size')
+  if (size.y > 256) throw badRequest(`the plan is ${size.y} high; the world is 256`)
   const volume = size.x * size.y * size.z
   const ids = tag.Blocks
   const data = tag.Data
   if (!Buffer.isBuffer(ids) || !Buffer.isBuffer(data) || ids.length !== volume || data.length !== volume) {
-    throw bad('the block data does not match the size the file gives')
+    throw badRequest('the block data does not match the size the file gives')
   }
   const names = new Map<number, string>()
   const mapping = tag.SchematicaMapping
   if (mapping !== null && typeof mapping === 'object') {
     for (const [blockId, n] of Object.entries(mapping as Json)) if (typeof n === 'number') names.set(n & 0xffff, blockId)
   }
-  if (names.size === 0) throw bad('the file does not say which blocks its numbers stand for; save it with Schematica')
+  if (names.size === 0) throw badRequest('the file does not say which blocks its numbers stand for; save it with Schematica')
   // Ids above 255 have their high bits in the nibbles of AddBlocks. There are two habits of which nibble belongs to
   // which cell, and the right one is where every id has a name.
   const nibbles = Buffer.isBuffer(tag.AddBlocks) && tag.AddBlocks.length >= Math.floor((volume + 1) / 2) ? tag.AddBlocks : undefined
@@ -3907,7 +3522,7 @@ export function readSchematic(name: string, bytes: Buffer): MockBlueprint {
   }
   let schematicaOrder = true
   if (nibbles && !allKnown(true)) {
-    if (!allKnown(false)) throw bad('the block ids do not match the block names in the file')
+    if (!allKnown(false)) throw badRequest('the block ids do not match the block names in the file')
     schematicaOrder = false
   }
 
@@ -3916,7 +3531,7 @@ export function readSchematic(name: string, bytes: Buffer): MockBlueprint {
   const cells = new Uint16Array(volume)
   for (let i = 0; i < volume; i++) {
     const blockId = names.get(idAt(i, schematicaOrder))
-    if (blockId === undefined) throw bad('the file uses a block id it gives no name for')
+    if (blockId === undefined) throw badRequest('the file uses a block id it gives no name for')
     if (blockId === 'minecraft:air') continue
     const meta = data[i]! & 0xf
     const key = `${blockId}/${meta}`
@@ -3954,87 +3569,40 @@ async function standalone(): Promise<void> {
   console.log(`Start the brain: AIPLAYER_BRIDGE_PORT=${port} AIPLAYER_BRIDGE_TOKEN=${bridge.token} npm start`)
   console.log('Type help to see the commands.')
 
-  const help = [
-    'chat <player> <text>     say something in public chat',
-    'whisper <player> <text>  whisper to the bot',
-    'done                     the current task finishes (a blueprint task goes by the materials in the inventory and supply; too few is no_material)',
-    'fail <code> [text]       the current task fails (e.g. fail no_tool there is no pickaxe)',
-    'join <player> / leave <player>',
-    'hurt <health>            the bot is hurt and has this much health left',
-    'die                      the bot dies (and respawns by itself after a second or so)',
-    'kick                     the bot is kicked',
-    'drop                     breaks all connections (a short disconnect)',
-    'restart                  the server restarts (a new epoch)',
-    'status                   prints the state of the bot',
-  ].join('\n')
+  const player = (name = 'Alex'): Json => ({ player: name, uuid: 'uuid-x' })
+  /** What a command does with its first word and the rest of the line, and its line in the help. */
+  const commands: Record<string, [act: (word: string | undefined, text: string) => unknown, help?: string]> = {
+    chat: [(who = 'Steve', text) => bridge.chat(who, text), 'chat <player> <text>     say something in public chat'],
+    whisper: [(who = 'Steve', text) => bridge.whisper(botName, who, text), 'whisper <player> <text>  whisper to the bot'],
+    done: [() => bridge.completeTask(botName), 'done                     the current task finishes (a blueprint task goes by the materials in the inventory and supply; too few is no_material)'],
+    fail: [(code = 'stuck', text) => bridge.finishTask(botName, failed(code, text || 'failed by hand')), 'fail <code> [text]       the current task fails (e.g. fail no_tool there is no pickaxe)'],
+    join: [(who) => bridge.emit('player.join', player(who)), 'join <player> / leave <player>'],
+    leave: [(who) => bridge.emit('player.leave', player(who))],
+    hurt: [(health = '5') => bridge.emit('bot.hurt', { bot: botName, source: 'zombie', amount: 4, health: Number(health) }), 'hurt <health>            the bot is hurt and has this much health left'],
+    die: [() => bridge.kill(botName), 'die                      the bot dies (and respawns by itself after a second or so)'],
+    kick: [() => bridge.kick(botName), 'kick                     the bot is kicked'],
+    drop: [() => bridge.dropConnections(), 'drop                     breaks all connections (a short disconnect)'],
+    restart: [() => bridge.restart(), 'restart                  the server restarts (a new epoch)'],
+    status: [() => console.log(JSON.stringify(bridge.bots.get(botName), null, 2)), 'status                   prints the state of the bot'],
+    help: [() => console.log(help)],
+  }
+  const help = Object.values(commands).flatMap(([, line]) => line ?? []).join('\n')
 
   const rl = readline.createInterface({ input: process.stdin })
   rl.on('line', (line) => {
-    const [cmd, a, ...rest] = line.trim().split(/\s+/)
-    const text = rest.join(' ')
+    const [cmd, word, ...rest] = line.trim().split(/\s+/)
+    if (!cmd) return
     try {
-      switch (cmd) {
-        case 'chat':
-          bridge.chat(a ?? 'Steve', text)
-          break
-        case 'whisper':
-          bridge.whisper(botName, a ?? 'Steve', text)
-          break
-        case 'done':
-          bridge.completeTask(botName)
-          break
-        case 'fail':
-          bridge.finishTask(botName, { error: { code: a ?? 'stuck', message: text || 'failed by hand' } })
-          break
-        case 'join':
-          bridge.emit('player.join', { player: a ?? 'Alex', uuid: 'uuid-x' })
-          break
-        case 'leave':
-          bridge.emit('player.leave', { player: a ?? 'Alex', uuid: 'uuid-x' })
-          break
-        case 'hurt':
-          bridge.emit('bot.hurt', { bot: botName, source: 'zombie', amount: 4, health: Number(a ?? 5) })
-          break
-        case 'die':
-          bridge.kill(botName)
-          break
-        case 'kick':
-          bridge.kick(botName)
-          break
-        case 'drop':
-          bridge.dropConnections()
-          break
-        case 'restart':
-          bridge.restart()
-          break
-        case 'status':
-          console.log(JSON.stringify(bridge.bots.get(botName), null, 2))
-          break
-        case 'help':
-          console.log(help)
-          break
-        case undefined:
-        case '':
-          break
-        default:
-          console.log(`unknown command: ${cmd}\n${help}`)
-      }
+      if (Object.hasOwn(commands, cmd)) commands[cmd][0](word, rest.join(' '))
+      else console.log(`unknown command: ${cmd}\n${help}`)
     } catch (e) {
       console.log(`failed: ${e instanceof Error ? e.message : String(e)}`)
     }
   })
   // Print what the bot says and the commands it runs to the terminal
-  let printedChat = 0
-  let printedCommands = 0
   setInterval(() => {
-    while (printedChat < bridge.chatLog.length) {
-      const c = bridge.chatLog[printedChat++]!
-      console.log(`<${c.bot}> ${c.message}`)
-    }
-    while (printedCommands < bridge.commandLog.length) {
-      const c = bridge.commandLog[printedCommands++]!
-      console.log(`${c.bot} runs the command /${c.command}`)
-    }
+    for (const c of bridge.chatLog.splice(0)) console.log(`<${c.bot}> ${c.message}`)
+    for (const c of bridge.commandLog.splice(0)) console.log(`${c.bot} runs the command /${c.command}`)
   }, 200)
 }
 

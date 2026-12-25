@@ -2,13 +2,15 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
-import { afterEach, beforeEach, describe, it } from 'vitest'
+import { beforeEach, describe, it as base } from 'vitest'
 import { setFallbackLanguage, translator } from '../src/i18n/index.ts'
 import { ManualError, ManualStore, manualInText, manualVersion } from '../src/store/manuals.ts'
 import { readManual } from '../src/tools/manuals.ts'
 import type { ToolContext, ToolResult } from '../src/tools/types.ts'
 import { DEFAULT_MANUALS_DIR } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
+
+const it = base.extend('tmp', () => tmpDir())
 
 /** read_manual only needs the manuals. */
 async function read(manuals: ManualStore, name: string): Promise<ToolResult> {
@@ -21,11 +23,8 @@ const text = (name: string, suffix: string): string => fs.readFileSync(path.join
 
 describe('manuals in English', () => {
   beforeEach(() => setFallbackLanguage('zho'))
-  afterEach(() => setFallbackLanguage('eng'))
 
-  it('with eng, read_manual gives the English translation under the same name; with zho, the Chinese original', async (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('with eng, read_manual gives the English translation under the same name; with zho, the Chinese original', async ({ tmp }) => {
     const store = new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals'))
     setFallbackLanguage('eng')
     const english = await read(store, 'travel')
@@ -45,9 +44,7 @@ describe('manuals in English', () => {
     assert.notEqual(manualVersion(store.get('travel')!), englishVersion)
   })
 
-  it('a default manual without an English file falls back to the Chinese; a translation is never a manual of its own; the owner’s manuals are read as written', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('a default manual without an English file falls back to the Chinese; a translation is never a manual of its own; the owner’s manuals are read as written', ({ tmp }) => {
     const defaults = path.join(tmp.dir, 'shipped')
     const mine = path.join(tmp.dir, 'data', 'manuals')
     fs.mkdirSync(defaults)
@@ -86,9 +83,7 @@ describe('manuals in English', () => {
     assert.equal(store.get('build')?.body, 'First check_blueprint.')
   })
 
-  it('a manual error is in the bot’s language and keeps its key, so the panel can show it in the viewer’s', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('a manual error is in the bot’s language and keeps its key, so the panel can show it in the viewer’s', ({ tmp }) => {
     const store = new ManualStore(path.join(tmp.dir, 'shipped'), path.join(tmp.dir, 'manuals'))
     setFallbackLanguage('eng')
     const tooLong = (() => {
@@ -179,11 +174,8 @@ describe('the English manuals are complete translations', () => {
     }
   })
 
-  it('the English manuals start with a line saying when to read them, and are read in place of the Chinese ones', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('the English manuals start with a line saying when to read them, and are read in place of the Chinese ones', ({ tmp }) => {
     setFallbackLanguage('eng')
-    t.onTestFinished(() => setFallbackLanguage('eng'))
     const store = new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals'))
     assert.deepEqual(store.list().map((m) => m.name), shipped)
     for (const m of store.list()) {

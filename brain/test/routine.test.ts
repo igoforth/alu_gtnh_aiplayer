@@ -5,21 +5,20 @@
 // the model a fake one that answers by script, and the sandbox is real (each program starts a child process).
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
 import type { RoutineLimits } from '../src/agent/routine.ts'
 import { RunLogStore } from '../src/agent/run-log.ts'
-import { makeAgent, reply, sentToTalk, taskEnded, told } from './agent-harness.ts'
+import { makeAgent, modelCalls as workCalls, reply, sentToTalk, taskEnded } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
+import { hears } from './tool-harness.ts'
 
-function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, limits: Partial<RoutineLimits> = {}, opts: { runLogFullTextBytes?: number } = {}) {
+const it = base.extend('h', () => setup())
+
+function setup(limits: Partial<RoutineLimits> = {}, opts: { runLogFullTextBytes?: number } = {}) {
   const tmp = tmpDir()
   const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir }), routineLimits: limits, ...opts })
-  t.onTestFinished(async () => {
-    await h.agent.stop()
-    tmp.cleanup()
-  })
   // The drawer controller manages three compartments: two have fewer than 128
   h.game.handlers['world.drawers'] = (p) => ({
     controller: { x: 1, y: 64, z: 1 },
@@ -36,18 +35,23 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, limi
   return h
 }
 
-/**
- * Has the work line's model call one tool in a turn (the job came from the talk line), waits for the turn to finish
- * and returns that tool's result.
- */
-async function modelCalls(h: AgentHarness, name: string, input: unknown, said = 'Alu get to work'): Promise<string> {
-  const before = h.llm.requests.length
-  h.llm.enqueue(reply('', [{ id: `c${before}`, name, input }]), reply(''))
-  h.agent.handleEvent(told(said))
-  await waitFor(`the model saw the result of ${name}`, () => h.llm.requests.length >= before + 2)
-  const messages = h.llm.requests[before + 1]!.messages
-  const part = messages[messages.length - 1]!.content.find((p) => p.type === 'tool_result' && p.toolCallId === `c${before}`)
-  return part && part.type === 'tool_result' ? part.content : ''
+/** What a tool answered when the work line's model called it. */
+const modelCalls = async (h: AgentHarness, name: string, input: unknown = {}, said?: string): Promise<string> => (await workCalls(h, name, input, said)).content
+
+/** The model starts a routine with this program. */
+const start = (h: AgentHarness, code: string, more: { name?: string; minutes?: number } = {}, said?: string): Promise<string> => modelCalls(h, 'start_routine', { code, ...more }, said)
+
+/** Waits until the routine has ended this way, and returns how it stands. */
+async function ended(h: AgentHarness, status = 'done', timeoutMs = 10_000) {
+  await waitFor(`the routine is ${status}`, () => h.agent.status().routine?.status === status, timeoutMs)
+  return h.agent.status().routine!
+}
+
+/** Waits until the model is woken with the outcome of the routine, and returns what it is told. */
+async function outcome(h: AgentHarness): Promise<string> {
+  const last = () => h.llm.lastUserText(h.llm.requests.length - 1)
+  await waitFor('the model was woken', () => last().includes('The routine you started has an outcome'))
+  return last()
 }
 
 /** Waits for the routine to start its n-th task (the ids the body returns are t1, t2, …). */
@@ -74,9 +78,8 @@ function endings(h: { log: { recent(after: number, limit: number): { text: strin
 }
 
 describe('routines', () => {
-  it('The program calls tools step by step: queries give it the data directly, and those starting a task only go on once the task is done; when all is done the model is woken once, with every step and its log', async (t) => {
-    const h = setup(t)
-    const started = await modelCalls(h, 'start_routine', { code: TIDY, name: 'Sort the drawers' })
+  it('The program calls tools step by step: queries give it the data directly, and those starting a task only go on once the task is done; when all is done the model is woken once, with every step and its log', async ({ h }) => {
+    const started = await start(h, TIDY, { name: 'Sort the drawers' })
     assert.match(started, /^Routine r1 \("Sort the drawers"\) started in the background\. It may run for up to 120 minutes\. It runs on its own: when it finishes, fails or is stopped, its outcome and log come to you by themselves \(waking you if your turn has ended\), so there is nothing to wait or poll for; looking at its progress with routine_status is one model call each time\. stop_routine stops it\.$/)
     await h.agent.whenIdle()
     const turnsBefore = h.llm.requests.length
@@ -95,10 +98,10 @@ describe('routines', () => {
     // The tasks finish one after another: the routine goes on by itself without waking the model for each
     h.agent.handleEvent(taskEnded('t1', 'done', { type: 'withdraw', result: { moved: 40 } }))
     await taskStarted(h, 2)
-    assert.equal((h.game.callsOf('task.start')[1]!.task as { container: unknown }).container !== undefined, true)
+    assert.equal((h.game.tasks[1] as { container: unknown }).container !== undefined, true)
     h.agent.handleEvent(taskEnded('t2', 'done', { type: 'withdraw', result: { moved: 7 } }))
     await taskStarted(h, 3)
-    assert.deepEqual(h.game.callsOf('task.start')[2]!.task, { type: 'deposit', container: { x: 9, y: 64, z: 9 }, dig: false })
+    assert.deepEqual(h.game.tasks[2], { type: 'deposit', container: { x: 9, y: 64, z: 9 }, dig: false })
     assert.equal(h.llm.requests.length, afterStatus, 'the model is not woken for the tasks of the routine')
     h.llm.enqueue(reply('Done moving, 47.'))
     h.agent.handleEvent(taskEnded('t3', 'done', { type: 'deposit', result: { moved: 47 } }))
@@ -146,8 +149,7 @@ describe('routines', () => {
     assert.deepEqual(end.t === 'end' ? [end.status, end.value, end.calls, end.tasks] : [], ['done', '47', 4, 3])
   })
 
-  it('The program clicks a cell of a drawer twice (a player\'s "double-click to put everything in"): the front and the point of each cell given by list_drawers go to use_item unchanged, and the body gets exactly two clicks on the front of that cell', async (t) => {
-    const h = setup(t)
+  it('The program clicks a cell of a drawer twice (a player\'s "double-click to put everything in"): the front and the point of each cell given by list_drawers go to use_item unchanged, and the body gets exactly two clicks on the front of that cell', async ({ h }) => {
     h.game.handlers['world.drawers'] = () => ({
       controller: { x: 1, y: 64, z: 1 },
       drawers: 1,
@@ -158,23 +160,20 @@ describe('routines', () => {
       total: 1,
       offset: 0,
     })
-    await modelCalls(h, 'start_routine', {
-      code: `const s = (await tool('list_drawers', { x: 1, y: 64, z: 1 })).data.slots[0]
+    await start(h, `const s = (await tool('list_drawers', { x: 1, y: 64, z: 1 })).data.slots[0]
 const put = await tool('use_item', { id: s.id, on: { x: s.x, y: s.y, z: s.z }, side: s.front, hit: s.hit, times: 2 })
-return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
-    })
+return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`)
     await taskStarted(h, 1)
-    assert.deepEqual(h.game.callsOf('task.start')[0]!.task, { type: 'use', item: { id: 'minecraft:dirt' }, on: { x: 2, y: 64, z: 1 }, side: 'south', hit: { x: 0.25, y: 0.75, z: 1 }, times: 2, dig: false })
+    assert.deepEqual(h.game.tasks[0], { type: 'use', item: { id: 'minecraft:dirt' }, on: { x: 2, y: 64, z: 1 }, side: 'south', hit: { x: 0.25, y: 0.75, z: 1 }, times: 2, dig: false })
     // The body has clicked: twice, and all three stacks of 192 dirt went in
     h.agent.handleEvent(taskEnded('t1', 'done', { type: 'use', result: { used: 'Dirt', gained: [], lost: [{ id: 'minecraft:dirt', meta: 0, name: 'Dirt', count: 192 }], clicks: 2, side: 'south', health: 20, food: 20, freeSlots: 33 } }))
-    await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done')
-    assert.equal(h.agent.status().routine!.value, '[true,2,192]')
+    assert.equal((await ended(h)).value, '[true,2,192]')
   })
 
-  it("The number of tool calls and tasks has no limit: six hundred calls run in one go; the log has only a single summary and isn't flooded", async (t) => {
-    const h = setup(t, { callsPerSecond: 100_000 })
-    await modelCalls(h, 'start_routine', { code: `let n = 0\nfor (let i = 0; i < 600; i++) if ((await tool('get_status')).ok) n++\nreturn n`, name: 'Six hundred steps' })
-    await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done', 20_000)
+  it("The number of tool calls and tasks has no limit: six hundred calls run in one go; the log has only a single summary and isn't flooded", async () => {
+    const h = setup({ callsPerSecond: 100_000 })
+    await start(h, `let n = 0\nfor (let i = 0; i < 600; i++) if ((await tool('get_status')).ok) n++\nreturn n`, { name: 'Six hundred steps' })
+    await ended(h)
     assert.deepEqual([h.agent.status().routine!.value, h.agent.status().routine!.calls], ['600', 600])
     const log = h.log.recent(0, 500)
     assert.equal(log.filter((e) => e.kind === 'tool_call' || e.kind === 'tool_result').filter((e) => e.who === 'get_status').length, 0)
@@ -183,9 +182,8 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     assert.equal(h.runLogs.read(summary[0]!.run!.file!, 0, 1).total, 602)
   })
 
-  it('Numbers go on from the records kept, so a brain that starts again gives no id a second time', async (t) => {
+  it('Numbers go on from the records kept, so a brain that starts again gives no id a second time', async () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     const logs = new RunLogStore(tmp.dir)
     assert.deepEqual([logs.next('r'), logs.next('p')], [1, 1])
     logs.append(logs.create('routine', 'r9', 1_000), { t: 'log', time: 1_000, text: '' })
@@ -193,16 +191,15 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     logs.append(logs.create('program', 'p3', 2_000), { t: 'log', time: 2_000, text: '' })
     assert.deepEqual([logs.next('r'), logs.next('p')], [13, 4])
     const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir }) })
-    t.onTestFinished(() => h.agent.stop())
-    assert.match(await modelCalls(h, 'start_routine', { code: 'return 1', name: 'One' }), /^Routine r13 \("One"\) started/)
+    assert.match(await start(h, 'return 1', { name: 'One' }), /^Routine r13 \("One"\) started/)
   })
 
-  it('A routine that runs for a long time: once the record of the run is large, later steps keep only the beginning of the result and state how long it was (parameters and success are still noted), and a step that failed is still kept in full', async (t) => {
+  it('A routine that runs for a long time: once the record of the run is large, later steps keep only the beginning of the result and state how long it was (parameters and success are still noted), and a step that failed is still kept in full', async () => {
     // Once the record has 1500 characters only beginnings are kept
-    const h = setup(t, { callsPerSecond: 100_000 }, { runLogFullTextBytes: 1500 })
+    const h = setup({ callsPerSecond: 100_000 }, { runLogFullTextBytes: 1500 })
     h.game.handlers['world.drawers'] = () => ({ controller: { x: 1, y: 64, z: 1 }, drawers: 30, slotsTotal: 30, slotsUsed: 30, slots: Array.from({ length: 30 }, (_, n) => ({ x: 2 + n, y: 64, z: 1, slot: 0, id: 'minecraft:coal', meta: 0, name: 'Coal', count: 40 + n, room: 2000 })), total: 30, offset: 0 })
-    await modelCalls(h, 'start_routine', { code: `for (let i = 0; i < 4; i++) await tool('list_drawers', { x: 1, y: 64, z: 1 })\nawait tool('withdraw_items', { container: { x: 1 } })\nreturn 1` })
-    await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done', 10_000)
+    await start(h, `for (let i = 0; i < 4; i++) await tool('list_drawers', { x: 1, y: 64, z: 1 })\nawait tool('withdraw_items', { container: { x: 1 } })\nreturn 1`)
+    await ended(h)
     const file = h.log.recent(0, 100).find((e) => e.kind === 'run')!.run!.file!
     const calls = h.runLogs.read(file).records.filter((r) => r.t === 'call')
     const whole = calls[0]!.t === 'call' ? calls[0]!.text.length : 0
@@ -221,38 +218,35 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     )
   })
 
-  it('Rate limit: at most so many tool calls per second, and more wait a moment by themselves instead of failing; a step that failed has an entry of its own in the log', async (t) => {
-    const h = setup(t, { callsPerSecond: 5 })
+  it('Rate limit: at most so many tool calls per second, and more wait a moment by themselves instead of failing; a step that failed has an entry of its own in the log', async () => {
+    const h = setup({ callsPerSecond: 5 })
     const started = Date.now()
-    await modelCalls(h, 'start_routine', { code: `let ok = 0\nfor (let i = 0; i < 11; i++) if ((await tool('get_status')).ok) ok++\nconst bad = await tool('withdraw_items', { container: { x: 1 } })\nreturn [ok, bad.ok]` })
-    await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done', 10_000)
-    // 12 calls at 5 per second: the 11th and 12th have to wait for the 3rd second
-    assert.ok(Date.now() - started >= 1900, `took ${Date.now() - started} ms`)
-    assert.equal(h.agent.status().routine!.value, '[11,false]')
+    await start(h, `let ok = 0\nfor (let i = 0; i < 6; i++) if ((await tool('get_status')).ok) ok++\nconst bad = await tool('withdraw_items', { container: { x: 1 } })\nreturn [ok, bad.ok]`)
+    await ended(h)
+    // 7 calls at 5 per second: the 6th and 7th have to wait for the 2nd second
+    assert.ok(Date.now() - started >= 950, `took ${Date.now() - started} ms`)
+    assert.equal(h.agent.status().routine!.value, '[6,false]')
     const errors = h.log.recent(0, 200).filter((e) => e.kind === 'tool_result' && e.isError)
-    assert.deepEqual(errors.map((e) => [e.who, e.text]), [['withdraw_items', '[routine r1 #12] Invalid arguments for withdraw_items: items is required; container.y is required; container.z is required']])
+    assert.deepEqual(errors.map((e) => [e.who, e.text]), [['withdraw_items', '[routine r1 #7] Invalid arguments for withdraw_items: items is required; container.y is required; container.z is required']])
     assert.match(errors[0]!.detail!, /^Arguments: \{"container":\{"x":1\}\}\n\nInvalid arguments for withdraw_items: /)
   })
 
-  it('When it wants longer than the maximum the owner set, it gets the maximum, and the result of starting it says so truthfully', async (t) => {
-    const h = setup(t, { maxWallMs: 90 * 60_000 })
+  it('When it wants longer than the maximum the owner set, it gets the maximum, and the result of starting it says so truthfully', async () => {
+    const h = setup({ maxWallMs: 90 * 60_000 })
     const WAIT = `await tool('go_to', { x: 5, z: 5 }); return 1`
-    assert.match(await modelCalls(h, 'start_routine', { code: WAIT, minutes: 600 }), /started in the background\. It may run for 90 minutes, the longest your owner allows \(you asked for 600\)\. It runs on its own: /)
+    assert.match(await start(h, WAIT, { minutes: 600 }), /started in the background\. It may run for 90 minutes, the longest your owner allows \(you asked for 600\)\. It runs on its own: /)
     await modelCalls(h, 'stop_routine', {}, 'Alu stop')
-    assert.match(await modelCalls(h, 'start_routine', { code: WAIT, minutes: 45 }, 'Alu once more'), /It may run for up to 45 minutes\./)
+    assert.match(await start(h, WAIT, { minutes: 45 }, 'Alu once more'), /It may run for up to 45 minutes\./)
     await modelCalls(h, 'stop_routine', {}, 'Alu stop')
-    assert.match(await modelCalls(h, 'start_routine', { code: WAIT }, 'Alu a third time'), /It may run for up to 120 minutes\./)
+    assert.match(await start(h, WAIT, {}, 'Alu a third time'), /It may run for up to 120 minutes\./)
   })
 
-  it('Tools in a routine go the same way as when the model calls them: wrong parameters are refused in the same way and the program gets a failed result; a routine can neither start another routine nor run a program', async (t) => {
-    const h = setup(t)
-    await modelCalls(h, 'start_routine', {
-      code: `
+  it('Tools in a routine go the same way as when the model calls them: wrong parameters are refused in the same way and the program gets a failed result; a routine can neither start another routine nor run a program', async ({ h }) => {
+    await start(h, `
         const bad = await tool('withdraw_items', { container: { x: 1 } })
         const nested = await tool('start_routine', { code: 'return 1' })
         const unknown = await tool('fly_to_the_moon', {})
-        return [bad.ok, bad.text, nested.text, unknown.ok].join(' | ')`,
-    })
+        return [bad.ok, bad.text, nested.text, unknown.ok].join(' | ')`)
     await waitFor('the routine ended', () => h.agent.status().routine?.status !== 'running')
     const view = h.agent.status().routine!
     assert.equal(view.status, 'limit')
@@ -267,48 +261,43 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     assert.equal(h.game.callsOf('task.start').length, 0)
   })
 
-  it('Limits: when the total time is up or the program itself computes without end, it stops and wakes the model, saying which limit it was', async (t) => {
+  it('Limits: when the total time is up or the program itself computes without end, it stops and wakes the model, saying which limit it was', async () => {
     // Total duration: 1 minute would take too long, so the limit is set to 300 ms here; it is stuck waiting for a
     // task
-    const slow = setup(t, { wallMs: 300 })
-    await modelCalls(slow, 'start_routine', { code: `await tool('go_to', { x: 5, z: 5 }); return 'done'` })
-    await waitFor('stopped at the time limit', () => slow.agent.status().routine?.status === 'limit')
-    assert.match(slow.agent.status().routine!.ending!, /^it ran for 0 minutes, the time it was given$/)
+    const slow = setup({ wallMs: 300 })
+    await start(slow, `await tool('go_to', { x: 5, z: 5 }); return 'done'`)
+    assert.match((await ended(slow, 'limit')).ending!, /^it ran for 0 minutes, the time it was given$/)
     assert.match(endings(slow)[0]!, /^Routine r1 \(.*\) stopped: ran for the full 0 minutes it was given$/)
     // The task it was waiting for was cancelled
     assert.deepEqual(slow.game.callsOf('task.cancel'), [{ bot: 'Alu', id: 't1' }])
     await waitFor('the model was woken', () => /was STOPPED at a limit: it ran for/.test(slow.llm.lastUserText(slow.llm.requests.length - 1)))
 
-    const busy = setup(t, { computeMs: 300 })
-    await modelCalls(busy, 'start_routine', { code: `await tool('get_status'); for (;;) {}` })
-    await waitFor('stopped for computing too long', () => busy.agent.status().routine?.status === 'limit', 8000)
-    assert.match(busy.agent.status().routine!.ending!, /^the program itself computed for more than 0\.3 s \(waiting for tools is not counted\)/)
+    const busy = setup({ computeMs: 300 })
+    await start(busy, `await tool('get_status'); for (;;) {}`)
+    assert.match((await ended(busy, 'limit')).ending!, /^the program itself computed for more than 0\.3 s \(waiting for tools is not counted\)/)
     assert.match(endings(busy)[0]!, /^Routine r1 \(.*\) stopped: the program itself computed for more than 0\.3 s \(time spent waiting for tools does not count\)$/)
 
-    const broken = setup(t)
-    await modelCalls(broken, 'start_routine', { code: `const x = await tool('get_status')\nx.data.nope.deeper` })
-    await waitFor('failed', () => broken.agent.status().routine?.status === 'failed')
-    assert.match(broken.agent.status().routine!.ending!, /^the program failed at line 2: TypeError: /)
+    const broken = setup()
+    await start(broken, `const x = await tool('get_status')\nx.data.nope.deeper`)
+    assert.match((await ended(broken, 'failed')).ending!, /^the program failed at line 2: TypeError: /)
     assert.match(endings(broken)[0]!, /^Routine r1 \(.*\) stopped: the program failed at line 2: TypeError: /)
   })
 
-  it('Stopping: when the model uses stop_routine, the owner presses stop on the panel, or someone cancels the task it is on, the routine stops and the task it started is canceled', async (t) => {
-    const h = setup(t)
+  it('Stopping: when the model uses stop_routine, the owner presses stop on the panel, or someone cancels the task it is on, the routine stops and the task it started is canceled', async ({ h }) => {
     const WALK = `await tool('go_to', { x: 50, z: 50 }); await tool('go_to', { x: 0, z: 0 }); return 'back'`
-    await modelCalls(h, 'start_routine', { code: WALK, name: 'Walk back and forth' })
+    await start(h, WALK, { name: 'Walk back and forth' })
     await taskStarted(h, 1)
-    assert.match(await modelCalls(h, 'start_routine', { code: 'return 1' }, 'Alu one more'), /^routine r1 \("Walk back and forth"\) is still running: wait for it, or stop it with stop_routine$/)
+    assert.match(await start(h, 'return 1', {}, 'Alu one more'), /^routine r1 \("Walk back and forth"\) is still running: wait for it, or stop it with stop_routine$/)
     assert.equal(await modelCalls(h, 'stop_routine', {}, 'Alu stop'), 'The routine was stopped. Where it stopped and its log come to you as an event.')
     assert.deepEqual([h.agent.status().routine!.status, h.agent.status().routine!.ending], ['stopped', 'you stopped it with stop_routine'])
     assert.deepEqual(h.game.callsOf('task.cancel'), [{ bot: 'Alu', id: 't1' }])
     // Once stopped it doesn't start a second task
-    h.agent.handleEvent(taskEnded('t1', 'canceled', { type: 'goto' }))
-    await h.agent.whenIdle()
+    await hears(h, taskEnded('t1', 'canceled', { type: 'goto' }))
     assert.equal(h.game.callsOf('task.start').length, 1)
     assert.equal(await modelCalls(h, 'stop_routine', {}, 'Alu stop again'), 'No routine is running.')
 
     // Stopped by the owner on the panel
-    await modelCalls(h, 'start_routine', { code: WALK }, 'Alu walk again')
+    await start(h, WALK, {}, 'Alu walk again')
     await taskStarted(h, 2)
     assert.equal(h.agent.stopRoutine(), true)
     assert.deepEqual([h.agent.status().routine!.id, h.agent.status().routine!.status, h.agent.status().routine!.ending], ['r2', 'stopped', 'your owner stopped it on the control panel'])
@@ -317,31 +306,29 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     // The task it was doing was cancelled by someone else (the owner cancelled it on the panel, or the model started
     // another)
     await h.agent.whenIdle()
-    await modelCalls(h, 'start_routine', { code: WALK }, 'Alu a third time')
+    await start(h, WALK, {}, 'Alu a third time')
     await taskStarted(h, 3)
     h.agent.handleEvent(taskEnded('t3', 'canceled', { type: 'goto' }))
-    await waitFor('stopped because its task was canceled', () => h.agent.status().routine?.status === 'stopped')
-    assert.equal(h.agent.status().routine!.ending, 'its task t3 (goto) was canceled by someone else')
+    assert.equal((await ended(h, 'stopped')).ending, 'its task t3 (goto) was canceled by someone else')
     // The three log entries for the owner: how each was stopped, in the bot's language
     assert.deepEqual(endings(h).map((text) => text.replace(/^Routine r\d \([^)]*\) /, '')), ['stopped: the bot stopped it with stop_routine', 'stopped: the owner stopped it on the panel', 'stopped: its task t3 (goto) was canceled by someone else'])
     assert.equal(h.game.callsOf('task.start').length, 3)
   })
 
-  it('A task that is done at once, with "done" arriving before the answer "started": the routine still goes on right away, and the model isn\'t woken for the routine\'s tasks', async (t) => {
-    const h = setup(t)
+  it('A task that is done at once, with "done" arriving before the answer "started": the routine still goes on right away, and the model isn\'t woken for the routine\'s tasks', async ({ h }) => {
     // The task ends at the very moment the body answers "task started": the event of its end is handled before the
     // tool gets the answer
-    const start = h.game.handlers['task.start']!
+    const startTask = h.game.handlers['task.start']!
     h.game.handlers['task.start'] = (p) => {
-      const res = start(p) as { task: { id: string; type: string } }
+      const res = startTask(p) as { task: { id: string; type: string } }
       h.agent.handleEvent(taskEnded(res.task.id, 'done', { type: res.task.type, result: { moved: 5 } }))
       return res
     }
-    await modelCalls(h, 'start_routine', { code: TIDY, name: 'Sort the drawers' })
+    await start(h, TIDY, { name: 'Sort the drawers' })
     const turns = h.llm.requests.length
     h.llm.enqueue(reply('Done moving.'))
     // Without relying on the fallback of "asking by itself every few seconds": the three tasks should be done quickly
-    await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done', 2500)
+    await ended(h, 'done', 2500)
     const view = h.agent.status().routine!
     assert.deepEqual([view.value, view.calls, view.actions], ['10', 4, 3])
     await waitFor('the model was told once', () => sentToTalk(h).includes('Done moving.'))
@@ -353,17 +340,15 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     assert.deepEqual(h.agent.status().trackedTasks, [])
   })
 
-  it('A routine is still running when the brain restarts: it stops and the task it was waiting for is canceled; after the restart the model is told at which step it stopped, with its log', async (t) => {
-    const h = setup(t)
-    await modelCalls(h, 'start_routine', { code: `log('going'); await tool('go_to', { x: 50, z: 50 }); return 'there'`, name: 'Walk there' })
+  it('A routine is still running when the brain restarts: it stops and the task it was waiting for is canceled; after the restart the model is told at which step it stopped, with its log', async ({ h }) => {
+    await start(h, `log('going'); await tool('go_to', { x: 50, z: 50 }); return 'there'`, { name: 'Walk there' })
     await taskStarted(h, 1)
     await h.agent.whenIdle()
     await h.agent.stop()
     assert.deepEqual(h.game.callsOf('task.cancel'), [{ bot: 'Alu', id: 't1' }])
 
     const turns = h.llm.requests.length
-    const again = h.restart()
-    t.onTestFinished(() => again.agent.stop())
+    h.restart()
     await waitFor('the model was woken after the restart', () => h.llm.requests.length > turns)
     const woken = h.llm.lastUserText(turns)
     assert.match(woken, /Your routine had not finished when the brain restarted, so it was stopped/)
@@ -371,12 +356,10 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     assert.match(woken, /Its log \(last 1 line\(s\)\):\n {2}going/)
   })
 
-  it("A routine's log keeps only the last 40 lines, and a return value that is too long shows only its beginning: the message that wakes it states how much was kept of how much, so that it doesn't take a part for the whole", async (t) => {
-    const h = setup(t)
-    await modelCalls(h, 'start_routine', { code: `for (let i = 0; i < 60; i++) log('step ' + i)\nawait tool('get_status')\nreturn 'z'.repeat(9000)`, name: 'Talkative' })
-    await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done')
-    await waitFor('the model was woken', () => /The routine you started has an outcome/.test(h.llm.lastUserText(h.llm.requests.length - 1)))
-    const woken = h.llm.lastUserText(h.llm.requests.length - 1)
+  it("A routine's log keeps only the last 40 lines, and a return value that is too long shows only its beginning: the message that wakes it states how much was kept of how much, so that it doesn't take a part for the whole", async ({ h }) => {
+    await start(h, `for (let i = 0; i < 60; i++) log('step ' + i)\nawait tool('get_status')\nreturn 'z'.repeat(9000)`, { name: 'Talkative' })
+    await ended(h)
+    const woken = await outcome(h)
     // The return value: at most as long as a tool result (6000 here)
     assert.match(woken, /\nIt returned \(CUT: this is only the first 6000 of 9000 characters, the most a returned value holds\. To get the rest, have the program return less: the fields it needs from r\.data, or a summary\): z{6000}\n/)
     assert.match(woken, /\nLast 1 call\(s\), the first line of each result:\n- #1 get_status \{\} → /)
@@ -384,26 +367,25 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     assert.match(woken, /\n {2}step 58\n {2}step 59\n/)
   })
 
-  it("Once a routine's log is full (4000 characters in all), later log calls aren't kept: it is told so both when it looks at the progress and when it is woken at the end, that the lines above aren't the last the program said", async (t) => {
-    const h = setup(t)
+  it("Once a routine's log is full (4000 characters in all), later log calls aren't kept: it is told so both when it looks at the progress and when it is woken at the end, that the lines above aren't the last the program said", async ({ h }) => {
     // 100 lines of a little over a hundred characters: four thousand characters fit only about the first forty
-    await modelCalls(h, 'start_routine', { code: `for (let i = 0; i < 100; i++) log('line ' + i + ' ' + 'x'.repeat(92))\nawait tool('go_to', { x: 5, z: 5 })\nreturn 'there'` })
+    await start(h, `for (let i = 0; i < 100; i++) log('line ' + i + ' ' + 'x'.repeat(92))\nawait tool('go_to', { x: 5, z: 5 })\nreturn 'there'`)
     await taskStarted(h, 1)
     const status = await modelCalls(h, 'routine_status', {}, 'Alu how far are you')
     assert.match(status, /\n {2}line 0 x+\n/)
     assert.match(status, /\n {2}… \(its log is full: a program's log holds 4000 characters in all, so the lines it logged after this point were cut short or dropped\)$/)
     assert.doesNotMatch(status, /line 99 /)
     h.agent.handleEvent(taskEnded('t1', 'done', { type: 'goto' }))
-    await waitFor('the model was woken', () => /The routine you started has an outcome/.test(h.llm.lastUserText(h.llm.requests.length - 1)))
-    const lost = /\n {2}… \(its log is full: a program's log holds 4000 characters in all, so (\d+) line\(s\) it logged after this point were cut short or dropped\)\n/.exec(h.llm.lastUserText(h.llm.requests.length - 1))
-    assert.ok(lost, h.llm.lastUserText(h.llm.requests.length - 1).slice(-400))
+    const woken = await outcome(h)
+    const lost = /\n {2}… \(its log is full: a program's log holds 4000 characters in all, so (\d+) line\(s\) it logged after this point were cut short or dropped\)\n/.exec(woken)
+    assert.ok(lost, woken.slice(-400))
     assert.ok(Number(lost[1]) >= 60 && Number(lost[1]) <= 62, lost[1])
   })
 
-  it("A routine waits for a machine to finish and then collects (feedback book f20: it wrote setTimeout as usual in JavaScript, which used to be a ReferenceError): put in and leave → look at the machine now and then → collect once it is idle; the waiting doesn't count as the program's own computing time, and the message that wakes it and the log state how many waits and how long", async (t) => {
-    // The program itself may only compute for 0.1 seconds: if the 2 seconds of waiting counted, it would have been
-    // stopped long ago
-    const h = setup(t, { computeMs: 100 })
+  it("A routine waits for a machine to finish and then collects (feedback book f20: it wrote setTimeout as usual in JavaScript, which used to be a ReferenceError): put in and leave → look at the machine now and then → collect once it is idle; the waiting doesn't count as the program's own computing time, and the message that wakes it and the log state how many waits and how long", async () => {
+    // The program itself may only compute for 0.1 seconds: if the 1.3 seconds of waiting counted, it would have
+    // been stopped long ago
+    const h = setup({ computeMs: 100 })
     const HAMMER = { x: 5, y: 64, z: 5 }
     let looks = 0
     h.game.handlers['world.machines'] = () => {
@@ -415,7 +397,7 @@ const r = await tool('process_items', { machine: ${JSON.stringify(HAMMER)}, inpu
 if (!r.ok) return 'not started: ' + r.text
 let looked = 0
 for (let k = 0; k < 20; k++) {
-  await new Promise((resolve) => setTimeout(resolve, 500))
+  await new Promise((resolve) => setTimeout(resolve, k ? 100 : 500))
   looked++
   const m = (await tool('find_machines', { at: ${JSON.stringify(HAMMER)}, radius: 1 })).data.machines[0]
   if (!m.active) break
@@ -423,48 +405,45 @@ for (let k = 0; k < 20; k++) {
 await wait(0.5)
 const w = await tool('withdraw_items', { container: ${JSON.stringify(HAMMER)}, items: [{ id: 'minecraft:gravel', count: 64 }] })
 return looked + ' looks, took ' + w.data.result.moved`
-    await modelCalls(h, 'start_routine', { code, name: 'Steam hammer gravel in batches' })
+    await start(h, code, { name: 'Steam hammer gravel in batches' })
     await taskStarted(h, 1)
     h.agent.handleEvent(taskEnded('t1', 'done', { type: 'process', result: { put: 64, left: true } }))
     // Looking at the progress while it waits: it says that it is waiting and for how long
     await waitFor('it is waiting', () => h.agent.status().routine?.current?.tool === 'wait')
     assert.match(await modelCalls(h, 'routine_status', {}, 'Alu how far are you'), /\nNow waiting for: wait 0\.5 s, for \d+ s\./)
     await taskStarted(h, 2)
-    assert.deepEqual(h.game.callsOf('task.start')[1]!.task, { type: 'withdraw', container: HAMMER, items: [{ id: 'minecraft:gravel', count: 64 }], dig: false })
+    assert.deepEqual(h.game.tasks[1], { type: 'withdraw', container: HAMMER, items: [{ id: 'minecraft:gravel', count: 64 }], dig: false })
     const turns = h.llm.requests.length
     h.llm.enqueue(reply('Collected.'))
     h.agent.handleEvent(taskEnded('t2', 'done', { type: 'withdraw', result: { moved: 64 } }))
-    await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done', 10_000)
-    assert.equal(h.agent.status().routine!.value, '4 looks, took 64')
+    assert.equal((await ended(h)).value, '4 looks, took 64')
     await waitFor('the model was woken', () => h.llm.requests.length > turns)
-    // It looked at the machine four times with half a second before each (setTimeout), and half a second more before
-    // fetching (wait): 2.5 seconds in all
-    assert.match(h.llm.lastUserText(turns), /Routine r1 \("Steam hammer gravel in batches"\) finished: the program finished\. 6 tool call\(s\), 2 task\(s\), 5 wait\(s\) of its own \(2\.5 s in all\), \d+ s in all\./)
+    // It looked at the machine four times, with half a second before the first and a tenth before each other one
+    // (setTimeout), and half a second more before fetching (wait): 1.3 seconds in all
+    assert.match(h.llm.lastUserText(turns), /Routine r1 \("Steam hammer gravel in batches"\) finished: the program finished\. 6 tool call\(s\), 2 task\(s\), 5 wait\(s\) of its own \(1\.3 s in all\), \d+ s in all\./)
     const summary = h.log.recent(0, 200).filter((e) => e.kind === 'run')
-    assert.match(summary[0]!.text, /^Routine r1 \(Steam hammer gravel in batches\): finished, tool calls: 6, tasks started: 2, errors: 0, waits: 5 \(2.5 s in all\), \d+ s$/)
+    assert.match(summary[0]!.text, /^Routine r1 \(Steam hammer gravel in batches\): finished, tool calls: 6, tasks started: 2, errors: 0, waits: 5 \(1.3 s in all\), \d+ s$/)
     // This run's record has every wait (so the owner can see on the panel where it waited and for how long)
     const records = h.runLogs.read(summary[0]!.run!.file!).records
-    assert.deepEqual(records.map((r) => (r.t === 'call' ? r.tool : r.t === 'wait' ? `wait ${r.ms}` : r.t)), ['start', 'process_items', 'wait 500', 'find_machines', 'wait 500', 'find_machines', 'wait 500', 'find_machines', 'wait 500', 'find_machines', 'wait 500', 'withdraw_items', 'end'])
+    assert.deepEqual(records.map((r) => (r.t === 'call' ? r.tool : r.t === 'wait' ? `wait ${r.ms}` : r.t)), ['start', 'process_items', 'wait 500', 'find_machines', 'wait 100', 'find_machines', 'wait 100', 'find_machines', 'wait 100', 'find_machines', 'wait 500', 'withdraw_items', 'end'])
   })
 
-  it('Waiting longer than the time the routine has left: the wait is refused at once, saying how much is left, and a program that catches this can wrap up by itself; stopped in the middle of waiting, it stops waiting', async (t) => {
-    const h = setup(t, { wallMs: 60_000 })
-    await modelCalls(h, 'start_routine', { code: `try { await wait(120) } catch (e) { return 'could not: ' + e.message }` })
-    await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done')
-    assert.match(h.agent.status().routine!.value!, /^could not: wait\(120\): this routine may run 1 minute\(s\) in all and about 59 s of that are left, so it would be stopped during this wait\. Wait less, or have the program return what it has done/)
+  it('Waiting longer than the time the routine has left: the wait is refused at once, saying how much is left, and a program that catches this can wrap up by itself; stopped in the middle of waiting, it stops waiting', async () => {
+    const h = setup({ wallMs: 60_000 })
+    await start(h, `try { await wait(120) } catch (e) { return 'could not: ' + e.message }`)
+    assert.match((await ended(h)).value!, /^could not: wait\(120\): this routine may run 1 minute\(s\) in all and about 59 s of that are left, so it would be stopped during this wait\. Wait less, or have the program return what it has done/)
 
     // A long wait that the owner stops on the panel halfway: stops at once instead of waiting to the end
     await h.agent.whenIdle()
-    await modelCalls(h, 'start_routine', { code: `await wait(40); return 'waited'` }, 'Alu wait a little')
+    await start(h, `await wait(40); return 'waited'`, {}, 'Alu wait a little')
     await waitFor('it is waiting', () => h.agent.status().routine?.current?.tool === 'wait')
     const stoppedAt = Date.now()
     assert.equal(h.agent.stopRoutine(), true)
-    await waitFor('stopped', () => h.agent.status().routine?.status === 'stopped')
+    await ended(h, 'stopped')
     assert.ok(Date.now() - stoppedAt < 2000)
   })
 
-  it('A program in run_program can wait too, within the 90 s it has in all: a short wait and a setTimeout go through, and a wait past the time left is refused on the spot, saying how much is left and what to do for a longer one', async (t) => {
-    const h = setup(t)
+  it('A program in run_program can wait too, within the 90 s it has in all: a short wait and a setTimeout go through, and a wait past the time left is refused on the spot, saying how much is left and what to do for a longer one', async ({ h }) => {
     const res = await modelCalls(h, 'run_program', { code: `const out = []
 const before = Date.now()
 await wait(0.2)
@@ -475,8 +454,7 @@ return out.join(' | ')` })
     assert.match(res, /^Returned: true \| wait\(600\): this program runs inside your turn and may take 90 s in all, of which about (89|9\d) s are left\. Wait less; for longer waits run the program in the background with start_routine, or end your turn \(a task that ends wakes you, and set_reminder wakes you after the minutes you give\)$/m)
   })
 
-  it('In run_program a mistyped tool name is told as a name that does not exist, not as a tool to start a routine for; a refused wait nobody caught fails the program at the line that asked', async (t) => {
-    const h = setup(t)
+  it('In run_program a mistyped tool name is told as a name that does not exist, not as a tool to start a routine for; a refused wait nobody caught fails the program at the line that asked', async ({ h }) => {
     const typo = await modelCalls(h, 'run_program', { code: "return (await tool('list_drawer', { x: 1, y: 64, z: 1 })).text" })
     assert.match(typo, /^Returned: There is no tool named "list_drawer"\. The closest a program here can call: list_drawers, /m)
     assert.doesNotMatch(typo, /^Returned: .*start_routine/m)
@@ -484,8 +462,7 @@ return out.join(' | ')` })
     assert.match(waited, /^The program failed at line 2, column \d+: Error: wait\(600\): this program runs inside your turn/)
   })
 
-  it('A program in run_program can call tools too, but only those that look things up: the result comes back at once; starting a task is refused, pointing to start_routine', async (t) => {
-    const h = setup(t)
+  it('A program in run_program can call tools too, but only those that look things up: the result comes back at once; starting a task is refused, pointing to start_routine', async ({ h }) => {
     const result = await modelCalls(h, 'run_program', {
       code: `
         const found = await tool('list_drawers', { x: 1, y: 64, z: 1 })
