@@ -402,10 +402,9 @@ describe('view_area: looking at a place in the world', () => {
     await refused({ x1: 0, y1: 0, z1: 0, x2: 64, y2: 10, z2: 10 }, /^The box is 65×11×11 \(x × y × z\); one picture covers at most 64 on each side, so this box is 2 pictures: \(0, 0, 0\)–\(63, 10, 10\); \(64, 0, 0\)–\(64, 10, 10\)\.$/)
     // As large as a base (161×31×161): says how many pictures it takes and the two corners of each, so nothing has to
     // be tried; when there are too many, lists the first 16 and says how many more
-    const base = await s.run('view_area', { x1: -80, y1: 60, z1: -80, x2: 80, y2: 90, z2: 80 })
-    assert.equal(base.isError, true)
-    assert.match(base.content, /^The box is 161×31×161 \(x × y × z\); one picture covers at most 64 on each side, so this box is 9 pictures: \(-80, 60, -80\)–\(-17, 90, -17\); \(-16, 60, -80\)–\(47, 90, -17\); \(48, 60, -80\)–\(80, 90, -17\); \(-80, 60, -16\)–\(-17, 90, 47\); /)
-    assert.match(base.content, /; \(48, 60, 48\)–\(80, 90, 80\)\.$/)
+    const base = await fails(s.run('view_area', { x1: -80, y1: 60, z1: -80, x2: 80, y2: 90, z2: 80 }))
+    assert.match(base, /^The box is 161×31×161 \(x × y × z\); one picture covers at most 64 on each side, so this box is 9 pictures: \(-80, 60, -80\)–\(-17, 90, -17\); \(-16, 60, -80\)–\(47, 90, -17\); \(48, 60, -80\)–\(80, 90, -17\); \(-80, 60, -16\)–\(-17, 90, 47\); /)
+    assert.match(base, /; \(48, 60, 48\)–\(80, 90, 80\)\.$/)
     await fails(s.run('view_area', { x1: 0, y1: 0, z1: 0, x2: 300, y2: 10, z2: 300 }), /so this box is 25 pictures: .*; … 9 more in the same pattern\.$/)
     assert.equal(s.game.callsOf('world.blocks').length, 0)
     const box = { x1: 0, y1: 60, z1: 0, x2: 3, y2: 63, z2: 3 }
@@ -602,9 +601,8 @@ describe('picture of view_draft, and view_image', () => {
     const s = setup({ vision: true })
     const LONG = mockBlueprint('road', { x: 300, y: 1, z: 3 }, [{ id: 'minecraft:wool', meta: 11, name: 'Blue Wool' }, { id: 'minecraft:wool', meta: 14, name: 'Red Wool' }], (x) => (x >= 250 ? 2 : 1))
     s.game.handlers['blueprint.read'] = blueprintReadAnswer({ road: LONG })
-    const wide = await s.run('view_draft', { name: 'road', blueprint: true, picture: 'top' })
-    assert.equal(wide.isError, true)
-    assert.match(wide.content, /That is 300×1×3; one picture shows at most 256 blocks on a side\. Give x1 and x2 \(counted from 0 at its lowest corner\) to look at a part, for instance x1: 0, x2: 255\.$/)
+    const wide = await fails(s.run('view_draft', { name: 'road', blueprint: true, picture: 'top' }))
+    assert.match(wide, /That is 300×1×3; one picture shows at most 256 blocks on a side\. Give x1 and x2 \(counted from 0 at its lowest corner\) to look at a part, for instance x1: 0, x2: 255\.$/)
     // No cells read yet: only the size was asked
     assert.deepEqual(s.game.callsOf('blueprint.read'), [{ name: 'road', cells: false }])
     const part = await ok(s.run('view_draft', { name: 'road', blueprint: true, picture: 'top', x1: 200, x2: 299 }))
@@ -628,10 +626,9 @@ describe('picture of view_draft, and view_image', () => {
 
     const blind = setup()
     blind.game.handlers['blueprint.read'] = blueprintReadAnswer({ hut: HUT_PLAN })
-    const words = await blind.run('view_draft', { name: 'hut', blueprint: true, picture: 'iso' })
-    assert.equal(words.isError, undefined, words.content)
-    assert.equal(words.content.split('\n')[0], NO_VISION_NOTE)
-    assert.match(words.content, /\ny=3:\nBBBBB\n/)
+    const words = await ok(blind.run('view_draft', { name: 'hut', blueprint: true, picture: 'iso' }))
+    assert.equal(words.split('\n')[0], NO_VISION_NOTE)
+    assert.match(words, /\ny=3:\nBBBBB\n/)
   })
 
   it("Viewing an image the owner uploaded: small ones are enlarged until they are clear, transparent parts get a grey and white checkerboard; when it can't see pictures it gets the size and the main colors", async () => {

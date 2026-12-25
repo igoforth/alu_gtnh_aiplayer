@@ -15,7 +15,7 @@ import { TODO_DONE_KEPT } from '../src/store/todo.ts'
 import { chat, lineCalls, makeAgent, reply, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness, MakeAgentOptions } from './agent-harness.ts'
 import { sleep, waitFor } from './helpers.ts'
-import { hears } from './tool-harness.ts'
+import { fails, hears } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -119,9 +119,8 @@ describe('the to-do list: both lines write and see it', () => {
   it("When one part of a change is wrong the whole change isn't made, and it says which parts; of the finished ones only the last 20 are kept, and those cleared are listed truthfully", async () => {
     const { h, clock } = setup({ timing: { todoNudgeMs: 600_000 } })
     await lineCalls(h, 'work', 'todo', { add: [{ text: 'Move steel ingots' }, { text: 'Repair the blast furnace' }] })
-    const refused = await lineCalls(h, 'work', 'todo', { change: [{ id: 1, state: 'done' }, { id: 2, state: 'waiting' }, { id: 9, text: 'Something else' }] })
-    assert.equal(refused.isError, true)
-    assert.equal(refused.content, 'Nothing was changed: #2: "waiting" needs waitingFor: who or what it waits for. #9 is not on the list.')
+    const refused = await fails(lineCalls(h, 'work', 'todo', { change: [{ id: 1, state: 'done' }, { id: 2, state: 'waiting' }, { id: 9, text: 'Something else' }] }))
+    assert.equal(refused, 'Nothing was changed: #2: "waiting" needs waitingFor: who or what it waits for. #9 is not on the list.')
     assert.deepEqual(h.todo.list().map((i) => i.state), ['open', 'open'])
     // Done one by one: when the 21st done item comes in, the one done first is cleared
     const many = Array.from({ length: TODO_DONE_KEPT }, (_, i) => ({ text: `Item ${i + 3}` }))

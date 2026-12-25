@@ -38,7 +38,14 @@ function setup(local: boolean | string = true) {
   const bridge = new BridgeApi({ async request(method) { calls.push(method); throw new Error('Offline: there is no game bridge in this test.') } })
   const ctx = toolContext(new FakeGame(), dir, { bridge, planner, packdata, reminders: { add() { throw new Error('Planning must not create reminders.') } }, now: Date.now })
   const run = (input: unknown) => runTool(ALL_TOOLS, ctx, 'planner', input, { maxResultChars: 3000 })
-  return { dir, directory, engine, planner, packdata, ctx, calls, run }
+  onTestFinished(() => assert.deepEqual(calls, [], 'Static planning must not call task.start or even query the game.'))
+  const succeeds = async (input: { action: string } & Record<string, unknown>) => {
+    const res = await run(input)
+    assert.equal(res.isError, undefined, res.content)
+    return res
+  }
+  const describes = async (ref: number) => ((await succeeds({ action: 'describe', refs: [ref] })).data as { recipes: DescribedRecipe[] }).recipes[0]
+  return { dir, directory, engine, planner, packdata, ctx, run, succeeds, describes }
 }
 
 /** Construct the real native graph from describe's actual handles, not a second plan language. */
@@ -69,15 +76,12 @@ function explanation(data: unknown): Omit<ReportSummary, 'nativeReport'> { retur
 test('native local describe → construct → solve → read → constrain again preserves old results and never contacts the body', async ({ s }) => {
   // The tool gateway normally localizes data. Planner data must stay native even with a local item table active.
   useLocalNames(s.packdata?.items)
-  const described = await s.run({ action: 'describe', refs: [0] })
-  assert.equal(described.isError, undefined, described.content)
-  const d = (described.data as { recipes: DescribedRecipe[] }).recipes[0]
+  const d = await s.describes(0)
   assert.equal(d.ref, 0)
   assert.equal(d.recipe.outputs[0].displayName, 'Steel Plate')
   assert.ok(d.prerequisites.some((port) => port.consumed === false))
   const project = oneRecipeProject(d)
-  const first = await s.run({ action: 'solve', project })
-  assert.equal(first.isError, undefined, first.content)
+  const first = await s.succeeds({ action: 'solve', project })
   assert.equal(record(first.data).outcome, 'calculated')
   assert.deepEqual(record(first.data).project, project)
   assert.ok(explanation(first.data).goals.find((goal) => goal.ownerId === 'product')?.met, first.content)
@@ -101,17 +105,14 @@ test('native local describe → construct → solve → read → constrain again
   const firstRun = (record(first.data).engine as { run: { id: number } }).run
   const secondRun = (record(second.data).engine as { run: { id: number } }).run
   assert.notEqual(firstRun.id, secondRun.id)
-  assert.deepEqual(s.calls, [], 'Static planning must not call task.start or even query the game.')
 })
 
 test('read pages and complete exports remain available after restart without packdata or a client', async () => {
   const s = setup(false)
-  const described = await s.run({ action: 'describe' })
-  assert.equal(described.isError, undefined, described.content)
+  const described = await s.succeeds({ action: 'describe' })
   const project = (described.data as { exampleProject: FactoryProject }).exampleProject
   project.gtnhplanner = { notes: Array.from({ length: 17 }, (_, i) => `native-note-${i}`) }
-  const solved = await s.run({ action: 'solve', project })
-  assert.equal(solved.isError, undefined, solved.content)
+  const solved = await s.succeeds({ action: 'solve', project })
   const id = record(solved.data).id
   const before = await s.planner.export(id)
   await s.planner.close()
@@ -122,8 +123,7 @@ test('read pages and complete exports remain available after restart without pac
   const collected: { path: string; value: unknown }[] = []
   let offset = 0
   for (;;) {
-    const result = await s.run({ action: 'read', id, section: 'project', offset, limit: 7 })
-    assert.equal(result.isError, undefined, result.content)
+    const result = await s.succeeds({ action: 'read', id, section: 'project', offset, limit: 7 })
     const page = result.data as PlannerReadResult
     collected.push(...page.items as { path: string; value: unknown }[])
     if (!page.more) { assert.equal(page.nextOffset, null); break }
@@ -132,14 +132,12 @@ test('read pages and complete exports remain available after restart without pac
   }
   assert.equal(collected.find((entry) => entry.path === '/gtnhplanner/notes/16')?.value, 'native-note-16')
   assert.equal(new Set(collected.map((entry) => entry.path)).size, collected.length)
-  const exported = await s.run({ action: 'export', id })
-  assert.equal(exported.isError, undefined, exported.content)
+  const exported = await s.succeeds({ action: 'export', id })
   assert.deepEqual((exported.data as typeof before).record, before.record)
   assert.equal((exported.data as typeof before).json, before.json)
   const list = await s.run({ action: 'list', limit: 1 })
   assert.equal((list.data as { items: { id: string }[] }).items[0].id, id)
   assert.equal(nextEngine.info().workerStarts, 0, 'Reading saved results must not start an engine worker.')
-  assert.deepEqual(s.calls, [])
 })
 
 test('timeout, rejection and cancellation are saved as failed analyses; the next real solve can recover', async () => {
@@ -164,19 +162,14 @@ test('timeout, rejection and cancellation are saved as failed analyses; the next
   assert.equal(invalid.isError, true, invalid.content)
   assert.equal(record(invalid.data).outcome, 'rejected')
   assert.equal(record(invalid.data).report, null)
-  const recovered = await s.run({ action: 'solve', project })
-  assert.equal(recovered.isError, undefined, recovered.content)
+  const recovered = await s.succeeds({ action: 'solve', project })
   assert.equal(record(recovered.data).outcome, 'calculated')
   assert.equal((await s.planner.list()).total, 4)
-  assert.deepEqual(s.calls, [])
 })
 
 test('changed local data requires an explicit old-snapshot assumption rather than silently replacing a recipe', async ({ s }) => {
-  const described = await s.run({ action: 'describe', refs: [0] })
-  assert.equal(described.isError, undefined, described.content)
-  const project = oneRecipeProject((described.data as { recipes: DescribedRecipe[] }).recipes[0])
-  const initial = await s.run({ action: 'solve', project })
-  assert.equal(initial.isError, undefined, initial.content)
+  const project = oneRecipeProject(await s.describes(0))
+  const initial = await s.succeeds({ action: 'solve', project })
   const file = path.join(s.dir, 'recipes.jsonl')
   const lines = (await readFile(file, 'utf8')).split('\n')
   const row = JSON.parse(lines[0])
@@ -189,12 +182,10 @@ test('changed local data requires an explicit old-snapshot assumption rather tha
   assert.equal(stale.isError, true, stale.content)
   assert.equal(record(stale.data).outcome, 'rejected')
   assert.ok(record(stale.data).issues.some((issue) => (issue as { code: string }).code === 'STALE_LOCAL_RECIPE'))
-  const explicit = await s.run({ action: 'solve', project, allowStaleBindings: true, parentId: record(initial.data).id })
-  assert.equal(explicit.isError, undefined, explicit.content)
+  const explicit = await s.succeeds({ action: 'solve', project, allowStaleBindings: true, parentId: record(initial.data).id })
   assert.equal((record(explicit.data).provenance as { status: string }[])[0].status, 'local-stale')
   assert.ok(Math.abs(explanation(explicit.data).machines[0].fractionalMachines - 2.8) < 1e-6)
   assert.deepEqual((await s.planner.export(record(initial.data).id)).record.project, project)
-  assert.deepEqual(s.calls, [])
 })
 
 const realPackDir = path.resolve(import.meta.dirname, '../packdata')
@@ -212,8 +203,7 @@ test.skipIf(!existsSync(path.join(realPackDir, 'recipes.jsonl')))('real packdata
     }
     const refs = [choose('minecraft:brick', 'gt.recipe.alloysmelter', 'minecraft:clay_ball'),
       choose('etfuturum:concrete', 'gt.recipe.mixer', 'etfuturum:concrete_powder')]
-    const result = await s.run({ action: 'describe', refs })
-    assert.equal(result.isError, undefined, result.content)
+    const result = await s.succeeds({ action: 'describe', refs })
     const descriptions = (result.data as { recipes: DescribedRecipe[] }).recipes
     for (const [index, d] of descriptions.entries()) {
       const output = d.ports.find((port) => port.side === 'output')!
@@ -225,8 +215,7 @@ test.skipIf(!existsSync(path.join(realPackDir, 'recipes.jsonl')))('real packdata
         edges: [{ id: 'product', source: d.nodeTemplate.id, target: 'product',
           sourceHandle: output.handle, resourceKind: output.kind, resourceId: output.resourceId }], fuelProfiles: [],
       }
-      const solved = await s.run({ action: 'solve', project })
-      assert.equal(solved.isError, undefined, solved.content)
+      const solved = await s.succeeds({ action: 'solve', project })
       assert.ok(explanation(solved.data).goals.every((goal) => goal.met), solved.content)
       assert.equal(explanation(solved.data).status, 'needs-external-supply')
       assert.equal((record(solved.data).provenance as { status: string }[])[0].status, 'local-current')
@@ -248,7 +237,6 @@ test.skipIf(!existsSync(path.join(realPackDir, 'recipes.jsonl')))('real packdata
       assert.ok((read.data as PlannerReadResult).total > 0)
       assert.match(read.content, /External input assumptions: [1-9]/)
     }
-    assert.deepEqual(s.calls, [])
   })
 
 test('tool summaries and compact lists distinguish average energy from native nameplate and page complete per-machine energy', async () => {
@@ -270,24 +258,18 @@ test('tool summaries and compact lists distinguish average energy from native na
     edges: [{ id: 'feed', source: 'a', target: 'b', resourceKind: 'item', resourceId: 'feed' },
       { id: 'out', source: 'b', target: 'out', resourceKind: 'item', resourceId: 'product' }], fuelProfiles: [],
   }
-  const solved = await s.run({ action: 'solve', project })
-  assert.equal(solved.isError, undefined, solved.content)
+  const solved = await s.succeeds({ action: 'solve', project })
   const id = record(solved.data).id
+  const energyOf = (row: { totalEuT?: unknown; averageEuT?: unknown; buildPeakEuT?: unknown }) => [row.totalEuT, row.averageEuT, row.buildPeakEuT]
   // One 30 EU/t feeder runs fully and the second 30 EU/t machine runs halfway.
-  assert.equal(explanation(solved.data).totalEuT, 60)
-  assert.equal(explanation(solved.data).averageEuT, 45)
-  assert.equal(explanation(solved.data).buildPeakEuT, 60)
+  assert.deepEqual(energyOf(explanation(solved.data)), [60, 45, 60])
   assert.match(solved.content, /Average electric draw \(load-weighted\): 45 EU\/t/)
   assert.match(solved.content, /Native totalEuT: 60 EU\/t \(Build: nameplate/)
   const read = await s.run({ action: 'read', id, section: 'summary' })
   const summary = (read.data as PlannerReadResult).summary
-  assert.equal(summary.totalEuT, 60)
-  assert.equal(summary.averageEuT, 45)
-  assert.equal(summary.buildPeakEuT, 60)
+  assert.deepEqual(energyOf(summary), [60, 45, 60])
   const listed = await s.planner.list()
-  assert.equal(listed.items[0].totalEuT, 60)
-  assert.equal(listed.items[0].averageEuT, 45)
-  assert.equal(listed.items[0].buildPeakEuT, 60)
+  assert.deepEqual(energyOf(listed.items[0]), [60, 45, 60])
   assert.ok(!('explanation' in listed.items[0]))
   const totals = await s.run({ action: 'read', id, section: 'energy', limit: 1 })
   assert.equal((totals.data as PlannerReadResult).total, 3)
@@ -299,7 +281,6 @@ test('tool summaries and compact lists distinguish average energy from native na
     assert.equal(machine.energy?.sections[0].power.tier, 'LV')
     assert.equal(machine.energy?.sections[0].perMachineRunningEuT, 30)
   }
-  assert.deepEqual(s.calls, [])
 })
 
 test('oversized, deeply nested and already-cancelled projects are refused before local lookups or saving payloads', async ({ s }) => {
@@ -330,7 +311,6 @@ test('oversized, deeply nested and already-cancelled projects are refused before
   assert.equal(lookups, 0, 'Invalid deadlines must also be rejected before preparation.')
   assert.equal((await s.planner.list()).total, 0)
   assert.equal(s.engine.info().workerStarts, 0)
-  assert.deepEqual(s.calls, [])
 })
 
 test('local preparation spends the same deadline as the real engine, including exhaustion before dispatch', async ({ s }) => {
@@ -357,7 +337,6 @@ test('local preparation spends the same deadline as the real engine, including e
   assert.equal((record(timed.data).engine as { run: unknown }).run, null)
   assert.equal(forwarded.length, 1, 'An exhausted preparation deadline must not start another engine calculation.')
   assert.equal((await s.planner.list()).total, 2)
-  assert.deepEqual(s.calls, [])
 })
 
 test('closing the workspace waits for the interrupted analysis to be saved', async () => {
@@ -371,14 +350,12 @@ test('closing the workspace waits for the interrupted analysis to be saved', asy
   assert.equal(exported.record.error?.code, 'closed')
   assert.equal((await s.planner.list()).total, 1)
   await assert.rejects(s.planner.solve(interrupted.project), { code: 'closed' })
-  assert.deepEqual(s.calls, [])
 })
 
 test('solve and read flag targets that depend on forced supply', async ({ s }) => {
-  const d = ((await s.run({ action: 'describe', refs: [0] })).data as { recipes: DescribedRecipe[] }).recipes[0]
+  const d = await s.describes(0)
 
-  const healthy = await s.run({ action: 'solve', project: oneRecipeProject(d) })
-  assert.equal(healthy.isError, undefined, healthy.content)
+  const healthy = await s.succeeds({ action: 'solve', project: oneRecipeProject(d) })
   assert.equal(explanation(healthy.data).forcedFlows.length, 0)
   assert.doesNotMatch(healthy.content, /NOT MET AS DRAWN/)
 
@@ -417,11 +394,10 @@ test('solve and read flag targets that depend on forced supply', async ({ s }) =
   await ok(s.run({ action: 'read', id: record(forced.data).id, section: 'goals' }), warning)
   const shown = forced.content.slice(forced.content.indexOf('Diagnostics (errors and warnings first): ')).split('\n').slice(1, 4)
   assert.ok(shown.some((line) => line.includes('FORCED_IMPORT')), shown.join('\n'))
-  assert.deepEqual(s.calls, [])
 })
 
 test('diagnostic preview shows the invalid connection before recipe notes', async ({ s }) => {
-  const d = ((await s.run({ action: 'describe', refs: [0] })).data as { recipes: DescribedRecipe[] }).recipes[0]
+  const d = await s.describes(0)
   const miswired = oneRecipeProject(d)
   miswired.edges[0].targetHandle = 'input:item:nope%400'
   const rejected = await s.run({ action: 'solve', project: miswired })
@@ -438,21 +414,19 @@ test('declared recipes report the actual machine tier in solve and read', async 
   const s = setup(false)
   const p = structuredClone(NATIVE_PROJECT_EXAMPLE)
   p.recipes[0].eut = 120
-  const solved = await s.run({ action: 'solve', project: p })
-  assert.equal(solved.isError, undefined, solved.content)
+  const solved = await s.succeeds({ action: 'solve', project: p })
   const info = explanation(solved.data)
   assert.equal(info.machines[0].energy?.sections[0].power.tier, 'MV')
   assert.ok(info.issues.some(i => i.code === 'TIER_RAISED' && i.nodeId === p.nodes[0].id))
   const read = await s.planner.read(record(solved.data).id, { section: 'diagnostics', limit: 1 })
   assert.match(JSON.stringify(read.items[0]), /TIER_RAISED/)
   p.nodes[0].overclockTier = 'MV'
-  const matched = await s.run({ action: 'solve', project: p })
-  assert.equal(matched.isError, undefined, matched.content)
+  const matched = await s.succeeds({ action: 'solve', project: p })
   assert.ok(!explanation(matched.data).issues.some(i => i.code === 'TIER_RAISED'))
 })
 
 test('blast furnace power follows the hatches or input budget', async ({ s }) => {
-  const furnace = ((await s.run({ action: 'describe', refs: [6] })).data as { recipes: DescribedRecipe[] }).recipes[0]
+  const furnace = await s.describes(6)
   const p = oneRecipeProject(furnace)
   // 120 EU/t on two LV hatches. The small product target stays within the build capacity.
   p.storages![1].targetPerSecond = 0.01
@@ -462,8 +436,7 @@ test('blast furnace power follows the hatches or input budget', async ({ s }) =>
     [{ powerEuT: 512 }, 'HV'],
     [{ powerInputMode: 'eut', powerEuT: 512 }, 'HV'],
   ] as const) {
-    const solved = await s.run({ action: 'solve', project: { ...p, nodes: [{ ...p.nodes[0], ...supply }] } })
-    assert.equal(solved.isError, undefined, solved.content)
+    const solved = await s.succeeds({ action: 'solve', project: { ...p, nodes: [{ ...p.nodes[0], ...supply }] } })
     const info = explanation(solved.data)
     const power = info.machines[0].energy?.sections[0].power
     assert.equal(power?.state, 'ok')
@@ -496,8 +469,7 @@ test('forced disposal qualifies solve, read and list even when all numeric goals
   p.edges = [p.edges[1],
     { id: 'wire', source: 'machine', target: 'recycler', resourceKind: 'item', resourceId: 'byproduct' },
     { id: 'out', source: 'recycler', target: 'limited', resourceKind: 'item', resourceId: 'recycled' }]
-  const solved = await s.run({ action: 'solve', project: p })
-  assert.equal(solved.isError, undefined, solved.content)
+  const solved = await s.succeeds({ action: 'solve', project: p })
   const saved = record(solved.data)
   const info = explanation(saved)
   assert.ok(info.goals.every(goal => goal.met))
@@ -522,8 +494,7 @@ test('forced disposal qualifies solve, read and list even when all numeric goals
 })
 
 test('share posts a saved analysis in chat as the planner mod reads it, and says what the game server answers', async ({ s }) => {
-  const solved = await s.run({ action: 'solve', project: oneRecipeProject(s.planner.describe([0]).recipes[0]) })
-  assert.equal(solved.isError, undefined, solved.content)
+  const solved = await s.succeeds({ action: 'solve', project: oneRecipeProject(s.planner.describe([0]).recipes[0]) })
   const id = record(solved.data).id
   const sent: Array<{ method: string; params: Record<string, unknown> }> = []
   let answer: (params: Record<string, unknown>) => unknown = params => ({ name: params.name, chars: String(params.data).length })
@@ -531,8 +502,7 @@ test('share posts a saved analysis in chat as the planner mod reads it, and says
   const spoken: string[] = []
   s.ctx.hooks = { spoke: info => { spoken.push(info.text) } }
 
-  const shared = await s.run({ action: 'share', id, places: { bender: [{ x: 10, y: 64, z: -3, facing: 1 }] } })
-  assert.equal(shared.isError, undefined, shared.content)
+  const shared = await s.succeeds({ action: 'share', id, places: { bender: [{ x: 10, y: 64, z: -3, facing: 1 }] } })
   assert.deepEqual(sent.map(call => [call.method, call.params.bot, call.params.name]), [['plan.share', 'Alu', 'Steel Plate Line']])
   const graph = decodePlan(String(sent[0]!.params.data)) as { name: string; nodes: Array<Record<string, unknown>>; drawers: unknown[] }
   assert.equal(graph.name, 'Steel Plate Line')
@@ -547,9 +517,8 @@ test('share posts a saved analysis in chat as the planner mod reads it, and says
   assert.deepEqual((shared.data as { cards: number; ghosts: number }).ghosts, 1)
 
   sent.length = 0
-  const misplaced = await s.run({ action: 'share', id, places: { press: [{ x: 0, y: 64, z: 0 }] } })
-  assert.equal(misplaced.isError, true)
-  assert.match(misplaced.content, /share failed \(bad_places\): places names "press", which is not a node of this plan\. Its nodes: bender\./)
+  const misplaced = await fails(s.run({ action: 'share', id, places: { press: [{ x: 0, y: 64, z: 0 }] } }))
+  assert.match(misplaced, /share failed \(bad_places\): places names "press", which is not a node of this plan\. Its nodes: bender\./)
   assert.deepEqual(sent, [], 'nothing is sent when a spot is wrong')
 
   answer = () => { throw new BridgeError('unknown_method', 'unknown method: plan.share') }

@@ -658,9 +658,8 @@ describe('/tmp running full', () => {
     pc.commands.set('lua dump.lua', 'hang')
     const pending = shell(ctx, 'lua dump.lua', { timeout: 0.5 })
     setTimeout(() => pc.files.set('/tmp/alu-k3f9.out', 'x'.repeat(6500)), 100)
-    const res = await pending
-    assert.equal(res.isError, true)
-    assert.match(res.content, /^Not back at the prompt after 1 s, and \/tmp is full \(\d+ of 8192 bytes free\): what the command prints from here on is lost, and its end cannot be recorded while \/tmp has no room, so only the screen tells whether it still runs\./)
+    const res = await fails(pending)
+    assert.match(res, /^Not back at the prompt after 1 s, and \/tmp is full \(\d+ of 8192 bytes free\): what the command prints from here on is lost, and its end cannot be recorded while \/tmp has no room, so only the screen tells whether it still runs\./)
   })
 
   it('The command ends with /tmp all but full: the result adds that stdout or stderr may be cut short', async ({ s: { pc, ctx } }) => {
@@ -741,9 +740,8 @@ describe('computer_edit', () => {
   })
 
   it('insert puts the text after the given line (0 is the top); a line beyond the end changes nothing', async ({ s: { pc, ctx } }) => {
-    const top = await edit(ctx, 'insert', '/home/hello.lua', { insert_line: 0, new_str: '-- greets' })
-    assert.equal(top.isError, undefined, top.content)
-    assert.match(top.content, /^Inserted after line 0 of \/home\/hello\.lua\. Wrote /)
+    const top = await ok(edit(ctx, 'insert', '/home/hello.lua', { insert_line: 0, new_str: '-- greets' }))
+    assert.match(top, /^Inserted after line 0 of \/home\/hello\.lua\. Wrote /)
     await edit(ctx, 'insert', '/home/hello.lua', { insert_line: 3, new_str: 'print("end")\n' })
     assert.equal(pc.files.get('/home/hello.lua'), '-- greets\nprint("hi")\nprint("bye")\nprint("end")\n')
     assert.equal(await fails(edit(ctx, 'insert', '/home/hello.lua', { insert_line: 9, new_str: 'x' })), 'Nothing was changed: insert_line 9 is beyond the end of /home/hello.lua, which has 4 lines.')

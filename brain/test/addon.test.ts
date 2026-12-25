@@ -33,6 +33,13 @@ async function setup(tarballs: { sdk?: Buffer; platform?: Buffer } = {}) {
   return { tmp, registry, dir, lines, opts: { addons: registry.addons(PLATFORM), dir, platform: PLATFORM, log: (line: string) => void lines.push(line) } }
 }
 
+/** What the add-on's own error says when it refuses. */
+const refusal = (installing: Promise<unknown>): Promise<string> =>
+  installing.then(() => assert.fail('it was not refused'), (e: unknown) => {
+    assert.ok(e instanceof AddonError, String(e))
+    return e.message
+  })
+
 describe('the Agent SDK add-on', () => {
   it('is downloaded, checked and unpacked into one tree, with a line when it starts and one when it is ready; the next load only looks at the tree', async ({ s: { registry, dir, lines, opts } }) => {
     const installed = await ensureAgentSdk(opts)
@@ -90,31 +97,22 @@ describe('the Agent SDK add-on', () => {
   it('a tarball that is not the pinned one is named and not unpacked', async ({ s: { registry, dir, opts } }) => {
     const nativePath = `/${SDK}-${PLATFORM}/-/claude-agent-sdk-${PLATFORM}-${VERSION}.tgz`
     registry.files.set(nativePath, fakePlatformTarball('other'))
-    await assert.rejects(ensureAgentSdk(opts), (e: Error) => {
-      assert.ok(e instanceof AddonError)
-      assert.match(e.message, /^integrity mismatch for claude-agent-sdk-linux-x64-9\.8\.7\.tgz downloaded from http:\/\/127\.0\.0\.1:\d+\/@anthropic-ai\/claude-agent-sdk-linux-x64\/-\/claude-agent-sdk-linux-x64-9\.8\.7\.tgz: it is 0\.0 MB with sha512-\S+, and addons\.json pins sha512-\S+\. It was not used$/)
-      return true
-    })
+    assert.match(await refusal(ensureAgentSdk(opts)), /^integrity mismatch for claude-agent-sdk-linux-x64-9\.8\.7\.tgz downloaded from http:\/\/127\.0\.0\.1:\d+\/@anthropic-ai\/claude-agent-sdk-linux-x64\/-\/claude-agent-sdk-linux-x64-9\.8\.7\.tgz: it is 0\.0 MB with sha512-\S+, and addons\.json pins sha512-\S+\. It was not used$/)
     assert.deepEqual(fs.readdirSync(dir), [])
   })
 
-  it('an entry that would be written outside the tree refuses the whole archive', async () => {
-    for (const [name, entry] of [
-      ['parent', { name: 'package/../../evil.txt', data: 'x' }],
-      ['absolute', { name: '/tmp/evil.txt', data: 'x' }],
-      ['backslash', { name: 'package\\..\\..\\evil.txt', data: 'x' }],
-      ['drive', { name: 'C:/evil.txt', data: 'x' }],
-      ['link', { name: 'package/claude', type: '2', link: '/bin/sh' }],
-    ] as const) {
-      const { tmp, dir, opts } = await setup({ platform: tarGz([{ name: 'package/package.json', data: '{}' }, entry, { name: 'package/claude', data: 'x' }]) })
-      await assert.rejects(ensureAgentSdk(opts), (e: Error) => {
-        assert.ok(e instanceof AddonError, name)
-        assert.match(e.message, name === 'link' ? /is refused: the entry "package\/claude" is a link or a device/ : /is refused: the entry .* would be written outside the directory it is unpacked into/, name)
-        return true
-      })
-      assert.deepEqual(fs.readdirSync(dir), [], name)
-      assert.deepEqual(fs.readdirSync(tmp.dir), ['addons'], name)
-    }
+  const OUTSIDE = /is refused: the entry .* would be written outside the directory it is unpacked into/
+  it.for([
+    ['parent', { name: 'package/../../evil.txt', data: 'x' }, OUTSIDE],
+    ['absolute', { name: '/tmp/evil.txt', data: 'x' }, OUTSIDE],
+    ['backslash', { name: 'package\\..\\..\\evil.txt', data: 'x' }, OUTSIDE],
+    ['drive', { name: 'C:/evil.txt', data: 'x' }, OUTSIDE],
+    ['link', { name: 'package/claude', type: '2', link: '/bin/sh' }, /is refused: the entry "package\/claude" is a link or a device/],
+  ] as const)('an entry that would be written outside the tree refuses the whole archive: %s', async ([, entry, why]) => {
+    const { tmp, dir, opts } = await setup({ platform: tarGz([{ name: 'package/package.json', data: '{}' }, entry, { name: 'package/claude', data: 'x' }]) })
+    assert.match(await refusal(ensureAgentSdk(opts)), why)
+    assert.deepEqual(fs.readdirSync(dir), [])
+    assert.deepEqual(fs.readdirSync(tmp.dir), ['addons'])
   })
 
   it('unpacks long names, directories and empty files, and says when an archive is cut short', async () => {
@@ -209,23 +207,18 @@ describe('the Agent SDK add-on', () => {
     const nativeUrl = opts.addons['claude-agent-sdk'].platforms[PLATFORM]!.url
     const files = new Map(registry.files)
     await registry.stop()
-    await assert.rejects(ensureAgentSdk(opts), (e: Error) => {
-      assert.ok(e instanceof AddonError)
-      assert.ok(e.message.startsWith(`cannot download the Claude Agent SDK, which Claude Code needs: ${sdkUrl}: fetch failed: ECONNREFUSED`), e.message)
-      assert.ok(e.message.includes(`download these two files elsewhere and put them, under these names, into ${dir}: ${sdkUrl} (as claude-agent-sdk-${VERSION}.tgz) and ${nativeUrl} (as claude-agent-sdk-${PLATFORM}-${VERSION}.tgz).`), e.message)
-      return true
-    })
+    const offline = await refusal(ensureAgentSdk(opts))
+    assert.ok(offline.startsWith(`cannot download the Claude Agent SDK, which Claude Code needs: ${sdkUrl}: fetch failed: ECONNREFUSED`), offline)
+    assert.ok(offline.includes(`download these two files elsewhere and put them, under these names, into ${dir}: ${sdkUrl} (as claude-agent-sdk-${VERSION}.tgz) and ${nativeUrl} (as claude-agent-sdk-${PLATFORM}-${VERSION}.tgz).`), offline)
     assert.deepEqual(fs.readdirSync(dir), [])
 
     const sdkFile = path.join(dir, `claude-agent-sdk-${VERSION}.tgz`)
     const nativeFile = path.join(dir, `claude-agent-sdk-${PLATFORM}-${VERSION}.tgz`)
     fs.writeFileSync(sdkFile, files.get(new URL(sdkUrl).pathname)!)
     fs.writeFileSync(nativeFile, 'the wrong file')
-    await assert.rejects(ensureAgentSdk(opts), (e: Error) => {
-      assert.ok(e.message.startsWith(`integrity mismatch for ${nativeFile}: it is 0.0 MB with sha512-`), e.message)
-      assert.match(e.message, /Replace the file with that download, or delete it so that the brain downloads it$/)
-      return true
-    })
+    const misplaced = await refusal(ensureAgentSdk(opts))
+    assert.ok(misplaced.startsWith(`integrity mismatch for ${nativeFile}: it is 0.0 MB with sha512-`), misplaced)
+    assert.match(misplaced, /Replace the file with that download, or delete it so that the brain downloads it$/)
     assert.equal(fs.readFileSync(nativeFile, 'utf8'), 'the wrong file', 'a file placed by hand is left alone')
 
     fs.writeFileSync(nativeFile, files.get(new URL(nativeUrl).pathname)!)
@@ -238,11 +231,7 @@ describe('the Agent SDK add-on', () => {
   })
 
   it('a platform without a Claude Code build is said to be one, and nothing is fetched', async ({ s: { registry, dir, opts } }) => {
-    await assert.rejects(ensureAgentSdk({ ...opts, platform: 'freebsd-x64' }), (e: Error) => {
-      assert.ok(e instanceof AddonError)
-      assert.equal(e.message, 'the Claude Agent SDK 9.8.7 has no Claude Code build for this platform (freebsd-x64); it has them for linux-x64. Claude Code cannot be used from this machine; choose a provider with an API key instead')
-      return true
-    })
+    assert.equal(await refusal(ensureAgentSdk({ ...opts, platform: 'freebsd-x64' })), 'the Claude Agent SDK 9.8.7 has no Claude Code build for this platform (freebsd-x64); it has them for linux-x64. Claude Code cannot be used from this machine; choose a provider with an API key instead')
     assert.equal(registry.requests.length, 0)
     assert.equal(fs.existsSync(dir), false)
   })

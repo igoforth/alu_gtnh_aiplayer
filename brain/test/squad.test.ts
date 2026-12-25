@@ -173,9 +173,8 @@ describe('a squad the game server runs: summon and roster', () => {
       [{ name: 'Delta', new: true, style: 'x'.repeat(2001) }, /^Not done: style has 2001 characters, and holds at most 2000\.$/],
       [{ name: 'Delta', new: true, skin: 'not a name' }, /^Not done: skin is the name of a Minecraft account/],
     ] as const) {
-      const refused = await summon({ ...input, say: 'Welcome!' })
-      assert.equal(refused.isError, true)
-      assert.match(refused.content, said)
+      const refused = await fails(summon({ ...input, say: 'Welcome!' }))
+      assert.match(refused, said)
     }
     // A person has played under that name: the game server says so
     kept.humans.add('steve')

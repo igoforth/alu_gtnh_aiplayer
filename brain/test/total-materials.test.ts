@@ -118,29 +118,23 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.deepEqual(res.data.missing, [{ id: 'gregtech:gt.metaitem.02', meta: 31305, name: 'Steel Gear', count: 1, needed: 1, why: 'none', inStorage: 0 }])
   })
 
-  it('total_materials: two ender chests share an inventory, and the body reports the one without a hopper while the other has one: all of it counts as automated', async () => {
-    const ender = { id: 'EnderStorage:enderChest', name: 'Ender Chest', shared: 'ender:global/7' }
-    const hopper = [{ x: 14, y: 65, z: -4, name: 'Hopper', kind: 'hopper' }]
-    const s = setup({
-      boxes: [chest([stack(P.steelIngot, 20)], { ...ender, x: 12 }), chest([stack(P.steelIngot, 20)], { ...ender, x: 14, attached: hopper })],
-    })
-    const res = await s.total({ ...P.steelIngot, count: 5 })
-    assert.equal(res.ok, true)
+  const ender = { id: 'EnderStorage:enderChest', name: 'Ender Chest', shared: 'ender:global/7' }
+  const hopper = { x: 14, y: 65, z: -4, name: 'Hopper', kind: 'hopper' }
+  it.for([
     // The hopper is attached to another ender chest: these 20 steel ingots are part of the automation and don't count
     // as stock
-    assert.match(res.text, /none in storage; 20 more in automated containers, not counted/)
-    assert.doesNotMatch(res.text, /20 in storage/)
-  })
-
-  it("total_materials: a chest a network read in another dimension isn't the one with a hopper at the same position here: its steel ingots count as stock", async () => {
-    const hopper = [{ x: 13, y: 64, z: -4, name: 'Hopper', kind: 'hopper' }]
-    const s = setup({
-      boxes: [chest([stack(P.steelIngot, 20)], { x: 12, attached: hopper }), chest([stack(P.steelIngot, 30)], { x: 12, dim: -1 })],
-    })
-    const res = await s.total({ ...P.steelIngot, count: 5 })
-    assert.equal(res.ok, true)
+    ['total_materials: two ender chests share an inventory, and the body reports the one without a hopper while the other has one: all of it counts as automated',
+      [chest([stack(P.steelIngot, 20)], { ...ender, x: 12 }), chest([stack(P.steelIngot, 20)], { ...ender, x: 14, attached: [hopper] })],
+      /none in storage; 20 more in automated containers, not counted/],
     // The 30 in the nether are stock; only the 20 with the hopper here count as part of the automation
-    assert.match(res.text, /need 5, 30 in storage; 20 more in automated containers, not counted/)
+    ["total_materials: a chest a network read in another dimension isn't the one with a hopper at the same position here: its steel ingots count as stock",
+      [chest([stack(P.steelIngot, 20)], { x: 12, attached: [{ ...hopper, x: 13, y: 64 }] }), chest([stack(P.steelIngot, 30)], { x: 12, dim: -1 })],
+      /need 5, 30 in storage; 20 more in automated containers, not counted/],
+  ] as const)('%s', async ([, boxes, counted]) => {
+    const res = await setup({ boxes: [...boxes] }).total({ ...P.steelIngot, count: 5 })
+    assert.equal(res.ok, true)
+    assert.match(res.text, counted)
+    assert.doesNotMatch(res.text, /20 in storage/)
   })
 
   it('With automated: true the steel ingots in the chest with a hopper count as stock too, and when they are enough none have to be made; where it was used it says what is attached to it', async ({ s }) => {

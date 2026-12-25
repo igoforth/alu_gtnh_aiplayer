@@ -105,6 +105,20 @@ function setup(): AgentHarness & { state: Parameters<typeof screen>[0] } {
   return Object.assign(h, { state })
 }
 
+/** The work line starts this program as a routine: what it returned. */
+async function routine(h: AgentHarness, code: string): Promise<unknown> {
+  h.llm.enqueue(reply('', [{ name: 'start_routine', input: { code } }]), reply(''))
+  h.agent.handleEvent(told('Work the machine'))
+  await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done')
+  return JSON.parse(h.agent.status().routine!.value!)
+}
+
+/** The lines the model sees when it opens a screen, which is this one when it is given. */
+async function opens(h: AgentHarness, view?: Record<string, unknown>, at: object = EXTRACTOR): Promise<string[]> {
+  if (view) h.game.handlers['screen.open'] = () => view
+  return (await ok(modelCalls(h, 'open_screen', { at }))).split('\n')
+}
+
 const CONTROLS_HEAD = "Its controls besides slots (12; the names are the screen's own, use_control works them):"
 
 describe('controls on a screen besides the slots', () => {
@@ -134,10 +148,8 @@ describe('controls on a screen besides the slots', () => {
       'Nothing on your cursor.',
     ])
     // A routine (a program that acts) gets the same, without a control missing
-    h.llm.enqueue(reply('', [{ name: 'start_routine', input: { code: `const r = await tool('open_screen', { at: ${JSON.stringify(EXTRACTOR)} }); return r.data.controls.map((c) => [c.key, c.kind, c.value ?? c.open ?? c.amount ?? null])` } }]), reply(''))
-    h.agent.handleEvent(told("Look at that machine's screen"))
-    await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done')
-    assert.deepEqual(JSON.parse(h.agent.status().routine!.value!), [
+    const value = await routine(h, `const r = await tool('open_screen', { at: ${JSON.stringify(EXTRACTOR)} }); return r.data.controls.map((c) => [c.key, c.kind, c.value ?? c.open ?? c.amount ?? null])`)
+    assert.deepEqual(value, [
       ['fluidAutoOutput:0', 'switch', false], ['itemAutoOutput:0', 'switch', false], ['powerfail:0', 'switch', false], ['cover_panel_west', 'panel', false],
       ['auto_sync:tank:3', 'fluid', 288], ['auto_sync:tank:4', 'fluid', 0], ['outputMode:0', 'choice', 'NONE'], ['limit:0', 'number', 0], ['label:0', 'text', ''], ['progress:0', 'value', '0/24'],
       ['fluidAutoOutput:0', 'switch', true], ['reset', 'button', null],
@@ -224,7 +236,7 @@ describe('controls on a screen besides the slots', () => {
       circuit = Number(p.value)
       return assembler()
     }
-    const opened = (await modelCalls(h, 'open_screen', { at: EXTRACTOR })).content.split('\n')
+    const opened = await opens(h)
     assert.ok(opened.includes('- item_slot:ghost_circuit:0 [programmed circuit]: 1; use_control with value 0 (none) or 1–24 picks one, as clicking a number in its window does'), opened.join('\n'))
     const set = (await modelCalls(h, 'use_control', { key: 'item_slot:ghost_circuit:0', value: 0 })).content.split('\n')
     assert.ok(set.includes('- item_slot:ghost_circuit:0 [programmed circuit]: none; use_control with value 0 (none) or 1–24 picks one, as clicking a number in its window does'), set.join('\n'))
@@ -247,7 +259,7 @@ describe('controls on a screen besides the slots', () => {
       ],
       controls: [{ panel: P, key: 'auto_sync:basicmachine.assembler.tier.03:2', kind: 'circuit', value: 24, range: '0 (none) or 1-24' }],
     })
-    const lines = (await modelCalls(h, 'open_screen', { at: EXTRACTOR })).content.split('\n')
+    const lines = await opens(h)
     assert.deepEqual(lines.slice(1, 8), [
       'Its slots (12):',
       'Of these, by what the machine uses them for: 9 input (slots 2–10), 1 output (slot 11), 1 special (slot 0), 1 battery (slot 1). The programmed circuit is not one of them: it is a setting of its own (the [programmed circuit] control below), so it takes no input slot.',
@@ -280,7 +292,7 @@ describe('controls on a screen besides the slots', () => {
     h.game.handlers['screen.open'] = () => ({ open: true, screen: 'Chest', slotCount: 63, slots: [{ slot: 0, item: PLATE }] })
     await ok(modelCalls(h, 'open_screen', { at: EXTRACTOR }), without(/controls/i))
     h.game.handlers['screen.open'] = () => ({ open: true, screen: 'Odd', slotCount: 36, slots: [] })
-    assert.equal((await modelCalls(h, 'open_screen', { at: EXTRACTOR })).content.split('\n')[1], 'It has no slots of its own, and lists no other controls (a screen whose buttons are not listed cannot be pressed from here).')
+    assert.equal((await opens(h))[1], 'It has no slots of its own, and lists no other controls (a screen whose buttons are not listed cannot be pressed from here).')
   })
 
   it('Pressing and setting are hands-on: only the work line has this tool; when the talk line calls it nothing is run and it is told truthfully to give it to the work line; in a routine it can be called as well', async ({ h }) => {
@@ -328,9 +340,7 @@ describe('what a slot is for and where it is drawn', () => {
   }
 
   it("The part crafting table (feedback book: with a mold and cobblestone put into slots 2 and 3 the product slot stayed empty, and the purposes of the slots couldn't be told apart): the two slots that take only molds say their kind and which things they take and no longer count as output slots; how the screen is laid out row by row (mold slots, material slots, two output slots) is written at the end", async ({ h }) => {
-    h.game.handlers['screen.open'] = () => partBuilder
-    const lines = (await modelCalls(h, 'open_screen', { at: PART_BUILDER })).content.split('\n')
-    assert.deepEqual(lines, [
+    assert.deepEqual(await opens(h, partBuilder, PART_BUILDER), [
       'Screen "PartCrafterContainer" is open (44 slots in all).',
       'Its slots (8):',
       '- slots 0–1 [SlotPattern] (takes only some things; of what you carry: none; it takes e.g. Ingot Cast [TConstruct:metalPattern], Ingot Clay Cast [TConstruct:clayPattern], Shuriken Pattern [TConstruct:Pattern], Shuriken Cast [TConstruct:Cast]): empty (2)',
@@ -347,8 +357,7 @@ describe('what a slot is for and where it is drawn', () => {
   })
 
   it('GregTech\'s screens place their slots themselves: the body gives no positions, and the line "where it is drawn" isn\'t written', async ({ h }) => {
-    h.game.handlers['screen.open'] = () => ({ open: true, screen: 'ModularContainer', slotCount: 40, slots: [{ slot: 0, class: 'MachineModularSlot', index: 5, role: 'input' }, { slot: 1, class: 'MachineModularSlot', index: 6, role: 'output', takesNothing: true }] })
-    const lines = (await modelCalls(h, 'open_screen', { at: EXTRACTOR })).content.split('\n')
+    const lines = await opens(h, { open: true, screen: 'ModularContainer', slotCount: 40, slots: [{ slot: 0, class: 'MachineModularSlot', index: 5, role: 'input' }, { slot: 1, class: 'MachineModularSlot', index: 6, role: 'output', takesNothing: true }] })
     assert.deepEqual(lines.slice(2, 5), ['Of these, by what the machine uses them for: 1 input (slot 0), 1 output (slot 1).', '- slot 0 [MachineModularSlot] (INPUT): empty', '- slot 1 [MachineModularSlot] (OUTPUT: products appear here): empty'])
     assert.equal(lines.some((l) => l.startsWith('Where the screen draws them')), false)
   })
@@ -383,8 +392,7 @@ describe('values on GregTech single-block machine screens that are only for draw
   })
 
   it("With a circuit control its shadow ghostCircuitIndex isn't listed any more; read-only numbers are written as numbers (NaN as having no value now, long decimals with three places); data has all of them as before", async ({ h }) => {
-    h.game.handlers['screen.open'] = () => assembler(0, 'NaN')
-    const idle = (await modelCalls(h, 'open_screen', { at: EXTRACTOR })).content.split('\n')
+    const idle = await opens(h, assembler(0, 'NaN'))
     const at = idle.indexOf(`on panel "${ASM}":`)
     assert.deepEqual(idle.slice(at - 1, at + 4), [
       "Its controls besides slots (3; the names are the screen's own, use_control works them):",
@@ -397,16 +405,13 @@ describe('values on GregTech single-block machine screens that are only for draw
     const running = await modelCalls(h, 'open_screen', { at: EXTRACTOR })
     assert.match(running.content, new RegExp(`\\n- auto_sync:${ASM.replace(/\./g, '\\.')}:0 \\[number, display only\\]: 0\\.113\\n`))
     assert.doesNotMatch(running.content, /ghostCircuitIndex/)
-    h.llm.enqueue(reply('', [{ name: 'start_routine', input: { code: `const r = await tool('open_screen', { at: ${JSON.stringify(EXTRACTOR)} }); return r.data.controls.map((c) => c.key)` } }]), reply(''))
-    h.agent.handleEvent(told("Look at the assembler's screen"))
-    await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done')
-    assert.deepEqual(JSON.parse(h.agent.status().routine!.value!), ['powerfail:0', 'ghostCircuitIndex:0', `auto_sync:${ASM}:0`, `auto_sync:${ASM}:2`])
+    const value = await routine(h, `const r = await tool('open_screen', { at: ${JSON.stringify(EXTRACTOR)} }); return r.data.controls.map((c) => c.key)`)
+    assert.deepEqual(value, ['powerfail:0', 'ghostCircuitIndex:0', `auto_sync:${ASM}:0`, `auto_sync:${ASM}:2`])
   })
 
   it("How numbers in read-only text are written: Infinity stays, very small numbers aren't rounded to 0, integers are unchanged, lowercase infinity is text", async ({ h }) => {
     const shownFor = async (value: string, readOnly = true): Promise<string> => {
-      h.game.handlers['screen.open'] = () => ({ open: true, screen: 'ModularContainer', slotCount: 0, slots: [], controls: [{ panel: ASM, key: 'v', kind: 'text', value, ...(readOnly ? { readOnly } : {}) }] })
-      const line = (await modelCalls(h, 'open_screen', { at: EXTRACTOR })).content.split('\n').find((l) => l.startsWith('- v '))
+      const line = (await opens(h, { open: true, screen: 'ModularContainer', slotCount: 0, slots: [], controls: [{ panel: ASM, key: 'v', kind: 'text', value, ...(readOnly ? { readOnly } : {}) }] })).find((l) => l.startsWith('- v '))
       assert.ok(line, `no line for ${value}`)
       return line
     }
@@ -433,29 +438,21 @@ describe('values on GregTech single-block machine screens that are only for draw
   })
 
   it('An editable text control that holds digits is still [text]', async ({ h }) => {
-    h.game.handlers['screen.open'] = () => ({ open: true, screen: 'ModularContainer', slotCount: 0, slots: [], controls: [{ panel: ASM, key: 'name', kind: 'text', value: '0.11333333333333333' }] })
-    assert.match((await modelCalls(h, 'open_screen', { at: EXTRACTOR })).content, /\n- name \[text\]: "0\.11333333333333333"\n/)
+    const name = { panel: ASM, key: 'name', kind: 'text', value: '0.11333333333333333' }
+    assert.ok((await opens(h, { open: true, screen: 'ModularContainer', slotCount: 0, slots: [], controls: [name] })).includes('- name [text]: "0.11333333333333333"'))
   })
 
-  it('On a screen without a circuit control, one called ghostCircuitIndex is listed as usual', async ({ h }) => {
-    h.game.handlers['screen.open'] = () => ({ ...assembler(3, '0.5'), controls: assembler(3, '0.5').controls.filter((c) => c.kind !== 'circuit') })
-    assert.match((await modelCalls(h, 'open_screen', { at: EXTRACTOR })).content, /\n- ghostCircuitIndex:0 \[number, display only\]: 2\n/)
-  })
-
-  it("When the circuit control's number can't be read, ghostCircuitIndex is the only number the model can see and is listed as usual", async ({ h }) => {
-    const controls = assembler(3, '0.5').controls.map((c) => (c.kind === 'circuit' ? { ...c, value: undefined, unreadable: true } : c))
-    h.game.handlers['screen.open'] = () => ({ ...assembler(3, '0.5'), controls })
-    assert.match((await modelCalls(h, 'open_screen', { at: EXTRACTOR })).content, /\n- ghostCircuitIndex:0 \[number, display only\]: 2\n/)
-  })
-
-  it("When the circuit control comes after the first 80 and isn't listed, ghostCircuitIndex is listed as usual", async ({ h }) => {
-    const [powerfail, ghostIndex, progress, circuit] = assembler(3, '0.5').controls
-    const filler = Array.from({ length: 80 }, (_, i) => ({ panel: ASM, key: `filler:${i}`, kind: 'switch', value: false, readOnly: true }))
-    h.game.handlers['screen.open'] = () => ({ ...assembler(3, '0.5'), controls: [powerfail, ghostIndex, progress, ...filler, circuit] })
-    const content = (await modelCalls(h, 'open_screen', { at: EXTRACTOR })).content
-    assert.match(content, /\n- ghostCircuitIndex:0 \[number, display only\]: 2\n/)
-    assert.doesNotMatch(content, /programmed circuit/)
-    assert.match(content, /Its controls besides slots \(84;/)
+  const [powerfail, ghostIndex, progress, circuit] = assembler(3, '0.5').controls
+  const filler = Array.from({ length: 80 }, (_, i) => ({ panel: ASM, key: `filler:${i}`, kind: 'switch', value: false, readOnly: true }))
+  it.for([
+    ['On a screen without a circuit control, one called ghostCircuitIndex is listed as usual', [powerfail, ghostIndex, progress], 3],
+    ["When the circuit control's number can't be read, ghostCircuitIndex is the only number the model can see and is listed as usual", [powerfail, ghostIndex, progress, { ...circuit, value: undefined, unreadable: true }], 4],
+    ["When the circuit control comes after the first 80 and isn't listed, ghostCircuitIndex is listed as usual", [powerfail, ghostIndex, progress, ...filler, circuit], 84],
+  ] as const)('%s', async ([, controls, count], { h }) => {
+    const lines = await opens(h, { ...assembler(3, '0.5'), controls })
+    assert.ok(lines.includes('- ghostCircuitIndex:0 [number, display only]: 2'))
+    assert.ok(lines.some((line) => line.startsWith(`Its controls besides slots (${count};`)))
+    if (count > 80) assert.ok(!lines.some((line) => line.includes('programmed circuit')))
   })
 })
 

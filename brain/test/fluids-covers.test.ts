@@ -15,7 +15,7 @@ import { useLocalNames } from '../src/tools/format.ts'
 import { makeAgent, modelCalls } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { openPackData, tmpDir } from './helpers.ts'
-import { fails, ok, writePackdata } from './tool-harness.ts'
+import { fails, ok, sends, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('h', () => setup())
 
@@ -167,12 +167,10 @@ describe('what is inside covers', () => {
       'A place "in the cover … on its … face" is not the block\'s own slots: the cover has a screen of its own, opened by sneaking and right-clicking that face. withdraw_items / deposit_items take the container written after it.',
     ])
     // Fetch it as written, then put it back: container reaches the body unchanged with side and sneak
-    await modelCalls(h, 'withdraw_items', { container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: GT, meta: 32322, count: 1 }] })
-    await modelCalls(h, 'deposit_items', { container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: GT, meta: 32322 }] })
-    assert.deepEqual(h.game.tasks, [
-      { type: 'withdraw', container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: GT, meta: 32322, count: 1 }], dig: false },
-      { type: 'deposit', container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: GT, meta: 32322 }], dig: false },
-    ])
+    const container = { ...SOLIDIFIER, side: 'west', sneak: true }
+    await sends({ game: h.game, run: (tool, input) => modelCalls(h, tool, input) },
+      ['withdraw_items', { container, items: [{ id: GT, meta: 32322, count: 1 }] }, { type: 'withdraw', dig: false }],
+      ['deposit_items', { container, items: [{ id: GT, meta: 32322 }] }, { type: 'deposit', dig: false }])
     // A wrong side is stopped
     assert.equal((await modelCalls(h, 'withdraw_items', { container: { ...SOLIDIFIER, side: 'left' }, items: [{ id: GT }] })).content, 'Invalid arguments for withdraw_items: container.side must be one of: down, up, north, south, west, east')
   })

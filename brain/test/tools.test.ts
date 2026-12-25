@@ -207,16 +207,15 @@ describe('observing', () => {
       liquidColumns: 1,
       tileEntities: [{ x: 101, y: 65, z: 200, id: 'minecraft:chest' }],
     })
-    const res = await s.run('scan_area', { x1: 102, z1: 201, x2: 100, z2: 200 })
-    assert.equal(res.isError, undefined)
-    assert.match(res.content, /^z=200: 64 64 65$/m)
+    const res = await ok(s.run('scan_area', { x1: 102, z1: 201, x2: 100, z2: 200 }))
+    assert.match(res, /^z=200: 64 64 65$/m)
     // The column with water on top has ~
-    assert.match(res.content, /^z=201: 63~ 64 --$/m)
-    assert.match(res.content, /min 63, max 65, most common 64/)
-    assert.match(res.content, /63:1 64:3 65:1/)
-    assert.match(res.content, /minecraft:grass 4, minecraft:water \(liquid\) 1/)
-    assert.match(res.content, /1 columns have liquid on top \(marked ~ in the grid\)/)
-    assert.match(res.content, /Blocks with data near the surface.*: minecraft:chest \(101,65,200\)$/m)
+    assert.match(res, /^z=201: 63~ 64 --$/m)
+    assert.match(res, /min 63, max 65, most common 64/)
+    assert.match(res, /63:1 64:3 65:1/)
+    assert.match(res, /minecraft:grass 4, minecraft:water \(liquid\) 1/)
+    assert.match(res, /1 columns have liquid on top \(marked ~ in the grid\)/)
+    assert.match(res, /Blocks with data near the surface.*: minecraft:chest \(101,65,200\)$/m)
   })
 
   it('scan_area: for a larger area it gives a histogram and a downsampled grid, not the full grid', async ({ s }) => {
@@ -261,14 +260,13 @@ describe('observing', () => {
     })
     s.game.refuse('world.containers', 'internal', 'chunk not loaded')
     s.game.handlers['world.scan'] = () => ({ x1: -6, z1: -20, x2: 26, z2: 12, heights: [[64, 64], [64, 66]], tops: [[0, 0], [0, 0]], palette: ['minecraft:grass'] })
-    const res = await s.run('look_around')
-    assert.equal(res.isError, undefined)
-    assert.match(res.content, /player Steve at \(12,64,3\) \(7 blocks away\)/)
-    assert.equal(/player Alu/.test(res.content), false)
-    assert.match(res.content, /2× mob Zombie \(nearest 9 away\)/)
-    assert.match(res.content, /3× dropped item minecraft:dirt/)
-    assert.match(res.content, /Containers: unavailable \(chunk not loaded\)/)
-    assert.match(res.content, /ground height 64\.\.66 \(most common 64\)/)
+    const res = await ok(s.run('look_around'))
+    assert.match(res, /player Steve at \(12,64,3\) \(7 blocks away\)/)
+    assert.equal(/player Alu/.test(res), false)
+    assert.match(res, /2× mob Zombie \(nearest 9 away\)/)
+    assert.match(res, /3× dropped item minecraft:dirt/)
+    assert.match(res, /Containers: unavailable \(chunk not loaded\)/)
+    assert.match(res, /ground height 64\.\.66 \(most common 64\)/)
     // Searches around the bot without having to work out coordinates first
     assert.deepEqual(s.game.callsOf('world.entities')[0], { bot: 'Alu', radius: 16 })
   })
@@ -1044,10 +1042,9 @@ describe('blueprints', () => {
       ],
       folder: 'config/aiplayer/schematics',
     })
-    const res = await s.run('list_blueprints')
-    assert.equal(res.isError, undefined)
-    assert.match(res.content, /^- 02_Workshop_v3: 32×27×32, 5294 blocks$/m)
-    assert.match(res.content, /^- broken: cannot be used \(not a \.schematic file \(it is not gzip-compressed NBT\)\)$/m)
+    const res = await ok(s.run('list_blueprints'))
+    assert.match(res, /^- 02_Workshop_v3: 32×27×32, 5294 blocks$/m)
+    assert.match(res, /^- broken: cannot be used \(not a \.schematic file \(it is not gzip-compressed NBT\)\)$/m)
 
     s.game.handlers['blueprint.list'] = () => ({ blueprints: [], folder: 'config/aiplayer/schematics' })
     assert.match((await s.run('list_blueprints')).content, /no blueprints on the server yet.*upload/)

@@ -153,14 +153,12 @@ describe('designing with a program', () => {
   })
 
   it('Mistakes in the program: syntax errors and runtime errors both say which line, and nothing is saved', async ({ s }) => {
-    const syntax = await s.run('run_program', { code: "const b = blueprint(2, 2, 2)\nb.set(0, 0, 0 'minecraft:stone')\nb.save('x')" })
-    assert.equal(syntax.isError, true)
-    assert.match(syntax.content, /^The program failed at line 2: SyntaxError: /)
-    assert.match(syntax.content, /b\.set\(0, 0, 0 'minecraft:stone'\)\n\s+\^+/)
+    const syntax = await fails(s.run('run_program', { code: "const b = blueprint(2, 2, 2)\nb.set(0, 0, 0 'minecraft:stone')\nb.save('x')" }))
+    assert.match(syntax, /^The program failed at line 2: SyntaxError: /)
+    assert.match(syntax, /b\.set\(0, 0, 0 'minecraft:stone'\)\n\s+\^+/)
 
-    const runtime = await s.run('run_program', { code: "const b = blueprint(2, 2, 2)\nb.save('half')\nfunction roof(y) {\n  b.set(0, y, 0, 'minecraft:stone')\n}\nroof(5)" })
-    assert.equal(runtime.isError, true)
-    assert.match(runtime.content, /^The program failed at line 4, column \d+: RangeError: set: y 5 is outside the blueprint \(y runs from 0 to 1\)\nCall stack: at roof line 4, column \d+; at line 6, column 1\nNothing was saved\./)
+    const runtime = await fails(s.run('run_program', { code: "const b = blueprint(2, 2, 2)\nb.save('half')\nfunction roof(y) {\n  b.set(0, y, 0, 'minecraft:stone')\n}\nroof(5)" }))
+    assert.match(runtime, /^The program failed at line 4, column \d+: RangeError: set: y 5 is outside the blueprint \(y runs from 0 to 1\)\nCall stack: at roof line 4, column \d+; at line 6, column 1\nNothing was saved\./)
 
     await fails(s.run('run_program', { code: "blueprint(2, 2, 2).set(0, 0, 0, 'stone')" }), /TypeError: "stone" is not a block: write a registry name such as "minecraft:planks"/)
     // What a failing program had saved before doesn't count either
@@ -306,9 +304,8 @@ describe('publishing a draft', () => {
       b.set(0, 1, 0, 'minecraft:wool/14').set(3, 2, 1, 'minecraft:wool').set(1, 1, 1, 'chisel:cobblestone/15')
       b.save('corner')
     `)
-    const res = await s.run('publish_draft', { name: 'corner', as: 'corner-v2' })
-    assert.equal(res.isError, undefined, res.content)
-    assert.match(res.content, /^Published draft "corner" as blueprint "corner-v2" on the server \(4×3×2, 11 blocks\)\. build_blueprint builds it, given name "corner-v2" and the x, y, z where its lowest corner goes; check_blueprint \(a library function, same arguments\) shows beforehand/)
+    const res = await ok(s.run('publish_draft', { name: 'corner', as: 'corner-v2' }))
+    assert.match(res, /^Published draft "corner" as blueprint "corner-v2" on the server \(4×3×2, 11 blocks\)\. build_blueprint builds it, given name "corner-v2" and the x, y, z where its lowest corner goes; check_blueprint \(a library function, same arguments\) shows beforehand/)
     assert.deepEqual(s.game.calls.map((c) => [c.method, c.params.name]), [['blueprint.put', 'corner-v2']])
 
     const got = s.published.get('corner-v2')!
@@ -424,11 +421,10 @@ describe('the sandbox', () => {
 
   it("A program in an endless loop is stopped when its time is up; the brain isn't affected and can run other programs afterwards", async ({ s }) => {
     const started = Date.now()
-    const res = await s.run('run_program', { code: "log('working')\nfor (;;) {}", timeout: 1 })
-    assert.equal(res.isError, true)
-    assert.match(res.content, /^The program was stopped: it ran longer than 1 s\. Nothing was saved\./)
+    const res = await fails(s.run('run_program', { code: "log('working')\nfor (;;) {}", timeout: 1 }))
+    assert.match(res, /^The program was stopped: it ran longer than 1 s\. Nothing was saved\./)
     // What was logged before it was stopped is still there
-    assert.match(res.content, /^Log:\nworking$/m)
+    assert.match(res, /^Log:\nworking$/m)
     assert.ok(Date.now() - started < 5000, 'it is stopped soon after the limit')
     assert.match(await s.program('return 6 * 7'), /^Returned: 42$/m)
   })
@@ -436,24 +432,21 @@ describe('the sandbox', () => {
   it("A program that gets its wrap-up stuck too (beyond the reach of vm's own timeout): past the time limit the brain kills the child process", async ({ s }) => {
     const started = Date.now()
     // The program itself returned at once; what hangs is converting the result to JSON afterwards
-    const res = await s.run('run_program', { code: 'Object.prototype.toJSON = function () { for (;;) {} }\nreturn 1', timeout: 1 })
-    assert.equal(res.isError, true)
-    assert.match(res.content, /^The program was stopped: it ran longer than 1 s\./)
+    const res = await fails(s.run('run_program', { code: 'Object.prototype.toJSON = function () { for (;;) {} }\nreturn 1', timeout: 1 }))
+    assert.match(res, /^The program was stopped: it ran longer than 1 s\./)
     assert.ok(Date.now() - started < 8000)
     assert.match(await s.program('return 6 * 7'), /^Returned: 42$/m)
   })
 
   it('A program that eats memory is stopped, whether it fills the JS heap or creates a pile of large arrays', async () => {
     const s = setup({ limits: tight })
-    const heap = await s.run('run_program', { code: "const all = []\nfor (;;) all.push({ n: all.length, text: 'x'.repeat(20) + all.length })" })
-    assert.equal(heap.isError, true)
-    assert.match(heap.content, /^The program was stopped: it used too much memory\. Nothing was saved\./)
+    const heap = await fails(s.run('run_program', { code: "const all = []\nfor (;;) all.push({ n: all.length, text: 'x'.repeat(20) + all.length })" }))
+    assert.match(heap, /^The program was stopped: it used too much memory\. Nothing was saved\./)
     // Large arrays aren't on the JS heap and are caught by watching the process's resident memory: only available on
     // Linux
     if (fs.existsSync('/proc/self/statm')) {
-      const buffers = await s.run('run_program', { code: 'const all = []\nfor (;;) { const big = new Uint8Array(32 * 1024 * 1024); big.fill(1); all.push(big) }' })
-      assert.equal(buffers.isError, true)
-      assert.match(buffers.content, /^The program was stopped: it used too much memory\./)
+      const buffers = await fails(s.run('run_program', { code: 'const all = []\nfor (;;) { const big = new Uint8Array(32 * 1024 * 1024); big.fill(1); all.push(big) }' }))
+      assert.match(buffers, /^The program was stopped: it used too much memory\./)
     }
     assert.match(await s.program('return 1 + 1'), /^Returned: 2$/m)
   })
@@ -555,9 +548,8 @@ describe('the sandbox', () => {
   })
 
   it("When a program's error message is too long only the start is kept, saying how much", async ({ s }) => {
-    const res = await s.run('run_program', { code: "throw new Error('e'.repeat(3000))" })
-    assert.equal(res.isError, true)
-    assert.match(res.content, /^The program failed at line 1, column \d+: Error: e{1000}… \[only the first 1000 of the 3000 characters of this message are kept\]\n/)
+    const res = await fails(s.run('run_program', { code: "throw new Error('e'.repeat(3000))" }))
+    assert.match(res, /^The program failed at line 1, column \d+: Error: e{1000}… \[only the first 1000 of the 3000 characters of this message are kept\]\n/)
   })
 
   it("What is returned is given whole as long as it fits into a tool result: a text of five thousand characters isn't cut", async ({ s }) => {

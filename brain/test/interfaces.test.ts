@@ -64,13 +64,12 @@ it('open_screen gives the item, block and sneaking context to the body together,
 })
 
 it("Looking up a copper product finds the vending machine's cost and static cooldown condition, without taking other from other NEI pages for a product", async ({ s }) => {
-  const answer = await s.run('find_recipes', { ...copper, way: '自动售货机' })
-  assert.equal(answer.isError, undefined, answer.content)
-  assert.match(answer.content, /64× Copper Ore/)
-  assert.match(answer.content, /50× 匠师币\$1/)
-  assert.match(answer.content, /"cooldownSeconds":1200/)
-  assert.match(answer.content, /"questId":"00000000-0000-0000-0000-000000000339"/)
-  assert.match(answer.content, /not current player unlocks/)
+  const answer = await ok(s.run('find_recipes', { ...copper, way: '自动售货机' }))
+  assert.match(answer, /64× Copper Ore/)
+  assert.match(answer, /50× 匠师币\$1/)
+  assert.match(answer, /"cooldownSeconds":1200/)
+  assert.match(answer, /"questId":"00000000-0000-0000-0000-000000000339"/)
+  assert.match(answer, /not current player unlocks/)
   assert.deepEqual(s.packdata.recipes!.makesOf('minecraft:diamond', 0), [])
 })
 

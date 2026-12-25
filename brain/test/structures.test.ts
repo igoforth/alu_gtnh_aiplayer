@@ -14,7 +14,7 @@ import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
 import { S, writeStructureFixture } from './fixture-structures.ts'
 import { tmpDir } from './helpers.ts'
-import { toolContext } from './tool-harness.ts'
+import { ok, toolContext } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -67,9 +67,8 @@ function setup(opts: { structures?: boolean; badLine?: boolean } = {}) {
   const model = lib
   /** The model runs a program with run_program; when it fails, the test fails with its error. */
   const program = async (code: string): Promise<string> => {
-    const res = await model('run_program', { code })
-    assert.equal(res.isError, undefined, res.content)
-    return res.content
+    const res = await ok(model('run_program', { code }))
+    return res
   }
   return { game, said, packdata, put, lib, model, program }
 }
@@ -111,7 +110,7 @@ describe('multiblock structures: local packdata', () => {
   })
 
   it("Taken as data in a program: data.structure takes a machine by Chinese name or the controller's id/meta and gives the structure, materials and notes of each tier; when several share a name the id/meta is needed", async ({ s }) => {
-    const res = await s.model('run_program', {
+    const res = await ok(s.model('run_program', {
       code: `
         const m = data.structure('大型蒸汽离心机')
         const t2 = m.tier(2)
@@ -122,9 +121,8 @@ describe('multiblock structures: local packdata', () => {
         return [data.available(), data.structures().length, m.tiers, t2.size, t2.blocks.map((b) => b.n + ' ' + b.name),
           at(t2, ...t2.controller).name, at(t2, 1, 0, 1).name, at(t2, 1, 1, 1).id, m.structureInfo[2],
           data.structure('${S.furnace.id}', ${S.furnace.meta}).tiers, data.structure('没有这台'), twins]`,
-    })
-    assert.equal(res.isError, undefined, res.content)
-    assert.deepEqual(JSON.parse(/^Returned: (.*)$/m.exec(res.content)![1]!), [
+    }))
+    assert.deepEqual(JSON.parse(/^Returned: (.*)$/m.exec(res)![1]!), [
       ['structures'],
       4,
       [1, 2],
