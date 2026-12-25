@@ -50,6 +50,8 @@ describe('the bridge client', () => {
     await connected(h)
     return h
   }
+  /** At least: an event too many must fail the assertion that follows, not the wait. */
+  const heardAtLeast = (h: Harness, events: number) => waitFor(`${events} event(s)`, () => h.events.length >= events)
   /** The text of each event it got (or who it is about). */
   const heard = (h: Harness) => h.events.map((e) => e.data.message ?? e.data.player)
   const refused = (code: string) => (e: unknown) => e instanceof BridgeError && e.code === code
@@ -203,7 +205,7 @@ describe('the bridge client', () => {
     bridge.chat('Steve', 'one')
     bridge.chat('Steve', 'two')
     bridge.emit('player.join', { player: 'Alex', uuid: 'u' })
-    await waitFor('3 events', () => h.events.length === 3)
+    await heardAtLeast(h, 3)
     assert.deepEqual(heard(h), ['one', 'two', 'Alex'])
     assert.deepEqual(h.events.map((e) => [e.event, e.seq]), [['chat', 1], ['chat', 2], ['player.join', 3]])
   })
@@ -211,7 +213,7 @@ describe('the bridge client', () => {
   it('After the connection was lost it reconnects by itself and gets the events missed meanwhile, without repeating those already received', async () => {
     const h = await online()
     bridge.chat('Steve', 'before')
-    await waitFor('first event', () => h.events.length === 1)
+    await heardAtLeast(h, 1)
 
     await bridge.stop() // Disconnect and refuse connections for now
     await waitFor('client noticed', () => !h.client.isConnected())
@@ -219,7 +221,7 @@ describe('the bridge client', () => {
     bridge.chat('Steve', 'missed 2')
     await bridge.start()
 
-    await waitFor('caught up', () => h.events.length === 3)
+    await heardAtLeast(h, 3)
     assert.deepEqual(heard(h), ['before', 'missed 1', 'missed 2'])
     // The second handshake has the previous epoch and lastSeq
     const second = bridge.hellos[1]!
@@ -228,19 +230,20 @@ describe('the bridge client', () => {
     assert.deepEqual(h.readies.map((r) => r.epochChanged), [true, false])
     // New events after reconnecting arrive as usual
     bridge.chat('Steve', 'after')
-    await waitFor('live again', () => h.events.length === 4)
+    await heardAtLeast(h, 4)
+    assert.deepEqual(heard(h), ['before', 'missed 1', 'missed 2', 'after'])
   })
 
   it('After the brain process restarted (a new client instance) it goes on from the position saved on disk', async () => {
     const first = await online()
     bridge.chat('Steve', 'seen by first')
-    await waitFor('first event', () => first.events.length === 1)
+    await heardAtLeast(first, 1)
     first.client.stop()
 
     bridge.chat('Steve', 'while brain was down')
     const second = connect({ saved: first.saved })
-    await waitFor('replayed', () => second.events.length === 1)
-    assert.equal(second.events[0]!.data.message, 'while brain was down')
+    await heardAtLeast(second, 1)
+    assert.deepEqual(heard(second), ['while brain was down'])
     assert.equal(first.saved.state?.lastSeq, 2)
   })
 
@@ -256,7 +259,7 @@ describe('the bridge client', () => {
     await waitFor('client noticed', () => !h.client.isConnected())
     bridge.chat('Steve', 'missed while disconnected')
     await bridge.start()
-    await waitFor('caught up', () => h.events.length === 1)
+    await heardAtLeast(h, 1)
     await sleep(50)
     assert.deepEqual(heard(h), ['missed while disconnected'])
     assert.equal(bridge.hellos[1]!.lastSeq, 2)
@@ -266,15 +269,15 @@ describe('the bridge client', () => {
     const h = await online()
     bridge.chat('Steve', 'a')
     bridge.chat('Steve', 'b')
-    await waitFor('two events', () => h.events.length === 2)
+    await heardAtLeast(h, 2)
     const oldEpoch = bridge.epoch
 
     // After the restart the bot comes online by itself: the welcome message and bot.spawned both happen before the
     // brain reconnects
     bridge.restart()
-    await waitFor('reconnected to new epoch', () => h.readies.length === 2 && h.client.isConnected())
+    await waitFor('reconnected to new epoch', () => h.readies.length >= 2 && h.client.isConnected())
     assert.notEqual(bridge.epoch, oldEpoch)
-    assert.equal(h.readies[1]!.epochChanged, true)
+    assert.deepEqual(h.readies.map((r) => r.epochChanged), [true, true])
     // The handshake still has the old epoch and the old position
     assert.equal(bridge.hellos[1]!.serverEpoch, oldEpoch)
     const spawned = await waitFor('replayed bot.spawned of the new epoch', () => h.events.find((e) => e.event === 'bot.spawned'))

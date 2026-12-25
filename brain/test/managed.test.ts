@@ -171,7 +171,7 @@ it('the token line: read once whole or in pieces, and whatever follows it is dro
   assert.equal(gone, 0)
   // The parent goes before the service is up: the early handler; a handler set afterwards runs at once
   input.end()
-  await waitFor('the early handler', () => gone === 1)
+  await waitFor('the early handler', () => gone >= 1)
   let late = 0
   managed.onParentGone(() => late++)
   assert.equal(late, 1)
