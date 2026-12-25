@@ -91,6 +91,15 @@ export const listOf =
   (raw: unknown): T[] =>
     Array.isArray(raw) ? raw.map(read).filter((item) => item !== undefined) : []
 
+/** The entries of an object whose values a reader recognizes, by name; none when it is not an object. */
+export const entriesOf =
+  <T>(read: (raw: unknown) => T | undefined) =>
+  (raw: unknown): [name: string, value: T][] =>
+    Object.entries(isRecord(raw) ? raw : {}).flatMap(([name, value]) => {
+      const item = read(value)
+      return item === undefined ? [] : [[name, item]]
+    })
+
 /** Like listOf, but undefined when it is not an array, or one entry of it is not recognized. */
 export const everyOf =
   <T>(read: (raw: unknown) => T | undefined) =>

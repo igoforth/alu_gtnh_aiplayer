@@ -1,8 +1,39 @@
-// A small JSON state file: read once, then saved on every change (optionally throttled).
+// Small JSON state files: one that this process alone writes (JsonFile), and one several brains share (SharedJson).
 
-import { readJson, writeJsonAtomic } from './files.ts'
+import { fileStamp, readJson, writeJsonAtomic } from './files.ts'
 
 const DEFAULT_RETRY_MS = 5_000
+
+/** A file that other processes write too: it is read again whenever it isn't as it was when last read or written here. */
+export class SharedJson<T> {
+  private readonly file: string
+  private readonly parse: (raw: unknown) => T
+  private value: T
+  private stamp = ''
+
+  constructor(file: string, parse: (raw: unknown) => T) {
+    this.file = file
+    this.parse = parse
+    this.value = parse(undefined)
+  }
+
+  get(): T {
+    const stamp = fileStamp(this.file)
+    if (stamp !== this.stamp) {
+      this.stamp = stamp
+      this.value = this.parse(readJson(this.file))
+    }
+    return this.value
+  }
+
+  set(data: unknown): void {
+    writeJsonAtomic(this.file, data)
+    this.value = this.parse(data)
+    this.stamp = fileStamp(this.file)
+  }
+}
+
+/** Read once, then saved on every change (optionally throttled). */
 
 export class JsonFile<T> {
   private readonly file: string

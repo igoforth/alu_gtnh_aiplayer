@@ -4,7 +4,7 @@
 // One file in the data directory, program-store.json. Values are JSON text exactly as the program handed them over.
 
 import path from 'node:path'
-import { isRecord } from '../util.ts'
+import { entriesOf, fields, needed, number, record, string } from '../fields.ts'
 import { readJson, writeFileAtomic } from './files.ts'
 
 export const PROGRAM_STORE_FILE = 'program-store.json'
@@ -21,11 +21,8 @@ export class ProgramStoreError extends Error {
   }
 }
 
-interface Kept {
-  /** The value as JSON text. */
-  value: string
-  savedAt: number
-}
+/** value is JSON text. */
+const readFile = fields({ values: entriesOf(record({ value: needed(string), savedAt: needed(number) })) })
 
 export interface KeptSummary {
   key: string
@@ -36,24 +33,15 @@ export interface KeptSummary {
 export class ProgramStore {
   private readonly file: string
   private readonly now: () => number
-  private kept: Map<string, Kept> | undefined
+  private kept: Map<string, { value: string; savedAt: number }> | undefined
 
   constructor(dataDir: string, now: () => number = Date.now) {
     this.file = path.join(dataDir, PROGRAM_STORE_FILE)
     this.now = now
   }
 
-  private all(): Map<string, Kept> {
-    if (this.kept) return this.kept
-    const kept = new Map<string, Kept>()
-    const raw = readJson(this.file)
-    if (isRecord(raw) && isRecord(raw.values)) {
-      for (const [key, entry] of Object.entries(raw.values)) {
-        if (isRecord(entry) && typeof entry.value === 'string' && typeof entry.savedAt === 'number') kept.set(key, { value: entry.value, savedAt: entry.savedAt })
-      }
-    }
-    this.kept = kept
-    return kept
+  private all(): NonNullable<typeof this.kept> {
+    return (this.kept ??= new Map(readFile(readJson(this.file)).values))
   }
 
   private write(): void {

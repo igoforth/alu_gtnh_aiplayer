@@ -34,8 +34,8 @@
 // recipe can make the thing) is checked beforehand by whoever writes it (tools/methods.ts).
 
 import path from 'node:path'
-import { flag, listOf, needed, number, oneOf, record, string, text, withDefault, words } from '../fields.ts'
-import { fileStamp, readNumbered, writeJsonAtomic } from './files.ts'
+import { fields, flag, listOf, needed, number, oneOf, record, string, text, withDefault, words } from '../fields.ts'
+import { SharedJson } from './json-file.ts'
 import { defined, isRecord, stringsOf, trimmedText } from '../util.ts'
 
 export type MethodBy = 'owner' | 'self'
@@ -260,23 +260,15 @@ export function distanceTo(m: Method, p: MethodPos, dim?: number): number | unde
   return Math.hypot(axis(m.x, far.x, p.x), axis(m.y, far.y, p.y), axis(m.z, far.z, p.z))
 }
 
-/** The file may be shared by the brains of a squad: it is read again whenever another process has written it. */
+const readFile = fields({ entries: listOf(parse) })
+
+/** The file may be shared by the brains of a squad. */
 export class MethodStore {
-  private readonly file: string
-  private entries = new Map<string, Method>()
-  /** The file's state when it was last read or written here. */
-  private stamp = ''
+  private readonly file: SharedJson<Map<string, Method>>
 
   constructor(dataDir: string) {
-    this.file = path.join(dataDir, 'methods.json')
-    this.refresh()
-  }
-
-  private refresh(): void {
-    const stamp = fileStamp(this.file)
-    if (stamp === this.stamp) return
-    this.stamp = stamp
-    this.entries = new Map(readNumbered(this.file, 'entries', parse).items.map((entry) => [entry.key, entry]))
+    this.file = new SharedJson(path.join(dataDir, 'methods.json'), (raw) => new Map(readFile(raw).entries.map((entry) => [entry.key, entry])))
+    this.file.get()
   }
 
   /**
@@ -284,17 +276,11 @@ export class MethodStore {
    * specific things, machines, locations, setups; within each kind, the ones recorded first come first.
    */
   list(): Method[] {
-    this.refresh()
-    return this.sorted()
-  }
-
-  private sorted(): Method[] {
-    return [...this.entries.values()].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.at - b.at || a.key.localeCompare(b.key))
+    return [...this.file.get().values()].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.at - b.at || a.key.localeCompare(b.key))
   }
 
   get(key: string): Method | undefined {
-    this.refresh()
-    return this.entries.get(key)
+    return this.file.get().get(key)
   }
 
   /**
@@ -302,15 +288,14 @@ export class MethodStore {
    * change to an old one.
    */
   set(entry: Method): void {
-    this.refresh()
-    if (!this.entries.has(entry.key) && this.entries.size >= METHODS_MAX) throw new Error(`the base's methods are full (${METHODS_MAX} entries): remove one that is no longer true first`)
-    this.entries.set(entry.key, entry)
+    const entries = this.file.get()
+    if (!entries.has(entry.key) && entries.size >= METHODS_MAX) throw new Error(`the base's methods are full (${METHODS_MAX} entries): remove one that is no longer true first`)
+    entries.set(entry.key, entry)
     this.save()
   }
 
   remove(key: string): boolean {
-    this.refresh()
-    if (!this.entries.delete(key)) return false
+    if (!this.file.get().delete(key)) return false
     this.save()
     return true
   }
@@ -331,7 +316,6 @@ export class MethodStore {
   }
 
   private save(): void {
-    writeJsonAtomic(this.file, { version: 1, entries: this.sorted() })
-    this.stamp = fileStamp(this.file)
+    this.file.set({ version: 1, entries: this.list() })
   }
 }

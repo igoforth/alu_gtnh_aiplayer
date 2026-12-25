@@ -3,12 +3,13 @@
 // not, and what it opens depends on the world. It sends no resume position, so the body replays nothing to it.
 
 import net from 'node:net'
-import { isRecord } from '../util.ts'
+import { flag, needed, record, string } from '../fields.ts'
+import { parseJson } from '../util.ts'
 
-export interface ProbedWorld {
-  worldId?: string
-  worldName?: string
-}
+const readWorld = record({ worldId: string, worldName: string })
+const readAnswer = record({ ok: needed(flag), result: needed(readWorld) })
+
+export type ProbedWorld = NonNullable<ReturnType<typeof readWorld>>
 
 /**
  * The world fields of the body's hello result: an empty object from a body that reports none, undefined when the body
@@ -29,15 +30,7 @@ export function probeWorld(opts: { host: string; port: number; token: string; cl
     socket.on('data', (chunk: string) => {
       buffer += chunk
       const end = buffer.indexOf('\n')
-      if (end < 0) return
-      try {
-        const message: unknown = JSON.parse(buffer.slice(0, end))
-        const result = isRecord(message) && message.ok === true && isRecord(message.result) ? message.result : undefined
-        if (!result) return finish(undefined)
-        finish({ ...(typeof result.worldId === 'string' ? { worldId: result.worldId } : {}), ...(typeof result.worldName === 'string' ? { worldName: result.worldName } : {}) })
-      } catch {
-        finish(undefined)
-      }
+      if (end >= 0) finish(readAnswer(parseJson(buffer.slice(0, end)))?.result)
     })
     socket.on('error', () => finish(undefined))
     socket.on('close', () => finish(undefined))
