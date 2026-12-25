@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { _, initI18n, t } from '@/i18n'
 import { api, authLost } from '@/lib/api'
+import { dotted } from '@/lib/format'
 import { useShownBot } from '@/lib/bot'
 import { environmentOf, envTone, startPolling, stopPolling, usePanel } from '@/lib/data'
 import { clearLog, startLog } from '@/lib/logstore'
@@ -64,7 +65,7 @@ function Shell() {
   // Which server: the status's once logged in, /api/session's on the login page
   const env = s.status ? environmentOf(s.status) : { name: loginServer, rules: '', tone: envTone(loginServer) }
   const page = session !== 'app' ? _('Log in') : t(PAGES[route.page])
-  useTabTitle([env.name, page, s.overview?.bot?.name ?? _('AI player')].filter(Boolean).join(' · '), env)
+  useTabTitle(dotted([env.name, page, s.overview?.bot?.name ?? _('AI player')]), env)
 
   return (
     <>

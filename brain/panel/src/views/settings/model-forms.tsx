@@ -6,7 +6,7 @@
 
 import { type SubmitEvent, useState } from 'react'
 import { Fields, SubmitRow } from '@/components/form'
-import { Field } from '@/components/ui'
+import { Field, Choices } from '@/components/ui'
 import { useTranslation } from '@/i18n'
 import { api, errorText } from '@/lib/api'
 import { FORM_DRAFT, applyProviderState, errorKind, parseJsonField, providerStore, startEditing } from './models-state'
@@ -56,11 +56,7 @@ function OptionFields({
           <div key={opt.key}>
             <label>{opt.key}</label>
             <select value={String(values[opt.key] ?? '')} onChange={(ev) => onChange({ ...values, [opt.key]: ev.currentTarget.value })}>
-              {(opt.values ?? []).map((v) => (
-                <option key={v} value={v}>
-                  {v}
-                </option>
-              ))}
+              <Choices of={(opt.values ?? []).map((v) => [v, v])} />
             </select>
             <p className="hint">{opt.description}</p>
           </div>
@@ -260,11 +256,7 @@ export function ProviderForm({ provider }: { provider: Provider | undefined }) {
                 edit({ kind, options: initialOptions(adapterOf(kind), 'provider', kind === p.kind ? p.options : undefined) })
               }}
             >
-              {adapters.map((a) => (
-                <option key={a.kind} value={a.kind}>
-                  {a.label}
-                </option>
-              ))}
+              <Choices of={adapters.map((a) => [a.kind, a.label])} />
             </select>
           </Field>,
           { name: 'label', label: _('Display name'), placeholder: _('A name for yourself, for example “Official API”') },

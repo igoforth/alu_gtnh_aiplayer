@@ -240,6 +240,32 @@ export function withLink(sentence: string, link: ReactNode): ReactNode {
 }
 
 /**
+ * A translated phrase with elements in it: the text around each {{name}} goes in a muted span, and nodes[name] in its
+ * place. Leave those placeholders out of the vars, so they reach here as written.
+ */
+export function phrase(text: string, nodes: Record<string, ReactNode>): ReactNode[] {
+  return text.split(/\{\{(\w+)\}\}/).map((part, n) =>
+    n % 2 === 1 ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
+      <Fragment key={n}>{nodes[part]}</Fragment>
+    ) : part ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
+      <span key={n} className="muted">
+        {part}
+      </span>
+    ) : null,
+  )
+}
+
+/** A select's options: the value of each and its words. */
+export const Choices = ({ of }: { of: readonly (readonly [value: string, text: ReactNode])[] }) =>
+  of.map(([value, text]) => (
+    <option key={value} value={value}>
+      {text}
+    </option>
+  ))
+
+/**
  * A duration that ticks, on the brain's clock: "Running for 12 s". `label` goes in front. Re-renders every second.
  */
 export function Since({ since, label = '', className, title }: { since: number; label?: string; className?: string | undefined; title?: string | undefined }) {

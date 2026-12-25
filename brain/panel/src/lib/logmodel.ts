@@ -35,6 +35,7 @@
 
 import { countBy, mapObject, omit, sum } from 'rambda'
 import { N_, _, t } from '@/i18n'
+import { own } from './table'
 import type { Pos } from './game'
 
 /** Which level each thing on the timeline belongs to: 1 talk, 2 plus the model's decisions, 3 everything. */
@@ -409,10 +410,6 @@ const ONLY_SAID_BY_PROGRAM = [/^这句话是程序替它说的(，不是模型�
 /** The first of several patterns that matches. */
 const matchAny = (patterns: readonly RegExp[], text: string): RegExpExecArray | null =>
   patterns.reduce<RegExpExecArray | null>((found, re) => found ?? re.exec(text), null)
-
-/** A table's own entry (never something every object has, like "constructor"). */
-const own = <T>(table: Readonly<Record<string, T>>, key: string | undefined): T | undefined =>
-  key !== undefined && Object.hasOwn(table, key) ? table[key] : undefined
 
 /** The kinds of entry that are something said: whose words, and where (a `say` can be a whisper too: whereSaid()). */
 const VOICES: Readonly<Record<string, { role: MsgItem['role']; channel: Channel }>> = {

@@ -5,11 +5,11 @@
 // be switched at any time.
 
 import { useEffect, useState } from 'react'
-import { ActButton, Badge, Empty, Field, Kv } from '@/components/ui'
+import { ActButton, Badge, Empty, Field, Kv, Choices } from '@/components/ui'
 import { type Translate, useTranslation } from '@/i18n'
 import { api } from '@/lib/api'
 import { actions, usePanel } from '@/lib/data'
-import { num } from '@/lib/format'
+import { dotted, num } from '@/lib/format'
 import { ChatGptAccountBox, PlanLine, chatgptStore } from './chatgpt'
 import { ModelForm, ProviderForm, TestResultBox } from './model-forms'
 import {
@@ -35,16 +35,15 @@ interface Choice {
 }
 
 /** A model's settings in one line. */
-function modelSummary(m: Model, _: Translate): string {
-  const parts: string[] = []
-  if (m.label && m.label !== m.name) parts.push(m.name)
-  if (m.vision) parts.push(_('Sees pictures'))
-  if (m.contextWindow) parts.push(_('Context window {{tokens}}', { tokens: num(m.contextWindow) }))
-  if (m.maxOutputTokens) parts.push(_('Output limit {{tokens}}', { tokens: num(m.maxOutputTokens) }))
-  if (m.temperature !== undefined) parts.push(_('Temperature {{value}}', { value: m.temperature }))
-  if (m.extraBody) parts.push(_('Extra parameters {{keys}}', { keys: Object.keys(m.extraBody).join(_(', ')) }))
-  return parts.join(' · ')
-}
+const modelSummary = (m: Model, _: Translate): string =>
+  dotted([
+    m.label && m.label !== m.name && m.name,
+    m.vision && _('Sees pictures'),
+    !!m.contextWindow && _('Context window {{tokens}}', { tokens: num(m.contextWindow) }),
+    !!m.maxOutputTokens && _('Output limit {{tokens}}', { tokens: num(m.maxOutputTokens) }),
+    m.temperature !== undefined && _('Temperature {{value}}', { value: m.temperature }),
+    m.extraBody && _('Extra parameters {{keys}}', { keys: Object.keys(m.extraBody).join(_(', ')) }),
+  ])
 
 interface ModelSelectProps {
   line: LineChoice
@@ -78,11 +77,7 @@ function ModelSelect({ line, label, hint, choices, value, empty, emptyModel }: M
         }}
       >
         {empty === undefined ? null : <option value="">{empty}</option>}
-        {choices.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.text}
-          </option>
-        ))}
+        <Choices of={choices.map((o) => [o.value, o.text])} />
       </select>
     </Field>
   )

@@ -1,7 +1,7 @@
 // How the state of a line reads: the model (idle / thinking about step N / running tools / API outage), and whether a
 // body task's progress has stalled. Used by the status area and the "Now" page.
 
-import { _ } from '@/i18n'
+import { N_, _ } from '@/i18n'
 import { panelStore, serverNow } from './data'
 import type { AgentView, BodyTask } from './types'
 import { aboutBot } from '@/lib/store'
@@ -10,6 +10,15 @@ import { aboutBot } from '@/lib/store'
 export const SLOW_STEP_MS = 90_000
 /** A body task whose progress has not moved for this long "may be stuck". */
 export const STALE_TASK_MS = 120_000
+
+/** How a routine or program stands or ended (keys: show them with t()). */
+export const RUN_STATES: Readonly<Record<string, string>> = {
+  running: N_('Still running'),
+  done: N_('Finished'),
+  failed: N_('Stopped on an error'),
+  stopped: N_('Stopped'),
+  limit: N_('Stopped at the limit'),
+}
 
 /** Task id → the progress last seen and when: to notice "the progress has not moved for a long time". */
 const progressSeen = new Map<string, { mark: string; at: number }>()

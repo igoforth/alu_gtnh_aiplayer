@@ -4,7 +4,7 @@
 // category and status, open one for the details and the situation the brain attached, mark it handled, export them.
 // Opening one counts as seeing it; the number beside "Knowledge" in the navigation is how many are not seen yet.
 
-import { ActButton, Badge, Empty, Kv, LoadError } from '@/components/ui'
+import { ActButton, Badge, Empty, Kv, LoadError, Choices } from '@/components/ui'
 import { N_, _, t, useTranslation } from '@/i18n'
 import { apiUrl } from '@/lib/bot'
 import { api, errorText, sessionLost } from '@/lib/api'
@@ -223,18 +223,10 @@ function Feedback({ v, data }: { v: FeedbackView; data: FeedbackList }) {
       <div className="row filters">
         <select aria-label={_('Filter by category')} value={v.category} onChange={(ev) => filter({ category: ev.target.value })}>
           <option value="">{_('All categories')}</option>
-          {Object.entries(CATEGORY_LABELS).map(([value, key]) => (
-            <option key={value} value={value}>
-              {t(key)}
-            </option>
-          ))}
+          <Choices of={Object.entries(CATEGORY_LABELS).map(([value, key]) => [value, t(key)])} />
         </select>
         <select aria-label={_('Filter by status')} value={v.status} onChange={(ev) => filter({ status: ev.target.value })}>
-          {STATUS_FILTERS.map(([value, key]) => (
-            <option key={value} value={value}>
-              {t(key)}
-            </option>
-          ))}
+          <Choices of={STATUS_FILTERS.map(([value, key]) => [value, t(key)])} />
         </select>
         <span className="flex-1" />
         {/* The export is what the filter shows now, each with the situation it attached */}

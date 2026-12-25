@@ -11,24 +11,16 @@ import { WatcherRow } from '@/components/watchers'
 import { N_, _, t, useTranslation } from '@/i18n'
 import { ModelPicker } from '@/shell/side'
 import { type PanelState, actions, agentLabel, bodyAgent, refresh, serverNow, usePanel } from '@/lib/data'
-import { clock, compact, duration, num, when } from '@/lib/format'
+import { clock, compact, dotted, duration, listed, num, when } from '@/lib/format'
 import { taskName, taskState } from '@/lib/game'
 import { CLOSING_HINT, type Step, closingNow } from '@/lib/logmodel'
 import { useTimeline } from '@/lib/logstore'
 import { useItemNames } from '@/lib/names'
-import { STALE_TASK_MS, modelState, taskProgress, taskStaleMs } from '@/lib/status'
+import { RUN_STATES, STALE_TASK_MS, modelState, taskProgress, taskStaleMs } from '@/lib/status'
 import type { Outage } from '@/lib/types'
+import { own } from '@/lib/table'
 import { NowCard, NowRow, ToolLine, ToolWords } from './parts'
 import type { HelpersStatus, LastCall, LineHistory, NowAgent, NowOverview, RoutineView, TaskView } from './types'
-
-/** How a routine ended (keys: show them with t()). */
-const RUN_STATES: Record<string, string> = {
-  running: N_('Still running'),
-  done: N_('Finished'),
-  failed: N_('Stopped on an error'),
-  stopped: N_('Stopped'),
-  limit: N_('Stopped at the limit'),
-}
 
 /** The kinds of things the work line sends the talk line (keys: show them with t()). */
 const REPORT_TYPES: Record<string, string> = {
@@ -38,9 +30,6 @@ const REPORT_TYPES: Record<string, string> = {
   progress: N_('Note left midway, still working'),
   trouble: N_('Ran into trouble'),
 }
-
-const own = (table: Readonly<Record<string, string>>, key: string | undefined): string | undefined =>
-  key !== undefined && Object.hasOwn(table, key) ? table[key] : undefined
 
 export const agentsOf = (s: PanelState): NowAgent[] => (s.status?.agents ?? []) as NowAgent[]
 
@@ -380,7 +369,7 @@ function BodyCard({ agent }: { agent: NowAgent }) {
         <p className={stuck ? 'warn' : 'muted'} title={stuck ? _('The progress the body reports has stayed at the same number') : ''}>
           {stuck
             ? _('Task progress has not moved for {{duration}}; it may be stuck. {{phase}}', { duration: duration(stale), phase: p?.phase ?? '' })
-            : [p?.phase, p?.note].filter(Boolean).join(' · ')}
+            : dotted([p?.phase, p?.note])}
         </p>
       ) : null}
       {queue.length > 0 ? (
@@ -430,13 +419,13 @@ function routineResult(last: RoutineView): string {
   const head = last.endedAt ? _('{{status}}, {{time}}', { status, time: when(last.endedAt) }) : status
   const seconds = Math.round((Number(last.waitedMs) || 0) / 100) / 10
   const waits = last.waits ?? 0
-  const facts = [
+  const facts = listed([
     last.calls === 1 ? _('1 tool call') : _('{{n}} tool calls', { n: num(last.calls) }),
     last.tasks === 1 ? _('1 task started') : _('{{n}} tasks started', { n: num(last.tasks) }),
     waits > 0 ? (waits === 1 ? _('waited once, {{seconds}} s in all', { seconds }) : _('waited {{n}} times, {{seconds}} s in all', { n: waits, seconds })) : '',
     last.errors > 0 ? (last.errors === 1 ? _('1 error') : _('{{n}} errors', { n: last.errors })) : '',
-  ].filter(Boolean)
-  return _('{{status}}: {{facts}}', { status: head, facts: facts.reduce((earlier, next) => _('{{earlier}}, {{next}}', { earlier, next })) })
+  ])
+  return _('{{status}}: {{facts}}', { status: head, facts })
 }
 
 /** Whether the fold was open, kept while moving between pages. */

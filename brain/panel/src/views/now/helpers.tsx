@@ -11,9 +11,10 @@ import { ActButton, Badge, Since } from '@/components/ui'
 import { N_, _, useTranslation } from '@/i18n'
 import { api, errorText } from '@/lib/api'
 import { actions, refresh, usePanel } from '@/lib/data'
-import { compact, duration, when } from '@/lib/format'
+import { compact, dotted, duration, when } from '@/lib/format'
 import { useItemNames } from '@/lib/names'
 import { aboutBot, createStore } from '@/lib/store'
+import { own } from '@/lib/table'
 import { NowCard, NowRow, ToolLine } from './parts'
 import type { HelperCall, HelperRecord, HelperStep, HelperSummary, HelpersStatus } from './types'
 
@@ -249,16 +250,14 @@ function RunningRow({ r, opened }: { r: HelperSummary; opened: boolean }) {
 
 function EndedRow({ r, opened }: { r: HelperSummary; opened: boolean }) {
   const { _, t } = useTranslation()
-  const end = Object.hasOwn(HELPER_ENDS, r.status) ? HELPER_ENDS[r.status] : undefined
+  const end = own(HELPER_ENDS, r.status)
   const spent = r.endedAt !== undefined ? duration(Math.max(0, r.endedAt - r.startedAt)) : ''
   return (
     <HelperRow r={r} opened={opened} badge={<Badge text={end ? t(end[0]) : r.status} tone={end?.[1] ?? ''} />}>
       <span className="truncate flex-auto min-w-0 text-muted" title={r.final ?? ''}>
         {r.final ? `→ ${firstLine(r.final, 120)}` : _('(left no message)')}
       </span>
-      <span className="muted">
-        {[r.steps === 1 ? _('1 step') : _('{{n}} steps', { n: r.steps }), spent, r.endedAt ? when(r.endedAt) : ''].filter(Boolean).join(' · ')}
-      </span>
+      <span className="muted">{dotted([r.steps === 1 ? _('1 step') : _('{{n}} steps', { n: r.steps }), spent, !!r.endedAt && when(r.endedAt)])}</span>
     </HelperRow>
   )
 }

@@ -5,13 +5,13 @@
 // (roster.tsx) instead. The model, the routine (its background script) and the body (its task in
 // the game) are three kinds of "working", written apart. Routines and body tasks hang under the line that has the body.
 
-import { type ReactNode, useState } from 'react'
-import { ActButton, LINK, ProgressBar, Since, withLink } from '@/components/ui'
+import { useState } from 'react'
+import { ActButton, LINK, Choices, ProgressBar, Since, withLink } from '@/components/ui'
 import { FoodIcon, HeartIcon, PlayerHead } from '@/components/sprites'
 import { N_, useTranslation } from '@/i18n'
 import { act } from '@/lib/api'
 import { type PanelState, actions, agentHint, agentLabel, bodyAgent, botSkin, environmentOf, presenceOf, refresh, serverNow, usePanel } from '@/lib/data'
-import { clock, compact, duration, num } from '@/lib/format'
+import { clock, compact, dotted, duration, listed, num } from '@/lib/format'
 import { dimName, pos, taskName } from '@/lib/game'
 import { CLOSING_HINT, closingNow } from '@/lib/logmodel'
 import { useSquad } from '@/lib/squad'
@@ -99,55 +99,42 @@ function PlayerCard({ s }: { s: PanelState }) {
       {_('Bring online')}
     </ActButton>
   )
-  let state: ReactNode
-  if (!o) state = <span className="muted">{s.error ? _('Cannot reach the brain') : '…'}</span>
-  else if (!connected) {
-    state = (
-      <span className="state bad">
-        {o.bridge?.state === 'unconfigured'
-          ? _('Game not configured yet')
-          : o.bridge?.state === 'connecting'
-            ? _('Connecting to the game')
-            : _('Game not connected')}
-      </span>
-    )
-  } else if (online) {
-    state = (
-      <>
-        <span className="state ok">{_('Online')}</span>
-        <span className="muted">{where}</span>
-      </>
-    )
-  } else if (why === 'idle') {
-    state = (
-      <span
-        className="state idle"
-        title={_(
-          '“Automatic presence” is on: with no real players on the server and nothing on its hands, it went offline by itself when the time came. It comes back by itself when a real player joins, you send an instruction from the panel, or one of its reminders is due.',
-        )}
-      >
-        {_('Nobody around; went offline by itself')}
-      </span>
-    )
-  } else if (why === 'owner') {
-    state = (
-      <span
-        className="state idle"
-        title={_('You clicked “Take offline” on the panel. It does not come back by itself when someone joins; click “Bring online”.')}
-      >
-        {_('Offline (your choice)')}
-      </span>
-    )
-  } else {
-    state = (
-      <span
-        className="state warn"
-        title={_('You want it online, but it is not in the game: it may have been kicked or lost its connection. Click “Bring online” to call it back.')}
-      >
-        {_('Not online')}
-      </span>
-    )
-  }
+  const absent = {
+    idle: {
+      tone: 'idle',
+      text: _('Nobody around; went offline by itself'),
+      title: _(
+        '“Automatic presence” is on: with no real players on the server and nothing on its hands, it went offline by itself when the time came. It comes back by itself when a real player joins, you send an instruction from the panel, or one of its reminders is due.',
+      ),
+    },
+    owner: {
+      tone: 'idle',
+      text: _('Offline (your choice)'),
+      title: _('You clicked “Take offline” on the panel. It does not come back by itself when someone joins; click “Bring online”.'),
+    },
+    gone: {
+      tone: 'warn',
+      text: _('Not online'),
+      title: _('You want it online, but it is not in the game: it may have been kicked or lost its connection. Click “Bring online” to call it back.'),
+    },
+  }[why ?? 'gone']
+  const bridge = o?.bridge?.state
+  const state = !o ? (
+    <span className="muted">{s.error ? _('Cannot reach the brain') : '…'}</span>
+  ) : !connected ? (
+    <span className="state bad">
+      {bridge === 'unconfigured' ? _('Game not configured yet') : bridge === 'connecting' ? _('Connecting to the game') : _('Game not connected')}
+    </span>
+  ) : online ? (
+    <>
+      <span className="state ok">{_('Online')}</span>
+      <span className="muted">{where}</span>
+    </>
+  ) : (
+    <span className={`state ${absent.tone}`} title={absent.title}>
+      {absent.text}
+    </span>
+  )
   return (
     <div className="pcard flex gap-2.5 items-start pt-0.5 pb-1 px-0.5">
       <PlayerHead name={name} skin={botSkin(o)} scale={5} />
@@ -225,11 +212,7 @@ export function ModelPicker({ agent, s }: { agent: AgentView; s: PanelState }) {
       }}
     >
       {current === '' ? <option value="">{choices.length === 0 ? _('No model set up yet') : _('No model chosen yet')}</option> : null}
-      {choices.map((c) => (
-        <option key={`${c.providerId}/${c.modelId}`} value={`${c.providerId}/${c.modelId}`}>
-          {`${c.providerLabel} / ${c.label}`}
-        </option>
-      ))}
+      <Choices of={choices.map((c) => [`${c.providerId}/${c.modelId}`, `${c.providerLabel} / ${c.label}`])} />
     </select>
   )
 }
@@ -261,12 +244,10 @@ function RoutineRow({ agent }: { agent: AgentView }) {
         <div className="flex flex-wrap gap-x-2 gap-y-0 text-xs items-center">
           <Since since={r.startedAt} label={_('Running for')} className={`state ${over ? 'warn' : 'routine'}`} />
           <span className="muted">
-            {[
+            {dotted([
               r.calls === 1 ? _('1 call') : _('{{n}} calls', { n: num(r.calls) }),
               r.errors > 0 ? (r.errors === 1 ? _('1 failed') : _('{{n}} failed', { n: r.errors })) : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+            ])}
           </span>
         </div>
       </div>
@@ -375,54 +356,11 @@ function LineCard({ agent, ownsBody, alone, s }: { agent: AgentView; ownsBody: b
   const st = modelState(agent)
   const m = agent.model ?? {}
   const turn = agent.turn
-  const extra: ReactNode[] = []
-  if (m.state === 'outage' && m.outage) {
-    const retry = clock(m.outage.nextRetryAt)
-    extra.push(
-      <div key="outage" className="lane-note bad">
-        {m.outage.failures === 1
-          ? _('Failed once; retrying at {{time}}', { time: retry })
-          : _('Failed {{n}} times in a row; retrying at {{time}}', { n: m.outage.failures, time: retry })}
-      </div>,
-    )
-  } else if (turn) {
-    const closing = closingNow(turn)
-    const text = [
-      _('Turn {{turn}}', { turn: turn.id }),
-      turn.maxSteps ? _('{{steps}}/{{max}} steps', { steps: turn.steps ?? 0, max: turn.maxSteps }) : null,
-      closing ? _('at the limit, wrapping up') : null,
-      turn.about,
-    ]
-      .filter(Boolean)
-      .join(' · ')
-    extra.push(
-      <div key="turn" className="lane-note muted" title={closing ? t(CLOSING_HINT) : (turn.about ?? '')}>
-        {text}
-      </div>,
-    )
-  }
-  if (agent.pending > 0) {
-    extra.push(
-      <div key="pending" className="lane-note muted">
-        {agent.pending === 1 ? _('1 more thing is waiting for it') : _('{{n}} more things are waiting for it', { n: agent.pending })}
-      </div>,
-    )
-  }
+  const outage = m.state === 'outage' ? m.outage : undefined
+  const closing = turn && closingNow(turn)
   // Helpers the talk line sent off: how many are thinking (the details are on the "Now" page)
   const helpers = agent.agent === 'talk' ? (s.status?.helpers?.running ?? []) : []
-  if (helpers.length > 0) {
-    const steps = helpers.map((r) => _('{{id}} step {{step}}', { id: r.id, step: r.steps + (r.thinkingSince !== undefined ? 1 : 0) })).join(_(', '))
-    extra.push(
-      <a
-        key="helpers"
-        className="lane-note block text-model no-underline hover:underline"
-        href="#now"
-        title={helpers.map((r) => _('{{id}}: {{task}}', { id: r.id, task: r.task.split('\n', 1)[0] ?? '' })).join('\n')}
-      >
-        {_('Helpers thinking ({{n}}): {{steps}}', { n: helpers.length, steps })}
-      </a>,
-    )
-  }
+  const steps = helpers.map((r) => _('{{id}} step {{step}}', { id: r.id, step: r.steps + (r.thinkingSince !== undefined ? 1 : 0) })).join(_(', '))
   return (
     <section className={`line-card border border-line rounded-lg bg-bg pt-2.25 pb-1 px-2.5 agent-${agent.agent}`} aria-label={agentLabel(agent)}>
       <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -432,7 +370,36 @@ function LineCard({ agent, ownsBody, alone, s }: { agent: AgentView; ownsBody: b
         <StateChip s={st} />
       </div>
       <ModelPicker agent={agent} s={s} />
-      {extra}
+      {outage ? (
+        <div className="lane-note bad">
+          {outage.failures === 1
+            ? _('Failed once; retrying at {{time}}', { time: clock(outage.nextRetryAt) })
+            : _('Failed {{n}} times in a row; retrying at {{time}}', { n: outage.failures, time: clock(outage.nextRetryAt) })}
+        </div>
+      ) : turn ? (
+        <div className="lane-note muted" title={closing ? t(CLOSING_HINT) : (turn.about ?? '')}>
+          {dotted([
+            _('Turn {{turn}}', { turn: turn.id }),
+            !!turn.maxSteps && _('{{steps}}/{{max}} steps', { steps: turn.steps ?? 0, max: turn.maxSteps }),
+            closing && _('at the limit, wrapping up'),
+            turn.about,
+          ])}
+        </div>
+      ) : null}
+      {agent.pending > 0 ? (
+        <div className="lane-note muted">
+          {agent.pending === 1 ? _('1 more thing is waiting for it') : _('{{n}} more things are waiting for it', { n: agent.pending })}
+        </div>
+      ) : null}
+      {helpers.length > 0 ? (
+        <a
+          className="lane-note block text-model no-underline hover:underline"
+          href="#now"
+          title={helpers.map((r) => _('{{id}}: {{task}}', { id: r.id, task: r.task.split('\n', 1)[0] ?? '' })).join('\n')}
+        >
+          {_('Helpers thinking ({{n}}): {{steps}}', { n: helpers.length, steps })}
+        </a>
+      ) : null}
       <WaitingRow agent={agent} />
       {ownsBody ? (
         <>
@@ -476,17 +443,13 @@ export function StopAll({ s, short = false }: { s: PanelState; short?: boolean }
       run={actions.stopAll}
       after={(res) => {
         if (!res) return
-        const did = [
+        const what = listed([
           res.turn ? _('interrupted the step it was thinking about') : '',
           res.routine ? (typeof res.routine === 'string' ? _('stopped routine {{id}}', { id: res.routine }) : _('stopped the routine')) : '',
           res.tasks > 0 ? (res.tasks === 1 ? _('canceled 1 task') : _('canceled {{n}} tasks', { n: res.tasks })) : '',
           res.helpers > 0 ? (res.helpers === 1 ? _('stopped 1 helper') : _('stopped {{n}} helpers', { n: res.helpers })) : '',
-        ].filter(Boolean)
-        toast(
-          did.length > 0
-            ? _('Stopped: {{what}}', { what: did.reduce((earlier, next) => _('{{earlier}}, {{next}}', { earlier, next })) })
-            : _('Nothing to stop'),
-        )
+        ])
+        toast(what ? _('Stopped: {{what}}', { what }) : _('Nothing to stop'))
         void refresh()
       }}
     >

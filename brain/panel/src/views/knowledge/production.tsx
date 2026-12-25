@@ -4,7 +4,7 @@
 // upstream planner's English fields stay as they are, and there is no button here that solves or acts in the world.
 
 import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { Badge, Empty, Kv, LoadError } from '@/components/ui'
+import { Badge, Empty, Kv, LoadError, Choices } from '@/components/ui'
 import { N_, _, t, useTranslation } from '@/i18n'
 import { apiUrl } from '@/lib/bot'
 import { api, errorText, sessionLost } from '@/lib/api'
@@ -312,11 +312,7 @@ function AnalysisReport({ id, data, section, load }: { id: string; data: Analysi
       </p>
       <div className="production-actions flex flex-wrap gap-2.5 items-center my-4">
         <select aria-label={_('Analysis section')} value={section} onChange={(ev) => load(ev.target.value, 0)}>
-          {SECTIONS.map(([value, key]) => (
-            <option key={value} value={value}>
-              {t(key)}
-            </option>
-          ))}
+          <Choices of={SECTIONS.map(([value, key]) => [value, t(key)])} />
         </select>
         <a className="button small" href={apiUrl(`/production/export?id=${encodeURIComponent(id)}`)}>
           {_('Download the full analysis JSON')}
