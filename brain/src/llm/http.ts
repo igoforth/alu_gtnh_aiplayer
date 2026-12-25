@@ -1,8 +1,9 @@
 // The HTTP part shared by the adapters that speak HTTP: timeouts, aborting, and turning all kinds of failures into LlmError.
 
 import { LlmError, classifyHttpError, parseRetryAfter } from './errors.ts'
-import type { InputTransformation } from './types.ts'
-import { errorText, isRecord } from '../util.ts'
+import type { InputTransformation, RemoteModel } from './types.ts'
+import { listOf, needed, record, text } from '../fields.ts'
+import { errorText, fetchErrorText, isRecord, parseJson, stringsOf } from '../util.ts'
 
 export const DEFAULT_TIMEOUT_MS = 120_000
 /** Fetching the model list shouldn't take long: it is only a convenience while filling in a form. */
@@ -70,34 +71,14 @@ export interface PostJsonResult {
  * occasionally give {error:"…"} or {message}.
  */
 export function extractErrorInfo(json: unknown, text: string): { message: string; type?: string } {
-  if (json && typeof json === 'object') {
-    const obj = json as Record<string, unknown>
-    const err = obj.error
-    if (typeof err === 'string') return { message: err }
-    if (err && typeof err === 'object') {
-      const e = err as Record<string, unknown>
-      const message = typeof e.message === 'string' ? e.message : JSON.stringify(e)
-      const parts = [e.type, e.code].filter((v): v is string => typeof v === 'string')
-      return parts.length > 0 ? { message, type: parts.join(' ') } : { message }
-    }
-    if (typeof obj.message === 'string') return { message: obj.message }
+  const { error, message } = asRecord(json) ?? {}
+  if (typeof error === 'string') return { message: error }
+  if (isRecord(error)) {
+    const type = stringsOf([error.type, error.code]).join(' ')
+    return { message: typeof error.message === 'string' ? error.message : JSON.stringify(error), ...(type ? { type } : {}) }
   }
+  if (typeof message === 'string') return { message }
   return { message: text.trim().slice(0, 500) }
-}
-
-function describeNetworkError(e: unknown): string {
-  if (e instanceof Error) {
-    const cause = (e as { cause?: unknown }).cause
-    if (cause && typeof cause === 'object') {
-      const c = cause as { code?: unknown; message?: unknown }
-      const code = typeof c.code === 'string' ? c.code : ''
-      const msg = typeof c.message === 'string' ? c.message : ''
-      const detail = [code, msg].filter(Boolean).join(' ')
-      if (detail) return `${e.message}: ${detail}`
-    }
-    return e.message
-  }
-  return String(e)
 }
 
 export function postJson(opts: PostJsonOptions): Promise<PostJsonResult> {
@@ -117,7 +98,7 @@ interface Prepared {
   signal: AbortSignal
   /** Stops the timer; call when the exchange is over. */
   done(): void
-  /** What went wrong, as an LlmError: aborted by the caller, timed out, or a network failure. */
+  /** What went wrong, as an LlmError: one that is one already, aborted by the caller, timed out, or a network failure. */
   failure(e: unknown): LlmError
   /** Sends it. A redirect is not followed. */
   send(): Promise<Response>
@@ -161,17 +142,9 @@ function prepare(method: 'GET' | 'POST', opts: PostJsonOptions): Prepared {
       if (e instanceof LlmError) return e
       if (opts.signal?.aborted) return new LlmError('aborted', 'request aborted', { cause: e })
       if (timeoutCtl.signal.aborted) return new LlmError('timeout', `no response within ${timeoutMs} ms`, { cause: e })
-      return new LlmError('network', describeNetworkError(e), { cause: e })
+      return new LlmError('network', fetchErrorText(e), { cause: e })
     },
     send: () => doFetch(url, { method, headers, ...(payload !== undefined ? { body: payload } : {}), signal, redirect: 'manual', ...(dispatcher ? { dispatcher } : {}) } as RequestInit),
-  }
-}
-
-function parseJson(text: string): { json: unknown; parsed: boolean } {
-  try {
-    return { json: JSON.parse(text), parsed: true }
-  } catch {
-    return { json: undefined, parsed: false }
   }
 }
 
@@ -185,25 +158,19 @@ function refuseRedirect(res: Response): void {
 async function sendJson(method: 'GET' | 'POST', opts: PostJsonOptions): Promise<PostJsonResult> {
   const request = prepare(method, opts)
   try {
-    let res: Response
-    let text: string
-    try {
-      res = await request.send()
-      text = await res.text()
-    } catch (e) {
-      throw request.failure(e)
-    }
-
-    const { json, parsed } = parseJson(text)
+    const res = await request.send()
+    const text = await res.text()
+    const json = parseJson(text)
     refuseRedirect(res)
     if (!res.ok) {
-      const info = extractErrorInfo(parsed ? json : undefined, text)
-      throw classifyHttpError(res.status, info.message, info.type, parseRetryAfter(res.headers))
+      throw refusalError({ status: res.status, headers: res.headers, text, json })
     }
-    if (!parsed || json === null || typeof json !== 'object') {
+    if (json === null || typeof json !== 'object') {
       throw new LlmError('server', `response is not JSON: ${text.trim().slice(0, 200)}`, { status: res.status })
     }
     return { json, headers: res.headers }
+  } catch (e) {
+    throw request.failure(e)
   } finally {
     request.done()
   }
@@ -215,6 +182,11 @@ export interface HttpRefusal {
   headers: Headers
   text: string
   json: unknown
+}
+
+function refusalError({ status, headers, text, json }: HttpRefusal): LlmError {
+  const info = extractErrorInfo(json, text)
+  return classifyHttpError(status, info.message, info.type, parseRetryAfter(headers))
 }
 
 export interface PostEventsOptions extends PostJsonOptions {
@@ -232,24 +204,11 @@ export interface PostEventsOptions extends PostJsonOptions {
 export async function postEvents(opts: PostEventsOptions): Promise<{ headers: Headers }> {
   const request = prepare('POST', opts)
   try {
-    let res: Response
-    try {
-      res = await request.send()
-    } catch (e) {
-      throw request.failure(e)
-    }
+    const res = await request.send()
     refuseRedirect(res)
     if (!res.ok) {
-      let text: string
-      try {
-        text = await res.text()
-      } catch (e) {
-        throw request.failure(e)
-      }
-      const { json, parsed } = parseJson(text)
-      if (opts.refused) throw opts.refused({ status: res.status, headers: res.headers, text, json: parsed ? json : undefined })
-      const info = extractErrorInfo(parsed ? json : undefined, text)
-      throw classifyHttpError(res.status, info.message, info.type, parseRetryAfter(res.headers))
+      const text = await res.text()
+      throw (opts.refused ?? refusalError)({ status: res.status, headers: res.headers, text, json: parseJson(text) })
     }
     if (!res.body) throw new LlmError('server', 'the response has no body', { status: res.status })
     const decoder = new TextDecoder()
@@ -257,7 +216,7 @@ export async function postEvents(opts: PostEventsOptions): Promise<{ headers: He
     let data: string[] = []
     const flush = (): void => {
       if (data.length === 0) return
-      const { json } = parseJson(data.join('\n'))
+      const json = parseJson(data.join('\n'))
       data = []
       if (isRecord(json)) opts.onEvent(json)
     }
@@ -265,23 +224,17 @@ export async function postEvents(opts: PostEventsOptions): Promise<{ headers: He
       if (line === '') flush()
       else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''))
     }
-    try {
-      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-        buffer += decoder.decode(chunk, { stream: true })
-        for (;;) {
-          const end = buffer.indexOf('\n')
-          if (end < 0) break
-          take(buffer.slice(0, end).replace(/\r$/, ''))
-          buffer = buffer.slice(end + 1)
-        }
-      }
-    } catch (e) {
-      throw request.failure(e)
+    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+      const lines = (buffer + decoder.decode(chunk, { stream: true })).split('\n')
+      buffer = lines.pop()!
+      for (const line of lines) take(line.replace(/\r$/, ''))
     }
     buffer += decoder.decode()
     if (buffer.length > 0) take(buffer.replace(/\r$/, ''))
     flush()
     return { headers: res.headers }
+  } catch (e) {
+    throw request.failure(e)
   } finally {
     request.done()
   }
@@ -295,21 +248,29 @@ export function asRecord(v: unknown): Record<string, unknown> | undefined {
   return isRecord(v) ? v : undefined
 }
 
+export function asText(v: unknown): string {
+  return typeof v === 'string' ? v : ''
+}
+
 export function asNumber(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : 0
 }
 
 /** Extract Anthropic-style `input_transformations` entries from a response or `message_start` payload. */
-export function parseInputTransformations(raw: unknown): InputTransformation[] {
-  if (!Array.isArray(raw)) return []
-  const out: InputTransformation[] = []
-  for (const item of raw) {
-    const rec = asRecord(item)
-    if (!rec || typeof rec.type !== 'string' || rec.type.length === 0) continue
-    const entry: InputTransformation = { type: rec.type }
-    if (typeof rec.path === 'string' && rec.path.length > 0) entry.path = rec.path
-    if (typeof rec.reason === 'string' && rec.reason.length > 0) entry.reason = rec.reason
-    out.push(entry)
-  }
-  return out
+export const parseInputTransformations: (raw: unknown) => InputTransformation[] = listOf(record({ type: needed(text), path: text, reason: text }))
+
+/** The error for a successful answer without what it should have: some gateways wrap an error in a 200. */
+export function hollowAnswer(json: unknown, lacks: string): LlmError {
+  const message = asRecord(asRecord(json)?.error)?.message
+  return new LlmError('server', `response has no ${lacks}: ${typeof message === 'string' ? message : JSON.stringify(json).slice(0, 300)}`)
+}
+
+/** An API's list of models, each entry read by `read`; one without an id is left out, and a label that says no more than the id too. */
+export function remoteModels(list: unknown, read: (entry: Record<string, unknown>, raw: unknown) => { id: unknown; label?: unknown }): RemoteModel[] {
+  if (!Array.isArray(list)) throw new LlmError('server', 'the response has no list of models')
+  return list.flatMap((raw) => {
+    const { id, label } = read(asRecord(raw) ?? {}, raw)
+    if (!asText(id)) return []
+    return [{ id: asText(id), ...(asText(label) && label !== id ? { label: asText(label) } : {}) }]
+  })
 }

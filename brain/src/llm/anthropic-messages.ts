@@ -33,8 +33,10 @@
 // those in user messages are ordinary image blocks.
 
 import { LlmError } from './errors.ts'
-import { LIST_MODELS_TIMEOUT_MS, asNumber, asRecord, getJson, joinUrl, parseInputTransformations, postJson, requestTimeoutMs } from './http.ts'
-import { normalizeMessages, stripAnthropicThinking } from './messages.ts'
+import { LIST_MODELS_TIMEOUT_MS, asNumber, asRecord, asText, getJson, hollowAnswer, joinUrl, parseInputTransformations, postJson, remoteModels, requestTimeoutMs } from './http.ts'
+import { inFormat, normalizeMessages, stripAnthropicThinking } from './messages.ts'
+import type { WireFormat } from './messages.ts'
+import { choice, toggle } from './options.ts'
 import type {
   Adapter,
   AdapterDeps,
@@ -48,6 +50,7 @@ import type {
   StopReason,
   Usage,
 } from './types.ts'
+import { fields, isTrue, oneOf, withDefault } from '../fields.ts'
 import { N_ } from '../i18n/index.ts'
 
 export const ANTHROPIC_KIND = 'anthropic-messages'
@@ -65,42 +68,29 @@ const TOOL_SEARCH_MODES = ['auto', 'native', 'call'] as const
 /** The API's words for refusing deferred definitions or references to them. */
 export const TOOL_SEARCH_REFUSED_RE = /defer_loading|tool_reference|tool reference/i
 
-interface AnthropicOptions {
-  authStyle: 'x-api-key' | 'bearer'
-  promptCaching: boolean
-  cacheConversation: boolean
-  cacheTtl: '5m' | '1h'
-  thinking: (typeof THINKING_MODES)[number]
-  effort: (typeof EFFORT_LEVELS)[number]
-  dropMismatchedThinking: boolean
-  /** Deferred tool definitions and references to them are sent to this API. */
-  nativeToolSearch: boolean
+const optionsShape = fields({
+  authStyle: withDefault(oneOf('x-api-key', 'bearer'), 'x-api-key'),
+  promptCaching: (raw) => raw !== false,
+  cacheConversation: isTrue,
+  cacheTtl: withDefault(oneOf('5m', '1h'), '5m'),
+  thinking: withDefault(oneOf(...THINKING_MODES), 'default'),
+  effort: withDefault(oneOf(...EFFORT_LEVELS), 'default'),
+  dropMismatchedThinking: isTrue,
+  toolSearch: withDefault(oneOf(...TOOL_SEARCH_MODES), 'auto'),
+})
+
+const isAnthropicHost = (baseUrl: string): boolean => URL.parse(baseUrl)?.hostname.toLowerCase() === 'api.anthropic.com'
+
+/** nativeToolSearch: deferred tool definitions and references to them are sent to this API. */
+function readOptions(config: ProviderConfig): ReturnType<typeof optionsShape> & { nativeToolSearch: boolean } {
+  const options = optionsShape(config.options)
+  const { promptCaching, cacheConversation, toolSearch } = options
+  return { ...options, cacheConversation: promptCaching && cacheConversation, nativeToolSearch: toolSearch === 'native' || (toolSearch === 'auto' && isAnthropicHost(config.baseUrl)) }
 }
 
-function isAnthropicHost(baseUrl: string): boolean {
-  try {
-    return new URL(baseUrl).hostname.toLowerCase() === 'api.anthropic.com'
-  } catch {
-    return false
-  }
-}
-
-function readOptions(config: ProviderConfig): AnthropicOptions {
-  const o = config.options ?? {}
-  const promptCaching = o.promptCaching !== false
-  const thinking = THINKING_MODES.find((v) => v === o.thinking) ?? 'default'
-  const effort = EFFORT_LEVELS.find((v) => v === o.effort) ?? 'default'
-  const toolSearch = TOOL_SEARCH_MODES.find((v) => v === o.toolSearch) ?? 'auto'
-  return {
-    authStyle: o.authStyle === 'bearer' ? 'bearer' : 'x-api-key',
-    promptCaching,
-    cacheConversation: promptCaching && o.cacheConversation === true,
-    cacheTtl: o.cacheTtl === '1h' ? '1h' : '5m',
-    thinking,
-    effort,
-    dropMismatchedThinking: o.dropMismatchedThinking === true,
-    nativeToolSearch: toolSearch === 'native' || (toolSearch === 'auto' && isAnthropicHost(config.baseUrl)),
-  }
+function authHeaders(config: ProviderConfig): Record<string, string> {
+  const auth: Record<string, string> = readOptions(config).authStyle === 'bearer' ? { authorization: `Bearer ${config.apiKey}` } : { 'x-api-key': config.apiKey }
+  return { 'anthropic-version': ANTHROPIC_VERSION, ...auth, ...(config.extraHeaders ?? {}) }
 }
 
 function mergeBetaHeader(headers: Record<string, string>, value: string): Record<string, string> {
@@ -122,16 +112,25 @@ export function anthropicEndpoint(baseUrl: string): string {
   return joinUrl(trimmed, '/v1/messages')
 }
 
-const CACHE_CONTROL_5M = { type: 'ephemeral' } as const
-const CACHE_CONTROL_1H = { type: 'ephemeral', ttl: '1h' } as const
 type Block = Record<string, unknown>
 
-function cacheControlFor(options: AnthropicOptions): Block {
-  return options.cacheTtl === '1h' ? CACHE_CONTROL_1H : CACHE_CONTROL_5M
+export function imageBlock(image: ImageAttachment): Block {
+  return { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } }
 }
 
-function imageBlock(image: ImageAttachment): Block {
-  return { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } }
+const BLOCKS: WireFormat<Block> = {
+  text: ({ text }) => ({ type: 'text', text }),
+  image: ({ image }) => imageBlock(image),
+  tool_call: ({ id, name, input, invalid }) => ({ type: 'tool_use', id, name, input: invalid ? {} : (asRecord(input) ?? {}) }),
+  tool_result: ({ toolCallId, content, images = [], isError }) => ({
+    type: 'tool_result',
+    tool_use_id: toolCallId,
+    // Without images the content stays a single string; with images it is a text block plus image blocks (a text block
+    // can't be empty)
+    content: images.length === 0 ? content : [...(content.trim().length > 0 ? [{ type: 'text', text: content }] : []), ...images.map(imageBlock)],
+    ...(isError ? { is_error: true } : {}),
+  }),
+  opaque: ({ data }) => asRecord(data),
 }
 
 export function buildAnthropicBody(config: ProviderConfig, req: GenerateRequest, opts: { nativeToolSearch?: boolean } = {}): Record<string, unknown> {
@@ -145,53 +144,20 @@ export function buildAnthropicBody(config: ProviderConfig, req: GenerateRequest,
   // before text, no empty blocks).
   // OpaqueParts such as thinking / redacted_thinking stay in place and are written back unchanged.
   const messages = normalizeMessages(req.messages, { keepOpaque: (p) => p.provider === ANTHROPIC_KIND })
-  const wire: { role: 'user' | 'assistant'; content: Block[] }[] = []
-  for (const m of messages) {
-    if (m.role === 'assistant') {
-      const content: Block[] = []
-      for (const p of m.content) {
-        if (p.type === 'text') content.push({ type: 'text', text: p.text })
-        else if (p.type === 'tool_call') {
-          const input = p.invalid ? {} : (asRecord(p.input) ?? {})
-          content.push({ type: 'tool_use', id: p.id, name: p.name, input })
-        } else {
-          const block = asRecord(p.data)
-          if (block) content.push(block)
-        }
-      }
-      if (content.length > 0) wire.push({ role: 'assistant', content })
-    } else {
-      const content: Block[] = []
-      for (const p of m.content) {
-        if (p.type === 'text') content.push({ type: 'text', text: p.text })
-        else if (p.type === 'image') content.push(imageBlock(p.image))
-        else {
-          const images = p.images ?? []
-          const references = (p.toolReferences ?? []).filter((name) => referable.has(name))
-          if (references.length > 0 && !p.isError) {
-            // A tool search's result: the API puts each referenced tool's definition here, in place of our text
-            content.push({ type: 'tool_result', tool_use_id: p.toolCallId, content: references.map((name) => ({ type: 'tool_reference', tool_name: name })) })
-            continue
-          }
-          const block: Block = {
-            type: 'tool_result',
-            tool_use_id: p.toolCallId,
-            // Without images the content stays a single string; with images it is a text block plus image blocks (a
-            // text block can't be empty)
-            content: images.length === 0 ? p.content : [...(p.content.trim().length > 0 ? [{ type: 'text', text: p.content }] : []), ...images.map(imageBlock)],
-          }
-          if (p.isError) block.is_error = true
-          content.push(block)
-        }
-      }
-      wire.push({ role: 'user', content })
-    }
+  const blocks: WireFormat<Block> = {
+    ...BLOCKS,
+    tool_result: (part) => {
+      const found = part.isError ? [] : (part.toolReferences ?? []).filter((name) => referable.has(name))
+      // A tool search's result: the API puts each referenced tool's definition here, in place of our text
+      return found.length > 0 ? { type: 'tool_result', tool_use_id: part.toolCallId, content: found.map((name) => ({ type: 'tool_reference', tool_name: name })) } : BLOCKS.tool_result?.(part)
+    },
   }
+  const wire = messages.map((m) => ({ role: m.role, content: inFormat(blocks, m.content) })).filter((m) => m.role === 'user' || m.content.length > 0)
   // The API requires the first message to be user
   if (wire.length === 0 || wire[0]!.role !== 'user') {
     wire.unshift({ role: 'user', content: [{ type: 'text', text: '(continue)' }] })
   }
-  const cacheControl = cacheControlFor(options)
+  const cacheControl = { type: 'ephemeral', ...(options.cacheTtl === '1h' ? { ttl: '1h' } : {}) }
   if (options.cacheConversation) {
     const last = wire[wire.length - 1]!
     const block = last.content[last.content.length - 1]
@@ -243,20 +209,25 @@ export function buildAnthropicBody(config: ProviderConfig, req: GenerateRequest,
   return merged
 }
 
-function mapStopReason(reason: unknown): StopReason {
+export function anthropicStopReason(reason: unknown): StopReason {
   if (reason === 'end_turn' || reason === 'stop_sequence') return 'end'
-  if (reason === 'tool_use') return 'tool_use'
-  if (reason === 'max_tokens') return 'max_tokens'
-  return 'other'
+  return reason === 'tool_use' || reason === 'max_tokens' ? reason : 'other'
+}
+
+/** Anthropic's input_tokens excludes cache reads and writes; the unified meaning adds them back. */
+export function anthropicUsage(u: Record<string, unknown>): Usage {
+  const { cache_read_input_tokens: read, cache_creation_input_tokens: write } = u
+  return {
+    inputTokens: asNumber(u.input_tokens) + asNumber(read) + asNumber(write),
+    outputTokens: asNumber(u.output_tokens),
+    ...(typeof read === 'number' ? { cacheReadTokens: asNumber(read) } : {}),
+    ...(typeof write === 'number' ? { cacheWriteTokens: asNumber(write) } : {}),
+  }
 }
 
 export function parseAnthropicResponse(json: unknown, config: ProviderConfig): GenerateResult {
   const root = asRecord(json) ?? {}
-  if (!Array.isArray(root.content)) {
-    const err = asRecord(root.error)
-    const detail = err && typeof err.message === 'string' ? err.message : JSON.stringify(json).slice(0, 300)
-    throw new LlmError('server', `response has no content: ${detail}`)
-  }
+  if (!Array.isArray(root.content)) throw hollowAnswer(json, 'content')
   const content: AssistantPart[] = []
   for (const raw of root.content) {
     const block = asRecord(raw)
@@ -272,24 +243,13 @@ export function parseAnthropicResponse(json: unknown, config: ProviderConfig): G
     }
   }
 
-  const u = asRecord(root.usage) ?? {}
-  const cacheRead = asNumber(u.cache_read_input_tokens)
-  const cacheWrite = asNumber(u.cache_creation_input_tokens)
-  // Anthropic's input_tokens excludes cache reads and writes; the unified meaning adds them back.
-  const usage: Usage = {
-    inputTokens: asNumber(u.input_tokens) + cacheRead + cacheWrite,
-    outputTokens: asNumber(u.output_tokens),
-  }
-  if (typeof u.cache_read_input_tokens === 'number') usage.cacheReadTokens = cacheRead
-  if (typeof u.cache_creation_input_tokens === 'number') usage.cacheWriteTokens = cacheWrite
-
   const inputTransformations = parseInputTransformations(root.input_transformations)
 
   return {
     message: { role: 'assistant', content },
-    stopReason: mapStopReason(root.stop_reason),
-    usage,
-    model: typeof root.model === 'string' && root.model.length > 0 ? root.model : config.model,
+    stopReason: anthropicStopReason(root.stop_reason),
+    usage: anthropicUsage(asRecord(root.usage) ?? {}),
+    model: asText(root.model) || config.model,
     ...(inputTransformations.length > 0 ? { inputTransformations } : {}),
   }
 }
@@ -307,15 +267,7 @@ function createAnthropicClient(config: ProviderConfig, deps: AdapterDeps): LlmCl
       return options.nativeToolSearch && !refused
     },
     async generate(req: GenerateRequest): Promise<GenerateResult> {
-      const auth: Record<string, string> =
-        options.authStyle === 'bearer' ? { authorization: `Bearer ${config.apiKey}` } : { 'x-api-key': config.apiKey }
-      const baseHeaders: Record<string, string> = {
-        'content-type': 'application/json',
-        'anthropic-version': ANTHROPIC_VERSION,
-        ...auth,
-        ...(config.extraHeaders ?? {}),
-      }
-      let headers = baseHeaders
+      let headers: Record<string, string> = { 'content-type': 'application/json', ...authHeaders(config) }
       if (options.cacheTtl === '1h') headers = mergeBetaHeader(headers, EXTENDED_CACHE_TTL_BETA)
       if (options.dropMismatchedThinking) headers = mergeBetaHeader(headers, THINKING_BINDING_BETA)
       const post = (request: GenerateRequest) =>
@@ -327,27 +279,24 @@ function createAnthropicClient(config: ProviderConfig, deps: AdapterDeps): LlmCl
           timeoutMs: requestTimeoutMs(config.timeoutMs, request.minTimeoutMs),
           signal: request.signal,
         })
-      const send = async (request: GenerateRequest) => {
-        try {
-          return await post(request)
-        } catch (e) {
+      const send = async (request: GenerateRequest): Promise<GenerateResult> => {
+        const { json } = await post(request).catch((e: unknown) => {
           if (refused || !options.nativeToolSearch || (request.deferredTools ?? []).length === 0 || !isToolSearchRefusal(e)) throw e
           // The model or the gateway does not take deferred definitions. The same request without them is whole:
           // the search's result carries each found tool as text, and use_tool runs it.
           refused = true
           console.error(`[anthropic] ${config.model} refused deferred tool definitions (${e.message.slice(0, 200)}); tools found by search are run through use_tool from here on`)
           return post(request)
-        }
+        })
+        return parseAnthropicResponse(json, config)
       }
       try {
-        const { json } = await send(req)
-        return parseAnthropicResponse(json, config)
+        return await send(req)
       } catch (e) {
         if (!isThinkingSignatureError(e)) throw e
         const cleaned = stripAnthropicThinking(req.messages, 0)
         if (cleaned.stripped === 0) throw e
-        const { json } = await send({ ...req, messages: cleaned.messages })
-        return parseAnthropicResponse(json, config)
+        return send({ ...req, messages: cleaned.messages })
       }
     },
   }
@@ -358,24 +307,14 @@ function createAnthropicClient(config: ProviderConfig, deps: AdapterDeps): LlmCl
  * necessarily have this endpoint.
  */
 async function listAnthropicModels(config: ProviderConfig, deps: AdapterDeps & { signal?: AbortSignal }): Promise<RemoteModel[]> {
-  const options = readOptions(config)
-  const auth: Record<string, string> = options.authStyle === 'bearer' ? { authorization: `Bearer ${config.apiKey}` } : { 'x-api-key': config.apiKey }
   const { json } = await getJson({
     fetch: deps.fetch,
     url: `${anthropicEndpoint(config.baseUrl).replace(/\/messages$/, '/models')}?limit=1000`,
-    headers: { 'anthropic-version': ANTHROPIC_VERSION, ...auth, ...(config.extraHeaders ?? {}) },
+    headers: authHeaders(config),
     timeoutMs: LIST_MODELS_TIMEOUT_MS,
     signal: deps.signal,
   })
-  const data = asRecord(json)?.data
-  if (!Array.isArray(data)) throw new LlmError('server', 'the response has no list of models')
-  const models: RemoteModel[] = []
-  for (const item of data) {
-    const m = asRecord(item)
-    if (typeof m?.id !== 'string' || m.id.length === 0) continue
-    models.push(typeof m.display_name === 'string' && m.display_name.length > 0 && m.display_name !== m.id ? { id: m.id, label: m.display_name } : { id: m.id })
-  }
-  return models
+  return remoteModels(asRecord(json)?.data, (m) => ({ id: m.id, label: m.display_name }))
 }
 
 export const anthropicMessages: Adapter = {
@@ -386,60 +325,30 @@ export const anthropicMessages: Adapter = {
     'Anthropic Messages fields, e.g. {"thinking": {"type": "enabled", "budget_tokens": 4096}} or {"cache_control": {"type": "ephemeral", "ttl": "1h"}}. Do not use reasoning_effort here.',
   ),
   options: [
-    {
-      key: 'authStyle',
-      description: N_('Which request header carries the API key. Third-party gateways often use bearer'),
-      type: 'enum',
-      values: ['x-api-key', 'bearer'],
-      default: 'x-api-key',
-      scope: 'provider',
-    },
-    {
-      key: 'promptCaching',
-      description: N_('Mark the system prompt and tool definitions for caching (saves money)'),
-      type: 'boolean',
-      default: true,
-    },
-    {
-      key: 'cacheConversation',
-      description: N_('Cache the conversation history too: saves more when a turn makes several tool calls. Needs the option above turned on'),
-      type: 'boolean',
-      default: false,
-    },
-    {
-      key: 'cacheTtl',
-      description: N_('Prompt cache lifetime. 1h avoids cold rewrites after pauses longer than 5 minutes (2x write cost vs 1.25x for 5m) and sends the extended-cache-ttl beta header'),
-      type: 'enum',
-      values: ['5m', '1h'],
-      default: '5m',
-    },
-    {
-      key: 'thinking',
-      description: N_('Thinking mode. default leaves it unset (or uses extraBody.thinking); adaptive lets supported models decide when to think; disabled turns thinking off'),
-      type: 'enum',
-      values: [...THINKING_MODES],
-      default: 'default',
-    },
-    {
-      key: 'effort',
-      description: N_('Sets output_config.effort for adaptive thinking models. default leaves it unset'),
-      type: 'enum',
-      values: [...EFFORT_LEVELS],
-      default: 'default',
-    },
-    {
-      key: 'toolSearch',
-      description: N_('How tools found by search are loaded. native uses the API\'s deferred tool definitions (Claude 4.5 and later); call runs them through use_tool; auto is native on api.anthropic.com and call elsewhere'),
-      type: 'enum',
-      values: [...TOOL_SEARCH_MODES],
-      default: 'auto',
-    },
-    {
-      key: 'dropMismatchedThinking',
-      description: N_('Send the thinking-binding-controls beta header and ask the server to drop thinking blocks whose prefix no longer matches when thinking is configured'),
-      type: 'boolean',
-      default: false,
-    },
+    { ...choice('authStyle', N_('Which request header carries the API key. Third-party gateways often use bearer'), ['x-api-key', 'bearer']), scope: 'provider' },
+    toggle('promptCaching', N_('Mark the system prompt and tool definitions for caching (saves money)'), true),
+    toggle('cacheConversation', N_('Cache the conversation history too: saves more when a turn makes several tool calls. Needs the option above turned on'), false),
+    choice(
+      'cacheTtl',
+      N_('Prompt cache lifetime. 1h avoids cold rewrites after pauses longer than 5 minutes (2x write cost vs 1.25x for 5m) and sends the extended-cache-ttl beta header'),
+      ['5m', '1h'],
+    ),
+    choice(
+      'thinking',
+      N_('Thinking mode. default leaves it unset (or uses extraBody.thinking); adaptive lets supported models decide when to think; disabled turns thinking off'),
+      THINKING_MODES,
+    ),
+    choice('effort', N_('Sets output_config.effort for adaptive thinking models. default leaves it unset'), EFFORT_LEVELS),
+    choice(
+      'toolSearch',
+      N_('How tools found by search are loaded. native uses the API\'s deferred tool definitions (Claude 4.5 and later); call runs them through use_tool; auto is native on api.anthropic.com and call elsewhere'),
+      TOOL_SEARCH_MODES,
+    ),
+    toggle(
+      'dropMismatchedThinking',
+      N_('Send the thinking-binding-controls beta header and ask the server to drop thinking blocks whose prefix no longer matches when thinking is configured'),
+      false,
+    ),
   ],
   create: createAnthropicClient,
   listModels: listAnthropicModels,

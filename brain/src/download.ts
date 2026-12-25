@@ -4,7 +4,8 @@
 
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
-import { isRecord } from './util.ts'
+import path from 'node:path'
+import { fetchErrorText, isRecord } from './util.ts'
 
 /** How long a server may take to answer, and how long a download may stand still. */
 const RESPONSE_TIMEOUT_MS = 60_000
@@ -12,26 +13,15 @@ const STALL_TIMEOUT_MS = 60_000
 const LOCK_BEAT_MS = 2_000
 const LOCK_STALE_MS = 30_000
 const LOCK_POLL_MS = 250
+const ABANDONED_MS = 3_600_000
 
 /** The download did not complete. The message starts with the URL. */
 export class DownloadError extends Error {
-  constructor(message: string, opts: { cause?: unknown } = {}) {
-    super(message, opts.cause === undefined ? undefined : { cause: opts.cause })
-    this.name = 'DownloadError'
-  }
+  override name = 'DownloadError'
 }
 
 export function megabytes(bytes: number): string {
   return `${(bytes / 1_048_576).toFixed(1)} MB`
-}
-
-function describeFetchError(e: unknown): string {
-  if (e instanceof Error) {
-    const cause = (e as { cause?: unknown }).cause
-    const detail = isRecord(cause) ? [cause.code, cause.message].filter((v) => typeof v === 'string' && v !== '').join(' ') : ''
-    return detail ? `${e.message}: ${detail}` : e.message
-  }
-  return String(e)
 }
 
 /**
@@ -70,7 +60,7 @@ export async function download(url: string, opts: { fetch?: typeof fetch | undef
     }
   } catch (e) {
     abort.abort()
-    throw new DownloadError(`${url}: ${why || (e instanceof DownloadError ? e.message : describeFetchError(e))}`, { cause: e })
+    throw new DownloadError(`${url}: ${why || (e instanceof DownloadError ? e.message : fetchErrorText(e))}`, { cause: e })
   } finally {
     clearTimeout(timer)
   }
@@ -120,5 +110,24 @@ export async function lockOrDone<T>(lock: string, done: () => T | undefined): Pr
       clearInterval(beat)
       await fs.promises.rm(lock, { force: true }).catch(() => {})
     },
+  }
+}
+
+/** Removes what downloads of `name` left behind when their brain died: `.name.….tmp`, untouched for an hour. */
+export function removeAbandoned(dir: string, name: string): void {
+  let entries: string[]
+  try {
+    entries = fs.readdirSync(dir)
+  } catch {
+    return
+  }
+  for (const entry of entries) {
+    if (!entry.startsWith(`.${name}.`) || !entry.endsWith('.tmp')) continue
+    const full = path.join(dir, entry)
+    try {
+      if (Date.now() - fs.statSync(full).mtimeMs > ABANDONED_MS) fs.rmSync(full, { recursive: true, force: true })
+    } catch {
+      // Someone else removed it
+    }
   }
 }

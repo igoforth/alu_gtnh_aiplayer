@@ -3,6 +3,8 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { fields, finite, listOf, withDefault } from '../fields.ts'
+import { isRecord } from '../util.ts'
 
 export const DIR_MODE = 0o700
 export const FILE_MODE = 0o600
@@ -69,6 +71,18 @@ export function readJson(file: string): unknown {
     }
     return undefined
   }
+}
+
+/** What a file looks like now: it differs once another process has written it; an empty string when there is no file. */
+export function fileStamp(file: string): string {
+  const s = fs.statSync(file, { throwIfNoEntry: false })
+  return s ? `${s.ino} ${s.mtimeMs} ${s.size}` : ''
+}
+
+/** The entries of `key` in a JSON file that a reader recognizes, and the next number the file gives out (1 when it has none). */
+export function readNumbered<T>(file: string, key: string, read: (raw: unknown) => T | undefined): { items: T[]; nextId: number } {
+  const raw = readJson(file)
+  return fields({ items: listOf(read), nextId: withDefault(finite, 1) })(isRecord(raw) ? { items: raw[key], nextId: raw.nextId } : {})
 }
 
 export function appendLine(file: string, line: string): void {

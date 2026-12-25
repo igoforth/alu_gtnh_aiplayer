@@ -11,7 +11,6 @@ import { WatcherScheduler, watcherEvent } from '../src/agent/watchers.ts'
 import type { WatcherFireMeta } from '../src/agent/watchers.ts'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { ConfigStore } from '../src/store/config.ts'
-import { ReminderStore } from '../src/store/reminders.ts'
 import { MAX_WATCHERS, WatcherStore } from '../src/store/watchers.ts'
 import type { Watcher, WatcherTrigger } from '../src/store/watchers.ts'
 import { otherLine, runTool } from '../src/tools/index.ts'
@@ -62,12 +61,13 @@ describe('WatcherStore', () => {
   })
 
   it('migrates reminders.json seamlessly without deleting it or colliding IDs', ({ tmp }) => {
-    const legacy = new ReminderStore(tmp.dir)
-    const r1 = legacy.add(NOW + 60_000, 'Talk reminder', NOW, 'talk')
-    const r2 = legacy.add(NOW + 120_000, 'Work reminder', NOW, 'work')
-    const r3 = legacy.add(NOW + 180_000, 'Legacy no line', NOW)
+    const [r1, r2, r3] = [
+      { id: 'r1', dueAt: NOW + 60_000, note: 'Talk reminder', createdAt: NOW, line: 'talk' },
+      { id: 'r2', dueAt: NOW + 120_000, note: 'Work reminder', createdAt: NOW, line: 'work' },
+      { id: 'r3', dueAt: NOW + 180_000, note: 'Legacy no line', createdAt: NOW },
+    ]
     const legacyFile = path.join(tmp.dir, 'reminders.json')
-    assert.equal(fs.existsSync(legacyFile), true)
+    fs.writeFileSync(legacyFile, JSON.stringify({ nextId: 4, reminders: [r1, r2, r3] }))
     assert.equal(fs.existsSync(path.join(tmp.dir, 'watchers.json')), false)
 
     const store = new WatcherStore(tmp.dir)
@@ -117,8 +117,8 @@ describe('WatcherStore', () => {
     })
     assert.ok(replaced.replacedId)
     assert.equal(store.list().length, MAX_WATCHERS)
-    assert.equal(store.findByLabel('replaceable')?.note, 'replaced note')
-    assert.equal(store.findByLabel('replaceable')?.line, 'talk')
+    assert.equal(store.list().find((w) => w.label === 'replaceable')?.note, 'replaced note')
+    assert.equal(store.list().find((w) => w.label === 'replaceable')?.line, 'talk')
   })
 
   it('validates invalid notes, modes, and triggers', ({ tmp }) => {

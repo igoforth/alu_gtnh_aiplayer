@@ -8,7 +8,7 @@ import path from 'node:path'
 import type { BotSkin } from '../store/config.ts'
 import { SKIN_SIGNATURE_MAX_CHARS, SKIN_VALUE_MAX_CHARS } from '../store/config.ts'
 import { writeFileAtomic } from '../store/files.ts'
-import { errorText, isRecord } from '../util.ts'
+import { RecentMap, errorText, isRecord, parseJson } from '../util.ts'
 
 const PROFILE_BY_NAME = 'https://api.mojang.com/users/profiles/minecraft/'
 const SESSION_PROFILE = 'https://sessionserver.mojang.com/session/minecraft/profile/'
@@ -30,29 +30,21 @@ export interface SkinLookupOptions {
   timeoutMs?: number
 }
 
+/** What an HTTP status that is not an answer is reported as. */
+const statusText = (status: number): string => (status === 429 ? 'HTTP 429, too many requests' : `HTTP ${status}`)
+
 /** Looks up the skin the account with that name wears now. Never throws. */
 export async function lookUpSkin(account: string, opts: SkinLookupOptions = {}): Promise<SkinLookup> {
   const get = opts.fetch ?? fetch
   const ask = async (url: string): Promise<{ status: number; body: unknown } | { failed: string }> => {
     try {
       const res = await get(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS) })
-      const text = await res.text()
-      let body: unknown
-      try {
-        body = text.length > 0 ? JSON.parse(text) : undefined
-      } catch {
-        body = undefined
-      }
-      return { status: res.status, body }
+      return { status: res.status, body: parseJson(await res.text()) }
     } catch (e) {
       return { failed: errorText(e) }
     }
   }
-  const unreachable = (status: number): SkinLookup => ({
-    ok: false,
-    reason: 'unreachable',
-    detail: status === 429 ? 'HTTP 429, too many requests' : `HTTP ${status}`,
-  })
+  const unreachable = (status: number): SkinLookup => ({ ok: false, reason: 'unreachable', detail: statusText(status) })
 
   const byName = await ask(PROFILE_BY_NAME + encodeURIComponent(account))
   if ('failed' in byName) return { ok: false, reason: 'unreachable', detail: byName.failed }
@@ -79,14 +71,10 @@ export async function lookUpSkin(account: string, opts: SkinLookupOptions = {}):
 
 /** The SKIN entry of a `textures` value: its picture's URL, and whether it is for the thin-armed model. */
 function skinEntry(value: string): { url: string; slim: boolean } | undefined {
-  try {
-    const payload: unknown = JSON.parse(Buffer.from(value, 'base64').toString('utf8'))
-    const skin = isRecord(payload) && isRecord(payload.textures) ? payload.textures.SKIN : undefined
-    if (!isRecord(skin) || typeof skin.url !== 'string' || skin.url.length === 0) return undefined
-    return { url: skin.url, slim: isRecord(skin.metadata) && skin.metadata.model === 'slim' }
-  } catch {
-    return undefined
-  }
+  const payload = parseJson(Buffer.from(value, 'base64').toString('utf8'))
+  const skin = isRecord(payload) && isRecord(payload.textures) ? payload.textures.SKIN : undefined
+  if (!isRecord(skin) || typeof skin.url !== 'string' || skin.url.length === 0) return undefined
+  return { url: skin.url, slim: isRecord(skin.metadata) && skin.metadata.model === 'slim' }
 }
 
 /** The skin picture a `textures` value points to (its URL, and `slim` for the thin-armed model); undefined for none. */
@@ -161,7 +149,7 @@ export interface SkinPictureOptions {
 export class SkinPictures {
   private readonly opts: SkinPictureOptions
   /** Kept pictures, the most recently used last. */
-  private readonly kept = new Map<string, Buffer>()
+  private readonly kept = new RecentMap<string, Buffer>(SKIN_PICTURES_KEPT)
   private readonly fetching = new Map<string, Promise<SkinPicture>>()
   private readonly failed = new Map<string, { at: number; answer: SkinPicture }>()
 
@@ -173,7 +161,7 @@ export class SkinPictures {
   get(source: SkinPictureSource): Promise<SkinPicture> {
     const png = this.kept.get(source.hash) ?? this.fromDisk(source.hash)
     if (png) {
-      this.keep(source.hash, png)
+      this.kept.set(source.hash, png)
       return Promise.resolve({ ok: true, png })
     }
     const failure = this.failed.get(source.hash)
@@ -184,7 +172,7 @@ export class SkinPictures {
         .then((answer) => {
           if (answer.ok) {
             this.failed.delete(source.hash)
-            this.keep(source.hash, answer.png)
+            this.kept.set(source.hash, answer.png)
             this.toDisk(source.hash, answer.png)
           } else {
             this.failed.set(source.hash, { at: this.now(), answer })
@@ -201,15 +189,6 @@ export class SkinPictures {
     return this.opts.now ? this.opts.now() : Date.now()
   }
 
-  private keep(hash: string, png: Buffer): void {
-    this.kept.delete(hash)
-    this.kept.set(hash, png)
-    for (const old of this.kept.keys()) {
-      if (this.kept.size <= SKIN_PICTURES_KEPT) break
-      this.kept.delete(old)
-    }
-  }
-
   private async download(url: string): Promise<SkinPicture> {
     const get = this.opts.fetch ?? fetch
     try {
@@ -217,8 +196,7 @@ export class SkinPictures {
       const res = await get(url, { headers: { accept: 'image/png' }, redirect: 'manual', signal: AbortSignal.timeout(this.opts.timeoutMs ?? TIMEOUT_MS) })
       if (res.status !== 200) {
         await res.body?.cancel().catch(() => {})
-        const detail = res.status === 429 ? 'HTTP 429, too many requests' : `HTTP ${res.status}`
-        return { ok: false, reason: res.status === 429 || res.status >= 500 ? 'unreachable' : 'bad_answer', detail }
+        return { ok: false, reason: res.status === 429 || res.status >= 500 ? 'unreachable' : 'bad_answer', detail: statusText(res.status) }
       }
       const png = await cappedBody(res, SKIN_PICTURE_MAX_BYTES)
       if (!png) return { ok: false, reason: 'bad_answer', detail: `larger than ${SKIN_PICTURE_MAX_BYTES / 1024} KiB` }

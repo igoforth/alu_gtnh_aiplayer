@@ -2,7 +2,6 @@
 
 import type { BridgeApi } from '../bridge/api.ts'
 import { BridgeError } from '../bridge/protocol.ts'
-import type { BotStatus } from '../bridge/protocol.ts'
 import { N_, _, t } from '../i18n/agent.ts'
 import type { Message } from '../llm/index.ts'
 import type { PlannerStore } from '../planner/store.ts'
@@ -12,7 +11,7 @@ import { formatServerInfo, formatStatus } from '../tools/format.ts'
 import { eventLine } from './events.ts'
 import type { AgentEvent } from './events.ts'
 import { clockText, dateText, offsetLabel, wallTime } from '../time-zone.ts'
-import { errorText } from '../util.ts'
+import { atMost, errorText, joined } from '../util.ts'
 
 export interface Snapshot {
   text: string
@@ -62,45 +61,33 @@ export async function buildSnapshot(
   todo = '',
   activeWatchers: readonly ActiveWatcherSummary[] = [],
 ): Promise<Snapshot> {
-  const lines: string[] = []
-  let online: boolean | undefined
-  let bodyIdle = false
   const [status, info] = await Promise.allSettled([bridge.botStatus(botName), bridge.serverInfo()])
+  const body = status.status === 'fulfilled' ? status.value : undefined
+  const failure: unknown = status.status === 'rejected' ? status.reason : undefined
+  const code = failure instanceof BridgeError ? failure.code : ''
+  const notInGame = code === 'not_found' || code === 'offline'
+  const online = body ? body.online === true : notInGame ? false : undefined
+  const text = joined('\n', [
+    body
+      ? formatStatus({ ...body, name: body.name ?? botName })
+      : code === 'disconnected'
+        ? _('The brain is not connected to the game server right now (the bridge is down). Nothing in the game can be done and nothing can be said until it reconnects.')
+        : notInGame
+          ? `${botName}: OFFLINE (not in the game world; nothing can be done until it is brought online)`
+          : _('Could not get your own status: {{error}}', { error: errorText(failure) }),
+    (info.status === 'fulfilled' && formatServerInfo(info.value, botName, body?.dim)) || undefined,
+    firstFive('Pending reminders', reminders, (r) => _('"{{note}}" in {{minutes}} min', { note: r.note, minutes: Math.max(0, Math.round((r.dueAt - now) / 60_000)) })),
+    firstFive('Active watchers', activeWatchers, (w) => `${w.id}${w.label ? ` [${w.label}]` : ''} (${w.kind}/${w.mode}): "${w.note}"`),
+    todo || undefined,
+    `Real time: ${realTime(now)}`,
+  ])
+  return { text, online, bodyIdle: body !== undefined && online === true && !body.task && !body.queue?.length }
+}
 
-  if (status.status === 'fulfilled') {
-    const st: BotStatus = status.value
-    online = st.online === true
-    bodyIdle = online && !st.task && !st.queue?.length
-    lines.push(formatStatus({ ...st, name: st.name ?? botName }))
-  } else {
-    const e: unknown = status.reason
-    if (e instanceof BridgeError && e.code === 'disconnected') {
-      lines.push(_('The brain is not connected to the game server right now (the bridge is down). Nothing in the game can be done and nothing can be said until it reconnects.'))
-    } else if (e instanceof BridgeError && (e.code === 'not_found' || e.code === 'offline')) {
-      online = false
-      lines.push(`${botName}: OFFLINE (not in the game world; nothing can be done until it is brought online)`)
-    } else {
-      lines.push(_('Could not get your own status: {{error}}', { error: errorText(e) }))
-    }
-  }
-
-  if (info.status === 'fulfilled') {
-    const dim = status.status === 'fulfilled' ? status.value.dim : undefined
-    const text = formatServerInfo(info.value, botName, dim)
-    if (text.length > 0) lines.push(text)
-  }
-
-  if (reminders.length > 0) {
-    const shown = reminders.slice(0, 5).map((r) => _('"{{note}}" in {{minutes}} min', { note: r.note, minutes: Math.max(0, Math.round((r.dueAt - now) / 60_000)) }))
-    lines.push(`Pending reminders: ${shown.join(_('; '))}${reminders.length > 5 ? _(' ({{count}} in all)', { count: reminders.length }) : ''}`)
-  }
-  if (activeWatchers.length > 0) {
-    const shown = activeWatchers.slice(0, 5).map((w) => (w.label ? `${w.id} [${w.label}] (${w.kind}/${w.mode}): "${w.note}"` : `${w.id} (${w.kind}/${w.mode}): "${w.note}"`))
-    lines.push(`Active watchers: ${shown.join(_('; '))}${activeWatchers.length > 5 ? _(' ({{count}} in all)', { count: activeWatchers.length }) : ''}`)
-  }
-  if (todo.length > 0) lines.push(todo)
-  lines.push(`Real time: ${realTime(now)}`)
-  return { text: lines.join('\n'), online, bodyIdle }
+/** One line naming the first five of a list, and how many there are in all when that isn't all of them. */
+function firstFive<T>(title: string, list: readonly T[], text: (item: T) => string): string | undefined {
+  if (list.length === 0) return undefined
+  return `${title}: ${list.slice(0, 5).map(text).join(_('; '))}${list.length > 5 ? _(' ({{count}} in all)', { count: list.length }) : ''}`
 }
 
 /** When there are too many background events, keep only this many of the most recent. */
@@ -117,26 +104,19 @@ export function talkClosing(events: readonly AgentEvent[]): string {
   const chatters = unique(events.flatMap((e) => (e.type === 'chat' ? [e.player] : [])))
   const whisperers = unique(events.flatMap((e) => (e.type === 'whisper' ? [e.from] : [])))
   const panel = events.some((e) => e.type === 'panel_command')
-  const parts: string[] = []
-  if (chatters.length > 0) {
-    const names = chatters.join(_(', '))
-    parts.push(
-      chatters.length > 1
-        ? _('{{names}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write.', { names })
-        : _('{{name}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write.', { name: names }),
-    )
-  }
-  if (whisperers.length > 0) {
-    const names = whisperers.join(_(', '))
-    parts.push(
-      whisperers.length > 1
-        ? _('{{names}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write.', { names })
-        : _('{{name}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write.', { name: names }),
-    )
-  }
-  if (panel) parts.push(parts.length > 0 ? _('The message on the panel is from your owner, who can see the text you write.') : _('Your owner said this on the panel and can see the text you write.'))
-  if (parts.length === 0) parts.push(_('No one spoke to you this turn. Only your owner, on the panel, sees the text you write; people in the game do not. To speak in the game, use say or whisper.'))
-  return `${_('[Who is talking to you]')} ${parts.join(' ')}`
+  const inGame = [
+    chatters.length > 1 && _('{{names}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write.', { names: chatters.join(_(', ')) }),
+    chatters.length === 1 && _('{{name}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write.', { name: chatters[0]! }),
+    whisperers.length > 1 && _('{{names}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write.', { names: whisperers.join(_(', ')) }),
+    whisperers.length === 1 && _('{{name}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write.', { name: whisperers[0]! }),
+  ]
+  const nobody = chatters.length + whisperers.length === 0
+  return joined(' ', [
+    _('[Who is talking to you]'),
+    ...inGame,
+    panel && (nobody ? _('Your owner said this on the panel and can see the text you write.') : _('The message on the panel is from your owner, who can see the text you write.')),
+    nobody && !panel && _('No one spoke to you this turn. Only your owner, on the panel, sees the text you write; people in the game do not. To speak in the game, use say or whisper.'),
+  ])
 }
 
 /**
@@ -151,18 +131,20 @@ export function composeTurnMessage(
   closing?: string,
   changes?: string,
 ): string {
-  const parts: string[] = []
-  parts.push(`${_('[For you to handle]')}\n${triggers.map((e) => eventLine(e, now)).join('\n')}`)
-  if (background.length > 0) {
-    const shown = background.slice(-BACKGROUND_SHOWN)
-    const skipped = background.length - shown.length
-    const omitted = skipped === 0 ? '' : `${skipped === 1 ? _('(1 earlier one left out)') : _('({{count}} earlier ones left out)', { count: skipped })}\n`
-    parts.push(`${_('[Recent events (background only; no response needed)]')}\n${omitted}${shown.map((e) => eventLine(e, now)).join('\n')}`)
-  }
-  if (changes !== undefined) parts.push(changes)
-  parts.push(`${_('[Current state]')}\n${snapshot}`)
-  if (closing !== undefined) parts.push(closing)
-  return parts.join('\n\n')
+  const linesOf = (events: readonly AgentEvent[]): string[] => events.map((e) => eventLine(e, now))
+  const skipped = background.length - BACKGROUND_SHOWN
+  return joined('\n\n', [
+    `${_('[For you to handle]')}\n${linesOf(triggers).join('\n')}`,
+    background.length > 0 &&
+      joined('\n', [
+        _('[Recent events (background only; no response needed)]'),
+        skipped > 0 && (skipped === 1 ? _('(1 earlier one left out)') : _('({{count}} earlier ones left out)', { count: skipped })),
+        linesOf(background.slice(-BACKGROUND_SHOWN)),
+      ]),
+    changes,
+    `${_('[Current state]')}\n${snapshot}`,
+    closing,
+  ])
 }
 
 /**
@@ -183,15 +165,13 @@ export function composeArrivals(events: readonly AgentEvent[], now: number, clos
  */
 export function manualsInContext(messages: readonly Message[], manuals: readonly Manual[]): string[] {
   const current = new Map(manuals.map((m) => [m.name, manualVersion(m)]))
-  const found = new Set<string>()
-  for (const m of messages) {
-    if (m.role !== 'user') continue
-    for (const part of m.content) {
-      if (part.type !== 'tool_result' || part.isError) continue
-      const seen = manualInText(part.content)
-      if (seen && current.get(seen.name) === seen.version) found.add(seen.name)
-    }
-  }
+  const found = new Set(
+    messages
+      .flatMap((m) => (m.role === 'user' ? m.content : []))
+      .map((part) => (part.type === 'tool_result' && !part.isError ? manualInText(part.content) : undefined))
+      .filter((seen) => seen !== undefined && current.get(seen.name) === seen.version)
+      .map((seen) => seen?.name),
+  )
   return manuals.filter((m) => found.has(m.name)).map((m) => m.name)
 }
 
@@ -221,28 +201,18 @@ const SAVED_PLANS_WAIT_MS = 300
  */
 export async function savedPlansLine(store: Pick<PlannerStore, 'summaries' | 'latestSummaries'> | undefined, waitMs = SAVED_PLANS_WAIT_MS): Promise<string> {
   if (!store) return ''
-  let timer: NodeJS.Timeout | undefined
   try {
-    const all = await Promise.race([
-      store.summaries(),
-      new Promise<readonly { outcome: string; namePreview?: string }[]>((resolve) => { timer = setTimeout(() => resolve(store.latestSummaries()), waitMs) }),
-    ])
+    const all = (await atMost(waitMs, store.summaries())) ?? store.latestSummaries()
     const plans = all.filter((plan) => plan.outcome === 'calculated')
-    if (plans.length === 0) return ''
-    const names: string[] = []
-    for (const plan of plans) {
-      // A name is whatever the project's author typed: keep it on one line and inside its quotes
-      const whole = (plan.namePreview ?? '').replace(/[\s\p{Cc}]+/gu, ' ').replaceAll('"', "'").trim()
-      const name = whole.length > SAVED_PLAN_NAME_CHARS ? `${whole.slice(0, SAVED_PLAN_NAME_CHARS - 1)}…` : whole
-      if (name.length > 0 && !names.includes(name)) names.push(name)
-      if (names.length === SAVED_PLAN_NAMES) break
-    }
     const count = plans.length
+    if (count === 0) return ''
+    // A name is whatever the project's author typed: keep it on one line and inside its quotes
+    const whole = plans.map((plan) => (plan.namePreview ?? '').replace(/[\s\p{Cc}]+/gu, ' ').replaceAll('"', "'").trim())
+    const cut = whole.map((name) => (name.length > SAVED_PLAN_NAME_CHARS ? `${name.slice(0, SAVED_PLAN_NAME_CHARS - 1)}…` : name))
+    const names = [...new Set(cut.filter((name) => name.length > 0))].slice(0, SAVED_PLAN_NAMES)
     if (names.length === 0) return _('Saved production plans: {{count}}. planner list shows them all with ids, read opens one.', { count })
     return _('Saved production plans: {{count}}. Newest: {{names}}. planner list shows them all with ids, read opens one.', { count, names: names.map((name) => `"${name}"`).join(_(', ')) })
   } catch {
     return ''
-  } finally {
-    clearTimeout(timer)
   }
 }

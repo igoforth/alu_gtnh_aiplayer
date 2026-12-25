@@ -11,6 +11,7 @@
 // belong to several fluids ("熔融钢", molten steel, is both GregTech's molten.steel and Tinkers' steel.molten); all of
 // them are listed then, and whoever asks chooses.
 
+import { pushTo } from '../util.ts'
 import type { ItemTable } from './items.ts'
 
 /** NEI's "fluid display" item: the picture that stands for a fluid on recipe screens. */
@@ -42,6 +43,29 @@ export function editDistance(a: string, b: string, max: number): number {
   return prev[b.length]!
 }
 
+/**
+ * The things whose name (in either language) differs from query by only a character or two, closest first; `once`
+ * keeps only one of each name.
+ */
+export function closestNamed<T extends { name: string; en?: string }>(things: Iterable<T>, query: string, limit: number, once = false): T[] {
+  const text = query.trim().toLowerCase()
+  if (text.length < 2) return []
+  const max = text.length >= 5 ? 2 : 1
+  const found: { thing: T; d: number }[] = []
+  const seen = new Set<string>()
+  for (const thing of things) {
+    if (once && seen.has(thing.name)) continue
+    const d = Math.min(...[thing.name, thing.en].map((name) => (name ? editDistance(text, name.toLowerCase(), max) : max + 1)))
+    if (d > max) continue
+    seen.add(thing.name)
+    found.push({ thing, d })
+  }
+  return found
+    .sort((a, b) => a.d - b.d || a.thing.name.localeCompare(b.thing.name))
+    .slice(0, limit)
+    .map((f) => f.thing)
+}
+
 export class FluidTable {
   private readonly byKey = new Map<string, FluidInfo>()
   private readonly byName = new Map<string, FluidInfo[]>()
@@ -58,9 +82,7 @@ export class FluidTable {
     for (const item of items?.all() ?? []) {
       if (item.id !== FLUID_DISPLAY_ID) continue
       this.displayName.set(item.meta, item.name)
-      const metas = this.displayMetas.get(item.name)
-      if (metas) metas.push(item.meta)
-      else this.displayMetas.set(item.name, [item.meta])
+      pushTo(this.displayMetas, item.name, item.meta)
       if (item.en && !english.has(item.name)) english.set(item.name, item.en)
     }
     for (const [fluid, name] of fluids) {
@@ -68,9 +90,7 @@ export class FluidTable {
       const en = english.get(name)
       const info: FluidInfo = { fluid, name, ...(en !== undefined && en !== name ? { en } : {}) }
       this.byKey.set(fluid, info)
-      const same = this.byName.get(name.toLowerCase())
-      if (same) same.push(info)
-      else this.byName.set(name.toLowerCase(), [info])
+      pushTo(this.byName, name.toLowerCase(), info)
     }
   }
 
@@ -107,18 +127,7 @@ export class FluidTable {
 
   /** Fluids whose name differs from query by only a character or two (for a misremembered character), closest first. */
   closest(query: string, limit = 5): FluidInfo[] {
-    const text = query.trim().toLowerCase()
-    if (text.length < 2) return []
-    const max = text.length >= 5 ? 2 : 1
-    const found: { info: FluidInfo; d: number }[] = []
-    for (const info of this.byKey.values()) {
-      const d = Math.min(editDistance(text, info.name.toLowerCase(), max), info.en ? editDistance(text, info.en.toLowerCase(), max) : max + 1)
-      if (d <= max) found.push({ info, d })
-    }
-    return found
-      .sort((a, b) => a.d - b.d || a.info.name.localeCompare(b.info.name))
-      .slice(0, limit)
-      .map((f) => f.info)
+    return closestNamed(this.byKey.values(), query, limit)
   }
 
   /**

@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it as base, onTestFinished } from 'vitest'
-import { lineOf } from '../src/agent/lines.ts'
-import { ReminderScheduler, reminderEvent } from '../src/agent/reminders.ts'
+import { describe, it as base } from 'vitest'
 import { setFallbackLanguage } from '../src/i18n/index.ts'
 import { ActivityLog } from '../src/store/activity-log.ts'
 import { ConfigStore, maskSecret, overridesFromEnv } from '../src/store/config.ts'
@@ -11,11 +9,10 @@ import { ensureDir } from '../src/store/files.ts'
 import { HistoryStore } from '../src/store/history.ts'
 import { MANUAL_BODY_MAX_CHARS, MANUAL_SUMMARY_MAX_CHARS, ManualError, ManualStore } from '../src/store/manuals.ts'
 import { MemoryStore } from '../src/store/memory.ts'
-import type { Reminder } from '../src/store/reminders.ts'
-import { ReminderStore } from '../src/store/reminders.ts'
+import { WatcherStore } from '../src/store/watchers.ts'
 import { UsageStore } from '../src/store/usage.ts'
 import { DEFAULT_MANUALS_DIR } from './agent-harness.ts'
-import { has, sleep, tmpDir, waitFor } from './helpers.ts'
+import { has, tmpDir } from './helpers.ts'
 
 const it = base.extend('tmp', () => tmpDir())
 
@@ -39,7 +36,7 @@ describe('the data directory', () => {
     new MemoryStore(dir, () => 4000).set('k', 'v')
     new HistoryStore(dir).appendTurn({ id: 1, startedAt: 1, messages: [{ role: 'user', content: [{ type: 'text', text: 'x' }] }] })
     new UsageStore(dir).add({ inputTokens: 1, outputTokens: 1 })
-    new ReminderStore(dir).add(Date.now() + 1000, 'n')
+    new WatcherStore(dir).addTime(Date.now() + 1000, 'n')
     new ActivityLog(dir).add({ kind: 'info', text: 'hello' })
 
     assert.equal(mode(dir), 0o700)
@@ -47,7 +44,7 @@ describe('the data directory', () => {
     const files = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
     assert.deepEqual(
       files.map((f) => f.name).sort().map((n) => n.replace(/\d{4}-\d{2}-\d{2}/, 'DATE')),
-      ['activity-DATE.jsonl', 'config.json', 'history.json', 'memory.json', 'reminders.json', 'usage.json'],
+      ['activity-DATE.jsonl', 'config.json', 'history.json', 'memory.json', 'usage.json', 'watchers.json'],
     )
     for (const f of files) assert.equal(mode(path.join(f.parentPath, f.name)), 0o600, f.name)
   })
@@ -351,47 +348,5 @@ describe('manuals', () => {
     assert.deepEqual(s.store.list().map((m) => m.name), ['blueprint', 'travel'])
     // Finding ignores case and an extra extension
     assert.equal(s.store.get('Blueprint.md')?.name, 'blueprint')
-  })
-})
-
-describe('reminders', () => {
-  /** A process with this data directory: its scheduler, and what fired. */
-  function started(dir: string) {
-    const fired: Reminder[] = []
-    const scheduler = new ReminderScheduler(new ReminderStore(dir), (r) => fired.push(r))
-    scheduler.start()
-    onTestFinished(() => scheduler.stop())
-    return { scheduler, fired }
-  }
-
-  it('It fires once when due and then disappears from the list', async ({ tmp }) => {
-    const { scheduler, fired } = started(tmp.dir)
-    scheduler.add(Date.now() + 60, 'Look at the furnace')
-    scheduler.add(Date.now() + 3_600_000, 'Something an hour later')
-    assert.equal(fired.length, 0)
-    await waitFor('reminder fired', () => fired.length >= 1)
-    await sleep(100)
-    assert.deepEqual(fired.map((r) => r.note), ['Look at the furnace'])
-    assert.deepEqual(scheduler.list().map((r) => r.note), ['Something an hour later'])
-  })
-
-  it("Not lost when the process restarts: those not yet due keep waiting, and those that became due meanwhile fire right after the start; the work line's go to the work line, while the talk line's and those from before, which didn't note a line, go to the talk line", async ({ tmp }) => {
-    // In the previous process the work line set one and the talk line set one; another is left from before both lines
-    // could set them (without line in the file)
-    const before = new ReminderScheduler(new ReminderStore(tmp.dir), () => undefined)
-    before.add(Date.now() - 3000, 'Fetch the shafts from the extruder', 'work')
-    before.add(Date.now() - 2000, 'Ask Steve', 'talk')
-    before.add(Date.now() - 1000, 'Left from before')
-    before.add(Date.now() + 3_600_000, 'Not due yet')
-    const { fired } = started(tmp.dir)
-    await waitFor('the three overdue reminders fired', () => fired.length >= 3)
-    const events = fired.map((r) => reminderEvent(r, 1000))
-    assert.deepEqual(events, [
-      { type: 'reminder', time: 1000, note: 'Fetch the shafts from the extruder', line: 'work' },
-      { type: 'reminder', time: 1000, note: 'Ask Steve', line: 'talk' },
-      { type: 'reminder', time: 1000, note: 'Left from before' },
-    ])
-    assert.deepEqual(events.map(lineOf), ['work', 'talk', 'talk'])
-    assert.deepEqual(new ReminderStore(tmp.dir).list().map((r) => r.note), ['Not due yet'])
   })
 })

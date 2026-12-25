@@ -2,7 +2,9 @@
 // Gives items their display names (things in the quest book, inventory, chests and recipes all rely on it) and finds
 // items by display name, English name, id or ore dictionary name.
 
-import { editDistance } from './fluids.ts'
+import { fields, number, someOf, text, withDefault } from '../fields.ts'
+import { pushTo } from '../util.ts'
+import { closestNamed } from './fluids.ts'
 import { ANY_META } from './recipes.ts'
 
 export interface PackItemInfo {
@@ -121,11 +123,7 @@ export class ItemTable {
     if (!this.ores) {
       this.ores = new Map()
       for (const item of this.list) {
-        for (const name of item.ores ?? []) {
-          const list = this.ores.get(name)
-          if (list) list.push(item)
-          else this.ores.set(name, [item])
-        }
+        for (const name of item.ores ?? []) pushTo(this.ores, name, item)
       }
     }
     return this.ores.get(ore) ?? []
@@ -142,22 +140,11 @@ export class ItemTable {
     const words = whole.split(/\s+/).filter((w) => w.length > 0)
     if (words.length === 0) return { hits: [], total: 0 }
     // Fast FTS5 candidate narrowing for single-term SQLite queries when available.
-    let candidateIndices: number[] | undefined
+    let candidates: Set<string> | undefined
     if (this.searchKeys && words.length === 1) {
       const keys = this.searchKeys(whole, 5000)
       if (keys && keys.length > 0 && keys.length < this.list.length) {
-        const seen = new Set<string>()
-        for (const k of keys) {
-          const hashAt = k.indexOf('#')
-          const base = hashAt >= 0 ? k.slice(0, hashAt) : k
-          const at = base.lastIndexOf('@')
-          seen.add(at > 0 ? `${base.slice(0, at)}/${base.slice(at + 1)}` : base)
-        }
-        candidateIndices = []
-        for (let n = 0; n < this.list.length; n++) {
-          const it = this.list[n]!
-          if (seen.has(`${it.id}/${it.meta}`)) candidateIndices.push(n)
-        }
+        candidates = new Set(keys.map((key) => key.replace(/#.*$/s, '').replace(/@(?=[^@]*$)/, '/')))
       }
     }
     this.haystacks ??= this.list.map((i) => `${i.name}\n${i.en ?? ''}\n${i.id}/${i.meta}\n${(i.ores ?? []).join(' ')}`.toLowerCase())
@@ -172,15 +159,9 @@ export class ItemTable {
       const rank = name === whole || en === whole ? 0 : name.startsWith(whole) || en.startsWith(whole) ? 1 : words.every((w) => name.includes(w) || en.includes(w)) ? 2 : 3
       found.push({ item, score: rank * 1000 + Math.min(999, item.name.length) })
     }
-    if (candidateIndices) {
-      for (const n of candidateIndices) checkOne(n)
-      // FTS only indexes `names`; if nothing matched or query looks like an id/ore, fall back to full scan.
-      if (found.length === 0) {
-        for (let n = 0; n < this.list.length; n++) checkOne(n)
-      }
-    } else {
-      for (let n = 0; n < this.list.length; n++) checkOne(n)
-    }
+    if (candidates) this.list.forEach((item, n) => candidates.has(`${item.id}/${item.meta}`) && checkOne(n))
+    // FTS only indexes `names`; if nothing matched or query looks like an id/ore, fall back to full scan.
+    if (found.length === 0) this.list.forEach((_item, n) => checkOne(n))
     found.sort((a, b) => a.score - b.score)
     const offset = Math.max(0, opts.offset ?? 0)
     return { hits: found.slice(offset, offset + Math.max(1, opts.limit ?? 12)).map((f) => f.item), total: found.length }
@@ -192,36 +173,21 @@ export class ItemTable {
    * Used only when a search found nothing at all, so going over the whole table each time doesn't matter.
    */
   closest(query: string, limit = 5): PackItemInfo[] {
-    const text = query.trim().toLowerCase()
-    if (text.length < 2) return []
-    const max = text.length >= 5 ? 2 : 1
-    const found: { item: PackItemInfo; d: number }[] = []
-    const seen = new Set<string>()
-    for (const item of this.list) {
-      if (item.meta === ANY_META || seen.has(item.name)) continue
-      const d = Math.min(editDistance(text, item.name.toLowerCase(), max), item.en ? editDistance(text, item.en.toLowerCase(), max) : max + 1)
-      if (d > max) continue
-      seen.add(item.name)
-      found.push({ item, d })
-    }
-    return found
-      .sort((a, b) => a.d - b.d || a.item.name.localeCompare(b.item.name))
-      .slice(0, limit)
-      .map((f) => f.item)
+    return closestNamed(this.list.filter((item) => item.meta !== ANY_META), query, limit, true)
   }
 }
 
 /** One line of items.jsonl. Returns undefined when it can't be recognized (no id or name). */
 export function parseItem(raw: unknown): PackItemInfo | undefined {
-  if (raw === null || typeof raw !== 'object') return undefined
-  const r = raw as Record<string, unknown>
-  if (typeof r.id !== 'string' || r.id.length === 0 || typeof r.name !== 'string' || r.name.length === 0) return undefined
-  const item: PackItemInfo = { id: r.id, meta: typeof r.meta === 'number' ? r.meta : 0, name: r.name }
-  if (typeof r.en === 'string' && r.en.length > 0) item.en = r.en
-  if (Array.isArray(r.ores)) {
-    const ores = r.ores.filter((o): o is string => typeof o === 'string' && o.length > 0)
-    if (ores.length > 0) item.ores = ores
-  }
-  if (typeof r.variants === 'number' && r.variants > 0) item.variants = r.variants
-  return item
+  const item = readItem(raw)
+  return item.id && item.name ? item : undefined
 }
+
+const readItem = fields({
+  id: withDefault(text, ''),
+  meta: withDefault(number, 0),
+  name: withDefault(text, ''),
+  en: text,
+  ores: someOf(text),
+  variants: (v) => (typeof v === 'number' && v > 0 ? v : undefined),
+})

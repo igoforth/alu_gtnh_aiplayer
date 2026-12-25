@@ -2,22 +2,15 @@
 
 import path from 'node:path'
 import type { Usage } from '../llm/index.ts'
+import { fields, finite, withDefault } from '../fields.ts'
 import { readJson, writeJsonAtomic } from './files.ts'
 import { isRecord, localDateKey } from '../util.ts'
 
-export interface DayUsage {
-  calls: number
-  inputTokens: number
-  outputTokens: number
-  cacheReadTokens: number
-  cacheWriteTokens: number
-}
-
 const KEEP_DAYS = 90
 
-function emptyDay(): DayUsage {
-  return { calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }
-}
+const amount = withDefault(finite, 0)
+const readDay = fields({ calls: amount, inputTokens: amount, outputTokens: amount, cacheReadTokens: amount, cacheWriteTokens: amount })
+export type DayUsage = ReturnType<typeof readDay>
 
 export class UsageStore {
   private readonly file: string
@@ -26,24 +19,13 @@ export class UsageStore {
   constructor(dataDir: string) {
     this.file = path.join(dataDir, 'usage.json')
     const raw = readJson(this.file)
-    if (isRecord(raw) && isRecord(raw.days)) {
-      for (const [key, v] of Object.entries(raw.days)) {
-        if (!isRecord(v)) continue
-        const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0)
-        this.days.set(key, {
-          calls: num(v.calls),
-          inputTokens: num(v.inputTokens),
-          outputTokens: num(v.outputTokens),
-          cacheReadTokens: num(v.cacheReadTokens),
-          cacheWriteTokens: num(v.cacheWriteTokens),
-        })
-      }
-    }
+    if (!isRecord(raw) || !isRecord(raw.days)) return
+    for (const [key, day] of Object.entries(raw.days)) if (isRecord(day)) this.days.set(key, readDay(day))
   }
 
   add(usage: Usage, now: number = Date.now()): void {
     const key = localDateKey(now)
-    const day = this.days.get(key) ?? emptyDay()
+    const day = this.days.get(key) ?? readDay({})
     day.calls += 1
     day.inputTokens += usage.inputTokens
     day.outputTokens += usage.outputTokens
@@ -51,12 +33,12 @@ export class UsageStore {
     day.cacheWriteTokens += usage.cacheWriteTokens ?? 0
     this.days.set(key, day)
     const keys = [...this.days.keys()].sort()
-    for (const old of keys.slice(0, Math.max(0, keys.length - KEEP_DAYS))) this.days.delete(old)
+    for (const old of keys.slice(0, -KEEP_DAYS)) this.days.delete(old)
     writeJsonAtomic(this.file, { days: Object.fromEntries([...this.days.entries()].sort()) })
   }
 
   today(now: number = Date.now()): DayUsage {
-    return { ...(this.days.get(localDateKey(now)) ?? emptyDay()) }
+    return { ...(this.days.get(localDateKey(now)) ?? readDay({})) }
   }
 
   /** Tokens used today (input + output), compared with the daily limit. */

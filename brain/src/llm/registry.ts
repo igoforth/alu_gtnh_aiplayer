@@ -5,14 +5,13 @@ import { anthropicMessages } from './anthropic-messages.ts'
 import { chatgpt } from './chatgpt.ts'
 import type { ChatGptAccount } from './chatgpt-account.ts'
 import { claudeCode } from './claude-code.ts'
-import { LlmError } from './errors.ts'
+import { LlmError, describeFailure } from './errors.ts'
 import { openaiChat } from './openai-chat.ts'
 import { withRetry } from './retry.ts'
 import type { RetryOptions } from './retry.ts'
 import type { LlmErrorKind } from './errors.ts'
 import type { QueryFn } from './claude-code.ts'
 import type { Adapter, AdapterOptionInfo, GenerateRequest, LlmClient, ProviderConfig, RemoteModel, UsageRecord } from './types.ts'
-import { errorText } from '../util.ts'
 
 export const ADAPTERS = {
   'openai-chat': openaiChat,
@@ -78,16 +77,11 @@ export async function listRemoteModels(config: ProviderConfig, opts: { fetch?: t
   const adapter: Adapter = ADAPTERS[config.kind]
   if (!adapter.listModels) return { ok: false, error: { kind: 'unsupported', message: 'this kind of interface has no way to list its models' } }
   try {
-    const models = await adapter.listModels(config, { ...(opts.fetch ? { fetch: opts.fetch } : {}), ...(opts.signal ? { signal: opts.signal } : {}), ...(opts.chatgptAccount ? { chatgptAccount: opts.chatgptAccount } : {}) })
+    const models = await adapter.listModels(config, opts)
     const unique = [...new Map(models.map((m) => [m.id, m])).values()].sort((a, b) => a.id.localeCompare(b.id))
     return { ok: true, models: unique }
   } catch (e) {
-    if (e instanceof LlmError) {
-      const error: NonNullable<RemoteModelsResult['error']> = { kind: e.kind, message: e.message }
-      if (e.status !== undefined) error.status = e.status
-      return { ok: false, error }
-    }
-    return { ok: false, error: { kind: 'unknown', message: errorText(e) } }
+    return { ok: false, error: describeFailure(e) }
   }
 }
 
@@ -107,7 +101,7 @@ export function createClient(config: ProviderConfig, opts: CreateClientOptions =
     throw new LlmError('bad_request', `unknown provider kind: ${String(config.kind)}`)
   }
   const adapter: Adapter = ADAPTERS[config.kind]
-  const raw = adapter.create(config, { ...(opts.fetch ? { fetch: opts.fetch } : {}), ...(opts.claudeQuery ? { claudeQuery: opts.claudeQuery } : {}), ...(opts.chatgptAccount ? { chatgptAccount: opts.chatgptAccount } : {}) })
+  const raw = adapter.create(config, opts)
   const metered: LlmClient = {
     get loadsFoundTools() {
       return raw.loadsFoundTools === true

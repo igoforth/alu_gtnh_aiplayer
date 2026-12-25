@@ -28,16 +28,16 @@ function difference(told: ReadonlyMap<string, string>, now: ReadonlyMap<string, 
  * when nothing did.
  */
 function knowledgeChanges(told: Knowledge, now: Knowledge): string | undefined {
-  const parts: string[] = []
-  const add = (what: { changed: string; gone: string }, d: { lines: string[]; gone: string[] }): void => {
-    if (d.lines.length > 0) parts.push(`${what.changed}\n${d.lines.join('\n')}`)
-    if (d.gone.length > 0) parts.push(`${what.gone}\n${d.gone.map((key) => (key.startsWith('- ') ? key : `- ${key}`)).join('\n')}`)
-  }
-  add({ changed: _('Memory, new or changed:'), gone: _('Memory, deleted:') }, difference(told.memory, now.memory))
-  add({ changed: _('Manuals, new or changed:'), gone: _('Manuals, deleted:') }, difference(told.manuals, now.manuals))
-  add({ changed: _('Base methods, new or changed:'), gone: _('Base methods, no longer true:') }, difference(told.methods, now.methods))
-  if (parts.length === 0) return undefined
-  return `${_('[Changed in your memory, manuals and base methods]')}\n${parts.join('\n')}`
+  const sections = [
+    { of: 'memory', changed: _('Memory, new or changed:'), gone: _('Memory, deleted:') },
+    { of: 'manuals', changed: _('Manuals, new or changed:'), gone: _('Manuals, deleted:') },
+    { of: 'methods', changed: _('Base methods, new or changed:'), gone: _('Base methods, no longer true:') },
+  ] as const
+  const lines = sections.flatMap(({ of, changed, gone }) => {
+    const d = difference(told[of], now[of])
+    return [...(d.lines.length > 0 ? [changed, ...d.lines] : []), ...(d.gone.length > 0 ? [gone, ...d.gone.map((key) => (key.startsWith('- ') ? key : `- ${key}`))] : [])]
+  })
+  return lines.length === 0 ? undefined : [_('[Changed in your memory, manuals and base methods]'), ...lines].join('\n')
 }
 
 export class Shown {

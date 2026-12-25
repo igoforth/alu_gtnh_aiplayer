@@ -48,8 +48,11 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { CONTEXT_LENGTH_RE, LlmError } from './errors.ts'
 import type { LlmErrorKind } from './errors.ts'
-import { parseInputTransformations, requestTimeoutMs } from './http.ts'
-import { normalizeMessages } from './messages.ts'
+import { anthropicStopReason, anthropicUsage, imageBlock } from './anthropic-messages.ts'
+import { asNumber, asText, parseInputTransformations, remoteModels, requestTimeoutMs } from './http.ts'
+import { inFormat, normalizeMessages, toolCall } from './messages.ts'
+import type { WireFormat } from './messages.ts'
+import { choice } from './options.ts'
 import type {
   Adapter,
   AdapterDeps,
@@ -62,12 +65,11 @@ import type {
   Message,
   ProviderConfig,
   RemoteModel,
-  StopReason,
   ToolCallPart,
   ToolSpec,
-  Usage,
   UserMessage,
 } from './types.ts'
+import { oneOf } from '../fields.ts'
 import { errorText } from '../util.ts'
 import { N_ } from '../i18n/index.ts'
 
@@ -120,14 +122,7 @@ export type QueryFn = (params: { prompt: string | AsyncIterable<SDKUserMessage>;
 
 type Block = Record<string, unknown>
 
-function effortOf(config: ProviderConfig): EffortLevel | undefined {
-  const e = config.options?.effort
-  return EFFORTS.find((x) => x === e)
-}
-
-function imageBlock(image: ImageAttachment): Block {
-  return { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } }
-}
+const effortOf = (config: ProviderConfig): EffortLevel | undefined => oneOf(...EFFORTS)(config.options?.effort)
 
 function attr(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
@@ -137,38 +132,25 @@ function opensTurn(m: Message): m is UserMessage {
   return m.role === 'user' && m.content.every((p) => p.type !== 'tool_result')
 }
 
-/** One message as transcript text, and the pictures that belong to it. */
-function transcript(m: Message, names: Map<string, string>): { text: string; images: ImageAttachment[] } {
-  if (m.role === 'assistant') {
-    const lines = [ASSISTANT_HEAD]
-    for (const p of m.content) {
-      if (p.type === 'text') lines.push(p.text)
-      else if (p.type === 'tool_call') {
-        names.set(p.id, p.name)
-        const input = p.invalid ? p.invalid.raw : JSON.stringify(p.input ?? {})
-        lines.push(`<tool_call tool="${attr(TOOL_PREFIX + p.name)}" id="${attr(p.id)}">${input}</tool_call>`)
-      }
-    }
-    return { text: lines.join('\n'), images: [] }
-  }
-  const lines = [USER_HEAD]
-  const images: ImageAttachment[] = []
-  for (const p of m.content) {
-    if (p.type === 'text') lines.push(p.text)
-    else if (p.type === 'image') {
-      lines.push(`(picture: ${p.image.label})`)
-      images.push(p.image)
-    } else {
-      const name = names.get(p.toolCallId)
-      const tool = name === undefined ? '' : ` tool="${attr(TOOL_PREFIX + name)}"`
-      const error = p.isError ? ' error="true"' : ''
-      const pictures = (p.images ?? []).map((img) => `(picture: ${img.label})`)
-      lines.push(`<tool_result${tool} id="${attr(p.toolCallId)}"${error}>\n${[p.content, ...pictures].filter((t) => t.length > 0).join('\n')}\n</tool_result>`)
-      images.push(...(p.images ?? []))
-    }
-  }
-  return { text: lines.join('\n'), images }
-}
+const pictureLine = (image: ImageAttachment): string => `(picture: ${image.label})`
+const linesOf = (parts: readonly string[]): string => parts.filter((part) => part.length > 0).join('\n')
+const picturesOf = (parts: Message['content']): ImageAttachment[] => parts.flatMap((p) => (p.type === 'image' ? [p.image] : p.type === 'tool_result' ? (p.images ?? []) : []))
+
+/** Each part of a message as lines of the transcript. `names`: the tools of the calls so far, by the calls' ids. */
+const transcriptLines = (names: Map<string, string>): WireFormat<string> => ({
+  text: (p) => p.text,
+  image: (p) => pictureLine(p.image),
+  opaque: () => undefined,
+  tool_call: (p) => {
+    names.set(p.id, p.name)
+    return `<tool_call tool="${attr(TOOL_PREFIX + p.name)}" id="${attr(p.id)}">${p.invalid ? p.invalid.raw : JSON.stringify(p.input ?? {})}</tool_call>`
+  },
+  tool_result: (p) => {
+    const name = names.get(p.toolCallId)
+    const tool = name === undefined ? '' : ` tool="${attr(TOOL_PREFIX + name)}"`
+    return `<tool_result${tool} id="${attr(p.toolCallId)}"${p.isError ? ' error="true"' : ''}>\n${linesOf([p.content, ...(p.images ?? []).map(pictureLine)])}\n</tool_result>`
+  },
+})
 
 /** A user message without tool results, as Claude Code takes it. */
 function plainContent(m: UserMessage): Block[] {
@@ -190,7 +172,7 @@ export function promptContent(messages: readonly Message[]): { content: Block[];
   const only = normalized[0]!
   if (normalized.length === 1 && opensTurn(only)) return { content: plainContent(only), replayed: false }
 
-  const names = new Map<string, string>()
+  const lines = transcriptLines(new Map())
   const content: Block[] = []
   /** Where a session's prompt can have ended: the last block of each user message that ends a block. */
   const ends: number[] = []
@@ -200,9 +182,8 @@ export function promptContent(messages: readonly Message[]): { content: Block[];
   let texts: string[] = []
   let pictures: ImageAttachment[] = []
   normalized.forEach((m, index) => {
-    const { text, images } = transcript(m, names)
-    texts.push(text)
-    pictures.push(...images)
+    texts.push([m.role === 'assistant' ? ASSISTANT_HEAD : USER_HEAD, ...inFormat(lines, m.content)].join('\n'))
+    pictures.push(...picturesOf(m.content))
     if (index < lastOpening && !opensTurn(m)) return
     content.push({ type: 'text', text: texts.join('\n\n') }, ...pictures.map(imageBlock))
     texts = []
@@ -350,38 +331,26 @@ function baseOptions(config: ProviderConfig, abort: AbortController, extraEnv: R
 /** The subscription's usage window is used up, in the wordings Claude Code has for it. */
 const USAGE_LIMIT_RE = /usage limit|hit your (?:\w+ ){0,3}limit|out of (?:extra )?usage|credit balance/i
 
+/** What its words mean, the first that fits. */
+const FAILURES: readonly (readonly [RegExp, LlmErrorKind])[] = [
+  [USAGE_LIMIT_RE, 'rate_limit'],
+  [/rate.?limit|\b429\b/i, 'rate_limit'],
+  [/overloaded|\b529\b/i, 'overloaded'],
+  [CONTEXT_LENGTH_RE, 'context_length'],
+  [/\/login|log ?in|not logged|oauth|authenticat|unauthori[sz]ed|invalid api key|\b401\b|\b403\b/i, 'auth'],
+  [/ENOENT|EACCES|executable/i, 'bad_request'],
+]
+
 /**
  * Sorts a failure Claude Code reported in words into the brain's error kinds. `detail` (its last stderr lines) is
  * shown with the error and takes no part in the sorting.
  */
 export function classifyClaudeCodeError(message: string, detail = ''): LlmError {
   const text = message.trim() || 'Claude Code failed without saying why'
-  const kind: LlmErrorKind = USAGE_LIMIT_RE.test(text) || /rate.?limit|\b429\b/i.test(text)
-    ? 'rate_limit'
-    : /overloaded|\b529\b/i.test(text)
-      ? 'overloaded'
-      : CONTEXT_LENGTH_RE.test(text)
-        ? 'context_length'
-        : /\/login|log ?in|not logged|oauth|authenticat|unauthori[sz]ed|invalid api key|\b401\b|\b403\b/i.test(text)
-          ? 'auth'
-          : /ENOENT|EACCES|executable/i.test(text)
-            ? 'bad_request'
-            : 'server'
+  const kind = FAILURES.find(([words]) => words.test(text))?.[1] ?? 'server'
   // The subscription's usage window: trying again within minutes does nothing.
-  const retryable = USAGE_LIMIT_RE.test(text) ? false : undefined
   const shown = [text, detail.trim()].filter((t) => t.length > 0).join('\n')
-  return new LlmError(kind, `Claude Code: ${shown}`, retryable === undefined ? {} : { retryable })
-}
-
-function mapStopReason(reason: unknown): StopReason {
-  if (reason === 'end_turn' || reason === 'stop_sequence') return 'end'
-  if (reason === 'tool_use') return 'tool_use'
-  if (reason === 'max_tokens') return 'max_tokens'
-  return 'other'
-}
-
-function num(v: unknown): number {
-  return typeof v === 'number' && Number.isFinite(v) ? v : 0
+  return new LlmError(kind, `Claude Code: ${shown}`, USAGE_LIMIT_RE.test(text) ? { retryable: false } : {})
 }
 
 type Pending = { kind: 'text'; text: string } | { kind: 'tool'; id: string; name: string; json: string } | { kind: 'other' }
@@ -405,16 +374,16 @@ export class MessageAssembler {
         this.blocks = []
         this.stopReason = null
         this.started = true
-        this.model = typeof message.model === 'string' ? message.model : ''
+        this.model = asText(message.model)
         this.usage = (message.usage ?? {}) as Record<string, unknown>
-        this.outputTokens = num(this.usage.output_tokens)
+        this.outputTokens = asNumber(this.usage.output_tokens)
         this.inputTransformations = parseInputTransformations(message.input_transformations)
         break
       }
       case 'content_block_start': {
         const block = (event.content_block ?? {}) as Record<string, unknown>
-        const index = num(event.index)
-        if (block.type === 'text') this.blocks[index] = { kind: 'text', text: typeof block.text === 'string' ? block.text : '' }
+        const index = asNumber(event.index)
+        if (block.type === 'text') this.blocks[index] = { kind: 'text', text: asText(block.text) }
         else if (block.type === 'tool_use') {
           const input = block.input !== undefined && JSON.stringify(block.input) !== '{}' ? JSON.stringify(block.input) : ''
           this.blocks[index] = { kind: 'tool', id: String(block.id ?? ''), name: String(block.name ?? ''), json: input }
@@ -423,9 +392,9 @@ export class MessageAssembler {
       }
       case 'content_block_delta': {
         const delta = (event.delta ?? {}) as Record<string, unknown>
-        const block = this.blocks[num(event.index)]
-        if (block?.kind === 'text' && delta.type === 'text_delta' && typeof delta.text === 'string') block.text += delta.text
-        if (block?.kind === 'tool' && delta.type === 'input_json_delta' && typeof delta.partial_json === 'string') block.json += delta.partial_json
+        const block = this.blocks[asNumber(event.index)]
+        if (block?.kind === 'text' && delta.type === 'text_delta') block.text += asText(delta.text)
+        if (block?.kind === 'tool' && delta.type === 'input_json_delta') block.json += asText(delta.partial_json)
         break
       }
       case 'message_delta': {
@@ -453,22 +422,12 @@ export class MessageAssembler {
         continue
       }
       const name = block.name.startsWith(TOOL_PREFIX) ? block.name.slice(TOOL_PREFIX.length) : block.name
-      const raw = block.json.trim() === '' ? '{}' : block.json
-      try {
-        content.push({ type: 'tool_call', id: block.id, name, input: JSON.parse(raw) })
-      } catch (e) {
-        content.push({ type: 'tool_call', id: block.id, name, input: {}, invalid: { reason: errorText(e), raw } })
-      }
+      content.push(toolCall(block.id, name, block.json))
     }
-    const cacheRead = num(this.usage.cache_read_input_tokens)
-    const cacheWrite = num(this.usage.cache_creation_input_tokens)
-    const usage: Usage = { inputTokens: num(this.usage.input_tokens) + cacheRead + cacheWrite, outputTokens: this.outputTokens }
-    if (typeof this.usage.cache_read_input_tokens === 'number') usage.cacheReadTokens = cacheRead
-    if (typeof this.usage.cache_creation_input_tokens === 'number') usage.cacheWriteTokens = cacheWrite
     return {
       message: { role: 'assistant', content },
-      stopReason: mapStopReason(this.stopReason),
-      usage,
+      stopReason: anthropicStopReason(this.stopReason),
+      usage: { ...anthropicUsage(this.usage), outputTokens: this.outputTokens },
       model: this.model || fallbackModel,
       ...(this.inputTransformations.length > 0 ? { inputTransformations: this.inputTransformations } : {}),
     }
@@ -554,22 +513,14 @@ function closeSession(session: Session): void {
 
 /** A tool result as the MCP server answers with it; `after` is what the brain put after the results in the same message. */
 export function toolAnswer(part: Extract<UserMessage['content'][number], { type: 'tool_result' }>, after: UserMessage['content']): CallToolResult {
-  const images = [...(part.images ?? [])]
-  const result = [part.content, ...images.map((img) => `(picture: ${img.label})`)].filter((t) => t.length > 0).join('\n')
-  const lines: string[] = []
-  for (const p of after) {
-    if (p.type === 'text') lines.push(p.text)
-    else if (p.type === 'image') {
-      lines.push(`(picture: ${p.image.label})`)
-      images.push(p.image)
-    }
-  }
-  const then = lines.length > 0 ? [USER_HEAD, ...lines].join('\n') : ''
+  const result = linesOf([part.content, ...(part.images ?? []).map(pictureLine)])
+  const added = after.filter((p) => p.type !== 'tool_result')
+  const then = added.length > 0 ? [USER_HEAD, ...added.map((p) => (p.type === 'text' ? p.text : pictureLine(p.image)))].join('\n') : ''
   // Of a failed call Claude Code may pass on only the first text, so everything is in it.
   if (part.isError) return { content: [{ type: 'text', text: [result, then].filter((t) => t.length > 0).join('\n\n') }], isError: true }
   const content: CallToolResult['content'] = [{ type: 'text', text: result }]
   if (then.length > 0) content.push({ type: 'text', text: then })
-  content.push(...images.map((img) => ({ type: 'image' as const, data: img.data, mimeType: img.mediaType })))
+  content.push(...picturesOf([part, ...added]).map((img) => ({ type: 'image' as const, data: img.data, mimeType: img.mediaType })))
   return { content }
 }
 
@@ -784,7 +735,7 @@ async function listClaudeCodeModels(config: ProviderConfig, deps: AdapterDeps & 
       throw new LlmError('auth', `Claude Code would use an API key (${account.apiKeySource}) instead of the Claude subscription`)
     }
     const models = await q.supportedModels()
-    return models.map((m) => (m.displayName && m.displayName !== m.value ? { id: m.value, label: m.displayName } : { id: m.value }))
+    return remoteModels(models, (m) => ({ id: m.value, label: m.displayName }))
   } catch (e) {
     if (e instanceof LlmError) throw e
     if (abort.signal.aborted) throw new LlmError('timeout', 'Claude Code did not list its models in time')
@@ -808,15 +759,7 @@ export const claudeCode: Adapter = {
     ),
   },
   ignoresExtraBody: true,
-  options: [
-    {
-      key: 'effort',
-      description: N_("Thinking effort. default is Claude Code's own default"),
-      type: 'enum',
-      values: ['default', ...EFFORTS],
-      default: 'default',
-    },
-  ],
+  options: [choice('effort', N_("Thinking effort. default is Claude Code's own default"), ['default', ...EFFORTS])],
   create: createClaudeCodeClient,
   listModels: listClaudeCodeModels,
 }

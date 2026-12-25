@@ -5,8 +5,9 @@
 import path from 'node:path'
 import { withoutImages } from '../llm/index.ts'
 import type { Message } from '../llm/index.ts'
+import { flag, listOf, needed, number, record } from '../fields.ts'
 import { readJson, writeJsonAtomic } from './files.ts'
-import { isRecord } from '../util.ts'
+import { defined, isRecord } from '../util.ts'
 
 export interface Turn {
   id: number
@@ -43,10 +44,7 @@ export interface HistoryState {
   nextTurnId: number
 }
 
-function parseRange(v: unknown): SummaryRange | undefined {
-  if (!isRecord(v) || typeof v.from !== 'number' || typeof v.to !== 'number' || typeof v.turns !== 'number') return undefined
-  return { from: v.from, to: v.to, turns: v.turns, ...(v.unknownBefore === true ? { unknownBefore: true } : {}) }
-}
+const parseRange: (raw: unknown) => SummaryRange | undefined = record({ from: needed(number), to: needed(number), turns: needed(number), unknownBefore: flag })
 
 function isMessage(v: unknown): v is Message {
   return isRecord(v) && (v.role === 'user' || v.role === 'assistant') && Array.isArray(v.content)
@@ -89,17 +87,8 @@ export class HistoryStore {
     this.ids = opts.ids
     const raw = readJson(this.file)
     if (isRecord(raw)) {
-      const turns: Turn[] = []
-      if (Array.isArray(raw.turns)) {
-        for (const t of raw.turns) {
-          if (!isRecord(t) || !Array.isArray(t.messages)) continue
-          turns.push({
-            id: typeof t.id === 'number' ? t.id : turns.length + 1,
-            startedAt: typeof t.startedAt === 'number' ? t.startedAt : 0,
-            messages: t.messages.filter(isMessage),
-          })
-        }
-      }
+      const read = listOf((t) => (isRecord(t) && Array.isArray(t.messages) ? { id: number(t.id), startedAt: number(t.startedAt) ?? 0, messages: t.messages.filter(isMessage) } : undefined))
+      const turns: Turn[] = read(raw.turns).map((turn, n) => ({ ...turn, id: turn.id ?? n + 1 }))
       const maxId = turns.reduce((m, t) => Math.max(m, t.id), 0)
       const summary = typeof raw.summary === 'string' ? raw.summary : ''
       const summaryOf = summary.length > 0 ? parseRange(raw.summaryOf) : undefined
@@ -152,11 +141,8 @@ export class HistoryStore {
   replace(summary: string, turns: Turn[], folded?: SummaryRange): void {
     const before = this.state.summaryOf
     const hadSummary = this.state.summary.trim().length > 0
-    let summaryOf: SummaryRange | undefined
-    if (summary.trim().length === 0) summaryOf = undefined
-    else if (!folded) summaryOf = before
-    else if (before) summaryOf = { from: before.from, to: folded.to, turns: before.turns + folded.turns, ...(before.unknownBefore ? { unknownBefore: true } : {}) }
-    else summaryOf = { ...folded, ...(hadSummary ? { unknownBefore: true } : {}) }
+    const merged = folded && defined({ from: before?.from ?? folded.from, to: folded.to, turns: (before?.turns ?? 0) + folded.turns, unknownBefore: before ? before.unknownBefore : hadSummary || folded.unknownBefore || undefined })
+    const summaryOf = summary.trim().length === 0 ? undefined : (merged ?? before)
     this.state = { summary, ...(summaryOf ? { summaryOf } : {}), turns, nextTurnId: this.state.nextTurnId }
     this.changes++
     this.save()

@@ -4,6 +4,7 @@
 // still locked.
 // Who completed what has to be asked of the server (quest.progress), which isn't this layer's business.
 
+import { boolean, fields, flag, isTrue, listOf, number, someOf, string, text, withDefault } from '../fields.ts'
 import { isRecord } from '../util.ts'
 
 /**
@@ -318,113 +319,68 @@ export class QuestBook {
 
 // ── Reading the files ──
 
-function text(v: unknown): string {
-  return typeof v === 'string' ? v : ''
+const positive = (raw: unknown): number | undefined => (typeof raw === 'number' && raw > 0 ? raw : undefined)
+const ids = listOf(text)
+
+const readItems = listOf((raw) => (isRecord(raw) ? readItem(raw) : undefined))
+const readItem = fields({ id: text, meta: number, count: withDefault(positive, 1), ore: text, nbt: (raw) => raw ?? undefined })
+const someItems = (raw: unknown): PackItem[] | undefined => {
+  const items = readItems(raw)
+  return items.length > 0 ? items : undefined
 }
 
-function optionalText(v: unknown): string | undefined {
-  return typeof v === 'string' && v.length > 0 ? v : undefined
-}
+const readTask = fields({
+  type: withDefault(text, 'unknown'),
+  items: someItems,
+  anyOne: flag,
+  ignoreNBT: flag,
+  consume: boolean,
+  fluids: someOf((f) => (isRecord(f) && typeof f.fluid === 'string' && typeof f.mb === 'number' ? { fluid: f.fluid, mb: f.mb } : undefined)),
+  allow: (raw) => (Array.isArray(raw) ? ids(raw) : undefined),
+  target: text,
+  count: number,
+  range: number,
+  location: (raw) => (isRecord(raw) ? readLocation(raw) : undefined),
+})
+const readLocation = fields({ name: text, dim: number, x: number, y: number, z: number, range: number, biome: number, structure: text, invert: flag })
 
-function ids(v: unknown): string[] {
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length > 0) : []
+function parseReward(raw: unknown): PackQuestReward | undefined {
+  if (!isRecord(raw)) return undefined
+  const { levels, ...reward } = readReward(raw)
+  return { ...reward, ...(reward.amount !== undefined ? { levels } : {}) }
 }
+const readReward = fields({ type: withDefault(text, 'unknown'), items: someItems, quest: text, amount: number, levels: isTrue })
 
-function records(v: unknown): Record<string, unknown>[] {
-  return Array.isArray(v) ? v.filter(isRecord) : []
-}
+const readQuest = fields({
+  id: withDefault(text, ''),
+  name: withDefault(string, ''),
+  en: text,
+  desc: withDefault(string, ''),
+  descEn: text,
+  lines: ids,
+  main: isTrue,
+  visibility: text,
+  pre: ids,
+  logic: withDefault(text, 'AND'),
+  taskLogic: withDefault(text, 'AND'),
+  repeat: (raw) => (typeof raw === 'number' && raw >= 0 ? raw : undefined),
+  autoClaim: flag,
+  tasks: listOf((raw): PackQuestTask | undefined => (isRecord(raw) ? readTask(raw) : undefined)),
+  rewards: listOf(parseReward),
+})
+const readQuestLine = fields({ id: withDefault(text, ''), name: withDefault(string, ''), en: text, desc: withDefault(string, ''), descEn: text, quests: ids })
 
-function parseItems(v: unknown): PackItem[] {
-  return records(v).map((raw) => {
-    const item: PackItem = { count: typeof raw.count === 'number' && raw.count > 0 ? raw.count : 1 }
-    if (typeof raw.id === 'string' && raw.id.length > 0) item.id = raw.id
-    if (typeof raw.meta === 'number') item.meta = raw.meta
-    const ore = optionalText(raw.ore)
-    if (ore !== undefined) item.ore = ore
-    if (raw.nbt !== undefined && raw.nbt !== null) item.nbt = raw.nbt
-    return item
-  })
-}
-
-function parseTask(raw: Record<string, unknown>): PackQuestTask {
-  const task: PackQuestTask = { type: optionalText(raw.type) ?? 'unknown' }
-  const items = parseItems(raw.items)
-  if (items.length > 0) task.items = items
-  if (raw.anyOne === true) task.anyOne = true
-  if (raw.ignoreNBT === true) task.ignoreNBT = true
-  if (typeof raw.consume === 'boolean') task.consume = raw.consume
-  const fluids = records(raw.fluids).flatMap((f) => (typeof f.fluid === 'string' && typeof f.mb === 'number' ? [{ fluid: f.fluid, mb: f.mb }] : []))
-  if (fluids.length > 0) task.fluids = fluids
-  if (Array.isArray(raw.allow)) task.allow = ids(raw.allow)
-  const target = optionalText(raw.target)
-  if (target !== undefined) task.target = target
-  if (typeof raw.count === 'number') task.count = raw.count
-  if (typeof raw.range === 'number') task.range = raw.range
-  if (isRecord(raw.location)) {
-    const l = raw.location
-    const location: NonNullable<PackQuestTask['location']> = {}
-    const name = optionalText(l.name)
-    if (name !== undefined) location.name = name
-    for (const key of ['dim', 'x', 'y', 'z', 'range', 'biome'] as const) {
-      const n = l[key]
-      if (typeof n === 'number') location[key] = n
-    }
-    const structure = optionalText(l.structure)
-    if (structure !== undefined) location.structure = structure
-    if (l.invert === true) location.invert = true
-    task.location = location
-  }
-  return task
-}
-
-function parseReward(raw: Record<string, unknown>): PackQuestReward {
-  const reward: PackQuestReward = { type: optionalText(raw.type) ?? 'unknown' }
-  const items = parseItems(raw.items)
-  if (items.length > 0) reward.items = items
-  const quest = optionalText(raw.quest)
-  if (quest !== undefined) reward.quest = quest
-  if (typeof raw.amount === 'number') {
-    reward.amount = raw.amount
-    reward.levels = raw.levels === true
-  }
-  return reward
-}
+/** What a quest and a chapter have to have: an id, and a name (which may be empty). */
+const isNamed = (raw: unknown): boolean => isRecord(raw) && text(raw.id) !== undefined && typeof raw.name === 'string'
 
 /**
  * One line of quests.jsonl. Returns undefined when it can't be recognized (no id or name); fields of the wrong type
  * are treated as absent.
  */
 export function parseQuest(raw: unknown): PackQuest | undefined {
-  if (!isRecord(raw) || typeof raw.id !== 'string' || raw.id.length === 0 || typeof raw.name !== 'string') return undefined
-  const quest: PackQuest = {
-    id: raw.id,
-    name: raw.name,
-    desc: text(raw.desc),
-    lines: ids(raw.lines),
-    main: raw.main === true,
-    pre: ids(raw.pre),
-    logic: optionalText(raw.logic) ?? 'AND',
-    taskLogic: optionalText(raw.taskLogic) ?? 'AND',
-    tasks: records(raw.tasks).map(parseTask),
-    rewards: records(raw.rewards).map(parseReward),
-  }
-  const en = optionalText(raw.en)
-  if (en !== undefined) quest.en = en
-  const descEn = optionalText(raw.descEn)
-  if (descEn !== undefined) quest.descEn = descEn
-  const visibility = optionalText(raw.visibility)
-  if (visibility !== undefined) quest.visibility = visibility
-  if (typeof raw.repeat === 'number' && raw.repeat >= 0) quest.repeat = raw.repeat
-  if (raw.autoClaim === true) quest.autoClaim = true
-  return quest
+  return isNamed(raw) ? readQuest(raw) : undefined
 }
 
 export function parseQuestLine(raw: unknown): PackQuestLine | undefined {
-  if (!isRecord(raw) || typeof raw.id !== 'string' || raw.id.length === 0 || typeof raw.name !== 'string') return undefined
-  const line: PackQuestLine = { id: raw.id, name: raw.name, desc: text(raw.desc), quests: ids(raw.quests) }
-  const en = optionalText(raw.en)
-  if (en !== undefined) line.en = en
-  const descEn = optionalText(raw.descEn)
-  if (descEn !== undefined) line.descEn = descEn
-  return line
+  return isNamed(raw) ? readQuestLine(raw) : undefined
 }

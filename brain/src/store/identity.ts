@@ -11,7 +11,8 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { isRecord } from '../util.ts'
+import { pick, pipe } from 'rambda'
+import { isRecord, trimmedText } from '../util.ts'
 import { JOB_MAX_CHARS, STYLE_MAX_CHARS, defaultConfig, isAccountName, isValidPlayerName, normalizeConfig } from './config.ts'
 import type { BotSkin, BrainConfig } from './config.ts'
 import { readJson, writeJsonAtomic } from './files.ts'
@@ -52,17 +53,9 @@ export interface SeedOutcome {
   applied: Field[]
 }
 
-function text(raw: unknown, max: number): string {
-  return typeof raw === 'string' ? raw.trim().slice(0, max) : ''
-}
-
 function taken(raw: Record<string, unknown>, base?: Taken): Taken {
-  const has = (key: Field): boolean => typeof raw[key] === 'string' || raw[key] === null
-  return {
-    job: has('job') ? text(raw.job, JOB_MAX_CHARS) : (base?.job ?? ''),
-    style: has('style') ? text(raw.style, STYLE_MAX_CHARS) : (base?.style ?? ''),
-    skin: has('skin') ? text(raw.skin, 16) : (base?.skin ?? ''),
-  }
+  const read = (key: Field, max: number): string => (typeof raw[key] === 'string' || raw[key] === null ? trimmedText(raw[key], max) : (base?.[key] ?? ''))
+  return { job: read('job', JOB_MAX_CHARS), style: read('style', STYLE_MAX_CHARS), skin: read('skin', 16) }
 }
 
 /** identity.json of a data directory; undefined when there is none, or it names no one. */
@@ -147,16 +140,6 @@ export async function seedIdentity(opts: SeedOptions): Promise<SeedOutcome> {
 
 /** What a new member has from its leader. Its panel's password and its own state are not among it. */
 function inherit(config: BrainConfig, leader: BrainConfig): void {
-  config.providers = structuredClone(leader.providers)
-  config.activeProviderId = leader.activeProviderId
-  config.activeModelId = leader.activeModelId
-  config.talkProviderId = leader.talkProviderId
-  config.talkModelId = leader.talkModelId
-  config.helperProviderId = leader.helperProviderId
-  config.helperModelId = leader.helperModelId
-  config.bot.owners = [...leader.bot.owners]
-  config.bot.language = leader.bot.language
-  config.bot.environment = { ...leader.bot.environment }
-  config.bot.limits = { ...leader.bot.limits }
-  config.bot.wake = { ...leader.bot.wake }
+  Object.assign(config, pipe(leader, pick(['providers', 'activeProviderId', 'activeModelId', 'talkProviderId', 'talkModelId', 'helperProviderId', 'helperModelId'])))
+  Object.assign(config.bot, pipe(leader.bot, pick(['owners', 'language', 'environment', 'limits', 'wake'])))
 }

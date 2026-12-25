@@ -75,9 +75,7 @@ export class PictureStore {
     } catch {
       return
     }
-    if (files.length <= PICTURES_KEPT) return
-    files.sort()
-    for (const f of files.slice(0, files.length - PICTURES_KEPT)) {
+    for (const f of files.sort().slice(0, -PICTURES_KEPT)) {
       fs.rmSync(path.join(this.dir, f), { force: true })
       fs.rmSync(path.join(this.dir, `${f.slice(0, -4)}.json`), { force: true })
     }

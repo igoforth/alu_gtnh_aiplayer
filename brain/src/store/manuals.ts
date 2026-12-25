@@ -16,6 +16,7 @@ import { N_, t } from '../i18n/agent.ts'
 import { currentBotLanguage } from '../i18n/index.ts'
 import type { Language, Vars } from '../i18n/index.ts'
 import { ensureDir, writeFileAtomic } from './files.ts'
+import { parseJson, stringsOf } from '../util.ts'
 
 export const MANUAL_NAME_MAX_CHARS = 40
 export const MANUAL_SUMMARY_MAX_CHARS = 500
@@ -132,17 +133,11 @@ function readDir(dir: string, source: Manual['source'], translation?: string): M
   } catch {
     return [] // the directory doesn't exist yet: no manuals
   }
-  const present = new Set(names)
-  const out: Manual[] = []
-  for (const file of names.sort()) {
-    if (!file.endsWith(SUFFIX)) continue
-    const name = file.slice(0, -SUFFIX.length)
-    if (!isValidManualName(name)) continue
-    const translated = translation && present.has(name + translation) ? readFile(path.join(dir, name + translation)) : undefined
-    const text = translated ?? readFile(path.join(dir, file))
-    if (text) out.push({ name, ...text, source, overridesDefault: false })
+  const read = (name: string): Manual | undefined => {
+    const text = (translation && names.includes(name + translation) && readFile(path.join(dir, name + translation))) || readFile(path.join(dir, name + SUFFIX))
+    return text && { name, ...text, source, overridesDefault: false }
   }
-  return out
+  return names.sort().filter((file) => file.endsWith(SUFFIX)).map((file) => file.slice(0, -SUFFIX.length)).filter(isValidManualName).map(read).filter((m) => m !== undefined)
 }
 
 export class ManualStore {
@@ -192,17 +187,17 @@ export class ManualStore {
    */
   save(input: { name: string; summary: string; body: string }): Manual {
     const name = input.name.trim()
-    if (!isValidManualName(name)) {
-      throw new ManualError(N_('A manual name can only have letters, digits, Chinese characters, underscores and hyphens (no spaces, dots or slashes), at most {{max}} characters'), { max: MANUAL_NAME_MAX_CHARS })
-    }
     const summary = input.summary.replace(/\s+/g, ' ').trim()
     const body = input.body.replace(/\r\n/g, '\n').trim()
-    if (summary.length === 0) throw new ManualError(N_('Write one line saying when to read this manual: it goes in the list of manuals the model sees'))
-    if (summary.length > MANUAL_SUMMARY_MAX_CHARS) throw new ManualError(N_('The line saying when to read this manual can be at most {{max}} characters'), { max: MANUAL_SUMMARY_MAX_CHARS })
-    if (body.length === 0) throw new ManualError(N_('The text of the manual cannot be empty'))
-    if (body.length > MANUAL_BODY_MAX_CHARS) {
-      throw new ManualError(N_('The text of the manual is {{length}} characters; it can be at most {{max}}. If it is too long, split it into several manuals'), { length: body.length, max: MANUAL_BODY_MAX_CHARS })
-    }
+    const rules: readonly (readonly [wrong: boolean, key: string, vars?: Vars])[] = [
+      [!isValidManualName(name), N_('A manual name can only have letters, digits, Chinese characters, underscores and hyphens (no spaces, dots or slashes), at most {{max}} characters'), { max: MANUAL_NAME_MAX_CHARS }],
+      [summary.length === 0, N_('Write one line saying when to read this manual: it goes in the list of manuals the model sees')],
+      [summary.length > MANUAL_SUMMARY_MAX_CHARS, N_('The line saying when to read this manual can be at most {{max}} characters'), { max: MANUAL_SUMMARY_MAX_CHARS }],
+      [body.length === 0, N_('The text of the manual cannot be empty')],
+      [body.length > MANUAL_BODY_MAX_CHARS, N_('The text of the manual is {{length}} characters; it can be at most {{max}}. If it is too long, split it into several manuals'), { length: body.length, max: MANUAL_BODY_MAX_CHARS }],
+    ]
+    const broken = rules.find(([wrong]) => wrong)
+    if (broken) throw new ManualError(broken[1], broken[2])
     const existing = this.list()
     // Names ignore case: this avoids having both Base and base, which neither the model nor people could tell apart
     const clash = existing.find((m) => m.name !== name && m.name.toLowerCase() === name.toLowerCase())
@@ -251,8 +246,8 @@ export class ManualStore {
   /** Which ones it wrote itself (those whose file is gone don't count). */
   private selfNames(): Set<string> {
     try {
-      const raw: unknown = JSON.parse(fs.readFileSync(path.join(this.userDir, SELF_INDEX), 'utf8'))
-      return new Set(Array.isArray(raw) ? raw.filter((n): n is string => typeof n === 'string' && fs.existsSync(path.join(this.userDir, `${n}${SUFFIX}`))) : [])
+      const names = stringsOf(parseJson(fs.readFileSync(path.join(this.userDir, SELF_INDEX), 'utf8')))
+      return new Set(names.filter((n) => fs.existsSync(path.join(this.userDir, `${n}${SUFFIX}`))))
     } catch {
       return new Set()
     }

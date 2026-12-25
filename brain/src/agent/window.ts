@@ -26,6 +26,12 @@ const SEGMENT_SHARE = 0.5
 /** The estimate of the context is characters ÷ 3 (compaction.ts). */
 const CHARS_PER_TOKEN = 3
 
+/** What a model's settings say about its context. */
+export interface ModelWindow {
+  contextWindow?: number | undefined
+  maxOutputTokens?: number | undefined
+}
+
 export interface WindowLimits {
   /** The history is compacted past this many tokens. */
   historyTokenThreshold: number

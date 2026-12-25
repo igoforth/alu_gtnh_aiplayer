@@ -7,8 +7,9 @@
 
 import path from 'node:path'
 import type { PlayerView } from '../bridge/protocol.ts'
+import { oneOf } from '../fields.ts'
 import { JsonFile } from './json-file.ts'
-import { isRecord } from '../util.ts'
+import { isRecord, keepLast } from '../util.ts'
 
 export interface ChatLine {
   time: number
@@ -29,15 +30,12 @@ export interface ChatLine {
 
 export const CHAT_LOG_KEEP = 300
 
+const readKind = oneOf('chat', 'whisper', 'panel', 'said', 'whispered', 'replied')
+
 function parse(raw: unknown): ChatLine[] {
   if (!Array.isArray(raw)) return []
-  const out: ChatLine[] = []
-  for (const l of raw) {
-    if (!isRecord(l) || typeof l.time !== 'number' || typeof l.who !== 'string' || typeof l.text !== 'string') continue
-    if (l.kind !== 'chat' && l.kind !== 'whisper' && l.kind !== 'panel' && l.kind !== 'said' && l.kind !== 'whispered' && l.kind !== 'replied') continue
-    out.push(l as unknown as ChatLine)
-  }
-  return out.slice(-CHAT_LOG_KEEP)
+  const known = raw.filter((l): l is ChatLine => isRecord(l) && typeof l.time === 'number' && typeof l.who === 'string' && typeof l.text === 'string' && readKind(l.kind) !== undefined)
+  return known.slice(-CHAT_LOG_KEEP)
 }
 
 export class ChatLog {
@@ -53,8 +51,7 @@ export class ChatLog {
   }
 
   add(line: ChatLine): void {
-    this.lines.push(line)
-    if (this.lines.length > CHAT_LOG_KEEP) this.lines.splice(0, this.lines.length - CHAT_LOG_KEEP)
+    keepLast(this.lines, CHAT_LOG_KEEP, line)
     this.file?.set([...this.lines])
   }
 
@@ -68,7 +65,7 @@ export class ChatLog {
     const who = opts.player?.toLowerCase()
     const all = this.lines.filter((l) => (opts.since === undefined || l.time >= opts.since) && (who === undefined || l.who.toLowerCase() === who))
     const limit = Math.max(1, opts.limit ?? 30)
-    return { lines: all.slice(Math.max(0, all.length - limit)), matched: all.length, kept: this.lines.length }
+    return { lines: all.slice(-limit), matched: all.length, kept: this.lines.length }
   }
 
   /** Saves what hasn't been written yet before exiting. */

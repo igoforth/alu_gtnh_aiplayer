@@ -6,7 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { appendLine, ensureDir } from './files.ts'
-import { isRecord, localDateKey } from '../util.ts'
+import { defined, isRecord, keepLast, localDateKey, parseJsonLines } from '../util.ts'
 import { LANGUAGES, N_, translator } from '../i18n/index.ts'
 import { t } from '../i18n/agent.ts'
 
@@ -268,6 +268,17 @@ export function cutDetail(detail: string): { text: string; original?: number } {
   return { text: detail }
 }
 
+const dayFile = (time: number): string => `activity-${localDateKey(time)}.jsonl`
+
+/** The entries in the lines of a daily file; when an id appears twice (changed in place), the later line counts, in the same position. */
+function parseEntries(text: string): ActivityEntry[] {
+  const byId = new Map<number, ActivityEntry>()
+  for (const e of parseJsonLines(text)) {
+    if (isRecord(e) && typeof e.id === 'number' && typeof e.kind === 'string' && typeof e.text === 'string') byId.set(e.id, e as unknown as ActivityEntry)
+  }
+  return [...byId.values()]
+}
+
 export class ActivityLog {
   private readonly dir: string | undefined
   private readonly memoryLimit: number
@@ -291,11 +302,16 @@ export class ActivityLog {
     if (entry.detail !== undefined && entry.detail.length > DETAIL_MAX) {
       entry.detail = `${entry.detail.slice(0, DETAIL_MAX)}\n${t(CUT_NOTE, { length: entry.detail.length })}`
     }
-    this.entries.push(entry)
-    if (this.entries.length > this.memoryLimit) this.entries.splice(0, this.entries.length - this.memoryLimit)
-    if (this.dir) {
+    keepLast(this.entries, this.memoryLimit, entry)
+    this.publish(entry, true)
+    return entry
+  }
+
+  /** Appends an entry to its day's file when it is to be kept, and hands it to the subscribers. */
+  private publish(entry: ActivityEntry, persist: boolean): void {
+    if (persist && this.dir) {
       try {
-        appendLine(path.join(this.dir, `activity-${localDateKey(entry.time)}.jsonl`), JSON.stringify(entry))
+        appendLine(path.join(this.dir, dayFile(entry.time)), JSON.stringify(entry))
       } catch (e) {
         console.error('[log] could not write the activity log:', e instanceof Error ? e.message : e)
       }
@@ -307,7 +323,6 @@ export class ActivityLog {
         /* One broken subscriber doesn't affect the others */
       }
     }
-    return entry
   }
 
   /**
@@ -322,20 +337,7 @@ export class ActivityLog {
     if (at < 0) return undefined
     const entry: ActivityEntry = { ...this.entries[at]!, ...patch }
     this.entries[at] = entry
-    if (opts.persist && this.dir) {
-      try {
-        appendLine(path.join(this.dir, `activity-${localDateKey(entry.time)}.jsonl`), JSON.stringify(entry))
-      } catch (e) {
-        console.error('[log] could not write the activity log:', e instanceof Error ? e.message : e)
-      }
-    }
-    for (const fn of this.listeners) {
-      try {
-        fn(entry)
-      } catch {
-        /* One broken subscriber doesn't affect the others */
-      }
-    }
+    this.publish(entry, opts.persist === true)
     return entry
   }
 
@@ -392,10 +394,9 @@ export class ActivityLog {
   search(query: LogQuery): LogPage {
     const byId = new Map<number, ActivityEntry>()
     const files = this.files()
-    const day = (time: number): string => `activity-${localDateKey(time)}.jsonl`
     for (const file of files) {
-      if (query.since !== undefined && file < day(query.since)) continue
-      if (query.until !== undefined && file > day(query.until)) continue
+      if (query.since !== undefined && file < dayFile(query.since)) continue
+      if (query.until !== undefined && file > dayFile(query.until)) continue
       for (const e of this.readFile(file)) byId.set(e.id, e)
     }
     for (const e of this.entries) byId.set(e.id, e)
@@ -403,36 +404,37 @@ export class ActivityLog {
     // The earliest entry: the first one read when files weren't filtered by time; when they were, look at the oldest
     // file
     let oldestTime = all[0]?.time
-    if (query.since !== undefined && files.length > 0 && files[0]! < day(query.since)) oldestTime = this.readFile(files[0]!)[0]?.time ?? oldestTime
+    if (query.since !== undefined && files.length > 0 && files[0]! < dayFile(query.since)) oldestTime = this.readFile(files[0]!)[0]?.time ?? oldestTime
     const words = (query.words ?? []).map((w) => w.toLowerCase()).filter((w) => w.length > 0)
     const kinds = query.kinds && query.kinds.length > 0 ? new Set<string>(query.kinds) : undefined
-    const matches = all.filter((e) => {
-      if (query.id !== undefined) return e.id === query.id
-      if (query.since !== undefined && e.time < query.since) return false
-      if (query.until !== undefined && e.time > query.until) return false
-      if (query.turnFrom !== undefined && (e.turn === undefined || e.turn < query.turnFrom)) return false
-      if (query.turnTo !== undefined && (e.turn === undefined || e.turn > query.turnTo)) return false
-      if (kinds && !kinds.has(e.kind)) return false
-      if (query.agent !== undefined && e.agent !== undefined && e.agent !== query.agent) return false
-      if (query.helper !== undefined && e.helper !== query.helper) return false
-      if (words.length > 0) {
-        const hay = `${e.who ?? ''}\n${e.text}\n${e.detail ?? ''}`.toLowerCase()
-        if (!words.every((w) => hay.includes(w))) return false
-      }
-      return true
-    })
-    const inWindow = matches.filter((e) => (query.afterId === undefined || e.id > query.afterId) && (query.beforeId === undefined || e.id < query.beforeId))
+    const { since = -Infinity, until = Infinity, turnFrom = -Infinity, turnTo = Infinity, afterId = -Infinity, beforeId = Infinity } = query
+    const anyTurn = query.turnFrom === undefined && query.turnTo === undefined
+    // Each has to hold; compared as "not outside", so an entry without a time is not left out
+    const conditions: readonly ((e: ActivityEntry) => boolean)[] = [
+      (e) => !(e.time < since || e.time > until),
+      (e) => anyTurn || (e.turn !== undefined && !(e.turn < turnFrom || e.turn > turnTo)),
+      (e) => !kinds || kinds.has(e.kind),
+      (e) => query.agent === undefined || e.agent === undefined || e.agent === query.agent,
+      (e) => query.helper === undefined || e.helper === query.helper,
+      (e) => {
+        const hay = words.length > 0 ? `${e.who ?? ''}\n${e.text}\n${e.detail ?? ''}`.toLowerCase() : ''
+        return words.every((w) => hay.includes(w))
+      },
+    ]
+    const matches = all.filter(query.id !== undefined ? (e) => e.id === query.id : (e) => conditions.every((holds) => holds(e)))
+    const inWindow = matches.filter((e) => e.id > afterId && e.id < beforeId)
     const limit = Math.max(1, query.limit)
-    const entries = query.from === 'earliest' ? inWindow.slice(0, limit) : inWindow.slice(Math.max(0, inWindow.length - limit))
-    const first = entries[0]?.id
-    const last = entries[entries.length - 1]?.id
-    return {
+    const entries = query.from === 'earliest' ? inWindow.slice(0, limit) : inWindow.slice(-limit)
+    // With nothing on this page, it stands where the paging asked from
+    const first = entries[0]?.id ?? query.beforeId ?? -Infinity
+    const last = entries.at(-1)?.id ?? query.afterId ?? Infinity
+    return defined({
       entries,
       matched: matches.length,
-      earlier: first === undefined ? (query.beforeId !== undefined ? matches.filter((e) => e.id < query.beforeId!).length : 0) : matches.filter((e) => e.id < first).length,
-      later: last === undefined ? (query.afterId !== undefined ? matches.filter((e) => e.id > query.afterId!).length : 0) : matches.filter((e) => e.id > last).length,
-      ...(oldestTime !== undefined ? { oldestTime } : {}),
-    }
+      earlier: matches.filter((e) => e.id < first).length,
+      later: matches.filter((e) => e.id > last).length,
+      oldestTime,
+    })
   }
 
   /**
@@ -440,23 +442,11 @@ export class ActivityLog {
    */
   private readFile(file: string): ActivityEntry[] {
     if (!this.dir) return []
-    const byId = new Map<number, ActivityEntry>()
-    let content: string
     try {
-      content = fs.readFileSync(path.join(this.dir, file), 'utf8')
+      return parseEntries(fs.readFileSync(path.join(this.dir, file), 'utf8')).sort((a, b) => a.id - b.id)
     } catch {
       return []
     }
-    for (const line of content.split('\n')) {
-      if (line.trim().length === 0) continue
-      try {
-        const e: unknown = JSON.parse(line)
-        if (isRecord(e) && typeof e.id === 'number' && typeof e.kind === 'string' && typeof e.text === 'string') byId.set(e.id, e as unknown as ActivityEntry)
-      } catch {
-        /* Skip bad lines */
-      }
-    }
-    return [...byId.values()].sort((a, b) => a.id - b.id)
   }
 
   subscribe(fn: (entry: ActivityEntry) => void): () => void {
@@ -482,20 +472,7 @@ export class ActivityLog {
     if (!this.dir || !last) return
     try {
       const lines = fs.readFileSync(path.join(this.dir, last), 'utf8').split('\n')
-      for (const line of lines.slice(-this.memoryLimit - 1)) {
-        if (line.trim().length === 0) continue
-        try {
-          const e: unknown = JSON.parse(line)
-          if (isRecord(e) && typeof e.id === 'number' && typeof e.kind === 'string' && typeof e.text === 'string') {
-            // The same id twice is "an entry changed in place" (update): the later line counts, in the same position
-            const at = this.entries.findIndex((old) => old.id === e.id)
-            if (at >= 0) this.entries[at] = e as unknown as ActivityEntry
-            else this.entries.push(e as unknown as ActivityEntry)
-          }
-        } catch {
-          /* Skip bad lines */
-        }
-      }
+      this.entries = parseEntries(lines.slice(-this.memoryLimit - 1).join('\n'))
       this.nextId = this.entries.reduce((m, e) => Math.max(m, e.id), 0) + 1
     } catch {
       /* Can't be read: start empty */
@@ -504,9 +481,6 @@ export class ActivityLog {
 
   private prune(): void {
     if (!this.dir) return
-    const files = this.files()
-    for (const f of files.slice(0, Math.max(0, files.length - LOG_KEEP_DAYS))) {
-      fs.rmSync(path.join(this.dir, f), { force: true })
-    }
+    for (const f of this.files().slice(0, -LOG_KEEP_DAYS)) fs.rmSync(path.join(this.dir, f), { force: true })
   }
 }

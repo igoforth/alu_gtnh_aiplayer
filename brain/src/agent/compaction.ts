@@ -19,12 +19,12 @@
 
 import { N_, _, t } from '../i18n/agent.ts'
 import { LANGUAGES, translator } from '../i18n/index.ts'
-import { LlmError, stripAnthropicThinking, textOf } from '../llm/index.ts'
-import type { GenerateResult, LlmClient, Message } from '../llm/index.ts'
+import { LlmError, stripAnthropicThinking, textOf, withContent } from '../llm/index.ts'
+import type { AssistantPart, GenerateResult, LlmClient, Message, UserPart } from '../llm/index.ts'
 import { LOG_KEEP_DAYS } from '../store/activity-log.ts'
 import type { SummaryRange, Turn } from '../store/history.ts'
 import { manualInText } from '../store/manuals.ts'
-import { errorText } from '../util.ts'
+import { errorText, replaced } from '../util.ts'
 import { promptText } from './prompt-text.ts'
 
 /** Estimates tokens: characters / 3. */
@@ -137,6 +137,14 @@ function stateAt(text: string): number {
   return -1
 }
 
+/** The turns before the last keepRecent ones with their messages changed; whatever stays the same keeps its identity. */
+function inOldTurns(turns: readonly Turn[], keepRecent: number, change: (messages: Message[]) => Message[]): Turn[] {
+  return replaced(turns, (turn, index) => {
+    const messages = index < turns.length - keepRecent ? change(turn.messages) : turn.messages
+    return messages === turn.messages ? turn : { ...turn, messages }
+  })
+}
+
 /**
  * Removes the "current state" section from the opening message of turns before the last keepRecent ones and leaves a
  * sentence of explanation.
@@ -144,26 +152,17 @@ function stateAt(text: string): number {
  * sections were removed.
  */
 export function dropOldStates(turns: readonly Turn[], keepRecent: number = KEEP_RECENT_TURNS): { turns: Turn[]; dropped: number } {
-  let dropped = 0
-  const cutoff = Math.max(0, turns.length - keepRecent)
-  const out = turns.map((turn, index) => {
-    if (index >= cutoff) return turn
-    const first = turn.messages[0]
-    if (!first || first.role !== 'user') return turn
-    let changed = false
-    const content = first.content.map((p) => {
-      if (p.type !== 'text') return p
+  const out = inOldTurns(turns, keepRecent, (messages) => {
+    const [first, ...rest] = messages
+    if (first?.role !== 'user') return messages
+    const opening = withContent(first, (p) => {
       // The state is always the last section of this message
-      const at = stateAt(p.text)
-      if (at < 0) return p
-      changed = true
-      return { ...p, text: `${p.text.slice(0, at)}${at > 0 ? '\n\n' : ''}${stateDroppedNote()}` }
+      const at = p.type === 'text' ? stateAt(p.text) : -1
+      return p.type === 'text' && at >= 0 ? { ...p, text: `${p.text.slice(0, at)}${at > 0 ? '\n\n' : ''}${stateDroppedNote()}` } : p
     })
-    if (!changed) return turn
-    dropped++
-    return { ...turn, messages: [{ role: 'user' as const, content }, ...turn.messages.slice(1)] }
+    return opening === first ? messages : [opening, ...rest]
   })
-  return { turns: out, dropped }
+  return { turns: out, dropped: out.filter((turn, i) => turn !== turns[i]).length }
 }
 
 /**
@@ -177,39 +176,22 @@ export function truncateOldToolResults(
   keepRecent: number = KEEP_RECENT_TURNS,
   maxChars: number = OLD_RESULT_MAX_CHARS,
 ): { turns: Turn[]; changed: boolean; shortened: number } {
-  let changed = false
   let shortened = 0
-  const cutoff = Math.max(0, turns.length - keepRecent)
-  const out = turns.map((turn, index) => {
-    if (index >= cutoff) return turn
-    let turnChanged = false
-    const messages = turn.messages.map((m): Message => {
-      if (m.role !== 'user') return m
-      let messageChanged = false
-      const content = m.content.map((p) => {
-        if (p.type !== 'tool_result' || p.content.length <= maxChars) return p
-        // Don't shorten what was already shortened (the sentence about it makes the text slightly longer than the
-        // limit)
-        if (SHORTENED_RE.test(p.content) && p.content.length <= maxChars + SHORTENED_NOTE_ROOM) return p
-        messageChanged = true
-        shortened++
-        // Half a manual is of no use: replace all of it with one sentence, and it reads the manual again when needed
-        // ("current state" no longer counts it as read either)
-        const manual = manualInText(p.content)
-        if (manual) {
-          return { ...p, content: `[the text of manual "${manual.name}" was dropped from the history to save space; read_manual it again when you need it]` }
-        }
-        return { ...p, content: `${p.content.slice(0, maxChars)} …[older result shortened: it was ${p.content.length} chars, the first ${maxChars} are kept; call the tool again if you need the rest]` }
-      })
-      if (!messageChanged) return m
-      turnChanged = true
-      return { role: 'user', content }
-    })
-    if (!turnChanged) return turn
-    changed = true
-    return { ...turn, messages }
-  })
-  return { turns: out, changed, shortened }
+  const shorten = (p: UserPart): UserPart => {
+    if (p.type !== 'tool_result' || p.content.length <= maxChars) return p
+    // Don't shorten what was already shortened (the sentence about it makes the text slightly longer than the limit)
+    if (SHORTENED_RE.test(p.content) && p.content.length <= maxChars + SHORTENED_NOTE_ROOM) return p
+    shortened++
+    // Half a manual is of no use: replace all of it with one sentence, and it reads the manual again when needed
+    // ("current state" no longer counts it as read either)
+    const manual = manualInText(p.content)
+    const content = manual
+      ? `[the text of manual "${manual.name}" was dropped from the history to save space; read_manual it again when you need it]`
+      : `${p.content.slice(0, maxChars)} …[older result shortened: it was ${p.content.length} chars, the first ${maxChars} are kept; call the tool again if you need the rest]`
+    return { ...p, content }
+  }
+  const out = inOldTurns(turns, keepRecent, (messages) => replaced(messages, (m) => (m.role === 'user' ? withContent(m, shorten) : m)))
+  return { turns: out, changed: out !== turns, shortened }
 }
 
 const SHORTENED_RE = / …\[older result shortened: it was \d+ chars, the first \d+ are kept; call the tool again if you need the rest\]$/
@@ -265,35 +247,22 @@ function textLabel(turn: Turn, talk: boolean, textSaidBefore: number | undefined
  */
 function transcriptLines(turn: Turn, label: string): string[] {
   const names = new Map<string, string>()
-  const lines: string[] = []
-  const called = _('It called a tool')
-  const saw = _('What it saw')
-  const sawImage = _('Image it saw')
   const dropped = everyLanguage(STATE_DROPPED)
-  for (const m of turn.messages) {
-    if (m.role === 'assistant') {
-      for (const p of m.content) {
-        if (p.type === 'text') lines.push(`[${label}] ${p.text}`)
-        else if (p.type === 'tool_call') {
-          names.set(p.id, p.name)
-          lines.push(`[${called}] ${p.name} ${clipText(JSON.stringify(p.input ?? {}), TRANSCRIPT_ARGS_MAX_CHARS)}`)
-        }
-      }
-    } else {
-      for (const p of m.content) {
-        // The sentence "the state snapshot was removed", left at the head of old turns by the first step, is for the
-        // line itself; the model writing the note has no use for it
-        if (p.type === 'text') lines.push(`[${saw}] ${dropped.reduce((text, note) => text.replace(note, ''), p.text).trimEnd()}`)
-        else if (p.type === 'image') lines.push(`[${sawImage}] ${p.image.label}`)
-        else {
-          const tool = names.get(p.toolCallId) ?? ''
-          const head = p.isError ? _('Tool result {{tool}} (error)', { tool }) : _('Tool result {{tool}}', { tool })
-          lines.push(`[${head}] ${clipText(p.content, OLD_RESULT_MAX_CHARS, SHORTENED_NOTE_ROOM)}`)
-        }
-      }
-    }
+  const said = (p: AssistantPart): string[] => {
+    if (p.type === 'text') return [`[${label}] ${p.text}`]
+    if (p.type !== 'tool_call') return []
+    names.set(p.id, p.name)
+    return [`[${_('It called a tool')}] ${p.name} ${clipText(JSON.stringify(p.input ?? {}), TRANSCRIPT_ARGS_MAX_CHARS)}`]
   }
-  return lines
+  const seen = (p: UserPart): string => {
+    // The sentence "the state snapshot was removed", left at the head of old turns by the first step, is for the
+    // line itself; the model writing the note has no use for it
+    if (p.type === 'text') return `[${_('What it saw')}] ${dropped.reduce((text, note) => text.replace(note, ''), p.text).trimEnd()}`
+    if (p.type === 'image') return `[${_('Image it saw')}] ${p.image.label}`
+    const tool = names.get(p.toolCallId) ?? ''
+    return `[${p.isError ? _('Tool result {{tool}} (error)', { tool }) : _('Tool result {{tool}}', { tool })}] ${clipText(p.content, OLD_RESULT_MAX_CHARS, SHORTENED_NOTE_ROOM)}`
+  }
+  return turn.messages.flatMap((m) => (m.role === 'assistant' ? m.content.flatMap(said) : m.content.map(seen)))
 }
 
 /**
@@ -662,32 +631,19 @@ const charsOf = (turns: readonly Turn[]): number => turns.reduce((n, t) => n + J
 
 /** Earliest turn and message index that changed between `before` and `after` (relies on reference preservation). */
 function earliestMutation(before: readonly Turn[], after: readonly Turn[]): { turnIndex: number; messageIndex: number } | undefined {
-  const len = Math.min(before.length, after.length)
-  for (let i = 0; i < len; i++) {
-    if (before[i] === after[i]) continue
-    const bm = before[i]!.messages
-    const am = after[i]!.messages
-    const mlen = Math.min(bm.length, am.length)
-    for (let j = 0; j < mlen; j++) {
-      if (bm[j] !== am[j]) return { turnIndex: i, messageIndex: j }
-    }
-    return { turnIndex: i, messageIndex: mlen }
-  }
-  return before.length === after.length ? undefined : { turnIndex: len, messageIndex: 0 }
+  const turnIndex = after.findIndex((turn, i) => turn !== before[i])
+  if (turnIndex < 0) return undefined
+  return { turnIndex, messageIndex: after[turnIndex]!.messages.findIndex((m, i) => m !== before[turnIndex]!.messages[i]) }
 }
 
 /** Drop Anthropic thinking blocks starting at `(fromTurnIndex, fromMessageIndex)` onward. */
 export function stripThinkingInTurns(turns: readonly Turn[], fromTurnIndex = 0, fromMessageIndex = 0): Turn[] {
   const start = Math.max(0, fromTurnIndex)
-  let changed = false
-  const out = turns.map((turn, index): Turn => {
-    if (index < start) return turn
-    const res = stripAnthropicThinking(turn.messages, index === start ? fromMessageIndex : 0)
-    if (res.stripped === 0) return turn
-    changed = true
-    return { ...turn, messages: res.messages }
-  })
-  return changed ? out : [...turns]
+  const strip = (turn: Turn, index: number): Turn => {
+    const { messages, stripped } = stripAnthropicThinking(turn.messages, index === start ? fromMessageIndex : 0)
+    return stripped === 0 ? turn : { ...turn, messages }
+  }
+  return turns.map((turn, index) => (index < start ? turn : strip(turn, index)))
 }
 
 export async function compactHistory(summary: string, turns: readonly Turn[], opts: CompactOptions): Promise<CompactResult> {

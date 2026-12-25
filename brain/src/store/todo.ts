@@ -12,8 +12,8 @@
 // marked as waiting for someone without saying what for, …) the whole edit is refused, saying exactly what.
 
 import path from 'node:path'
-import { readJson, writeJsonAtomic } from './files.ts'
-import { isRecord } from '../util.ts'
+import { needed, number, oneOf, record, string, text, withDefault } from '../fields.ts'
+import { readNumbered, writeJsonAtomic } from './files.ts'
 
 export type TodoState = 'open' | 'waiting' | 'done'
 /** Who wrote it: talk line, work line, owner (panel). */
@@ -84,25 +84,27 @@ export class TodoRefused extends Error {
   }
 }
 
-const BY: readonly TodoBy[] = ['talk', 'work', 'owner']
-const STATES: readonly TodoState[] = ['open', 'waiting', 'done']
+const by = oneOf('talk', 'work', 'owner')
 
+const readItem = record({
+  id: needed(number),
+  text: needed(string),
+  state: needed(oneOf('open', 'waiting', 'done')),
+  waitingFor: string,
+  note: text,
+  by: withDefault(by, 'owner'),
+  at: withDefault(number, 0),
+  changedBy: by,
+  changedAt: number,
+  doneAt: number,
+})
+
+/** An item as saved; what it waited for and when it was done count only in that state. */
 function parse(raw: unknown): TodoItem | undefined {
-  if (!isRecord(raw) || typeof raw.id !== 'number' || typeof raw.text !== 'string' || !STATES.includes(raw.state as TodoState)) return undefined
-  const by = BY.includes(raw.by as TodoBy) ? (raw.by as TodoBy) : 'owner'
-  const state = raw.state as TodoState
-  return {
-    id: raw.id,
-    text: raw.text,
-    state,
-    ...(state === 'waiting' && typeof raw.waitingFor === 'string' ? { waitingFor: raw.waitingFor } : {}),
-    ...(typeof raw.note === 'string' && raw.note ? { note: raw.note } : {}),
-    by,
-    at: typeof raw.at === 'number' ? raw.at : 0,
-    ...(BY.includes(raw.changedBy as TodoBy) ? { changedBy: raw.changedBy as TodoBy } : {}),
-    ...(typeof raw.changedAt === 'number' ? { changedAt: raw.changedAt } : {}),
-    ...(state === 'done' && typeof raw.doneAt === 'number' ? { doneAt: raw.doneAt } : {}),
-  }
+  const item = readItem(raw)
+  if (item && item.state !== 'waiting') delete item.waitingFor
+  if (item && item.state !== 'done') delete item.doneAt
+  return item
 }
 
 /** Collapses to one line and trims whitespace at both ends. */
@@ -118,16 +120,9 @@ export class TodoStore {
 
   constructor(dataDir: string) {
     this.file = path.join(dataDir, 'todo.json')
-    const raw = readJson(this.file)
-    if (isRecord(raw) && Array.isArray(raw.items)) {
-      for (const r of raw.items) {
-        const item = parse(r)
-        if (item && !this.items.some((i) => i.id === item.id)) this.items.push(item)
-      }
-      this.items.sort((a, b) => a.id - b.id)
-    }
-    const top = this.items.reduce((max, i) => Math.max(max, i.id), 0)
-    this.nextId = Math.max(top + 1, isRecord(raw) && typeof raw.nextId === 'number' ? raw.nextId : 1)
+    const { items, nextId } = readNumbered(this.file, 'items', parse)
+    this.items = items.filter((item, n) => items.findIndex((other) => other.id === item.id) === n).sort((a, b) => a.id - b.id)
+    this.nextId = Math.max((this.items.at(-1)?.id ?? 0) + 1, nextId)
   }
 
   /** The whole list, by number. */
@@ -147,11 +142,14 @@ export class TodoStore {
   /** Adds and changes items. If anything is wrong nothing is done and TodoRefused is thrown. */
   apply(edit: TodoEdit, by: TodoBy, now: number): TodoApplied {
     const problems: string[] = []
+    const checkLength = (value: string | undefined, max: number, what: string): void => {
+      if (value !== undefined && value.length > max) problems.push(`${what} is ${value.length} characters (at most ${max}).`)
+    }
     const adds = (edit.add ?? []).map((a) => ({ text: oneLine(a.text ?? ''), note: oneLine(a.note ?? '') }))
     adds.forEach((a, i) => {
       if (a.text.length === 0) problems.push(`add[${i}]: the text is empty.`)
-      else if (a.text.length > TODO_TEXT_MAX_CHARS) problems.push(`add[${i}]: the text is ${a.text.length} characters (at most ${TODO_TEXT_MAX_CHARS}).`)
-      if (a.note.length > TODO_NOTE_MAX_CHARS) problems.push(`add[${i}]: the note is ${a.note.length} characters (at most ${TODO_NOTE_MAX_CHARS}).`)
+      checkLength(a.text, TODO_TEXT_MAX_CHARS, `add[${i}]: the text`)
+      checkLength(a.note, TODO_NOTE_MAX_CHARS, `add[${i}]: the note`)
     })
     const next = this.items.map((i) => ({ ...i }))
     const seen = new Set<number>()
@@ -179,10 +177,10 @@ export class TodoStore {
       const waitingFor = c.waitingFor !== undefined ? oneLine(c.waitingFor) : undefined
       const state = c.state ?? (waitingFor !== undefined ? 'waiting' : undefined)
       if (text !== undefined && text.length === 0) problems.push(`${at}: the text is empty.`)
-      if (text !== undefined && text.length > TODO_TEXT_MAX_CHARS) problems.push(`${at}: the text is ${text.length} characters (at most ${TODO_TEXT_MAX_CHARS}).`)
-      if (note !== undefined && note.length > TODO_NOTE_MAX_CHARS) problems.push(`${at}: the note is ${note.length} characters (at most ${TODO_NOTE_MAX_CHARS}).`)
+      checkLength(text, TODO_TEXT_MAX_CHARS, `${at}: the text`)
+      checkLength(note, TODO_NOTE_MAX_CHARS, `${at}: the note`)
       if (waitingFor !== undefined && state !== 'waiting') problems.push(`${at}: waitingFor goes with state "waiting" (it was given with state "${state}").`)
-      if (waitingFor !== undefined && waitingFor.length > TODO_WAITING_MAX_CHARS) problems.push(`${at}: waitingFor is ${waitingFor.length} characters (at most ${TODO_WAITING_MAX_CHARS}).`)
+      checkLength(waitingFor, TODO_WAITING_MAX_CHARS, `${at}: waitingFor`)
       if (state === 'waiting' && (waitingFor ?? (item.state === 'waiting' ? item.waitingFor : undefined) ?? '').length === 0) problems.push(`${at}: "waiting" needs waitingFor: who or what it waits for.`)
       if (text === undefined && note === undefined && state === undefined) problems.push(`${at}: nothing to change (give text, note, state, waitingFor, or remove).`)
       const updated: TodoItem = { ...item }

@@ -8,8 +8,9 @@
 // UI_ONLY_LINES); items with all three screens empty afterwards count as having no tooltip.
 // It goes by id + meta, so it can be used even when it isn't from the same export as the item table.
 
-import fs from 'node:fs'
 import path from 'node:path'
+import { isRecord } from '../util.ts'
+import { readJsonLines } from './load.ts'
 
 export interface ItemTooltip {
   /** The lines below the name with no key held. May be empty (there is text only while a key is held). */
@@ -48,6 +49,9 @@ function cleanLines(raw: unknown): string[] {
 
 const sameLines = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((line, n) => line === b[n])
 
+/** One line of the file: the three screens are cleaned when the table is built. */
+type TooltipFileRow = { id: string; meta: number } & Partial<Record<TooltipHit['screen'], unknown>>
+
 export interface TooltipHit {
   id: string
   meta: number
@@ -65,7 +69,7 @@ export class TooltipTable {
   private readonly order: { id: string; meta: number }[] = []
   private haystacks: string[] | undefined
 
-  constructor(rows: Iterable<{ id: string; meta: number; tip?: unknown; shift?: unknown; ctrl?: unknown }>) {
+  constructor(rows: Iterable<TooltipFileRow>) {
     for (const row of rows) {
       const tip = cleanLines(row.tip)
       const shift = cleanLines(row.shift)
@@ -85,26 +89,10 @@ export class TooltipTable {
    * file (items with a tooltip before interface hints are removed).
    */
   static load(dir: string): { table: TooltipTable; rows: number; bad: number } | undefined {
-    let content: string
-    try {
-      content = fs.readFileSync(path.join(dir, 'tooltips.jsonl'), 'utf8')
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-      throw e
-    }
-    const rows: { id: string; meta: number; tip?: unknown; shift?: unknown; ctrl?: unknown }[] = []
-    let bad = 0
-    for (const line of content.split('\n')) {
-      if (line.trim().length === 0) continue
-      try {
-        const raw = JSON.parse(line) as Record<string, unknown>
-        if (typeof raw.id === 'string' && typeof raw.meta === 'number') rows.push(raw as { id: string; meta: number })
-        else bad++
-      } catch {
-        bad++
-      }
-    }
-    return { table: new TooltipTable(rows), rows: rows.length, bad }
+    const read = readJsonLines(path.join(dir, 'tooltips.jsonl'), (raw) =>
+      isRecord(raw) && typeof raw.id === 'string' && typeof raw.meta === 'number' ? (raw as unknown as TooltipFileRow) : undefined,
+    )
+    return read && { table: new TooltipTable(read.rows), rows: read.rows.length, bad: read.bad }
   }
 
   /** Number of items with a tooltip (after removing lines that are only interface hints). */
@@ -114,13 +102,8 @@ export class TooltipTable {
 
   /** How many of them have another version for Shift and for Ctrl. */
   counts(): { shift: number; ctrl: number } {
-    let shift = 0
-    let ctrl = 0
-    for (const t of this.byKey.values()) {
-      if (t.shift) shift++
-      if (t.ctrl) ctrl++
-    }
-    return { shift, ctrl }
+    const having = (screen: 'shift' | 'ctrl'): number => [...this.byKey.values()].filter((t) => t[screen]).length
+    return { shift: having('shift'), ctrl: having('ctrl') }
   }
 
   get(id: string, meta: number): ItemTooltip | undefined {
@@ -149,15 +132,8 @@ export class TooltipTable {
       const o = this.order[n]!
       const t = this.byKey.get(`${o.id}/${o.meta}`)!
       // Gives the matching line: looked for first in the version without keys, then Shift, then Ctrl
-      let found: Pick<TooltipHit, 'screen' | 'line'> | undefined
-      for (const [screen, lines] of [['tip', t.tip], ['shift', t.shift ?? []], ['ctrl', t.ctrl ?? []]] as const) {
-        const line = lines.find((l) => l.toLowerCase().includes(words[0]!))
-        if (line !== undefined) {
-          found = { screen, line }
-          break
-        }
-      }
-      hits.push({ id: o.id, meta: o.meta, ...(found ?? { screen: 'tip' as const, line: '' }) })
+      const found = (['tip', 'shift', 'ctrl'] as const).flatMap((screen) => (t[screen] ?? []).map((line) => ({ screen, line }))).find(({ line }) => line.toLowerCase().includes(words[0]!))
+      hits.push({ ...o, ...(found ?? { screen: 'tip', line: '' }) })
     }
     return hits
   }

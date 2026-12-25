@@ -2,6 +2,7 @@
 // are recorded here too.
 
 import path from 'node:path'
+import { needed, number, record, string, withDefault } from '../fields.ts'
 import { readJson, writeJsonAtomic } from './files.ts'
 import { dateText } from '../time-zone.ts'
 import { isRecord } from '../util.ts'
@@ -21,10 +22,12 @@ export interface MemoryLine {
 export const MEMORY_KEY_MAX = 64
 export const MEMORY_TEXT_MAX = 1000
 
+const readNote = record({ text: needed(string), updatedAt: withDefault(number, 0) })
+
 export class MemoryStore {
   private readonly file: string
   private readonly getMaxChars: () => number
-  private notes = new Map<string, { text: string; updatedAt: number }>()
+  private notes = new Map<string, Omit<MemoryNote, 'key'>>()
 
   constructor(dataDir: string, getMaxChars: () => number) {
     this.file = path.join(dataDir, 'memory.json')
@@ -32,28 +35,23 @@ export class MemoryStore {
     const raw = readJson(this.file)
     if (isRecord(raw) && isRecord(raw.notes)) {
       for (const [key, value] of Object.entries(raw.notes)) {
-        if (isRecord(value) && typeof value.text === 'string') {
-          this.notes.set(key, { text: value.text, updatedAt: typeof value.updatedAt === 'number' ? value.updatedAt : 0 })
-        }
+        const note = readNote(value)
+        if (note) this.notes.set(key, note)
       }
     }
   }
 
   list(): MemoryNote[] {
-    return [...this.notes.entries()]
-      .map(([key, v]) => ({ key, text: v.text, updatedAt: v.updatedAt }))
-      .sort((a, b) => a.key.localeCompare(b.key))
+    return [...this.notes].map(([key, note]) => ({ key, ...note })).sort((a, b) => a.key.localeCompare(b.key))
   }
 
   get(key: string): MemoryNote | undefined {
     const v = this.notes.get(key)
-    return v ? { key, text: v.text, updatedAt: v.updatedAt } : undefined
+    return v ? { key, ...v } : undefined
   }
 
   totalChars(): number {
-    let n = 0
-    for (const [key, v] of this.notes) n += key.length + v.text.length
-    return n
+    return this.notes.entries().reduce((sum, [key, note]) => sum + key.length + note.text.length, 0)
   }
 
   /**
@@ -92,8 +90,6 @@ export class MemoryStore {
   }
 
   private save(): void {
-    const notes: Record<string, { text: string; updatedAt: number }> = {}
-    for (const n of this.list()) notes[n.key] = { text: n.text, updatedAt: n.updatedAt }
-    writeJsonAtomic(this.file, { notes })
+    writeJsonAtomic(this.file, { notes: Object.fromEntries(this.list().map(({ key, ...note }) => [key, note])) })
   }
 }

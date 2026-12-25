@@ -29,7 +29,9 @@ import { BlockLooks, stableColor } from '../render/index.ts'
 import type { RGB } from '../render/index.ts'
 import type { ConfigStore } from '../store/config.ts'
 import { fluidName, nameOf } from '../tools/format.ts'
-import { errorText } from '../util.ts'
+import { boolean, fields, finite, flag, needed, number, record, string, text, withDefault } from '../fields.ts'
+import { itemKeys } from './data-api.ts'
+import { defined, errorText, stringsOf } from '../util.ts'
 import { N_ } from '../i18n/index.ts'
 import type { Translate } from '../i18n/index.ts'
 
@@ -113,41 +115,33 @@ const MINIMAP_CACHE_MS = 2500
 const LIVE_CACHE_MS = 700
 /** How often to check whether the description file of the item icons has been replaced. */
 const ICONS_RECHECK_MS = 5000
-const NAMES_PER_REQUEST = 200
 
 /** A cached answer in the request's language: `reason` is an English key (N_), or a bridge error that reads as it is. */
 function withReason(data: Record<string, unknown>, t: Translate): Record<string, unknown> {
   return typeof data.reason === 'string' ? { ...data, reason: t(data.reason) } : data
 }
 
-function finite(v: unknown): v is number {
-  return typeof v === 'number' && Number.isFinite(v)
-}
+const readControl = record({
+  key: needed(text),
+  kind: withDefault(string, 'other'),
+  panel: text,
+  value: (v) => string(v)?.slice(0, 200) ?? number(v) ?? boolean(v),
+  readOnly: flag,
+  open: boolean,
+  options: (v) => (Array.isArray(v) ? stringsOf(v).slice(0, 40) : undefined),
+})
+const readTank = fields({ amount: withDefault(finite, 0), capacity: finite, fills: boolean, drains: boolean })
+const readFluid = fields({ fluid: text, name: string })
 
 /** A control given by the body → what the panel displays. Those that can't be recognized (no key) are dropped. */
 function controlView(raw: unknown, icons: ItemIcons | undefined): ControlView | undefined {
-  if (raw === null || typeof raw !== 'object') return undefined
-  const r = raw as Record<string, unknown>
-  if (typeof r.key !== 'string' || r.key.length === 0) return undefined
-  const view: ControlView = { key: r.key, name: r.key.split(':')[0] || r.key, kind: typeof r.kind === 'string' ? r.kind : 'other' }
-  if (typeof r.panel === 'string' && r.panel.length > 0) view.panel = r.panel
-  if (typeof r.value === 'string' || typeof r.value === 'number' || typeof r.value === 'boolean') view.value = typeof r.value === 'string' ? r.value.slice(0, 200) : r.value
-  if (r.readOnly === true) view.readOnly = true
-  if (typeof r.open === 'boolean') view.open = r.open
-  if (Array.isArray(r.options)) view.options = r.options.filter((o): o is string => typeof o === 'string').slice(0, 40)
-  if (view.kind === 'fluid') {
-    const id = typeof r.fluid === 'string' && r.fluid.length > 0 ? r.fluid : undefined
-    view.fluid = { amount: finite(r.amount) ? r.amount : 0 }
-    if (id !== undefined) {
-      view.fluid.id = id
-      view.fluid.name = fluidName(id, typeof r.name === 'string' ? r.name : undefined)
-      const icon = icons?.indexOfFluid?.(id)
-      if (icon !== undefined) view.fluid.look = { icon }
-    }
-    if (finite(r.capacity)) view.fluid.capacity = r.capacity
-    if (typeof r.fills === 'boolean') view.fluid.fills = r.fills
-    if (typeof r.drains === 'boolean') view.fluid.drains = r.drains
-  }
+  const control = readControl(raw)
+  if (!control) return undefined
+  const view: ControlView = { ...control, name: control.key.split(':')[0] || control.key }
+  if (view.kind !== 'fluid') return view
+  const { fluid: id, name } = readFluid(raw)
+  const icon = id === undefined ? undefined : icons?.indexOfFluid?.(id)
+  view.fluid = { ...readTank(raw), ...(id === undefined ? {} : { id, name: fluidName(id, name) }), ...(icon === undefined ? {} : { look: { icon } }) }
   return view
 }
 
@@ -256,11 +250,7 @@ export class PanelLive {
    */
   itemNames(q: string): { names: Record<string, string> } {
     const names: Record<string, string> = {}
-    for (const key of q.split(',').slice(0, NAMES_PER_REQUEST)) {
-      const slash = key.lastIndexOf('/')
-      const id = slash > 0 ? key.slice(0, slash) : key
-      const meta = slash > 0 ? Number(key.slice(slash + 1)) : 0
-      if (id.length === 0 || id.length > 200 || !Number.isInteger(meta)) continue
+    for (const { id, meta } of itemKeys(q)) {
       const name = nameOf({ id, meta })
       if (name !== undefined) names[`${id}/${meta}`] = name
     }
@@ -270,13 +260,13 @@ export class PanelLive {
   /** An item given by the body → an item the panel draws. Returns undefined when it can't be recognized (no id). */
   itemView(raw: Item | InventoryItem | null | undefined): ItemView | undefined {
     if (!raw || typeof raw.id !== 'string' || raw.id.length === 0) return undefined
-    const meta = finite(raw.meta) ? raw.meta : 0
+    const meta = finite(raw.meta) ?? 0
     const server = typeof raw.name === 'string' && raw.name.length > 0 ? raw.name : undefined
     const name = nameOf(raw) ?? server ?? raw.id
-    const view: ItemView = { id: raw.id, meta, count: finite(raw.count) ? raw.count : 1, name, look: this.lookOf(raw.id, meta) }
+    const view: ItemView = { id: raw.id, meta, count: finite(raw.count) ?? 1, name, look: this.lookOf(raw.id, meta) }
     if (server !== undefined && server !== name) view.en = server
-    const durability = (raw as InventoryItem).durability
-    if (finite(durability)) view.durability = Math.max(0, Math.min(1, durability))
+    const durability = finite((raw as InventoryItem).durability)
+    if (durability !== undefined) view.durability = Math.max(0, Math.min(1, durability))
     return view
   }
 
@@ -307,17 +297,12 @@ export class PanelLive {
     if (!status.online) return { ...base, connected: true, online: false, settings: status.settings ?? {}, players: this.players(server, name, undefined) }
 
     // The open screen: while a task is running the body won't let it be looked at (busy), which is treated as none
-    let screen: ScreenState | undefined
-    try {
-      screen = await this.deps.bridge.screenLook(name)
-    } catch {
-      screen = undefined
-    }
+    const screen = await this.deps.bridge.screenLook(name).catch(() => undefined)
 
     const inventory: SlotView[] = []
     for (const raw of status.inventory ?? []) {
       const item = this.itemView(raw)
-      if (item && finite(raw.slot)) inventory.push({ slot: raw.slot, item })
+      if (item && finite(raw.slot) !== undefined) inventory.push({ slot: raw.slot, item })
     }
     return {
       ...base,
@@ -326,16 +311,16 @@ export class PanelLive {
       dim: status.dim ?? null,
       pos: status.pos ?? null,
       block: status.block ?? null,
-      yaw: finite(status.yaw) ? status.yaw : null,
-      pitch: finite(status.pitch) ? status.pitch : null,
+      yaw: finite(status.yaw) ?? null,
+      pitch: finite(status.pitch) ?? null,
       onGround: status.onGround ?? null,
       inWater: status.inWater ?? null,
-      health: finite(status.health) ? status.health : null,
-      maxHealth: finite(status.maxHealth) ? status.maxHealth : 20,
-      food: finite(status.food) ? status.food : null,
-      xpLevel: finite(status.xpLevel) ? status.xpLevel : null,
-      heldSlot: finite(status.heldSlot) ? status.heldSlot : null,
-      freeSlots: finite(status.freeSlots) ? status.freeSlots : null,
+      health: finite(status.health) ?? null,
+      maxHealth: finite(status.maxHealth) ?? 20,
+      food: finite(status.food) ?? null,
+      xpLevel: finite(status.xpLevel) ?? null,
+      heldSlot: finite(status.heldSlot) ?? null,
+      freeSlots: finite(status.freeSlots) ?? null,
       settings: status.settings ?? {},
       inventory,
       // The order of armor in the protocol is 1.7.10's armorInventory: 0 boots, 1 leggings, 2 chestplate, 3 helmet
@@ -355,14 +340,8 @@ export class PanelLive {
   private screenView(screen: ScreenState): unknown {
     const slots: SlotView[] = []
     for (const s of screen.slots ?? []) {
-      if (!finite(s.slot)) continue
-      const view: SlotView = { slot: s.slot }
-      const item = this.itemView(s.item)
-      if (item) view.item = item
-      if (s.own) view.own = true
-      if (s.takesNothing) view.takesNothing = true
-      if (s.ghost) view.ghost = true
-      slots.push(view)
+      if (finite(s.slot) === undefined) continue
+      slots.push({ slot: s.slot, ...defined({ item: this.itemView(s.item), own: s.own || undefined, takesNothing: s.takesNothing || undefined, ghost: s.ghost || undefined }) })
     }
     const all = screen.controls
     const icons = this.itemIcons()
@@ -449,8 +428,8 @@ export class PanelLive {
       const hRow = scan.heights[z] ?? []
       const tRow = scan.tops?.[z] ?? []
       for (let x = 0; x < width; x++) {
-        heights.push(finite(hRow[x]) ? hRow[x]! : -1)
-        tops.push(finite(tRow[x]) ? tRow[x]! : -1)
+        heights.push(finite(hRow[x]) ?? -1)
+        tops.push(finite(tRow[x]) ?? -1)
       }
     }
     const players: { name: string; x: number; z: number; isBot: boolean }[] = []
@@ -471,7 +450,7 @@ export class PanelLive {
       tops,
       heights,
       unloaded: scan.stats?.unloaded ?? 0,
-      self: { x: status.pos?.x ?? status.block!.x + 0.5, y: status.block!.y, z: status.pos?.z ?? status.block!.z + 0.5, yaw: finite(status.yaw) ? status.yaw : null },
+      self: { x: status.pos?.x ?? status.block!.x + 0.5, y: status.block!.y, z: status.pos?.z ?? status.block!.z + 0.5, yaw: finite(status.yaw) ?? null },
       players,
     }
   }

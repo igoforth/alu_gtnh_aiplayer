@@ -7,6 +7,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { omit, pipe } from 'rambda'
 import type { HelperEnd } from '../agent/events.ts'
 import { ensureDir, readJson, writeJsonAtomic } from './files.ts'
 import { isRecord } from '../util.ts'
@@ -102,10 +103,7 @@ function parseState(raw: unknown): HelperState {
   return { nextId: typeof raw.nextId === 'number' && raw.nextId >= 1 ? Math.floor(raw.nextId) : 1, running }
 }
 
-function summaryOf(r: HelperRecord): HelperSummary {
-  const { transcript: _t, ...rest } = r
-  return rest
-}
+const summaryOf = (r: HelperRecord): HelperSummary => pipe(r, omit(['transcript']))
 
 export class HelperStore {
   private readonly stateFile: string
@@ -117,11 +115,7 @@ export class HelperStore {
     this.stateFile = path.join(dataDir, 'helpers-state.json')
     this.dir = path.join(dataDir, 'helpers')
     ensureDir(this.dir)
-    for (const file of this.files()) {
-      const r = this.read(file)
-      if (r) this.summaries.push(summaryOf(r))
-    }
-    this.summaries.sort((a, b) => b.startedAt - a.startedAt)
+    this.summaries = this.files().map((file) => this.read(file)).filter((r) => r !== undefined).map(summaryOf).sort((a, b) => b.startedAt - a.startedAt)
     // The number has to be larger than any record that is kept: even if the state file is lost, they aren't
     // overwritten
     const state = this.state()
@@ -142,7 +136,7 @@ export class HelperStore {
     writeJsonAtomic(path.join(this.dir, `${record.id}.json`), record)
     this.summaries = [summaryOf(record), ...this.summaries.filter((s) => s.id !== record.id)]
     const files = this.files()
-    for (const f of files.slice(0, Math.max(0, files.length - KEEP))) {
+    for (const f of files.slice(0, -KEEP)) {
       fs.rmSync(path.join(this.dir, f), { force: true })
       const id = f.replace(/\.json$/, '')
       this.summaries = this.summaries.filter((s) => s.id !== id)

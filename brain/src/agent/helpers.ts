@@ -22,45 +22,39 @@
 //   the start the talk line is told which ones hadn't finished (woken once).
 //   The whole course of a finished one is saved for the panel to show and for helper_status to look through.
 //
-// Calling the model, running tools and logging use the same set as the two lines: runTool, modelToolSpecs,
+// Calling the model, running tools and logging use the same set as the two lines: runTool, lineToolSpecs,
 // RunRecorder, modelCallText and the format of log entries.
 // The loop of a turn is its own: the one for the two lines (agent.ts) is entangled with history, compaction, halting,
 // the event queue and routines, none of which a helper needs.
 
-import type { BridgeApi } from '../bridge/api.ts'
-import type { DesignWorkspace } from '../design/index.ts'
-import { LlmError, keepLatestImages, textOf } from '../llm/index.ts'
-import type { GenerateRequest, GenerateResult, LlmClient, Message, ToolResultPart, UserPart } from '../llm/index.ts'
-import type { PackData } from '../packdata/index.ts'
-import type { PlannerWorkspace } from '../planner/workspace.ts'
-import type { FirstPersonRenderer } from '../vision/renderer.ts'
-import type { MemoryLine } from '../store/memory.ts'
-import type { ActivityInput, ActivityLog, ActivityModelCall } from '../store/activity-log.ts'
-import type { FeedbackStore, FeedbackToolCall } from '../store/feedback.ts'
+import { keepLatestImages, LlmError, textOf } from '../llm/index.ts'
+import type { GenerateRequest, GenerateResult, LlmClient, Message, UserPart } from '../llm/index.ts'
+import type { FeedbackToolCall } from '../store/feedback.ts'
 import type { HelperRecord, HelperState, HelperStep, HelperStore, HelperSummary } from '../store/helpers.ts'
 import { _, t } from '../i18n/agent.ts'
-import { clip, compactJson } from '../tools/format.ts'
-import { requestTokens, windowLimits } from './window.ts'
-import type { WindowLimits } from './window.ts'
-import { HELPERS_MAX, HELPER_TOOLS, LEGACY_TOOLS, QUERY_TOOLS, noSuchToolInProgram, lineToolSpecs, callAsRun, runTool } from '../tools/index.ts'
-import type { ChatLogAccess, HelperAccess, LineName, ManualAccess, MemoryAccess, ProgramToolResult, QuestProgressCache, ReminderAccess, SurroundingsCache, ToolContext, ToolResult } from '../tools/index.ts'
-import type { MethodAccess } from '../tools/methods.ts'
-import { LIVE_IMAGES_MAX, inputTransformationsText, modelCallText } from './agent.ts'
+import { clip } from '../tools/format.ts'
+import { HELPERS_MAX, HELPER_TOOLS, lineToolSpecs } from '../tools/index.ts'
+import type { HelperAccess, LineName, ToolContext } from '../tools/index.ts'
+import { whenAborted } from './agent.ts'
 import type { AgentSettings } from './agent.ts'
 import { buildSnapshot } from './context.ts'
 import { HELPER_END_WORD, modelCallsText, sentences, spentText } from './events.ts'
 import type { AgentEvent, HelperEnd } from './events.ts'
+import { toolParts } from './parts.ts'
+import type { BrainParts, Caches } from './parts.ts'
 import { buildHelperPrompt } from './prompt.ts'
-import { RunRecorder } from './run-log.ts'
-import type { RunLogStore } from './run-log.ts'
-import { errorText, firstLine } from '../util.ts'
+import { LIVE_IMAGES_MAX, ProgramRuns, TRACE_CALLS_KEPT, argumentsText, callBrief, callMeant, callModel, llmErrorText, runToolCall } from './steps.ts'
+import type { OwnLog } from './steps.ts'
+import { requestTokens, windowLimits } from './window.ts'
+import type { ModelWindow, WindowLimits } from './window.ts'
+import { atMost, defined, errorText, firstLine, keepLast } from '../util.ts'
 
 export { HELPERS_MAX }
 
 /** The event for a finished helper (the one handed to the talk line). */
 export type HelperEvent = Extract<AgentEvent, { type: 'helper' }>
 
-export interface HelpersDeps {
+export interface HelpersDeps extends BrainParts {
   /**
    * The talk line's settings: the name, this server, the daily token limit and the size limit for a single tool
    * result all follow it.
@@ -69,31 +63,10 @@ export interface HelpersDeps {
   /** How many steps each helper may take at most (helperMaxSteps in the settings). */
   maxSteps(): number
   /** The model helpers use. When the owner hasn't chosen one for them, the layer above provides the talk line's. */
-  model: { llm(): LlmClient | undefined; name?(): string | undefined; canSee?(): boolean; window?(): { contextWindow?: number | undefined; maxOutputTokens?: number | undefined } }
-  bridge: BridgeApi
-  memory: MemoryAccess & { lines(): MemoryLine[] }
-  manuals: ManualAccess
-  /**
-   * Needed by the tool context (its list has no tool for setting reminders, and calling one by name doesn't run it).
-   */
-  reminders: ReminderAccess
-  packdata?: PackData
-  design?: DesignWorkspace
-  planner?: PlannerWorkspace
-  firstPerson?: Pick<FirstPersonRenderer, 'render'>
-  methods?: MethodAccess
-  feedback?: FeedbackStore
-  versions?(): { brain: string; mod?: string }
-  chatLog?: ChatLogAccess
-  log: ActivityLog
-  runLogs?: RunLogStore
-  pictures?: { save(bytes: Buffer, blocks?: unknown, mediaType?: 'image/png' | 'image/jpeg'): string }
-  /** Short-lived caches of quest book progress and nearby machines: shared with the two lines. */
-  caches: { questProgress: QuestProgressCache; surroundings: SurroundingsCache }
-  /** Tokens used so far today (both lines and helpers together). */
-  todayTokens(): number
+  model: { llm(): LlmClient | undefined; name(): string | undefined; canSee(): boolean; window(): ModelWindow }
+  caches: Caches
   /** The text worker_status gives (agent/lines.ts). */
-  workerStatus?(detail: boolean): Promise<string>
+  workerStatus(detail: boolean): Promise<string>
   /** Number for a run_program program (p12): counted on together with the two lines, so none repeats. */
   nextProgramId(): string
   /** A helper has finished: hand it to the line that sent it (waking it). */
@@ -101,10 +74,9 @@ export interface HelpersDeps {
   /** How long the talk line's ask waits for what a helper hands back before leaving it to think on. */
   askWaitMs?(): number
   /** Storage on disk; without it everything stays in memory (tests, or no data directory). */
-  store?: HelperStore
+  store?: HelperStore | undefined
   /** Whose quest book progress is looked up by default. */
-  defaultPlayer?(): string | undefined
-  now?(): number
+  defaultPlayer(): string | undefined
 }
 
 /** One that is thinking. */
@@ -120,10 +92,8 @@ interface Running {
   /** When the most recent step was (saved, so that after a restart it can be said how long it had been thinking). */
   updatedAt: number
   /** The log entries of this helper: each carries agent: 'helper' and its number. */
-  log: Pick<ActivityLog, 'add' | 'update'>
-  ctx?: ToolContext
-  programRun?: RunRecorder
-  programCalls: number
+  log: OwnLog
+  programs: ProgramRuns
   /** The last few tool calls (attached when it writes a feedback book entry). */
   trace: FeedbackToolCall[]
   done: Promise<void>
@@ -157,7 +127,6 @@ export interface HelperOverview {
  */
 const RESULT_KEPT = 8000
 const INPUT_KEPT = 2000
-const TRACE_KEPT = 8
 /** How many finished ones are kept in memory when there is no storage on disk. */
 const RECENT_IN_MEMORY = 20
 /** How many recently finished ones helper_status lists without an id. */
@@ -186,9 +155,8 @@ const FINAL_NOTE = (steps: number): string =>
 export class Helpers {
   /** The limits helpers run with: the configured ones, held to what their model's context window allows. */
   private limits(): WindowLimits {
-    const window = this.deps.model.window?.() ?? {}
-    const settings = this.deps.settings()
-    return windowLimits(window.contextWindow, settings, window.maxOutputTokens)
+    const { contextWindow, maxOutputTokens } = this.deps.model.window()
+    return windowLimits(contextWindow, this.deps.settings(), maxOutputTokens)
   }
 
   private readonly deps: HelpersDeps
@@ -216,7 +184,7 @@ export class Helpers {
   }
 
   private now(): number {
-    return this.deps.now ? this.deps.now() : Date.now()
+    return this.deps.now?.() ?? Date.now()
   }
 
   // ── Public interface ──
@@ -254,9 +222,7 @@ export class Helpers {
       r.closing = true
       r.abort.abort()
     }
-    let giveUp: NodeJS.Timeout | undefined
-    await Promise.race([Promise.all(all.map((r) => r.done)), new Promise<void>((resolve) => (giveUp = setTimeout(resolve, CLOSE_WAIT_MS)))])
-    clearTimeout(giveUp)
+    await atMost(CLOSE_WAIT_MS, Promise.all(all.map((r) => r.done)))
     this.persist()
   }
 
@@ -295,7 +261,7 @@ export class Helpers {
   /** The complete record of one (up to now, for one still thinking). */
   view(id: string): (HelperRecord & { thinkingSince?: number }) | undefined {
     const r = this.running.get(id)
-    if (r) return { ...structuredClone(r.record), ...(r.thinkingSince !== undefined ? { thinkingSince: r.thinkingSince } : {}) }
+    if (r) return { ...structuredClone(r.record), ...defined({ thinkingSince: r.thinkingSince }) }
     return this.deps.store?.get(id) ?? this.recent.find((x) => x.id === id)
   }
 
@@ -341,18 +307,26 @@ export class Helpers {
     const llm = this.deps.model.llm()
     if (!llm) return { text: 'Not started: there is no model for helpers to think with (none is chosen for them, nor for the talk line).' }
     const id = `h${this.nextId++}`
-    const model = this.deps.model.name?.()
+    const model = this.deps.model.name()
     const record: HelperRecord = { id, task, ...(line === 'work' ? { from: 'work' as const } : {}), ...(asked ? { asked: true as const } : {}), status: 'running', startedAt: now, steps: 0, maxSteps: this.deps.maxSteps(), ...(model ? { model } : {}), usage: { inputTokens: 0, outputTokens: 0 }, transcript: [] }
+    const log: OwnLog = {
+      add: (entry) => this.deps.log.add({ ...entry, agent: 'helper', helper: id }),
+      update: (entryId, patch, opts) => this.deps.log.update(entryId, patch, opts),
+    }
     const r: Running = {
       record,
       abort: new AbortController(),
       closing: false,
       updatedAt: now,
-      log: {
-        add: (entry) => this.deps.log.add({ ...entry, agent: 'helper', helper: id }),
-        update: (entryId, patch, opts) => this.deps.log.update(entryId, patch, opts),
-      },
-      programCalls: 0,
+      log,
+      programs: new ProgramRuns({
+        log,
+        runLogs: this.deps.runLogs,
+        now: () => this.now(),
+        nextId: this.deps.nextProgramId,
+        tools: HELPER_TOOLS,
+        toAct: "Acting is the worker line's; say in what you hand back what should be done.",
+      }),
       trace: [],
       done: Promise.resolve(),
       ...(asked ? { waited: {} } : {}),
@@ -384,26 +358,16 @@ export class Helpers {
     const waited = r.waited!
     const id = r.record.id
     const waitMs = this.deps.askWaitMs?.() ?? ASK_WAIT_MS
-    let timer: NodeJS.Timeout | undefined
-    let onAbort: (() => void) | undefined
-    const gaveUp = await Promise.race([
-      r.done.then(() => undefined),
-      new Promise<string>((resolve) => (timer = setTimeout(() => resolve(`it has not finished after ${Math.round(waitMs / 1000)} s`), waitMs))),
-      new Promise<string>((resolve) => {
-        if (!signal) return
-        onAbort = () => resolve('your turn was interrupted')
-        if (signal.aborted) onAbort()
-        else signal.addEventListener('abort', onAbort, { once: true })
-      }),
-    ])
-    clearTimeout(timer)
-    if (onAbort) signal?.removeEventListener('abort', onAbort)
+    const over = new AbortController()
+    const interrupted = signal ? [whenAborted(AbortSignal.any([signal, over.signal])).then(() => 'your turn was interrupted')] : []
+    const why = await atMost(waitMs, Promise.race([r.done.then(() => 'it is still thinking'), ...interrupted]))
+    over.abort()
     const ended = waited.ended
     if (ended) return askedText(ended)
     // Still thinking (or the brain is stopping): from here on it is one of those thinking in the background
     delete r.waited
     if (this.closed) return `Helper ${id} was looking into it when the brain began shutting down; it did not finish.`
-    return `No answer yet: ${gaveUp ?? 'it is still thinking'}. Helper ${id} goes on with it (${r.record.steps} of at most ${r.record.maxSteps} steps so far), and what it hands back comes to you as an event that wakes you. Until then you do not have the answer: say so if someone is waiting, and do not guess it. helper_status with id "${id}" shows how far it is.`
+    return `No answer yet: ${why ?? `it has not finished after ${Math.round(waitMs / 1000)} s`}. Helper ${id} goes on with it (${r.record.steps} of at most ${r.record.maxSteps} steps so far), and what it hands back comes to you as an event that wakes you. Until then you do not have the answer: say so if someone is waiting, and do not guess it. helper_status with id "${id}" shows how far it is.`
   }
 
   // ── One helper, from start to finish ──
@@ -411,21 +375,22 @@ export class Helpers {
   private async run(r: Running, llm: LlmClient): Promise<void> {
     const settings = this.deps.settings()
     const rec = r.record
-    const canSee = this.deps.model.canSee?.() === true
+    const canSee = this.deps.model.canSee()
     const system = buildHelperPrompt({
       botName: settings.botName,
       steps: rec.maxSteps,
       memory: this.deps.memory.lines(),
       manuals: this.deps.manuals.list(),
-      ...(this.deps.packdata?.guide ? { guide: { pages: this.deps.packdata.guide.size } } : {}),
-      ...(settings.environment ? { environment: settings.environment } : {}),
-      ...(this.deps.methods ? { methods: this.deps.methods.list() } : {}),
+      ...defined({
+        guide: this.deps.packdata?.guide && { pages: this.deps.packdata.guide.size },
+        environment: settings.environment,
+        methods: this.deps.methods?.list(),
+      }),
     })
     const lineSpecs = lineToolSpecs(HELPER_TOOLS, { canSee, line: 'helper', foundBy: llm.loadsFoundTools ? 'reference' : 'call' })
     const tools = lineSpecs.tools
     const deferredTools = llm.loadsFoundTools ? lineSpecs.deferred : []
     const ctx = this.toolContext(r, settings.botName, canSee)
-    r.ctx = ctx
     // Where the body is, who is online and what time it is at the moment of sending: useful for designing and for
     // finding things (what couldn't be obtained is stated in it)
     const snapshot = await buildSnapshot(this.deps.bridge, settings.botName, [], this.now()).then(
@@ -492,54 +457,19 @@ export class Helpers {
 
       const results: UserPart[] = []
       for (const made of calls) {
-        // A call through use_tool is logged and traced as the call it stands for, with the input as it is run
-        const actual = made.invalid ? made : callAsRun(HELPER_TOOLS, made.name, made.input)
-        const call = { ...made, name: actual.name, input: actual.input }
-        const argsLine = compactJson(call.invalid ? call.invalid.raw : call.input, 160)
-        const callEntry: ActivityInput = { kind: 'tool_call', step: rec.steps, source: 'model', who: call.name, text: argsLine }
-        if (call.invalid) callEntry.detail = call.invalid.raw
-        else if (argsLine.endsWith('…')) callEntry.detail = JSON.stringify(call.input, null, 2)
-        r.log.add(callEntry)
+        const call = callMeant(HELPER_TOOLS, made)
         const started = performance.now()
-        let res: ToolResult
-        if (signal.aborted) {
-          res = { content: 'Not executed: you were stopped before this call ran.', isError: true }
-        } else if (result.stopReason === 'max_tokens') {
-          res = { content: 'Not executed: your reply was cut off by the output length limit, so these arguments may be incomplete. Call the tool again with shorter arguments.', isError: true }
-        } else if (call.invalid) {
-          res = { content: `Not executed: the arguments were not valid JSON (${call.invalid.reason}). You sent: ${clip(call.invalid.raw, 300)}\nCall the tool again with valid JSON arguments.`, isError: true }
-        } else {
-          // Names not in the list are still looked up; speaking, handing over jobs, moving the body and recording
-          // things aren't run, and the result says so (otherLine)
-          res = await runTool(HELPER_TOOLS, ctx, call.name, call.input, { maxResultChars: this.limits().toolResultMaxChars })
-        }
-        const entry: ActivityInput = { kind: 'tool_result', step: rec.steps, source: 'model', who: call.name, text: firstLine(res.content, 160) }
-        if (entry.text !== res.content) entry.detail = res.content
-        if (res.isError) entry.isError = true
-        const images = res.images ?? []
-        if (images.length > 0 && this.deps.pictures) {
-          try {
-            entry.pictures = images.map((image) => this.deps.pictures!.save(image.data, image.blocks, image.mediaType))
-            const scenes = entry.pictures.filter((_, n) => images[n]!.blocks !== undefined)
-            if (scenes.length > 0) entry.scenes = scenes
-          } catch (e) {
-            r.log.add({ kind: 'error', step: rec.steps, text: _('The picture in the tool result could not be saved (the panel cannot show it): {{error}}', { error: errorText(e) }) })
-          }
-        }
-        r.log.add(entry)
+        const refused = signal.aborted ? 'Not executed: you were stopped before this call ran.' : undefined
+        const { res, part, pictures } = await runToolCall(call, { log: r.log, where: { step: rec.steps }, tools: HELPER_TOOLS, ctx, cutOff: result.stopReason === 'max_tokens', pictures: this.deps.pictures }, refused)
         step.calls.push({
           name: call.name,
-          input: compactJson(call.invalid ? call.invalid.raw : call.input, INPUT_KEPT),
+          input: argumentsText(call, INPUT_KEPT),
           result: clip(res.content, RESULT_KEPT),
           ...(res.isError ? { isError: true } : {}),
           ms: Math.round(performance.now() - started),
-          ...(entry.pictures ? { pictures: entry.pictures } : {}),
+          ...defined({ pictures }),
         })
-        r.trace.push({ tool: call.name, input: compactJson(call.invalid ? call.invalid.raw : call.input, 400), result: res.content.slice(0, 1500), ...(res.isError ? { isError: true } : {}) })
-        if (r.trace.length > TRACE_KEPT) r.trace.shift()
-        const part: ToolResultPart = res.isError ? { type: 'tool_result', toolCallId: call.id, content: res.content, isError: true } : { type: 'tool_result', toolCallId: call.id, content: res.content }
-        if (res.toolReferences && res.toolReferences.length > 0) part.toolReferences = res.toolReferences
-        if (canSee && images.length > 0) part.images = images.map((image) => ({ label: image.label, mediaType: image.mediaType, data: image.data.toString('base64') }))
+        keepLast(r.trace, TRACE_CALLS_KEPT, callBrief(call, res))
         results.push(part)
       }
       messages.push({ role: 'user', content: results })
@@ -548,71 +478,30 @@ export class Helpers {
     }
   }
 
-  /**
-   * Makes one model call: as for the two lines, it is one model_call entry in the activity log (there when thinking
-   * starts, changed in place to the outcome when it returns or fails), with purpose helper.
-   * Adds one step to the course.
-   */
-  private async callModel(r: Running, llm: LlmClient, req: GenerateRequest, n: number, final: boolean): Promise<GenerateResult> {
-    const started = performance.now()
+  /** Makes one model call, as the two lines do, and adds one step to the course. */
+  private async callModel(r: Running, llm: LlmClient, req: GenerateRequest, n: number, closing: boolean): Promise<GenerateResult> {
     const startedAt = this.now()
-    const begun: ActivityModelCall = { state: 'thinking', purpose: 'helper', step: n, startedAt, ...(final ? { final: true as const } : {}) }
-    const entry = r.log.add({ kind: 'model_call', step: n, text: modelCallText(begun), call: begun })
-    const step: HelperStep = { n, at: startedAt, calls: [], ...(final ? { final: true as const } : {}) }
+    const final = closing ? { final: true as const } : {}
+    const step: HelperStep = { n, at: startedAt, calls: [], ...final }
     r.record.transcript.push(step)
     r.thinkingSince = startedAt
-    const settle = (end: Partial<ActivityModelCall>): void => {
-      r.thinkingSince = undefined
-      const call: ActivityModelCall = { ...begun, ...end, ms: Math.round(performance.now() - started) }
-      step.ms = call.ms
-      const patch = { text: modelCallText(call), call, ...(call.state === 'failed' ? { isError: true } : {}) }
-      if (!r.log.update(entry.id, patch, { persist: true })) r.log.add({ kind: 'model_call', step: n, ...patch })
-    }
-    try {
-      const result = await llm.generate(req)
-      const asked = result.message.content.filter((p) => p.type === 'tool_call').length
-      if (result.inputTransformations && result.inputTransformations.length > 0) {
-        r.log.add({
-          kind: 'info',
-          step: n,
-          text: inputTransformationsText(result.inputTransformations),
-          detail: JSON.stringify(result.inputTransformations, null, 2),
-        })
-      }
-      settle({
-        state: 'done',
-        model: result.model,
-        inputTokens: result.usage.inputTokens,
-        outputTokens: result.usage.outputTokens,
-        ...(result.usage.cacheReadTokens !== undefined ? { cacheReadTokens: result.usage.cacheReadTokens } : {}),
-        ...(result.usage.cacheWriteTokens !== undefined ? { cacheWriteTokens: result.usage.cacheWriteTokens } : {}),
-        stop: result.stopReason === 'max_tokens' ? 'truncated' : asked > 0 || result.stopReason === 'tool_use' ? 'tool_calls' : result.stopReason === 'end' ? 'end' : 'other',
-        toolCalls: asked,
-      })
-      step.inputTokens = result.usage.inputTokens
-      step.outputTokens = result.usage.outputTokens
-      if (result.usage.cacheReadTokens !== undefined) step.cacheReadTokens = result.usage.cacheReadTokens
-      r.record.usage.inputTokens += result.usage.inputTokens
-      r.record.usage.outputTokens += result.usage.outputTokens
-      return result
-    } catch (e) {
-      const kind = e instanceof LlmError ? e.kind : 'unknown'
+    return callModel(llm, req, { state: 'thinking', purpose: 'helper', step: n, startedAt, ...final }, {
+      log: r.log,
+      settled: ({ state, ms, inputTokens, outputTokens, cacheReadTokens, error }) => {
+        r.thinkingSince = undefined
+        Object.assign(step, defined({ ms, inputTokens, outputTokens, cacheReadTokens, error: state === 'halted' ? _('Stopped partway through thinking') : error }))
+        r.record.usage.inputTokens += inputTokens ?? 0
+        r.record.usage.outputTokens += outputTokens ?? 0
+      },
       // Being stopped (by the talk line or the owner) is not an error; an abort because the brain is stopping is
       // still recorded as aborted
-      if (kind === 'aborted' && r.stopping !== undefined && !r.closing) settle({ state: 'halted', stop: 'halted' })
-      else settle({ state: 'failed', stop: 'error', errorKind: kind, error: kind === 'aborted' ? _('The brain is stopping, so this call was aborted') : errorText(e) })
-      step.error = kind === 'aborted' ? (r.closing ? _('The brain is stopping, so this call was aborted') : _('Stopped partway through thinking')) : errorText(e)
-      throw e
-    }
+      aborted: () => (r.stopping !== undefined && !r.closing ? undefined : _('The brain is stopping, so this call was aborted')),
+    })
   }
 
   /** The last text it wrote. */
   private lastText(r: Running): string {
-    for (let i = r.record.transcript.length - 1; i >= 0; i--) {
-      const text = r.record.transcript[i]!.text
-      if (text) return text
-    }
-    return ''
+    return r.record.transcript.findLast((step) => step.text)?.text ?? ''
   }
 
   /**
@@ -622,7 +511,7 @@ export class Helpers {
   private finish(r: Running, status: HelperEnd, text: string, note?: string): void {
     const rec = r.record
     const now = this.now()
-    r.programRun?.end('stopped', 'the helper ended')
+    r.programs.stop('the helper ended')
     if (r.closing) {
       rec.status = 'interrupted'
       rec.endedAt = now
@@ -646,7 +535,7 @@ export class Helpers {
     const ms = now - rec.startedAt
     const ending = t(HELPER_END_WORD[status])
     const to = sender(rec)
-    r.log.add({ kind: 'turn', text: _('Helper {{id}} ended ({{calls}}, {{spent}}): {{ending}}', { id: rec.id, calls: modelCallsText(rec.steps), spent: spentText(ms), ending }), ...(why !== undefined ? { detail: why } : {}) })
+    r.log.add({ kind: 'turn', text: _('Helper {{id}} ended ({{calls}}, {{spent}}): {{ending}}', { id: rec.id, calls: modelCallsText(rec.steps), spent: spentText(ms), ending }), ...defined({ detail: why }) })
     r.log.add({
       kind: 'relay',
       text:
@@ -657,7 +546,7 @@ export class Helpers {
       relay: { type: 'helper', from: 'helper', to },
       ...(status === 'failed' || status === 'context' || status === 'budget' ? { isError: true } : {}),
     })
-    const ev: HelperEvent = { type: 'helper', time: now, id: rec.id, task: rec.task, status, steps: rec.steps, ms, text, ...(why !== undefined ? { note: why } : {}), ...(to === 'work' ? { line: 'work' as const } : {}) }
+    const ev: HelperEvent = { type: 'helper', time: now, id: rec.id, task: rec.task, status, steps: rec.steps, ms, text, ...defined({ note: why }), ...(to === 'work' ? { line: 'work' as const } : {}) }
     // An ask is still waiting for it: what it hands back is that tool's result, and no event follows
     if (r.waited) r.waited.ended = ev
     else this.deps.deliver(ev)
@@ -676,7 +565,7 @@ export class Helpers {
     try {
       this.deps.store?.saveState({
         nextId: this.nextId,
-        running: [...this.running.values()].map((r) => ({ id: r.record.id, task: r.record.task, startedAt: r.record.startedAt, steps: r.record.steps, updatedAt: r.updatedAt, ...(r.record.from ? { from: r.record.from } : {}) })),
+        running: [...this.running.values()].map(({ record: { id, task, startedAt, steps, from }, updatedAt }) => ({ id, task, startedAt, steps, updatedAt, ...defined({ from }) })),
       })
     } catch (e) {
       console.error('[helpers] could not save the helper state:', errorText(e))
@@ -686,98 +575,41 @@ export class Helpers {
   // ── The context for its tool calls ──
 
   private toolContext(r: Running, botName: string, canSee: boolean): ToolContext {
-    const deps = this.deps
-    const id = r.record.id
+    const { id, task } = r.record
     const notYours = 'There is no such thing for a helper.'
-    const feedback = deps.feedback
-    return {
-      botName,
+    const ctx: ToolContext = {
+      ...toolParts(this.deps, {
+        botName,
+        canSee,
+        maxResultChars: () => this.limits().toolResultMaxChars,
+        trace: () => ({
+          instruction:
+            sender(r.record) === 'work'
+              ? _("Helper {{id}}'s task (written by the work line): {{task}}", { id, task })
+              : _("Helper {{id}}'s task (written by the talk line): {{task}}", { id, task }),
+          recentTools: [...r.trace],
+          tasks: [],
+        }),
+        reported: (report) => r.log.add({ kind: 'info', text: _('Helper {{id}} added an entry to the feedback book ({{report}}): {{title}}', { id, report: report.id, title: report.title }) }),
+      }),
       helper: id,
       signal: r.abort.signal,
-      ...(deps.workerStatus ? { worker: { tell: () => notYours, status: (detail: boolean) => deps.workerStatus!(detail), stop: async () => notYours } } : {}),
-      ...(deps.chatLog ? { chatLog: deps.chatLog } : {}),
-      activityLog: deps.log,
+      worker: { tell: () => notYours, status: this.deps.workerStatus, stop: async () => notYours },
       // Each helper's program has its own slot: it neither blocks nor is blocked by the two lines or other helpers
       programSlot: `helper:${id}`,
-      canSeeImages: () => canSee,
-      maxResultChars: () => this.limits().toolResultMaxChars,
-      bridge: deps.bridge,
-      memory: deps.memory,
-      reminders: deps.reminders,
-      manuals: deps.manuals,
-      ...(deps.packdata ? { packdata: deps.packdata } : {}),
-      ...(deps.design ? { design: deps.design } : {}),
-      ...(deps.planner ? { planner: deps.planner } : {}),
-      ...(deps.firstPerson ? { firstPerson: deps.firstPerson } : {}),
-      ...(deps.methods ? { methods: deps.methods } : {}),
-      ...(feedback
-        ? {
-            feedback: {
-              submit: (input) => {
-                const versions = deps.versions?.() ?? { brain: 'unknown' }
-                const res = feedback.submit(input, {
-                  bot: botName,
-                  brainVersion: versions.brain,
-                  ...(versions.mod !== undefined ? { modVersion: versions.mod } : {}),
-                  instruction:
-                    sender(r.record) === 'work'
-                      ? _("Helper {{id}}'s task (written by the work line): {{task}}", { id, task: r.record.task })
-                      : _("Helper {{id}}'s task (written by the talk line): {{task}}", { id, task: r.record.task }),
-                  recentTools: [...r.trace],
-                  tasks: [],
-                })
-                if ('full' in res) return res
-                if (!res.merged) r.log.add({ kind: 'info', text: _('Helper {{id}} added an entry to the feedback book ({{report}}): {{title}}', { id, report: res.report.id, title: res.report.title }) })
-                return { id: res.report.id, merged: res.merged, count: res.report.count }
-              },
-            },
-          }
-        : {}),
-      questProgress: deps.caches.questProgress,
-      surroundings: deps.caches.surroundings,
-      ...(deps.design ? { queryFromProgram: (name: string, input: unknown) => this.query(r, name, input) } : {}),
-      now: () => this.now(),
-      ...(deps.defaultPlayer ? { defaultPlayer: deps.defaultPlayer } : {}),
-      hooks: {
-        programStarted: (code) => {
-          r.programCalls = 0
-          r.programRun = new RunRecorder({ log: r.log, now: () => this.now(), ...(deps.runLogs ? { store: deps.runLogs } : {}) }, { id: deps.nextProgramId(), kind: 'program', name: '', code })
-        },
-        programEnded: (how) => {
-          r.programRun?.end(how.ok ? 'done' : 'failed', how.note)
-          r.programRun = undefined
-        },
-      },
+      ...(this.deps.design ? { queryFromProgram: (name: string, input: unknown) => r.programs.query(name, input, ctx) } : {}),
+      defaultPlayer: this.deps.defaultPlayer,
+      hooks: r.programs.hooks,
     }
-  }
-
-  /**
-   * A tool called inside a run_program program: only lookup tools, by the same path as when it calls one directly;
-   * each call goes into that program's run record.
-   */
-  private async query(r: Running, name: string, input: unknown): Promise<ProgramToolResult> {
-    const record = r.programRun
-    const n = ++r.programCalls
-    const since = this.now()
-    record?.waiting(name, input)
-    let out: ProgramToolResult
-    if (!QUERY_TOOLS.includes(name) || !r.ctx) {
-      const lookups = QUERY_TOOLS.filter((q) => !LEGACY_TOOLS.some((old) => old.name === q))
-      out = { ok: false, text: noSuchToolInProgram(name) ?? `${name} cannot be called from run_program: a program there can only look things up (${lookups.join(', ')}). Acting is the worker line's; say in what you hand back what should be done.` }
-    } else {
-      const res = await runTool(HELPER_TOOLS, r.ctx, name, input, { maxResultChars: this.limits().toolResultMaxChars })
-      out = { ok: res.isError !== true, text: res.content, ...(res.data !== undefined ? { data: res.data } : {}) }
-    }
-    record?.call({ n, tool: name, input, ok: out.ok, text: out.text, ms: this.now() - since })
-    return out
+    return ctx
   }
 
   // ── For the talk line (helper_status) and the panel ──
 
   private nowView(r: Running): HelperNow {
     const { transcript, ...rest } = r.record
-    const lastTool = [...transcript].reverse().find((s) => s.calls.length > 0)?.calls.at(-1)?.name
-    return { ...structuredClone(rest), ...(r.thinkingSince !== undefined ? { thinkingSince: r.thinkingSince } : {}), ...(lastTool !== undefined ? { lastTool } : {}) }
+    const lastTool = transcript.findLast((s) => s.calls.length > 0)?.calls.at(-1)?.name
+    return { ...structuredClone(rest), ...defined({ thinkingSince: r.thinkingSince, lastTool }) }
   }
 
   /** Finished ones (without the course), newest first. */
@@ -853,11 +685,6 @@ function askedText(ev: HelperEvent): string {
   const how = `Helper ${ev.id} ${endWord(ev.status)} after ${ev.steps} step(s), ${Math.max(0, Math.round(ev.ms / 1000))} s.`
   if (ev.status === 'done') return ev.text.length > 0 ? ev.text : `${how} It left nothing written.`
   return [ev.note ? `${how} ${ev.note}` : how, ev.text.length > 0 ? ev.text : 'It left nothing written.'].join('\n')
-}
-
-/** A model API error as one sentence: its kind, the HTTP status and the original words. */
-function llmErrorText(e: unknown): string {
-  return e instanceof LlmError ? `${e.kind}${e.status !== undefined ? ` (HTTP ${e.status})` : ''}: ${e.message}` : errorText(e)
 }
 
 function endWord(status: HelperRecord['status']): string {

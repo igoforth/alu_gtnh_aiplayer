@@ -4,7 +4,8 @@
 // The brain doesn't decode the image itself, it just hands the file to the panel unchanged and tells it which cell
 // each block uses.
 
-import { isRecord } from '../util.ts'
+import { isRecord, isWhole } from '../util.ts'
+import { sizesOf } from './icons.ts'
 
 export interface TextureAtlas {
   /** Where atlas.png is. */
@@ -31,18 +32,15 @@ export interface TextureAtlas {
  */
 export function parseAtlas(raw: unknown, file: string): TextureAtlas {
   if (!isRecord(raw)) throw new Error('atlas.json is not a JSON object')
-  const whole = (v: unknown, what: string, max: number): number => {
-    if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > max) throw new Error(`the ${what} of atlas.json is wrong`)
-    return v
-  }
-  const tile = whole(raw.tile, 'tile', 256)
-  const columns = whole(raw.columns, 'columns', 1024)
-  const rows = whole(raw.rows, 'rows', 4096)
+  const size = sizesOf('atlas.json', raw)
+  const tile = size('tile', 256)
+  const columns = size('columns', 1024)
+  const rows = size('rows', 4096)
   if (!isRecord(raw.tiles)) throw new Error('atlas.json has no tiles')
   const tiles = new Map<string, number>()
   for (const [name, index] of Object.entries(raw.tiles)) {
     // Entries pointing outside the atlas are dropped, the others are used as usual
-    if (typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < columns * rows) tiles.set(name, index)
+    if (isWhole(index) && index >= 0 && index < columns * rows) tiles.set(name, index)
   }
   if (tiles.size === 0) throw new Error('atlas.json has no texture at all')
   return { file, tile, columns, rows, tiles, version: typeof raw.generatedAt === 'string' ? raw.generatedAt : String(tiles.size) }

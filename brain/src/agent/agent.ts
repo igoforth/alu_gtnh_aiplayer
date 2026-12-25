@@ -11,43 +11,38 @@
 // step limit; which events go to which line, and how the two lines communicate, is wired up by agent/lines.ts
 // (deps.links).
 
-import type { BridgeApi } from '../bridge/api.ts'
 import { N_, _, t } from '../i18n/agent.ts'
 import { LlmError, keepLatestImages, textOf } from '../llm/index.ts'
-import type { GenerateRequest, GenerateResult, InputTransformation, LlmClient, Message, TextPart, ToolResultPart, UserPart } from '../llm/index.ts'
-import type { ActivityInput, ActivityLog, ActivityModelCall } from '../store/activity-log.ts'
-import type { MethodAccess } from '../tools/methods.ts'
+import type { GenerateRequest, GenerateResult, LlmClient, Message, TextPart, UserPart } from '../llm/index.ts'
+import type { ActivityInput } from '../store/activity-log.ts'
 import type { TodoAccess } from '../tools/todo.ts'
-import type { FeedbackContext, FeedbackStore, FeedbackTask, FeedbackToolCall } from '../store/feedback.ts'
-import type { ChatLog } from '../store/chat-log.ts'
+import type { FeedbackTask, FeedbackToolCall } from '../store/feedback.ts'
 import type { HistoryStore, Turn } from '../store/history.ts'
-import type { MemoryLine } from '../store/memory.ts'
 import type { SquadRole } from '../store/squad.ts'
 import type { SquadAccess } from '../tools/types.ts'
 import { speakInChat } from '../tools/chat.ts'
-import { clip, compactJson } from '../tools/format.ts'
-import type { DesignWorkspace } from '../design/index.ts'
-import type { PlannerWorkspace } from '../planner/workspace.ts'
-import type { FirstPersonRenderer } from '../vision/renderer.ts'
-import type { PackData } from '../packdata/index.ts'
-import { LEGACY_TOOLS, QUERY_TOOLS, noSuchToolInProgram, QuestProgressCache, SPEAKING_TOOLS, SurroundingsCache, lineToolSpecs, callAsRun, runTool } from '../tools/index.ts'
-import type { HelperAccess, LineName, ManualAccess, MemoryAccess, ProgramToolResult, ReminderAccess, Tool, ToolContext, ToolResult, WatcherAccess } from '../tools/index.ts'
+import { SPEAKING_TOOLS, lineToolSpecs } from '../tools/index.ts'
+import type { HelperAccess, LineName, Tool, ToolContext, WatcherAccess } from '../tools/index.ts'
 import { HARD_LIMIT_SHARE, compactHistory, contextTokens, estimateTokens, historyMessages, stripThinkingInTurns } from './compaction.ts'
+import type { CompactOptions, CompactResult, ContextGauge, TurnRange } from './compaction.ts'
 import { requestTokens, windowLimits } from './window.ts'
 import type { WindowLimits } from './window.ts'
-import type { CompactResult, ContextGauge, TurnRange } from './compaction.ts'
 import { buildSnapshot, composeArrivals, composeTurnMessage, manualStatusLine, manualsInContext, savedPlansLine, talkClosing } from './context.ts'
-import type { ActiveWatcherSummary, PendingReminder } from './context.ts'
+import type { ActiveWatcherSummary } from './context.ts'
 import { agoText, clauses, describeEvent, eventHeadline, eventLine, isHumanInput, modelCallsText, sentences } from './events.ts'
 import type { AgentEvent, ReportsHeard, SaidEvent, WorkerNote } from './events.ts'
+import { toolParts } from './parts.ts'
+import type { BrainParts, Caches } from './parts.ts'
 import { RoutineRunner, describeRoutine } from './routine.ts'
 import type { RoutineLimits, RoutineView } from './routine.ts'
-import { RunRecorder } from './run-log.ts'
 import { Shown } from './shown.ts'
-import type { RunLogStore } from './run-log.ts'
+import { LIVE_IMAGES_MAX, ProgramRuns, TRACE_CALLS_KEPT, callBrief, callMeant, callModel, llmErrorText, runToolCall } from './steps.ts'
+import type { OwnLog } from './steps.ts'
 import { DEFAULT_WAKE_TUNING, decideWake, isOwner } from './wake.ts'
 import type { WakeDecision, WakePolicy } from './wake.ts'
-import { errorText, firstLine } from '../util.ts'
+import { atMost, defined, errorText, firstLine, keepLast } from '../util.ts'
+
+export { LIVE_IMAGES_MAX, modelCallText } from './steps.ts'
 
 export interface AgentSettings {
   botName: string
@@ -336,7 +331,20 @@ export interface LinePeek {
   taskTypes: Record<string, string>
 }
 
-export interface AgentDeps {
+/** What the two lines share beyond what the helpers have too. */
+export interface LineParts extends BrainParts {
+  /** Limits for routines; defaults when absent (the two durations come from settings). */
+  routineLimits?: Partial<RoutineLimits>
+  /**
+   * The to-do list (store/todo.ts), the same one for both lines. Without it todo doesn't work and "current state" has
+   * no list.
+   */
+  todo?: TodoAccess
+  watchers?: WatcherAccess & { listActive?(line: LineName): ActiveWatcherSummary[] }
+  timing?: Partial<AgentTiming>
+}
+
+export interface AgentDeps extends LineParts {
   /** Which line: talk or work. */
   line: LineName
   /**
@@ -344,17 +352,11 @@ export interface AgentDeps {
    * returns is shown as background at the start of the turn that asked, and is not returned again.
    */
   takeWorldNote?(): string | undefined
-  /** State shared by both lines; without it the line gets its own (when testing one line alone). */
-  shared?: LineShared
-  /** The interface to the other line; without it the tools for handing over jobs and reporting don't work. */
-  links?: LineLinks
-  /** Recent chat: what it says itself is recorded here; both lines can read it with recent_chat. */
-  chatLog?: ChatLog
-  /**
-   * Short-lived caches of quest book progress and nearby machines, shared by both lines (same body, same quest book);
-   * created here when absent.
-   */
-  caches?: { questProgress: QuestProgressCache; surroundings: SurroundingsCache }
+  /** State shared by both lines. */
+  shared: LineShared
+  /** The interface to the other line. */
+  links: LineLinks
+  caches: Caches
   settings(): AgentSettings
   /** The current model client; undefined when not configured. */
   llm(): LlmClient | undefined
@@ -362,52 +364,15 @@ export interface AgentDeps {
    * Which provider and model are in use (for people to read, like "Official API / gpt-x"). Recorded in the log every
    * turn for later comparison.
    */
-  modelName?(): string | undefined
+  modelName(): string | undefined
   /**
-   * Whether the current model can see images (a switch on the model). Absent means no: tools with images give only a
-   * text description.
+   * Whether the current model can see images (a switch on the model). If not, tools with images give only a text
+   * description.
    */
-  canSeeImages?(): boolean
-  /** Keeps a copy of images from tool results for the panel's conversation log; nothing is saved when absent. */
-  pictures?: { save(bytes: Buffer, blocks?: unknown, mediaType?: 'image/png' | 'image/jpeg'): string }
-  bridge: BridgeApi
+  canSeeImages(): boolean
   tools: readonly Tool[]
-  memory: MemoryAccess & { lines(): MemoryLine[] }
-  /** Manuals: the prompt lists the table of contents, and the model reads them with read_manual. */
-  manuals: ManualAccess
-  /** Local packdata (quest book, item table). Without it the tools that need it ask the server instead. */
-  packdata?: PackData
-  /** For making its own designs: the program sandbox, blueprint drafts, and images the owner uploaded. */
-  design?: DesignWorkspace
-  planner?: PlannerWorkspace
-  firstPerson?: Pick<FirstPersonRenderer, 'render'>
-  /** Limits for routines; defaults when absent (the two durations come from settings). */
-  routineLimits?: Partial<RoutineLimits>
-  /**
-   * Where the full record of every program run (routines, run_program) is written; nothing is written to disk when
-   * absent.
-   */
-  runLogs?: RunLogStore
-  /** Feedback book: feedback the model records with report_problem is kept here. */
-  feedback?: FeedbackStore
-  /** Base methods (store/methods.ts). Without it those two tools don't work and the prompt has no such section. */
-  methods?: MethodAccess
-  /**
-   * The to-do list (store/todo.ts), the same one for both lines. Without it todo doesn't work and "current state" has
-   * no list.
-   */
-  todo?: TodoAccess
-  /** Versions of the brain and the body (mod), attached to every feedback book entry. */
-  versions?(): { brain: string; mod?: string }
-  reminders: ReminderAccess & { list(): PendingReminder[] }
-  watchers?: WatcherAccess & { listActive?(line: LineName): ActiveWatcherSummary[] }
   history: HistoryStore
-  log: ActivityLog
-  /** Tokens used so far today (input + output). */
-  todayTokens(): number
-  persist?: { load(): PersistedAgentState | undefined; save(state: PersistedAgentState): void }
-  timing?: Partial<AgentTiming>
-  now?(): number
+  persist?: { load(): PersistedAgentState | undefined; save(state: PersistedAgentState): void } | undefined
 }
 
 export interface LastCall {
@@ -422,35 +387,12 @@ export interface LastCall {
   error?: string
 }
 
-/** Format server-side input transformations (e.g. dropped thinking blocks) for the activity log. */
-export function inputTransformationsText(items: readonly InputTransformation[]): string {
-  const summary = items.map((t) => `${t.type}${t.path ? ` at ${t.path}` : ''}${t.reason ? ` (${t.reason})` : ''}`).join(', ')
-  return items.length === 1
-    ? _('The model endpoint applied 1 input transformation: {{summary}}', { summary })
-    : _('The model endpoint applied {{count}} input transformations: {{summary}}', { count: items.length, summary })
-}
-
-/** The one-line text of a model_call log entry. */
-export function modelCallText(call: ActivityModelCall): string {
-  const step = call.step ?? '?'
-  const what = call.purpose === 'compact' ? _('Compacting history') : call.final ? _('Step {{step}} (wrap-up)', { step }) : _('Step {{step}}', { step })
-  if (call.state === 'thinking') return _('{{what}}: the model is thinking…', { what })
-  const seconds = _('{{seconds}} s', { seconds: ((call.ms ?? 0) / 1000).toFixed(1) })
-  if (call.state === 'failed') return _('{{what}}: the model call failed ({{kind}}, {{seconds}}): {{error}}', { what, kind: call.errorKind ?? 'unknown', seconds, error: call.error ?? '' })
-  if (call.state === 'halted') return _('{{what}}: stopped partway through thinking ({{seconds}})', { what, seconds })
-  const cache = call.cacheReadTokens !== undefined && call.cacheReadTokens > 0 ? _(' ({{tokens}} from cache)', { tokens: call.cacheReadTokens }) : ''
-  const tools = call.toolCalls ?? 0
-  const how =
-    call.stop === 'tool_calls'
-      ? tools === 1
-        ? _('wants to call 1 tool')
-        : _('wants to call {{count}} tools', { count: tools })
-      : call.stop === 'truncated'
-        ? _('cut off by the output limit')
-        : call.stop === 'end'
-          ? _('done talking')
-          : _('ended')
-  return _('{{what}}: {{seconds}}, {{input}}{{cache}} in / {{output}} out tokens, {{how}}', { what, seconds, input: call.inputTokens ?? '?', cache, output: call.outputTokens ?? '?', how })
+/** The model API is failing: how often in a row, since when, and when it is tried again. */
+export interface Outage {
+  failures: number
+  since: number
+  nextRetryAt: number
+  lastError: string
 }
 
 /** What the model side is doing right now (used by the panel's header). */
@@ -467,7 +409,7 @@ export interface ModelState {
   since?: number
   /** While thinking: whether this call is a step of a turn or a history compaction. */
   purpose?: 'turn' | 'compact'
-  outage?: { failures: number; since: number; nextRetryAt: number; lastError: string }
+  outage?: Outage
   lastCall?: LastCall
 }
 
@@ -516,19 +458,12 @@ export interface AgentStatus {
   trackedTasks: string[]
   lastCall?: LastCall
   /** Only present during a model API outage. */
-  outage?: { failures: number; since: number; nextRetryAt: number; lastError: string }
+  outage?: Outage
   /** The running routine (or the last one that finished). */
   routine?: RoutineView
 }
 
 const BACKGROUND_MAX = 60
-/**
- * How many recent tool calls a turn's trace keeps, and how much of each call's arguments and result (the feedback
- * book trims further when saving).
- */
-const TRACE_CALLS_KEPT = 8
-const TRACE_INPUT_CHARS = 400
-const TRACE_RESULT_CHARS = 1500
 const BOT_MESSAGES_KEPT = 50
 /** "What happened recently" keeps at most this many system messages, so spam doesn't crowd it out. */
 const BACKGROUND_BOT_MESSAGES_MAX = 10
@@ -545,6 +480,7 @@ const ABOUT_CHARS = 100
 const TURN_LINE_CHARS = 200
 /** How many recent tool calls of a turn are kept for worker_status, and how much of each result. */
 const PEEK_STEPS_KEPT = 8
+const PEEK_INPUT_CHARS = 200
 const PEEK_RESULT_CHARS = 600
 /**
  * Talk line: once the brain is a version where "written text doesn't enter the game, speak with say", the history
@@ -591,12 +527,6 @@ function turnRange(r: { from: number; to: number; turns: number }): string {
 function closingRefusal(speaking: readonly string[]): string {
   return `Not executed: this was the one closing step given at the step limit, and in it ${speaking.length > 0 ? `only ${speaking.join(', ')} run` : 'no tools run'}. The turn ended after that step.`
 }
-/**
- * At most this many images are attached at once within a turn: when a new one is needed, the oldest is replaced by
- * placeholder text.
- * No image survives the end of the turn (see HistoryStore.appendTurn), so this only governs a single turn.
- */
-export const LIVE_IMAGES_MAX = 4
 const BUDGET_NOTE = N_("[System] Today's model usage has reached its limit; this turn ends here.")
 const RESTART_NOTE = N_('The brain has just restarted. The events below arrived before the restart and may have been partly handled already; look at the current state first, then decide whether they still need doing.')
 const HALT_NOTE = N_("[System] This turn was stopped here: the body's tasks and routine have been canceled, and no more tools were run after this point.")
@@ -605,13 +535,9 @@ const LINE_SUBJECT: Record<LineName, string> = { talk: N_('The talk line'), work
 const NOT_RUN_SHUTDOWN = 'Not executed: the brain is shutting down.'
 const NOT_RUN_HALTED = 'Not executed: you were stopped (stop_work) before this call ran.'
 
-/**
- * A task ends only once, so deduplicating by id is enough.
- * Duplicates come from: resumed streams overlapping the live one, reconciliation after a reconnect, and the body
- * sending failed twice when a task fails right at the start.
- */
-function taskEndKey(ev: Extract<AgentEvent, { type: 'task_ended' }>): string {
-  return ev.task.id
+/** How long to wait before the nth try: once the delays are used up, the last one repeats. */
+function backoff(delays: readonly number[], n: number, otherwise: number): number {
+  return delays[Math.min(n, delays.length) - 1] ?? otherwise
 }
 
 /**
@@ -658,9 +584,36 @@ interface BackgroundNote {
 }
 
 /** Resolves when the signal is aborted (at once if it already is). */
-function whenAborted(signal: AbortSignal): Promise<void> {
+export function whenAborted(signal: AbortSignal): Promise<void> {
   if (signal.aborted) return Promise.resolve()
   return new Promise((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))
+}
+
+/** Who spoke in the game, when that is what the event is. */
+function speakerIn(ev: AgentEvent): string | undefined {
+  return ev.type === 'chat' ? ev.player : ev.type === 'whisper' ? ev.from : undefined
+}
+
+/** What a compaction did, as the panel is told. */
+function compactedView(res: CompactResult, applied: boolean): CompactNowResult {
+  const { action, turns, folded, calls = 0, inputChars = 0, usage = { inputTokens: 0, outputTokens: 0 }, ms = 0, tokensBefore, tokensAfter } = res
+  const summary = action === 'summarized' || action === 'dropped' ? res.summary : ''
+  return {
+    ok: true,
+    applied,
+    action,
+    summary,
+    turns: folded ? { from: folded.from, to: folded.to, count: folded.turns } : null,
+    kept: turns.length,
+    calls,
+    inputChars,
+    usage,
+    ms,
+    summaryChars: summary.length,
+    tokensBefore,
+    tokensAfter,
+    ...defined({ analysis: res.analysis?.join('\n\n') || undefined, capChars: res.capChars, tidied: res.tidied, error: res.error }),
+  }
 }
 
 export class Agent {
@@ -670,7 +623,8 @@ export class Agent {
   readonly line: LineName
   private readonly shared: LineShared
   /** Activity log; every entry this line writes carries the agent field. */
-  private readonly log: Pick<ActivityLog, 'add' | 'update'>
+  private readonly log: OwnLog
+  private readonly links: LineLinks
 
   private pending: AgentEvent[] = []
   private inFlight: AgentEvent[] = []
@@ -696,11 +650,12 @@ export class Agent {
   /** Task ids the body's response listed as "canceled by this request". */
   private selfCanceled: string[] = []
   private failureStreak = 0
-  private tracked = new Set<string>()
-  /** Type of each tracked task (for people to read; not remembered across a restart, only the id is). */
-  private trackedTypes = new Map<string, string>()
+  /**
+   * The tasks it started and has not seen end, each with its type (for people to read; not remembered across a
+   * restart, only the id is).
+   */
+  private tracked = new Map<string, string | undefined>()
   private endedSeen: string[] = []
-  /** It spoke in the game during this turn (say, whisper). */
   /**
    * Talk line: since when written text is no longer spoken in the game, and whether it has been told (the fields of
    * the same names in PersistedAgentState).
@@ -737,40 +692,21 @@ export class Agent {
   private lastTurn: LinePeek['lastTurn']
   /** The last few tool calls in the running turn (used by worker_status). */
   private turnSteps: LinePeek['steps'] = []
-  /**
-   * Short-lived cache of quest book progress (who finished what): several quest book lookups in one turn ask the
-   * server only once.
-   */
-  private readonly questProgress: QuestProgressCache
-  /**
-   * Which machines and workstations are nearby, remembered for twenty seconds: looking up how to make several things
-   * in a row doesn't ask the body each time.
-   */
-  private readonly surroundings: SurroundingsCache
   /** Background routine (only when there is a sandbox to run programs in). */
   private readonly routine: RoutineRunner | undefined
   /** The running turn (used by the panel's status). */
   private turnNow: { id: number; startedAt: number; steps: number; maxSteps: number; about: string } | undefined
   /** The model call in progress. */
   private thinking: { turn?: number; step?: number; since: number; purpose: 'turn' | 'compact' } | undefined
-  /**
-   * Recorder of the run_program program that is running (the tools it calls are logged together: one summary entry,
-   * with the full record in the record file).
-   */
-  private programRun: RunRecorder | undefined
-  private programCalls = 0
+  private readonly programs: ProgramRuns
   /**
    * The trace of the running turn: what woke it, which tools it has called so far, which tasks are involved. Attached
    * when the model writes a feedback book entry.
    */
   private turnTrace: { turn: number; instruction: string; calls: FeedbackToolCall[]; tasks: Map<string, FeedbackTask> } | undefined
 
-  private llmFailures = 0
-  private outageSince = 0
-  private nextRetryAt = 0
+  private outage: Outage | undefined
   private lastFailureAt = 0
-  private lastFailureText = ''
-  private outageAnnounced = false
   private lastAnnounce = new Map<string, number>()
   private lastCall: LastCall | undefined
   /**
@@ -802,14 +738,22 @@ export class Agent {
   constructor(deps: AgentDeps) {
     this.deps = deps
     this.line = deps.line
-    this.shared = deps.shared ?? newLineShared(deps.runLogs?.next('p'))
+    this.shared = deps.shared
+    this.links = deps.links
     this.log = {
       add: (entry) => deps.log.add({ ...entry, agent: this.line }),
       update: (id, patch, opts) => deps.log.update(id, patch, opts),
     }
-    this.timing = { ...DEFAULT_TIMING, ...(deps.timing ?? {}) }
-    this.questProgress = deps.caches?.questProgress ?? new QuestProgressCache(deps.bridge, () => this.now())
-    this.surroundings = deps.caches?.surroundings ?? new SurroundingsCache(() => this.now())
+    this.timing = { ...DEFAULT_TIMING, ...deps.timing }
+    this.programs = new ProgramRuns({
+      log: this.log,
+      runLogs: deps.runLogs,
+      now: () => this.now(),
+      nextId: () => `p${this.shared.programSeq++}`,
+      tools: deps.tools,
+      reports: this.line === 'work',
+      toAct: this.line === 'talk' ? "Acting is the worker line's: hand the job over with tell_worker." : 'To act, start the program with start_routine.',
+    })
     // Routines move the body: only the work line has them
     this.routine = deps.design && this.line === 'work'
       ? new RoutineRunner({
@@ -833,7 +777,7 @@ export class Agent {
           },
           log: this.log,
           now: () => this.now(),
-          ...(deps.runLogs ? { firstNumber: deps.runLogs.next('r') } : {}),
+          ...defined({ firstNumber: deps.runLogs?.next('r'), runs: deps.runLogs }),
           ended: (view) => this.routineEnded(view),
           cancelTask: async (id) => {
             await this.ownCancel(() => this.deps.bridge.taskCancel(this.deps.settings().botName, id))
@@ -841,14 +785,10 @@ export class Agent {
           redeliver: (ev) => this.handleEvent(ev),
           // Asked each time a routine starts: the owner sets the default and maximum duration on the panel
           limits: () => {
-            const s = this.deps.settings()
-            return {
-              ...(deps.routineLimits ?? {}),
-              ...(s.routineMinutes !== undefined && deps.routineLimits?.wallMs === undefined ? { wallMs: s.routineMinutes * 60_000 } : {}),
-              ...(s.routineMaxMinutes !== undefined && deps.routineLimits?.maxWallMs === undefined ? { maxWallMs: s.routineMaxMinutes * 60_000 } : {}),
-            }
+            const { routineMinutes, routineMaxMinutes } = this.deps.settings()
+            const ms = (minutes: number | undefined) => (minutes === undefined ? undefined : minutes * 60_000)
+            return defined({ wallMs: ms(routineMinutes), maxWallMs: ms(routineMaxMinutes), ...deps.routineLimits })
           },
-          ...(deps.runLogs ? { runs: deps.runLogs } : {}),
           // Asked every time: when the owner changes the size limit for a single tool result on the panel, tool
           // results and program return values inside routines follow
           maxResultChars: () => this.limits().toolResultMaxChars,
@@ -869,17 +809,14 @@ export class Agent {
       }
     }
     if (saved) {
-      this.tracked = new Set(saved.tracked)
+      this.tracked = new Map(saved.tracked.map((id) => [id, undefined]))
       this.endedSeen = saved.endedSeen.slice(-ENDED_SEEN_MAX)
       // Lines regenerates to-do reminders from the list and the body as they are at this start; outdated entries are
       // not replayed.
       // A brain from before the squad's bots whispered may have left a "squad" event: there is no such thing any more
       const queue = saved.queue.filter((ev) => ev.type !== 'todo' && (ev as { type: string }).type !== 'squad')
       if (queue.length > 0) {
-        this.pending = [
-          { type: 'notice', time: this.now(), wake: true, text: t(RESTART_NOTE) },
-          ...queue,
-        ]
+        this.pending = [this.notice(t(RESTART_NOTE)), ...queue]
       }
     }
   }
@@ -909,9 +846,7 @@ export class Agent {
     // Stop the running routine: cancel the task it is waiting on (waiting at most two seconds for that cancel to be
     // sent), and queue "where it stopped" for handling at the next start
     if (this.routine?.stop('the brain was shut down or restarted', _('the brain stopped or restarted'))) {
-      let giveUp: NodeJS.Timeout | undefined
-      await Promise.race([this.routine.whenCanceled(), new Promise<void>((resolve) => (giveUp = setTimeout(resolve, 2000)))])
-      clearTimeout(giveUp)
+      await atMost(2000, this.routine.whenCanceled())
     }
     this.persist()
     if (this.running) await new Promise<void>((resolve) => this.idleWaiters.push(resolve))
@@ -934,13 +869,7 @@ export class Agent {
     // A task a routine started: both start and end go to the routine and don't wake the model (the routine logs every
     // step itself, and wakes the model once when it is done)
     if ((ev.type === 'task_ended' || ev.type === 'task_started') && this.routine?.owns(ev.task.id)) {
-      if (ev.type === 'task_ended') {
-        const key = taskEndKey(ev)
-        if (this.endedSeen.includes(key)) return
-        this.endedSeen.push(key)
-        if (this.endedSeen.length > ENDED_SEEN_MAX) this.endedSeen.splice(0, this.endedSeen.length - ENDED_SEEN_MAX)
-        this.tracked.delete(ev.task.id)
-        this.trackedTypes.delete(ev.task.id)
+      if (ev.type === 'task_ended' && this.firstEnd(ev.task.id)) {
         this.persist()
         this.routine.taskEnded(ev.task)
       }
@@ -951,18 +880,13 @@ export class Agent {
     // are its own stay with it, and others come back here to be handled as usual
     if ((ev.type === 'task_ended' || ev.type === 'task_started') && !this.tracked.has(ev.task.id) && !this.endedSeen.includes(ev.task.id) && this.routine?.hold(ev)) return
     if (ev.type === 'task_ended') {
-      const key = taskEndKey(ev)
-      if (this.endedSeen.includes(key)) return // received again through resume or reconciliation
-      this.endedSeen.push(key)
-      if (this.endedSeen.length > ENDED_SEEN_MAX) this.endedSeen.splice(0, this.endedSeen.length - ENDED_SEEN_MAX)
-      this.tracked.delete(ev.task.id)
-      this.trackedTypes.delete(ev.task.id)
+      if (!this.firstEnd(ev.task.id)) return
       if (ev.task.state === 'failed') this.failureStreak++
       else if (ev.task.state === 'done') this.failureStreak = 0
     } else if (ev.type === 'task_started') {
       // After a restart only the ids of tracked tasks are remembered: fill in the type when one starts running (so
       // the talk line can be told which task is being waited on)
-      if (this.tracked.has(ev.task.id)) this.trackedTypes.set(ev.task.id, ev.task.type)
+      if (this.tracked.has(ev.task.id)) this.tracked.set(ev.task.id, ev.task.type)
     } else if (ev.type === 'spawned') {
       this.shared.online = true
       // The string of welcome messages the server sends on login is useless to the model, so remove it from the
@@ -975,8 +899,7 @@ export class Agent {
     } else if (ev.type === 'despawned') {
       this.shared.online = false
     } else if (ev.type === 'bot_message') {
-      this.shared.botMessages.push({ at: now, text: ev.text })
-      if (this.shared.botMessages.length > BOT_MESSAGES_KEPT) this.shared.botMessages.splice(0, this.shared.botMessages.length - BOT_MESSAGES_KEPT)
+      keepLast(this.shared.botMessages, BOT_MESSAGES_KEPT, { at: now, text: ev.text })
       // The echo of our own command (from either line): the tool result already has it, so it goes into neither the
       // log nor the background
       if (this.shared.commandsInFlight > 0) return
@@ -1011,22 +934,36 @@ export class Agent {
     // in
     if (isHumanInput(ev) || ev.type === 'told') {
       this.failureStreak = 0
-      if (ev.type === 'chat') this.shared.lastSpeaker = ev.player
-      else if (ev.type === 'whisper') this.shared.lastSpeaker = ev.from
+      this.shared.lastSpeaker = speakerIn(ev) ?? this.shared.lastSpeaker
       // Someone speaks during an API outage: no need to wait out the full backoff, but not earlier than
       // humanRetryGapMs after the last failure
-      if (this.llmFailures > 0) {
-        const earliest = this.lastFailureAt + this.timing.humanRetryGapMs
-        if (earliest < this.nextRetryAt) {
-          this.nextRetryAt = earliest
-          this.reschedule()
-        }
+      const earliest = this.lastFailureAt + this.timing.humanRetryGapMs
+      if (this.outage && earliest < this.outage.nextRetryAt) {
+        this.outage.nextRetryAt = earliest
+        this.reschedule()
       }
     }
     if (ev.type === 'hurt') this.lastHurtWake = now
     this.pending.push(ev)
     this.persist()
     this.schedule()
+  }
+
+  /** An event the program itself writes for the model. */
+  private notice(text: string, wake = true): AgentEvent {
+    return { type: 'notice', time: this.now(), wake, text }
+  }
+
+  /**
+   * A task ended: it is no longer tracked. False when that is no news. A task ends only once, so going by its id is
+   * enough; duplicates come from resumed streams overlapping the live one, reconciliation after a reconnect, and the
+   * body sending failed twice when a task fails right at the start.
+   */
+  private firstEnd(id: string): boolean {
+    if (this.endedSeen.includes(id)) return false
+    keepLast(this.endedSeen, ENDED_SEEN_MAX, id)
+    this.tracked.delete(id)
+    return true
   }
 
   /**
@@ -1036,33 +973,20 @@ export class Agent {
   async reconcileTasks(info: { epochChanged: boolean; firstContact?: boolean }): Promise<void> {
     const botName = this.deps.settings().botName
     if (info.epochChanged && !info.firstContact) {
-      this.pushBackground({
-        type: 'notice',
-        time: this.now(),
-        wake: false,
-        text: _('The game server restarted and the brain has reconnected. The body restarts the tasks that were unfinished before the restart from the beginning by itself: area tasks just carry on, but withdraw takes out another batch, and the load a haul was carrying stays on you.'),
-      })
+      this.pushBackground(this.notice(_('The game server restarted and the brain has reconnected. The body restarts the tasks that were unfinished before the restart from the beginning by itself: area tasks just carry on, but withdraw takes out another batch, and the load a haul was carrying stays on you.'), false))
     }
     if (this.tracked.size === 0) return
     try {
       const list = await this.deps.bridge.taskList(botName)
-      const live = new Set<string>()
-      if (list.active) live.add(list.active.id)
-      for (const t of list.queue ?? []) live.add(t.id)
-      for (const id of [...this.tracked]) {
+      const live = new Set([...(list.active ? [list.active] : []), ...(list.queue ?? [])].map((task) => task.id))
+      for (const id of [...this.tracked.keys()]) {
         if (live.has(id)) continue
         const ended = (list.recent ?? []).find((t) => t.id === id)
         if (ended && (ended.state === 'done' || ended.state === 'failed' || ended.state === 'canceled')) {
           this.handleEvent({ type: 'task_ended', time: ended.finishedAt ?? this.now(), task: ended })
         } else {
           this.tracked.delete(id)
-          this.trackedTypes.delete(id)
-          this.handleEvent({
-            type: 'notice',
-            time: this.now(),
-            wake: true,
-            text: _('Task {{id}} is no longer in the task list and its outcome is unknown (it may have ended while the connection was down). Look at the current situation with task_status and get_status first.', { id }),
-          })
+          this.handleEvent(this.notice(_('Task {{id}} is no longer in the task list and its outcome is unknown (it may have ended while the connection was down). Look at the current situation with task_status and get_status first.', { id })))
         }
       }
       this.persist()
@@ -1079,7 +1003,7 @@ export class Agent {
    * them again later (for example on resume) doesn't count either.
    */
   async ownCancel<T extends { ids?: string[]; replaced?: string[] }>(fn: () => Promise<T>): Promise<T> {
-    this.cancelStart()
+    this.cancelsInFlight++
     let ids: readonly string[] = []
     try {
       const result = await fn()
@@ -1090,23 +1014,13 @@ export class Agent {
     }
   }
 
-  private cancelStart(): void {
-    this.cancelsInFlight++
-  }
-
   private cancelEnd(ids: readonly string[]): void {
     this.cancelsInFlight = Math.max(0, this.cancelsInFlight - 1)
-    this.selfCanceled.push(...ids)
+    keepLast(this.selfCanceled, SELF_CANCELED_KEPT, ...ids)
     // Tasks the body's response lists as canceled are no longer "started by it and not finished" (the events have
     // usually arrived already; this is the fallback if they don't, since "it is still waiting for its own task" would
     // otherwise hold forever)
-    let dropped = false
-    for (const id of ids) {
-      dropped = this.tracked.delete(id) || dropped
-      this.trackedTypes.delete(id)
-    }
-    if (dropped) this.persist()
-    if (this.selfCanceled.length > SELF_CANCELED_KEPT) this.selfCanceled.splice(0, this.selfCanceled.length - SELF_CANCELED_KEPT)
+    if (ids.filter((id) => this.tracked.delete(id)).length > 0) this.persist()
   }
 
   /** The owner clicked "stop the routine" on the panel. Returns false when none is running. */
@@ -1116,82 +1030,57 @@ export class Agent {
 
   /** A routine ended: log it, wake the model, and show it the routine's outcome and log. */
   private routineEnded(view: RoutineView): void {
-    this.deps.links?.outside?.()
+    this.links.outside?.()
     const text = describeRoutine(view, this.now())
     const ended =
       view.status === 'done'
         ? _('Routine {{id}} ({{name}}) finished (tool calls: {{calls}}, tasks started: {{tasks}})', { id: view.id, name: view.name, calls: view.calls, tasks: view.actions })
         : _('Routine {{id}} ({{name}}) stopped: {{ending}}', { id: view.id, name: view.name, ending: view.endingText ?? view.ending ?? '' })
     this.log.add({ kind: view.status === 'done' ? 'info' : 'error', text: ended, detail: text, source: 'routine', runId: view.id, ...(view.run ? { run: view.run } : {}) })
-    if (this.quietRoutineEnd) {
-      // Stopped by the full stop: where it stopped is kept for the model to see later, without waking it for this
-      this.pushBackground({ type: 'notice', time: this.now(), wake: false, text: _('Your routine was still running when you were stopped, so it was stopped too (what it did is not undone; the task it was on was canceled):\n{{routine}}', { routine: text }) })
-      this.persist()
-      return
-    }
-    if (this.stopped) {
-      // The brain is shutting down: save this with the queued events and tell the model after the next start
-      this.pending.push({ type: 'notice', time: this.now(), wake: true, text: _('Your routine had not finished when the brain restarted, so it was stopped (what it did is not undone; the task it was on was canceled). Look at its log and the scene, then decide whether to start a new one:\n{{routine}}', { routine: text }) })
-      this.persist()
-      return
-    }
-    this.handleEvent({ type: 'notice', time: this.now(), wake: true, text: _('The routine you started has an outcome; read it and decide what to do next (what it did is not undone):\n{{routine}}', { routine: text }) })
+    this.deliver(
+      this.quietRoutineEnd
+        ? _('Your routine was still running when you were stopped, so it was stopped too (what it did is not undone; the task it was on was canceled):\n{{routine}}', { routine: text })
+        : this.stopped
+          ? _('Your routine had not finished when the brain restarted, so it was stopped (what it did is not undone; the task it was on was canceled). Look at its log and the scene, then decide whether to start a new one:\n{{routine}}', { routine: text })
+          : _('The routine you started has an outcome; read it and decide what to do next (what it did is not undone):\n{{routine}}', { routine: text }),
+      this.quietRoutineEnd,
+    )
   }
 
   /**
-   * A tool called inside a run_program program: only lookup tools are allowed, by the same path as when the model
-   * calls one.
-   * Each call goes into that program's own run record (run-log.ts): the conversation log gets one summary plus the
-   * calls that failed, not two entries per call.
+   * Tells the model how something it had left going ended. quiet: the full stop stopped it, so this is kept as
+   * background for the model to see later, without waking it.
    */
-  private async queryFromProgram(name: string, input: unknown, signal?: AbortSignal): Promise<ProgramToolResult> {
-    const record = this.programRun
-    const n = ++this.programCalls
-    const since = this.now()
-    record?.waiting(name, input)
-    let out: ProgramToolResult
-    // A work line program may also report to the talk line as it goes: that changes nothing in the game
-    if (!QUERY_TOOLS.includes(name) && !(name === 'report' && this.line === 'work')) {
-      // Lists the current names; old names that were merged away can still be called, they just aren't mentioned
-      const lookups = QUERY_TOOLS.filter((query) => !LEGACY_TOOLS.some((old) => old.name === query))
-      const act = this.line === 'talk' ? 'Acting is the worker line\'s: hand the job over with tell_worker.' : 'To act, start the program with start_routine.'
-      out = { ok: false, text: noSuchToolInProgram(name) ?? `${name} cannot be called from run_program: a program there can only look things up (${lookups.join(', ')})${this.line === 'work' ? ' and report to the talk line (report)' : ''}. ${act}` }
-    } else {
-      const res = await runTool(this.deps.tools, this.toolContext(this.deps.settings().botName, false, signal), name, input, { maxResultChars: this.limits().toolResultMaxChars })
-      out = { ok: res.isError !== true, text: res.content, ...(res.data !== undefined ? { data: res.data } : {}) }
-    }
-    record?.call({ n, tool: name, input, ok: out.ok, text: out.text, ms: this.now() - since })
-    return out
+  private deliver(text: string, quiet: boolean): void {
+    const ev = this.notice(text, !quiet)
+    if (!quiet && !this.stopped) return this.handleEvent(ev)
+    if (quiet) this.pushBackground(ev)
+    // The brain is shutting down: saved with the queued events, told after the next start
+    else this.pending.push(ev)
+    this.persist()
   }
 
   /** The model config changed: reset the API outage backoff and try again right away. */
   notifyConfigChanged(): void {
-    if (this.llmFailures > 0) {
-      this.nextRetryAt = 0
+    if (this.outage) {
+      this.outage.nextRetryAt = 0
       this.reschedule()
     }
   }
 
   status(): AgentStatus {
-    const s: AgentStatus = {
+    return {
       busy: this.running,
       pending: this.pending.length,
       background: this.background.length,
       botOnline: this.shared.online,
-      trackedTasks: [...this.tracked],
+      trackedTasks: [...this.tracked.keys()],
+      ...defined({ lastCall: this.lastCall, routine: this.routine?.view(), outage: this.outageNow() }),
     }
-    if (this.lastCall) s.lastCall = this.lastCall
-    const routine = this.routine?.view()
-    if (routine) s.routine = routine
-    if (this.llmFailures > 0) {
-      s.outage = {
-        failures: this.llmFailures,
-        since: this.outageSince,
-        nextRetryAt: this.nextRetryAt,
-        lastError: this.lastFailureText,
-      }
-    }
-    return s
+  }
+
+  private outageNow(): Outage | undefined {
+    return this.outage && { ...this.outage }
   }
 
   /**
@@ -1199,25 +1088,17 @@ export class Agent {
    * by who is doing what).
    */
   state(): AgentState {
-    const model: ModelState = { state: 'idle' }
-    if (this.thinking) {
-      model.state = 'thinking'
-      model.since = this.thinking.since
-      model.purpose = this.thinking.purpose
-      if (this.thinking.turn !== undefined) model.turn = this.thinking.turn
-      if (this.thinking.step !== undefined) model.step = this.thinking.step
-    } else if (this.turnNow) {
-      model.state = 'tools'
-      model.turn = this.turnNow.id
-      model.step = this.turnNow.steps
-    } else if (this.llmFailures > 0) {
-      model.state = 'outage'
+    const model: ModelState = {
+      ...(this.thinking
+        ? { state: 'thinking', ...this.thinking }
+        : this.turnNow
+          ? { state: 'tools', turn: this.turnNow.id, step: this.turnNow.steps }
+          : { state: this.outage ? 'outage' : 'idle' }),
+      ...defined({ outage: this.outageNow(), lastCall: this.lastCall }),
     }
-    if (this.llmFailures > 0) model.outage = { failures: this.llmFailures, since: this.outageSince, nextRetryAt: this.nextRetryAt, lastError: this.lastFailureText }
-    if (this.lastCall) model.lastCall = this.lastCall
     const writing = this.bg?.result === undefined ? this.bg?.writing : undefined
-    const compacting = writing ? { ...writing, ...(this.bg?.waited === true ? { waiting: true as const } : {}) } : undefined
-    return { agent: this.line, model, turn: this.turnNow ? { ...this.turnNow } : null, pending: this.pending.length, botOnline: this.shared.online, ...(compacting ? { compacting } : {}) }
+    const compacting = writing && { ...writing, ...(this.bg?.waited === true ? { waiting: true as const } : {}) }
+    return { agent: this.line, model, turn: this.turnNow ? { ...this.turnNow } : null, pending: this.pending.length, botOnline: this.shared.online, ...defined({ compacting }) }
   }
 
   /**
@@ -1225,10 +1106,14 @@ export class Agent {
    * about the work line in the talk line's state).
    */
   peek(): LinePeek {
-    const routine = this.routine?.view()
-    const own = [...this.tracked].filter((id) => !(this.routine?.owns(id) ?? false))
-    const taskTypes = Object.fromEntries(own.flatMap((id) => (this.trackedTypes.has(id) ? [[id, this.trackedTypes.get(id)!]] : [])))
-    return { state: this.state(), steps: [...this.turnSteps], ...(this.lastTurn ? { lastTurn: this.lastTurn } : {}), ...(routine ? { routine } : {}), trackedTasks: own, taskTypes }
+    const own = this.ownTasks()
+    const taskTypes = Object.fromEntries(own.filter((task): task is [string, string] => task[1] !== undefined))
+    return { state: this.state(), steps: [...this.turnSteps], ...defined({ lastTurn: this.lastTurn, routine: this.routine?.view() }), trackedTasks: own.map(([id]) => id), taskTypes }
+  }
+
+  /** The tasks it started directly and hasn't seen end, with their types; a routine's own are not among them. */
+  private ownTasks(): [id: string, type: string | undefined][] {
+    return [...this.tracked].filter(([id]) => !this.routine?.owns(id))
   }
 
   /**
@@ -1257,8 +1142,6 @@ export class Agent {
       settled = new Promise<void>((resolve) => this.turnWaiters.push(resolve))
     }
     const routineNow = this.routine?.isRunning() ? this.routine.view() : undefined
-    const routineId = routineNow?.id
-    const routineTask = routineNow?.current?.taskId
     this.quietRoutineEnd = true
     try {
       this.routine?.stop('everything was stopped (stop_work)', _('stopped along with everything else'))
@@ -1270,7 +1153,7 @@ export class Agent {
     this.pushBackground(note)
     this.persist()
     this.notifyIdle()
-    return { ...(turn ? { turn } : {}), toolRunning, dropped: dropped.length + unseen, ...(routineId !== undefined ? { routine: routineId } : {}), ...(routineTask !== undefined ? { routineTask } : {}), settled }
+    return { toolRunning, dropped: dropped.length + unseen, settled, ...defined({ turn, routine: routineNow?.id, routineTask: routineNow?.current?.taskId }) }
   }
 
   /** Whether this line waits for something a tool left going in the background. */
@@ -1293,20 +1176,9 @@ export class Agent {
           const entry = this.awaited.get(key)
           if (!entry) return
           this.awaited.delete(key)
-          this.deps.links?.outside?.()
+          this.links.outside?.()
           this.log.add({ kind: 'info', text: firstLine(outcome, 160), detail: outcome })
-          const ev: AgentEvent = { type: 'notice', time: this.now(), wake: !entry.quiet, text: outcome }
-          if (entry.quiet) {
-            // Stopped by the full stop since: the outcome is there for the model to see later, without waking it
-            this.pushBackground(ev)
-            this.persist()
-          } else if (this.stopped) {
-            // The brain is shutting down: saved with the queued events, told after the next start
-            this.pending.push(ev)
-            this.persist()
-          } else {
-            this.handleEvent(ev)
-          }
+          this.deliver(outcome, entry.quiet)
         }
       },
     }
@@ -1334,7 +1206,7 @@ export class Agent {
   /** Takes over unhandled events moved from elsewhere (treated like those left from before a restart). */
   adoptPending(events: readonly AgentEvent[]): void {
     if (events.length === 0) return
-    if (this.pending.length === 0) this.pending.push({ type: 'notice', time: this.now(), wake: true, text: t(RESTART_NOTE) })
+    if (this.pending.length === 0) this.pending.push(this.notice(t(RESTART_NOTE)))
     this.pending.push(...events)
     this.persist()
     this.schedule()
@@ -1357,7 +1229,7 @@ export class Agent {
   // ── Scheduling ──
 
   private now(): number {
-    return this.deps.now ? this.deps.now() : Date.now()
+    return this.deps.now?.() ?? Date.now()
   }
 
   private isIdle(): boolean {
@@ -1374,7 +1246,7 @@ export class Agent {
   private schedule(): void {
     if (this.stopped || this.running || this.timer !== undefined || this.pending.length === 0) return
     const now = this.now()
-    let wait = Math.max(this.timing.debounceMs, this.nextRetryAt - now)
+    let wait = Math.max(this.timing.debounceMs, (this.outage?.nextRetryAt ?? 0) - now)
     // It just died: decide after the body has respawned, so the state snapshot has the position and health after the
     // respawn
     for (const ev of this.pending) {
@@ -1426,7 +1298,7 @@ export class Agent {
       this.notifyIdle()
       const ended = this.turnEnded
       this.turnEnded = undefined
-      if (ended) this.deps.links?.ended?.(ended)
+      if (ended) this.links.ended?.(ended)
     }
   }
 
@@ -1439,7 +1311,7 @@ export class Agent {
     const background = this.background.splice(0)
     this.inFlight = triggers
     const talk = this.line === 'talk'
-    const links = this.deps.links
+    const links = this.links
     // Whether someone was speaking to it at the start of this turn (whether the talk line should say so when the
     // model is unavailable), and whether that person is in the game (whether to say it in the game)
     const humanTriggered = triggers.some(isHumanInput)
@@ -1462,8 +1334,8 @@ export class Agent {
 
     // A turn uses the same model from start to finish: a switch made on the panel midway takes effect next turn
     const llm = this.deps.llm()
-    const modelName = this.deps.modelName?.()
-    const canSee = this.deps.canSeeImages?.() === true
+    const modelName = this.deps.modelName()
+    const canSee = this.deps.canSeeImages()
     if (!llm) {
       this.log.add({ kind: 'error', text: _('{{line}} has no model service available yet, so these events cannot be handled. Add one and select it in the "Models" section of the panel\'s "Settings" page.', { line: t(LINE_SUBJECT[this.line]) }) })
       if (!talk || humanTriggered) {
@@ -1500,7 +1372,7 @@ export class Agent {
     // other events in the batch are handled as usual.
     for (let i = triggers.length - 1; i >= 0; i--) {
       const ev = triggers[i]!
-      if (ev.type === 'todo' && (!snapshot.bodyIdle || this.tracked.size > 0 || this.routine?.isRunning() || this.awaited.size > 0 || !links?.todoCurrent?.(ev))) triggers.splice(i, 1)
+      if (ev.type === 'todo' && (!snapshot.bodyIdle || this.tracked.size > 0 || this.routine?.isRunning() || this.awaited.size > 0 || !links.todoCurrent?.(ev))) triggers.splice(i, 1)
     }
     if (triggers.length === 0) {
       giveBack()
@@ -1514,16 +1386,16 @@ export class Agent {
     const manualLine = manualStatusLine(manuals, manualsInContext(this.priorMessages(), manuals), this.line)
     // The talk line sees what the work line is doing in every turn, so it can answer "what are you doing" without
     // calling a tool
-    const workerLine = talk ? await links?.workerLine?.(startedAt) : undefined
+    const workerLine = talk ? await links.workerLine?.(startedAt) : undefined
     const plansLine = await savedPlansLine(this.deps.planner?.store)
-    const helperLines = talk ? undefined : links?.helperLines?.(startedAt)
-    const stateText = [snapshot.text, talk ? this.listenLine(startedAt) : undefined, workerLine, helperLines, links?.squad?.stateText(), plansLine, manualLine].filter((part) => part !== undefined && part.length > 0).join('\n')
+    const helperLines = talk ? undefined : links.helperLines?.(startedAt)
+    const stateText = [snapshot.text, talk ? this.listenLine(startedAt) : undefined, workerLine, helperLines, links.squad?.stateText(), plansLine, manualLine].filter((part) => part !== undefined && part.length > 0).join('\n')
     // Talk line: in the first turn after the upgrade, the background tells it that written text is no longer spoken
     // in the game (only once, see textNotSaidTold)
     const worldNote = this.deps.takeWorldNote?.()
     const shownBackground: AgentEvent[] = [
-      ...(worldNote !== undefined ? [{ type: 'notice' as const, time: startedAt, wake: false, text: worldNote }] : []),
-      ...(talk && !this.textNotSaidTold ? [{ type: 'notice' as const, time: startedAt, wake: false, text: t(TEXT_NOT_SAID_NOTE) }] : []),
+      ...(worldNote !== undefined ? [this.notice(worldNote, false)] : []),
+      ...(talk && !this.textNotSaidTold ? [this.notice(t(TEXT_NOT_SAID_NOTE), false)] : []),
       ...background,
     ]
     // Talk line: the last sentence of the message states who spoke to it in this turn, where, and who can see the
@@ -1537,11 +1409,14 @@ export class Agent {
       owners: settings.owners,
       memory: this.deps.memory.lines(),
       manuals,
-      ...(this.deps.packdata?.guide ? { guide: { pages: this.deps.packdata.guide.size } } : {}),
-      ...(settings.environment ? { environment: settings.environment } : {}),
-      ...(this.deps.methods ? { methods: this.deps.methods.list() } : {}),
-      ...(settings.lineSteps ? { steps: settings.lineSteps } : {}),
-      ...(links?.squad ? { squad: links.squad.role, ...(settings.job ? { job: settings.job } : {}) } : {}),
+      ...defined({
+        guide: this.deps.packdata?.guide && { pages: this.deps.packdata.guide.size },
+        environment: settings.environment,
+        methods: this.deps.methods?.list(),
+        steps: settings.lineSteps,
+        squad: links.squad?.role,
+        job: links.squad && (settings.job || undefined),
+      }),
     })
     const userText = composeTurnMessage(triggers, shownBackground, stateText, startedAt, talk ? talkClosing(triggers) : undefined, changes)
     const turnMessages: Message[] = [{ role: 'user', content: [{ type: 'text', text: userText }] }]
@@ -1558,7 +1433,7 @@ export class Agent {
     })
     this.turnTrace = { turn: turnId, instruction: triggers.map((e) => eventLine(e, startedAt)).join('\n'), calls: [], tasks: new Map() }
     this.turnNow = { id: turnId, startedAt, steps: 0, maxSteps: settings.maxSteps, about: triggers[0] ? eventHeadline(triggers[0], ABOUT_CHARS) : '' }
-    for (const ev of triggers) if (ev.type === 'task_ended' || ev.type === 'task_started') this.traceTask(ev.task)
+    this.traceTasks(triggers)
 
     // The tool list depends on the line and on this turn's model: tools that show images go only to models that can
     // see them; library functions aren't in the list but in the index after run_program's description
@@ -1612,7 +1487,7 @@ export class Agent {
       this.unseenArrivals = events.length
       this.turnSaid.push(...events.filter(isHumanInput))
       if (this.turnTrace) this.turnTrace.instruction += `\n${events.map((e) => eventLine(e, this.now())).join('\n')}`
-      for (const ev of events) if (ev.type === 'task_ended' || ev.type === 'task_started') this.traceTask(ev.task)
+      this.traceTasks(events)
       const passed =
         events.length === 1
           ? _('1 event that arrived during this step was passed to the model after the tool results (it counts as part of this turn; no new turn is started).')
@@ -1715,12 +1590,7 @@ export class Agent {
           this.log.add({ kind: 'error', turn: turnId, text: _("This turn's own content is larger than the model's context, so the turn was given up.") })
         } else {
           saveTurn()
-          this.pending.unshift({
-            type: 'notice',
-            time: this.now(),
-            wake: true,
-            text: _('The last turn broke off partway through on a model interface error. Look at the current state and the tasks first, then decide whether to carry on.'),
-          })
+          this.pending.unshift(this.notice(_('The last turn broke off partway through on a model interface error. Look at the current state and the tasks first, then decide whether to carry on.')))
         }
         return
       }
@@ -1751,75 +1621,15 @@ export class Agent {
 
       const results: UserPart[] = []
       for (const made of calls) {
-        // A call through use_tool is logged, judged and traced as the call it stands for, with the input as it is run
-        const actual = made.invalid ? made : callAsRun(this.deps.tools, made.name, made.input)
-        const call = { ...made, name: actual.name, input: actual.input }
-        // Panel log: when it fits on one line, no "details" are attached
-        const argsLine = compactJson(call.invalid ? call.invalid.raw : call.input, 160)
-        const callEntry: ActivityInput = { kind: 'tool_call', turn: turnId, step: steps, source: 'model', who: call.name, text: argsLine }
-        if (call.invalid) callEntry.detail = call.invalid.raw
-        else if (argsLine.endsWith('…')) callEntry.detail = JSON.stringify(call.input, null, 2)
-        this.log.add(callEntry)
-        let res: ToolResult
-        if (signal.aborted) {
-          res = { content: this.halting ? NOT_RUN_HALTED : NOT_RUN_SHUTDOWN, isError: true }
-        } else if (closing && !speaking.includes(call.name)) {
-          res = { content: closingRefusal(speaking), isError: true }
-        } else if (result.stopReason === 'max_tokens') {
-          res = {
-            content:
-              'Not executed: your reply was cut off by the output length limit, so these arguments may be incomplete. Call the tool again with shorter arguments.',
-            isError: true,
-          }
-        } else if (call.invalid) {
-          res = {
-            content: `Not executed: the arguments were not valid JSON (${call.invalid.reason}). You sent: ${clip(call.invalid.raw, 300)}\nCall the tool again with valid JSON arguments.`,
-            isError: true,
-          }
-        } else {
-          // runTool also finds names that aren't in the list (library functions, old names merged away, image tools
-          // when it can't see images) and runs them as usual; the other line's business (the talk line calling
-          // something that moves the body, the work line calling something that speaks to players) isn't run, and the
-          // result says whose it is
-          this.toolRunning = true
-          try {
-            res = await runTool(this.deps.tools, ctx, call.name, call.input, { maxResultChars: this.limits(settings).toolResultMaxChars })
-          } finally {
-            this.toolRunning = false
-          }
-        }
-        if (call.name === 'todo' && !res.isError) this.shown.sawTodo(res.content, this.deps.todo?.list() ?? [], this.now())
-        this.turnTrace.calls.push({
-          tool: call.name,
-          input: compactJson(call.invalid ? call.invalid.raw : call.input, TRACE_INPUT_CHARS),
-          result: res.content.slice(0, TRACE_RESULT_CHARS),
-          ...(res.isError ? { isError: true } : {}),
+        const call = callMeant(this.deps.tools, made)
+        const refused = signal.aborted ? (this.halting ? NOT_RUN_HALTED : NOT_RUN_SHUTDOWN) : closing && !speaking.includes(call.name) ? closingRefusal(speaking) : undefined
+        this.toolRunning = refused === undefined
+        const { res, part } = await runToolCall(call, { log: this.log, where: { turn: turnId, step: steps }, tools: this.deps.tools, ctx, cutOff: result.stopReason === 'max_tokens', pictures: this.deps.pictures }, refused).finally(() => {
+          this.toolRunning = false
         })
-        if (this.turnTrace.calls.length > TRACE_CALLS_KEPT) this.turnTrace.calls.shift()
-        this.turnSteps.push({ step: steps, tool: call.name, input: compactJson(call.invalid ? call.invalid.raw : call.input, 200), result: res.content.slice(0, PEEK_RESULT_CHARS), ...(res.isError ? { isError: true } : {}) })
-        if (this.turnSteps.length > PEEK_STEPS_KEPT) this.turnSteps.shift()
-        const entry: ActivityInput = { kind: 'tool_result', turn: turnId, step: steps, source: 'model', who: call.name, text: firstLine(res.content, 160) }
-        if (entry.text !== res.content) entry.detail = res.content
-        if (res.isError) entry.isError = true
-        const images = res.images ?? []
-        // Keep a copy of the image for the panel (the owner can see it even when the model can't)
-        if (images.length > 0 && this.deps.pictures) {
-          try {
-            entry.pictures = images.map((image) => this.deps.pictures!.save(image.data, image.blocks, image.mediaType))
-            const scenes = entry.pictures.filter((_, n) => images[n]!.blocks !== undefined)
-            if (scenes.length > 0) entry.scenes = scenes
-          } catch (e) {
-            this.log.add({ kind: 'error', turn: turnId, text: _('The picture in the tool result could not be saved (the panel cannot show it): {{error}}', { error: errorText(e) }) })
-          }
-        }
-        this.log.add(entry)
-        const part: ToolResultPart = res.isError
-          ? { type: 'tool_result', toolCallId: call.id, content: res.content, isError: true }
-          : { type: 'tool_result', toolCallId: call.id, content: res.content }
-        if (res.toolReferences && res.toolReferences.length > 0) part.toolReferences = res.toolReferences
-        // Images go only to models that can see them; they stay with this turn only and are replaced by a placeholder
-        // sentence when stored in the history
-        if (canSee && images.length > 0) part.images = images.map((image) => ({ label: image.label, mediaType: image.mediaType, data: image.data.toString('base64') }))
+        if (call.name === 'todo' && !res.isError) this.shown.sawTodo(res.content, this.deps.todo?.list() ?? [], this.now())
+        keepLast(this.turnTrace.calls, TRACE_CALLS_KEPT, callBrief(call, res))
+        keepLast(this.turnSteps, PEEK_STEPS_KEPT, { step: steps, ...callBrief(call, res, PEEK_INPUT_CHARS, PEEK_RESULT_CHARS) })
         results.push(part)
       }
       turnMessages.push({ role: 'user', content: results })
@@ -1860,8 +1670,8 @@ export class Agent {
     // A listen is spent once a turn that player's words woke has ended: they were heard. One it set in this very turn
     // (it asked them something again) stays.
     for (const ev of triggers) {
-      const name = ev.type === 'chat' ? ev.player.toLowerCase() : ev.type === 'whisper' ? ev.from.toLowerCase() : undefined
-      if (name !== undefined && this.listens.get(name) !== undefined && this.listens.get(name)!.turn !== turnId) this.listens.delete(name)
+      const name = speakerIn(ev)?.toLowerCase()
+      if (name !== undefined && this.listens.get(name)?.turn !== turnId) this.listens.delete(name)
     }
 
     // Whether the wrap-up step was made (there is none when today's usage hits its limit right after the step limit)
@@ -1893,11 +1703,10 @@ export class Agent {
     // back to urge it on, and the two lines would wake each other endlessly.
     if (!talk) {
       if (hitLimit) {
-        links?.toTalk?.('trouble', this.limitReport(settings.maxSteps, closed, finalText, lastText), { turn: turnId, step: steps })
+        links.toTalk?.('trouble', this.limitReport(settings.maxSteps, closed, finalText, lastText), { turn: turnId, step: steps })
       } else if (finalText.length > 0) {
         const waiting = this.stillGoing()
-        if (waiting !== undefined) links?.toTalk?.('progress', finalText, { turn: turnId, step: steps }, waiting)
-        else links?.toTalk?.('result', finalText, { turn: turnId, step: steps })
+        links.toTalk?.(waiting !== undefined ? 'progress' : 'result', finalText, { turn: turnId, step: steps }, waiting)
       }
       // The layer above is told only after this turn's wrap-up (history compaction) is done too and the line is
       // really idle (the finally of startTurn)
@@ -1938,12 +1747,9 @@ export class Agent {
   private stillGoing(): string | undefined {
     const parts: string[] = []
     const routine = this.routine?.isRunning() ? this.routine.view() : undefined
-    const own = [...this.tracked].filter((id) => !(this.routine?.owns(id) ?? false))
+    const own = this.ownTasks()
     if (own.length > 0) {
-      const tasks = own.map((id) => {
-        const type = this.trackedTypes.get(id)
-        return type !== undefined ? _('{{id}} ({{type}})', { id, type }) : id
-      }).join(_(', '))
+      const tasks = own.map(([id, type]) => (type !== undefined ? _('{{id}} ({{type}})', { id, type }) : id)).join(_(', '))
       parts.push(own.length === 1 ? _('waiting for the task it started to end: {{tasks}}', { tasks }) : _('waiting for the tasks it started to end: {{tasks}}', { tasks }))
     }
     if (routine) parts.push(_('its routine {{id}} ({{name}}) is running in the background', { id: routine.id, name: routine.name }))
@@ -1960,7 +1766,7 @@ export class Agent {
    * same time).
    */
   private compactor(llm: LlmClient, turn?: number, background = false): LlmClient {
-    return { generate: (req) => this.callModel(llm, req, { purpose: 'compact', ...(turn !== undefined ? { turn } : {}), ...(background ? { background } : {}) }) }
+    return { generate: (req) => this.callModel(llm, req, { purpose: 'compact', turn, background }) }
   }
 
   private priorMessages(): Message[] {
@@ -1973,95 +1779,47 @@ export class Agent {
   }
 
   /**
-   * Makes one model call. Each is one model_call entry in the conversation log: recorded when thinking starts (the
-   * panel shows "thinking, step N") and changed in place to the outcome when it returns or fails (time, tokens, cache
-   * hits, how it ended).
+   * Makes one model call. A background one (a handoff note) is only logged and leaves this line's record of what it is
+   * doing alone: the line is running its own turn at the same time.
    */
-  private async callModel(llm: LlmClient, req: GenerateRequest, at: { purpose: 'turn' | 'compact'; turn?: number; step?: number; background?: boolean; final?: boolean }): Promise<GenerateResult> {
-    const started = performance.now()
+  private async callModel(llm: LlmClient, req: GenerateRequest, at: { purpose: 'turn' | 'compact'; turn?: number | undefined; step?: number; background?: boolean; final?: boolean }): Promise<GenerateResult> {
+    const own = !at.background
+    const { purpose, turn, step } = at
     const startedAt = this.now()
-    // A call that writes the handoff note in the background is only logged and leaves these fields of the line alone
-    // (the line is running its own turn at the same time)
-    const own = at.background !== true
-    const where = { ...(at.turn !== undefined ? { turn: at.turn } : {}), ...(at.step !== undefined ? { step: at.step } : {}) }
-    const begun: ActivityModelCall = { state: 'thinking', purpose: at.purpose, startedAt, ...(at.step !== undefined ? { step: at.step } : {}), ...(at.final ? { final: true as const } : {}) }
-    const entry = this.log.add({ kind: 'model_call', ...where, text: modelCallText(begun), call: begun })
-    if (own) this.thinking = { ...where, since: startedAt, purpose: at.purpose }
-    const settle = (end: Partial<ActivityModelCall>): void => {
-      if (own) this.thinking = undefined
-      const call: ActivityModelCall = { ...begun, ...end, ms: Math.round(performance.now() - started) }
-      const patch = { text: modelCallText(call), call, ...(call.state === 'failed' ? { isError: true } : {}) }
-      // The entry has already scrolled out of memory (unlikely: a call takes only tens of seconds): log another one,
-      // since the result must not be lost
-      if (!this.log.update(entry.id, patch, { persist: true })) this.log.add({ kind: 'model_call', ...where, ...patch })
-    }
-    try {
-      const result = await llm.generate(req)
-      const asked = result.message.content.filter((p) => p.type === 'tool_call').length
-      if (result.inputTransformations && result.inputTransformations.length > 0) {
-        this.log.add({
-          kind: 'info',
-          ...where,
-          text: inputTransformationsText(result.inputTransformations),
-          detail: JSON.stringify(result.inputTransformations, null, 2),
-        })
-      }
-      settle({
-        state: 'done',
-        model: result.model,
-        inputTokens: result.usage.inputTokens,
-        outputTokens: result.usage.outputTokens,
-        ...(result.usage.cacheReadTokens !== undefined ? { cacheReadTokens: result.usage.cacheReadTokens } : {}),
-        ...(result.usage.cacheWriteTokens !== undefined ? { cacheWriteTokens: result.usage.cacheWriteTokens } : {}),
-        // Truncation is reported first (the tools it asked for don't run in that case); if there are tool calls, it
-        // is asking for tools, whatever the API names the stop reason
-        stop: result.stopReason === 'max_tokens' ? 'truncated' : asked > 0 || result.stopReason === 'tool_use' ? 'tool_calls' : result.stopReason === 'end' ? 'end' : 'other',
-        toolCalls: asked,
-      })
-      if (!own) return result
-      this.lastCall = {
-        time: this.now(),
-        ok: true,
-        durationMs: Math.round(performance.now() - started),
-        model: result.model,
-        inputTokens: result.usage.inputTokens,
-        outputTokens: result.usage.outputTokens,
-        ...(result.usage.cacheReadTokens !== undefined ? { cacheReadTokens: result.usage.cacheReadTokens } : {}),
-      }
-      // A call within a turn: record the input tokens the API reported and the character estimate of the same
-      // request, to calibrate the measure of context size.
-      // Requests with images don't count (images are charged per image, unrelated to characters); compaction calls
-      // don't send this line's context, so they don't count either.
-      if (at.purpose === 'turn' && !req.messages.some((m) => m.role === 'user' && m.content.some((p) => p.type === 'image' || (p.type === 'tool_result' && (p.images?.length ?? 0) > 0)))) {
-        const overheadEstimate = estimateTokens(req.system) + estimateTokens(req.tools)
-        this.gauge = { inputTokens: result.usage.inputTokens, requestEstimate: overheadEstimate + estimateTokens(req.messages), overheadEstimate }
-      }
-      if (this.llmFailures > 0) {
-        this.log.add({ kind: 'info', text: _('The model interface is back; carrying on.') })
-        this.llmFailures = 0
-        this.nextRetryAt = 0
-        this.outageAnnounced = false
-      }
-      return result
-    } catch (e) {
-      const kind = e instanceof LlmError ? e.kind : 'unknown'
-      // Interrupted by a halt (stop everything) is not an error: record it as halted. An abort because the brain
-      // process is stopping is still recorded as aborted
+    if (own) this.thinking = { ...defined({ turn, step }), since: startedAt, purpose }
+    const result = await callModel(llm, req, { state: 'thinking', purpose, startedAt, ...defined({ step }), ...(at.final ? { final: true } : {}) }, {
+      log: this.log,
+      turn,
+      settled: (call) => {
+        if (!own) return
+        this.thinking = undefined
+        if (call.state === 'halted' || call.errorKind === 'aborted') return
+        const { ms = 0, model, inputTokens, outputTokens, cacheReadTokens, errorKind, error } = call
+        this.lastCall = { time: this.now(), ok: call.state === 'done', durationMs: ms, ...defined({ model, inputTokens, outputTokens, cacheReadTokens, errorKind, error }) }
+      },
       // A halt doesn't affect a background call; that is aborted in only two cases: the brain is stopping, or the
       // model said the context is too long and compaction moved in place
-      if (kind === 'aborted' && this.halting && own) settle({ state: 'halted', stop: 'halted' })
-      else settle({ state: 'failed', stop: 'error', errorKind: kind, error: kind === 'aborted' ? (own ? _('The brain is stopping, so this call was aborted') : _('The handoff note being written in the background was stopped (the brain is stopping, or the model said the context was too long and it switched to compacting in place)')) : errorText(e) })
-      if (kind !== 'aborted' && own) {
-        this.lastCall = {
-          time: this.now(),
-          ok: false,
-          durationMs: Math.round(performance.now() - started),
-          errorKind: kind,
-          error: errorText(e),
-        }
-      }
-      throw e
+      aborted: () =>
+        !own
+          ? _('The handoff note being written in the background was stopped (the brain is stopping, or the model said the context was too long and it switched to compacting in place)')
+          : this.halting
+            ? undefined
+            : _('The brain is stopping, so this call was aborted'),
+    })
+    if (!own) return result
+    // A call within a turn: record the input tokens the API reported and the character estimate of the same request,
+    // to calibrate the measure of context size.
+    // Requests with images don't count (images are charged per image, unrelated to characters); compaction calls don't
+    // send this line's context, so they don't count either.
+    if (purpose === 'turn' && !req.messages.some((m) => m.role === 'user' && m.content.some((p) => p.type === 'image' || (p.type === 'tool_result' && (p.images?.length ?? 0) > 0)))) {
+      const overheadEstimate = estimateTokens(req.system) + estimateTokens(req.tools)
+      this.gauge = { inputTokens: result.usage.inputTokens, requestEstimate: overheadEstimate + estimateTokens(req.messages), overheadEstimate }
     }
+    if (this.outage) {
+      this.log.add({ kind: 'info', text: _('The model interface is back; carrying on.') })
+      this.outage = undefined
+    }
+    return result
   }
 
   /**
@@ -2070,15 +1828,12 @@ export class Agent {
    */
   private async onModelFailure(e: LlmError, inGame: boolean): Promise<void> {
     const now = this.now()
-    this.llmFailures++
-    if (this.llmFailures === 1) this.outageSince = now
+    const error = llmErrorText(e)
+    const failures = (this.outage?.failures ?? 0) + 1
+    const delay = e.retryable ? backoff(this.timing.retryDelaysMs, failures, 60_000) : this.timing.nonRetryableDelayMs
+    const seconds = Math.round(delay / 1000)
     this.lastFailureAt = now
-    this.lastFailureText = `${e.kind}${e.status !== undefined ? ` (HTTP ${e.status})` : ''}: ${e.message}`
-    const delays = this.timing.retryDelaysMs
-    const delay = e.retryable
-      ? (delays[Math.min(this.llmFailures - 1, delays.length - 1)] ?? 60_000)
-      : this.timing.nonRetryableDelayMs
-    this.nextRetryAt = now + delay
+    this.outage = { failures, since: this.outage?.since ?? now, nextRetryAt: now + delay, lastError: error }
     const advice =
       e.kind === 'auth'
         ? _('Check the API key on the panel.')
@@ -2087,17 +1842,16 @@ export class Agent {
           : ''
     this.log.add({
       kind: 'error',
-      text: sentences(_('The model call failed: {{error}}. Trying again in {{seconds}} s, or right away if the model settings change.', { error: this.lastFailureText, seconds: Math.round(delay / 1000) }), advice),
+      text: sentences(_('The model call failed: {{error}}. Trying again in {{seconds}} s, or right away if the model settings change.', { error, seconds }), advice),
     })
-    if (!this.outageAnnounced) {
-      this.outageAnnounced = true
+    if (failures === 1) {
       await this.trouble(
         'model_down',
         inGame,
         e.retryable ? _("I can't reach my model interface right now. I'll rest a bit and carry on when it's back.") : _('Something seems wrong with my model interface settings. Someone needs to take a look on the panel.'),
         e.retryable
-          ? _("The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; if it stays broken, someone needs to look at the panel.", { error: this.lastFailureText, seconds: Math.round(delay / 1000) })
-          : _("The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; retrying is unlikely to help with this kind of error, so someone needs to look at its model settings on the panel.", { error: this.lastFailureText, seconds: Math.round(delay / 1000) }),
+          ? _("The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; if it stays broken, someone needs to look at the panel.", { error, seconds })
+          : _("The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; retrying is unlikely to help with this kind of error, so someone needs to look at its model settings on the panel.", { error, seconds }),
       )
     }
   }
@@ -2117,7 +1871,7 @@ export class Agent {
     if (last !== undefined && now - last < this.timing.announceIntervalMs) return
     this.lastAnnounce.set(throttle, now)
     if (this.line === 'work') {
-      this.deps.links?.toTalk?.('trouble', toTalk, {})
+      this.links.toTalk?.('trouble', toTalk, {})
       return
     }
     const botName = this.deps.settings().botName
@@ -2159,11 +1913,20 @@ export class Agent {
     return this.limits().historyTokenThreshold
   }
 
-  private compactOptions(settings: AgentSettings): { threshold: number; talk: boolean; gauge: ContextGauge | undefined; textSaidBefore?: number; segmentChars?: number; outputTokens?: number } {
-    const limits = this.limits(settings)
+  private compactOptions(settings = this.deps.settings()): Pick<CompactOptions, 'threshold' | 'talk' | 'gauge' | 'textSaidBefore' | 'segmentChars' | 'outputTokens'> {
+    const { historyTokenThreshold: threshold, segmentChars, summaryOutputTokens: outputTokens } = this.limits(settings)
     // With no window set the two stay unset, and compaction uses its own defaults
-    const sized = settings.contextWindow !== undefined ? { segmentChars: limits.segmentChars, outputTokens: limits.summaryOutputTokens } : {}
-    return { threshold: limits.historyTokenThreshold, talk: this.line === 'talk', gauge: this.gauge, ...sized, ...(this.textNotSaidSince !== undefined ? { textSaidBefore: this.textNotSaidSince } : {}) }
+    const sized = settings.contextWindow !== undefined ? { segmentChars, outputTokens } : {}
+    return { threshold, talk: this.line === 'talk', gauge: this.gauge, textSaidBefore: this.textNotSaidSince, ...sized }
+  }
+
+  /** Compacts the history as it is now, puts the outcome in its place and logs it. */
+  private async replaceHistory(why: 'threshold' | 'overflow' | 'panel', opts: Pick<CompactOptions, 'llm' | 'signal' | 'mode'>, settings?: AgentSettings): Promise<CompactResult> {
+    const h = this.deps.history.get()
+    const res = await compactHistory(h.summary, h.turns, { ...this.compactOptions(settings), ...opts })
+    if (res.action !== 'nothing') this.deps.history.replace(res.summary, res.turns, res.folded)
+    this.logCompaction(res, why)
+    return res
   }
 
   /**
@@ -2218,15 +1981,12 @@ export class Agent {
    * starts no turn).
    */
   private async compactInPlace(llm: LlmClient, settings: AgentSettings, signal: AbortSignal, turnId: number): Promise<void> {
-    const h = this.deps.history.get()
-    const res = await compactHistory(h.summary, h.turns, { ...this.compactOptions(settings), llm: this.compactor(llm, turnId), signal })
-    if (res.action !== 'nothing') this.deps.history.replace(res.summary, res.turns, res.folded)
+    const res = await this.replaceHistory('threshold', { llm: this.compactor(llm, turnId), signal }, settings)
     // Written: the model is able to write it, so the backoff for background failures starts over
     if (res.action === 'summarized' && res.error === undefined) {
       this.bgFailures = 0
       this.bgRetryAt = 0
     }
-    this.logCompaction(res, 'threshold')
   }
 
   /**
@@ -2302,8 +2062,7 @@ export class Agent {
       // Not written (entirely, or the second half): wait a while before trying in the background again, rather than
       // retrying such an expensive call every turn
       this.bgFailures++
-      const delays = this.timing.backgroundRetryMs
-      const delay = delays[Math.min(this.bgFailures - 1, delays.length - 1)] ?? 0
+      const delay = backoff(this.timing.backgroundRetryMs, this.bgFailures, 0)
       this.bgRetryAt = this.now() + delay
       retryMin = Math.round(delay / 60_000)
     } else if (res.action === 'summarized') {
@@ -2311,7 +2070,7 @@ export class Agent {
       this.bgRetryAt = 0
     }
     if (res.action === 'nothing' || (res.error !== undefined && !res.folded)) {
-      if (res.error !== undefined) this.logCompaction(res, 'background', { ...(retryMin !== undefined ? { retryMin } : {}) })
+      if (res.error !== undefined) this.logCompaction(res, 'background', defined({ retryMin }))
       return false
     }
     const h = this.deps.history.get()
@@ -2319,7 +2078,7 @@ export class Agent {
     const before = this.contextTokens()
     this.deps.history.replace(res.summary, [...res.turns, ...newer], res.folded)
     this.logCompaction(res, 'background', {
-      ...(retryMin !== undefined ? { retryMin } : {}),
+      ...defined({ retryMin }),
       swapped: { waitedSec, ran: this.turnsStarted - job.turnsAtStart, newer, before, after: this.contextTokens() },
     })
     return true
@@ -2434,19 +2193,16 @@ export class Agent {
     }
     const h = this.deps.history.get()
     if (h.turns.length === 0 && h.summary.length === 0) return
-    const res = await compactHistory(h.summary, h.turns, { ...this.compactOptions(this.deps.settings()), llm, signal, mode: 'overflow' })
-    if (res.action !== 'nothing') {
-      this.deps.history.replace(res.summary, res.turns, res.folded)
-      this.logCompaction(res, 'overflow')
-    } else {
-      // Nothing can be moved (only the most recent stretch is left, with nothing in it to tidy): keeping it would
-      // only make the next request too long again, so drop it and leave a truthful sentence in the note
-      const first = h.turns[0]
-      const last = h.turns[h.turns.length - 1]
-      const note = first && last ? _('(Turns {{from}} to {{to}}, {{count}} in all, were dropped because the context was too long, and could not be written into a handoff note. The original record is still in the activity log.)', { from: first.id, to: last.id, count: h.turns.length }) : ''
-      this.deps.history.replace([h.summary.trim(), note].filter((x) => x.length > 0).join('\n'), [])
-      if (note) this.log.add({ kind: 'error', text: _('The model says the context is too long, and the history (turns {{from}}–{{to}}, {{count}} in all) cannot be compacted any further, so it was dropped (the activity log still has it).', { from: first!.id, to: last!.id, count: h.turns.length }) })
-    }
+    const res = await this.replaceHistory('overflow', { llm, signal, mode: 'overflow' })
+    if (res.action !== 'nothing') return
+    // Nothing can be moved (only the most recent stretch is left, with nothing in it to tidy): keeping it would only
+    // make the next request too long again, so drop it and leave a truthful sentence in the note
+    const first = h.turns[0]
+    const last = h.turns.at(-1)
+    const dropped = first && last && { from: first.id, to: last.id, count: h.turns.length }
+    const note = dropped ? _('(Turns {{from}} to {{to}}, {{count}} in all, were dropped because the context was too long, and could not be written into a handoff note. The original record is still in the activity log.)', dropped) : ''
+    this.deps.history.replace([h.summary.trim(), note].filter((x) => x.length > 0).join('\n'), [])
+    if (dropped) this.log.add({ kind: 'error', text: _('The model says the context is too long, and the history (turns {{from}}–{{to}}, {{count}} in all) cannot be compacted any further, so it was dropped (the activity log still has it).', dropped) })
   }
 
   /**
@@ -2465,39 +2221,19 @@ export class Agent {
     // returns; this is a fallback), so both a trial and a real compaction below work from the replaced history
     if (!this.running) this.adoptBackground()
     const h = this.deps.history.get()
-    const base = { ...this.compactOptions(this.deps.settings()), mode: 'all' as const }
-    const view = (res: CompactResult, applied: boolean): CompactNowResult => ({
-      ok: true,
-      applied,
-      action: res.action,
-      summary: res.action === 'summarized' || res.action === 'dropped' ? res.summary : '',
-      ...(res.analysis && res.analysis.length > 0 ? { analysis: res.analysis.join('\n\n') } : {}),
-      turns: res.folded ? { from: res.folded.from, to: res.folded.to, count: res.folded.turns } : null,
-      kept: res.turns.length,
-      calls: res.calls ?? 0,
-      inputChars: res.inputChars ?? 0,
-      usage: res.usage ?? { inputTokens: 0, outputTokens: 0 },
-      ms: res.ms ?? 0,
-      summaryChars: res.action === 'summarized' || res.action === 'dropped' ? res.summary.length : 0,
-      ...(res.capChars !== undefined ? { capChars: res.capChars } : {}),
-      tokensBefore: res.tokensBefore,
-      tokensAfter: res.tokensAfter,
-      ...(res.tidied ? { tidied: res.tidied } : {}),
-      ...(res.error !== undefined ? { error: res.error } : {}),
-    })
     if (dryRun) {
       if (this.dryRun) return { ok: false, reason: 'busy', message: _('A trial write is already running on this line; wait for it to come back') }
       const abort = new AbortController()
       this.dryRun = abort
       try {
-        const res = await compactHistory(h.summary, h.turns, { ...base, llm, signal: abort.signal })
+        const res = await compactHistory(h.summary, h.turns, { ...this.compactOptions(), mode: 'all', llm, signal: abort.signal })
         const what = res.folded
           ? _('turns {{from}}–{{to}} ({{turns}} in all) → {{chars}} characters, {{calls}}, waited {{seconds}} s', { from: res.folded.from, to: res.folded.to, turns: res.folded.turns, chars: res.summary.length, calls: modelCallsText(res.calls ?? 0), seconds: Math.round((res.ms ?? 0) / 1000) })
           : res.error
             ? _('nothing written ({{error}})', { error: res.error })
             : _('nothing written: there are no turns to replace outside the most recent stretch')
         this.log.add({ kind: res.error ? 'error' : 'info', text: _('Trial-wrote a handoff note from the panel (the history is untouched): {{what}}.', { what }) })
-        return view(res, false)
+        return compactedView(res, false)
       } finally {
         this.dryRun = undefined
       }
@@ -2509,10 +2245,8 @@ export class Agent {
     this.running = true
     this.abort = new AbortController()
     try {
-      const res = await compactHistory(h.summary, h.turns, { ...base, llm: this.compactor(llm), signal: this.abort.signal })
-      if (res.action !== 'nothing') this.deps.history.replace(res.summary, res.turns, res.folded)
-      this.logCompaction(res, 'panel')
-      return view(res, res.action !== 'nothing')
+      const res = await this.replaceHistory('panel', { mode: 'all', llm: this.compactor(llm), signal: this.abort.signal })
+      return compactedView(res, res.action !== 'nothing')
     } finally {
       this.running = false
       this.halting = false
@@ -2538,31 +2272,12 @@ export class Agent {
   }
 
   /** "Related tasks" in the feedback book: those that ended or started in this turn, and those it started itself. */
-  private traceTask(task: { id: string; type?: string; state?: string; error?: { code?: string } }): void {
-    const entry: FeedbackTask = { id: task.id }
-    if (task.type !== undefined) entry.type = task.type
-    if (task.state !== undefined) entry.state = task.state
-    if (task.error?.code !== undefined) entry.error = task.error.code
-    this.turnTrace?.tasks.set(task.id, entry)
+  private traceTask({ id, type, state, error }: { id: string; type?: string; state?: string; error?: { code?: string } }): void {
+    this.turnTrace?.tasks.set(id, { id, ...defined({ type, state, error: error?.code }) })
   }
 
-  /**
-   * The context attached when the model writes a feedback book entry. It contains no secrets such as keys, and the
-   * feedback book redacts once more before saving.
-   */
-  private feedbackContext(botName: string): FeedbackContext {
-    const versions = this.deps.versions?.() ?? { brain: 'unknown' }
-    const trace = this.turnTrace
-    const context: FeedbackContext = {
-      bot: botName,
-      brainVersion: versions.brain,
-      instruction: trace?.instruction ?? '',
-      recentTools: trace ? [...trace.calls] : [],
-      tasks: trace ? [...trace.tasks.values()] : [],
-    }
-    if (versions.mod !== undefined) context.modVersion = versions.mod
-    if (trace) context.turn = trace.turn
-    return context
+  private traceTasks(events: readonly AgentEvent[]): void {
+    for (const ev of events) if (ev.type === 'task_ended' || ev.type === 'task_started') this.traceTask(ev.task)
   }
 
   /** The interface the tools (start_routine and its siblings) need: all the text is put together here. */
@@ -2643,10 +2358,7 @@ export class Agent {
    */
   private listening(): Map<string, number> {
     const until = new Map([...this.listens].map(([name, l]) => [name, l.until]))
-    for (const ev of this.turnSaid) {
-      if (ev.type === 'chat') until.set(ev.player.toLowerCase(), Number.POSITIVE_INFINITY)
-      else if (ev.type === 'whisper') until.set(ev.from.toLowerCase(), Number.POSITIVE_INFINITY)
-    }
+    for (const speaker of this.turnSaid.map(speakerIn)) if (speaker !== undefined) until.set(speaker.toLowerCase(), Number.POSITIVE_INFINITY)
     return until
   }
 
@@ -2660,54 +2372,29 @@ export class Agent {
   }
 
   private toolContext(botName: string, canSee = false, signal?: AbortSignal): ToolContext {
-    const feedback = this.deps.feedback
-    const links = this.deps.links
+    const { line, links } = this
+    const { todo, watchers } = this.deps
     return {
-      botName,
-      ...(signal ? { signal } : {}),
-      line: this.line,
-      programSlot: this.line,
-      ...(this.line === 'talk' && links ? { worker: this.workerAccess(links) } : {}),
-      ...(this.line === 'talk' ? { listen: { listenTo: (players: readonly string[]) => this.listenTo(players) } } : {}),
-      ...(links?.helpers ? { helpers: links.helpers } : {}),
-      ...(links?.squad ? { squad: links.squad.access } : {}),
-      ...(this.line === 'work' && links?.toTalk ? { talk: { report: (text: string, question: boolean) => links.toTalk!(question ? 'question' : 'report', text, this.turnAt()) } } : {}),
-      ...(this.deps.chatLog ? { chatLog: this.deps.chatLog } : {}),
-      activityLog: this.deps.log,
-      canSeeImages: () => canSee,
-      maxResultChars: () => this.limits().toolResultMaxChars,
-      bridge: this.deps.bridge,
-      memory: this.deps.memory,
-      reminders: this.deps.reminders,
-      ...(this.deps.watchers ? { watchers: this.deps.watchers } : {}),
-      manuals: this.deps.manuals,
-      ...(this.deps.packdata ? { packdata: this.deps.packdata } : {}),
-      ...(this.deps.design ? { design: this.deps.design } : {}),
-      ...(this.deps.planner ? { planner: this.deps.planner } : {}),
-      ...(this.deps.firstPerson ? { firstPerson: this.deps.firstPerson } : {}),
-      ...(this.deps.methods ? { methods: this.deps.methods } : {}),
-      ...(this.deps.todo ? { todo: this.deps.todo } : {}),
-      ...(feedback
-        ? {
-            feedback: {
-              submit: (input) => {
-                const res = feedback.submit(input, this.feedbackContext(botName))
-                if ('full' in res) return res
-                // Mention a new entry in the conversation log; the same problem coming up again doesn't flood it
-                if (!res.merged) this.log.add({ kind: 'info', text: _('It added an entry to the feedback book ({{report}}): {{title}}', { report: res.report.id, title: res.report.title }) })
-                return { id: res.report.id, merged: res.merged, count: res.report.count }
-              },
-            },
-          }
-        : {}),
-      questProgress: this.questProgress,
-      surroundings: this.surroundings,
+      ...toolParts(this.deps, {
+        botName,
+        canSee,
+        maxResultChars: () => this.limits().toolResultMaxChars,
+        trace: () => {
+          const { turn, instruction = '', calls = [], tasks } = this.turnTrace ?? {}
+          return { ...defined({ turn }), instruction, recentTools: [...calls], tasks: [...(tasks?.values() ?? [])] }
+        },
+        reported: ({ id, title }) => this.log.add({ kind: 'info', text: _('It added an entry to the feedback book ({{report}}): {{title}}', { report: id, title }) }),
+      }),
+      ...defined({ signal, todo, watchers, helpers: links.helpers, squad: links.squad?.access }),
+      line,
+      programSlot: line,
+      ...(line === 'talk'
+        ? { worker: this.workerAccess(links), listen: { listenTo: (players: readonly string[]) => this.listenTo(players) } }
+        : { background: this.backgroundAccess(), talk: { report: (text: string, question: boolean) => links.toTalk!(question ? 'question' : 'report', text, this.turnAt()) } }),
       ...(this.routine ? { routines: this.routineAccess() } : {}),
-      ...(this.line === 'work' ? { background: this.backgroundAccess() } : {}),
       // Lookup tools called inside a program: available to both lines (only when there is a sandbox to run programs
       // in)
-      ...(this.deps.design ? { queryFromProgram: (name: string, input: unknown) => this.queryFromProgram(name, input, signal) } : {}),
-      now: () => this.now(),
+      ...(this.deps.design ? { queryFromProgram: (name: string, input: unknown) => this.programs.query(name, input, this.toolContext(this.deps.settings().botName, false, signal)) } : {}),
       // Whose quest book progress is looked up by default: the first on the owner list, or, without a list, whoever
       // spoke to it last
       defaultPlayer: () => this.deps.settings().owners[0] ?? this.shared.lastSpeaker,
@@ -2723,23 +2410,22 @@ export class Agent {
             who: botName,
             text: info.text,
             channel: info.kind === 'whisper' ? 'whisper' : 'public',
-            ...(info.kind === 'whisper' && info.to !== undefined ? { to: info.to } : {}),
-            ...(info.note !== undefined ? { detail: info.note } : {}),
-            ...(info.sent !== undefined ? { sent: info.sent } : {}),
+            ...defined({ to: info.kind === 'whisper' ? info.to : undefined, detail: info.note, sent: info.sent }),
           })
-          this.deps.chatLog?.add({ time: this.now(), kind: info.kind === 'whisper' ? 'whispered' : 'said', who: botName, text: info.text, ...(info.to !== undefined ? { to: info.to } : {}) })
+          this.deps.chatLog?.add({ time: this.now(), kind: info.kind === 'whisper' ? 'whispered' : 'said', who: botName, text: info.text, ...defined({ to: info.to }) })
         },
         taskStarted: (task) => {
           this.traceTask(task)
           // When a task ends right after it starts, its end event may already have been handled before getting here:
           // no need to track it then
           if ((task.state === 'running' || task.state === 'queued') && !this.endedSeen.includes(task.id)) {
-            this.tracked.add(task.id)
-            if (task.type !== undefined) this.trackedTypes.set(task.id, task.type)
+            this.tracked.set(task.id, task.type)
             this.persist()
           }
         },
-        cancelStart: () => this.cancelStart(),
+        cancelStart: () => {
+          this.cancelsInFlight++
+        },
         cancelEnd: (ids) => this.cancelEnd(ids),
         commandStart: () => {
           this.shared.commandsInFlight++
@@ -2747,14 +2433,7 @@ export class Agent {
         commandEnd: () => {
           this.shared.commandsInFlight = Math.max(0, this.shared.commandsInFlight - 1)
         },
-        programStarted: (code) => {
-          this.programCalls = 0
-          this.programRun = new RunRecorder({ log: this.log, now: () => this.now(), ...(this.deps.runLogs ? { store: this.deps.runLogs } : {}) }, { id: `p${this.shared.programSeq++}`, kind: 'program', name: '', code })
-        },
-        programEnded: (how) => {
-          this.programRun?.end(how.ok ? 'done' : 'failed', how.note)
-          this.programRun = undefined
-        },
+        ...this.programs.hooks,
       },
     }
   }
@@ -2763,14 +2442,8 @@ export class Agent {
     this.background.push(ev)
     if (ev.type === 'bot_message') {
       // Keep only the most recent system messages
-      let extra = this.background.filter((e) => e.type === 'bot_message').length - BACKGROUND_BOT_MESSAGES_MAX
-      if (extra > 0) {
-        this.background = this.background.filter((e) => {
-          if (e.type !== 'bot_message' || extra <= 0) return true
-          extra--
-          return false
-        })
-      }
+      const old: AgentEvent[] = this.background.filter((e) => e.type === 'bot_message').slice(0, -BACKGROUND_BOT_MESSAGES_MAX)
+      this.background = this.background.filter((e) => !old.includes(e))
     }
     if (this.background.length > BACKGROUND_MAX) this.background.splice(0, this.background.length - BACKGROUND_MAX)
   }
@@ -2788,42 +2461,24 @@ export class Agent {
   }
 
   private logEvent(ev: AgentEvent, decision: WakeDecision): void {
+    // Exchanges between the two lines were logged as a relay entry when sent, so the receiving side doesn't log them
+    // again
+    if (ev.type === 'told' || ev.type === 'halted' || ev.type === 'worker') return
     // Only cases where it might have responded but the model wasn't woken are worth explaining on the panel
     const notWoken = NOT_WOKEN_NOTES[decision.reason]
-    const note = decision.wake ? undefined : decision.reason === 'not_addressed' && ev.type === 'chat' ? this.notAddressedNote(ev.player) : notWoken !== undefined ? t(notWoken) : undefined
-    const add = (entry: ActivityInput) => {
-      if (note !== undefined) entry.detail = note
-      this.log.add(entry)
-    }
-    switch (ev.type) {
-      case 'chat':
-        add({ kind: 'chat', who: ev.player, text: ev.message, time: ev.time })
-        break
-      case 'whisper':
-        add({ kind: 'whisper', who: ev.from, text: ev.message, time: ev.time })
-        break
-      case 'panel_command':
-        add({ kind: 'command', who: _('Panel'), text: ev.text, time: ev.time })
-        break
-      case 'task_ended':
-        if (ev.task.state === 'failed') add({ kind: 'event', text: describeEvent(ev), time: ev.time, isError: true })
-        else add({ kind: 'event', text: describeEvent(ev), time: ev.time })
-        break
-      // Exchanges between the two lines were logged as a relay entry when sent, so the receiving side doesn't log
-      // them again
-      case 'told':
-      case 'halted':
-      case 'worker':
-        break
-      default:
-        add({ kind: 'event', text: describeEvent(ev), time: ev.time })
-    }
+    const detail = decision.wake ? undefined : decision.reason === 'not_addressed' && ev.type === 'chat' ? this.notAddressedNote(ev.player) : notWoken && t(notWoken)
+    const entry: ActivityInput =
+      ev.type === 'chat' ? { kind: 'chat', who: ev.player, text: ev.message }
+      : ev.type === 'whisper' ? { kind: 'whisper', who: ev.from, text: ev.message }
+      : ev.type === 'panel_command' ? { kind: 'command', who: _('Panel'), text: ev.text }
+      : { kind: 'event', text: describeEvent(ev), ...(ev.type === 'task_ended' && ev.task.state === 'failed' ? { isError: true } : {}) }
+    this.log.add({ ...entry, time: ev.time, ...defined({ detail }) })
   }
 
   private persist(): void {
     try {
       this.deps.persist?.save({
-        tracked: [...this.tracked],
+        tracked: [...this.tracked.keys()],
         endedSeen: this.endedSeen,
         queue: [...this.inFlight, ...this.pending],
         ...(this.textNotSaidSince !== undefined ? { textNotSaidSince: this.textNotSaidSince, textNotSaidTold: this.textNotSaidTold } : {}),
