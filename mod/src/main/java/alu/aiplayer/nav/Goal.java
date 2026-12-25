@@ -99,15 +99,48 @@ public abstract class Goal {
         return near(gx, 0, gz, range, Integer.MAX_VALUE);
     }
 
-    /** Anywhere one block can be touched from; the kinds below narrow down where from. */
-    private static class Touch extends Goal {
+    /** Near enough to one block to reach it. */
+    private abstract static class Around extends Goal {
 
         final int bx, by, bz;
 
-        Touch(int bx, int by, int bz) {
+        Around(int bx, int by, int bz) {
             this.bx = bx;
             this.by = by;
             this.bz = bz;
+        }
+
+        @Override
+        public double heuristic(int x, int y, int z) {
+            int dy = by - y;
+            // Reach extends about five blocks up from the feet and three down.
+            int vert = dy > 5 ? dy - 5 : (dy < -3 ? -3 - dy : 0);
+            int flat = Math.max(0, Math.abs(x - bx) + Math.abs(z - bz) - 4);
+            return flat * WALK + vert * 6.0;
+        }
+    }
+
+    /** Somewhere to stand from which something is done at a cell, with neither feet nor head in it. */
+    public abstract static class Beside extends Around {
+
+        protected Beside(int bx, int by, int bz) {
+            super(bx, by, bz);
+        }
+
+        /** Whether it can be done with the feet in the middle of this cell. */
+        protected abstract boolean from(int x, int y, int z);
+
+        @Override
+        public boolean reached(int x, int y, int z) {
+            return !(x == bx && z == bz && (y == by || y + 1 == by)) && from(x, y, z);
+        }
+    }
+
+    /** Anywhere one block can be touched from; the kinds below narrow down where from. */
+    private static class Touch extends Around {
+
+        Touch(int bx, int by, int bz) {
+            super(bx, by, bz);
         }
 
         /** Whether the body may do it from where it is, reach aside. */
@@ -128,15 +161,6 @@ public abstract class Goal {
         @Override
         public boolean reached(int x, int y, int z) {
             return suits(x, y, z) && Reach.canPlanReachFrom(x + 0.5, y, z + 0.5, bx, by, bz);
-        }
-
-        @Override
-        public double heuristic(int x, int y, int z) {
-            int dy = by - y;
-            // Reach extends about five blocks up from the feet and three down.
-            int vert = dy > 5 ? dy - 5 : (dy < -3 ? -3 - dy : 0);
-            int flat = Math.max(0, Math.abs(x - bx) + Math.abs(z - bz) - 4);
-            return flat * WALK + vert * 6.0;
         }
     }
 

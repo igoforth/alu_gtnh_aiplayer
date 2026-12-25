@@ -226,7 +226,7 @@ public final class Sight {
 
     public static Goal seeing(final World w, final int x, final int y, final int z, final int side, final boolean liquids,
         final float[] hit) {
-        return new Goal() {
+        return new Goal.Beside(x, y, z) {
 
             @Override
             public boolean reached(EntityPlayerMP p) {
@@ -234,21 +234,12 @@ public final class Sight {
             }
 
             @Override
-            public boolean reached(int sx, int sy, int sz) {
-                if (sx == x && sz == z && (sy == y || sy + 1 == y)) return false;
+            protected boolean from(int sx, int sy, int sz) {
                 double ex = sx + 0.5, ey = sy + Reach.EYE_HEIGHT, ez = sz + 0.5;
                 for (int face : faces(side)) {
                     if (sees(w, ex, ey, ez, x, y, z, face, point(face, 0.5F, 0.5F), Reach.PLANNING_REACH, liquids)) return true;
                 }
                 return false;
-            }
-
-            @Override
-            public double heuristic(int sx, int sy, int sz) {
-                int flat = Math.max(0, Math.abs(sx - x) + Math.abs(sz - z) - 4);
-                int dy = y - sy;
-                int vert = dy > 5 ? dy - 5 : (dy < -3 ? -3 - dy : 0);
-                return flat * 4.7 + vert * 6.0;
             }
         };
     }

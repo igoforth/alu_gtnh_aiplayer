@@ -6,7 +6,7 @@
 import { cutDetail } from '../store/activity-log.ts'
 import { DETAIL_MAX, LOG_KEEP_DAYS } from '../store/activity-log.ts'
 import type { ActivityEntry, ActivityKind, LogQuery } from '../store/activity-log.ts'
-import { defined } from './given.ts'
+import { defined } from '../util.ts'
 import { joined } from './parts.ts'
 import { arr, int, num, obj, str } from './schema.ts'
 import { clockText, momentOf, wallTime } from '../time-zone.ts'

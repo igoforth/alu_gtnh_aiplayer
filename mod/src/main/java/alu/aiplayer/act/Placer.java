@@ -189,23 +189,14 @@ public final class Placer {
         final List<Orientation.Way> present = foreseen(w, x, y, z, stack, b, want);
         if (present.isEmpty()) return null;
         final Orientation.Rule r = Orientation.rule(b);
-        return new Goal() {
+        return new Goal.Beside(x, y, z) {
 
             @Override
-            public boolean reached(int sx, int sy, int sz) {
-                if (sx == x && sz == z && (sy == y || sy + 1 == y)) return false;
+            protected boolean from(int sx, int sy, int sz) {
                 for (Orientation.Way way : present) {
                     if (Orientation.stanceGives(w, b, r, way, x, y, z, sx + 0.5, sy, sz + 0.5, want, Reach.PLANNING_REACH)) return true;
                 }
                 return false;
-            }
-
-            @Override
-            public double heuristic(int sx, int sy, int sz) {
-                int flat = Math.max(0, Math.abs(sx - x) + Math.abs(sz - z) - 4);
-                int dy = y - sy;
-                int vert = dy > 5 ? dy - 5 : (dy < -3 ? -3 - dy : 0);
-                return flat * 4.7 + vert * 6.0;
             }
         };
     }
@@ -508,7 +499,7 @@ public final class Placer {
     public static Goal clickGoal(World w, final int x, final int y, final int z, int against, final int look) {
         final List<int[]> supports = supports(w, x, y, z, against);
         if (supports.isEmpty()) return null;
-        return new Goal() {
+        return new Goal.Beside(x, y, z) {
 
             @Override
             public boolean reached(EntityPlayerMP p) {
@@ -517,17 +508,8 @@ public final class Placer {
             }
 
             @Override
-            public boolean reached(int sx, int sy, int sz) {
-                if (sx == x && sz == z && (sy == y || sy + 1 == y)) return false;
+            protected boolean from(int sx, int sy, int sz) {
                 return clickFrom(supports, sx + 0.5, sy, sz + 0.5, look, Reach.PLANNING_REACH) != null;
-            }
-
-            @Override
-            public double heuristic(int sx, int sy, int sz) {
-                int flat = Math.max(0, Math.abs(sx - x) + Math.abs(sz - z) - 4);
-                int dy = y - sy;
-                int vert = dy > 5 ? dy - 5 : (dy < -3 ? -3 - dy : 0);
-                return flat * 4.7 + vert * 6.0;
             }
         };
     }
@@ -585,7 +567,7 @@ public final class Placer {
             if (!isReplaceable(w, x + n[0], y + n[1], z + n[2])) supports.add(new int[] { x + n[0], y + n[1], z + n[2] });
         }
         if (supports.isEmpty()) return null;
-        return new Goal() {
+        return new Goal.Beside(x, y, z) {
 
             @Override
             public boolean reached(EntityPlayerMP p) {
@@ -595,20 +577,11 @@ public final class Placer {
             }
 
             @Override
-            public boolean reached(int sx, int sy, int sz) {
-                if (sx == x && sz == z && (sy == y || sy + 1 == y)) return false;
+            protected boolean from(int sx, int sy, int sz) {
                 for (int[] s : supports) {
                     if (Reach.canPlanReachFrom(sx + 0.5, sy, sz + 0.5, s[0], s[1], s[2])) return true;
                 }
                 return false;
-            }
-
-            @Override
-            public double heuristic(int sx, int sy, int sz) {
-                int flat = Math.max(0, Math.abs(sx - x) + Math.abs(sz - z) - 4);
-                int dy = y - sy;
-                int vert = dy > 5 ? dy - 5 : (dy < -3 ? -3 - dy : 0);
-                return flat * 4.7 + vert * 6.0;
             }
         };
     }

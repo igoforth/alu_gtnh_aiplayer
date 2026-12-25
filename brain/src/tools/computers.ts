@@ -20,6 +20,7 @@ import { answered, refusal, unlessRefused } from './refusals.ts'
 import { arr, bool, int, must, num, obj, pos, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
+import { sleep } from '../util.ts'
 
 /** Waits and names the tools use; tests shorten the waits and fix the names. */
 export const computerSettings = {
@@ -61,8 +62,6 @@ const FILE_COST = 512
  * status, end), and room for some output.
  */
 const TMP_ROOM = 5 * FILE_COST + 2048
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 // ── Commands left running in the background ──
 

@@ -11,6 +11,7 @@ import { COMMANDS, COMMAND_MAX_CHARS, COMMAND_REPLY_WAIT_MS, DEFAULT_ALLOWED_COM
 import { formatPos, formatTask } from './format.ts'
 import { botBlock } from './observe.ts'
 import { given } from './given.ts'
+import { defined } from '../util.ts'
 import { answered, refusal } from './refusals.ts'
 import { arr, bool, int, must, num, obj, pos, str } from './schema.ts'
 import type { Schema } from './schema.ts'
@@ -103,10 +104,6 @@ async function sendCommand(ctx: ToolContext, command: string): Promise<string[]>
   }
 }
 
-function withoutUndefined(task: Record<string, unknown>): TaskSpec {
-  return Object.fromEntries(Object.entries(task).filter(([, v]) => v !== undefined)) as TaskSpec
-}
-
 /** Starts or queues a task, and words the result as what the model should do next. */
 export async function startTask(
   ctx: ToolContext,
@@ -118,7 +115,7 @@ export async function startTask(
   let res: Awaited<ReturnType<ToolContext['bridge']['taskStart']>>
   if (mode === 'replace') ctx.hooks.cancelStart?.()
   try {
-    res = await ctx.bridge.taskStart(ctx.botName, withoutUndefined(task), mode)
+    res = await ctx.bridge.taskStart(ctx.botName, defined(task) as TaskSpec, mode)
     replaced = res.replaced ?? []
   } finally {
     if (mode === 'replace') ctx.hooks.cancelEnd?.(replaced)

@@ -51,7 +51,7 @@ import {
 } from './chatgpt-auth.ts'
 import type { AuthAttempt, AuthCallback, AuthHttp, ChatGptCredentials } from './chatgpt-auth.ts'
 import { N_, defaultLanguage, languageOf, translator } from '../i18n/index.ts'
-import { errorText, isRecord } from '../util.ts'
+import { errorText, isRecord, sleep } from '../util.ts'
 
 /** The notice the owner agrees to; raised when its meaning changes, which asks for agreement again. */
 export const NOTICE_VERSION = 1
@@ -160,10 +160,6 @@ function readJsonFile(file: string): unknown {
   } catch {
     return undefined
   }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 function page(title: string, message: string, close: string): string {

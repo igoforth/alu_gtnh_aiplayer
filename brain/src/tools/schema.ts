@@ -4,6 +4,8 @@
 // read as what it stands for: a number ("64"), a boolean ("true"), or an object or array written as JSON text
 // ("[{\"id\":\"minecraft:dirt\"}]"). Models do this mostly when they call a tool without its schema in front of them.
 
+import { isRecord } from '../util.ts'
+
 export type Schema =
   | { type: 'string'; description?: string; enum?: string[]; minLength?: number; maxLength?: number }
   | { type: 'number' | 'integer'; description?: string; minimum?: number; maximum?: number }
@@ -76,10 +78,6 @@ function parsed(text: string): unknown {
   } catch {
     return undefined
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 /**
