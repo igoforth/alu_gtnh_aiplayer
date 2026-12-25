@@ -181,7 +181,7 @@ describe.skipIf(!available)('the packed brain', () => {
     assert.deepEqual(paths.filter((p) => /(^|\/)tests?\//.test(p) || p.endsWith('.pot') || (p.endsWith('.d.ts') && !contracts.includes(p)) || p.endsWith('.d.mts')), [])
     assert.deepEqual(
       paths.filter((p) => p.startsWith('node_modules/') && p.endsWith('package.json')),
-      ['node_modules/@modelcontextprotocol/sdk/package.json', 'node_modules/gettext-parser/package.json', 'node_modules/i18next/package.json'],
+      ['node_modules/@modelcontextprotocol/sdk/package.json', 'node_modules/gettext-parser/package.json', 'node_modules/i18next/package.json', 'node_modules/rambda/package.json'],
     )
     const mcp = JSON.parse(entries.find((e) => e.path === 'node_modules/@modelcontextprotocol/sdk/package.json')!.data.toString('utf8')) as { type: string; exports: Record<string, string> }
     assert.deepEqual([mcp.type, mcp.exports], ['module', { './server/mcp.js': './server/mcp.js', './types.js': './types.js' }])
