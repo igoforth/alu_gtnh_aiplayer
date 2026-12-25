@@ -6,7 +6,7 @@
 // at the end of the design has a test here.
 
 import assert from 'node:assert/strict'
-import { describe, it as base, onTestFinished } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { JOIN_WAKE_GAP_MS, VOLLEY_MAX, lineOf } from '../src/agent/lines.ts'
 import { TEXT_NOT_SAID_NOTE } from '../src/agent/agent.ts'
 import { t as translated } from '../src/i18n/agent.ts'
@@ -25,6 +25,14 @@ const POINTING = { dim: 0, block: { x: 12, y: 64, z: 3 }, facing: 'north', looki
 /** The "Things that need you" section of a message (up to the next section). */
 function todo(text: string): string {
   return text.split('\n\n[')[0] ?? ''
+}
+
+/** Waits until so many body tasks were started in all and both lines are idle. */
+async function startedTasks(h: AgentHarness, count: number): Promise<void> {
+  const started = () => h.game.callsOf('task.start').length
+  await waitFor(`body task ${count} started`, () => started() >= count)
+  await h.agent.whenIdle()
+  assert.equal(started(), count)
 }
 
 describe('the talk line speaks: the text it writes is only for the owner on the panel, and speaking in the game takes say and whisper', () => {
@@ -433,8 +441,7 @@ describe('stopping', () => {
     // thinking about step 2
     h.llm.enqueue(reply('', [{ name: 'start_routine', input: { code: `await tool('go_to', { x: 50, z: 50 }); await tool('go_to', { x: 0, z: 0 }); return 'back'`, name: 'Walk back and forth' } }]), reply(''))
     h.agent.handleEvent(told('Walk there and back'))
-    await waitFor('the routine started its first task', () => h.game.callsOf('task.start').length >= 1)
-    await h.agent.whenIdle()
+    await startedTasks(h, 1)
     const thinking = held()
     h.llm.enqueue(reply('', [{ id: 'look', name: 'get_status' }]), thinking.script)
     // Another message arrives while it checks the state: it is already part of step 2, which it is thinking about (it
@@ -582,6 +589,7 @@ describe('the work line reports and asks', () => {
     h.agent.handleEvent(chat('Steve', 'Alu make a copter blade'))
     await waitFor('the worker asked both questions', () => relays(h, 'question').length >= 2)
     await h.agent.whenIdle()
+    assert.equal(relays(h, 'question').length, 2)
 
     const workSaw = h.llm.requests.map((_, n) => h.llm.lastUserText(n))
     const talkSaw = h.talk.requests.map((_, n) => h.talk.lastUserText(n))
@@ -779,8 +787,7 @@ describe('what the work line leaves while still working', () => {
     // The routine is running
     h.llm.enqueue(reply('', [{ name: 'start_routine', input: { code: `await tool('go_to', { x: 50, z: 50 }); return 'there'`, name: 'Walk there' } }]), reply('Routine started, walking'))
     h.agent.handleEvent(told('Write a routine to walk there'))
-    await waitFor('the routine started its task', () => h.game.callsOf('task.start').length >= 1)
-    await h.agent.whenIdle()
+    await startedTasks(h, 1)
     assert.deepEqual(relays(h).map((e) => [e.relay!.type, e.relay!.waiting]), [['progress', 'its routine r1 (Walk there) is running in the background']])
     assert.equal(h.talk.requests.length, 0)
     // The talk line's state says that the routine is running and that the work line is woken by itself when it ends
@@ -846,8 +853,7 @@ describe('the two lines wake each other', () => {
     h.talk.auto = (seen) => (/The work line has stopped[^\n]*Arrived, nothing on the way/.test(seen) && n < 10 ? reply('', [{ name: 'tell_worker', input: { text: `Go to the next point ${n + 1}` } }]) : undefined)
     h.agent.handleEvent(told('Go to the first point', []))
     for (let i = 1; i <= 10; i++) {
-      await waitFor(`task ${i} started`, () => h.game.callsOf('task.start').length >= i)
-      await h.agent.whenIdle()
+      await startedTasks(h, i)
       h.agent.handleEvent(taskEnded(`t${i}`, 'done', { type: 'goto' }))
     }
     await h.agent.whenIdle()
@@ -1013,8 +1019,7 @@ describe('the talk line chooses which reports wake it', () => {
     h.talk.enqueue(reply('', [{ id: 'tell', name: 'tell_worker', input: { text: 'Walk to the base and report each place you pass', reports: 'all' } }]), reply(''))
     h.llm.enqueue(reply('', [{ name: 'go_to', input: { x: 50, z: 50 } }]), reply('Walking'))
     h.agent.handleEvent(chat('Steve', 'Alu walk to the base and share a waypoint for each place you pass'))
-    await waitFor('the walk started', () => h.game.callsOf('task.start').length === 1)
-    await h.agent.whenIdle()
+    await startedTasks(h, 1)
     assert.equal(h.links.state?.reports, 'all')
     assert.match(h.llm.lastUserText(0), ALL)
     assert.match(result(h.talk, 1, 'tell'), / You are listening to every report on this job: each report call of the worker wakes you, as do its questions and what it leaves when it has stopped\. That lasts until it has stopped, or a tell_worker says reports: "questions"\.$/)
@@ -1024,8 +1029,7 @@ describe('the talk line chooses which reports wake it', () => {
     h.llm.enqueue(reply('', [{ id: 'r', name: 'report', input: { text: 'Passed a village at (10,64,10)' } }, { name: 'go_to', input: { x: 90, z: 90 } }]), reply('Walking on'))
     h.talk.enqueue(reply('', [{ id: 'ws', name: 'worker_status' }]), reply('Noted'))
     h.agent.handleEvent(taskEnded('t1', 'done', { type: 'goto' }))
-    await waitFor('the talk line took the report', () => h.talk.requests.length === 4)
-    await h.agent.whenIdle()
+    await askedInAll(h, h.talk, 4)
     assert.match(todo(h.talk.lastUserText(2)), /The work line reports: Passed a village at \(10,64,10\)/)
     assert.match(h.talk.lastUserText(2), /\n {2}You are listening to every report on this job: each of its report calls wakes you\.\n/)
     assert.match(result(h.talk, 3, 'ws'), /\nReports: you are listening to every report on this job \(each report call wakes you\)\./)
@@ -1037,8 +1041,7 @@ describe('the talk line chooses which reports wake it', () => {
     h.llm.enqueue(reply('Will do'))
     const before = h.llm.requests.length
     h.agent.handleEvent(chat('Steve', 'Alu villages too'))
-    await waitFor('the worker saw it', () => h.llm.requests.length === before + 1)
-    await h.agent.whenIdle()
+    await askedInAll(h, h.llm, before + 1)
     assert.equal(h.links.state?.reports, 'all')
     assert.match(h.llm.lastUserText(before), ALL)
     assert.match(result(h.talk, h.talk.requests.length - 1, 'tell2'), / You are listening to every report on this job \(as chosen earlier\): /)
@@ -1046,8 +1049,9 @@ describe('the talk line chooses which reports wake it', () => {
     // 4. It arrives and stops: the job is over, and so is the choice
     h.llm.enqueue(reply('Arrived at the base'))
     h.agent.handleEvent(taskEnded('t2', 'done', { type: 'goto' }))
-    await waitFor('the worker stopped', () => relays(h, 'result').length === 1)
+    await waitFor('the worker stopped', () => relays(h, 'result').length >= 1)
     await h.agent.whenIdle()
+    assert.equal(relays(h, 'result').length, 1)
     assert.equal(h.links.state?.reports, undefined)
 
     // 5. The next job says nothing about reports: questions only, as a job starts
@@ -1056,8 +1060,7 @@ describe('the talk line chooses which reports wake it', () => {
     h.llm.enqueue(reply('', [{ id: 'r2', name: 'report', input: { text: 'The chest is empty' } }]), reply(''))
     const workBefore = h.llm.requests.length
     h.agent.handleEvent(chat('Steve', 'Alu look into the chest'))
-    await waitFor('the worker reported', () => h.llm.requests.length === workBefore + 2)
-    await h.agent.whenIdle()
+    await askedInAll(h, h.llm, workBefore + 2)
     assert.match(h.llm.lastUserText(workBefore), QUESTIONS)
     assert.match(result(h.talk, talkBefore + 1, 'tell3'), / You are listening for questions only: its questions, and what it leaves when it has stopped, wake you; its plain reports reach you as background\.$/)
     assert.match(result(h.llm, workBefore + 1, 'r2'), /^Sent\. It does not wake the talk line, which is listening for questions only on this job: /)
@@ -1069,8 +1072,7 @@ describe('the talk line chooses which reports wake it', () => {
     h.talk.enqueue(reply('', [{ name: 'tell_worker', input: { text: 'Walk to the base', reports: 'all' } }]), reply(''))
     h.llm.enqueue(reply('', [{ name: 'go_to', input: { x: 50, z: 50 } }]), reply('Walking'))
     h.agent.handleEvent(chat('Steve', 'Alu walk to the base'))
-    await waitFor('the walk started', () => h.game.callsOf('task.start').length === 1)
-    await h.agent.whenIdle()
+    await startedTasks(h, 1)
     assert.equal(h.links.state?.reports, 'all')
     // After a restart the job is still running, and it still listens to every report
     await h.agent.stop()
@@ -1090,7 +1092,6 @@ describe('the talk line chooses which reports wake it', () => {
   it('A routine reports as it goes (await tool("report", …)): with every report asked for, each one wakes the talk line while the routine runs on; a program run with run_program can report too', async () => {
     const tmp = tmpDir()
     const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir }) })
-    onTestFinished(() => h.agent.stop())
     h.talk.enqueue(reply('', [{ name: 'tell_worker', input: { text: 'Walk there as a routine and report what you pass', reports: 'all' } }]), reply(''))
     h.llm.enqueue(
       reply('', [{ name: 'start_routine', input: { code: `const sent = await tool('report', { text: 'Passed a village at (10,64,10)' }); log(sent.text); await tool('go_to', { x: 50, z: 50 }); return 'there'`, name: 'Walk there' } }]),
@@ -1099,16 +1100,14 @@ describe('the talk line chooses which reports wake it', () => {
     // Woken by the routine's report
     h.talk.enqueue(reply('Noted the village'))
     h.agent.handleEvent(chat('Steve', 'Alu walk there and tell me what you pass'))
-    await waitFor('the routine started its task', () => h.game.callsOf('task.start').length === 1)
-    await waitFor('the talk line took the report', () => h.talk.requests.length === 3)
-    await h.agent.whenIdle()
+    await startedTasks(h, 1)
+    await askedInAll(h, h.talk, 3)
     assert.match(todo(h.talk.lastUserText(2)), /The work line reports: Passed a village at \(10,64,10\)/)
     assert.equal(h.agent.status().routine?.status, 'running')
     assert.ok(h.agent.status().routine?.logs.some((l) => l.includes('Sent, and it wakes the talk line now')))
 
     // From a program of run_program, in a job with questions only: sent as background
     const plain = makeAgent({ dir: tmp.dir + '-b', design: new DesignWorkspace({ dataDir: tmp.dir + '-b' }) })
-    onTestFinished(() => plain.agent.stop())
     const ran = await lineCalls(plain, 'work', 'run_program', { code: `const sent = await tool('report', { text: 'The chest is empty' }); return sent.text` })
     assert.equal(ran.isError, false)
     assert.match(ran.content, /Sent\. It does not wake the talk line, which is listening for questions only on this job: /)
