@@ -33,8 +33,8 @@ const TREES = ['src', 'prompts', 'manuals', 'panel/out']
 const PLANNER = 'vendor/gtnh-planner'
 /**
  * What of the vendored planner goes in: the files the sources load at run time, and the licence and provenance
- * files the repository's NOTICE names. The upstream sources, the build inputs, the type declarations and the test
- * fixtures stay behind; `plannerReferences` checks that the sources reach for nothing left out.
+ * files the repository's NOTICE names. The two type declarations are what `production` shows as its reference. The
+ * upstream sources, the build inputs and the test fixtures stay behind; `plannerReferences` checks that the sources reach for nothing left out.
  */
 const PLANNER_FILES = [
   'package.json',
@@ -43,6 +43,8 @@ const PLANNER_FILES = [
   'dist/catalog.mjs',
   'dist/runtime.cjs',
   'dist/highs.wasm',
+  'types/model.d.ts',
+  'types/plan-types.d.ts',
   'mod/handlers.json',
   'mod/LICENSE',
   'upstream/LICENSE',
@@ -109,7 +111,7 @@ export function plannerReferences(sources: readonly ZipEntry[]): string[] {
   for (const source of sources) {
     const text = source.data.toString('utf8')
     for (const line of text.split('\n')) {
-      if (/^\s*import\s+type\b/.test(line)) continue
+      if (/^\s*(?:import|export)\s+type\b/.test(line)) continue
       for (const m of line.matchAll(/['"](?:\.\.\/)+vendor\/gtnh-planner\/([^'"]+)['"]/g)) found.add(m[1]!)
     }
   }
