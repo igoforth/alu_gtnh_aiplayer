@@ -299,7 +299,7 @@ public final class PathFollower {
                 if (!p.isCollidedHorizontally || !p.onGround) pushTicks = 0;
                 else if (++pushTicks > 4) bot.motion.jump = true;
                 bot.motion.sprint = pushTicks == 0 && p.onGround
-                    && (straightAhead(p, SPRINT_CLEAR_STEPS) || (straightWay && sprintRoom(p, s)));
+                    && (straightAhead(p, SPRINT_CLEAR_STEPS) || (straightWay && sprintRoom(p, s)) || runsUpToJump(p, s));
             }
         }
         return Status.MOVING;
@@ -359,17 +359,19 @@ public final class PathFollower {
         double rx = p.posX - (from.x + 0.5), rz = p.posZ - (from.z + 0.5);
         double along = rx * ux + rz * uz;
         double speed = p.motionX * ux + p.motionZ * uz;
-        double aside = Math.abs(rx * uz - rz * ux);
+        // Across the line, to its left, and how fast the body goes that way.
+        double across = -rx * uz + rz * ux, drift = -p.motionX * uz + p.motionZ * ux;
+        double aside = Math.abs(across);
         if (leapJump == null) {
             double rise = s.y + nav.floorHeightFrom(s.x, s.y, s.z, ux, uz) - from.y;
             Leaps.Ground ground = nav.ground(from.x, from.y, from.z, o);
             leapRise = rise;
             leapGround = ground;
-            // On from the jump before, when the body is down from it as that was worked out: on the floor, and
-            // no slower. Otherwise this is a jump of its own, if one reaches.
-            if (s.move == PathSearch.LEAP_ON && landedJump != null && p.onGround && bot.motion.canSprint(p)
-                && speed >= Leaps.slowestLanding(landedJump) - 0.03) {
-                leapJump = Leaps.chain(o, rise, pace, ground, landedJump, landedLine.length);
+            // On from the jump before, when going on from where the body is down and how it moves now lands as
+            // that was worked out to. Otherwise this is a jump of its own, if one reaches.
+            if (s.move == PathSearch.LEAP_ON && landedJump != null && p.onGround && bot.motion.canSprint(p)) {
+                Leaps.Jump on = Leaps.chain(o, rise, pace, ground, landedJump, landedLine);
+                if (on != null && Leaps.carries(o, rise, pace, ground, on, along, across, speed, drift) >= 0) leapJump = on;
             }
             if (leapJump == null) leapJump = Leaps.jump(o, rise, bot.motion.canSprint(p), pace, ground);
         }
@@ -397,9 +399,9 @@ public final class PathFollower {
         // that comes from the side or stands, and for a jump that has to start further back.
         // Whether going straight on lands is worked out from where the body is and how fast it goes, over the
         // same ground the jump was worked out over.
-        if (leapStage == 0 && p.onGround && aside <= 0.2 && speed >= LEAP_RUNNING
-            && Math.abs(p.motionX * uz - p.motionZ * ux) <= 0.05
-            && Leaps.carries(o, leapRise, pace, leapGround, jump, along, speed) >= 0) {
+        // It may come at the line from beside it and across it: it turns toward the floor it jumps for as it goes.
+        if (leapStage == 0 && !jump.chained && p.onGround && speed * speed + drift * drift >= LEAP_RUNNING * LEAP_RUNNING
+            && Leaps.carries(o, leapRise, pace, leapGround, jump, along, across, speed, drift) >= 0) {
             leapStage = 1;
             leapFromRun = true;
         }
@@ -828,6 +830,27 @@ public final class PathFollower {
      * Whether the way goes on level and in one line for this many steps past the current one, so that running
      * cannot carry the bot past a turn, a drop, a jump or the end of the path.
      */
+    /**
+     * Whether the way goes level and in one line from here into a jump across a gap within a few steps: the body
+     * runs at it, and whether it can go straight on into the jump is worked out when it gets there.
+     */
+    private boolean runsUpToJump(EntityPlayerMP p, Step s) {
+        if (!bot.manager()
+            .config().sprint || s.move != PathSearch.TRAVERSE) return false;
+        Step from = previous();
+        int dx = s.x - from.x, dz = s.z - from.z;
+        if (s.y != from.y || !plainGround(p, s)) return false;
+        from = s;
+        for (int i = 1; i <= SPRINT_CLEAR_STEPS && index + i < steps.size(); i++) {
+            Step next = steps.get(index + i);
+            if (PathSearch.leaps(next.move)) return true;
+            if (next.move != PathSearch.TRAVERSE || next.y != s.y || next.x - from.x != dx || next.z - from.z != dz
+                || !plainGround(p, next)) return false;
+            from = next;
+        }
+        return false;
+    }
+
     private boolean straightAhead(EntityPlayerMP p, int more) {
         if (!bot.manager()
             .config().sprint || index + more >= steps.size()) return false;

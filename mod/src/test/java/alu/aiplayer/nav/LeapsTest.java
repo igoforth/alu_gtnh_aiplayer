@@ -15,9 +15,9 @@ class LeapsTest {
         return o == null ? null : Leaps.jump(o, rise, canRun, behind, 1);
     }
 
+    /** Whether a level jump along this line, from standing, comes over this cell. */
     private static boolean passesOver(Leaps.Offset o, int cx, int cz) {
-        for (int[] c : o.swept) if (c[0] == cx && c[1] == cz) return true;
-        return false;
+        return Leaps.jump(o, 0, true, 0, 1).sweep.over(cell(o, cx, cz));
     }
 
     @Test
@@ -88,8 +88,8 @@ class LeapsTest {
     @Test
     void theBodyPassesOverTheCellsBetweenAndThoseItsWidthReachesBesideTheLine() {
         Leaps.Offset straight = Leaps.offset(3, 0);
-        // The two cells between, and the two it leaves and lands in.
-        assertEquals(4, straight.swept.length);
+        assertTrue(passesOver(straight, 0, 0) && passesOver(straight, 3, 0));
+        assertFalse(passesOver(straight, 1, 1) || passesOver(straight, 2, -1));
         assertTrue(passesOver(straight, 1, 0) && passesOver(straight, 2, 0));
         Leaps.Offset angled = Leaps.offset(2, 2);
         assertTrue(passesOver(angled, 1, 1));
@@ -98,7 +98,7 @@ class LeapsTest {
     }
 
     private static int cell(Leaps.Offset o, int cx, int cz) {
-        for (int i = 0; i < o.swept.length; i++) if (o.swept[i][0] == cx && o.swept[i][1] == cz) return i;
+        for (int i = 0; i < o.cells.length; i++) if (o.cells[i][0] == cx && o.cells[i][1] == cz) return i;
         throw new AssertionError("not come over: " + cx + "," + cz);
     }
 
@@ -109,7 +109,7 @@ class LeapsTest {
         Leaps.Offset o = Leaps.offset(4, 0);
         Leaps.Sweep level = Leaps.jump(o, 0, true, 0, 1).sweep;
         assertTrue(level.high[cell(o, 2, 0)] > 3 && level.high[cell(o, 2, 0)] < 3.1);
-        for (int i = 0; i < o.swept.length; i++) assertTrue(level.low[i] >= 0, "cell " + i);
+        for (int i = 0; i < o.cells.length; i++) assertTrue(!level.over(i) || level.low[i] >= 0, "cell " + i);
         // Where it leaves and where it lands it is lower than at the top of the jump.
         assertTrue(level.high[cell(o, 0, 0)] < level.high[cell(o, 2, 0)]);
         assertTrue(level.high[cell(o, 4, 0)] < level.high[cell(o, 2, 0)]);
@@ -203,22 +203,22 @@ class LeapsTest {
         Leaps.Jump before = Leaps.jump(three, 0, true, 0, 1);
         Leaps.Ground floor = Leaps.Ground.flat(three, 0);
         // Three across again: on from the first it comes down further onto the other floor than from standing.
-        Leaps.Jump on = Leaps.chain(three, 0, 1, floor, before, three.length);
+        Leaps.Jump on = Leaps.chain(three, 0, 1, floor, before, three);
         assertNotNull(on);
         assertTrue(on.chained);
         assertTrue(on.spare > Leaps.jump(three, 0, true, 2, 1).spare);
         // Three across and one up is out of reach from a run of two blocks, and reached on from a jump.
         assertNull(Leaps.jump(three, 1, true, 2, 1));
-        assertNotNull(Leaps.chain(three, 1, 1, floor, before, three.length));
+        assertNotNull(Leaps.chain(three, 1, 1, floor, before, three));
         // A third jump is made on from the second in the same way.
-        assertNotNull(Leaps.chain(three, 0, 1, floor, on, three.length));
+        assertNotNull(Leaps.chain(three, 0, 1, floor, on, three));
         // Four across on the level stays out of reach after one jump.
         Leaps.Offset four = Leaps.offset(5, 0);
-        assertNull(Leaps.chain(four, 0, 1, Leaps.Ground.flat(four, 0), before, three.length));
+        assertNull(Leaps.chain(four, 0, 1, Leaps.Ground.flat(four, 0), before, three));
         // Nothing is made on from a jump at a walk, or from one that with forward held comes down past its floor.
-        assertNull(Leaps.chain(three, 0, 1, floor, Leaps.jump(Leaps.offset(2, 0), 0, false, 0, 1), 2));
+        assertNull(Leaps.chain(three, 0, 1, floor, Leaps.jump(Leaps.offset(2, 0), 0, false, 0, 1), Leaps.offset(2, 0)));
         Leaps.Offset two = Leaps.offset(3, 0);
-        assertNull(Leaps.chain(three, 0, 1, floor, Leaps.jump(two, 0, true, 0, 1), two.length));
+        assertNull(Leaps.chain(three, 0, 1, floor, Leaps.jump(two, 0, true, 0, 1), two));
     }
     @Test
     void aBodyAlreadyRunningAtAJumpGoesStraightOnWhereThatLands() {
@@ -226,14 +226,45 @@ class LeapsTest {
         Leaps.Ground floor = Leaps.Ground.flat(three, 2);
         Leaps.Jump jump = Leaps.jump(three, 0, true, 2, 1);
         // At a run, a block and a half short of the edge: it lands, with no stop to line up.
-        assertTrue(Leaps.carries(three, 0, 1, floor, jump, -0.7, 0.15) >= 0);
+        assertTrue(Leaps.carries(three, 0, 1, floor, jump, -0.7, 0, 0.15, 0) >= 0);
         // Past where the jump leaves from there is no going on.
-        assertTrue(Leaps.carries(three, 0, 1, floor, jump, 0.9, 0.15) < 0);
+        assertTrue(Leaps.carries(three, 0, 1, floor, jump, 0.9, 0, 0.15, 0) < 0);
         // Over a stair's upper step the jump planned with a block of run is also made by a body that comes running.
         Leaps.Jump stair = Leaps.jump(three, 0, true, 1, stairTop(1));
         assertNotNull(stair);
-        assertTrue(Leaps.carries(three, 0, 1, stairTop(1), stair, -0.6, 0.15) >= 0);
+        assertTrue(Leaps.carries(three, 0, 1, stairTop(1), stair, -0.6, 0, 0.15, 0) >= 0);
         // Barely moving and right at the edge, it does not: that body lines up and takes its run.
-        assertTrue(Leaps.carries(three, 0, 1, stairTop(1), stair, 0.25, 0.0) < 0);
+        assertTrue(Leaps.carries(three, 0, 1, stairTop(1), stair, 0.25, 0, 0.0, 0) < 0);
+    }
+    @Test
+    void speedIsCarriedThroughATurnFromOneJumpIntoTheNext() {
+        // A zigzag: four along and one to the right, then four along and one to the left.
+        Leaps.Offset right = Leaps.offset(1, 4), left = Leaps.offset(-1, 4);
+        Leaps.Jump before = Leaps.jump(right, 0, true, 0, 1);
+        Leaps.Jump on = Leaps.chain(left, 0, 1, Leaps.Ground.flat(left, 0), before, right);
+        assertNotNull(on);
+        assertTrue(on.chained);
+        // Further than the same jump from standing, and less far than with no turn in it.
+        assertTrue(on.spare > Leaps.jump(left, 0, true, 0, 1).spare);
+        assertTrue(on.spare < Leaps.chain(right, 0, 1, Leaps.Ground.flat(right, 0), before, right).spare);
+        // Through a right angle it still comes down on the other floor.
+        Leaps.Offset ahead = Leaps.offset(4, 0), aside = Leaps.offset(0, 4);
+        assertNotNull(Leaps.chain(aside, 0, 1, Leaps.Ground.flat(aside, 0), Leaps.jump(ahead, 0, true, 0, 1), ahead));
+        // The body is over other cells in a jump it turns into than in the same jump made along its line.
+        Leaps.Sweep turned = on.sweep, straight = Leaps.jump(left, 0, true, 0, 1).sweep;
+        int differ = 0;
+        for (int i = 0; i < left.cells.length; i++) if (turned.over(i) != straight.over(i)) differ++;
+        assertTrue(differ > 0);
+    }
+
+    @Test
+    void aBodyRunningAcrossAnIslandTurnsIntoAJumpThatLiesAnotherWay() {
+        // Running along +x at a run, into a jump three along and three to the side: it goes straight on.
+        Leaps.Offset o = Leaps.offset(3, 3);
+        Leaps.Jump jump = Leaps.jump(o, 0, true, 0, 1);
+        double speed = 0.153 * o.ux, drift = -0.153 * o.uz;
+        assertTrue(Leaps.carries(o, 0, 1, Leaps.Ground.flat(o, 1), jump, 0, 0, speed, drift) >= 0);
+        // Carried off the side of the floor it runs on before it has turned, it does not.
+        assertTrue(Leaps.carries(o, 0, 1, Leaps.Ground.flat(o, 1), jump, 0, 0.7, 0, 0.3) < 0);
     }
 }
