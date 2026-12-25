@@ -35,19 +35,76 @@ public final class Leaps {
         /** How far along the line from a block's middle a body can be and still stand on that block. */
         final double onBlock;
         /**
-         * The cells the body passes over between the two floors, each {dx, dz, half}: half is 0 while it is nearer
-         * the floor it left, 1 when nearer the one it lands on.
+         * Every cell the body's width comes over on the way, the one it leaves and the one it lands in among them,
+         * each {dx, dz}, and from where to where along the line (0 is the middle of the cell it leaves) it is over it.
          */
-        public final int[][] over;
+        public final int[][] swept;
+        final double[][] span;
 
         Offset(int dx, int dz) {
             this.dx = dx;
             this.dz = dz;
             this.length = Math.hypot(dx, dz);
             this.onBlock = ON_BLOCK * length / Math.max(Math.abs(dx), Math.abs(dz));
-            this.over = over(dx, dz);
+            List<int[]> cells = new ArrayList<>();
+            List<double[]> spans = new ArrayList<>();
+            double ux = dx / length, uz = dz / length;
+            for (int cx = Math.min(0, dx) - 1; cx <= Math.max(0, dx) + 1; cx++) {
+                for (int cz = Math.min(0, dz) - 1; cz <= Math.max(0, dz) + 1; cz++) {
+                    double[] t = { -0.01, length + 0.01 };
+                    if (!within(t, 0.5, ux, cx - BESIDE, cx + 1 + BESIDE) || !within(t, 0.5, uz, cz - BESIDE, cz + 1 + BESIDE)) continue;
+                    cells.add(new int[] { cx, cz });
+                    spans.add(t);
+                }
+            }
+            this.swept = cells.toArray(new int[0][]);
+            this.span = spans.toArray(new double[0][]);
         }
     }
+
+    /** Narrows t to where start + u * t lies strictly between low and high; false when it never does. */
+    static boolean within(double[] t, double start, double u, double low, double high) {
+        if (Math.abs(u) < 1.0e-9) return start > low && start < high;
+        double a = (low - start) / u, b = (high - start) / u;
+        t[0] = Math.max(t[0], Math.min(a, b));
+        t[1] = Math.min(t[1], Math.max(a, b));
+        return t[0] < t[1];
+    }
+
+    /**
+     * How high the body is over each cell it comes over in a jump: its feet at their lowest and its head at its
+     * highest there, over the bottom of the cell it leaves. What has to be open for the jump is these and no more.
+     */
+    public static final class Sweep {
+
+        public final double[] low, high;
+        private final Offset o;
+
+        Sweep(Offset o) {
+            this.o = o;
+            low = new double[o.swept.length];
+            high = new double[o.swept.length];
+            java.util.Arrays.fill(low, Double.MAX_VALUE);
+            java.util.Arrays.fill(high, -Double.MAX_VALUE);
+        }
+
+        /** One tick's move, down or up first and then along, as the game makes it. */
+        void add(double x0, double y0, double x1, double y1) {
+            for (int i = 0; i < low.length; i++) {
+                double a = o.span[i][0], b = o.span[i][1];
+                if (x0 > a && x0 < b) note(i, Math.min(y0, y1), Math.max(y0, y1));
+                if (Math.max(x0, x1) > a && Math.min(x0, x1) < b) note(i, y1, y1);
+            }
+        }
+
+        private void note(int i, double feetLow, double feetHigh) {
+            low[i] = Math.min(low[i], feetLow);
+            high[i] = Math.max(high[i], feetHigh + BODY_HEIGHT);
+        }
+    }
+
+    /** How tall a body is. */
+    private static final double BODY_HEIGHT = 1.8;
 
     /** How one jump is made. */
     public static final class Jump {
@@ -64,8 +121,11 @@ public final class Leaps {
         public final double last;
         /** Whether it starts from level floor of whole blocks, which a body already running may come straight off. */
         public final boolean level;
+        /** How high the body is over each cell it comes over, as {@link Offset#swept} lists them. */
+        public final Sweep sweep;
 
-        Jump(boolean run, int back, int airTicks, double spare, double last, boolean level) {
+        Jump(boolean run, int back, int airTicks, double spare, double last, boolean level, Sweep sweep) {
+            this.sweep = sweep;
             this.last = last;
             this.level = level;
             this.run = run;
@@ -78,7 +138,7 @@ public final class Leaps {
     /** Every floor that some jump reaches, nearest first. */
     public static final Offset[] OFFSETS = offsets();
     private static final Map<Long, Jump> JUMPS = new HashMap<>();
-    private static final Jump NONE = new Jump(false, 0, 0, 0, 0, true);
+    private static final Jump NONE = new Jump(false, 0, 0, 0, 0, true, null);
 
     private static Offset[] offsets() {
         List<Offset> all = new ArrayList<>();
@@ -236,7 +296,7 @@ public final class Leaps {
                     for (double off = -0.1; off <= 0.11; off += 0.1) {
                         // Where it starts is short of where it leaves the floor.
                         if (back == 0 && off > last) continue;
-                        double[] r = fly(o, rise, back - off, run == 1, pace, ground, last);
+                        double[] r = fly(o, rise, back - off, run == 1, pace, ground, last, null);
                         if (r[0] < least) {
                             least = r[0];
                             ticks = (int) r[1];
@@ -245,7 +305,16 @@ public final class Leaps {
                     if (least == Double.MAX_VALUE) continue;
                     if (most != null) most[0] = Math.max(most[0], least);
                     if (least < 0) continue;
-                    Jump j = new Jump(run == 1, back, ticks, least, last, ground.flat);
+                    // Flown once more from each start, for where the body is over each cell on the way.
+                    Sweep sweep = null;
+                    if (most == null) {
+                        sweep = new Sweep(o);
+                        for (double off = -0.1; off <= 0.11; off += 0.1) {
+                            if (back == 0 && off > last) continue;
+                            fly(o, rise, back - off, run == 1, pace, ground, last, sweep);
+                        }
+                    }
+                    Jump j = new Jump(run == 1, back, ticks, least, last, ground.flat, sweep);
                     // One with room to spare, which also holds under a low ceiling, before one that just works.
                     if (least >= ROOMY && most == null) return j;
                     if (works == null) works = j;
@@ -294,7 +363,7 @@ public final class Leaps {
      * never on the ground to jump), ticks in the air}.
      */
     private static double[] fly(Offset o, double rise, double back, boolean run, double pace, Ground ground,
-        double last) {
+        double last, Sweep sweep) {
         double first = o.length - o.onBlock;
         double x = -back, v = 0, push = (run ? RUN_PUSH : WALK_PUSH) * pace, air = run ? RUN_AIR : WALK_AIR;
         double y = ground.under(x, Double.MAX_VALUE / 4, 0), vy = 0;
@@ -340,25 +409,40 @@ public final class Leaps {
                 justLeft = false;
             }
         }
+        // From the middle of the cell it leaves to where it jumps, on the floor; then up, and along.
+        if (sweep != null) sweep.add(Math.min(0, x), y, x, y);
+        double fromX = x, fromY = y;
         v += push + (run ? RUN_JUMP : 0);
         x += v;
         v *= GROUND_KEEPS;
         vy = (0.42 - 0.08) * 0.98;
         y += 0.42;
+        if (sweep != null) sweep.add(fromX, fromY, x, y);
         for (int t = 1; t < 400; t++) {
             // Over the other floor before being as high as it: into its side.
             if (y < rise && x > first) return new double[] { -1, t };
             // It comes to stand on the other floor only if it is over that floor already, and still above it, when
             // the tick that brings it down begins.
-            if (vy < 0 && y + vy <= rise) return new double[] { y >= rise ? x - first : -1, t + 1 };
+            if (vy < 0 && y + vy <= rise) {
+                if (sweep != null && y >= rise) {
+                    // Down onto the other floor. The body lets go of forward so as to come down by the middle of
+                    // that floor, so it may be down anywhere from the first place it can stand to the middle.
+                    sweep.add(x, y, x, rise);
+                    sweep.add(first, rise, o.length, rise);
+                }
+                return new double[] { y >= rise ? x - first : -1, t + 1 };
+            }
             // Down again on the floor it left, short of the gap: no jump across.
             double h = ground.under(x, y, 0);
             if (vy < 0 && !Double.isNaN(h) && y + vy <= h) return new double[] { -1, t };
+            fromX = x;
+            fromY = y;
             v += air;
             x += v;
             v *= AIR_KEEPS;
             y += vy;
             vy = (vy - 0.08) * 0.98;
+            if (sweep != null) sweep.add(fromX, fromY, x, y);
         }
         return new double[] { -1, 400 };
     }
@@ -371,24 +455,4 @@ public final class Leaps {
         return rise > 0 || j.spare < ROOMY;
     }
 
-    private static int[][] over(int dx, int dz) {
-        List<int[]> cells = new ArrayList<>();
-        int x0 = Math.min(0, dx) - 1, x1 = Math.max(0, dx) + 1, z0 = Math.min(0, dz) - 1, z1 = Math.max(0, dz) + 1;
-        for (int cx = x0; cx <= x1; cx++) {
-            for (int cz = z0; cz <= z1; cz++) {
-                if (cx == 0 && cz == 0 || cx == dx && cz == dz) continue;
-                // The first point of the line at which the body is over this cell, if there is one.
-                for (int i = 0; i <= 200; i++) {
-                    double t = i / 200.0, px = 0.5 + dx * t, pz = 0.5 + dz * t;
-                    if (px > cx - BESIDE && px < cx + 1 + BESIDE && pz > cz - BESIDE && pz < cz + 1 + BESIDE) {
-                        // Nearer which floor: by where the cell's middle falls along the line.
-                        double mid = (cx * dx + cz * dz) / (double) (dx * dx + dz * dz);
-                        cells.add(new int[] { cx, cz, mid > 0.5 ? 1 : 0 });
-                        break;
-                    }
-                }
-            }
-        }
-        return cells.toArray(new int[0][]);
-    }
 }

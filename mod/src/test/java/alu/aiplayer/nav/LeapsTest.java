@@ -16,7 +16,7 @@ class LeapsTest {
     }
 
     private static boolean passesOver(Leaps.Offset o, int cx, int cz) {
-        for (int[] c : o.over) if (c[0] == cx && c[1] == cz) return true;
+        for (int[] c : o.swept) if (c[0] == cx && c[1] == cz) return true;
         return false;
     }
 
@@ -88,7 +88,8 @@ class LeapsTest {
     @Test
     void theBodyPassesOverTheCellsBetweenAndThoseItsWidthReachesBesideTheLine() {
         Leaps.Offset straight = Leaps.offset(3, 0);
-        assertEquals(2, straight.over.length);
+        // The two cells between, and the two it leaves and lands in.
+        assertEquals(4, straight.swept.length);
         assertTrue(passesOver(straight, 1, 0) && passesOver(straight, 2, 0));
         Leaps.Offset angled = Leaps.offset(2, 2);
         assertTrue(passesOver(angled, 1, 1));
@@ -96,10 +97,37 @@ class LeapsTest {
         assertFalse(passesOver(angled, 2, 0));
     }
 
+    private static int cell(Leaps.Offset o, int cx, int cz) {
+        for (int i = 0; i < o.swept.length; i++) if (o.swept[i][0] == cx && o.swept[i][1] == cz) return i;
+        throw new AssertionError("not come over: " + cx + "," + cz);
+    }
+
     @Test
-    void theHalfOfACellSaysWhichFloorItIsNearer() {
+    void whatHasToBeOpenIsWhereTheBodyIsOverEachCellAndNoMore() {
+        // Three across on the level: over the gap the head goes into a fourth cell of height, and the feet never
+        // come under the floor.
         Leaps.Offset o = Leaps.offset(4, 0);
-        for (int[] c : o.over) assertEquals(c[0] >= 3 ? 1 : 0, c[2], "cell " + c[0]);
+        Leaps.Sweep level = Leaps.jump(o, 0, true, 0, 1).sweep;
+        assertTrue(level.high[cell(o, 2, 0)] > 3 && level.high[cell(o, 2, 0)] < 3.1);
+        for (int i = 0; i < o.swept.length; i++) assertTrue(level.low[i] >= 0, "cell " + i);
+        // Where it leaves and where it lands it is lower than at the top of the jump.
+        assertTrue(level.high[cell(o, 0, 0)] < level.high[cell(o, 2, 0)]);
+        assertTrue(level.high[cell(o, 4, 0)] < level.high[cell(o, 2, 0)]);
+        // To a floor a block down through a window two high: over the cell it lands in, the head is under the
+        // third cell above that floor only if the jump comes in low enough. The sweep says how high it is there.
+        Leaps.Sweep down = Leaps.jump(o, -1, true, 0, 1).sweep;
+        assertEquals(-1, down.low[cell(o, 4, 0)], 1e-9);
+        assertTrue(down.low[cell(o, 3, 0)] < 0);
+        assertTrue(down.low[cell(o, 1, 0)] >= 0);
+        // It comes in over the cell it lands in with its head still in the third cell above the floor it left.
+        assertTrue(down.high[cell(o, 4, 0)] > 2 && down.high[cell(o, 4, 0)] < 3);
+        // One across to the side and three along: the cells beside the line are come over only where the body is.
+        Leaps.Offset slant = Leaps.offset(3, 3);
+        Leaps.Sweep s = Leaps.jump(slant, 0, true, 0, 1).sweep;
+        // Right by the floor it leaves it is not yet high: three cells of height do there, where the middle of the
+        // jump takes four.
+        assertTrue(s.high[cell(slant, 0, 1)] < 3);
+        assertTrue(s.high[cell(slant, 1, 1)] > 3 || s.high[cell(slant, 2, 2)] > 3);
     }
 
     @Test

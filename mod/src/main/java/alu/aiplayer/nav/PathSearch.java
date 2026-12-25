@@ -361,7 +361,7 @@ public final class PathSearch {
         boolean onSlab = nav.cls(x, y, z) == NavWorld.SLAB;
         // On a slab the feet are half a block up: the cell it stands in is the slab's, and the body is a cell higher.
         int by = onSlab ? y + 1 : y;
-        if (!openAbove(x, by, z)) return;
+        if (nav.cls(x, by, z) != NavWorld.OPEN || nav.cls(x, by + 1, z) != NavWorld.OPEN) return;
         // Only from where the floor ends: elsewhere walking is the way.
         boolean atEdge = false;
         for (int[] d : DIRS) if (gapToLeap(x + d[0], y, z + d[1])) atEdge = true;
@@ -369,10 +369,7 @@ public final class PathSearch {
         for (Leaps.Offset o : Leaps.OFFSETS) {
             int lx = x + o.dx, lz = z + o.dz;
             int dy = landing(lx, by, lz);
-            if (dy == NO_LANDING) {
-                noRoomOver(n, lx, by, lz, o);
-                continue;
-            }
+            if (dy == NO_LANDING) continue;
             if (!nav.plainFloor(lx, by + dy, lz)) {
                 notMade(n, lx, by + dy, lz, NOT_PLAIN, null, o, 0, null);
                 continue;
@@ -386,36 +383,14 @@ public final class PathSearch {
                 notMade(n, lx, by + dy, lz, SHORT, null, o, rise, ground);
                 continue;
             }
+            // A jump with room to spare also holds when a ceiling cuts its top short: three cells of height do.
             boolean high = Leaps.needsHeadroom(jump, rise - nav.floorHeight(x, y, z));
-            if (high && nav.cls(x, by + 3, z) != NavWorld.OPEN) {
-                notMade(n, lx, by + dy, lz, IN_THE_WAY, new int[] { x, by + 3, z }, o, rise, ground);
-                continue;
-            }
             inTheWay = null;
-            if (!crosses(o, x, by, z, dy, high)) {
+            if (!crosses(o, jump, x, y, by, z, by + dy, high)) {
                 if (inTheWay != null) notMade(n, lx, by + dy, lz, IN_THE_WAY, inTheWay, o, rise, ground);
                 continue;
             }
             relax(n, lx, by + dy, lz, LEAP, WALK * (o.length + 1 + jump.back * 2) + JUMP + LEAP_COST + FALL_PER_BLOCK * Math.max(0, -dy));
-        }
-    }
-
-    /**
-     * A floor at about the height of the one a jump leaves, which the jump does not come down on because the way
-     * down to it is not open: noted with the cell that is in the way.
-     */
-    private void noRoomOver(Node from, int x, int y, int z, Leaps.Offset o) {
-        for (int fy = y + 1; fy >= y - 1; fy--) {
-            byte feet = nav.cls(x, fy, z);
-            if (stand(x, fy, z) == 0 || feet != NavWorld.OPEN && feet != NavWorld.SLAB) continue;
-            // What a landing asks to be open: the body's height over the floor, and down to it from where it comes.
-            for (int cy = Math.max(fy, y) + 2; cy > fy; cy--) {
-                if (nav.cls(x, cy, z) != NavWorld.OPEN) {
-                    notMade(from, x, fy, z, IN_THE_WAY, new int[] { x, cy, z }, o, 0, null);
-                    return;
-                }
-            }
-            return;
         }
     }
 
@@ -496,11 +471,8 @@ public final class PathSearch {
      * drop limit.
      */
     private int landing(int x, int y, int z) {
-        if (stand(x, y + 1, z) != 0 && nav.cls(x, y + 2, z) == NavWorld.OPEN && nav.cls(x, y + 3, z) == NavWorld.OPEN) {
-            byte feet = nav.cls(x, y + 1, z);
-            if (feet == NavWorld.OPEN || feet == NavWorld.SLAB) return 1;
-        }
-        if (nav.cls(x, y + 1, z) != NavWorld.OPEN || nav.cls(x, y + 2, z) != NavWorld.OPEN) return NO_LANDING;
+        byte up = nav.cls(x, y + 1, z);
+        if (stand(x, y + 1, z) != 0 && (up == NavWorld.OPEN || up == NavWorld.SLAB)) return 1;
         for (int k = 0; k <= Math.min(maxDrop, Leaps.DEEPEST); k++) {
             byte feet = nav.cls(x, y - k, z);
             if (feet != NavWorld.OPEN && feet != NavWorld.SLAB) return NO_LANDING;
@@ -515,22 +487,29 @@ public final class PathSearch {
      * a floor all the way it is a walk). The way is open from the floor it leaves up, and near a floor it comes down
      * to, from that floor up.
      */
-    private boolean crosses(Leaps.Offset o, int x, int y, int z, int dy, boolean high) {
+    private boolean crosses(Leaps.Offset o, Leaps.Jump jump, int x, int y, int by, int z, int landY, boolean high) {
         boolean gap = false;
-        for (int[] c : o.over) {
-            int cx = x + c[0], cz = z + c[1];
-            if (nav.nearHazard(cx, y, cz)) return false;
-            // Going up, the body is not yet a block higher when its front comes over the cells near the landing:
-            // they are open from the height it left, as the rest of the way is.
-            int lowest = c[2] == 1 && dy < 0 ? y + dy : y;
-            int highest = y + 2 + (high ? 1 : 0);
+        Leaps.Sweep sweep = jump.sweep;
+        for (int i = 0; i < o.swept.length; i++) {
+            if (sweep.low[i] > sweep.high[i]) continue;
+            int cx = x + o.swept[i][0], cz = z + o.swept[i][1];
+            boolean leaves = o.swept[i][0] == 0 && o.swept[i][1] == 0, lands = o.swept[i][0] == o.dx && o.swept[i][1] == o.dz;
+            // Where the body is over this cell: from its feet at their lowest there to its head at its highest.
+            int lowest = (int) Math.floor(y + sweep.low[i] + 1.0e-6), highest = (int) Math.floor(y + sweep.high[i] - 1.0e-6);
+            if (!high) highest = Math.min(highest, by + 2);
+            // The floors it leaves and lands on are under it, not in its way.
+            if (leaves) lowest = Math.max(lowest, by);
+            else if (lands) lowest = Math.max(lowest, nav.cls(cx, landY, cz) == NavWorld.SLAB ? landY + 1 : landY);
+            else {
+                if (nav.nearHazard(cx, y, cz)) return false;
+                if (stand(cx, y, cz) == 0) gap = true;
+            }
             for (int cy = lowest; cy <= highest; cy++) {
                 if (nav.cls(cx, cy, cz) != NavWorld.OPEN) {
                     inTheWay = new int[] { cx, cy, cz };
                     return false;
                 }
             }
-            if (stand(cx, y, cz) == 0) gap = true;
         }
         return gap;
     }
@@ -540,12 +519,12 @@ public final class PathSearch {
     }
 
     /**
-     * A cell to jump over: open three high, with nothing to stand on, and no lava or fire in it or right by it, as
+     * A cell to jump over: open for a body, with nothing to stand on, and no lava or fire in it or right by it, as
      * for any cell the body passes through. What is under it does not count: a route is planned as if every move in
      * it is made, and only a drop that is itself part of the route is held to the drop limit.
      */
     private boolean gapToLeap(int x, int y, int z) {
-        return openAbove(x, y, z) && stand(x, y, z) == 0 && !nav.nearHazard(x, y, z);
+        return nav.cls(x, y, z) == NavWorld.OPEN && nav.cls(x, y + 1, z) == NavWorld.OPEN && stand(x, y, z) == 0 && !nav.nearHazard(x, y, z);
     }
 
     private static boolean passable(byte c) {
