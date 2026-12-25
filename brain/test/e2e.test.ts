@@ -357,10 +357,10 @@ it('end to end, in Chinese: the brain starts with a local recipe book, and the o
   assert.deepEqual(craft, { type: 'craft', grid: [S, W, S, W, null, W, S, { ore: 'craftingToolScrewdriver' }, S], gives: { id: 'adventurebackpack:backpackComponent', meta: 6, count: 1 }, rounds: 1, dig: false })
 
   // 2. Crafting comes right after the fetch (which the mock body does at once): the message that the fetch ended
-  //    follows this step's tool results and is seen within this turn
+  //    follows this step's tool results, or wakes it when it comes later
   assert.equal(bridge.requestsOf('task.start').length, 2)
   await s.played()
-  assert.match(s.saw(4), /需要你处理的事（你做上一步的时候新到的）[\s\S]*任务 t1（withdraw）完成了。 结果：\{"moved":8\}/)
+  assert.match(s.saw(4), /需要你处理的事(?:（你做上一步的时候新到的）)?[\s\S]*任务 t1（withdraw）完成了。 结果：\{"moved":8\}/)
   assert.equal(bridge.bots.get('Alu')?.task?.type, 'craft', `the craft task is running after the withdraw${s.diag()}`)
 
   // 3. The crafting is done: it is woken, and things in the result have their display names
