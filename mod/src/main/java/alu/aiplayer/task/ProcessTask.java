@@ -461,6 +461,7 @@ public final class ProcessTask extends TripTask {
             }
             case 5: // cells into the hatch
                 if (failed) {
+                    restoreCircuit();
                     fail(trip);
                     return;
                 }
