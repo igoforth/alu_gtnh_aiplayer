@@ -4,7 +4,7 @@ import { readFile, readdir, symlink, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { PlannerStore, plannerJson } from '../src/planner/store.ts'
 import type { PlannerRecordInput } from '../src/planner/store.ts'
-import { tmpDir } from './helpers.ts'
+import { has, tmpDir } from './helpers.ts'
 
 const test = base.extend('dir', () => tmpDir('planner-store-').dir).extend('store', ({ dir }) => new PlannerStore(dir))
 
@@ -119,19 +119,12 @@ test('listing large analyses returns only compact directory metadata while expor
   assert.equal(page.total, 2)
   assert.equal(page.items.length, 1)
   const entry = page.items[0]
-  assert.equal(entry.id, saved.id)
-  assert.equal(entry.status, 'unmet')
-  assert.equal(entry.totalEuT, 12800)
-  assert.equal(entry.averageEuT, 9600)
-  assert.equal(entry.buildPeakEuT, 12800)
-  assert.equal(entry.averageSteamMbPerSecond, 800)
-  assert.equal(entry.buildPeakSteamMbPerSecond, 1600)
+  has(entry, { id: saved.id, status: 'unmet', totalEuT: 12800, averageEuT: 9600, buildPeakEuT: 12800, averageSteamMbPerSecond: 800, buildPeakSteamMbPerSecond: 1600 })
   assert.deepEqual(entry.counts, {
     goals: 100, unmetGoals: 50, machines: 600, shortfalls: 37, forcedFlows: 350,
     externalInputs: 400, externalOutputs: 125, issues: 500, errors: 100, warnings: 400, assumptions: 4,
   })
-  assert.equal(entry.namePreview, name.slice(0, 120))
-  assert.equal(entry.namePreviewTruncated, true)
+  has(entry, { namePreview: name.slice(0, 120), namePreviewTruncated: true })
   assert.ok(!('project' in entry) && !('preparedProject' in entry) && !('report' in entry) && !('explanation' in entry) && !('provenance' in entry))
   assert.ok(Buffer.byteLength(JSON.stringify(page)) < 1200, 'Directory pages should contain bounded labels and counts, not hundreds of report rows.')
   assert.doesNotMatch(JSON.stringify(page), /node-detail|issue-detail|external-input-detail|shortfall-detail/)
@@ -148,11 +141,7 @@ test('directory failure messages are labeled previews and the full error remains
   const saved = await store.save({ ...artifact(), outcome: 'failed', explanation: { status: 'failed' },
     report: null, error: { code: 'timeout', message } })
   const entry = (await store.list()).items[0]
-  assert.equal(entry.status, 'failed')
-  assert.equal(entry.errorCode, 'timeout')
-  assert.equal(entry.errorCodeTruncated, false)
-  assert.equal(entry.errorMessagePreview, message.slice(0, 240))
-  assert.equal(entry.errorMessagePreviewTruncated, true)
+  has(entry, { status: 'failed', errorCode: 'timeout', errorCodeTruncated: false, errorMessagePreview: message.slice(0, 240), errorMessagePreviewTruncated: true })
   assert.equal((await store.get(saved.id)).error?.message, message)
 })
 

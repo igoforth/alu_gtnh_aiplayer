@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -52,7 +53,7 @@ export async function waitFor<T>(
     const value = await probe()
     if (value) return value
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
-    await new Promise((r) => setTimeout(r, intervalMs))
+    await new Promise((r) => setTimeout(r, Number(process.env.SLOW_POLL ?? intervalMs)))
   }
 }
 
@@ -73,6 +74,11 @@ export function assistant(...parts: (string | AssistantPart)[]): AssistantMessag
 export const toolCall = (id: string, name: string, input: ToolCallPart['input'] = {}): ToolCallPart => ({ type: 'tool_call', id, name, input })
 
 export const toolResult = (toolCallId: string, content: string, extra: Partial<ToolResultPart> = {}): ToolResultPart => ({ type: 'tool_result', toolCallId, content, ...extra })
+
+/** These fields of the value are deeply equal to the expected ones; a difference shows all of them. */
+export function has<T extends object>(value: T | null | undefined, expected: { [K in keyof T]?: unknown }): void {
+  assert.deepEqual(Object.fromEntries(Object.keys(expected).map((field) => [field, value?.[field as keyof T]])), expected)
+}
 
 /** A thinking block of an Anthropic model, as the adapter stores it. */
 export const thinking = (text: string, signature: string): OpaquePart => ({ type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: text, signature } })

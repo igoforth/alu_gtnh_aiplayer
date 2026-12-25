@@ -11,7 +11,7 @@ import { TOKEN_URL } from '../src/llm/chatgpt-auth.ts'
 import { createClient, listAdapters, listRemoteModels, testConnection } from '../src/llm/index.ts'
 import type { LlmClient, Message, ProviderConfig, ToolSpec, UsageRecord } from '../src/llm/index.ts'
 import { FakeOpenAi, MODELS_URL, RESPONSES_URL, answer, apiError, completed, credentials, jsonResponse, messageItem, sse } from './fixture-chatgpt.ts'
-import { assistant, thinking, tmpDir, toolCall, toolResult, user } from './helpers.ts'
+import { assistant, has, thinking, tmpDir, toolCall, toolResult, user } from './helpers.ts'
 import { SAY, fails, request } from './llm-harness.ts'
 
 const it = base.extend('s', () => setup())
@@ -201,8 +201,7 @@ describe('the ChatGPT plan adapter: the reply, read from the stream', () => {
       ),
     )
     const result = await s.client().generate(request('hello'))
-    assert.equal(result.stopReason, 'tool_use')
-    assert.deepEqual(result.usage, { inputTokens: 41, outputTokens: 29, cacheReadTokens: 5 })
+    has(result, { stopReason: 'tool_use', usage: { inputTokens: 41, outputTokens: 29, cacheReadTokens: 5 } })
     const [said, first, second, third] = result.message.content
     assert.deepEqual(said, { type: 'text', text: 'Let me look.' })
     assert.deepEqual(first, toolCall('call_1', 'say', { message: 'hi' }))

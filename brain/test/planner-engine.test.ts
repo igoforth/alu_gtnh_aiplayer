@@ -13,6 +13,7 @@ import type { Answer, SolveInput } from '../vendor/gtnh-planner/types/plan-types
 import { applyMachineHandlerToRecipe, getMachineParallelMultiplier, getOverclockedRecipeStats } from '../vendor/gtnh-planner/dist/catalog.mjs';
 import { tmpDir } from './helpers.ts';
 import { chain, node, project, recipe, storage, wire } from './planner-engine-fixtures.ts';
+import { has } from './helpers.ts'
 
 const vendor = new URL('../vendor/gtnh-planner/', import.meta.url);
 const corpus = new URL('upstream/src/lib/solver/plan/__fixtures__/corpus/', vendor);
@@ -57,20 +58,16 @@ test('native project calculates the whole chain, external ore, power and immutab
   near(report.storages.ore.consumedPerSecond, 1.5);
   near(report.storages.plate.producedPerSecond, 3);
   near(report.totalEuT, 48);
-  assert.deepEqual(report.plan?.forced, []);
-  assert.deepEqual(report.plan?.unmetDrawers, []);
+  has(report.plan, { forced: [], unmetDrawers: [] })
   assert.equal(first.run.diagnostics?.backend, 'highs');
   assert.ok(first.run.diagnostics!.highsCalls > 0);
-  assert.equal(first.run.diagnostics?.simplexCalls, 0);
-  assert.deepEqual(first.run.diagnostics?.fallbackErrors, []);
+  has(first.run.diagnostics, { simplexCalls: 0, fallbackErrors: [] })
   const provenance = await json(new URL('provenance.json', vendor)) as { build: { outputHashes: Record<string, string> } };
-  assert.equal(first.run.diagnostics?.runtimeSha256, provenance.build.outputHashes['dist/runtime.cjs']);
-  assert.equal(first.run.diagnostics?.wasmSha256, provenance.build.outputHashes['dist/highs.wasm']);
+  has(first.run.diagnostics, { runtimeSha256: provenance.build.outputHashes['dist/runtime.cjs'], wasmSha256: provenance.build.outputHashes['dist/highs.wasm'] })
   assert.notEqual(first.run.id, second.run.id);
   assert.ok(Object.isFrozen(first.run));
   assert.deepEqual(JSON.parse(JSON.stringify(first.run)), first.run);
-  assert.equal(first.run.inputSha256, createHash('sha256').update(before).digest('hex'));
-  assert.equal(first.run.inputBytes, Buffer.byteLength(before));
+  has(first.run, { inputSha256: createHash('sha256').update(before).digest('hex'), inputBytes: Buffer.byteLength(before) })
   assert.equal(engine.info().lastRun?.id, second.run.id);
   assert.deepEqual(first.result, second.result);
 });
@@ -189,9 +186,7 @@ describe('all upstream corpus goldens survive the actual worker, HiGHS and JSON 
       const { result, run } = await engine.solveDetailed(await json(new URL(`inputs/${file}`, corpus)));
       const diffs = support.differences(await json(new URL(`goldens/${file}`, corpus)), support.digest(result));
       assert.deepEqual(diffs, [], diffs.slice(0, 10).join('\n'));
-      assert.equal(run.diagnostics?.backend, 'highs');
-      assert.equal(run.diagnostics?.simplexCalls, 0);
-      assert.deepEqual(run.diagnostics?.fallbackErrors, []);
+      has(run.diagnostics, { backend: 'highs', simplexCalls: 0, fallbackErrors: [] })
     });
   }
   for (const copies of [4, 10]) test(`platline-x${copies}`, async () => {
@@ -374,8 +369,7 @@ test('queue deadlines and close reject their own requests and do not leave a wor
   await engine.close();
   await Promise.all([active, waiting]);
   await engine.close();
-  assert.equal(engine.info().state, 'closed');
-  assert.equal(engine.info().workerReady, false);
+  has(engine.info(), { state: 'closed', workerReady: false })
 });
 
 test('relocated release runs with no node_modules and recovers visibly from missing bundled WASM', async () => {

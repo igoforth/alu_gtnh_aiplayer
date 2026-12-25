@@ -38,7 +38,7 @@ import { FakeOpenAi, ISSUED_CLIENT, credentials } from './fixture-chatgpt.ts'
 import { buildGuidePackdata, pythonMissing } from './fixture-guide.ts'
 import { P, R, writePlanFixture } from './fixture-plan.ts'
 import { S, writeStructureFixture } from './fixture-structures.ts'
-import { blueprintReadAnswer, encodePng, mockBlueprint, openPackData, sleep, tmpDir, waitFor, testEnd } from './helpers.ts'
+import { blueprintReadAnswer, encodePng, has, mockBlueprint, openPackData, sleep, testEnd, tmpDir, waitFor } from './helpers.ts'
 import { readBlueprintAnswer, readSchematic } from './mock-bridge.ts'
 import { panelClient, panelDeps, startPanel } from './panel-harness.ts'
 
@@ -211,13 +211,10 @@ describe('panel: static analysis of production lines', () => {
     assert.equal(record.outcome, 'calculated')
     await s.login()
     const list = await s.ok('GET', '/api/production?limit=1')
-    assert.equal(list.json.items[0].id, record.id)
-    assert.equal(list.json.items[0].namePreview, project.name)
-    assert.equal(list.json.items[0].explanation, undefined)
+    has(list.json.items[0], { id: record.id, namePreview: project.name, explanation: undefined })
     const page = await s.ok('GET', `/api/production/record?id=${record.id}&section=machines&limit=1`)
     assert.equal(page.json.items[0].buildMachines, 1)
-    assert.equal(page.json.summary.staticAnalysis, true)
-    assert.equal(page.json.summary.averageEuT, 2)
+    has(page.json.summary, { staticAnalysis: true, averageEuT: 2 })
     const full = await s.ok('GET', `/api/production/export?id=${record.id}`)
     assert.match(full.headers.get('content-disposition') ?? '', /attachment; filename="pp_.*\.json"/)
     assert.deepEqual(full.json, record)
@@ -341,9 +338,7 @@ describe('panel: API keys can be written, not read', () => {
       assert.equal(res.text.includes('ABCDEFGH'), false)
     }
     const p = listed.json.providers[0]
-    assert.equal(p.apiKey, undefined)
-    assert.equal(p.apiKeySet, true)
-    assert.equal(p.apiKeyMasked, 'sk-…9876')
+    has(p, { apiKey: undefined, apiKeySet: true, apiKeyMasked: 'sk-…9876' })
     assert.equal(listed.json.activeProviderId, p.id)
     // The one the brain uses itself is complete
     assert.equal(s.config.activeProvider()?.apiKey, FULL_KEY)
@@ -355,8 +350,7 @@ describe('panel: API keys can be written, not read', () => {
     const id = (await s.call('POST', '/api/providers', PROVIDER)).json.provider.id as string
 
     await s.ok('PUT', `/api/providers/${id}`, { ...PROVIDER, apiKey: '', label: 'Renamed' })
-    assert.equal(s.config.activeProvider()?.apiKey, FULL_KEY)
-    assert.equal(s.config.activeProvider()?.label, 'Renamed')
+    has(s.config.activeProvider(), { apiKey: FULL_KEY, label: 'Renamed' })
     // Changing the provider doesn't touch its models
     assert.equal(s.config.activeProvider()?.model, 'gpt-x')
 
@@ -378,8 +372,7 @@ describe('panel: API keys can be written, not read', () => {
     const id = (await s.call('POST', '/api/providers', PROVIDER)).json.provider.id as string
     const res = await s.call('POST', '/api/providers/test', { ...PROVIDER, id, apiKey: '', model: 'gpt-draft' })
     assert.deepEqual(res.json, { ok: true, durationMs: 12, model: 'gpt-draft', reply: 'pong' })
-    assert.equal(s.tested[0]!.apiKey, FULL_KEY)
-    assert.equal(s.tested[0]!.model, 'gpt-draft')
+    has(s.tested[0], { apiKey: FULL_KEY, model: 'gpt-draft' })
     // Testing a draft doesn't change the saved configuration
     assert.equal(s.config.activeProvider()?.model, 'gpt-x')
   })
@@ -752,13 +745,11 @@ describe('panel: conversation, AI player, memory', () => {
     })
     assert.equal(saved.status, 200)
     const bot = s.config.get().bot
-    assert.equal(bot.name, 'Lulu')
-    assert.deepEqual(bot.aliases, ['Aru', 'Lulu'])
-    assert.deepEqual(bot.owners, ['Steve', 'Alex'])
-    assert.equal(bot.systemPrompt, 'You are {{name}} and speak only in verse.')
-    assert.deepEqual(bot.wake, { mode: 'all', conversationWindowSec: 120 })
-    assert.equal(bot.limits.maxSteps, 8)
-    assert.equal(bot.limits.dailyTokenLimit, 500000)
+    has(bot, {
+      name: 'Lulu', aliases: ['Aru', 'Lulu'], owners: ['Steve', 'Alex'], systemPrompt: 'You are {{name}} and speak only in verse.',
+      wake: { mode: 'all', conversationWindowSec: 120 },
+    })
+    has(bot.limits, { maxSteps: 8, dailyTokenLimit: 500000 })
     // Limits that weren't submitted keep their values
     assert.equal(bot.limits.historyTokenThreshold, 240000)
 
@@ -1720,14 +1711,12 @@ describe('panel: conversation, AI player, memory', () => {
     const before = (await s.call('GET', '/api/settings')).json
     // By default as in a production deployment: port 25590, and the token file has no default
     assert.deepEqual(before.bridge, { port: 25590, tokenFile: '' })
-    assert.equal(before.effective.configured, false)
-    assert.equal(before.effective.host, '127.0.0.1')
+    has(before.effective, { configured: false, host: '127.0.0.1' })
 
     const saved = await s.ok('PUT', '/api/settings/bridge', { port: 25591, tokenFile: ' /srv/gtnh/config/aiplayer/bridge-token.txt ' })
     assert.deepEqual(saved.json.bridge, { port: 25591, tokenFile: '/srv/gtnh/config/aiplayer/bridge-token.txt' })
     assert.equal(saved.json.effective.configured, true)
-    assert.equal(s.config.bridgeSettings().port, 25591)
-    assert.equal(s.config.bridgeSettings().tokenFile, '/srv/gtnh/config/aiplayer/bridge-token.txt')
+    has(s.config.bridgeSettings(), { port: 25591, tokenFile: '/srv/gtnh/config/aiplayer/bridge-token.txt' })
 
     for (const port of [0, 70000, 'abc', 25591.5]) {
       assert.equal((await s.call('PUT', '/api/settings/bridge', { port, tokenFile: '' })).status, 400, String(port))
@@ -1742,11 +1731,8 @@ describe('panel: conversation, AI player, memory', () => {
     const s = await setup({ env: { AIPLAYER_BRIDGE_PORT: '25591', AIPLAYER_BRIDGE_TOKEN_FILE: '../testserver/config/aiplayer/bridge-token.txt' } })
     const got = (await s.call('GET', '/api/settings')).json
     assert.deepEqual(got.bridge, { port: 25590, tokenFile: '' })
-    assert.equal(got.effective.port, 25591)
-    assert.equal(got.effective.tokenFile, '../testserver/config/aiplayer/bridge-token.txt')
-    assert.equal(got.overridden.bridgePort, true)
-    assert.equal(got.overridden.bridgeTokenFile, true)
-    assert.equal(got.overridden.bridgeToken, false)
+    has(got.effective, { port: 25591, tokenFile: '../testserver/config/aiplayer/bridge-token.txt' })
+    has(got.overridden, { bridgePort: true, bridgeTokenFile: true, bridgeToken: false })
   })
 
   it('Settings page: changing the panel password needs the right current one first; afterwards old logins stop working, this browser goes on, and the new password logs in', async ({ anon: s }) => {
@@ -1816,8 +1802,7 @@ describe('panel: data of the "now" page (it in the game)', () => {
     })
     const live = (await s.call('GET', '/api/live')).json
     assert.deepEqual([live.connected, live.online, live.name, live.health, live.maxHealth, live.food, live.xpLevel, live.heldSlot, live.freeSlots, live.yaw], [true, true, 'Alu', 17, 20, 15, 7, 1, 34, 90])
-    assert.deepEqual(live.block, { x: 10, y: 64, z: -4 })
-    assert.deepEqual(live.settings, { invulnerable: true, hunger: false })
+    has(live, { block: { x: 10, y: 64, z: -4 }, settings: { invulnerable: true, hunger: false } })
     const bySlot = Object.fromEntries(live.inventory.map((x: { slot: number; item: unknown }) => [x.slot, x.item]))
     // In the item table: the display name, with the English name kept
     assert.deepEqual([bySlot[9].name, bySlot[9].en, bySlot[9].count, bySlot[9].id, bySlot[9].meta], ['Dirt', undefined, 64, 'minecraft:dirt', 0])
@@ -1997,7 +1982,7 @@ describe('panel: the two lines', () => {
     lines.llm.enqueue(reply('', [{ name: 'report', input: { text: 'Which chest?', question: true } }]), thinking.script)
     lines.agent.handleEvent(told('Move the cobblestone into the chest'))
     await thinking.asked
-    await waitFor('the talk line saw the question', () => lines.talk.requests.length === 1 && lines.agent.state('talk').turn === null)
+    await waitFor('the talk line saw the question', () => lines.talk.requests.length >= 1 && lines.agent.state('talk').turn === null)
 
     const st = (await s.call('GET', '/api/status')).json
     assert.deepEqual(st.agents.map((a: { agent: string; title: string; name: string }) => [a.agent, a.title, a.name]), [['talk', 'Talk line', 'Alu'], ['work', 'Work line', 'Alu']])

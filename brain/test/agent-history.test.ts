@@ -8,7 +8,7 @@ import type { GenerateRequest, GenerateResult, LlmClient, Message } from '../src
 import { DEFAULT_LIMITS } from '../src/store/config.ts'
 import type { Turn } from '../src/store/history.ts'
 import { assertToolPairs, held, makeAgent, reply, sentToTalk, taskEnded, told } from './agent-harness.ts'
-import { assistant, thinking, tmpDir, toolCall, toolResult, user, waitFor } from './helpers.ts'
+import { assistant, has, thinking, tmpDir, toolCall, toolResult, user, waitFor } from './helpers.ts'
 
 /**
  * A turn: event → the model calls two tools → results → the model finishes. resultSize sets how long the tool results
@@ -74,8 +74,7 @@ describe('history compaction', () => {
     const llm = summarizer()
     const turns = [turn(1), turn(2)]
     const res = await compactHistory('', turns, { threshold: 100_000, llm })
-    assert.equal(res.action, 'nothing')
-    assert.deepEqual(res.turns, turns)
+    has(res, { action: 'nothing', turns })
     assert.equal(llm.requests.length, 0)
   })
 
@@ -129,8 +128,7 @@ describe('history compaction', () => {
     for (const t of res.turns) {
       assert.match(openingOf(t.messages), /\n\n\[Current state\]\nAlu: online at \(10,64,-4\)\n/)
     }
-    assert.equal(res.tidied!.results, 0)
-    assert.equal(res.tidied!.states, 6)
+    has(res.tidied, { results: 0, states: 6 })
     assert.ok(res.tidied!.charsAfter < res.tidied!.charsBefore * 0.6, JSON.stringify(res.tidied))
     // The old turns given to the model that writes the note no longer have the old state
     const shown = shownTo(llm.requests[0]!)
@@ -260,9 +258,7 @@ describe('history compaction', () => {
       const times = seen.filter((text) => text.includes(`[What it saw] event of turn ${t.id}\n`)).length
       assert.equal(times, t.id <= 9 ? 1 : 0, `turn ${t.id} was read ${times} time(s)`)
     }
-    assert.equal(res.summary, 'Version 3')
-    assert.deepEqual(res.folded, { from: 1, to: 9, turns: 9 })
-    assert.deepEqual(res.turns, turns.slice(9))
+    has(res, { summary: 'Version 3', folded: { from: 1, to: 9, turns: 9 }, turns: turns.slice(9) })
     // It is accounted for how many characters it was shown in all
     assert.equal(res.inputChars, seen.reduce((n, text) => n + text.length, 0))
   })
@@ -672,8 +668,7 @@ describe('the history after the agent has run for a long time', () => {
     h.llm.enqueue(reply('OK'), (req) => (req.tools.length === 0 ? reply('A new note') : reply("It shouldn't get here")))
     await h.settle(told('Carry on'))
     const state = h.history.get()
-    assert.equal(state.summary, 'A new note')
-    assert.deepEqual(state.summaryOf, { from: 41, to: 42, turns: 2, unknownBefore: true })
+    has(state, { summary: 'A new note', summaryOf: { from: 41, to: 42, turns: 2, unknownBefore: true } })
     h.settings.historyTokenThreshold = 1_000_000
     h.llm.enqueue(reply('Mm'))
     await h.settle(told('One more thing'))

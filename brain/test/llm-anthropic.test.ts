@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
 import { createClient } from '../src/llm/index.ts'
-import { anthropicConfig, assistant, thinking, toolCall, toolResult, user } from './helpers.ts'
+import { anthropicConfig, assistant, has, thinking, toolCall, toolResult, user } from './helpers.ts'
 import type { MockReply } from './mock-llm.ts'
 import { GO_TO, SAY, fails, mockLlm, request } from './llm-harness.ts'
 
@@ -25,8 +25,7 @@ describe('the Anthropic-compatible adapter', () => {
     ])
     // Some upstreams accept only auto and answer 400 to the whole request for any other value: by default the field
     // isn't set
-    assert.equal(sent.body.tool_choice, undefined)
-    assert.deepEqual(sent.body.messages, [user('hello')])
+    has(sent.body, { tool_choice: undefined, messages: [user('hello')] })
   })
 
   it('authStyle=bearer uses the Authorization header instead; with promptCaching off there are no cache markers', async () => {
@@ -35,8 +34,7 @@ describe('the Anthropic-compatible adapter', () => {
     const sent = llm.requests[0]!
     assert.equal(sent.headers.authorization, 'Bearer sk-ant-test-5678')
     assert.equal(sent.headers['x-api-key'], undefined)
-    assert.equal(sent.body.max_tokens, 900)
-    assert.equal(sent.body.system, 'You are a test bot.')
+    has(sent.body, { max_tokens: 900, system: 'You are a test bot.' })
     assert.equal(JSON.stringify(sent.body).includes('cache_control'), false)
   })
 
@@ -203,15 +201,13 @@ describe('the Anthropic-compatible adapter', () => {
   it('The thinking and effort options: adaptive works together with dropMismatchedThinking, and extraBody can override', async () => {
     // By default none is sent
     await client().generate(request('hi'))
-    assert.equal(llm.requests[0]!.body.thinking, undefined)
-    assert.equal(llm.requests[0]!.body.output_config, undefined)
+    has(llm.requests[0]!.body, { thinking: undefined, output_config: undefined })
 
     // thinking=adaptive + effort=medium + dropMismatchedThinking=true brings block_binding along
     await client({
       options: { thinking: 'adaptive', effort: 'medium', dropMismatchedThinking: true },
     }).generate(request('hi'))
-    assert.deepEqual(llm.requests[1]!.body.thinking, { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } })
-    assert.deepEqual(llm.requests[1]!.body.output_config, { effort: 'medium' })
+    has(llm.requests[1]!.body, { thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } }, output_config: { effort: 'medium' } })
     assert.equal(llm.requests[1]!.headers['anthropic-beta'], 'thinking-binding-controls-2026-08-01')
 
     // thinking=disabled
@@ -224,8 +220,7 @@ describe('the Anthropic-compatible adapter', () => {
       options: { thinking: 'adaptive', effort: 'low' },
       extraBody: { thinking: { type: 'enabled', budget_tokens: 2048 }, output_config: { format: 'json' } },
     }).generate(request('hi'))
-    assert.deepEqual(llm.requests[3]!.body.thinking, { type: 'enabled', budget_tokens: 2048 })
-    assert.deepEqual(llm.requests[3]!.body.output_config, { format: 'json', effort: 'low' })
+    has(llm.requests[3]!.body, { thinking: { type: 'enabled', budget_tokens: 2048 }, output_config: { format: 'json', effort: 'low' } })
   })
 
   it('On a 400 about a thinking signature with the wrong prefix it removes the Anthropic thinking blocks by itself and retries once', async () => {

@@ -9,7 +9,7 @@ import type { GenerateRequest, LlmClient, Message, ProviderConfig } from '../src
 import { REPLAY_NOTE, childEnv, ownWords, classifyClaudeCodeError, promptContent, toolAnswer } from '../src/llm/claude-code.ts'
 import type { QueryFn } from '../src/llm/claude-code.ts'
 import { sanitizeProvider } from '../src/store/config.ts'
-import { assistant, toolCall, toolResult, user } from './helpers.ts'
+import { assistant, has, toolCall, toolResult, user } from './helpers.ts'
 import { SAY, fails } from './llm-harness.ts'
 
 const CONFIG: ProviderConfig = { id: 'cc', label: 'Claude', kind: 'claude-code', baseUrl: '', apiKey: '', model: 'sonnet' }
@@ -115,8 +115,7 @@ describe('Claude Code adapter', () => {
     const results: Message = user(toolResult('toolu_1', 'said'), 'Steve joined')
     const second = await q.client.generate(ask([HELLO, first.message, results]))
     assert.deepEqual(second.message.content, [{ type: 'text', text: 'done' }])
-    assert.equal(second.stopReason, 'end')
-    assert.deepEqual(second.usage, { inputTokens: 3, outputTokens: 7 })
+    has(second, { stopReason: 'end', usage: { inputTokens: 3, outputTokens: 7 } })
     assert.equal(q.calls.length, 1, 'no second session')
     assert.deepEqual(q.answers, [{ content: [{ type: 'text', text: 'said' }, { type: 'text', text: '[user]\nSteve joined' }] }])
     assert.deepEqual(toolAnswer(toolResult('t', 'no such chest', { isError: true }), [{ type: 'text', text: 'Steve joined' }]), {
@@ -220,18 +219,11 @@ describe('Claude Code adapter', () => {
       { type: 'text', text: 'On it.' },
       toolCall('toolu_1', 'say', { message: 'hi' }),
     ])
-    assert.equal(result.stopReason, 'tool_use')
-    assert.equal(result.model, 'claude-sonnet-test')
-    assert.deepEqual(result.usage, { inputTokens: 115, outputTokens: 42, cacheReadTokens: 100, cacheWriteTokens: 5 })
+    has(result, { stopReason: 'tool_use', model: 'claude-sonnet-test', usage: { inputTokens: 115, outputTokens: 42, cacheReadTokens: 100, cacheWriteTokens: 5 } })
     assert.ok(!q.closed[0], 'the session waits for the tool result')
 
     const { options, prompt } = q.calls[0]!
-    assert.equal(options.model, 'sonnet')
-    assert.equal(options.systemPrompt, `Be a bot.\n\n${REPLAY_NOTE}`)
-    assert.deepEqual(options.tools, [])
-    assert.deepEqual(options.settingSources, [])
-    assert.deepEqual(options.allowedTools, ['mcp__brain'])
-    assert.equal(options.persistSession, false)
+    has(options, { model: 'sonnet', systemPrompt: `Be a bot.\n\n${REPLAY_NOTE}`, tools: [], settingSources: [], allowedTools: ['mcp__brain'], persistSession: false })
     // without one, a second model is sent the whole conversation to name the session
     assert.equal(options.title, 'aiplayer')
     // without it, a player who writes @/some/file has Claude Code read that file to the model
@@ -270,8 +262,7 @@ describe('Claude Code adapter', () => {
     }
     // what Claude Code printed last is shown, and does not decide the kind
     const crash = classifyClaudeCodeError('spawn claude EAGAIN', 'oauth token refreshed')
-    assert.equal(crash.kind, 'server')
-    assert.equal(crash.retryable, true)
+    has(crash, { kind: 'server', retryable: true })
     assert.match(crash.message, /oauth token refreshed/)
     assert.equal(classifyClaudeCodeError('spawn claude ENOENT').kind, 'bad_request')
   })
@@ -285,10 +276,7 @@ describe('Claude Code adapter', () => {
 
   it('keeps Claude Code from falling back, compacting or shortening the cache on its own', () => {
     const env = childEnv({})
-    assert.equal(env.CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK, '1')
-    assert.equal(env.DISABLE_AUTO_COMPACT, '1')
-    assert.equal(env.CLAUDE_CODE_PROMPT_CACHE_TTL, '1h')
-    assert.equal(env.ENABLE_PROMPT_CACHING_1H, '1')
+    has(env, { CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK: '1', DISABLE_AUTO_COMPACT: '1', CLAUDE_CODE_PROMPT_CACHE_TTL: '1h', ENABLE_PROMPT_CACHING_1H: '1' })
   })
 
   it('replays earlier turns as one block per message, results under their tool names, pictures after their block', () => {
@@ -339,8 +327,7 @@ describe('Claude Code adapter', () => {
     process.env.ANTHROPIC_API_KEY = 'sk-ant-should-not-pass'
     onTestFinished(() => void delete process.env.ANTHROPIC_API_KEY)
     const env = childEnv({ CLAUDE_CODE_MAX_OUTPUT_TOKENS: '8000' })
-    assert.equal(env.ANTHROPIC_API_KEY, undefined)
-    assert.equal(env.CLAUDE_CODE_MAX_OUTPUT_TOKENS, '8000')
+    has(env, { ANTHROPIC_API_KEY: undefined, CLAUDE_CODE_MAX_OUTPUT_TOKENS: '8000' })
   })
 
   it('extracts input_transformations from message_start (omits when empty or absent)', async () => {
@@ -373,8 +360,7 @@ describe('Claude Code adapter', () => {
 
   it('stores a Claude Code provider without an address or key', () => {
     const p = sanitizeProvider({ id: 'cc', kind: 'claude-code', baseUrl: 'ignored', apiKey: 'ignored', models: [{ id: 'm1', name: 'sonnet' }] })
-    assert.equal(p.baseUrl, '')
-    assert.equal(p.apiKey, '')
+    has(p, { baseUrl: '', apiKey: '' })
     assert.equal(p.models[0]?.name, 'sonnet')
   })
 })

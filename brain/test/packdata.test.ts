@@ -16,7 +16,7 @@ import { ALL_TOOLS, QuestProgressCache, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
 import { NIGHT_WATCH, TRAVEL_LINE, buildFixturePackdata, pythonMissing, runGenerator } from './fixture-pack.ts'
-import { sharedTmpDir, tmpDir } from './helpers.ts'
+import { has, sharedTmpDir, tmpDir } from './helpers.ts'
 
 type Json = Record<string, any>
 
@@ -48,12 +48,9 @@ describe.skipIf(pythonMissing())('local packdata', () => {
 
     it("Names and descriptions are in Chinese, with the English originals kept separately; quests the modpack hasn't translated use the English from the quest file", () => {
       const motors = quests.get('47')!
-      assert.equal(motors.name, '基础制作：马达')
-      assert.equal(motors.en, 'Basic Crafting: Motors')
-      assert.equal(motors.descEn, 'Motors are little devices that turn electricity into motion. You will need a lot of them.')
+      has(motors, { name: '基础制作：马达', en: 'Basic Crafting: Motors', descEn: 'Motors are little devices that turn electricity into motion. You will need a lot of them.' })
       const untranslated = quests.get('52')!
-      assert.equal(untranslated.name, 'Tools of the Trade 4 - Rubber Boots')
-      assert.equal(untranslated.desc, 'Some crops do not enjoy being stepped on.\n\nWear rubber boots.')
+      has(untranslated, { name: 'Tools of the Trade 4 - Rubber Boots', desc: 'Some crops do not enjoy being stepped on.\n\nWear rubber boots.' })
       const steam = lines.find((l) => l.id === '2')!
       assert.deepEqual([steam.name, steam.en, steam.desc], ['第0.5阶 - 蒸汽时代', 'Tier 0.5 - Steam', '蒸汽动力。'])
     })
@@ -162,8 +159,7 @@ describe.skipIf(pythonMissing())('local packdata', () => {
     it("The packdata directory doesn't exist: there is nothing, the log says that the quest book asks the server instead, and the tools go through the server's three methods as before", async () => {
       const said: string[] = []
       const packdata = loadPackData(path.join(made.packdata, 'no-such-dir'), (m) => said.push(m))
-      assert.equal(packdata.quests, undefined)
-      assert.equal(packdata.items, undefined)
+      has(packdata, { quests: undefined, items: undefined })
       assert.match(said.join('\n'), /No packdata.*the quest book is asked of the server/)
 
       const s = setup(packdata)

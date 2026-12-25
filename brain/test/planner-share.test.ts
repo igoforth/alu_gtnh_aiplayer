@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { decodePlan, encodePlan, PlanShareError, sharePlan, sharedPlanName } from '../src/planner/share.ts'
 import type { PlanGraph } from '../src/planner/share.ts'
 import { CRAFTING } from '../src/planner/catalog.ts'
+import { has } from './helpers.ts'
 
 type Slot = { kind: 'item'; id: string; meta: number; n: number; g?: number } | { kind: 'ore'; ore: string; n: number; any: [string, number][]; more: number }
 interface Made { in?: Slot[]; out?: { id: string; meta: number; n: number; chance?: number }[]; fin?: { f: string; mb: number }[]; fout?: { f: string; mb: number }[]; eut?: number; width?: number; gregtech?: boolean }
@@ -54,8 +55,7 @@ test('one macerator comes out as the planner itself saves that card', () => {
     worldLinks: [[0, 189, 58, -614, 3]],
   })
   assert.deepEqual({ ...shared.graph, nodes: [] }, { balanceMode: 'AUTO', zoom: 1, panX: 0, panY: 0, name: 'Alpha \'proof\'', nodes: [], edges: [], notes: [], groups: [], drawers: [] })
-  assert.equal(shared.cards, 1)
-  assert.equal(shared.ghosts, 1)
+  has(shared, { cards: 1, ghosts: 1 })
   assert.match(shared.notes.join('\n'), /Card\(s\) mac: GregTech files some recipes of this machine.*opens empty/)
   assert.deepEqual(decodePlan(shared.data), shared.graph)
   assert.equal(sharePlan('pp_1', project({ recipes: [cobble], nodes: [node('mac', 'cobble', { machineHandlerId: 'macerator' })] })).graph.nodes[0]!.id, card!.id, 'the same plan and node give the same id')
@@ -175,8 +175,7 @@ test('what cannot be written is left out and named, never guessed', () => {
     storages: [{ id: 'sticks', kind: 'item', resourceId: 'minecraft:stick', position: { x: 0, y: 0 } }],
     edges: [edge('a', 'sticks', 'altar', 'item', 'minecraft:stick'), edge('b', 'mac', 'altar', 'item', `${GT}@2299`), edge('c', 'sticks', 'mac', 'item', 'minecraft:diamond')],
   }))
-  assert.equal(shared.cards, 1)
-  assert.equal(shared.drawers, 0)
+  has(shared, { cards: 1, drawers: 0 })
   const notes = shared.notes.join('\n')
   assert.match(notes, /Left out, with their wires: hive \(a bee card\); altar \(a thaumcraft\.infusion recipe, which only the game can name for the planner\); gen \(a power card\); dial \(a custom rate card\)\./)
   assert.match(notes, /3 wire\(s\) are left out/)
@@ -195,16 +194,14 @@ test('a hand-crafted recipe is a card of its page, slot by slot for a shaped gri
     edges: [edge('w', 'wood', 'craft', 'item', 'minecraft:planks@32767')],
   }))
   const [card] = shared.graph.nodes
-  assert.equal(card!.machine, 'Shaped Crafting')
-  assert.equal(card!.machineConfig, undefined)
+  has(card, { machine: 'Shaped Crafting', machineConfig: undefined })
   assert.deepEqual(card!.recipeId, {
     handlerName: 'codechicken.nei.recipe.ShapedRecipeHandler',
     ingredients: [0, 0, 0].map(() => ({ Count: 1, Damage: 0, strId: 'minecraft:planks' })).concat([{ Count: 1, Damage: 0, strId: 'minecraft:stick' }, { Count: 1, Damage: 0, strId: 'minecraft:stick' }]),
     result: { Count: 0, Damage: 0, strId: 'minecraft:wooden_pickaxe' },
   })
   // Sticks come first in the local slots, so they are the first port; the three plank slots are one port after it.
-  assert.deepEqual(shared.graph.drawers[0]!.links, [{ nodeId: card!.id, portIndex: 1 }])
-  assert.equal(shared.graph.drawers[0]!.resourceKey, 'item:minecraft:planks:0')
+  has(shared.graph.drawers[0], { links: [{ nodeId: card!.id, portIndex: 1 }], resourceKey: 'item:minecraft:planks:0' })
   assert.match(shared.notes.join('\n'), /Card craft: a slot that takes any of several items is named by the first one listed/)
   assert.throws(() => sharePlan('pp_4', project({ recipes: [pick], nodes: [node('craft', 'pick', { machineHandlerId: 'auto-workbench' })] })), /no block is known for machine auto-workbench/)
 })

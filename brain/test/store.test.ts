@@ -15,7 +15,7 @@ import type { Reminder } from '../src/store/reminders.ts'
 import { ReminderStore } from '../src/store/reminders.ts'
 import { UsageStore } from '../src/store/usage.ts'
 import { DEFAULT_MANUALS_DIR } from './agent-harness.ts'
-import { sleep, tmpDir, waitFor } from './helpers.ts'
+import { has, sleep, tmpDir, waitFor } from './helpers.ts'
 
 const it = base.extend('tmp', () => tmpDir())
 
@@ -322,8 +322,7 @@ describe('manuals', () => {
     assert.equal(s.store.defaults().find((m) => m.name === 'blueprint')?.body, '# Preparation\ncheck_blueprint first.')
 
     assert.equal(s.store.remove('blueprint'), true)
-    assert.equal(s.store.get('blueprint')?.source, 'default')
-    assert.equal(s.store.get('blueprint')?.body, '# Preparation\ncheck_blueprint first.')
+    has(s.store.get('blueprint'), { source: 'default', body: '# Preparation\ncheck_blueprint first.' })
     // The default manual itself can't be deleted
     assert.equal(s.store.remove('blueprint'), false)
     assert.equal(fs.existsSync(path.join(s.defaults, 'blueprint.md')), true)
@@ -370,7 +369,7 @@ describe('reminders', () => {
     scheduler.add(Date.now() + 60, 'Look at the furnace')
     scheduler.add(Date.now() + 3_600_000, 'Something an hour later')
     assert.equal(fired.length, 0)
-    await waitFor('reminder fired', () => fired.length === 1)
+    await waitFor('reminder fired', () => fired.length >= 1)
     await sleep(100)
     assert.deepEqual(fired.map((r) => r.note), ['Look at the furnace'])
     assert.deepEqual(scheduler.list().map((r) => r.note), ['Something an hour later'])
@@ -385,7 +384,7 @@ describe('reminders', () => {
     before.add(Date.now() - 1000, 'Left from before')
     before.add(Date.now() + 3_600_000, 'Not due yet')
     const { fired } = started(tmp.dir)
-    await waitFor('the three overdue reminders fired', () => fired.length === 3)
+    await waitFor('the three overdue reminders fired', () => fired.length >= 3)
     const events = fired.map((r) => reminderEvent(r, 1000))
     assert.deepEqual(events, [
       { type: 'reminder', time: 1000, note: 'Fetch the shafts from the extruder', line: 'work' },

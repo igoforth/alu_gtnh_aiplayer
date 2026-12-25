@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
 import { createClient } from '../src/llm/index.ts'
 import type { Message } from '../src/llm/index.ts'
-import { assistant, freePort, openaiConfig, thinking, toolCall, toolResult, user } from './helpers.ts'
+import { assistant, freePort, has, openaiConfig, thinking, toolCall, toolResult, user } from './helpers.ts'
 import type { MockReply } from './mock-llm.ts'
 import { SAY, fails, mockLlm, request } from './llm-harness.ts'
 
@@ -101,8 +101,7 @@ describe('the OpenAI-compatible adapter', () => {
     await client({ options: { replayReasoning: true } }).generate(request(history))
     const [withoutReplay, withReplay] = llm.requests.slice(1).map((r) => r.body.messages.find((m: { role: string }) => m.role === 'assistant'))
     assert.equal(withoutReplay.reasoning_content, undefined)
-    assert.equal(withReplay.reasoning_content, 'let me think')
-    assert.equal(withReplay.content, 'answer')
+    has(withReplay, { reasoning_content: 'let me think', content: 'answer' })
   })
 
   it("An OpaquePart made by another adapter isn't sent to the OpenAI API", async () => {

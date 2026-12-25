@@ -18,7 +18,7 @@ import { VENDING_HANDLER } from '../src/packdata/recipes.ts'
 import { describeRecipes, portHandle, prepareProject } from '../src/planner/adapter.ts'
 import type { DescribedRecipe, FactoryProject } from '../src/planner/model.ts'
 import { craftGrid, namer, processPlan, recipeData, recipeLine } from '../src/tools/recipe-book.ts'
-import { tmpDir } from './helpers.ts'
+import { has, tmpDir } from './helpers.ts'
 
 const DATA_DDL = `
 PRAGMA application_id = ${ALMANAC_APP_ID};
@@ -494,19 +494,14 @@ describe('SQLite PackData loader', () => {
     const stoneBlock = data.blocks.find((b) => b.id === 'minecraft:stone' && b.meta === 0)
     assert.deepEqual(stoneBlock?.color, [0x80, 0x80, 0x80])
     const cobbleBlock = data.blocks.find((b) => b.id === 'minecraft:cobblestone' && b.meta === 0)
-    assert.deepEqual(cobbleBlock?.top, [0x99, 0x99, 0x99])
-    assert.equal(cobbleBlock?.texTop, 'minecraft:stone')
+    has(cobbleBlock, { top: [0x99, 0x99, 0x99], texTop: 'minecraft:stone' })
 
     // Structures + tooltips
     const ebf = data.structures?.get('gregtech:gt.blockmachines', 1000)
     assert.ok(ebf)
-    assert.equal(ebf.name, 'Electric Blast Furnace')
-    assert.deepEqual(ebf.info, ['Controller info', '长按 [G] 打开指南'])
-    assert.deepEqual(ebf.structureInfo, ['Structure: 2x2x1'])
+    has(ebf, { name: 'Electric Blast Furnace', info: ['Controller info', '长按 [G] 打开指南'], structureInfo: ['Structure: 2x2x1'] })
     const tip = data.tooltips?.get('gregtech:gt.blockmachines', 1000)
-    assert.deepEqual(tip?.tip, ['Controller info'])
-    assert.deepEqual(tip?.shift, ['Structure: 2x2x1'])
-    assert.deepEqual(tip?.ctrl, ['Ctrl details'])
+    has(tip, { tip: ['Controller info'], shift: ['Structure: 2x2x1'], ctrl: ['Ctrl details'] })
 
     // Carving
     assert.equal(data.carving?.between({ id: 'chisel:marble', meta: 0 }, { id: 'chisel:marble', meta: 1 })?.group, 'marble')
@@ -515,10 +510,7 @@ describe('SQLite PackData loader', () => {
     const q = data.quests?.get('a')
     assert.ok(q)
     assert.equal(q.name, 'First Quest')
-    assert.equal(q.tasks[0]?.type, 'retrieval')
-    assert.equal(q.tasks[0]?.consume, false)
-    assert.deepEqual(q.tasks[0]?.items, [{ id: 'minecraft:stone', meta: 0, count: 4 }])
-    assert.deepEqual(q.tasks[0]?.fluids, [{ fluid: 'water', mb: 1000 }])
+    has(q.tasks[0], { type: 'retrieval', consume: false, items: [{ id: 'minecraft:stone', meta: 0, count: 4 }], fluids: [{ fluid: 'water', mb: 1000 }] })
     assert.equal(q.rewards[0]?.type, 'item')
 
     // Guide
@@ -528,9 +520,7 @@ describe('SQLite PackData loader', () => {
 
     // Recipes: choice, non-consumed, chance, slot NBT, display_only, hidden, vending, ore
     const recipes = data.recipes!
-    assert.equal(recipes.isSqlite, true)
-    assert.equal(recipes.size, 10)
-    assert.equal(recipes.fake, 1)
+    has(recipes, { isSqlite: true, size: 10, fake: 1 })
     assert.equal(recipes.isSourceCurrent(), true)
     assert.equal(recipes.refOfKey('key-macerator-001'), 1)
 
@@ -587,8 +577,7 @@ describe('SQLite PackData loader', () => {
     assert.deepEqual(recipes.usesOf('mod:tool', 5), [9])
     assert.deepEqual(processPlan(wild, 2).expect, [{ id: 'mod:tool', count: 2 }])
     const same = recipes.get(11)!
-    assert.equal(same.out[0]?.sameAsInput, true)
-    assert.equal(same.out[0]?.alt, undefined)
+    has(same.out[0], { sameAsInput: true, alt: undefined })
     assert.match(recipeLine(same, nm), /Culture \(the same kind as the one put in\)/)
     // performedBy
     const perf = recipes.performedBy('gregtech:gt.blockmachines', 301)
@@ -807,13 +796,10 @@ describe('SQLite PackData loader', () => {
   it('prefers zh_CN when available and uses search_cjk for CJK queries', () => {
     const data = dataset({ withZh: true, withCjkFts: true })
     const steel = data.items?.get('gregtech:gt.metaitem.01', 11305)
-    assert.equal(steel?.name, '钢锭')
-    assert.equal(steel?.en, 'Steel Ingot')
+    has(steel, { name: '钢锭', en: 'Steel Ingot' })
     assert.equal(data.items?.search('钢').hits[0]?.id, 'gregtech:gt.metaitem.01')
-    assert.equal(data.quests?.get('a')?.name, '首个任务')
-    assert.equal(data.quests?.get('a')?.en, 'First Quest')
-    assert.equal(data.fluids?.get('water')?.name, '水')
-    assert.equal(data.fluids?.get('water')?.en, 'Water')
+    has(data.quests?.get('a'), { name: '首个任务', en: 'First Quest' })
+    has(data.fluids?.get('water'), { name: '水', en: 'Water' })
   })
 
   it('integrates with planner: recipeKey, fusion_threshold, GLASS/cleanroom/SIEVERT, stack NBT, and provenance', () => {

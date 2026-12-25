@@ -10,7 +10,7 @@ import { summarizeReport } from '../src/planner/report.ts'
 import { PlannerEngine } from '../src/planner/engine.ts'
 import { NATIVE_PROJECT_EXAMPLE } from '../src/planner/model.ts'
 import type { DescribedRecipe, FactoryProject, ThroughputResult } from '../src/planner/model.ts'
-import { tmpDir } from './helpers.ts'
+import { has, tmpDir } from './helpers.ts'
 import { node, project, recipe, storage, wire } from './planner-engine-fixtures.ts'
 
 /** One engine for all of them: a test only calculates with it. */
@@ -46,8 +46,7 @@ test('describe keeps damage, candidates, grids, count-zero tools, chance, fluids
   assert.equal(d.recipe.inputs[0].id, 'minecraft:stone@1')
   assert.equal(d.recipe.inputs[1].id, 'oredict:dustIron')
   assert.deepEqual(d.recipe.inputs[1].alternatives?.map(a => a.id), ['test:iron@2', 'test:iron@3'])
-  assert.equal(d.recipe.inputs[3].consumed, false)
-  assert.equal(d.recipe.inputs[3].amount, 1)
+  has(d.recipe.inputs[3], { consumed: false, amount: 1 })
   assert.equal(d.recipe.programmedCircuit, '12')
   assert.equal(d.prerequisites.length, 1)
   assert.equal((d.prerequisites[0].localSlot as { n: number }).n, 0)
@@ -57,8 +56,7 @@ test('describe keeps damage, candidates, grids, count-zero tools, chance, fluids
   assert.equal(d.recipe.specialValue, 17)
   assert.deepEqual(d.recipe.nei?.additionalInfo, ['Special value: 17'])
   assert.equal(d.provenance.binding?.snapshot.fake, true)
-  assert.equal(d.provenance.binding?.snapshot.raw.fake, true)
-  assert.deepEqual(d.provenance.binding?.snapshot.raw.fin, [{ f: 'water', name: '水', mb: 1000 }])
+  has(d.provenance.binding?.snapshot.raw, { fake: true, fin: [{ f: 'water', name: '水', mb: 1000 }] })
   assert.equal(d.provenance.binding?.snapshot.in[1].g, 4)
   assert.match(d.ports[0].handle, /minecraft%3Astone%401$/)
   assert.equal(d.nodeTemplate.machineHandlerId, 'macerator')
@@ -322,8 +320,7 @@ test('Build targets use actual utilization, and integer machines retain their ru
   const result = summarizeReport(p, raw)
   assert.equal(raw.nodes.b.utilization, .5)
   assert.equal(result.goals.find(g => g.ownerId === 'b')?.actual, .5)
-  assert.equal(result.status, 'unmet')
-  assert.equal(result.averageEuT, 45)
+  has(result, { status: 'unmet', averageEuT: 45 })
   assert.equal(result.machines.find(m => m.nodeId === 'b')?.energy?.sections[0].perMachineRunningEuT, 30)
   const plan = structuredClone(NATIVE_PROJECT_EXAMPLE)
   plan.recipes[0].eut = 30; plan.storages![1].targetPerSecond = .3; delete plan.nodes[0].solvePin
