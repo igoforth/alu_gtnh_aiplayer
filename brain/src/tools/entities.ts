@@ -1,10 +1,10 @@
-import { bool, int, obj, str } from './schema.ts'
+import { bool, int, must, obj, str } from './schema.ts'
 import type { Tool } from './types.ts'
 import { fail } from './types.ts'
 import { AT, lookFrom } from './where.ts'
 import type { At } from './where.ts'
 
-export const ENTITY = obj({ uuid: str(), dim: int() }, ['uuid', 'dim'], 'Stable target from list_entities; mutually exclusive with on.')
+export const ENTITY = obj({ uuid: must(str()), dim: must(int()) }, 'Stable target from list_entities; mutually exclusive with on.')
 
 export const listEntities: Tool = {
   name: 'list_entities',

@@ -31,7 +31,7 @@ import { formatPos, itemKey, mergeStockPlaces, nameOf } from './format.ts'
 import { guideNote } from './guide.ts'
 import { cube } from './reach.ts'
 import { spread, whereItStands } from './recipe-book.ts'
-import { int, obj, pos, str } from './schema.ts'
+import { int, must, obj, pos, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
@@ -379,15 +379,12 @@ export const checkStructure: Tool = {
   brief: '{at, tier}: a standing multiblock against a tier -> facing, changes[], need[]',
   description:
     'Compare a multiblock machine that stands in the world with how one of its tiers is built: which positions hold what now and what they have to become, and how many of each block that takes against what you carry and what is in storage. Give the position of its controller and the tier you want (for an upgrade: the new tier). Buses and hatches standing where the projection shows a casing count as right.',
-  inputSchema: obj(
-    {
-      at: pos('Position of the controller block of the machine.'),
-      tier: int('The tier to compare with.', { min: 1 }),
-      id: str('Which machine it is (item id of the controller). Only needed when the body does not recognise the controller.'),
-      meta: int('With "id": the controller\'s meta.', { min: 0 }),
-    },
-    ['at', 'tier'],
-  ),
+  inputSchema: obj({
+    at: must(pos('Position of the controller block of the machine.')),
+    tier: must(int('The tier to compare with.', { min: 1 })),
+    id: str('Which machine it is (item id of the controller). Only needed when the body does not recognise the controller.'),
+    meta: int('With "id": the controller\'s meta.', { min: 0 }),
+  }),
   async run(ctx: ToolContext, i: { at: At; tier: number; id?: string; meta?: number }): Promise<ToolResult | string> {
     const book = ctx.packdata?.structures
     if (!book) return fail(NO_DATA)
@@ -465,10 +462,7 @@ export const readBlocks: Tool = {
   name: 'read_blocks',
   brief: '{x1, y1, z1, x2, y2, z2}: every block of a box -> palette[], cells[]',
   description: 'Every block of a box of the world (two opposite corners, each side at most 64). In a program: data is { x, y, z, sx, sy, sz, palette: [{ id, meta, name }], cells } where the box starts at (x, y, z), cells[(dy * sz + dz) * sx + dx] is an index into palette, and palette[0] is air.',
-  inputSchema: obj(
-    { x1: int('x of one corner'), y1: int('y of one corner', { min: 0, max: 255 }), z1: int('z of one corner'), x2: int('x of the opposite corner'), y2: int('y of the opposite corner', { min: 0, max: 255 }), z2: int('z of the opposite corner') },
-    ['x1', 'y1', 'z1', 'x2', 'y2', 'z2'],
-  ),
+  inputSchema: obj({ x1: must(int('x of one corner')), y1: must(int('y of one corner', { min: 0, max: 255 })), z1: must(int('z of one corner')), x2: must(int('x of the opposite corner')), y2: must(int('y of the opposite corner', { min: 0, max: 255 })), z2: must(int('z of the opposite corner')) }),
   async run(ctx: ToolContext, i: { x1: number; y1: number; z1: number; x2: number; y2: number; z2: number }): Promise<ToolResult | string> {
     const sides = [Math.abs(i.x2 - i.x1) + 1, Math.abs(i.y2 - i.y1) + 1, Math.abs(i.z2 - i.z1) + 1]
     if (sides.some((n) => n > 64)) return fail(`The box is ${sides.join('×')} (x × y × z); each side can be at most 64. Read it in several pieces.`)

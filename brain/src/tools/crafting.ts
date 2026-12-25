@@ -19,7 +19,7 @@ import { guideNote, itemOfBlock } from './guide.ts'
 import { thingKeyOfFluid, thingKeyOfSlot } from './material-tree.ts'
 import { methodNoteForMachine, methodNoteForThing } from './methods.ts'
 import { answered, refusal, unlessRefused } from './refusals.ts'
-import { arr, bool, int, obj, pos, str } from './schema.ts'
+import { arr, bool, int, must, obj, pos, str } from './schema.ts'
 import { NO_DIG_ON_THE_WAY, queue, startTask } from './tasks.ts'
 import { fail } from './types.ts'
 import { BASE_RADIUS, eachPiece, pieces, piecesText, spotOf } from './reach.ts'
@@ -157,18 +157,15 @@ export const findUses: Tool = {
 export const findInContainers: Tool = {
   name: 'find_in_containers',
   description: `Where things are kept around you or around "at": for each item or ore-dictionary name, the total and the containers holding the most, with the exact items found there. Looks into every chest, drawer and other inventory within the radius, and into the covers on machines that hold items (loaded chunks only).`,
-  inputSchema: obj(
-    {
-      items: arr(
-        'What to look for, each {id, meta?} (no meta: every meta of that id) or {ore}: an ore-dictionary name such as "screwSteel", for an ingredient written "any <ore name>".',
-        obj({ id: str(), meta: int(undefined, { min: 0 }), ore: str() }),
-        { min: 1, max: STOCK_MAX_ITEMS },
-      ),
-      radius: int(`Search radius in blocks, up to ${BASE_RADIUS}. Without it: 32 around "at"; without both, the whole base (${BASE_RADIUS} each way).`, { min: 1, max: BASE_RADIUS }),
-      at: AT,
-    },
-    ['items'],
-  ),
+  inputSchema: obj({
+    items: must(arr(
+      'What to look for, each {id, meta?} (no meta: every meta of that id) or {ore}: an ore-dictionary name such as "screwSteel", for an ingredient written "any <ore name>".',
+      obj({ id: str(), meta: int(undefined, { min: 0 }), ore: str() }),
+      { min: 1, max: STOCK_MAX_ITEMS },
+    )),
+    radius: int(`Search radius in blocks, up to ${BASE_RADIUS}. Without it: 32 around "at"; without both, the whole base (${BASE_RADIUS} each way).`, { min: 1, max: BASE_RADIUS }),
+    at: AT,
+  }),
   async run(ctx, i: { items: { id?: string; meta?: number; ore?: string }[]; radius?: number; at?: At }) {
     const wanted: StockQuery[] = []
     for (const [n, it] of i.items.entries()) {
@@ -383,7 +380,7 @@ async function tankNote(ctx: ToolContext, machine: unknown, fluids: readonly Rec
  * A group of "what and how many". How to write an entry is explained by that parameter's description ("each {id,
  * meta?, count}") and not repeated in every field.
  */
-const stackList = (description: string, max: number, min = 1) => arr(description, obj({ id: str(), meta: int(undefined, { min: 0 }), count: int(undefined, { min: 1 }) }, ['id', 'count']), { min, max })
+const stackList = (description: string, max: number, min = 1) => arr(description, obj({ id: must(str()), meta: int(undefined, { min: 0 }), count: must(int(undefined, { min: 1 })) }), { min, max })
 
 interface ProcessInput {
   machine: unknown
@@ -404,23 +401,20 @@ export const processItems: Tool = {
   name: 'process_items',
   description:
     'Run one batch through a machine (task): walks to it, puts the inputs in, waits for it to finish and takes the products out — the task holds you at the machine for as long as it runs. With leave: true it ends once the machine has started: the products stay inside, to be taken out later with withdraw_items. Tries readable container slots; special interfaces may need other actions (a multiblock: give its controller). Give "recipe" and "rounds", or "inputs" yourself. Everything it consumes, and a mold or shape, must be in your inventory; the programmed circuit is set on the machine, not carried. Details: crafting manual.',
-  inputSchema: obj(
-    {
-      machine: pos('Position of the machine (a multiblock: its controller).'),
-      recipe: int('Recipe # from find_recipes: the inputs, the circuit and the products to expect are taken from it.', { min: 0 }),
-      rounds: int('Times to run the recipe (default 1).', { min: 1, max: PROCESS_MAX_ROUNDS }),
-      inputs: stackList('Instead of recipe: {id, meta?, count}; mold count 1. Empty: observe existing processing, collect only expect counts; no circuit/mold changes.', PROCESS_MAX_INPUTS, 0),
-      moldInside: bool('true: the mold or shape the recipe needs already sits in the machine; none is put in.'),
-      circuit: int('Programmed circuit number to set (0 clears it). Default: the recipe\'s, 0 when it has none.', { min: 0, max: 24 }),
-      fluids: stackList('Multiblock only: full fluid cells you carry, each {id, meta?, count}, to pour into its input hatch.', 6),
-      expect: stackList('Products {id, meta?, count}; default recipe outputs. With no added inputs, collect at most these counts, not proof of making them.', 9),
-      bus: pos('Multiblock only: the input bus to use. Default: the emptiest.'),
-      wait: int('Seconds to wait for it to finish, at most (default 180).', { min: PROCESS_WAIT_MIN_SEC, max: PROCESS_WAIT_MAX_SEC }),
-      leave: bool('true: end the task once the machine has started; the circuit then stays as set.'),
-      queue,
-    },
-    ['machine'],
-  ),
+  inputSchema: obj({
+    machine: must(pos('Position of the machine (a multiblock: its controller).')),
+    recipe: int('Recipe # from find_recipes: the inputs, the circuit and the products to expect are taken from it.', { min: 0 }),
+    rounds: int('Times to run the recipe (default 1).', { min: 1, max: PROCESS_MAX_ROUNDS }),
+    inputs: stackList('Instead of recipe: {id, meta?, count}; mold count 1. Empty: observe existing processing, collect only expect counts; no circuit/mold changes.', PROCESS_MAX_INPUTS, 0),
+    moldInside: bool('true: the mold or shape the recipe needs already sits in the machine; none is put in.'),
+    circuit: int('Programmed circuit number to set (0 clears it). Default: the recipe\'s, 0 when it has none.', { min: 0, max: 24 }),
+    fluids: stackList('Multiblock only: full fluid cells you carry, each {id, meta?, count}, to pour into its input hatch.', 6),
+    expect: stackList('Products {id, meta?, count}; default recipe outputs. With no added inputs, collect at most these counts, not proof of making them.', 9),
+    bus: pos('Multiblock only: the input bus to use. Default: the emptiest.'),
+    wait: int('Seconds to wait for it to finish, at most (default 180).', { min: PROCESS_WAIT_MIN_SEC, max: PROCESS_WAIT_MAX_SEC }),
+    leave: bool('true: end the task once the machine has started; the circuit then stays as set.'),
+    queue,
+  }),
   async run(ctx, i: ProcessInput) {
     let inputs = i.inputs
     let circuit = i.circuit

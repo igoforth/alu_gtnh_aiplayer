@@ -13,7 +13,7 @@ import { BridgeError } from '../bridge/protocol.ts'
 import type { ClientOnlyScreen, Item, ScreenControl, ScreenSlot, ScreenState } from '../bridge/protocol.ts'
 import { compactJson, fluidName, itemKey, nameOf, tankText, wornText } from './format.ts'
 import { answered, refusal } from './refusals.ts'
-import { bool, int, num, obj, pos, str } from './schema.ts'
+import { bool, int, must, num, obj, pos, str } from './schema.ts'
 import { USE_SIDES } from './tasks.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
@@ -309,9 +309,9 @@ export const openScreen: Tool = {
     'Open the screen of a block within your reach (any block with a screen, of any mod) or of an item you carry, and see its slots and its other controls. Which face is clicked, and whether sneaking, can change which screen opens (a cover on a machine\'s face has its own). Without arguments: the screen you already have open, as it is now. Works only while you have no task running, and does not walk. Details: screens manual.',
   inputSchema: obj({
     at: pos('The block to open.'),
-    item: obj({ id: str(), meta: int(undefined, { min: 0 }) }, ['id'], 'Held item to use: with "at", click that block; alone, use in air.'),
+    item: obj({ id: must(str()), meta: int(undefined, { min: 0 }) }, 'Held item to use: with "at", click that block; alone, use in air.'),
     side: str('With "at": the face to click; you must already stand in front of it.', { enum: USE_SIDES }),
-    hit: obj({ x: num(undefined, { min: 0, max: 1 }), y: num(undefined, { min: 0, max: 1 }), z: num(undefined, { min: 0, max: 1 }) }, ['x', 'y', 'z'], 'With "at": the point to click, each 0 to 1 from the block\'s lowest corner.'),
+    hit: obj({ x: must(num(undefined, { min: 0, max: 1 })), y: must(num(undefined, { min: 0, max: 1 })), z: must(num(undefined, { min: 0, max: 1 })) }, 'With "at": the point to click, each 0 to 1 from the block\'s lowest corner.'),
     sneak: bool('Use while sneaking.'),
   }),
   async run(ctx: ToolContext, i: { at?: { x: number; y: number; z: number }; item?: { id: string; meta?: number }; side?: string; hit?: { x: number; y: number; z: number }; sneak?: boolean }) {
@@ -329,14 +329,11 @@ export const clickSlot: Tool = {
   name: 'click_slot',
   description:
     'Click one slot of the open screen, exactly as a player would, and see the screen afterwards. Shift-click one of your own slots: the stack goes where the screen wants it (a machine\'s input, a furnace\'s fuel slot). Shift-click one of its slots: the stack comes to your inventory. Plain left click picks up or puts down a whole stack, right click half a stack or a single item.',
-  inputSchema: obj(
-    {
-      slot: int('The slot number, as open_screen lists it.', { min: 0 }),
-      right: bool('true: right click (pick up half, or put down one). Default: left click.'),
-      shift: bool('true: hold Shift (move the whole stack to the other side).'),
-    },
-    ['slot'],
-  ),
+  inputSchema: obj({
+    slot: must(int('The slot number, as open_screen lists it.', { min: 0 })),
+    right: bool('true: right click (pick up half, or put down one). Default: left click.'),
+    shift: bool('true: hold Shift (move the whole stack to the other side).'),
+  }),
   run: (ctx: ToolContext, i: { slot: number; right?: boolean; shift?: boolean }) =>
     act(() => ctx.bridge.screenClick(ctx.botName, { slot: i.slot, ...(i.right === true ? { button: 1 } : {}), ...(i.shift === true ? { shift: true } : {}) })),
 }
@@ -345,16 +342,13 @@ export const useControl: Tool = {
   name: 'use_control',
   description:
     'Work a control of the open screen that is not a slot, by the name open_screen lists it under (the screen\'s own). Without "value" it is pressed, as a player\'s click does: a switch flips, a panel opens or closes, a button acts, a fluid slot fills or empties the fluid container on your cursor. With "value" it is set: a switch (true/false), a number, a text, a choice. This changes the machine\'s settings, and they stay. Shows the screen afterwards.',
-  inputSchema: obj(
-    {
-      key: str('Its name as listed; the part before ":" alone works when unique.', { maxLength: 200 }),
-      panel: str('Its panel, when two controls share a name.', { maxLength: 200 }),
-      value: str('Set it to this instead of pressing.', { maxLength: 200 }),
-      right: bool('Press with a right click.'),
-      shift: bool('Press holding Shift.'),
-    },
-    ['key'],
-  ),
+  inputSchema: obj({
+    key: must(str('Its name as listed; the part before ":" alone works when unique.', { maxLength: 200 })),
+    panel: str('Its panel, when two controls share a name.', { maxLength: 200 }),
+    value: str('Set it to this instead of pressing.', { maxLength: 200 }),
+    right: bool('Press with a right click.'),
+    shift: bool('Press holding Shift.'),
+  }),
   async run(ctx: ToolContext, i: { key: string; panel?: string; value?: string; right?: boolean; shift?: boolean }) {
     const which = { key: i.key.trim(), ...(i.panel !== undefined && i.panel.trim().length > 0 ? { panel: i.panel.trim() } : {}) }
     return answered(async () => {

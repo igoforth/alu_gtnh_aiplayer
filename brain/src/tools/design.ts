@@ -19,7 +19,7 @@ import { GridError, cropGrid, gridFromDraft, kindKey as blockKey, legendLines, r
 import type { BlockKind, BlockLooks, GridBox, VoxelGrid } from '../render/index.ts'
 import { VIEW_PARAMS, looksFor, looksForTable, pictureResult, toImage, viewSpec, viewWords } from './pictures.ts'
 import { answered, refusal } from './refusals.ts'
-import { bool, int, obj, str } from './schema.ts'
+import { bool, int, must, obj, str } from './schema.ts'
 import { ToolFailure, fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
@@ -228,7 +228,7 @@ const VIEW_DRAFT_TEXT =
   'Look at a blueprint draft, or with "blueprint" a blueprint on the server: size, materials, and its cells drawn in characters, slice by slice. x1..x2, y1..y2, z1..z2 show only that part (cells count from 0).'
 /** The parameters view_draft has whether or not the model can see images (the text half). */
 const viewDraftTextParams = {
-  name: str('Draft or blueprint name, as list_designs shows it.', { maxLength: 80 }),
+  name: must(str('Draft or blueprint name, as list_designs shows it.', { maxLength: 80 })),
   blueprint: bool('true: a blueprint on the game server, not a draft.'),
   along: str('Slice along y (layers, bottom up), z (upright slices seen from the south) or x (upright, seen from the west). Default: the thinnest way.', { enum: ['x', 'y', 'z'] }),
   x1: coordinate,
@@ -287,17 +287,14 @@ function drawn(ctx: ToolContext, i: ViewInput, grid: VoxelGrid, looks: BlockLook
 export const viewDraft: Tool = {
   name: 'view_draft',
   picture: true,
-  textOnly: { description: VIEW_DRAFT_TEXT, inputSchema: obj(viewDraftTextParams, ['name']) },
+  textOnly: { description: VIEW_DRAFT_TEXT, inputSchema: obj(viewDraftTextParams) },
   description: `${VIEW_DRAFT_TEXT} Give "picture" for a drawing instead of characters (pictures manual).`,
-  inputSchema: obj(
-    {
-      ...viewDraftTextParams,
-      picture: { ...VIEW_PARAMS.view, description: `Get a picture instead of characters. ${VIEW_PARAMS.view.description}`.replace(' (default)', '') },
-      from: VIEW_PARAMS.from,
-      layer: int('For picture "layer": which layer (y, from 0).', { min: 0 }),
-    },
-    ['name'],
-  ),
+  inputSchema: obj({
+    ...viewDraftTextParams,
+    picture: { ...VIEW_PARAMS.view, description: `Get a picture instead of characters. ${VIEW_PARAMS.view.description}`.replace(' (default)', '') },
+    from: VIEW_PARAMS.from,
+    layer: int('For picture "layer": which layer (y, from 0).', { min: 0 }),
+  }),
   async run(ctx, i: ViewInput): Promise<ToolResult | string> {
     if (i.blueprint === true) return viewBlueprint(ctx, i)
     const design = workspace(ctx)
@@ -404,13 +401,10 @@ export const publishDraft: Tool = {
   name: 'publish_draft',
   description:
     'Send a draft to the game server as a blueprint (a .schematic file), so that build_blueprint (and the library function check_blueprint) can use it. A blueprint of the same name is replaced. Until it is published a draft exists only on the brain, where your owner sees it on the control panel.',
-  inputSchema: obj(
-    {
-      name: str('Draft name as list_designs shows it.', { maxLength: 60 }),
-      as: str('Name for the blueprint on the server (default: the draft name).', { maxLength: 60 }),
-    },
-    ['name'],
-  ),
+  inputSchema: obj({
+    name: must(str('Draft name as list_designs shows it.', { maxLength: 60 })),
+    as: str('Name for the blueprint on the server (default: the draft name).', { maxLength: 60 }),
+  }),
   async run(ctx, i: { name: string; as?: string }): Promise<ToolResult | string> {
     const design = workspace(ctx)
     const record = draftNamed(design, i.name)
@@ -434,7 +428,7 @@ export const publishDraft: Tool = {
 export const deleteDraft: Tool = {
   name: 'delete_draft',
   description: 'Delete a blueprint draft from the brain. A blueprint already published to the server is not affected.',
-  inputSchema: obj({ name: str('Draft name as list_designs shows it.', { maxLength: 60 }) }, ['name']),
+  inputSchema: obj({ name: must(str('Draft name as list_designs shows it.', { maxLength: 60 })) }),
   async run(ctx, i: { name: string }) {
     const removed = workspace(ctx).drafts.remove(i.name.trim())
     return removed ? `Deleted draft "${i.name.trim()}".` : fail(noDraft(i.name))

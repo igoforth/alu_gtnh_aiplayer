@@ -17,7 +17,7 @@ import type { BlockPos, ComputerFacts, ComputerScreen, ComputerWait } from '../b
 import { N_, _, t } from '../i18n/agent.ts'
 import { formatPos } from './format.ts'
 import { answered, refusal, unlessRefused } from './refusals.ts'
-import { arr, bool, int, num, obj, pos, str } from './schema.ts'
+import { arr, bool, int, must, num, obj, pos, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
@@ -441,14 +441,11 @@ export const computerScreen: Tool = {
   description: N_(
     'The text on the screen of an OpenComputers computer and whether it runs. With "text" or "keys": typed at its keyboard first (text, then keys; from within reach). For what computer_shell cannot do: answering a program, ctrl+c to interrupt one, ctrl+alt+c to kill it. Details: computers manual.',
   ),
-  inputSchema: obj(
-    {
-      at: pos(N_('Its case, screen or keyboard.')),
-      text: str(N_('Typed as it is; no Enter is added.'), { maxLength: 4000 }),
-      keys: arr(N_('Pressed in order, e.g. enter, ctrl+c, ctrl+d, up, tab.'), str(undefined, { maxLength: 24 }), { max: 32 }),
-    },
-    ['at'],
-  ),
+  inputSchema: obj({
+    at: must(pos(N_('Its case, screen or keyboard.'))),
+    text: str(N_('Typed as it is; no Enter is added.'), { maxLength: 4000 }),
+    keys: arr(N_('Pressed in order, e.g. enter, ctrl+c, ctrl+d, up, tab.'), str(undefined, { maxLength: 24 }), { max: 32 }),
+  }),
   run: (ctx: ToolContext, i: { at: BlockPos; text?: string; keys?: string[] }) => {
     const typing = (i.text !== undefined && i.text !== '') || (i.keys?.length ?? 0) > 0
     return guarded(typing, async () => {
@@ -647,15 +644,12 @@ export const computerShell: Tool = {
   description: N_(
     'Run a command line in the OpenOS shell of an OpenComputers computer, typed at its keyboard: gives stdout, stderr and the exit status the shell reported. Only at a shell prompt, from within reach of its screen or keyboard. A program that draws on the screen or waits for keys needs computer_screen. OpenOS is not bash: read the computers manual first.',
   ),
-  inputSchema: obj(
-    {
-      at: pos(N_('Its case, screen or keyboard.')),
-      command: str(N_('Several lines run one after the other.'), { maxLength: 4000 }),
-      timeout: num(N_('Seconds to wait (default 20); then it is left running.'), { min: 1, max: SHELL_TIMEOUT_MAX_SEC }),
-      background: bool(N_('Return at once; the outcome wakes you.')),
-    },
-    ['at', 'command'],
-  ),
+  inputSchema: obj({
+    at: must(pos(N_('Its case, screen or keyboard.'))),
+    command: must(str(N_('Several lines run one after the other.'), { maxLength: 4000 })),
+    timeout: num(N_('Seconds to wait (default 20); then it is left running.'), { min: 1, max: SHELL_TIMEOUT_MAX_SEC }),
+    background: bool(N_('Return at once; the outcome wakes you.')),
+  }),
   run: (ctx: ToolContext, i: { at: BlockPos; command: string; timeout?: number; background?: boolean }) =>
     guarded(true, async () => {
       if (ctx.helper !== undefined) return fail(t(HELPER_ONLY_LOOKS))
@@ -767,19 +761,16 @@ export const computerEdit: Tool = {
   description: N_(
     'View or edit a file on an OpenComputers computer, with the commands of a text editor tool. view reads from its disk (a directory is listed). create, str_replace (old_str must occur exactly once) and insert write the whole file back through the keyboard, at a shell prompt and from within reach, then read it back to confirm.',
   ),
-  inputSchema: obj(
-    {
-      at: pos(N_('Its case, screen or keyboard.')),
-      command: str(undefined, { enum: ['view', 'create', 'str_replace', 'insert'] }),
-      path: str(N_('Absolute, e.g. /home/a.lua.'), { maxLength: 200 }),
-      file_text: { type: 'string', description: N_('create: the whole file.') },
-      old_str: str(N_('str_replace: the text to replace.')),
-      new_str: { type: 'string', description: N_('What replaces it, or the text to insert.') },
-      insert_line: int(N_('insert: after this line (0: at the top).'), { min: 0 }),
-      view_range: arr(N_('view: [first, last] line; -1 is the end.'), { type: 'integer' }, { min: 2, max: 2 }),
-    },
-    ['at', 'command', 'path'],
-  ),
+  inputSchema: obj({
+    at: must(pos(N_('Its case, screen or keyboard.'))),
+    command: must(str(undefined, { enum: ['view', 'create', 'str_replace', 'insert'] })),
+    path: must(str(N_('Absolute, e.g. /home/a.lua.'), { maxLength: 200 })),
+    file_text: { type: 'string', description: N_('create: the whole file.') },
+    old_str: str(N_('str_replace: the text to replace.')),
+    new_str: { type: 'string', description: N_('What replaces it, or the text to insert.') },
+    insert_line: int(N_('insert: after this line (0: at the top).'), { min: 0 }),
+    view_range: arr(N_('view: [first, last] line; -1 is the end.'), { type: 'integer' }, { min: 2, max: 2 }),
+  }),
   run: (ctx: ToolContext, i: EditInput) =>
     guarded(i.command !== 'view', async () => {
       if (!i.path.startsWith('/')) return fail(_('path must be absolute, starting with /.'))

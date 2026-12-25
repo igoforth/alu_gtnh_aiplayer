@@ -11,7 +11,7 @@ import type { SquadRole } from '../store/squad.ts'
 import { WHISPER_LISTEN, say, whisper } from './chat.ts'
 import { WHISPER_FAILED_RE, WHISPER_MAX_CHARS } from './commands.ts'
 import { answered, refusal } from './refusals.ts'
-import { bool, obj, str } from './schema.ts'
+import { bool, must, obj, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 import { errorText } from '../util.ts'
@@ -145,22 +145,19 @@ export const summon: Tool = {
   description: N_(
     "Start or stop the other bots of your squad. The game server runs at most 6 of them at a time.\n- name: starts a member that exists (roster lists them). It returns as it was: its own memory, todo list and settings.\n- name, new: true: creates a member that does not exist yet and starts it, with an empty memory. Optional: job (what it mainly does), style (how it speaks), skin (a Minecraft account's name).\n- name, leave: true: sends a member out. Its body leaves the game in the middle of whatever it is doing and its brain ends; its memory and settings stay for the next start.\njob, style and skin given for a member that exists change it from this start on. A member that runs spends model tokens whenever it thinks; one that is out costs nothing and hears no whisper. A start takes a little while; \"Current state\" shows who is in.",
   ),
-  inputSchema: obj(
-    {
-      name: str(N_("The member's name.")),
-      leave: bool(),
-      new: bool(),
-      job: { type: 'string' as const },
-      style: { type: 'string' as const },
-      skin: { type: 'string' as const },
-      say: {
-        // No least length: an empty line is a choice
-        type: 'string' as const,
-        description: N_('What your body says in public chat as you do this, in your speaking style: one short line, under 100 characters. Everyone on the server reads it. Empty: say nothing.'),
-      },
-    },
-    ['name', 'say'],
-  ),
+  inputSchema: obj({
+    name: must(str(N_("The member's name."))),
+    leave: bool(),
+    new: bool(),
+    job: { type: 'string' as const },
+    style: { type: 'string' as const },
+    skin: { type: 'string' as const },
+    say: must({
+      // No least length: an empty line is a choice
+      type: 'string' as const,
+      description: N_('What your body says in public chat as you do this, in your speaking style: one short line, under 100 characters. Everyone on the server reads it. Empty: say nothing.'),
+    }),
+  }),
   async run(ctx, i: SummonInput) {
     const done = await answered(() => summonMember(ctx, i), squadRefusal)
     // What was not done is not announced; a line that could not be said takes nothing back: the result tells of both
@@ -226,7 +223,7 @@ async function whisperToMate(ctx: ToolContext, mate: string, message: string): P
 const squadWhisper: Tool = {
   name: whisper.name,
   description: `${whisper.description} To another bot of your squad it can be long (up to ${MATE_WHISPER_MAX_CHARS} characters, line breaks kept) and arrives at once. That bot is another player with its own memory and context: it knows only what you write. It must be in the game to get it.`,
-  inputSchema: obj({ player: str('Exact name of the player or the bot.'), message: str('What to tell them.'), listen: bool(`${WHISPER_LISTEN} For players only: what a bot says in chat wakes nobody.`) }, ['player', 'message']),
+  inputSchema: obj({ player: must(str('Exact name of the player or the bot.')), message: must(str('What to tell them.')), listen: bool(`${WHISPER_LISTEN} For players only: what a bot says in chat wakes nobody.`) }),
   async run(ctx, i: { player: string; message: string; listen?: boolean }) {
     const mate = ctx.squad?.mate(i.player)
     if (mate === undefined) return whisper.run(ctx, i)

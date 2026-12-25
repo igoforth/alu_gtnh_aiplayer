@@ -1,7 +1,7 @@
 import { _ } from '../i18n/agent.ts'
 import { dimName, formatPos } from './format.ts'
 import { answered, refusal } from './refusals.ts'
-import { int, obj, str } from './schema.ts'
+import { int, must, obj, str } from './schema.ts'
 import type { Tool } from './types.ts'
 
 const NAME_MAX = 64
@@ -45,17 +45,14 @@ export const shareWaypoint: Tool = {
   name: 'share_waypoint',
   description:
     'Share a place with everyone as a map waypoint: players see its name and coordinates in public chat with a [Save] button that puts it on their JourneyMap. The chat line already shows the coordinates, so what you say needs only the name. Give dimension when the place is in a different dimension from yours. Waypoints players share reach you as chat lines in brackets.',
-  inputSchema: obj(
-    {
-      name: str('Name on the map.', { maxLength: NAME_MAX }),
-      x: int(),
-      y: int(undefined, { min: 0, max: 255 }),
-      z: int(),
-      dimension: int('Dimension id (0 overworld, -1 nether). Default: where you are.'),
-      note: str('One short line shown under it in chat; it can be your whole message.', { maxLength: NOTE_MAX }),
-    },
-    ['name', 'x', 'y', 'z'],
-  ),
+  inputSchema: obj({
+    name: must(str('Name on the map.', { maxLength: NAME_MAX })),
+    x: must(int()),
+    y: must(int(undefined, { min: 0, max: 255 })),
+    z: must(int()),
+    dimension: int('Dimension id (0 overworld, -1 nether). Default: where you are.'),
+    note: str('One short line shown under it in chat; it can be your whole message.', { maxLength: NOTE_MAX }),
+  }),
   async run(ctx, input: { name: string; x: number; y: number; z: number; dimension?: number; note?: string }) {
     return answered(async () => {
       const sent = await ctx.bridge.waypointShare(ctx.botName, {

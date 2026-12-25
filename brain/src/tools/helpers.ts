@@ -2,7 +2,7 @@
 // work line sends one off to think while it goes on (start_helper), and both see what theirs are thinking and stop one.
 // Only the parameters and the wording are here; the work itself is done by agent/helpers.ts.
 
-import { bool, obj, str } from './schema.ts'
+import { bool, must, obj, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool } from './types.ts'
 
@@ -24,7 +24,7 @@ export const ask: Tool = {
     'Put a question to a helper and get its answer. Use it for what your other tools do not answer: recipes, quests, the guide, containers, machines, the world beyond what look_around shows, counting across many things, production plans, building drafts. ' +
     "The helper has the lookup tools and can write programs; it knows your memory and the base's methods but has not seen this conversation: write the question so it stands alone, with the names, places and numbers it turns on, and say what form you want the answer in. " +
     'This waits for the answer and returns it. If the helper is not finished in time, the result says so and gives its id; it carries on, and its answer reaches you later as an event (helper_status shows or stops it).',
-  inputSchema: obj({ question: str('What you want to know or have worked out, with its background.', { maxLength: ASK_MAX_CHARS }) }, ['question']),
+  inputSchema: obj({ question: must(str('What you want to know or have worked out, with its background.', { maxLength: ASK_MAX_CHARS })) }),
   async run(ctx, i: { question: string }) {
     if (!ctx.helpers) return fail('Helpers are not set up on this brain.')
     const question = i.question.trim()
@@ -39,7 +39,7 @@ export const startHelper: Tool = {
     'Send a part of your mind off to think one thing through by itself while you go on with the body: look things up, work something out, or design a building as a draft. ' +
     "It starts fresh: it has your memory and the base's methods but nothing of your job or history, so the task carries the background it needs. It does not speak, act or record anything. " +
     `This returns at once with its id. When it ends (done, failed, step limit, stopped), the last thing it wrote comes to you whole, as an event that wakes you. At most ${HELPERS_MAX} think at once.`,
-  inputSchema: obj({ task: str('What to think through, with its background.', { maxLength: HELPER_TASK_MAX_CHARS }) }, ['task']),
+  inputSchema: obj({ task: must(str('What to think through, with its background.', { maxLength: HELPER_TASK_MAX_CHARS })) }),
   async run(ctx, i: { task: string }) {
     if (!ctx.helpers) return fail('Helpers are not set up on this brain.')
     const task = i.task.trim()

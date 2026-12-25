@@ -12,7 +12,7 @@ import { formatQuest, formatQuestLines, formatQuestSearch } from './format.ts'
 import { findQuestsLocal, getQuestLocal, listQuestLinesLocal } from './quest-book.ts'
 import type { FindQuestsInput, QuestLinesData } from './quest-book.ts'
 import { given } from './given.ts'
-import { int, obj, str } from './schema.ts'
+import { int, must, obj, str } from './schema.ts'
 import { ToolFailure, fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
@@ -117,7 +117,7 @@ export const getQuest: Tool = {
   name: 'get_quest',
   description:
     'One quest in full: its chapter, the quests it requires (and whether they are done), what each of its tasks asks for (type, items with id/meta and count, whether the items are taken when handed in), its rewards and its description. Take the id from find_quests.',
-  inputSchema: obj({ id: str('Quest id as find_quests shows it: a short hex number such as "47", or a UUID.', { maxLength: 40 }), player }, ['id']),
+  inputSchema: obj({ id: must(str('Quest id as find_quests shows it: a short hex number such as "47", or a UUID.', { maxLength: 40 })), player }),
   async run(ctx, i: { id: string; player?: string }) {
     const book = ctx.packdata?.quests
     if (book) return getQuestLocal(ctx, book, i)

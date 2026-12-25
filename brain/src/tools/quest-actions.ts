@@ -18,7 +18,7 @@ import { gameName } from '../packdata/names.ts'
 import { formatItem } from './format.ts'
 import { partyText } from './quest-book.ts'
 import { answered, refusal, unlessRefused } from './refusals.ts'
-import { int, obj, str } from './schema.ts'
+import { int, must, obj, str } from './schema.ts'
 import { ToolFailure, fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
@@ -158,15 +158,12 @@ export const questBook: Tool = {
   name: 'quest_book',
   description:
     'Press buttons of your own quest book (BetterQuesting), for your own progress only: "submit" (Detect/Submit: hands in from your inventory what its tasks ask for), "tick" (a checkbox task), "claim" (the rewards; for a reward where one is picked, give "choice"). Numbers as get_quest shows them. Says what was handed in and received, each task, the quest state, or why the button is greyed out. Only while no task runs. Details: quests manual.',
-  inputSchema: obj(
-    {
-      id: str('Quest id, as find_quests shows it.', { maxLength: 40 }),
-      action: str(undefined, { enum: ['submit', 'tick', 'claim'] }),
-      task: int('tick: the task number (default: its only checkbox).', { min: 1 }),
-      choice: int('claim: the option to pick.', { min: 1 }),
-    },
-    ['id', 'action'],
-  ),
+  inputSchema: obj({
+    id: must(str('Quest id, as find_quests shows it.', { maxLength: 40 })),
+    action: must(str(undefined, { enum: ['submit', 'tick', 'claim'] })),
+    task: int('tick: the task number (default: its only checkbox).', { min: 1 }),
+    choice: int('claim: the option to pick.', { min: 1 }),
+  }),
   async run(ctx: ToolContext, i: QuestBookInput): Promise<ToolResult> {
     const id = normalizeQuestId(i.id)
     const bot = ctx.botName

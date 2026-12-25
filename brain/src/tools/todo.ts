@@ -5,7 +5,7 @@
 
 import { TodoRefused } from '../store/todo.ts'
 import type { TodoApplied, TodoBy, TodoEdit, TodoItem } from '../store/todo.ts'
-import { arr, bool, int, obj, str } from './schema.ts'
+import { arr, bool, int, must, obj, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool } from './types.ts'
 import { clockText, sameDate, wallTime } from '../time-zone.ts'
@@ -124,8 +124,8 @@ export const todo: Tool = {
     'The to-do list, kept apart from your history: both lines and your owner (on the panel) see and change the same one; it outlasts restarts. Without input it returns the list. ' +
     'add: new items (not done). change, by id: text, note ("" removes it), state ("open" = not done, also to reopen; "waiting" with waitingFor = who or what it waits for; "done"), or remove: true. Returns the items that were added or changed.',
   inputSchema: obj({
-    add: arr(undefined, obj({ text: str(), note }, ['text'])),
-    change: arr(undefined, obj({ id: int(), text: str(), note, state: str(undefined, { enum: ['open', 'waiting', 'done'] }), waitingFor: str(), remove: bool() }, ['id'])),
+    add: arr(undefined, obj({ text: must(str()), note })),
+    change: arr(undefined, obj({ id: must(int()), text: str(), note, state: str(undefined, { enum: ['open', 'waiting', 'done'] }), waitingFor: str(), remove: bool() })),
   }),
   async run(ctx, input: TodoInput) {
     if (!ctx.todo) return fail('There is no to-do list on this brain.')

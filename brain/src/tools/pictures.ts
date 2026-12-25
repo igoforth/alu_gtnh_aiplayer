@@ -35,7 +35,7 @@ import {
   withMarkers,
 } from '../render/index.ts'
 import type { BlockKind, Corner, Marker, NameOf, Picture, RGB, Side, ViewSpec, VoxelGrid } from '../render/index.ts'
-import { int, obj, str } from './schema.ts'
+import { int, must, obj, str } from './schema.ts'
 import { boxProps } from './tasks.ts'
 import { ToolFailure, fail } from './types.ts'
 import type { Tool, ToolContext, ToolImage, ToolResult } from './types.ts'
@@ -322,7 +322,7 @@ export const viewImage: Tool = {
   brief: '{name}: an uploaded image in words -> width, height, colors[]',
   description:
     'Look at an image your owner uploaded on the panel (list_designs shows which there are). Small images are enlarged so you can see them. A program reads its pixels with image(name).',
-  inputSchema: obj({ name: str('Image name, as list_designs shows it.', { maxLength: 60 }) }, ['name']),
+  inputSchema: obj({ name: must(str('Image name, as list_designs shows it.', { maxLength: 60 })) }),
   async run(ctx, i: { name: string }): Promise<ToolResult | string> {
     if (!ctx.design) return fail('Images are not set up on this brain.')
     const name = i.name.trim()

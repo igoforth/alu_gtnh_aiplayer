@@ -19,7 +19,7 @@ import type { ContainerInfo, DrawerSlot } from '../bridge/protocol.ts'
 import { COVER_NOTE, formatContainer, formatPos, holdsCoverItems, itemKey, mergeItems, nameOf } from './format.ts'
 import { BASE_RADIUS, eachPiece, pieces, piecesText, spotOf } from './reach.ts'
 import type { Box3, Pieces } from './reach.ts'
-import { int, obj, str } from './schema.ts'
+import { int, must, obj, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 import { AT, lookFrom } from './where.ts'
@@ -245,16 +245,13 @@ export const listDrawers: Tool = {
   brief: '{x, y, z, below?, page?}: slots of a drawer controller -> slots[{x, y, z, id, meta, count, front, hit}], total',
   description:
     'Every drawer slot a Storage Drawers controller manages, with the real count in each (or the slots of one drawer block). "below" lists only slots holding fewer than that many. Each line gives the drawer block to withdraw from.',
-  inputSchema: obj(
-    {
-      x: int('x of the drawer controller (or of a drawer block)'),
-      y: int('y', { min: 0, max: 255 }),
-      z: int('z'),
-      below: int('Only slots that hold something but fewer than this many.', { min: 1 }),
-      page: int(`Page (${DRAWER_SLOTS_PER_PAGE} slots per page, default 1).`, { min: 1 }),
-    },
-    ['x', 'y', 'z'],
-  ),
+  inputSchema: obj({
+    x: must(int('x of the drawer controller (or of a drawer block)')),
+    y: must(int('y', { min: 0, max: 255 })),
+    z: must(int('z')),
+    below: int('Only slots that hold something but fewer than this many.', { min: 1 }),
+    page: int(`Page (${DRAWER_SLOTS_PER_PAGE} slots per page, default 1).`, { min: 1 }),
+  }),
   async run(ctx, i: { x: number; y: number; z: number; below?: number; page?: number }): Promise<ToolResult | string> {
     const page = i.page ?? 1
     const offset = (page - 1) * DRAWER_SLOTS_PER_PAGE
