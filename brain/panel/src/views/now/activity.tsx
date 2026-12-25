@@ -13,6 +13,7 @@ import { describeArgs, recentActivity } from '@/lib/logmodel'
 import { useTimeline } from '@/lib/logstore'
 import { itemName, useItemNames } from '@/lib/names'
 import { createStore } from '@/lib/store'
+import { own } from '@/lib/table'
 import { AddForm, TodoRow } from '@/views/todo/todo'
 import type { HelpersStatus } from './types'
 import { agentsOf } from './work'
@@ -104,7 +105,7 @@ export function Feed() {
       ) : (
         <ol className="feed list-none m-0 p-0">
           {rows.map((r) => {
-            const [key, tone] = Object.hasOwn(FEED_TAGS, r.kind) ? (FEED_TAGS[r.kind] ?? ['', '']) : ['', '']
+            const [key, tone] = own(FEED_TAGS, r.kind) ?? ['', '']
             const label = key ? t(key) : ''
             const pending = r.pending && (r.kind !== 'tool' || (r.turn !== undefined && live.has(r.turn)))
             return (

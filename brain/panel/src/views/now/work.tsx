@@ -18,6 +18,7 @@ import { useTimeline } from '@/lib/logstore'
 import { useItemNames } from '@/lib/names'
 import { STALE_TASK_MS, modelState, taskProgress, taskStaleMs } from '@/lib/status'
 import type { Outage } from '@/lib/types'
+import { own } from '@/lib/table'
 import { NowCard, NowRow, ToolLine, ToolWords } from './parts'
 import type { HelpersStatus, LastCall, LineHistory, NowAgent, NowOverview, RoutineView, TaskView } from './types'
 
@@ -38,9 +39,6 @@ const REPORT_TYPES: Record<string, string> = {
   progress: N_('Note left midway, still working'),
   trouble: N_('Ran into trouble'),
 }
-
-const own = (table: Readonly<Record<string, string>>, key: string | undefined): string | undefined =>
-  key !== undefined && Object.hasOwn(table, key) ? table[key] : undefined
 
 export const agentsOf = (s: PanelState): NowAgent[] => (s.status?.agents ?? []) as NowAgent[]
 

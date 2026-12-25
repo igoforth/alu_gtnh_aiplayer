@@ -12,6 +12,7 @@ import { editTodo, refreshTodo, removeTodo } from '@/lib/data'
 import { clockShort, dateTime } from '@/lib/format'
 import { createStore } from '@/lib/store'
 import type { TodoItem } from '@/lib/types'
+import { own } from '@/lib/table'
 
 /** Who wrote an item, or changed it last (keys: show them with t()). */
 export const TODO_BY: Readonly<Record<string, string>> = { talk: N_('Talk line'), work: N_('Work line'), owner: N_('You') }
@@ -115,7 +116,7 @@ function shortWhen(ms: number): string {
 
 /** Who: the line or you, translated; someone this panel does not know, as the brain wrote it. */
 function whoLabel(by: string | undefined): string | undefined {
-  const key = by !== undefined && Object.hasOwn(TODO_BY, by) ? TODO_BY[by] : undefined
+  const key = own(TODO_BY, by)
   return key ? t(key) : by
 }
 

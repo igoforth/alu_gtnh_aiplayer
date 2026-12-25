@@ -24,9 +24,10 @@ import {
   type WorkItem,
   turnTag,
 } from '@/lib/logmodel'
+import { own } from '@/lib/table'
 import { Fold, Time, tokensText, useDetails } from './bits'
 import { type ViewContext, setTurnsOpen, turnOpen } from './state'
-import { Run, Tool, pick } from './tools'
+import { Run, Tool } from './tools'
 
 const STOP_REASONS: Readonly<Record<string, string>> = {
   tool_calls: N_('Wants to call tools'),
@@ -208,7 +209,7 @@ function RelayText({ item, compact }: { item: RelayItem; compact: boolean }) {
 
 function Relay({ item, compact }: { item: RelayItem; compact: boolean }) {
   const { _, t } = useTranslation()
-  const [label, tone] = pick(RELAY_KINDS, item.kind) ?? [item.kind, '']
+  const [label, tone] = own(RELAY_KINDS, item.kind) ?? [item.kind, '']
   const toWork = item.to === 'work'
   const fromPanel = item.kind === 'stop' && item.from === 'panel'
   const route = toWork
@@ -292,57 +293,53 @@ function HelperRelay({ item, compact }: { item: RelayItem; compact: boolean }) {
 
 // ── A turn: its steps, each step's tools ──
 
+/** How a model call ended, when that is worth saying: what matters most first. */
+function endingOf(call: NonNullable<Step['call']>): { text: string; tone: string; title?: string } | undefined {
+  // Halted (the talk line's stop_work, the owner's "Stop everything") or cut off as the brain stopped: not the model's error
+  if (call.state === 'halted' || call.stop === 'halted')
+    return { tone: 'warn', text: _('Halted mid-thought'), title: _('The talk line halted the work line, or you clicked “Stop everything” on the panel') }
+  const error = call.error ?? ''
+  if (call.state === 'failed' && call.errorKind === 'aborted')
+    return { tone: 'muted', text: _('The brain process was stopping, so this step was aborted'), title: error }
+  if (call.state === 'failed')
+    return { tone: 'bad', text: call.errorKind ? _('Failed ({{kind}}): {{error}}', { kind: call.errorKind, error }) : _('Failed: {{error}}', { error }) }
+  if (!call.stop || call.stop === 'tool_calls') return undefined
+  const reason = own(STOP_REASONS, call.stop)
+  return { tone: call.stop === 'truncated' ? 'warn' : '', text: reason ? t(reason) : call.stop }
+}
+
+/** What the head says after the step's number, joined with dots. */
+function callParts(step: Step, live: boolean): ReactElement[] {
+  const call = step.call
+  if (!call) return []
+  if (call.state === 'thinking') {
+    return [
+      live ? (
+        <Since key="thinking" className="thinking text-model" since={call.startedAt ?? step.time} label={t(THINKING_NOW)} />
+      ) : (
+        <span key="thinking" className="muted">
+          {_('Broke off mid-thought, with nothing after')}
+        </span>
+      ),
+    ]
+  }
+  const facts = [
+    { key: 'ms', text: typeof call.ms === 'number' ? duration(call.ms) : '' },
+    { key: 'tokens', text: tokensText(call.inputTokens, call.outputTokens, call.cacheReadTokens) },
+    { key: 'end', text: '', ...endingOf(call) },
+  ]
+  return facts
+    .filter(({ text }) => text)
+    .map(({ key, text, tone, title }: { key: string; text: string; tone?: string; title?: string }) => (
+      <span key={key} className={tone} title={title}>
+        {text}
+      </span>
+    ))
+}
+
 function StepHead({ step, live }: { step: Step; live: boolean }) {
   const { _, t } = useTranslation()
   const call = step.call
-  /** What the head says after the step's number, joined with dots. */
-  const parts: ReactElement[] = []
-  if (call) {
-    if (call.state === 'thinking') {
-      parts.push(
-        live ? (
-          <Since key="thinking" className="thinking text-model" since={call.startedAt ?? step.time} label={t(THINKING_NOW)} />
-        ) : (
-          <span key="thinking" className="muted">
-            {_('Broke off mid-thought, with nothing after')}
-          </span>
-        ),
-      )
-    } else {
-      if (typeof call.ms === 'number') parts.push(<span key="ms">{duration(call.ms)}</span>)
-      const tokens = tokensText(call.inputTokens, call.outputTokens, call.cacheReadTokens)
-      if (tokens) parts.push(<span key="tokens">{tokens}</span>)
-      // Halted (the talk line's stop_work, the owner's "Stop everything") or cut off as the brain stopped: not the model's error
-      if (call.state === 'halted' || call.stop === 'halted') {
-        parts.push(
-          <span key="end" className="warn" title={_('The talk line halted the work line, or you clicked “Stop everything” on the panel')}>
-            {_('Halted mid-thought')}
-          </span>,
-        )
-      } else if (call.state === 'failed' && call.errorKind === 'aborted') {
-        parts.push(
-          <span key="end" className="muted" title={call.error ?? ''}>
-            {_('The brain process was stopping, so this step was aborted')}
-          </span>,
-        )
-      } else if (call.state === 'failed') {
-        parts.push(
-          <span key="end" className="bad">
-            {call.errorKind
-              ? _('Failed ({{kind}}): {{error}}', { kind: call.errorKind, error: call.error ?? '' })
-              : _('Failed: {{error}}', { error: call.error ?? '' })}
-          </span>,
-        )
-      } else if (call.stop && call.stop !== 'tool_calls') {
-        const reason = pick(STOP_REASONS, call.stop)
-        parts.push(
-          <span key="end" className={call.stop === 'truncated' ? 'warn' : ''}>
-            {reason ? t(reason) : call.stop}
-          </span>,
-        )
-      }
-    }
-  }
   return (
     <div className="step-head">
       <span className="in-[.helper-step.failed]:text-bad text-model font-semibold">
@@ -354,7 +351,7 @@ function StepHead({ step, live }: { step: Step; live: boolean }) {
           {_('Wrap-up')}
         </span>
       ) : null}
-      {parts.flatMap((part, n) =>
+      {callParts(step, live).flatMap((part, n) =>
         n === 0
           ? [part]
           : [
@@ -405,6 +402,8 @@ function StepView({ step, live, ctx }: { step: Step; live: boolean; ctx: ViewCon
   )
 }
 
+const stepsOf = (turn: TimelineTurn): Step[] => turn.parts.flatMap((part) => part.steps)
+
 interface Chip {
   name: string
   n: number
@@ -414,14 +413,10 @@ interface Chip {
 /** A collapsed turn's line: the tools it called in order (repeats in a row as ×N), the failed ones red. */
 function toolChips(turn: TimelineTurn): Chip[] {
   const chips: Chip[] = []
-  for (const part of turn.parts) {
-    for (const step of part.steps) {
-      for (const tool of step.tools) {
-        const last = chips[chips.length - 1]
-        if (last && last.name === tool.name && last.bad === tool.isError) last.n++
-        else chips.push({ name: tool.name, n: 1, bad: tool.isError })
-      }
-    }
+  for (const { name, isError: bad } of stepsOf(turn).flatMap((step) => step.tools)) {
+    const last = chips.at(-1)
+    if (last && last.name === name && last.bad === bad) last.n++
+    else chips.push({ name, n: 1, bad })
   }
   return chips
 }
@@ -434,64 +429,48 @@ const chipEls = (chips: Chip[]): ReactNode[] =>
     </span>
   ))
 
-function lastText(turn: TimelineTurn): string {
-  for (let p = turn.parts.length - 1; p >= 0; p--) {
-    const steps = turn.parts[p]?.steps ?? []
-    for (let s = steps.length - 1; s >= 0; s--) {
-      const texts = steps[s]?.texts ?? []
-      const last = texts[texts.length - 1]
-      if (last) return last.text
-    }
-  }
-  return ''
-}
+const lastText = (turn: TimelineTurn): string =>
+  stepsOf(turn)
+    .flatMap((step) => step.texts)
+    .at(-1)?.text ?? ''
 
 /** A turn's accounts: steps, tool uses, how long, tokens. brief: steps and how long only (the talk lane, collapsed). */
 function statsText(turn: TimelineTurn, brief = false): string {
-  const bits: string[] = []
-  if (turn.calls !== undefined) bits.push(turn.calls === 1 ? _('1 step') : _('{{n}} steps', { n: turn.calls }))
-  if (turn.tools > 0 && !brief) bits.push(turn.tools === 1 ? _('1 tool use') : _('{{n}} tool uses', { n: turn.tools }))
-  if (turn.startedAt !== undefined && turn.endedAt !== undefined) bits.push(duration(turn.endedAt - turn.startedAt))
-  if (turn.hasTokens && !brief) bits.push(tokensText(turn.inputTokens, turn.outputTokens, turn.cacheReadTokens))
-  return bits.join(' · ')
+  const { calls, tools, startedAt, endedAt } = turn
+  return [
+    calls !== undefined && (calls === 1 ? _('1 step') : _('{{n}} steps', { n: calls })),
+    tools > 0 && !brief && (tools === 1 ? _('1 tool use') : _('{{n}} tool uses', { n: tools })),
+    startedAt !== undefined && endedAt !== undefined && duration(endedAt - startedAt),
+    turn.hasTokens && !brief && tokensText(turn.inputTokens, turn.outputTokens, turn.cacheReadTokens),
+  ]
+    .filter((bit) => bit !== false)
+    .join(' · ')
 }
 
-function turnFlags(turn: TimelineTurn, live: boolean): ReactNode[] {
-  const out: ReactNode[] = []
-  // How it ended: a helper always says (done thinking, at the step limit, stopped…); a turn of the two lines only when
-  // it was unusual (at the step limit, the last step a wrap-up). The words are the brain's own language (old logs:
-  // Chinese), so both are read
-  if (!turn.open && turn.ending) {
-    const tone = /想完了|finished/i.test(turn.ending) ? 'ok' : /出错|太长|用量|error|context|usage/i.test(turn.ending) ? 'bad' : 'warn'
-    out.push(
-      <span
-        key="ending"
-        className={`chip ${tone}`}
-        title={turn.helper ? '' : _('This turn hit the step limit and was cut short. Wrap-up: {{hint}}', { hint: t(CLOSING_HINT) })}
-      >
-        {turn.ending}
-      </span>,
-    )
-  }
-  if (turn.errors > 0) {
-    out.push(
-      <span key="errors" className="chip bad">
-        {turn.errors === 1 ? _('1 failure') : _('{{n}} failures', { n: turn.errors })}
-      </span>,
-    )
-  }
-  if (turn.open) {
-    out.push(
-      live ? (
-        <Since key="open" className="chip live" since={turn.startedAt ?? turn.firstTime} label={t(IN_PROGRESS)} />
-      ) : (
-        <span key="open" className="chip" title={_('No record of this turn ending: most likely the brain restarted in the middle of it')}>
+function turnFlags(turn: TimelineTurn, live: boolean): ReactNode {
+  const tone = /想完了|finished/i.test(turn.ending ?? '') ? 'ok' : /出错|太长|用量|error|context|usage/i.test(turn.ending ?? '') ? 'bad' : 'warn'
+  return (
+    <>
+      {/* How it ended: a helper always says (done thinking, at the step limit, stopped…); a turn of the two lines only
+          when it was unusual (at the step limit, the last step a wrap-up). The words are the brain's own language (old
+          logs: Chinese), so both are read */}
+      {!turn.open && turn.ending ? (
+        <span
+          className={`chip ${tone}`}
+          title={turn.helper ? '' : _('This turn hit the step limit and was cut short. Wrap-up: {{hint}}', { hint: t(CLOSING_HINT) })}
+        >
+          {turn.ending}
+        </span>
+      ) : null}
+      {turn.errors > 0 ? <span className="chip bad">{turn.errors === 1 ? _('1 failure') : _('{{n}} failures', { n: turn.errors })}</span> : null}
+      {turn.open && live ? <Since className="chip live" since={turn.startedAt ?? turn.firstTime} label={t(IN_PROGRESS)} /> : null}
+      {turn.open && !live ? (
+        <span className="chip" title={_('No record of this turn ending: most likely the brain restarted in the middle of it')}>
           {_('No end record')}
         </span>
-      ),
-    )
-  }
-  return out
+      ) : null}
+    </>
+  )
 }
 
 /**
@@ -565,38 +544,35 @@ function Work({ item, ctx }: { item: WorkItem; ctx: ViewContext }) {
       }
     }
   }
-  let body: ReactNode = null
-  if (open) {
-    const parts: ReactNode[] = []
-    if (item.index === 0) {
-      if (quiet && turn.hasStart) {
-        parts.push(
-          <div key="woken" className="turn-model text-xs wrap-anywhere">
+  // What the turn started from, on its first stretch only
+  const first = open && item.index === 0
+  const seen = turn.helper && turn.task ? turn.task : turn.seen
+  const filled = item.notes.length > 0 || item.steps.length > 0 || (first && ((quiet && turn.hasStart) || turn.model || seen))
+  const body =
+    open && filled ? (
+      <div className="mt-0.5 mb-1 ml-2.5 py-0.5 pl-3.25 border-l-2 border-l-[#3a3270] in-[.turn.live]:border-l-model in-[.turn.quiet]:border-l-[#26436d] in-[.turn.quiet.live]:border-l-accent">
+        {first && quiet && turn.hasStart ? (
+          <div className="turn-model text-xs wrap-anywhere">
             <span className="muted">{_('Woken by:')}</span>
             {turn.trigger || _('(not recorded)')}
-          </div>,
-        )
-      }
-      if (turn.model) {
-        parts.push(
-          <div key="model" className="turn-model text-xs wrap-anywhere muted">
-            {_('Model used: {{model}}', { model: turn.model })}
-          </div>,
-        )
-      }
-      if (turn.helper && turn.task)
-        parts.push(<Fold key="seen" title={_('The task the talk line gave it (full text)')} text={turn.task} k={`seen:${turn.key}`} />)
-      else if (turn.seen) parts.push(<Fold key="seen" title={_('What the model was shown when this turn started')} text={turn.seen} k={`seen:${turn.key}`} />)
-    }
-    for (const note of item.notes) parts.push(<InlineNote key={`n${note.id}`} note={note} />)
-    for (const step of item.steps) parts.push(<StepView key={step.key} step={step} live={live} ctx={ctx} />)
-    if (parts.length > 0)
-      body = (
-        <div className="mt-0.5 mb-1 ml-2.5 py-0.5 pl-3.25 border-l-2 border-l-[#3a3270] in-[.turn.live]:border-l-model in-[.turn.quiet]:border-l-[#26436d] in-[.turn.quiet.live]:border-l-accent">
-          {parts}
-        </div>
-      )
-  }
+          </div>
+        ) : null}
+        {first && turn.model ? <div className="turn-model text-xs wrap-anywhere muted">{_('Model used: {{model}}', { model: turn.model })}</div> : null}
+        {first && seen ? (
+          <Fold
+            title={turn.helper && turn.task ? _('The task the talk line gave it (full text)') : _('What the model was shown when this turn started')}
+            text={seen}
+            k={`seen:${turn.key}`}
+          />
+        ) : null}
+        {item.notes.map((note) => (
+          <InlineNote key={note.id} note={note} />
+        ))}
+        {item.steps.map((step) => (
+          <StepView key={step.key} step={step} live={live} ctx={ctx} />
+        ))}
+      </div>
+    ) : null
   return (
     <div
       className={`turn my-0.75 [&.blank]:hidden ${open ? 'open' : ''}${live ? ' live' : ''}${quiet ? ' quiet' : ''}${turn.errors > 0 ? ' has-error' : ''}${blank ? ' blank' : ''}`}

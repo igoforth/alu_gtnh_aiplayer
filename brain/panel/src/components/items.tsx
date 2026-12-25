@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom'
 import { N_, _, currentLanguage, t, useTranslation } from '@/i18n'
 import { api } from '@/lib/api'
 import { aboutBot, createStore } from '@/lib/store'
+import { own } from '@/lib/table'
 
 /** A slot's icon size in pixels. The slot itself is 36: a 2-pixel sunken border all round. */
 const ICON = 32
@@ -154,11 +155,13 @@ function TipLines({ slot }: { slot: SlotView }) {
   if (!item) return <div className="text-[#a8a8a8] text-xs">{slot.label ?? _('Empty slot')}</div>
   // The name in the panel's language first, the other one under it
   const [first, second] = currentLanguage() === 'eng' && item.en ? [item.en, item.name] : [item.name, item.en]
-  const facts = [amountText(item.count)]
-  if (typeof item.durability === 'number') facts.push(_('Durability {{percent}}% left', { percent: Math.round(item.durability * 100) }))
-  if (slot.held) facts.push(_('Held'))
-  if (slot.takesNothing) facts.push(_('Output slot'))
-  if (slot.ghost) facts.push(_('Display only; nothing is really in it'))
+  const facts = [
+    amountText(item.count),
+    typeof item.durability === 'number' && _('Durability {{percent}}% left', { percent: Math.round(item.durability * 100) }),
+    slot.held && _('Held'),
+    slot.takesNothing && _('Output slot'),
+    slot.ghost && _('Display only; nothing is really in it'),
+  ].filter(Boolean)
   return (
     <>
       <div className="font-semibold">{first}</div>
@@ -442,35 +445,6 @@ function ControlRow({ c, looks }: { c: ScreenControl; looks: Looks | null | unde
       {c.name}
     </span>
   )
-  const lock = c.readOnly ? (
-    <span className="flex-none text-[11px] text-[#5a5a5a]" title={_('Display only; players cannot change it')}>
-      {_('Read-only')}
-    </span>
-  ) : null
-  if (c.kind === 'switch') {
-    const on = c.value === true
-    return (
-      <div className={`ctl switch${on ? ' on' : ''}`}>
-        <span
-          className="size-3 flex-none bg-[#5b1f1f] [box-shadow:inset_2px_2px_0_#373737,inset_-2px_-2px_0_#fff] in-[.ctl.switch.on]:bg-[#3fbf4a]"
-          role="img"
-          aria-label={on ? _('Switched on') : _('Switched off')}
-        />
-        {name}
-        <span className="ctl-value">{on ? _('On') : _('Off')}</span>
-        {lock}
-      </div>
-    )
-  }
-  if (c.kind === 'panel') {
-    return (
-      <div className={`ctl tab${c.open ? ' on' : ''}`}>
-        <span className="ctl-kind">{_('Tab')}</span>
-        {name}
-        <span className="ctl-value">{c.open ? _('Opened') : _('Not opened')}</span>
-      </div>
-    )
-  }
   if (c.kind === 'fluid') {
     const f = c.fluid ?? { amount: 0 }
     const has = f.id !== undefined && f.amount > 0
@@ -499,36 +473,51 @@ function ControlRow({ c, looks }: { c: ScreenControl; looks: Looks | null | unde
       </div>
     )
   }
-  if (c.kind === 'choice') {
-    const options = c.options ?? []
-    return (
-      <div className="ctl">
-        <span className="ctl-kind">{_('Option')}</span>
-        {name}
-        <span className="ctl-value" title={options.length > 0 ? _('Choices: {{options}}', { options: options.join(_(', ')) }) : ''}>
-          {String(c.value ?? '—')}
-        </span>
-        {lock}
-      </div>
-    )
-  }
-  if (c.kind === 'button') {
-    return (
-      <div className="ctl">
-        <span className="ctl-kind">{_('Button')}</span>
-        {name}
-      </div>
-    )
-  }
-  const kinds: Record<string, string> = { number: _('Number'), text: _('Text'), value: _('Display') }
+  const on = c.kind === 'switch' ? c.value === true : c.kind === 'panel' && c.open === true
+  const { kind = c.kind, value = c.value === undefined ? undefined : String(c.value), title } = controlWords(c, on)
   return (
-    <div className="ctl">
-      <span className="ctl-kind">{kinds[c.kind] ?? c.kind}</span>
+    <div className={`ctl ${c.kind === 'panel' ? 'tab' : c.kind === 'switch' ? 'switch' : ''}${on ? ' on' : ''}`}>
+      {c.kind === 'switch' ? (
+        <span
+          className="size-3 flex-none bg-[#5b1f1f] [box-shadow:inset_2px_2px_0_#373737,inset_-2px_-2px_0_#fff] in-[.ctl.switch.on]:bg-[#3fbf4a]"
+          role="img"
+          aria-label={on ? _('Switched on') : _('Switched off')}
+        />
+      ) : (
+        <span className="ctl-kind">{kind}</span>
+      )}
       {name}
-      {c.value !== undefined ? <span className="ctl-value">{String(c.value)}</span> : null}
-      {lock}
+      {value === undefined || c.kind === 'button' ? null : (
+        <span className="ctl-value" title={title}>
+          {value}
+        </span>
+      )}
+      {c.readOnly && c.kind !== 'panel' && c.kind !== 'button' ? (
+        <span className="flex-none text-[11px] text-[#5a5a5a]" title={_('Display only; players cannot change it')}>
+          {_('Read-only')}
+        </span>
+      ) : null}
     </div>
   )
+}
+
+/** What a control's row says: its kind, its value in words (the value itself when not given) and what the value's tooltip says. */
+function controlWords(c: ScreenControl, on: boolean): { kind?: string; value?: string; title?: string } {
+  const options = c.options ?? []
+  const words: Record<string, { kind?: string; value?: string; title?: string }> = {
+    switch: { value: on ? _('On') : _('Off') },
+    panel: { kind: _('Tab'), value: on ? _('Opened') : _('Not opened') },
+    choice: {
+      kind: _('Option'),
+      value: String(c.value ?? '—'),
+      title: options.length > 0 ? _('Choices: {{options}}', { options: options.join(_(', ')) }) : '',
+    },
+    button: { kind: _('Button') },
+    number: { kind: _('Number') },
+    text: { kind: _('Text') },
+    value: { kind: _('Display') },
+  }
+  return own(words, c.kind) ?? {}
 }
 
 /** The controls grouped by the panel they are on; with only one panel its name is left out. */

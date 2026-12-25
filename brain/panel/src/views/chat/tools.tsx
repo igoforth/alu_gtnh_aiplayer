@@ -4,16 +4,17 @@
 // expanded, the pictures it returned), and a run of a program it wrote (one summary block, updated while it runs;
 // expand it to read each step).
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ActButton, Since } from '@/components/ui'
 import { type Scene, Viewer3D } from '@/components/viewer3d'
-import { N_, _, useTranslation } from '@/i18n'
+import { N_, _, t, useTranslation } from '@/i18n'
 import { apiUrl } from '@/lib/bot'
 import { api, errorText } from '@/lib/api'
 import { actions } from '@/lib/data'
 import { duration } from '@/lib/format'
 import { type RunItem, type RunState, type ToolCall, toolHistogram } from '@/lib/logmodel'
 import { createStore } from '@/lib/store'
+import { own } from '@/lib/table'
 import { ArgsText, Fold, Time, useDetails } from './bits'
 import { type RunRecord, type RunRecords, type ViewContext, logViewer, recordsOf, routineRunning } from './state'
 
@@ -27,10 +28,6 @@ const RUN_STATES: Readonly<Record<string, string>> = {
 const RUN_TONES: Readonly<Record<string, string>> = { running: 'running', done: 'ok', failed: 'bad', stopped: 'warn', limit: 'warn' }
 /** The ticking "Running for 12 s": the words before the duration. */
 const RUNNING_FOR = N_('Running for')
-
-/** A table's own entry (never one every object has, like "constructor"). */
-export const pick = <T,>(table: Readonly<Record<string, T>>, key: string | undefined): T | undefined =>
-  key !== undefined && Object.hasOwn(table, key) ? table[key] : undefined
 
 // ── A tool call ──
 
@@ -204,7 +201,7 @@ const followPage = (query: string, data: RunRecords, atEnd: () => boolean): Prom
 }
 
 function RecordRow({ rec }: { rec: RunRecord }) {
-  const { _, t } = useTranslation()
+  const { _ } = useTranslation()
   const [open, setOpen] = useState(false)
   if (rec.t === 'call') {
     const input = typeof rec.input === 'string' ? rec.input : JSON.stringify(rec.input ?? {})
@@ -241,38 +238,27 @@ function RecordRow({ rec }: { rec: RunRecord }) {
       </details>
     )
   }
-  if (rec.t === 'log') {
-    return (
-      <div className="run-log flex gap-2 items-baseline text-sm text-muted py-0.25">
-        <span className="chip">log</span>
-        <span>{rec.text}</span>
-      </div>
-    )
-  }
+  const line = recordLine(rec)
+  return line ? (
+    <div className="run-log flex gap-2 items-baseline text-sm text-muted py-0.25">
+      <span className="chip">{line[0]}</span>
+      <span>{line[1]}</span>
+    </div>
+  ) : null
+}
+
+/** A record that is one line, not a call: its label and what it says. */
+function recordLine(rec: RunRecord): [label: string, text: ReactNode] | undefined {
+  if (rec.t === 'log') return ['log', rec.text]
   // The routine waited by itself (wait, setTimeout); one not allowed to wait, or stopped while waiting, says why
   if (rec.t === 'wait') {
-    return (
-      <div className="run-log flex gap-2 items-baseline text-sm text-muted py-0.25">
-        <span className="chip">{_('Wait')}</span>
-        <span>
-          {rec.ok
-            ? _('Waited {{seconds}} s', { seconds: Math.round((Number(rec.ms) || 0) / 100) / 10 })
-            : _('Did not wait: {{reason}}', { reason: rec.text ?? '' })}
-        </span>
-      </div>
-    )
+    const seconds = Math.round((Number(rec.ms) || 0) / 100) / 10
+    return [_('Wait'), rec.ok ? _('Waited {{seconds}} s', { seconds }) : _('Did not wait: {{reason}}', { reason: rec.text ?? '' })]
   }
-  if (rec.t === 'end') {
-    const state = pick(RUN_STATES, rec.status)
-    const end = { status: state ? t(state) : String(rec.status ?? ''), ending: String(rec.ending ?? ''), value: String(rec.value) }
-    return (
-      <div className="run-log flex gap-2 items-baseline text-sm text-muted py-0.25">
-        <span className="chip">{_('End')}</span>
-        <span>{rec.value !== undefined ? _('{{status}}: {{ending}}; returned {{value}}', end) : _('{{status}}: {{ending}}', end)}</span>
-      </div>
-    )
-  }
-  return null
+  if (rec.t !== 'end') return undefined
+  const state = own(RUN_STATES, rec.status)
+  const end = { status: state ? t(state) : String(rec.status ?? ''), ending: String(rec.ending ?? ''), value: String(rec.value) }
+  return [_('End'), rec.value !== undefined ? _('{{status}}: {{ending}}; returned {{value}}', end) : _('{{status}}: {{ending}}', end)]
 }
 
 /**
@@ -310,12 +296,6 @@ function RemoteCalls({ run }: { run: RunState }) {
     data.stick = false
   })
 
-  const rows = []
-  for (let i = 0; i < data.rows.length; i++) {
-    const rec = data.rows[i]
-    // A record's place in the run is its key: the list only grows at either end
-    if (rec) rows.push(<RecordRow key={data.from + i} rec={rec} />)
-  }
   return (
     <>
       <div className="row">
@@ -328,7 +308,10 @@ function RemoteCalls({ run }: { run: RunState }) {
         ) : null}
       </div>
       <div className="run-calls max-h-105 overflow-y-auto pr-1.5" ref={box}>
-        {rows}
+        {data.rows.map((rec, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a record's place in the run is its key: the list only grows at either end
+          <RecordRow key={data.from + i} rec={rec} />
+        ))}
       </div>
       <div className="row">
         {data.error ? (
@@ -403,9 +386,9 @@ export function Run({ item, nested = false, ctx }: { item: RunItem; nested?: boo
   // Old logs guess "running" from the entries: when the status says no such routine runs, it has no end record
   const running = run.status === 'running' && (!item.legacy || current)
   const status = run.status === 'running' && !running ? 'unknown' : run.status
-  const tone = `chip ${pick(RUN_TONES, status) ?? ''}`
+  const tone = `chip ${own(RUN_TONES, status) ?? ''}`
   const span = run.endedAt !== undefined ? duration(run.endedAt - run.startedAt) : undefined
-  const state = pick(RUN_STATES, run.status)
+  const state = own(RUN_STATES, run.status)
   return (
     <div className={`run ${status}${nested ? ' nested' : ''}`}>
       <div className="run-head flex flex-wrap gap-x-2 gap-y-1 items-baseline">

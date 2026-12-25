@@ -10,6 +10,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { N_, _, t } from '@/i18n'
+import { pick } from 'rambda'
 import { api } from './api'
 import { apiUrl } from './bot'
 import { LINE_NAMES } from './logmodel'
@@ -149,18 +150,13 @@ interface LegacyRoutine {
 function routineFromLegacy(r: LegacyRoutine | undefined): Routine | null {
   if (!r) return null
   return {
-    id: r.id,
-    ...(r.name !== undefined ? { name: r.name } : {}),
-    ...(r.status !== undefined ? { status: r.status } : {}),
-    startedAt: r.startedAt,
-    ...(r.endedAt !== undefined ? { endedAt: r.endedAt } : {}),
+    ...pick(['id', 'name', 'status', 'startedAt', 'endedAt', 'endingText'])(r),
     calls: r.calls ?? 0,
     tasks: r.actions ?? 0,
     errors: (r.recent ?? []).filter((c) => !c.ok).length,
     ...(r.current ? { waiting: `${r.current.tool} ${r.current.input ?? ''}`.trim() } : {}),
     ...(r.current?.since !== undefined ? { waitingSince: r.current.since } : {}),
     ending: r.ending,
-    ...(r.endingText !== undefined ? { endingText: r.endingText } : {}),
     recent: r.recent ?? [],
     logs: r.logs ?? [],
   }

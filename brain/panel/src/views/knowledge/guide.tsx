@@ -8,11 +8,13 @@
 // browser's Back returns to the page before.
 
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { groupBy } from 'rambda'
 import { Badge, Empty, LoadError } from '@/components/ui'
 import { N_, _, currentLanguage, t, useTranslation } from '@/i18n'
 import { ApiError, api, errorText, sessionLost } from '@/lib/api'
 import { type Block, type Inline, linkTarget, parseBlocks, parseInline, plainText, slugOf } from '@/lib/markdown'
 import { aboutBot, createStore } from '@/lib/store'
+import { own } from '@/lib/table'
 import { Loading } from './common'
 
 interface GuideBook {
@@ -156,11 +158,7 @@ const pagesText = (n: number): string => (n === 1 ? _('1 page') : _('{{n}} pages
 export const guideHash = (path: string, anchor?: string): string => `#knowledge/guide:${encodeURIComponent(anchor ? `${path}#${anchor}` : path)}`
 
 /** Expands the top pages of a book's contents. */
-function openTops(list: GuideEntry[], open: ReadonlySet<string>): Set<string> {
-  const next = new Set(open)
-  for (const p of list) if (!p.parent) next.add(p.path)
-  return next
-}
+const openTops = (list: GuideEntry[], open: ReadonlySet<string>): Set<string> => new Set([...open, ...list.filter((p) => !p.parent).map((p) => p.path)])
 
 /** Entering the guide. arg is what the address has after guide: (a page, optionally with #section); without one it stays where it was. */
 async function showGuide(arg: string | undefined): Promise<void> {
@@ -226,9 +224,7 @@ async function openPage(path: string, english = currentLanguage() === 'eng'): Pr
       const v = view()
       if (v.query.trim() && v.scope === 'book') await search(v.query)
     }
-    const open = new Set(view().open)
-    for (const p of ancestors(path, view().list)) open.add(p.path)
-    hold({ open })
+    hold({ open: new Set([...view().open, ...ancestors(path, view().list).map((p) => p.path)]) })
     void loadItemNames(page)
   } catch (e) {
     if (sessionLost(e)) return
@@ -270,10 +266,9 @@ async function loadItemNames(page: GuidePage): Promise<void> {
   if (keys.length === 0) return
   try {
     const names = (await api<{ names?: Record<string, string> }>('GET', `/items/names?q=${encodeURIComponent(keys.slice(0, 100).join(','))}`)).names ?? {}
-    const next = { ...view().names }
-    for (const k of keys) next[k] = names[k] ?? null
-    if (view().page === page) render({ names: next })
-    else hold({ names: next })
+    const next = { names: { ...view().names, ...Object.fromEntries(keys.map((k) => [k, names[k] ?? null])) } }
+    if (view().page === page) render(next)
+    else hold(next)
   } catch {
     /* without names the ids show */
   }
@@ -515,13 +510,7 @@ function Tree({ v, books }: { v: GuideView; books: BooksAnswer }) {
   const list = v.list ?? []
   if (list.length === 0) return <Empty title={_('This book is empty')} />
   const paths = new Set(list.map((p) => p.path))
-  const children = new Map<string, GuideEntry[]>()
-  for (const p of list) {
-    const key = p.parent && paths.has(p.parent) ? p.parent : ''
-    const siblings = children.get(key)
-    if (siblings) siblings.push(p)
-    else children.set(key, [p])
-  }
+  const children = groupBy((p: GuideEntry) => (p.parent && paths.has(p.parent) ? p.parent : ''))(list)
   const toggle = (path: string) => {
     const open = new Set(view().open)
     if (open.has(path)) open.delete(path)
@@ -534,8 +523,8 @@ function Tree({ v, books }: { v: GuideView; books: BooksAnswer }) {
       role={depth === 0 ? 'tree' : 'group'}
       aria-label={depth === 0 ? _('Contents') : undefined}
     >
-      {(children.get(key) ?? []).map((p) => {
-        const kids = children.get(p.path) ?? []
+      {(own(children, key) ?? []).map((p) => {
+        const kids = own(children, p.path) ?? []
         const open = v.open.has(p.path)
         return (
           <li key={p.path} role="treeitem" aria-expanded={kids.length > 0 ? (open ? 'true' : 'false') : undefined}>
