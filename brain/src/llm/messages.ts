@@ -171,3 +171,14 @@ export function textOf(parts: readonly (AssistantPart | UserPart)[]): string {
     .map((p) => p.text)
     .join('\n')
 }
+
+type Part = AssistantPart | UserPart
+
+/** What a wire format makes of each type of part; undefined leaves the part out. */
+export type WireFormat<T> = { readonly [K in Part['type']]: (part: Extract<Part, { type: K }>) => T | undefined }
+
+/** The parts in a wire format. */
+export function inFormat<T>(format: WireFormat<T>, parts: readonly Part[]): T[] {
+  const convert = (part: Part) => (format[part.type] as (part: Part) => T | undefined)(part)
+  return parts.map(convert).filter((converted) => converted !== undefined)
+}

@@ -25,7 +25,8 @@
 
 import { LlmError } from './errors.ts'
 import { LIST_MODELS_TIMEOUT_MS, asNumber, asRecord, asText, getJson, hollowAnswer, joinUrl, parseInputTransformations, postJson, remoteModels, requestTimeoutMs } from './http.ts'
-import { normalizeMessages, stripAnthropicThinking } from './messages.ts'
+import { inFormat, normalizeMessages, stripAnthropicThinking } from './messages.ts'
+import type { WireFormat } from './messages.ts'
 import { choice, toggle } from './options.ts'
 import type {
   Adapter,
@@ -100,6 +101,21 @@ export function imageBlock(image: ImageAttachment): Block {
   return { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } }
 }
 
+const BLOCKS: WireFormat<Block> = {
+  text: ({ text }) => ({ type: 'text', text }),
+  image: ({ image }) => imageBlock(image),
+  tool_call: ({ id, name, input, invalid }) => ({ type: 'tool_use', id, name, input: invalid ? {} : (asRecord(input) ?? {}) }),
+  tool_result: ({ toolCallId, content, images = [], isError }) => ({
+    type: 'tool_result',
+    tool_use_id: toolCallId,
+    // Without images the content stays a single string; with images it is a text block plus image blocks (a text block
+    // can't be empty)
+    content: images.length === 0 ? content : [...(content.trim().length > 0 ? [{ type: 'text', text: content }] : []), ...images.map(imageBlock)],
+    ...(isError ? { is_error: true } : {}),
+  }),
+  opaque: ({ data }) => asRecord(data),
+}
+
 export function buildAnthropicBody(config: ProviderConfig, req: GenerateRequest): Record<string, unknown> {
   const options = readOptions(config)
 
@@ -107,42 +123,7 @@ export function buildAnthropicBody(config: ProviderConfig, req: GenerateRequest)
   // before text, no empty blocks).
   // OpaqueParts such as thinking / redacted_thinking stay in place and are written back unchanged.
   const messages = normalizeMessages(req.messages, { keepOpaque: (p) => p.provider === ANTHROPIC_KIND })
-  const wire: { role: 'user' | 'assistant'; content: Block[] }[] = []
-  for (const m of messages) {
-    if (m.role === 'assistant') {
-      const content: Block[] = []
-      for (const p of m.content) {
-        if (p.type === 'text') content.push({ type: 'text', text: p.text })
-        else if (p.type === 'tool_call') {
-          const input = p.invalid ? {} : (asRecord(p.input) ?? {})
-          content.push({ type: 'tool_use', id: p.id, name: p.name, input })
-        } else {
-          const block = asRecord(p.data)
-          if (block) content.push(block)
-        }
-      }
-      if (content.length > 0) wire.push({ role: 'assistant', content })
-    } else {
-      const content: Block[] = []
-      for (const p of m.content) {
-        if (p.type === 'text') content.push({ type: 'text', text: p.text })
-        else if (p.type === 'image') content.push(imageBlock(p.image))
-        else {
-          const images = p.images ?? []
-          const block: Block = {
-            type: 'tool_result',
-            tool_use_id: p.toolCallId,
-            // Without images the content stays a single string; with images it is a text block plus image blocks (a
-            // text block can't be empty)
-            content: images.length === 0 ? p.content : [...(p.content.trim().length > 0 ? [{ type: 'text', text: p.content }] : []), ...images.map(imageBlock)],
-          }
-          if (p.isError) block.is_error = true
-          content.push(block)
-        }
-      }
-      wire.push({ role: 'user', content })
-    }
-  }
+  const wire = messages.map((m) => ({ role: m.role, content: inFormat(BLOCKS, m.content) })).filter((m) => m.role === 'user' || m.content.length > 0)
   // The API requires the first message to be user
   if (wire.length === 0 || wire[0]!.role !== 'user') {
     wire.unshift({ role: 'user', content: [{ type: 'text', text: '(continue)' }] })

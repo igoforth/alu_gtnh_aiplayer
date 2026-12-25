@@ -19,7 +19,7 @@
 
 import { asNumber, asRecord, asText } from './http.ts'
 import { normalizeMessages, toolCall } from './messages.ts'
-import type { AssistantPart, GenerateRequest, ImageAttachment, OpaquePart, StopReason, ToolSpec, Usage } from './types.ts'
+import type { AssistantPart, GenerateRequest, ImageAttachment, OpaquePart, StopReason, ToolResultPart, ToolSpec, Usage } from './types.ts'
 
 type Item = Record<string, unknown>
 
@@ -40,6 +40,11 @@ export interface ResponsesBodyOptions {
 
 function imageItem(image: ImageAttachment): Item {
   return { type: 'input_image', image_url: `data:${image.mediaType};base64,${image.data}` }
+}
+
+function resultItem({ toolCallId, content, images = [], isError }: ToolResultPart): Item {
+  const text = isError ? `ERROR: ${content}` : content
+  return { type: 'function_call_output', call_id: toolCallId, output: images.length > 0 ? [{ type: 'input_text', text }, ...images.map(imageItem)] : text }
 }
 
 function functionTool(tool: ToolSpec): Item {
@@ -86,24 +91,9 @@ export function buildResponsesBody(req: GenerateRequest, opts: ResponsesBodyOpti
         }
       }
     } else {
-      // normalizeMessages guarantees that tool results come first
-      const parts: Item[] = []
-      for (const p of m.content) {
-        if (p.type === 'tool_result') {
-          const text = p.isError ? `ERROR: ${p.content}` : p.content
-          const images = p.images ?? []
-          input.push({
-            type: 'function_call_output',
-            call_id: p.toolCallId,
-            output: images.length > 0 ? [{ type: 'input_text', text }, ...images.map(imageItem)] : text,
-          })
-        } else if (p.type === 'image') {
-          parts.push(imageItem(p.image))
-        } else {
-          parts.push({ type: 'input_text', text: p.text })
-        }
-      }
-      if (parts.length > 0) input.push({ role: 'user', content: parts })
+      input.push(...m.content.filter((p) => p.type === 'tool_result').map(resultItem))
+      const content = m.content.flatMap((p) => (p.type === 'text' ? [{ type: 'input_text', text: p.text }] : p.type === 'image' ? [imageItem(p.image)] : []))
+      if (content.length > 0) input.push({ role: 'user', content })
     }
   }
 

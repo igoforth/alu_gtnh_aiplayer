@@ -26,6 +26,7 @@ import type {
   RemoteModel,
   StopReason,
   Usage,
+  UserPart,
 } from './types.ts'
 import { fields, isTrue, oneOf, withDefault } from '../fields.ts'
 import { N_ } from '../i18n/index.ts'
@@ -51,6 +52,23 @@ type WirePart = { type: 'text'; text: string } | { type: 'image_url'; image_url:
 
 function imagePart(image: ImageAttachment): WirePart {
   return { type: 'image_url', image_url: { url: `data:${image.mediaType};base64,${image.data}` } }
+}
+
+/** What the sentence after a tool result says of its pictures. */
+const pictureNote = (count: number): string => (count === 0 ? '' : `\n[${count === 1 ? 'The picture is' : `The ${count} pictures are`} in the next message.]`)
+
+/** A user message on the wire: a message per tool result, then one with the text and every picture. */
+function userMessages(content: readonly UserPart[]): WireMessage[] {
+  const results = content.filter((p) => p.type === 'tool_result').map((p) => ({ role: 'tool', tool_call_id: p.toolCallId, content: `${p.isError ? 'ERROR: ' : ''}${p.content}${pictureNote(p.images?.length ?? 0)}` }))
+  const parts = content.flatMap((p): WirePart[] => {
+    if (p.type === 'text') return [{ type: 'text', text: p.text }]
+    if (p.type === 'image') return [imagePart(p.image)]
+    return (p.images ?? []).flatMap((image) => [{ type: 'text', text: `[Picture from the tool result above: ${image.label}]` }, imagePart(image)])
+  })
+  // Without images it stays one piece of text; the multi-part form is used only with images
+  const texts = parts.flatMap((part) => (part.type === 'text' ? [part.text] : []))
+  const said = texts.length === parts.length ? texts.join('\n\n') : parts
+  return parts.length > 0 ? [...results, { role: 'user', content: said }] : results
 }
 
 export function buildOpenAiBody(config: ProviderConfig, req: GenerateRequest): Record<string, unknown> {
@@ -87,32 +105,7 @@ export function buildOpenAiBody(config: ProviderConfig, req: GenerateRequest): R
       if (out.content === null && calls.length === 0) continue
       wire.push(out)
     } else {
-      // normalizeMessages guarantees that tool results come first
-      const parts: WirePart[] = []
-      let pictures = 0
-      for (const p of m.content) {
-        if (p.type === 'tool_result') {
-          const images = p.images ?? []
-          const note = images.length > 0 ? `\n[${images.length === 1 ? 'The picture is' : `The ${images.length} pictures are`} in the next message.]` : ''
-          wire.push({
-            role: 'tool',
-            tool_call_id: p.toolCallId,
-            content: `${p.isError ? `ERROR: ${p.content}` : p.content}${note}`,
-          })
-          for (const image of images) {
-            parts.push({ type: 'text', text: `[Picture from the tool result above: ${image.label}]` }, imagePart(image))
-            pictures++
-          }
-        } else if (p.type === 'image') {
-          parts.push(imagePart(p.image))
-          pictures++
-        } else {
-          parts.push({ type: 'text', text: p.text })
-        }
-      }
-      // Without images it stays one piece of text; the multi-part form is used only with images
-      if (pictures > 0) wire.push({ role: 'user', content: parts })
-      else if (parts.length > 0) wire.push({ role: 'user', content: parts.map((part) => (part.type === 'text' ? part.text : '')).join('\n\n') })
+      wire.push(...userMessages(m.content))
     }
   }
 
@@ -151,11 +144,7 @@ export function parseOpenAiResponse(json: unknown, config: ProviderConfig): Gene
   if (!choice || !msg) throw hollowAnswer(json, 'choices')
 
   const content: AssistantPart[] = []
-  const reasoning: Record<string, unknown> = {}
-  for (const field of REASONING_FIELDS) {
-    const v = msg[field]
-    if (v !== undefined && v !== null && v !== '') reasoning[field] = v
-  }
+  const reasoning = Object.fromEntries(REASONING_FIELDS.map((field) => [field, msg[field]]).filter(([, value]) => value !== undefined && value !== null && value !== ''))
   if (Object.keys(reasoning).length > 0) content.push({ type: 'opaque', provider: OPENAI_CHAT_KIND, data: reasoning })
 
   const text = contentToText(msg.content)
