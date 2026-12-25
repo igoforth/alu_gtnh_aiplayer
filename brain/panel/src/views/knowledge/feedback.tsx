@@ -4,15 +4,14 @@
 // category and status, open one for the details and the situation the brain attached, mark it handled, export them.
 // Opening one counts as seeing it; the number beside "Knowledge" in the navigation is how many are not seen yet.
 
-import { useEffect } from 'react'
 import { ActButton, Badge, Empty, Kv, LoadError } from '@/components/ui'
 import { N_, _, t, useTranslation } from '@/i18n'
 import { apiUrl } from '@/lib/bot'
-import { api } from '@/lib/api'
+import { api, errorText, sessionLost } from '@/lib/api'
 import { dateTime, num, when } from '@/lib/format'
 import { taskState } from '@/lib/game'
 import { createStore } from '@/lib/store'
-import { Loading, messageOf, sessionLost } from './common'
+import { Loading, useVisit } from './common'
 
 interface FeedbackSummary {
   id: string
@@ -91,7 +90,7 @@ interface FeedbackView {
 }
 
 const store = createStore<FeedbackView>({ category: '', status: 'open', openId: null, report: null, data: null, error: null })
-const update = (patch: Partial<FeedbackView>) => store.set((v) => ({ ...v, ...patch }))
+const update = store.patch
 
 function feedbackQuery(v: FeedbackView): string {
   const q = new URLSearchParams()
@@ -107,7 +106,7 @@ async function loadFeedback(): Promise<void> {
     update({ data, error: null })
     feedbackUnread.set(data.unread)
   } catch (e) {
-    if (!sessionLost(e)) update({ error: _('Could not load the feedback book: {{message}}', { message: messageOf(e) }) })
+    if (!sessionLost(e)) update({ error: _('Could not load the feedback book: {{message}}', { message: errorText(e) }) })
   }
 }
 
@@ -131,7 +130,7 @@ function Part({ title, text }: { title: string; text: string | undefined }) {
   return (
     <>
       <h4>{title}</h4>
-      <p className="pre">{text}</p>
+      <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>
     </>
   )
 }
@@ -237,7 +236,7 @@ function Feedback({ v, data }: { v: FeedbackView; data: FeedbackList }) {
             </option>
           ))}
         </select>
-        <span className="spacer" />
+        <span className="flex-1" />
         {/* The export is what the filter shows now, each with the situation it attached */}
         {list.length > 0 ? (
           <a className="button" href={apiUrl(`/feedback/export${feedbackQuery(v)}`)} download="">
@@ -257,11 +256,11 @@ function Feedback({ v, data }: { v: FeedbackView; data: FeedbackList }) {
               {list.map((r) => (
                 <li key={r.id}>
                   <ActButton className="pick" aria-current={r.id === v.openId ? 'true' : 'false'} run={() => openFeedback(r.id)}>
-                    <span className="pick-title">
+                    <span className="flex gap-2 items-baseline flex-wrap wrap-anywhere">
                       <span>{r.title}</span>
                       {r.count > 1 ? <span className="muted">{`×${r.count}`}</span> : null}
                     </span>
-                    <span className="pick-sub">
+                    <span className="line-clamp-2 text-xs text-muted">
                       <Badge text={labelOf(STATUS_LABELS, r.status)} tone={STATUS_TONES[r.status] ?? ''} />
                       <Badge text={labelOf(CATEGORY_LABELS, r.category)} />
                       <span>{` ${when(r.lastTime)}`}</span>
@@ -296,10 +295,7 @@ function Feedback({ v, data }: { v: FeedbackView; data: FeedbackList }) {
 
 export function FeedbackPane({ visit }: { visit: number }) {
   const v = store.use()
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every visit to the tab loads it again, as entering the page did
-  useEffect(() => {
-    void loadFeedback()
-  }, [visit])
+  useVisit(loadFeedback, visit)
   if (v.error) return <LoadError message={v.error} retry={() => void loadFeedback()} />
   return v.data ? <Feedback v={v} data={v.data} /> : <Loading />
 }

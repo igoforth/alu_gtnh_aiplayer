@@ -8,8 +8,8 @@
 // Drafts and schematics share one viewer: a 3D preview you can drag to turn and the four sketches the brain draws.
 // A sub-tab is mounted the first time it is shown and stays (hidden) while another one is shown, as the old page kept them.
 
-import { useEffect, useState } from 'react'
-import { SubTabs } from '@/components/ui'
+import { useEffect } from 'react'
+import { TabbedPage, useShownTabs } from '@/components/ui'
 import { N_, useTranslation } from '@/i18n'
 import type { PageProps } from '../types'
 import { BlueprintsPane } from './blueprints'
@@ -37,9 +37,7 @@ export function BuildPage({ sub }: PageProps) {
   useEffect(() => {
     current = tab
   }, [tab])
-  // Sub-tabs mount the first time they are shown
-  const [visited, setVisited] = useState<ReadonlySet<TabId>>(() => new Set([tab]))
-  if (!visited.has(tab)) setVisited(new Set([...visited, tab]))
+  const mounted = useShownTabs(tab)
   const viewer = useViewerState()
 
   const pane = (id: TabId) => {
@@ -51,20 +49,12 @@ export function BuildPage({ sub }: PageProps) {
   }
 
   return (
-    <section id="page-build" className="page" aria-label={_('Build')}>
-      <h1 className="page-title">{_('Build')}</h1>
-      <SubTabs
-        tabs={TABS.map((x) => ({ id: x.id, label: t(x.label) }))}
-        current={tab}
-        onPick={(id) => {
-          location.hash = `#build/${id}`
-        }}
-      />
-      {TABS.map((x) => (
-        <div key={x.id} data-tab={x.id} hidden={x.id !== tab}>
-          {visited.has(x.id) ? pane(x.id) : null}
-        </div>
-      ))}
-    </section>
+    <TabbedPage
+      name="build"
+      title={_('Build')}
+      tabs={TABS.map((x) => ({ id: x.id, label: t(x.label) }))}
+      current={tab}
+      pane={(id) => (mounted.has(id) ? pane(id) : null)}
+    />
   )
 }

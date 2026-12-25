@@ -3,13 +3,13 @@
 // "Knowledge → Memory": the notes it keeps for itself (key → a paragraph), shown to it every turn. You can change a
 // note's text or key (a new key renames it), delete one, or add one.
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ActButton, Empty, LoadError, ProgressBar } from '@/components/ui'
 import { _, useTranslation } from '@/i18n'
-import { api } from '@/lib/api'
+import { api, errorText, sessionLost } from '@/lib/api'
 import { dateTime, num } from '@/lib/format'
 import { createStore } from '@/lib/store'
-import { Loading, WorldNote, messageOf, sessionLost } from './common'
+import { Loading, WorldNote, useVisit } from './common'
 
 interface MemoryNote {
   key: string
@@ -30,7 +30,7 @@ async function loadMemory(): Promise<void> {
   try {
     memoryStore.set({ data: await api<MemoryAnswer>('GET', '/memory'), error: null })
   } catch (e) {
-    if (!sessionLost(e)) memoryStore.set((s) => ({ ...s, error: _('Could not load the memory: {{message}}', { message: messageOf(e) }) }))
+    if (!sessionLost(e)) memoryStore.patch({ error: _('Could not load the memory: {{message}}', { message: errorText(e) }) })
   }
 }
 
@@ -44,7 +44,7 @@ function MemoryRow({ note, onAdded }: { note: MemoryNote | null; onAdded?: () =>
   const [key, setKey] = useState(note?.key ?? '')
   const [text, setText] = useState(note?.text ?? '')
   return (
-    <div className="memo">
+    <div className="memo grid grid-cols-[minmax(140px,240px)_minmax(0,1fr)_auto] gap-2.5 items-start py-2.5 border-t border-t-line first:border-t-0 phone:grid-cols-[minmax(0,1fr)]">
       <div className="memo-key">
         <input
           type="text"
@@ -60,7 +60,7 @@ function MemoryRow({ note, onAdded }: { note: MemoryNote | null; onAdded?: () =>
       <div className="memo-text">
         <textarea rows={2} value={text} maxLength={1000} placeholder={_('Content')} aria-label={_('Content')} onChange={(ev) => setText(ev.target.value)} />
       </div>
-      <div className="memo-actions">
+      <div className="flex flex-col gap-1.5 phone:flex-row">
         <ActButton
           className={note ? 'small' : 'small primary'}
           run={() => api<MemoryAnswer>('PUT', '/memory', { key, text, ...(note ? { previousKey: note.key } : {}) })}
@@ -116,7 +116,7 @@ function Memory({ data }: { data: MemoryAnswer }) {
             hint={_('It takes notes by itself (for example the names and uses of homes), and you can add one for it below.')}
           />
         ) : (
-          <div className="memos">
+          <div className="flex flex-col">
             {data.notes.map((note) => (
               // A saved note comes back with a new time, and its row starts again from what was saved
               <MemoryRow key={`${note.key}\u0000${note.updatedAt}`} note={note} />
@@ -126,7 +126,7 @@ function Memory({ data }: { data: MemoryAnswer }) {
       </div>
       <div className="card">
         <h2>{_('New note')}</h2>
-        <div className="memos">
+        <div className="flex flex-col">
           <MemoryRow key={added} note={null} onAdded={() => setAdded((n) => n + 1)} />
         </div>
       </div>
@@ -136,10 +136,7 @@ function Memory({ data }: { data: MemoryAnswer }) {
 
 export function MemoryPane({ visit }: { visit: number }) {
   const { data, error } = memoryStore.use()
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every visit to the tab loads it again, as entering the page did
-  useEffect(() => {
-    void loadMemory()
-  }, [visit])
+  useVisit(loadMemory, visit)
   if (error) return <LoadError message={error} retry={() => void loadMemory()} />
   return data ? <Memory data={data} /> : <Loading />
 }

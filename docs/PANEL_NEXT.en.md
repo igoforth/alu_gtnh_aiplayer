@@ -7,7 +7,7 @@ The brain's web panel, ported from hand-written browser modules (`brain/src/pane
 | Path | What it is |
 |---|---|
 | `brain/panel/` | The panel, pnpm workspace package `@aiplayer/panel` (the brain is the workspace root, `brain/pnpm-workspace.yaml`) |
-| `brain/panel/src/app/` | The one route: `layout.tsx`, `page.tsx`, and the stylesheet `panel.css` (+ `production.css`), carried over from `style.css` unchanged |
+| `brain/panel/src/app/` | The one route: `layout.tsx`, `page.tsx`, and the stylesheet `panel.css`: the theme, the elements, and the parts whose look depends on their state or on what is inside them. Spacing, type and layout are Tailwind utilities in the markup, compiled at build time (`postcss.config.mjs`), so nothing is styled at run time and the CSP stays as it is |
 | `brain/panel/src/shell/` | Login, the frame, the status area (`side.tsx`), navigation, hash routing, tab title and icon, the toast |
 | `brain/panel/src/views/<page>/` | The six pages: now, chat, todo, knowledge, build, settings. Never `src/pages/` (that name is Next's Pages Router) |
 | `brain/panel/src/components/` | Shared pieces: `ui.tsx` (badge, key-value list, field, empty/failed states, progress bar, segmented choice, sub-tabs, `ActButton`, `withLink`, ticking `Since`), `sprites.tsx` (hearts, drumsticks, player heads), `items.tsx` (item icons, slots with one Tab stop per grid, the game-style tooltip, inventory and open screen), `viewer3d.tsx` (the 3D viewer in React) |

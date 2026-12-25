@@ -7,9 +7,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { LoadError } from '@/components/ui'
 import { Viewer3D } from '@/components/viewer3d'
 import { useTranslation } from '@/i18n'
-import { ApiError, api } from '@/lib/api'
+import { api, errorText, sessionLost } from '@/lib/api'
 import { num } from '@/lib/format'
-import { errorMessage, sizeText, structureProblem } from './text'
+import { sizeText, structureProblem } from './text'
 import type { Machine, StructureList, StructureModel } from './types'
 import { aboutBot } from '@/lib/store'
 
@@ -51,7 +51,7 @@ function StructureDetail({ machine, model, pick }: { machine: Machine; model: St
       <h4>{_('Materials')}</h4>
       <div className="items">
         {model.blocks.map((b) => (
-          <span key={b.id} className="item" title={b.id}>
+          <span key={b.id} className="item bg-raised rounded-sm py-0.25 px-1.75 text-sm [&.by-hand]:[outline:1px_dashed_#6a531d]" title={b.id}>
             {`${b.name ?? b.id} × ${num(b.n)}`}
           </span>
         ))}
@@ -89,9 +89,9 @@ export function StructuresPane({ active, visit }: { active: boolean; visit: unkn
       setShown({ query, list })
       setFailed(null)
     } catch (e) {
-      if (n !== searches.current || (e instanceof ApiError && e.status === 401)) return
+      if (n !== searches.current || sessionLost(e)) return
       setShown(undefined)
-      setFailed({ query, message: errorMessage(e) })
+      setFailed({ query, message: errorText(e) })
     }
   }, [])
 
@@ -164,7 +164,7 @@ export function StructuresPane({ active, visit }: { active: boolean; visit: unkn
           </button>
         </div>
       ) : null}
-      <div className="row machines">
+      <div className="row machines my-2.5 max-h-55 overflow-y-auto">
         {list.machines.map((m) => (
           <button
             key={machineKey(m)}

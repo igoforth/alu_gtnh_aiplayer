@@ -1,18 +1,17 @@
 'use client'
 
 // Images: pictures you give it to make pixel art from or to use as a reference, kept in the brain's data directory.
-
-import { type ChangeEvent, type SyntheticEvent, useRef, useState } from 'react'
-import { ActButton, Empty, Field, LoadError } from '@/components/ui'
+import { useRef, useState } from 'react'
+import { ActButton, Empty, LoadError } from '@/components/ui'
 import { useTranslation } from '@/i18n'
 import { apiUrl } from '@/lib/bot'
-import { api } from '@/lib/api'
+import { api, errorText } from '@/lib/api'
 import { fileSize, when } from '@/lib/format'
 import { toast } from '@/lib/toast'
 import { type PaneProps, usePaneList } from './pane'
 import { type Shrunk, shrinkToPng } from './shrink'
-import { errorMessage } from './text'
 import type { ImageInfo, ImageList, ImageUpload } from './types'
+import { type FileNote, UploadCard } from './upload'
 
 /** The name a file suggests: only letters, digits, Chinese characters, underscores and hyphens. */
 const nameOf = (file: string): string =>
@@ -25,15 +24,14 @@ const nameOf = (file: string): string =>
 function UploadForm({ list, maxSide, onSaved }: { list: ImageInfo[]; maxSide: number; onSaved: (next: ImageUpload) => void }) {
   const { _ } = useTranslation()
   const [name, setName] = useState('')
-  const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null)
+  const [note, setNote] = useState<FileNote | null>(null)
   // The image, scaled and ready to send; the upload button waits for it
   const [ready, setReady] = useState<Shrunk | null>(null)
   const [sending, setSending] = useState(false)
   // A file chosen while the last one was still being scaled wins
   const picks = useRef(0)
 
-  const chose = async (ev: ChangeEvent<HTMLInputElement>) => {
-    const chosen = ev.target.files?.[0]
+  const chose = async (chosen: File | undefined) => {
     const pick = ++picks.current
     setReady(null)
     if (!chosen) {
@@ -58,12 +56,11 @@ function UploadForm({ list, maxSide, onSaved }: { list: ImageInfo[]; maxSide: nu
       })
       setReady(shrunk)
     } catch (e) {
-      if (pick === picks.current) setNote({ text: errorMessage(e), bad: true })
+      if (pick === picks.current) setNote({ text: errorText(e), bad: true })
     }
   }
 
-  const submit = async (ev: SyntheticEvent<HTMLFormElement>) => {
-    ev.preventDefault()
+  const submit = async () => {
     const wanted = name.trim()
     if (!ready || !wanted) {
       toast(_('First choose an image and give it a name'), true)
@@ -76,60 +73,30 @@ function UploadForm({ list, maxSide, onSaved }: { list: ImageInfo[]; maxSide: nu
       toast(_('Uploaded {{name}}', { name: next.saved?.name ?? wanted }))
       onSaved(next)
     } catch (e) {
-      setNote({ text: _('Upload failed: {{message}}', { message: errorMessage(e) }), bad: true })
+      setNote({ text: _('Upload failed: {{message}}', { message: errorText(e) }), bad: true })
       setSending(false)
     }
   }
 
   return (
-    <form
-      className="card"
-      onSubmit={(ev) => {
-        void submit(ev)
-      }}
-    >
-      <h2>{_('Upload an image')}</h2>
-      <p className="muted">
-        {_(
-          "Images for it to make pixel art from or to use as a reference. Any format works: the browser first scales the image to at most {{maxSide}} pixels on the longest side, then sends it to the brain. In chat, just tell it the image's name.",
-          { maxSide },
-        )}
-      </p>
-      <div className="fields">
-        <div>
-          <label htmlFor="img-file">{_('File')}</label>
-          <input
-            id="img-file"
-            type="file"
-            accept="image/*"
-            onChange={(ev) => {
-              void chose(ev)
-            }}
-          />
-          <p className={note?.bad ? 'error' : 'hint'}>{note ? note.text : _('No file chosen yet.')}</p>
-        </div>
-        <Field
-          label={_('Image name')}
-          htmlFor="img-name"
-          hint={_('Letters, digits, Chinese characters, underscores and hyphens. You and it both refer to the image by this name.')}
-        >
-          <input
-            id="img-name"
-            type="text"
-            maxLength={40}
-            placeholder={_('Filled in when you choose a file; you can change it')}
-            spellCheck={false}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </Field>
-      </div>
-      <div className="row">
-        <button type="submit" className="primary" disabled={ready === null || sending}>
-          {_('Upload')}
-        </button>
-      </div>
-    </form>
+    <UploadCard
+      id="img"
+      title={_('Upload an image')}
+      about={_(
+        "Images for it to make pixel art from or to use as a reference. Any format works: the browser first scales the image to at most {{maxSide}} pixels on the longest side, then sends it to the brain. In chat, just tell it the image's name.",
+        { maxSide },
+      )}
+      accept="image/*"
+      onFile={(file) => void chose(file)}
+      note={note}
+      nameLabel={_('Image name')}
+      nameHint={_('Letters, digits, Chinese characters, underscores and hyphens. You and it both refer to the image by this name.')}
+      maxLength={40}
+      name={name}
+      onName={setName}
+      ready={ready !== null && !sending}
+      onSubmit={submit}
+    />
   )
 }
 
@@ -153,8 +120,13 @@ export function ImagesPane({ active, visit }: Omit<PaneProps, 'viewer'>) {
         ) : (
           <ul className="plain">
             {list.map((i) => (
-              <li key={i.name} className="with-thumb">
-                <img className="thumb" alt="" loading="lazy" src={apiUrl(`/images/file?name=${encodeURIComponent(i.name)}&t=${i.uploadedAt}`)} />
+              <li key={i.name} className="items-center">
+                <img
+                  className="thumb size-11 object-contain bg-raised rounded-sm [image-rendering:pixelated] self-center"
+                  alt=""
+                  loading="lazy"
+                  src={apiUrl(`/images/file?name=${encodeURIComponent(i.name)}&t=${i.uploadedAt}`)}
+                />
                 <div className="grow">
                   <span className="mono">{i.name}</span>
                 </div>

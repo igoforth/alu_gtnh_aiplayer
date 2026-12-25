@@ -35,7 +35,7 @@ export interface PanelState {
 
 export const panelStore = createStore<PanelState>({ status: null, overview: null, live: null, liveError: null, todo: null, error: null, lostAt: null, skew: 0 })
 
-const update = (patch: Partial<PanelState>) => panelStore.set((s) => ({ ...s, ...patch }))
+const update = panelStore.patch
 
 /** The panel's live data in a component; it re-renders on every change. */
 export const usePanel = (): PanelState => panelStore.use()

@@ -33,7 +33,9 @@
 // when they are built; the brain's words are as it wrote them. Only the module-level tables hold keys (LINE_NAMES,
 // RELAY_LABELS, CLOSING_HINT): show those with t().
 
+import { countBy, mapObject, omit, sum } from 'rambda'
 import { N_, _, t } from '@/i18n'
+import type { Pos } from './game'
 
 /** Which level each thing on the timeline belongs to: 1 talk, 2 plus the model's decisions, 3 everything. */
 export const LEVEL = { talk: 1, work: 2, all: 3 } as const
@@ -135,19 +137,19 @@ export interface ToolCall {
   name: string
   time: number
   /** The arguments in one line (the call's text); undefined for a result whose call is not among the entries. */
-  args: string | undefined
+  args?: string | undefined
   /** The arguments in full (the call's detail). */
-  argsDetail: string | undefined
+  argsDetail?: string | undefined
   pending: boolean
   isError: boolean
-  result: string | undefined
-  resultDetail: string | undefined
-  ms: number | undefined
+  result?: string | undefined
+  resultDetail?: string | undefined
+  ms?: number | undefined
   /** Picture ids (/api/pictures/file?id=), and those of them that have a 3D scene too (/api/pictures/model?id=). */
   pictures: string[]
   scenes: string[]
   /** run_program: the run of its program. */
-  run: RunItem | undefined
+  run?: RunItem | undefined
 }
 
 /** A step's model call: the model_call entry's call, with the entry's id, text and error flag. */
@@ -168,15 +170,15 @@ export interface StepNote {
   time: number
   tone: 'info' | 'error'
   text: string
-  detail: string | undefined
+  detail?: string | undefined
 }
 
 /** One model step: its call, what it wrote, the tools it called. Old logs have no step numbers (n is undefined). */
 export interface Step {
   key: string
-  n: number | undefined
+  n?: number | undefined
   time: number
-  call: StepCall | undefined
+  call?: StepCall | undefined
   texts: StepText[]
   tools: ToolCall[]
   notes: StepNote[]
@@ -187,14 +189,14 @@ export interface TimelineTurn {
   /** The turn's number; a helper's is "h:" and its id (h:h3). */
   id: number | string
   key: string
-  agent: string | undefined
+  agent?: string | undefined
   /** A helper's id (h3); undefined for a turn. */
-  helper: string | undefined
+  helper?: string | undefined
   /** A helper: the task the talk line gave it, in full. */
-  task: string | undefined
-  startedAt: number | undefined
+  task?: string | undefined
+  startedAt?: number | undefined
   firstTime: number
-  endedAt: number | undefined
+  endedAt?: number | undefined
   open: boolean
   /** Whether the turn's start is among the entries (it may not be, halfway through paging back). */
   hasStart: boolean
@@ -202,9 +204,9 @@ export interface TimelineTurn {
   trigger: string
   model: string
   /** What the model was shown (the start entry's detail). */
-  seen: string | undefined
+  seen?: string | undefined
   /** How many times it called the model: from its end line, or counted from the model_call entries. */
-  calls: number | undefined
+  calls?: number | undefined
   steps: number
   tools: number
   errors: number
@@ -214,7 +216,7 @@ export interface TimelineTurn {
   hasTokens: boolean
   modelMs: number
   /** How it ended (the brain's words): a helper always says; a turn only when it was cut short at the step limit. */
-  ending: string | undefined
+  ending?: string | undefined
   /** Old logs: no per-step accounts. */
   legacy: boolean
   parts: WorkItem[]
@@ -232,13 +234,13 @@ export interface RunState {
   /** running, done, failed, stopped, limit. */
   status: string
   startedAt: number
-  endedAt: number | undefined
+  endedAt?: number | undefined
   calls: number
   tasks: number
   errors: number
   /** The step it is waiting on while it runs (the brain's words). */
-  waiting: string | undefined
-  file: string | undefined
+  waiting?: string | undefined
+  file?: string | undefined
   waits?: number
   waitedMs?: number
   /** Old logs, still running: when its last step came in. */
@@ -263,14 +265,14 @@ export interface MsgItem extends ItemBase {
   role: 'owner' | 'bot' | 'player'
   channel: Channel
   /** It whispered to this player. */
-  to: string | undefined
+  to?: string | undefined
   whisper: boolean
   /** A program said it for it (the model did not write it). */
   program: boolean
   who: string
   text: string
   /** A chat line: why it did not wake the model; its own: how many lines were cut when it was sent. */
-  note: string | undefined
+  note?: string | undefined
   sent: LogEntry['sent']
 }
 
@@ -281,19 +283,19 @@ export interface RelayItem extends ItemBase {
   /** tell, report, question, result, progress, trouble, stop, helper (relayLabel() names it). */
   kind: string
   /** progress: what the work line is still waiting on. */
-  waiting: string | undefined
+  waiting?: string | undefined
   from: string
   to: string
   quotes: number
   text: string
   /** A helper handing back: which one, and how it ended (the brain's words). */
-  helper: string | undefined
-  ending: string | undefined
+  helper?: string | undefined
+  ending?: string | undefined
   /** It only went into the other line's background and did not wake it. */
   background: boolean
-  detail: string | undefined
+  detail?: string | undefined
   isError: boolean
-  turn: number | undefined
+  turn?: number | undefined
 }
 
 export interface WorkItem extends ItemBase {
@@ -316,9 +318,9 @@ export interface RunItem extends ItemBase {
   /** Old logs: counted from the entries (there is no summary from the brain). */
   legacy: boolean
   /** The program; how it ended, in full and in one line (the brain's words). */
-  code: string | undefined
-  summary: string | undefined
-  ending: string | undefined
+  code?: string | undefined
+  summary?: string | undefined
+  ending?: string | undefined
   /** The steps that failed (new logs only log these; old logs: the failed ones among all its calls). */
   failed: ToolCall[]
   /** Old logs: every step. New logs keep those in /api/runs/records, so this is empty. */
@@ -340,7 +342,7 @@ export interface NoteItem extends ItemBase {
   /** Model, Tool call, Result, Error or Note (translated). */
   label: string
   text: string
-  detail: string | undefined
+  detail?: string | undefined
   /** A model call outside any turn (compacting the history). */
   call?: ModelCall
   /** Set by layoutRows on the same note several times in a row: how many, and when the last came. */
@@ -352,7 +354,7 @@ export interface EventLine {
   id: number
   time: number
   text: string
-  detail: string | undefined
+  detail?: string | undefined
   /** A system message (the "System message:" in front is taken off the text). */
   system: boolean
   kind: string
@@ -405,17 +407,21 @@ const SAID_BY_PROGRAM = /程序替它说|the program said this/i
 const ONLY_SAID_BY_PROGRAM = [/^这句话是程序替它说的(，不是模型说的)?。?$/, /^The program said this for it(, not the model)?\.?$/i]
 
 /** The first of several patterns that matches. */
-function matchAny(patterns: readonly RegExp[], text: string): RegExpExecArray | null {
-  for (const re of patterns) {
-    const m = re.exec(text)
-    if (m) return m
-  }
-  return null
-}
+const matchAny = (patterns: readonly RegExp[], text: string): RegExpExecArray | null =>
+  patterns.reduce<RegExpExecArray | null>((found, re) => found ?? re.exec(text), null)
 
 /** A table's own entry (never something every object has, like "constructor"). */
-const own = (table: Readonly<Record<string, string>>, key: string | undefined): string | undefined =>
+const own = <T>(table: Readonly<Record<string, T>>, key: string | undefined): T | undefined =>
   key !== undefined && Object.hasOwn(table, key) ? table[key] : undefined
+
+/** The kinds of entry that are something said: whose words, and where (a `say` can be a whisper too: whereSaid()). */
+const VOICES: Readonly<Record<string, { role: MsgItem['role']; channel: Channel }>> = {
+  chat: { role: 'player', channel: 'public' },
+  whisper: { role: 'player', channel: 'whisper' },
+  say: { role: 'bot', channel: 'public' },
+  reply: { role: 'bot', channel: 'panel' },
+  command: { role: 'owner', channel: 'panel' },
+}
 
 /** The lane an entry's agent is drawn in. */
 export const laneOfAgent = (agent: string | undefined): Lane => (agent === 'talk' ? 'talk' : 'work')
@@ -471,6 +477,11 @@ export function sourceOf(entry: Pick<LogEntry, 'text' | 'source' | 'runId'>): {
   return { source: 'model', runId: entry.runId, text }
 }
 
+const hasTurn = (entry: LogEntry): boolean => typeof entry.turn === 'number' || typeof entry.helper === 'string'
+
+/** Which turn an entry belongs to: a helper's by its id (h:h3), the others by the turn number. */
+const turnKeyOf = (entry: LogEntry): number | string => (typeof entry.helper === 'string' ? `h:${entry.helper}` : (entry.turn ?? 0))
+
 const seqOf = (entry: LogEntry): number => (typeof entry._seq === 'number' ? entry._seq : entry.id)
 
 function newTool(entry: LogEntry, text: string | undefined): ToolCall {
@@ -483,13 +494,50 @@ function newTool(entry: LogEntry, text: string | undefined): ToolCall {
     argsDetail: entry.detail,
     pending: true,
     isError: false,
-    result: undefined,
-    resultDetail: undefined,
-    ms: undefined,
     pictures: [],
     scenes: [],
-    run: undefined,
   }
+}
+
+/** A result whose call is not among the entries: it stands on its own. */
+function loneResult(entry: LogEntry, text: string): ToolCall {
+  const tool = newTool(entry, undefined)
+  finishTool(tool, entry, text)
+  tool.ms = undefined
+  return tool
+}
+
+/** What every item made of one entry has. */
+const fromEntry = (prefix: string, entry: LogEntry) => ({
+  key: `${prefix}${entry.id}`,
+  id: entry.id,
+  time: entry.time,
+  agent: entry.agent,
+  detail: entry.detail,
+  rev: String(seqOf(entry)),
+})
+
+const noteOf = (entry: LogEntry, level: Level, label: string, text = entry.text): NoteItem => ({
+  ...fromEntry('n', entry),
+  type: 'note',
+  level,
+  lane: laneOfAgent(entry.agent),
+  tone: entry.kind === 'error' || (entry.kind !== 'info' && entry.isError) ? 'error' : 'info',
+  label,
+  text,
+})
+
+/** A turn's steps with the stretch each is in, the latest first. */
+function* stepsFromEnd(turn: TimelineTurn): Generator<{ part: WorkItem; step: Step }> {
+  for (const part of turn.parts.toReversed()) for (const step of part.steps.toReversed()) yield { part, step }
+}
+
+const pendingTool = (turn: TimelineTurn, name: string): { part: WorkItem; tool: ToolCall } | undefined => {
+  for (const { part, step } of stepsFromEnd(turn)) {
+    const tool = step.tools.findLast((x) => x.pending && x.name === name)
+    if (tool) return { part, tool }
+  }
+  return undefined
 }
 
 function finishTool(tool: ToolCall, entry: LogEntry, text: string): void {
@@ -510,16 +558,6 @@ function applyRunSnapshot(item: RunItem, snapshot: RunSnapshot | undefined): voi
   const run = item.run as unknown as Record<string, unknown>
   for (const key of SNAPSHOT_KEYS) if (snapshot[key] !== undefined) run[key] = snapshot[key]
   item.run.waiting = snapshot.status === 'running' ? snapshot.waiting : undefined
-}
-
-interface RunFields {
-  id: string
-  kind: string
-  name: string | undefined
-  time: number
-  firstId: number
-  agent: string | undefined
-  legacy?: boolean
 }
 
 /**
@@ -551,32 +589,18 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
     if (seq > (newest.get(item) ?? 0)) newest.set(item, seq)
   }
 
-  const newRun = (key: string, fields: RunFields): RunItem => {
+  const newRun = (key: string, entry: LogEntry, about: Pick<RunState, 'id' | 'kind'> & Partial<RunState>, legacy = false): RunItem => {
+    const startedAt = about.startedAt ?? entry.time
     const run: RunItem = {
       type: 'run',
       level: LEVEL.work,
-      lane: laneOfAgent(fields.agent),
+      lane: laneOfAgent(entry.agent),
       key,
-      time: fields.time,
-      firstId: fields.firstId,
-      agent: fields.agent,
-      run: {
-        id: fields.id,
-        kind: fields.kind,
-        name: fields.name ?? '',
-        status: 'running',
-        startedAt: fields.time,
-        endedAt: undefined,
-        calls: 0,
-        tasks: 0,
-        errors: 0,
-        waiting: undefined,
-        file: undefined,
-      },
-      legacy: fields.legacy === true,
-      code: undefined,
-      summary: undefined,
-      ending: undefined,
+      time: startedAt,
+      firstId: entry.id,
+      agent: entry.agent,
+      run: { name: '', status: 'running', startedAt, calls: 0, tasks: 0, errors: 0, ...about },
+      legacy,
       failed: [],
       calls: [],
       count: 0,
@@ -586,24 +610,19 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
     return run
   }
 
-  const turnOf = (id: number | string, entry: LogEntry): TimelineTurn => {
+  const turnOf = (entry: LogEntry): TimelineTurn => {
+    const id = turnKeyOf(entry)
     let turn = turns.get(id)
     if (!turn) {
       turn = {
         id,
         key: `t${id}@${entry.id}`,
         agent: entry.agent,
-        helper: undefined,
-        task: undefined,
-        startedAt: undefined,
         firstTime: entry.time,
-        endedAt: undefined,
         open: true,
         hasStart: false,
         trigger: '',
         model: '',
-        seen: undefined,
-        calls: undefined,
         steps: 0,
         tools: 0,
         errors: 0,
@@ -612,7 +631,6 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
         cacheReadTokens: 0,
         hasTokens: false,
         modelMs: 0,
-        ending: undefined,
         legacy: false,
         parts: [],
         rev: 0,
@@ -624,8 +642,8 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
 
   /** The stretch of the turn things go into now; when something else came after it on the timeline, a new one. */
   const partOf = (turn: TimelineTurn, entry: LogEntry, startsStep: boolean): WorkItem => {
-    let part = turn.parts[turn.parts.length - 1]
-    const interrupted = part !== undefined && items[items.length - 1] !== part
+    let part = turn.parts.at(-1)
+    const interrupted = part !== undefined && items.at(-1) !== part
     if (!part || (interrupted && startsStep)) {
       part = push<WorkItem>({
         type: 'work',
@@ -647,17 +665,14 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
   }
 
   const newStep = (part: WorkItem, entry: LogEntry, n: number | undefined): Step => {
-    const step: Step = { key: `s${entry.id}`, n, time: entry.time, call: undefined, texts: [], tools: [], notes: [] }
+    const step: Step = { key: `s${entry.id}`, n, time: entry.time, texts: [], tools: [], notes: [] }
     part.steps.push(step)
     return step
   }
 
   /** New logs: the turn's step with this number (it may be in an earlier stretch); otherwise a new one in this stretch. */
   const stepByNumber = (turn: TimelineTurn, entry: LogEntry, n: number | undefined): { part: WorkItem; step: Step } => {
-    for (let p = turn.parts.length - 1; p >= 0; p--) {
-      const part = turn.parts[p]!
-      for (let s = part.steps.length - 1; s >= 0; s--) if (part.steps[s]!.n === n) return { part, step: part.steps[s]! }
-    }
+    for (const found of stepsFromEnd(turn)) if (found.step.n === n) return found
     const part = partOf(turn, entry, true)
     turn.steps++
     return { part, step: newStep(part, entry, n) }
@@ -666,7 +681,7 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
   /** Old logs have no steps: a turn's things go in order, and every model text and tool call may start a new stretch. */
   const legacyStep = (turn: TimelineTurn, entry: LogEntry, startsStep: boolean): { part: WorkItem; step: Step } => {
     const part = partOf(turn, entry, startsStep)
-    const step = part.steps[part.steps.length - 1] ?? newStep(part, entry, undefined)
+    const step = part.steps.at(-1) ?? newStep(part, entry, undefined)
     return { part, step }
   }
 
@@ -680,18 +695,22 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
     if (seq > turn.rev) turn.rev = seq
   }
 
-  const pendingTool = (turn: TimelineTurn, name: string): { part: WorkItem; tool: ToolCall } | undefined => {
-    for (let p = turn.parts.length - 1; p >= 0; p--) {
-      const part = turn.parts[p]!
-      for (let s = part.steps.length - 1; s >= 0; s--) {
-        const tools = part.steps[s]!.tools
-        for (let x = tools.length - 1; x >= 0; x--) {
-          const tool = tools[x]!
-          if (tool.pending && tool.name === name) return { part, tool }
-        }
-      }
+  /** Old logs: a tool a program or routine called, counted into its run. Returns the call a result ended. */
+  const countStep = (item: RunItem, entry: LogEntry, text: string): ToolCall | undefined => {
+    item.lastTime = entry.time
+    if (entry.kind === 'tool_call') {
+      item.calls.push(newTool(entry, text))
+      item.run.calls++
+      return undefined
     }
-    return undefined
+    const tool = item.calls.findLast((c) => c.pending && c.name === (entry.who ?? '?'))
+    if (!tool) return undefined
+    finishTool(tool, entry, text)
+    if (tool.isError) {
+      item.run.errors++
+      item.failed.push(tool)
+    }
+    return tool
   }
 
   const legacyRun = (runId: string, entry: LogEntry, name: string): RunItem => {
@@ -700,7 +719,7 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
     // stopped): another run, whose start is not among these entries
     if (run && run.run.endedAt !== undefined && entry.kind === 'tool_call' && entry.time > run.run.endedAt + 2000) run = undefined
     if (!run) {
-      run = push(newRun(`r${runId}@${entry.id}`, { id: runId, kind: 'routine', name, time: entry.time, firstId: entry.id, agent: entry.agent, legacy: true }))
+      run = push(newRun(`r${runId}@${entry.id}`, entry, { id: runId, kind: 'routine', name }, true))
       runs.set(run.key, run)
       legacyRunByName.set(runId, run)
     }
@@ -717,13 +736,11 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
     // Entries without a file (the failed steps) go to the latest run with this number
     if (!item) item = legacyRunByName.get(`new:${id}`)
     if (!item || (file !== undefined && item.run.file !== undefined && item.run.file !== file)) {
-      item = newRun(file !== undefined ? `f:${file}` : `r${id}@${entry.id}`, {
+      item = newRun(file !== undefined ? `f:${file}` : `r${id}@${entry.id}`, entry, {
         id,
         kind: snapshot?.kind ?? (entry.source === 'program' ? 'program' : 'routine'),
-        name: snapshot?.name,
-        time: snapshot?.startedAt ?? entry.time,
-        firstId: entry.id,
-        agent: entry.agent,
+        name: snapshot?.name ?? '',
+        startedAt: snapshot?.startedAt ?? entry.time,
       })
       // A run_program's program hangs under the tool call waiting for it; a routine has its own row on the timeline.
       // A helper's program hangs in the helper's own stretch
@@ -747,394 +764,251 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
     if (item.host) stamp(item.host.turn, item.host, entry)
   }
 
-  /** Which turn an entry belongs to: a helper's by its id (h:h3), the others by the turn number. */
-  const turnKeyOf = (entry: LogEntry): number | string => (typeof entry.helper === 'string' ? `h:${entry.helper}` : (entry.turn ?? 0))
+  /** Something said, in the game or on the panel. */
+  const said = (entry: LogEntry): void => {
+    const role = own(VOICES, entry.kind)?.role ?? 'player'
+    const { channel, to, text } = whereSaid(entry)
+    // Said by a program for it (not written by the model): its detail says so
+    const program = role === 'bot' && SAID_BY_PROGRAM.test(String(entry.detail ?? ''))
+    const { detail, ...from } = fromEntry('m', entry)
+    push<MsgItem>({
+      ...from,
+      type: 'msg',
+      level: LEVEL.talk,
+      lane: 'talk',
+      role,
+      channel,
+      to,
+      whisper: channel === 'whisper',
+      program,
+      who: entry.who ?? (role === 'owner' ? _('Panel') : ''),
+      text,
+      // A chat line: why it did not wake the model; its own: how many lines were cut when sent. A note that only says
+      // a program said it is not repeated (the mark says so)
+      note: program && matchAny(ONLY_SAID_BY_PROGRAM, String(detail ?? '').trim()) ? undefined : detail,
+      sent: entry.sent,
+    })
+  }
 
-  for (const entry of entries) {
-    const kind = entry.kind
-    const hasTurn = typeof entry.turn === 'number' || typeof entry.helper === 'string'
+  const relayed = (entry: LogEntry): void => {
+    const relay = entry.relay ?? {}
+    const text = String(entry.text ?? '')
+    const prefix = matchAny(RELAY_PREFIX, text)?.[0] ?? ''
+    push<RelayItem>({
+      ...fromEntry('y', entry),
+      type: 'relay',
+      level: LEVEL.talk,
+      lane: 'both',
+      // tell: handing over or passing on | report: a report on the way | question: asking, waiting for the answer |
+      // result: stopped, its last words | progress: still at it (waiting on a task or routine) | trouble: something
+      // went wrong | stop: a halt
+      kind: relay.type ?? 'tell',
+      waiting: typeof relay.waiting === 'string' ? relay.waiting : undefined,
+      from: relay.from ?? entry.agent ?? 'talk',
+      to: relay.to ?? (entry.agent === 'work' ? 'talk' : 'work'),
+      quotes: relay.quotes ?? 0,
+      text: text.slice(prefix.length),
+      // A helper handing back: which one, and how it ended (in the parentheses at the start: finished, stopped…)
+      helper: typeof entry.helper === 'string' ? entry.helper : undefined,
+      ending: relay.type === 'helper' ? matchAny(RELAY_ENDING, prefix)?.[1] : undefined,
+      // With the two lines going back and forth idle, this one only went into the background and woke nobody (the
+      // brain says so in parentheses at the start)
+      background: RELAY_BACKGROUND.test(prefix),
+      isError: entry.isError === true,
+      turn: entry.turn,
+    })
+  }
 
-    if (kind === 'chat' || kind === 'whisper' || kind === 'say' || kind === 'reply' || kind === 'command') {
-      const where = whereSaid(entry)
-      // Said by a program for it (not written by the model): its detail says so
-      const program = (kind === 'say' || kind === 'reply') && SAID_BY_PROGRAM.test(String(entry.detail ?? ''))
-      push<MsgItem>({
-        type: 'msg',
-        level: LEVEL.talk,
-        lane: 'talk',
-        key: `m${entry.id}`,
-        id: entry.id,
-        time: entry.time,
-        agent: entry.agent,
-        role: kind === 'command' ? 'owner' : kind === 'say' || kind === 'reply' ? 'bot' : 'player',
-        // public: public chat in the game | whisper: a whisper in the game (its own carry `to`) | panel: only on the panel
-        channel: where.channel,
-        to: where.to,
-        whisper: where.channel === 'whisper',
-        program,
-        who: entry.who ?? (kind === 'command' ? _('Panel') : ''),
-        text: where.text,
-        // A chat line: why it did not wake the model; its own: how many lines were cut when sent. A note that only says
-        // a program said it is not repeated (the mark says so)
-        note: program && matchAny(ONLY_SAID_BY_PROGRAM, String(entry.detail ?? '').trim()) ? undefined : entry.detail,
-        sent: entry.sent,
-        rev: String(seqOf(entry)),
-      })
-      continue
+  const turnStarted = (turn: TimelineTurn, entry: LogEntry, [, , model = '', trigger = '']: RegExpExecArray): void => {
+    turn.hasStart = true
+    turn.startedAt = entry.time
+    turn.model = model
+    turn.trigger = trigger.trim()
+    turn.seen = entry.detail
+    // A helper: the detail is the task the talk line wrote, in full
+    if (turn.helper) turn.task = entry.detail
+    stamp(turn, partOf(turn, entry, true), entry)
+  }
+
+  const turnEnded = (turn: TimelineTurn, entry: LogEntry, text: string): void => {
+    turn.open = false
+    turn.endedAt = entry.time
+    const end = matchAny(turn.helper ? HELPER_END : TURN_END, text)
+    if (end?.[2] !== undefined) turn.calls = Number(end[2])
+    if (end && turn.helper) {
+      // How a helper ended: the words after the colon of "ended (…): finished thinking"; "did not finish" means the
+      // brain is stopping
+      turn.ending = matchAny(HELPER_ENDING, text)?.[1] ?? _('Did not finish: the brain is stopping')
+    } else if (end) {
+      turn.model ||= end[3] ?? ''
+      // A turn of the two lines: one that ended as usual says nothing; one at the step limit says
+      // "Reached the 20-step limit per turn; step 21 was the closing step"
+      if (end[4]) turn.ending = end[4]
+    }
+    stamp(turn, turn.parts.at(-1) ?? partOf(turn, entry, true), entry)
+  }
+
+  /** The model's own call or its result, in the step it belongs to. */
+  const modelTool = (entry: LogEntry, text: string): void => {
+    const turn = turnOf(entry)
+    const called = entry.kind === 'tool_call'
+    const waiting = called ? undefined : pendingTool(turn, entry.who ?? '?')
+    if (waiting) {
+      finishTool(waiting.tool, entry, text)
+      stamp(turn, waiting.part, entry)
+    } else {
+      const { part, step } = stepOf(turn, entry)
+      step.tools.push(called ? newTool(entry, text) : loneResult(entry, text))
+      turn.tools++
+      stamp(turn, part, entry)
+    }
+    if (!called && entry.isError === true) turn.errors++
+    lastWork = turn
+  }
+
+  const toolUsed = (entry: LogEntry): unknown => {
+    const { source, runId, text } = sourceOf(entry)
+    const called = entry.kind === 'tool_call'
+    if (source === 'model' && hasTurn(entry)) return modelTool(entry, text)
+
+    if (source === 'routine' && runId !== undefined && entry.source === undefined) {
+      // Old logs: every step of the routine is in the log, so it is counted here
+      const item = legacyRun(runId, entry, '')
+      const ended = countStep(item, entry, text)
+      if (ended && (/\[(done|failed|canceled)\]/.test(text) || /^Task \S+ \(/.test(text))) item.run.tasks++
+      item.run.waiting = called ? `${entry.who ?? '?'} ${text}` : undefined
+      return bump(item, entry)
     }
 
-    if (kind === 'relay') {
-      const relay = entry.relay ?? {}
-      const text = String(entry.text ?? '')
-      const prefix = matchAny(RELAY_PREFIX, text)?.[0] ?? ''
-      push<RelayItem>({
-        type: 'relay',
-        level: LEVEL.talk,
-        lane: 'both',
-        key: `y${entry.id}`,
-        id: entry.id,
-        time: entry.time,
-        agent: entry.agent,
-        // tell: handing over or passing on | report: a report on the way | question: asking, waiting for the answer |
-        // result: stopped, its last words | progress: still at it (waiting on a task or routine) | trouble: something
-        // went wrong | stop: a halt
-        kind: relay.type ?? 'tell',
-        waiting: typeof relay.waiting === 'string' ? relay.waiting : undefined,
-        from: relay.from ?? entry.agent ?? 'talk',
-        to: relay.to ?? (entry.agent === 'work' ? 'talk' : 'work'),
-        quotes: relay.quotes ?? 0,
-        text: text.slice(prefix.length),
-        // A helper handing back: which one, and how it ended (in the parentheses at the start: finished, stopped…)
-        helper: typeof entry.helper === 'string' ? entry.helper : undefined,
-        ending: relay.type === 'helper' ? matchAny(RELAY_ENDING, prefix)?.[1] : undefined,
-        // With the two lines going back and forth idle, this one only went into the background and woke nobody (the
-        // brain says so in parentheses at the start)
-        background: RELAY_BACKGROUND.test(prefix),
-        detail: entry.detail,
-        isError: entry.isError === true,
-        turn: entry.turn,
-        rev: String(seqOf(entry)),
-      })
-      continue
+    // New logs: a failed step of a run
+    const failedIn = entry.source !== undefined && runId !== undefined ? runByEntry(entry) : undefined
+    if (failedIn) {
+      if (!called) failedIn.failed.push(loneResult(entry, text))
+      return bump(failedIn, entry)
     }
 
-    if (kind === 'turn' && hasTurn) {
-      const turn = turnOf(turnKeyOf(entry), entry)
+    // Old logs: the tools a run_program's program called hang under the run_program waiting for it
+    const host = lastWork ? pendingTool(lastWork, 'run_program') : undefined
+    // A tool call that fits nowhere: a note
+    if (!host) return push(noteOf(entry, LEVEL.all, called ? _('Tool call') : _('Result'), `${entry.who ?? ''} ${text}`.trim()))
+    const item = host.tool.run ?? newRun(`p@${entry.id}`, entry, { id: 'p', kind: 'program' }, true)
+    item.host ??= host.part
+    host.tool.run = item
+    countStep(item, entry, text)
+    item.run.status = 'done'
+    item.run.endedAt = entry.time
+    return bump(item, entry)
+  }
+
+  /** A note or an error: about a run (its start and end are folded into it), in a turn, or on its own. */
+  const noted = (entry: LogEntry): unknown => {
+    const text = String(entry.text ?? '')
+    const about = entry.runId !== undefined || entry.run !== undefined ? runByEntry(entry) : undefined
+    if (about) {
+      applyRunSnapshot(about, entry.run)
+      const ended = entry.run?.status !== undefined && entry.run.status !== 'running'
+      Object.assign(about, ended ? { summary: entry.detail, ending: entry.text } : { code: entry.detail })
+      return bump(about, entry)
+    }
+    const started = ROUTINE_START.exec(text)
+    if (started) {
+      const [, id = '', name = ''] = started
+      // The same number started again: another run
+      legacyRunByName.delete(id)
+      const item = legacyRun(id, entry, name)
+      item.code = entry.detail
+      return bump(item, entry)
+    }
+    const ended = ROUTINE_END.exec(text)
+    if (ended) {
+      const [, id = '', name = '', how, ending] = ended
+      const item = legacyRun(id, entry, name)
+      Object.assign(item.run, { name: item.run.name || name, status: how === '跑完了' ? 'done' : 'stopped', endedAt: entry.time, waiting: undefined })
+      Object.assign(item, { summary: entry.detail, ending })
+      return bump(item, entry)
+    }
+    const isError = entry.kind === 'error'
+    if (!hasTurn(entry)) return push(isError ? noteOf(entry, LEVEL.work, _('Error')) : noteOf(entry, LEVEL.all, _('Note')))
+    const turn = turnOf(entry)
+    const part = partOf(turn, entry, false)
+    const { notes } = part.steps.at(-1) ?? part
+    notes.push({ id: entry.id, time: entry.time, tone: isError ? 'error' : 'info', text: entry.text, detail: entry.detail })
+    if (isError) turn.errors++
+    return stamp(turn, part, entry)
+  }
+
+  /** Game events, and kinds this panel does not know: those in a row form one group. */
+  const happened = (entry: LogEntry): void => {
+    const last = items.at(-1)
+    const text = String(entry.text ?? '')
+    const system = SYSTEM_MESSAGE.test(text)
+    // Who joined or left the server is in the talk lane (it shows in chat too); other events are in the work lane
+    const lane: Lane = entry.agent !== undefined ? laneOfAgent(entry.agent) : COMINGS.test(text) ? 'talk' : 'work'
+    const group =
+      last?.type === 'events' && last.lane === lane
+        ? last
+        : push<EventsItem>({ type: 'events', level: LEVEL.all, lane, key: `e${entry.id}`, time: entry.time, agent: entry.agent, lines: [], count: 0, rev: '' })
+    group.lines.push({ id: entry.id, time: entry.time, text: system ? text.replace(SYSTEM_MESSAGE, '') : text, detail: entry.detail, system, kind: entry.kind })
+    touch(group, entry)
+  }
+
+  /** What each kind of entry becomes; a kind not here (or one that needs a turn and has none) is a game event. */
+  const readers: Record<string, (entry: LogEntry) => unknown> = {
+    ...mapObject(() => said)(VOICES),
+    relay: relayed,
+    tool_call: toolUsed,
+    tool_result: toolUsed,
+    info: noted,
+    error: noted,
+    turn: (entry) => {
+      if (!hasTurn(entry)) return happened(entry)
+      const turn = turnOf(entry)
       if (typeof entry.helper === 'string') turn.helper = entry.helper
       const text = String(entry.text ?? '')
       const start = matchAny(turn.helper ? HELPER_START : TURN_START, text)
-      const end = start ? null : matchAny(turn.helper ? HELPER_END : TURN_END, text)
-      if (start) {
-        turn.hasStart = true
-        turn.startedAt = entry.time
-        turn.model = start[2] ?? ''
-        turn.trigger = (start[3] ?? '').trim()
-        turn.seen = entry.detail
-        // A helper: the detail is the task the talk line wrote, in full
-        if (turn.helper) turn.task = entry.detail
-        stamp(turn, partOf(turn, entry, true), entry)
-      } else {
-        turn.open = false
-        turn.endedAt = entry.time
-        if (end) {
-          if (end[2] !== undefined) turn.calls = Number(end[2])
-          if (!turn.helper && !turn.model && end[3]) turn.model = end[3]
-          // How a helper ended: the words after the colon of "ended (…): finished thinking"; "did not finish" means the
-          // brain is stopping
-          if (turn.helper) turn.ending = matchAny(HELPER_ENDING, text)?.[1] ?? _('Did not finish: the brain is stopping')
-          // A turn of the two lines: one that ended as usual says nothing; one at the step limit says
-          // "Reached the 20-step limit per turn; step 21 was the closing step"
-          else if (end[4]) turn.ending = end[4]
-        }
-        const part = turn.parts[turn.parts.length - 1] ?? partOf(turn, entry, true)
-        stamp(turn, part, entry)
-      }
       lastWork = turn
-      continue
-    }
-
-    if (kind === 'model_call') {
+      return start ? turnStarted(turn, entry, start) : turnEnded(turn, entry, text)
+    },
+    model_call: (entry) => {
       const call = entry.call ?? {}
-      if (!hasTurn || call.purpose === 'compact') {
-        push<NoteItem>({
-          type: 'note',
-          level: LEVEL.work,
-          lane: laneOfAgent(entry.agent),
-          key: `n${entry.id}`,
-          id: entry.id,
-          time: entry.time,
-          agent: entry.agent,
-          tone: entry.isError ? 'error' : 'info',
-          label: _('Model'),
-          text: entry.text,
-          detail: entry.detail,
-          call,
-          rev: String(seqOf(entry)),
-        })
-        continue
-      }
-      const turn = turnOf(turnKeyOf(entry), entry)
+      if (!hasTurn(entry) || call.purpose === 'compact') return push({ ...noteOf(entry, LEVEL.work, _('Model')), call })
+      const turn = turnOf(entry)
       const { part, step } = stepByNumber(turn, entry, entry.step ?? call.step)
       step.call = { ...call, id: entry.id, text: entry.text, isError: entry.isError === true }
-      stamp(turn, part, entry)
       lastWork = turn
-      continue
-    }
-
-    if (kind === 'model_text' && hasTurn) {
-      const turn = turnOf(turnKeyOf(entry), entry)
+      return stamp(turn, part, entry)
+    },
+    model_text: (entry) => {
+      if (!hasTurn(entry)) return happened(entry)
+      const turn = turnOf(entry)
       const { part, step } = stepOf(turn, entry)
       step.texts.push({ id: entry.id, time: entry.time, text: entry.text })
-      stamp(turn, part, entry)
-      continue
-    }
-
-    if (kind === 'tool_call' || kind === 'tool_result') {
-      const { source, runId, text } = sourceOf(entry)
-
-      if (source === 'model' && hasTurn) {
-        const turn = turnOf(turnKeyOf(entry), entry)
-        if (kind === 'tool_call') {
-          const { part, step } = stepOf(turn, entry)
-          step.tools.push(newTool(entry, text))
-          turn.tools++
-          stamp(turn, part, entry)
-        } else {
-          const found = pendingTool(turn, entry.who ?? '?')
-          if (found) {
-            finishTool(found.tool, entry, text)
-            if (found.tool.isError) turn.errors++
-            stamp(turn, found.part, entry)
-          } else {
-            // Its call is not among these entries (halfway through paging back): the result stands on its own
-            const { part, step } = stepOf(turn, entry)
-            const tool = newTool(entry, undefined)
-            finishTool(tool, entry, text)
-            tool.ms = undefined
-            step.tools.push(tool)
-            turn.tools++
-            if (tool.isError) turn.errors++
-            stamp(turn, part, entry)
-          }
-        }
-        lastWork = turn
-        continue
-      }
-
-      if (source === 'routine' && runId !== undefined && entry.source === undefined) {
-        // Old logs: every step of the routine is in the log, so it is counted here
-        const item = legacyRun(runId, entry, '')
-        if (kind === 'tool_call') {
-          item.calls.push(newTool(entry, text))
-          item.run.calls++
-          item.run.waiting = `${entry.who ?? '?'} ${text}`
-        } else {
-          const tool = item.calls.findLast((c) => c.pending && c.name === (entry.who ?? '?'))
-          if (tool) {
-            finishTool(tool, entry, text)
-            if (/\[(done|failed|canceled)\]/.test(text) || /^Task \S+ \(/.test(text)) item.run.tasks++
-            if (tool.isError) {
-              item.run.errors++
-              item.failed.push(tool)
-            }
-          }
-          item.run.waiting = undefined
-        }
-        item.lastTime = entry.time
-        bump(item, entry)
-        continue
-      }
-
-      if (entry.source !== undefined && runId !== undefined) {
-        // New logs: a failed step of a run
-        const item = runByEntry(entry)
-        if (item) {
-          if (kind === 'tool_result') {
-            const tool = newTool(entry, undefined)
-            finishTool(tool, entry, text)
-            tool.ms = undefined
-            item.failed.push(tool)
-          }
-          bump(item, entry)
-          continue
-        }
-      }
-
-      // Old logs: the tools a run_program's program called hang under the run_program waiting for it
-      const host = lastWork ? pendingTool(lastWork, 'run_program') : undefined
-      if (host) {
-        let item = host.tool.run
-        if (!item) {
-          item = newRun(`p@${entry.id}`, { id: 'p', kind: 'program', name: '', time: entry.time, firstId: entry.id, agent: entry.agent, legacy: true })
-          item.host = host.part
-          host.tool.run = item
-        }
-        if (kind === 'tool_call') {
-          item.calls.push(newTool(entry, text))
-          item.run.calls++
-        } else {
-          const tool = item.calls.findLast((c) => c.pending && c.name === (entry.who ?? '?'))
-          if (tool) {
-            finishTool(tool, entry, text)
-            if (tool.isError) {
-              item.run.errors++
-              item.failed.push(tool)
-            }
-          }
-        }
-        item.lastTime = entry.time
-        item.run.status = 'done'
-        item.run.endedAt = entry.time
-        bump(item, entry)
-        continue
-      }
-
-      // A tool call that fits nowhere: a note
-      push<NoteItem>({
-        type: 'note',
-        level: LEVEL.all,
-        lane: laneOfAgent(entry.agent),
-        key: `n${entry.id}`,
-        id: entry.id,
-        time: entry.time,
-        agent: entry.agent,
-        tone: entry.isError ? 'error' : 'info',
-        label: kind === 'tool_call' ? _('Tool call') : _('Result'),
-        text: `${entry.who ?? ''} ${text}`.trim(),
-        detail: entry.detail,
-        rev: String(seqOf(entry)),
-      })
-      continue
-    }
-
-    if (kind === 'run') {
+      return stamp(turn, part, entry)
+    },
+    run: (entry) => {
       const item = runByEntry(entry)
-      if (item) {
-        applyRunSnapshot(item, entry.run)
-        item.text = entry.text
-        bump(item, entry)
-      }
-      continue
-    }
-
-    if (kind === 'info' || kind === 'error') {
-      const text = String(entry.text ?? '')
-      // A routine's start and end: folded into its run
-      if (entry.runId !== undefined || entry.run !== undefined) {
-        const item = runByEntry(entry)
-        if (item) {
-          applyRunSnapshot(item, entry.run)
-          const ended = entry.run?.status !== undefined && entry.run.status !== 'running'
-          if (ended) {
-            item.summary = entry.detail
-            item.ending = entry.text
-          } else {
-            item.code = entry.detail
-          }
-          bump(item, entry)
-          continue
-        }
-      }
-      const started = ROUTINE_START.exec(text)
-      if (started) {
-        const [, id = '', name = ''] = started
-        // The same number started again: another run
-        legacyRunByName.delete(id)
-        const item = legacyRun(id, entry, name)
-        item.run.name = name
-        item.code = entry.detail
-        bump(item, entry)
-        continue
-      }
-      const ended = ROUTINE_END.exec(text)
-      if (ended) {
-        const [, id = '', name = '', how, ending] = ended
-        const item = legacyRun(id, entry, name)
-        if (!item.run.name) item.run.name = name
-        item.run.status = how === '跑完了' ? 'done' : 'stopped'
-        item.run.endedAt = entry.time
-        item.run.waiting = undefined
-        item.summary = entry.detail
-        item.ending = ending
-        bump(item, entry)
-        continue
-      }
-      if (hasTurn) {
-        const turn = turnOf(turnKeyOf(entry), entry)
-        const part = partOf(turn, entry, false)
-        const step = part.steps[part.steps.length - 1]
-        const note: StepNote = { id: entry.id, time: entry.time, tone: kind, text: entry.text, detail: entry.detail }
-        if (step) step.notes.push(note)
-        else part.notes.push(note)
-        if (kind === 'error') turn.errors++
-        stamp(turn, part, entry)
-        continue
-      }
-      push<NoteItem>({
-        type: 'note',
-        level: kind === 'error' ? LEVEL.work : LEVEL.all,
-        lane: laneOfAgent(entry.agent),
-        key: `n${entry.id}`,
-        id: entry.id,
-        time: entry.time,
-        agent: entry.agent,
-        tone: kind,
-        label: kind === 'error' ? _('Error') : _('Note'),
-        text: entry.text,
-        detail: entry.detail,
-        rev: String(seqOf(entry)),
-      })
-      continue
-    }
-
-    // Game events, and kinds this panel does not know: those in a row form one group
-    const last = items[items.length - 1]
-    const text = String(entry.text ?? '')
-    const system = SYSTEM_MESSAGE.test(text)
-    const line: EventLine = { id: entry.id, time: entry.time, text: system ? text.replace(SYSTEM_MESSAGE, '') : text, detail: entry.detail, system, kind }
-    // Who joined or left the server is in the talk lane (it shows in chat too); other events are in the work lane
-    const lane: Lane = entry.agent !== undefined ? laneOfAgent(entry.agent) : COMINGS.test(text) ? 'talk' : 'work'
-    if (last?.type === 'events' && last.lane === lane) {
-      last.lines.push(line)
-      touch(last, entry)
-    } else {
-      const group = push<EventsItem>({
-        type: 'events',
-        level: LEVEL.all,
-        lane,
-        key: `e${entry.id}`,
-        time: entry.time,
-        agent: entry.agent,
-        lines: [line],
-        count: 0,
-        rev: '',
-      })
-      touch(group, entry)
-    }
+      if (!item) return
+      applyRunSnapshot(item, entry.run)
+      item.text = entry.text
+      bump(item, entry)
+    },
   }
+  for (const entry of entries) (own(readers, entry.kind) ?? happened)(entry)
 
   // Each turn's accounts: count the steps, add up the tokens
   for (const turn of turns.values()) {
-    let calls = 0
-    for (const part of turn.parts) {
-      for (const step of part.steps) {
-        const call = step.call
-        if (!call) continue
-        calls++
-        if (typeof call.inputTokens === 'number') {
-          turn.hasTokens = true
-          turn.inputTokens += call.inputTokens
-          turn.outputTokens += call.outputTokens ?? 0
-          turn.cacheReadTokens += call.cacheReadTokens ?? 0
-        }
-        if (typeof call.ms === 'number') turn.modelMs += call.ms
-        // Not counted as an error: a step that was halted (old logs: failed + aborted), or a call cut off because the
-        // brain process was stopping (failed + aborted)
-        if (call.state === 'failed' && call.errorKind !== 'aborted') turn.errors++
-      }
-    }
-    if (calls > 0) turn.calls = Math.max(turn.calls ?? 0, calls)
-    turn.legacy = calls === 0
+    const calls = turn.parts.flatMap((part) => part.steps.flatMap((step) => step.call ?? []))
+    const counted = calls.filter((call) => typeof call.inputTokens === 'number')
+    turn.hasTokens = counted.length > 0
+    turn.inputTokens = sum(counted.map((call) => call.inputTokens ?? 0))
+    turn.outputTokens = sum(counted.map((call) => call.outputTokens ?? 0))
+    turn.cacheReadTokens = sum(counted.map((call) => call.cacheReadTokens ?? 0))
+    turn.modelMs = sum(calls.map((call) => (typeof call.ms === 'number' ? call.ms : 0)))
+    // Not counted as an error: a step that was halted (old logs: failed + aborted), or a call cut off because the
+    // brain process was stopping (failed + aborted)
+    turn.errors += calls.filter((call) => call.state === 'failed' && call.errorKind !== 'aborted').length
+    if (calls.length > 0) turn.calls = Math.max(turn.calls ?? 0, calls.length)
+    turn.legacy = calls.length === 0
   }
   for (const item of items) {
     if (item.type === 'work') item.rev = `${item.count}:${newest.get(item) ?? 0}:${item.turn.rev}:${item.turn.open ? 1 : 0}`
@@ -1194,7 +1068,7 @@ export function layoutRows(items: readonly TimelineItem[], maxLevel: number = LE
     const cell = left ? row.left : row.right
     // The same note or error several times in a row at this level ("Lost the connection to the game server,
     // reconnecting"): one, saying how many times and when the last came
-    const before = cell[cell.length - 1]
+    const before = cell.at(-1)
     if (item.type === 'note' && before?.type === 'note' && before.tone === item.tone && before.text === item.text && before.detail === item.detail) {
       const times = (before.times ?? 1) + 1
       cell[cell.length - 1] = { ...before, times, lastTime: item.time, rev: `${item.rev}×${times}` }
@@ -1207,9 +1081,9 @@ export function layoutRows(items: readonly TimelineItem[], maxLevel: number = LE
 
 /** Old logs: which tools a run called, and how many times each (most first). */
 export function toolHistogram(calls: readonly { name: string }[]): { name: string; count: number }[] {
-  const counts = new Map<string, number>()
-  for (const call of calls) counts.set(call.name, (counts.get(call.name) ?? 0) + 1)
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count }))
+  return Object.entries(countBy((call: { name: string }) => call.name)([...calls]))
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count)
 }
 
 /**
@@ -1221,22 +1095,10 @@ export function toolHistogram(calls: readonly { name: string }[]): { name: strin
  */
 export function whereSaid(entry: Pick<LogEntry, 'kind' | 'text' | 'channel' | 'to'>): { channel: Channel; to?: string | undefined; text: string } {
   const text = String(entry.text ?? '')
-  switch (entry.kind) {
-    case 'say': {
-      if (entry.channel === 'whisper') return { channel: 'whisper', to: typeof entry.to === 'string' ? entry.to : undefined, text }
-      if (entry.channel === 'public') return { channel: 'public', text }
-      const old = /^（私聊 ([^）]*)）/.exec(text)
-      if (old) return { channel: 'whisper', to: old[1] || undefined, text: text.slice(old[0].length) }
-      return { channel: 'public', text }
-    }
-    case 'reply':
-    case 'command':
-      return { channel: 'panel', text }
-    case 'whisper':
-      return { channel: 'whisper', text }
-    default:
-      return { channel: 'public', text }
-  }
+  if (entry.kind !== 'say') return { channel: own(VOICES, entry.kind)?.channel ?? 'public', text }
+  if (entry.channel === 'whisper') return { channel: 'whisper', to: typeof entry.to === 'string' ? entry.to : undefined, text }
+  const old = entry.channel === 'public' ? null : /^（私聊 ([^）]*)）/.exec(text)
+  return old ? { channel: 'whisper', to: old[1] || undefined, text: text.slice(old[0].length) } : { channel: 'public', text }
 }
 
 /** The small label on something said, in the Now page's recent steps: who, and where (translated). */
@@ -1303,110 +1165,102 @@ export interface ActivityRow {
   same?: string
 }
 
+/** A step's rows, the newest first: "Thinking…" comes last, after what it wrote and the tools it called. */
+function stepRows(step: Step, turn: TimelineTurn, live: boolean): ActivityRow[] {
+  const at = { turn: turn.id, step: step.n }
+  const n = step.n ?? '?'
+  // What it said already has a row of its own
+  const tools = step.tools.filter((tool) => tool.isError || (tool.name !== 'say' && tool.name !== 'whisper'))
+  return [
+    ...tools.toReversed().map((tool) => ({
+      key: tool.key,
+      time: tool.time,
+      kind: 'tool' as const,
+      label: tool.name,
+      text: (tool.pending ? tool.args : tool.result) ?? '',
+      args: tool.args,
+      argsFull: tool.argsDetail,
+      isError: tool.isError,
+      pending: tool.pending,
+      ...at,
+    })),
+    ...step.texts.toReversed().map(({ id, time, text }) => ({ key: `x${id}`, time, kind: 'step' as const, label: _('Model text'), text, ...at })),
+    ...(live && step.call?.state === 'thinking'
+      ? [
+          {
+            key: `k${step.call.id}`,
+            time: step.time,
+            kind: 'step' as const,
+            label: step.call.final ? _('Step {{n}} (closing)', { n }) : _('Step {{n}}', { n }),
+            text: _('Thinking…'),
+            pending: true,
+            ...at,
+          },
+        ]
+      : []),
+  ]
+}
+
+/** What an item is in the recent steps, the newest row first. */
+function rowsOf(item: TimelineItem, liveTurns: ReadonlySet<number | string> | undefined): ActivityRow[] {
+  const { key, time } = item
+  switch (item.type) {
+    case 'msg': {
+      const { channel, text, program } = item
+      return [{ key, time, kind: item.role === 'bot' ? 'say' : 'heard', channel, label: msgLabel(item), text, program }]
+    }
+    case 'relay':
+      return [{ key, time, kind: 'relay', label: relayLabel(item.kind), text: item.text, isError: item.isError, pending: item.kind === 'question' }]
+    case 'run': {
+      const { run } = item
+      return [
+        {
+          key,
+          time: run.endedAt ?? item.lastTime ?? time,
+          kind: 'run',
+          label: run.kind === 'program' ? _('Program') : _('Routine {{id}}', { id: run.id }),
+          text: runLine(run),
+          pending: run.status === 'running',
+          isError: run.status === 'failed' || run.errors > 0,
+          run,
+        },
+      ]
+    }
+    case 'note': {
+      if (item.tone !== 'error') return []
+      const { text, times = 1, lastTime = time } = item
+      return [{ key, time: lastTime, kind: 'error', label: _('Error'), text: times > 1 ? inARow(text, times) : text, isError: true }]
+    }
+    case 'work':
+      // "Thinking" only for a turn really running (per liveTurns when given; an old record cut off halfway is not)
+      return item.steps.toReversed().flatMap((step) => stepRows(step, item.turn, liveTurns?.has(item.turn.id) ?? true))
+    case 'events':
+      return []
+  }
+}
+
+const inARow = (text: string, n: number): string => _('{{text}} ({{n}} times in a row)', { text, n })
+
 /**
  * The Now page's recent steps: the last few things on the timeline, flattened to one row per thing (newest last).
  * liveTurns: the ids of the turns really running now; when given, "Thinking…" is only shown for those.
  */
 export function recentActivity(items: readonly TimelineItem[], limit = 12, liveTurns?: ReadonlySet<number | string>): ActivityRow[] {
   const rows: ActivityRow[] = []
-  for (let i = items.length - 1; i >= 0 && rows.length < limit * 3; i--) {
-    const item = items[i]!
-    if (item.type === 'msg') {
-      rows.push({
-        key: item.key,
-        time: item.time,
-        kind: item.role === 'bot' ? 'say' : 'heard',
-        channel: item.channel,
-        label: msgLabel(item),
-        text: item.text,
-        program: item.program,
-      })
-    } else if (item.type === 'relay') {
-      rows.push({
-        key: item.key,
-        time: item.time,
-        kind: 'relay',
-        label: relayLabel(item.kind),
-        text: item.text,
-        isError: item.isError,
-        pending: item.kind === 'question',
-      })
-    } else if (item.type === 'run') {
-      const r = item.run
-      rows.push({
-        key: item.key,
-        time: r.endedAt ?? item.lastTime ?? item.time,
-        kind: 'run',
-        label: r.kind === 'program' ? _('Program') : _('Routine {{id}}', { id: r.id }),
-        text: runLine(r),
-        pending: r.status === 'running',
-        isError: r.status === 'failed' || r.errors > 0,
-        run: r,
-      })
-    } else if (item.type === 'note' && item.tone === 'error') {
-      const times = item.times ?? 1
-      rows.push({
-        key: item.key,
-        time: item.lastTime ?? item.time,
-        kind: 'error',
-        label: _('Error'),
-        text: times > 1 ? _('{{text}} ({{n}} times in a row)', { text: item.text, n: times }) : item.text,
-        isError: true,
-      })
-    } else if (item.type === 'work') {
-      for (let s = item.steps.length - 1; s >= 0; s--) {
-        const step = item.steps[s]!
-        for (let x = step.tools.length - 1; x >= 0; x--) {
-          const tool = step.tools[x]!
-          // What it said already has a row of its own
-          if ((tool.name === 'say' || tool.name === 'whisper') && !tool.isError) continue
-          rows.push({
-            key: tool.key,
-            time: tool.time,
-            kind: 'tool',
-            label: tool.name,
-            text: tool.pending ? (tool.args ?? '') : (tool.result ?? ''),
-            args: tool.args,
-            argsFull: tool.argsDetail,
-            isError: tool.isError,
-            pending: tool.pending,
-            turn: item.turn.id,
-            step: step.n,
-          })
-        }
-        for (let x = step.texts.length - 1; x >= 0; x--) {
-          const wrote = step.texts[x]!
-          rows.push({ key: `x${wrote.id}`, time: wrote.time, kind: 'step', label: _('Model text'), text: wrote.text, turn: item.turn.id, step: step.n })
-        }
-        // "Thinking" only for a turn really running (per liveTurns when given; an old record cut off halfway is not)
-        if (step.call?.state === 'thinking' && (liveTurns === undefined || liveTurns.has(item.turn.id))) {
-          rows.push({
-            key: `k${step.call.id}`,
-            time: step.time,
-            kind: 'step',
-            label: step.call.final ? _('Step {{n}} (closing)', { n: step.n ?? '?' }) : _('Step {{n}}', { n: step.n ?? '?' }),
-            text: _('Thinking…'),
-            pending: true,
-            turn: item.turn.id,
-            step: step.n,
-          })
-        }
-      }
-    }
-  }
+  for (let i = items.length - 1; i >= 0 && rows.length < limit * 3; i--) rows.push(...rowsOf(items[i]!, liveTurns))
   rows.sort((a, b) => a.time - b.time)
   // The same error several rows in a row (reconnecting a few times): only the last, saying how many times
   const merged: ActivityRow[] = []
   for (const row of rows) {
-    const last = merged[merged.length - 1]
+    const last = merged.at(-1)
     if (last && row.kind === 'error' && last.kind === 'error' && (last.same ?? last.text) === row.text) {
       const times = (last.times ?? 1) + 1
-      merged[merged.length - 1] = { ...row, same: row.text, times, text: _('{{text}} ({{n}} times in a row)', { text: row.text, n: times }) }
+      merged[merged.length - 1] = { ...row, same: row.text, times, text: inARow(row.text, times) }
     } else {
       merged.push(row)
     }
   }
-  return merged.slice(Math.max(0, merged.length - limit))
+  return merged.slice(-limit)
 }
 
 // ── Tool arguments: a sentence to read while folded, not half a JSON ──
@@ -1436,10 +1290,7 @@ function placeWord(key: string, fallback: string): string {
   return word ? t(word) : ''
 }
 
-interface Pos {
-  x: number
-  y: number
-  z: number
+interface SlotPos extends Pos {
   slot?: unknown
 }
 interface ItemRef {
@@ -1450,7 +1301,7 @@ interface ItemRef {
 type Obj = Record<string, unknown>
 
 const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object'
-const isPos = (v: unknown): v is Pos => isObject(v) && typeof v.x === 'number' && typeof v.y === 'number' && typeof v.z === 'number'
+const isPos = (v: unknown): v is SlotPos => isObject(v) && typeof v.x === 'number' && typeof v.y === 'number' && typeof v.z === 'number'
 const isItem = (v: unknown): v is ItemRef => isObject(v) && typeof v.id === 'string' && v.id.includes(':')
 const clipText = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text)
 
@@ -1459,7 +1310,7 @@ function itemText(item: ItemRef, itemName: ItemNameLookup): string {
   return `${name}${typeof item.count === 'number' ? ` ×${item.count}` : ''}`
 }
 
-function placeText(key: string, v: Pos): string {
+function placeText(key: string, v: SlotPos): string {
   const word = placeWord(key, key)
   const slot = typeof v.slot === 'number' ? ` ${_('slot {{slot}}', { slot: v.slot })}` : ''
   return `${word}${word ? ' ' : ''}(${v.x},${v.y},${v.z})${slot}`
@@ -1503,34 +1354,26 @@ function valueText(key: string, v: unknown, itemName: ItemNameLookup): string | 
   return inner ? `${word}${word ? ' ' : ''}${inner}` : undefined
 }
 
+/** An area or a position spread out at the top of the arguments, as it is written, and which arguments it takes up. */
+const AREA = ['x1', 'y1', 'z1', 'x2', 'y2', 'z2']
+const SHAPES = [
+  { written: '(x1,y1,z1)–(x2,y2,z2)', takes: AREA },
+  { written: '(x1,z1)–(x2,z2)', takes: AREA },
+  { written: '(x,y,z)', takes: ['x', 'y', 'z'] },
+  { written: '(x,z)', takes: ['x', 'z'] },
+]
+const COORDINATE = /[xyz]\d?/g
+
 function describeObject(obj: Obj, itemName: ItemNameLookup): string {
-  const parts: string[] = []
-  const rest: Obj = { ...obj }
+  const shape = SHAPES.find(({ written }) => written.match(COORDINATE)?.every((key) => typeof obj[key] === 'number'))
   // An item spread out at the top: {"id":"mod:name","meta":0,"count":3}
-  if (isItem(obj)) {
-    parts.push(itemText(obj, itemName))
-    delete rest.id
-    delete rest.meta
-    delete rest.count
-  }
-  // An area or a position spread out at the top
-  const { x, y, z, x1, y1, z1, x2, y2, z2 } = rest
-  if (typeof x1 === 'number' && typeof z1 === 'number' && typeof x2 === 'number' && typeof z2 === 'number') {
-    parts.push(typeof y1 === 'number' && typeof y2 === 'number' ? `(${x1},${y1},${z1})–(${x2},${y2},${z2})` : `(${x1},${z1})–(${x2},${z2})`)
-    for (const k of ['x1', 'y1', 'z1', 'x2', 'y2', 'z2']) delete rest[k]
-  } else if (typeof x === 'number' && typeof y === 'number' && typeof z === 'number') {
-    parts.push(`(${x},${y},${z})`)
-    for (const k of ['x', 'y', 'z']) delete rest[k]
-  } else if (typeof x === 'number' && typeof z === 'number') {
-    parts.push(`(${x},${z})`)
-    delete rest.x
-    delete rest.z
-  }
-  for (const [key, value] of Object.entries(rest)) {
-    const text = valueText(key, value, itemName)
-    if (text) parts.push(text)
-  }
-  return parts.join(' · ')
+  const item = isItem(obj) ? [itemText(obj, itemName)] : []
+  const rest = omit([...(item.length > 0 ? ['id', 'meta', 'count'] : []), ...(shape?.takes ?? [])])(obj)
+  return [
+    ...item,
+    ...(shape ? [shape.written.replace(COORDINATE, (key) => String(obj[key]))] : []),
+    ...Object.entries(rest).flatMap(([key, value]) => valueText(key, value, itemName) || []),
+  ].join(' · ')
 }
 
 /**

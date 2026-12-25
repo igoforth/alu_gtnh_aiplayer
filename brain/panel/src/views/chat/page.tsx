@@ -162,7 +162,7 @@ export function ChatPage(_props: PageProps) {
 
   return (
     <section id="page-chat" className={`page page-chat${level === LEVEL.talk ? ' talk-only' : ''}`} aria-label={_('Chat')}>
-      <div className="chat-bar">
+      <div className="chat-bar flex items-center gap-3 flex-wrap mb-2">
         <Segmented
           options={[
             { value: String(LEVEL.talk), label: _('Talk only'), title: _('What players said, what it said, and what you said on the panel') },
@@ -177,31 +177,45 @@ export function ChatPage(_props: PageProps) {
           onChange={(value) => changeLevel(levelOf(value))}
           label={_('How much to show')}
         />
-        <span className={`stream-state ${log.stream === 'retrying' ? 'bad' : 'muted'}`}>{streamText}</span>
-        <span className="spacer" />
+        <span className={`text-sm ${log.stream === 'retrying' ? 'bad' : 'muted'}`}>{streamText}</span>
+        <span className="flex-1" />
         <button type="button" className="small quiet" title={_('Collapse every turn that is open')} onClick={collapseAll}>
           {_('Collapse all')}
         </button>
       </div>
-      <div className="lane-heads" aria-hidden="true">
-        <span className="lane-head talk">{_('What was said')}</span>
-        <span className="lane-head work">{_('What was done')}</span>
+      <div
+        className="grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] pb-1 pr-2.5 border-b border-b-line items-baseline in-[.page-chat.talk-only]:hidden phone:hidden"
+        aria-hidden="true"
+      >
+        <span className="lane-head text-xs text-faint tracking-[0.04em] [&.work]:pl-4 talk">{_('What was said')}</span>
+        <span className="lane-head text-xs text-faint tracking-[0.04em] [&.work]:pl-4 work">{_('What was done')}</span>
       </div>
-      <div className="log-wrap">
-        <div ref={scroller} className="log-scroll" tabIndex={0} aria-label={_('Conversation and activity log')} onScroll={onScroll}>
-          <div className="older">{olderBar}</div>
+      <div className="relative flex-1 min-h-0">
+        <div
+          ref={scroller}
+          className="log-scroll h-full overflow-y-auto pr-2.5 [scrollbar-gutter:stable] focus-visible:[outline-offset:-2px]"
+          tabIndex={0}
+          aria-label={_('Conversation and activity log')}
+          onScroll={onScroll}
+        >
+          <div className="older text-center py-2 text-sm min-h-8.5">{olderBar}</div>
           <TimelineView rows={drawn} level={level} ctx={ctx} />
-          <div className="log-empty" hidden={entryCount() > 0}>
-            <p className="empty-title">{_('Nothing logged yet')}</p>
+          <div className="text-center py-15" hidden={entryCount() > 0}>
+            <p className="font-semibold mt-0 mb-1 in-[.empty.bad]:text-bad">{_('Nothing logged yet')}</p>
             <p className="hint">{_('Say something to it below, or call its name in the game.')}</p>
           </div>
         </div>
-        <button type="button" className="jump" hidden={jumpHidden} onClick={toBottom}>
+        <button
+          type="button"
+          className="jump absolute left-[50%] bottom-3 [transform:translateX(-50%)] rounded-full py-1.25 px-4 bg-accent-bg border-accent hover:bg-hover hover:border-faint [box-shadow:0_4px_14px_rgba(0,0,0,0.5)]"
+          hidden={jumpHidden}
+          onClick={toBottom}
+        >
           {lastId() > seenUpTo.current ? _('Back to latest (new entries)') : _('Back to latest')}
         </button>
       </div>
       <form
-        className="composer"
+        className="composer flex gap-2 mt-2 items-end"
         onSubmit={(ev) => {
           ev.preventDefault()
           void send()
@@ -230,12 +244,12 @@ export function ChatPage(_props: PageProps) {
         </button>
       </form>
       {narrow ? (
-        <details className="hint composer-hint">
+        <details className="hint composer-hint mt-1 mb-0">
           <summary>{_('Who sees what you send?')}</summary>
           {audience}
         </details>
       ) : (
-        <p className="hint composer-hint">{audience}</p>
+        <p className="hint composer-hint mt-1 mb-0">{audience}</p>
       )}
     </section>
   )

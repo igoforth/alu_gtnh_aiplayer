@@ -1,7 +1,8 @@
 // What the Settings tests share: a brain behind a stubbed fetch (requests recorded, answers set per test), the answers
 // it gives (providers, the player's settings, an overview with two lines' histories), and a clean slate between tests.
 
-import { afterEach, beforeEach, vi } from 'vitest'
+import { waitFor } from '@testing-library/react'
+import { beforeEach } from 'vitest'
 import { panelStore } from '@/lib/data'
 import { toastStore } from '@/lib/toast'
 import type { StatusView } from '@/lib/types'
@@ -10,40 +11,16 @@ import { chatgptStore } from '@/views/settings/chatgpt'
 import { compactRuns } from '@/views/settings/compact'
 import { dropDraft } from '@/views/settings/forms'
 import { FORM_DRAFT, providerStore, startEditing, testResults } from '@/views/settings/models-state'
+import { mockBrain as anyBrain, one } from './harness'
 import type { BotData, ChatGptStatus, CompactResult, ProviderState, SettingsOverview } from '@/views/settings/types'
 
-export interface Request {
-  method: string
-  path: string
-  body: unknown
-}
+export { refusal } from './harness'
 
-/** Stubs fetch for every test in the file: `requests` holds what the page sent, `answer` says what the brain replies. */
+/** The brain of the Settings tests, with a clean slate for each. */
 export function mockBrain() {
-  const brain = {
-    requests: [] as Request[],
-    answer: (_method: string, _path: string, _body: unknown): Response | Promise<Response> => Response.json({}),
-    /** What the page sent, leaving out the reads. */
-    writes: (): Request[] => brain.requests.filter((r) => r.method !== 'GET'),
-  }
-  beforeEach(() => {
-    brain.requests = []
-    brain.answer = () => Response.json({})
-    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-      const method = init?.method ?? 'GET'
-      const path = url.replace(/^\/api/, '')
-      const body: unknown = init?.body ? JSON.parse(String(init.body)) : undefined
-      brain.requests.push({ method, path, body })
-      return brain.answer(method, path, body)
-    })
-    resetSettings()
-  })
-  afterEach(() => vi.unstubAllGlobals())
-  return brain
+  beforeEach(resetSettings)
+  return anyBrain()
 }
-
-/** A refusal as the brain sends it. */
-export const refusal = (status: number, message: string): Response => Response.json({ error: { code: 'bad_request', message } }, { status })
 
 /** Forgets everything the Settings page keeps between visits: open forms, drafts, test results, runs, the toast. */
 export function resetSettings(): void {
@@ -233,3 +210,8 @@ export const trialResult = (): CompactResult => ({
   summary: 'Handoff: we were building the furnace.',
   analysis: 'Draft: list what was built.',
 })
+
+export const toastNow = () => ({ message: toastStore.get()?.message, bad: toastStore.get()?.bad })
+
+/** The box of a finished run of the handoff note. */
+export const compactResult = (): Promise<HTMLElement> => waitFor(() => one('.compact-box:not(.running)'))

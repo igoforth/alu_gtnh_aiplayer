@@ -9,7 +9,7 @@ import { ActButton, Since } from '@/components/ui'
 import { type Scene, Viewer3D } from '@/components/viewer3d'
 import { N_, _, useTranslation } from '@/i18n'
 import { apiUrl } from '@/lib/bot'
-import { api } from '@/lib/api'
+import { api, errorText } from '@/lib/api'
 import { actions } from '@/lib/data'
 import { duration } from '@/lib/format'
 import { type RunItem, type RunState, type ToolCall, toolHistogram } from '@/lib/logmodel'
@@ -32,8 +32,6 @@ const RUNNING_FOR = N_('Running for')
 export const pick = <T,>(table: Readonly<Record<string, T>>, key: string | undefined): T | undefined =>
   key !== undefined && Object.hasOwn(table, key) ? table[key] : undefined
 
-const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-
 // ── A tool call ──
 
 function prettyArgs(tool: ToolCall): string {
@@ -54,13 +52,18 @@ export function Tool({ tool, ctx }: { tool: ToolCall; ctx: ViewContext }) {
     <>
       <details className={`tool ${tone}`} open={open} onToggle={onToggle}>
         <summary>
-          <span className={`dot ${tone}`} title={tool.pending ? _('Not back yet') : tool.isError ? _('Returned an error') : _('Succeeded')} />
+          <span
+            className={`size-1.5 rounded-[50%] flex-none self-center bg-[#3c6a48] [&.bad]:bg-bad [&.pending]:bg-warn [&.pending]:[animation:pulse_1.2s_ease-in-out_infinite] ${tone}`}
+            title={tool.pending ? _('Not back yet') : tool.isError ? _('Returned an error') : _('Succeeded')}
+          />
           <span className="tool-name">{tool.name}</span>
           {tool.args !== undefined ? <ArgsText raw={tool.argsDetail ?? tool.args} fallback={tool.args} /> : null}
-          <span className={`tool-result${tool.isError ? ' bad' : ''}`}>{tool.pending ? '…' : `→ ${tool.result ?? ''}`}</span>
-          {typeof tool.ms === 'number' && !tool.pending ? <span className="ms">{duration(tool.ms)}</span> : null}
+          <span className={`tool-result truncate flex-1 min-w-[5em] text-muted text-md [&.bad]:text-bad ${tool.isError ? 'bad' : ''}`}>
+            {tool.pending ? '…' : `→ ${tool.result ?? ''}`}
+          </span>
+          {typeof tool.ms === 'number' && !tool.pending ? <span className="ms text-[11px] text-faint flex-none tabular-nums">{duration(tool.ms)}</span> : null}
         </summary>
-        <div className="tool-body">
+        <div className="tool-body pb-1.5 pl-3.5">
           {open && tool.args !== undefined ? (
             <>
               <div className="label">{_('Arguments')}</div>
@@ -76,7 +79,7 @@ export function Tool({ tool, ctx }: { tool: ToolCall; ctx: ViewContext }) {
         </div>
       </details>
       {tool.pictures.length > 0 ? (
-        <div className="tool-pictures">
+        <div className="tool-pictures pl-3.5">
           {tool.pictures.map((id) => (
             <Picture key={id} id={id} hasScene={tool.scenes.includes(id)} />
           ))}
@@ -97,7 +100,13 @@ function Picture({ id, hasScene }: { id: string; hasScene: boolean }) {
         <span className="muted">{_('(this picture has been cleaned up)')}</span>
       ) : (
         <a href={src} target="_blank" rel="noopener" title={_('Open the full-size picture')}>
-          <img className="log-picture" src={src} alt={_('Picture from the tool result')} loading="lazy" onError={() => setGone(true)} />
+          <img
+            className="log-picture block max-w-[min(100%,360px)] max-h-65 mt-1 border border-line rounded-md"
+            src={src}
+            alt={_('Picture from the tool result')}
+            loading="lazy"
+            onError={() => setGone(true)}
+          />
         </a>
       )}
       {/* A sketch keeps the blocks it was drawn from: it can open as a 3D preview to drag around */}
@@ -128,7 +137,7 @@ function PictureViewer({ id }: { id: string }) {
           {mine ? _('Close 3D preview') : _('3D preview')}
         </ActButton>
       </div>
-      {mine ? <Viewer3D scene={mine.scene} className="log-viewer" /> : <div className="log-viewer" />}
+      {mine ? <Viewer3D scene={mine.scene} className="log-viewer max-w-190" /> : <div className="log-viewer max-w-190" />}
     </>
   )
 }
@@ -212,15 +221,17 @@ function RecordRow({ rec }: { rec: RunRecord }) {
     return (
       <details className={`tool ${rec.ok ? 'ok' : 'bad'}`} open={open} onToggle={(ev) => setOpen(ev.currentTarget.open)}>
         <summary>
-          <span className={`dot ${rec.ok ? 'ok' : 'bad'}`} />
-          <span className="ms">{`#${rec.n}`}</span>
+          <span
+            className={`size-1.5 rounded-[50%] flex-none self-center bg-[#3c6a48] [&.bad]:bg-bad [&.pending]:bg-warn [&.pending]:[animation:pulse_1.2s_ease-in-out_infinite] ${rec.ok ? 'ok' : 'bad'}`}
+          />
+          <span className="ms text-[11px] text-faint flex-none tabular-nums">{`#${rec.n}`}</span>
           <span className="tool-name">{rec.tool}</span>
           <ArgsText raw={input} fallback={input} />
-          <span className={`tool-result${rec.ok ? '' : ' bad'}`}>{`→ ${first}`}</span>
-          <span className="ms">{duration(rec.ms)}</span>
+          <span className={`tool-result truncate flex-1 min-w-[5em] text-muted text-md [&.bad]:text-bad${rec.ok ? '' : ' bad'}`}>{`→ ${first}`}</span>
+          <span className="ms text-[11px] text-faint flex-none tabular-nums">{duration(rec.ms)}</span>
         </summary>
         {open ? (
-          <div className="tool-body">
+          <div className="tool-body pb-1.5 pl-3.5">
             <div className="label">{_('Arguments')}</div>
             <pre className="code">{pretty}</pre>
             <div className="label">{rec.task ? _('Result (task {{task}})', { task: rec.task }) : _('Result')}</div>
@@ -232,7 +243,7 @@ function RecordRow({ rec }: { rec: RunRecord }) {
   }
   if (rec.t === 'log') {
     return (
-      <div className="run-log">
+      <div className="run-log flex gap-2 items-baseline text-sm text-muted py-0.25">
         <span className="chip">log</span>
         <span>{rec.text}</span>
       </div>
@@ -241,7 +252,7 @@ function RecordRow({ rec }: { rec: RunRecord }) {
   // The routine waited by itself (wait, setTimeout); one not allowed to wait, or stopped while waiting, says why
   if (rec.t === 'wait') {
     return (
-      <div className="run-log">
+      <div className="run-log flex gap-2 items-baseline text-sm text-muted py-0.25">
         <span className="chip">{_('Wait')}</span>
         <span>
           {rec.ok
@@ -255,7 +266,7 @@ function RecordRow({ rec }: { rec: RunRecord }) {
     const state = pick(RUN_STATES, rec.status)
     const end = { status: state ? t(state) : String(rec.status ?? ''), ending: String(rec.ending ?? ''), value: String(rec.value) }
     return (
-      <div className="run-log">
+      <div className="run-log flex gap-2 items-baseline text-sm text-muted py-0.25">
         <span className="chip">{_('End')}</span>
         <span>{rec.value !== undefined ? _('{{status}}: {{ending}}; returned {{value}}', end) : _('{{status}}: {{ending}}', end)}</span>
       </div>
@@ -316,7 +327,7 @@ function RemoteCalls({ run }: { run: RunState }) {
           </ActButton>
         ) : null}
       </div>
-      <div className="run-calls" ref={box}>
+      <div className="run-calls max-h-105 overflow-y-auto pr-1.5" ref={box}>
         {rows}
       </div>
       <div className="row">
@@ -343,7 +354,7 @@ function LocalCalls({ calls, ctx }: { calls: ToolCall[]; ctx: ViewContext }) {
   const [shown, setShown] = useState(60)
   const from = Math.max(0, calls.length - shown)
   return (
-    <div className="run-calls">
+    <div className="run-calls max-h-105 overflow-y-auto pr-1.5">
       {from > 0 ? (
         <button type="button" className="small quiet" onClick={() => setShown((n) => n + 200)}>
           {from === 1 ? _('1 earlier step; show it') : _('{{left}} earlier steps; show {{more}} more', { left: from, more: Math.min(from, 200) })}
@@ -373,7 +384,7 @@ function RunWaiting({ waiting }: { waiting: string }) {
   const at = waiting.indexOf(' ')
   const raw = at > 0 ? waiting.slice(at + 1) : ''
   return (
-    <div className="run-wait">
+    <div className="run-wait flex gap-2 items-baseline text-xs mt-0.75 overflow-hidden">
       <span className="label">{_('Waiting for')}</span>
       <span className="tool-name">{at > 0 ? waiting.slice(0, at) : waiting}</span>
       <ArgsText raw={raw} fallback={raw} />
@@ -397,9 +408,9 @@ export function Run({ item, nested = false, ctx }: { item: RunItem; nested?: boo
   const state = pick(RUN_STATES, run.status)
   return (
     <div className={`run ${status}${nested ? ' nested' : ''}`}>
-      <div className="run-head">
+      <div className="run-head flex flex-wrap gap-x-2 gap-y-1 items-baseline">
         <span className={`tag ${routine ? 'routine' : 'program'}`}>{routine ? _('Routine') : _('Program')}</span>
-        <span className="run-name">
+        <span className="run-name flex-1 min-w-[8em] font-[550] wrap-anywhere">
           {routine ? <span className="mono">{`${run.id} `}</span> : null}
           {run.name || (routine ? _('(no name)') : _('Tools called in run_program'))}
         </span>
@@ -410,7 +421,7 @@ export function Run({ item, nested = false, ctx }: { item: RunItem; nested?: boo
           ) : (
             <span className={tone}>{status === 'unknown' ? _('No end record') : `${state ? t(state) : run.status}${span ? ` · ${span}` : ''}`}</span>
           )}
-          <span className="stats">{runBits(run, routine)}</span>
+          <span className="stats text-muted text-xs">{runBits(run, routine)}</span>
           {running && current ? (
             <ActButton className="small danger" run={actions.stopRoutine} ok={_('Routine stopped')}>
               {_('Stop this routine')}
@@ -419,9 +430,9 @@ export function Run({ item, nested = false, ctx }: { item: RunItem; nested?: boo
         </span>
       </div>
       {running && run.waiting ? <RunWaiting waiting={run.waiting} /> : null}
-      {item.ending && !nested ? <div className="run-ending muted">{item.ending}</div> : null}
+      {item.ending && !nested ? <div className="text-sm mt-0.5 muted">{item.ending}</div> : null}
       {item.legacy && item.calls.length > 0 && routine ? (
-        <div className="tool-chips">
+        <div className="flex flex-wrap gap-x-1 gap-y-0.75 in-[.run]:mt-1.25 in-[.run]:mb-0.5">
           {toolHistogram(item.calls).map((x) => (
             <span key={x.name} className="tchip">{`${x.name} ×${x.count}`}</span>
           ))}
@@ -432,7 +443,7 @@ export function Run({ item, nested = false, ctx }: { item: RunItem; nested?: boo
       {item.failed.length > 0 ? (
         <details className="fold" open={failed.open} onToggle={failed.onToggle}>
           <summary className="bad">{item.failed.length === 1 ? _('1 failed step') : _('{{n}} failed steps', { n: item.failed.length })}</summary>
-          <div className="run-calls">
+          <div className="run-calls max-h-105 overflow-y-auto pr-1.5">
             {item.failed.map((tool) => (
               <Tool key={tool.key} tool={tool} ctx={ctx} />
             ))}

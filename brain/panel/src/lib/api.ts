@@ -62,6 +62,12 @@ export async function api<T = any>(method: Method, path: string, body?: unknown,
   return data as T
 }
 
+/** Why something failed, in words. */
+export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+/** A 401: the shell is showing the login, so the page says nothing about it. */
+export const sessionLost = (e: unknown): boolean => e instanceof ApiError && e.status === 401
+
 /**
  * Runs an action the viewer started: on success shows okMessage (if any), on failure shows why. Returns undefined when
  * it failed. Buttons that should be disabled while it runs use <ActButton> (components/ui.tsx), which calls this.
@@ -72,7 +78,7 @@ export async function act<T>(fn: () => Promise<T>, okMessage?: string): Promise<
     if (okMessage) toast(okMessage)
     return result
   } catch (e) {
-    if (!(e instanceof ApiError && e.status === 401)) toast(e instanceof Error ? e.message : String(e), true)
+    if (!sessionLost(e)) toast(errorText(e), true)
     return undefined
   }
 }

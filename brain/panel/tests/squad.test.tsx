@@ -11,6 +11,7 @@ import { clearLog } from '@/lib/logstore'
 import { type SquadView, refreshSquad, squadStore, stopSquad } from '@/lib/squad'
 import { aboutBot, createStore } from '@/lib/store'
 import { Panel } from '@/shell/panel'
+import { FakeEventSource, refusal, submit, type } from './harness'
 
 const NOW = Date.now()
 const SQUAD: SquadView = {
@@ -25,31 +26,26 @@ const SQUAD: SquadView = {
 let squad: SquadView | null = SQUAD
 let calls: string[] = []
 let failing = ''
-const realFetch = globalThis.fetch
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-
-function fakeBrain(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+async function fakeBrain(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = String(input)
   calls.push(`${init?.method ?? 'GET'} ${url}`)
   const [, id, path = ''] = /^(?:\/bots\/([^/]+))?\/api([^?]*)/.exec(url) ?? []
   const name = SQUAD.members.find((m) => m.id === id)?.name ?? 'Alpha'
-  if (failing && url === failing) return Promise.resolve(json({ error: { code: 'x', message: 'no' } }, 503))
-  if (path === '/session') return Promise.resolve(json({ authenticated: true }))
-  if (path === '/squad') return Promise.resolve(json({ squad }))
-  if (path === '/status') return Promise.resolve(json({ time: Date.now(), agents: [{ agent: 'work', model: { state: 'idle' }, turn: null, pending: 0 }] }))
-  if (path === '/overview') return Promise.resolve(json({ time: Date.now(), bridge: { state: 'connected' }, bot: { name, status: { online: true } } }))
-  if (init?.method === 'POST') return Promise.resolve(json({ ok: true }))
-  return Promise.resolve(json({}))
+  if (failing && url === failing) return refusal(503, 'no')
+  if (path === '/session') return Response.json({ authenticated: true })
+  if (path === '/squad') return Response.json({ squad })
+  if (path === '/status') return Response.json({ time: Date.now(), agents: [{ agent: 'work', model: { state: 'idle' }, turn: null, pending: 0 }] })
+  if (path === '/overview') return Response.json({ time: Date.now(), bridge: { state: 'connected' }, bot: { name, status: { online: true } } })
+  if (init?.method === 'POST') return Response.json({ ok: true })
+  return Response.json({})
 }
 
 const streams: string[] = []
-class FakeEventSource {
-  static readonly CLOSED = 2
-  readyState = 0
+class RecordedEventSource extends FakeEventSource {
   constructor(url: string) {
+    super(url)
     streams.push(url)
   }
-  close(): void {}
 }
 
 const at = (address: string) => window.history.replaceState(null, '', address)
@@ -61,8 +57,8 @@ beforeEach(() => {
   failing = ''
   streams.length = 0
   localStorage.setItem('panel.lang', 'eng')
-  globalThis.fetch = fakeBrain as typeof fetch
-  ;(globalThis as { EventSource?: unknown }).EventSource = FakeEventSource
+  vi.stubGlobal('fetch', fakeBrain)
+  vi.stubGlobal('EventSource', RecordedEventSource)
 })
 
 afterEach(() => {
@@ -71,7 +67,6 @@ afterEach(() => {
   clearLog()
   showBot(null, '', 'replace')
   at('/')
-  globalThis.fetch = realFetch
   localStorage.clear()
   vi.unstubAllGlobals()
 })
@@ -192,9 +187,9 @@ describe('going from one bot to another', () => {
     void api('GET', '/squad').then(() => void (settled += ' squad'))
     void api('GET', '/overview', undefined, 'c-3').then(() => void (settled += ' named'))
     showBot('b-2', '#now')
-    answers['/api/overview']?.(json({ bot: { name: 'Alpha' } }))
-    answers['/api/squad']?.(json({ squad: null }))
-    answers['/bots/c-3/api/overview']?.(json({}))
+    answers['/api/overview']?.(Response.json({ bot: { name: 'Alpha' } }))
+    answers['/api/squad']?.(Response.json({ squad: null }))
+    answers['/bots/c-3/api/overview']?.(Response.json({}))
     await waitFor(() => assert.match(settled, /squad/))
     await new Promise((r) => setTimeout(r, 20))
     assert.equal(settled.trim().split(' ').sort().join(' '), 'named squad')
@@ -229,8 +224,8 @@ describe('the Squad page', () => {
     await waitFor(() => assert.ok(calls.includes('POST /bots/c-3/api/bot/spawn')))
     assert.equal((card('Delta').getByRole('button', { name: 'Take offline' }) as HTMLButtonElement).disabled, true)
     const order = screen.getByLabelText('An order for Alpha') as HTMLInputElement
-    fireEvent.change(order, { target: { value: 'get glass' } })
-    fireEvent.submit(order.form as HTMLFormElement)
+    type(order, 'get glass')
+    submit(order)
     await waitFor(() => assert.ok(calls.includes('POST /api/command')))
     await waitFor(() => assert.equal(order.value, ''))
     // From here a bot opens on "Now"

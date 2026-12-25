@@ -33,7 +33,7 @@ export function TodoCard() {
       <div className="card-head">
         <h3>
           {_('Todo list')}
-          <span className="muted count-note">
+          <span className="muted text-md font-medium">
             {pending.length > 0 ? ` ${_('{{open}} open · {{waiting}} waiting on someone', { open: c.open ?? 0, waiting: c.waiting ?? 0 })}` : ''}
           </span>
         </h3>
@@ -44,7 +44,7 @@ export function TodoCard() {
       {pending.length === 0 ? (
         <p className="muted">{_('Nothing to do on the todo list.')}</p>
       ) : (
-        <ul className="todo-list">
+        <ul className="todo-list max-h-90 overflow-y-auto">
           {pending.slice(0, TODO_SHOWN).map((i) => (
             <TodoRow key={i.id} item={i} compact />
           ))}
@@ -70,11 +70,11 @@ export function TodoCard() {
 /** Each kind of row's tag: its label (a key: show it with t(); empty for the row's own) and color. */
 const FEED_TAGS: Record<string, [string, string]> = {
   say: ['', 'say'],
-  heard: ['', 'heard'],
+  heard: ['', '[--tone:var(--accent)] [--tone-bg:var(--accent-bg)]'],
   step: [N_('Model'), 'model'],
   tool: ['', 'model'],
   run: ['', 'routine'],
-  relay: ['', 'relay'],
+  relay: ['', 'model'],
   error: [N_('Error'), 'bad'],
 }
 
@@ -102,27 +102,30 @@ export function Feed() {
       {rows.length === 0 ? (
         <Empty title={_('No activity yet')} hint={_('Say something to it, or call its name in the game.')} />
       ) : (
-        <ol className="feed">
+        <ol className="feed list-none m-0 p-0">
           {rows.map((r) => {
             const [key, tone] = Object.hasOwn(FEED_TAGS, r.kind) ? (FEED_TAGS[r.kind] ?? ['', '']) : ['', '']
             const label = key ? t(key) : ''
             const pending = r.pending && (r.kind !== 'tool' || (r.turn !== undefined && live.has(r.turn)))
             return (
-              <li key={r.key} className={`feed-row k-${r.kind}${r.isError ? ' is-error' : ''}${pending ? ' pending' : ''}`}>
+              <li
+                key={r.key}
+                className={`feed-row grid grid-cols-[auto_auto_minmax(0,1fr)] gap-2 items-baseline py-0.75 text-md k-${r.kind}${r.isError ? ' is-error' : ''}${pending ? ' pending' : ''}`}
+              >
                 <time className="time">{clock(r.time)}</time>
                 {r.kind === 'tool' ? (
                   <span className="feed-tool">{r.label}</span>
                 ) : (
                   <span
-                    className={`tag ${tone}${r.channel ? ` at-${r.channel}` : ''}`}
+                    className={`tag max-w-[11em] overflow-hidden text-ellipsis ${tone}${r.channel ? ` at-${r.channel}` : ''}`}
                     title={r.program ? _('The program said this for it; the model did not write it') : ''}
                   >
                     {r.program ? _('{{label}} · said by the program', { label: label || r.label }) : label || r.label}
                   </span>
                 )}
-                <span className="feed-text">
+                <span className="truncate text-muted in-[.feed-row.k-say]:text-text in-[.feed-row.k-heard]:text-text in-[.feed-row.is-error]:text-bad in-[.feed-row.pending]:text-warn">
                   {r.kind === 'tool' && r.args ? (
-                    <span className="feed-args">{`${describeArgs(r.argsFull ?? r.args, itemName) ?? r.args.slice(0, 48)} `}</span>
+                    <span className="text-text">{`${describeArgs(r.argsFull ?? r.args, itemName) ?? r.args.slice(0, 48)} `}</span>
                   ) : null}
                   {r.kind !== 'tool'
                     ? r.text
@@ -162,7 +165,7 @@ export function Say() {
   }
   return (
     <form
-      className="quick-say"
+      className="flex gap-2"
       onSubmit={(ev) => {
         ev.preventDefault()
         void send()

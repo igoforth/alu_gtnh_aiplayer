@@ -9,6 +9,7 @@ import { clearLog } from '@/lib/logstore'
 import { stopPolling } from '@/lib/data'
 import { Panel } from '@/shell/panel'
 import { panelCatalog } from './catalog'
+import { FakeEventSource, notFound, refusal, stubImage, submit, type } from './harness'
 
 interface Call {
   method: string
@@ -19,9 +20,8 @@ interface Call {
 let calls: Call[] = []
 let loggedIn = false
 let statusAnswers401 = false
-const realFetch = globalThis.fetch
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+const denied = () => refusal(401, 'no', 'unauthorized')
 
 const STATUS = {
   time: Date.now(),
@@ -53,42 +53,29 @@ let status: Record<string, unknown> = STATUS
 /** What /api/overview answers. */
 let overview: Record<string, unknown> = OVERVIEW
 
-function fakeBrain(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+async function fakeBrain(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = String(input)
-  if (url === '/locales/panel.zho.json') return Promise.resolve(json(panelCatalog('zho')))
+  if (url === '/locales/panel.zho.json') return Response.json(panelCatalog('zho'))
   const headers = new Headers(init?.headers)
   const path = url.replace(/^\/api/, '').split('?')[0] ?? ''
   calls.push({ method: init?.method ?? 'GET', path, lang: headers.get('x-panel-lang') })
-  if (path === '/session') return Promise.resolve(json({ authenticated: loggedIn, server: '测试服' }))
+  if (path === '/session') return Response.json({ authenticated: loggedIn, server: '测试服' })
   if (path === '/login') {
     const { password } = JSON.parse(String(init?.body)) as { password: string }
-    if (password !== 'right') return Promise.resolve(json({ error: { code: 'wrong_password', message: '口令不对' } }, 401))
+    if (password !== 'right') return refusal(401, '口令不对', 'wrong_password')
     loggedIn = true
-    return Promise.resolve(json({ ok: true }))
+    return Response.json({ ok: true })
   }
-  if (!loggedIn) return Promise.resolve(json({ error: { code: 'unauthorized', message: 'no' } }, 401))
-  if (path === '/status')
-    return Promise.resolve(statusAnswers401 ? json({ error: { code: 'unauthorized', message: 'no' } }, 401) : json({ ...status, time: Date.now() }))
-  if (path === '/overview') return Promise.resolve(json(overview))
-  if (path === '/live') return Promise.resolve(json({ online: true, name: 'Alu', dim: 0, block: { x: 1, y: 64, z: -3 }, health: 18, maxHealth: 20, food: 17 }))
-  if (path === '/todo') return Promise.resolve(json({ available: true, counts: { open: 2, waiting: 1, done: 0 }, items: [] }))
-  if (path === '/logout') {
-    loggedIn = false
-    return Promise.resolve(json({ ok: true }))
+  if (!loggedIn || (path === '/status' && statusAnswers401)) return denied()
+  if (path === '/logout') loggedIn = false
+  const answers: Record<string, unknown> = {
+    '/status': { ...status, time: Date.now() },
+    '/overview': overview,
+    '/live': { online: true, name: 'Alu', dim: 0, block: { x: 1, y: 64, z: -3 }, health: 18, maxHealth: 20, food: 17 },
+    '/todo': { available: true, counts: { open: 2, waiting: 1, done: 0 }, items: [] },
+    '/logout': { ok: true },
   }
-  return Promise.resolve(json({ error: { code: 'not_found', message: 'no' } }, 404))
-}
-
-class FakeEventSource {
-  static readonly CLOSED = 2
-  readyState = 0
-  onopen: (() => void) | null = null
-  onmessage: ((ev: MessageEvent) => void) | null = null
-  onerror: (() => void) | null = null
-  constructor(readonly url: string) {}
-  close(): void {
-    this.readyState = FakeEventSource.CLOSED
-  }
+  return answers[path] ? Response.json(answers[path]) : notFound()
 }
 
 beforeEach(() => {
@@ -98,14 +85,13 @@ beforeEach(() => {
   overview = OVERVIEW
   status = STATUS
   localStorage.setItem('panel.lang', 'zho')
-  globalThis.fetch = fakeBrain as typeof fetch
-  ;(globalThis as { EventSource?: unknown }).EventSource = FakeEventSource
+  vi.stubGlobal('fetch', fakeBrain)
+  vi.stubGlobal('EventSource', FakeEventSource)
 })
 
 afterEach(() => {
   stopPolling()
   clearLog()
-  globalThis.fetch = realFetch
   localStorage.clear()
   vi.unstubAllGlobals()
 })
@@ -120,13 +106,13 @@ describe('the shell in Chinese', () => {
     assert.equal(document.getElementById('login-env')?.textContent, '测试服')
     await waitFor(() => assert.equal(document.title, '测试服 · 登录 · AI 玩家'))
 
-    fireEvent.change(password, { target: { value: 'wrong' } })
-    fireEvent.submit(password.form as HTMLFormElement)
+    type(password, 'wrong')
+    submit(password)
     await waitFor(() => assert.equal(document.getElementById('login-error')?.textContent, '口令不对'))
     assert.equal(document.getElementById('login-error')?.hidden, false)
 
-    fireEvent.change(password, { target: { value: 'right' } })
-    fireEvent.submit(password.form as HTMLFormElement)
+    type(password, 'right')
+    submit(password)
     await screen.findByRole('navigation', { name: '页面' })
     for (const name of ['现在', '对话', '清单', '知识', '建造', '设置']) assert.ok(screen.getByRole('button', { name: new RegExp(`^${name}`) }), name)
     // The status area (the Now page names the lines too, in its fold)
@@ -159,17 +145,7 @@ describe('the shell in Chinese', () => {
 
   it("the player card's head is drawn from the bot's skin picture once the overview says it wears one", async () => {
     overview = { ...OVERVIEW, bot: { ...OVERVIEW.bot, skinPicture: 'a1' } }
-    const asked: string[] = []
-    vi.stubGlobal(
-      'Image',
-      class {
-        onload: (() => void) | null = null
-        onerror: (() => void) | null = null
-        set src(value: string) {
-          asked.push(value)
-        }
-      },
-    )
+    const asked = stubImage()
     loggedIn = true
     render(<Panel />)
     const card = await waitFor(() => {

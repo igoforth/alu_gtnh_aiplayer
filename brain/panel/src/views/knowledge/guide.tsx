@@ -10,10 +10,10 @@
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Empty, LoadError } from '@/components/ui'
 import { N_, _, currentLanguage, t, useTranslation } from '@/i18n'
-import { ApiError, api } from '@/lib/api'
+import { ApiError, api, errorText, sessionLost } from '@/lib/api'
 import { type Block, type Inline, linkTarget, parseBlocks, parseInline, plainText, slugOf } from '@/lib/markdown'
 import { aboutBot, createStore } from '@/lib/store'
-import { Loading, messageOf, sessionLost } from './common'
+import { Loading } from './common'
 
 interface GuideBook {
   book: string
@@ -184,7 +184,7 @@ async function loadBooks(): Promise<void> {
     if (data.available && !v.book) await chooseBook(v.page?.book ?? data.books.find((b) => b.book === 'gregtech')?.book ?? data.books[0]?.book)
     else render()
   } catch (e) {
-    if (!sessionLost(e)) fail(_('Could not load the guide: {{message}}', { message: messageOf(e) }), () => void loadBooks())
+    if (!sessionLost(e)) fail(_('Could not load the guide: {{message}}', { message: errorText(e) }), () => void loadBooks())
   }
 }
 
@@ -206,7 +206,7 @@ async function chooseBook(book: string | undefined): Promise<void> {
     }
     render()
   } catch (e) {
-    if (!sessionLost(e)) fail(_('Could not load the contents of this book: {{message}}', { message: messageOf(e) }), () => void chooseBook(book))
+    if (!sessionLost(e)) fail(_('Could not load the contents of this book: {{message}}', { message: errorText(e) }), () => void chooseBook(book))
   }
 }
 
@@ -238,7 +238,7 @@ async function openPage(path: string, english = currentLanguage() === 'eng'): Pr
       error:
         e instanceof ApiError && e.status === 404
           ? _('The guide has no such page ({{path}})', { path })
-          : _('Could not load this page: {{message}}', { message: messageOf(e) }),
+          : _('Could not load this page: {{message}}', { message: errorText(e) }),
     })
   }
   // Another page: go to the section asked for; without one, back to the top of the page if it has scrolled out of sight
@@ -288,7 +288,7 @@ async function search(q: string): Promise<void> {
     if (v.scope === 'book' && v.book) params.set('book', v.book)
     hold({ hits: await api<SearchAnswer>('GET', `/guide/search?${params}`) })
   } catch (e) {
-    if (!sessionLost(e)) hold({ hits: { q, matched: 0, hits: [], error: messageOf(e) } })
+    if (!sessionLost(e)) hold({ hits: { q, matched: 0, hits: [], error: errorText(e) } })
   }
   render()
 }
@@ -325,15 +325,21 @@ function inlineNode(n: Inline, page: GuidePage, key: number): ReactNode {
   }
   if (n.t === 'item') {
     return (
-      <span key={key} className="gid" title={_('Item id: {{id}}', { id: n.id })}>
+      <span
+        key={key}
+        className="gid font-mono text-[10.5px] leading-[normal] font-normal text-faint ml-0.5 whitespace-nowrap before:content-['['] after:content-[']']"
+        title={_('Item id: {{id}}', { id: n.id })}
+      >
         {n.id}
       </span>
     )
   }
   if (n.t === 'game') {
     return (
-      <span key={key} className="ggame">
-        <span className="ggame-kind">{n.kind ? _('{{kind}} in the game', { kind: n.kind }) : _('In the game here')}</span>
+      <span key={key} className="ggame [display:inline] py-0.25 px-1.5 border border-dashed border-line-strong rounded-[5px] bg-[#13171b] text-muted text-md">
+        <span className="ggame-kind text-faint text-xs mr-1.5 after:content-['：'] lang-en:after:content-[':_']">
+          {n.kind ? _('{{kind}} in the game', { kind: n.kind }) : _('In the game here')}
+        </span>
         {inlineNodes(n.c, page)}
       </span>
     )
@@ -352,7 +358,7 @@ function inlineNode(n: Inline, page: GuidePage, key: number): ReactNode {
           title={_('{{url}} (opens in a new tab; an external site)', { url: target.url })}
         >
           {inner}
-          <span className="faint">{' ↗'}</span>
+          <span className="text-faint">{' ↗'}</span>
         </a>
       )
     }
@@ -415,7 +421,11 @@ function blockNode(b: Block, page: GuidePage, key: number): ReactNode {
       const [label, tone] = (b.alert && ALERTS[b.alert]) || []
       return (
         <blockquote key={key} className={tone ? `galert ${tone}` : ''}>
-          {label ? <p className="galert-title">{t(label)}</p> : null}
+          {label ? (
+            <p className="galert-title font-bold text-md mt-1 in-[.galert.note]:text-accent in-[.galert.tip]:text-ok in-[.galert.important]:text-model in-[.galert.warning]:text-warn in-[.galert.caution]:text-bad">
+              {t(label)}
+            </p>
+          ) : null}
           {blockNodes(b.blocks, page)}
         </blockquote>
       )
@@ -423,7 +433,7 @@ function blockNode(b: Block, page: GuidePage, key: number): ReactNode {
     case 'table': {
       const align = (n: number) => (b.align[n] ? { textAlign: b.align[n] } : undefined)
       return (
-        <div key={key} className="gtable">
+        <div key={key} className="gtable overflow-x-auto my-2.5">
           <table>
             <thead>
               <tr>
@@ -454,7 +464,7 @@ function blockNode(b: Block, page: GuidePage, key: number): ReactNode {
     }
     case 'details':
       return (
-        <details key={key} className="fold gdetails">
+        <details key={key} className="fold gdetails my-2.5 py-1 px-2.5 border border-line rounded-md">
           <summary>{inlineText(b.summary || _('Expand'), page)}</summary>
           {blockNodes(b.blocks, page)}
         </details>
@@ -480,17 +490,17 @@ function HitList({ v, hits }: { v: GuideView; hits: SearchAnswer }) {
             ? _('Found 1 page.')
             : _('Found {{matched}} pages.', { matched: hits.matched })}
       </p>
-      <ul className="picks guide-hits" aria-label={_('Pages found')}>
+      <ul className="picks max-h-[calc(100vh_-_280px)] phone:max-h-60" aria-label={_('Pages found')}>
         {hits.hits.map((hit) => (
           <li key={hit.path}>
             <a className="pick" href={guideHash(hit.path)} aria-current={hit.path === v.path ? 'true' : 'false'}>
-              <span className="pick-title">
+              <span className="flex gap-2 items-baseline flex-wrap wrap-anywhere">
                 <span>{hit.title}</span>
                 {hit.lang === 'en_us' ? <Badge text={_('English')} /> : null}
                 <span className="muted small">{_('Matched in {{where}}', { where: why[hit.score] ?? why[1] })}</span>
               </span>
-              {hit.snippet ? <span className="pick-sub">{plainText(hit.snippet)}</span> : null}
-              {v.scope === 'all' ? <span className="pick-sub mono">{hit.book}</span> : null}
+              {hit.snippet ? <span className="line-clamp-2 text-xs text-muted">{plainText(hit.snippet)}</span> : null}
+              {v.scope === 'all' ? <span className="line-clamp-2 text-xs text-muted mono">{hit.book}</span> : null}
             </a>
           </li>
         ))}
@@ -519,13 +529,17 @@ function Tree({ v, books }: { v: GuideView; books: BooksAnswer }) {
     render({ open })
   }
   const branch = (key: string, depth: number): ReactNode => (
-    <ul className={depth === 0 ? 'gtree' : 'gtree-sub'} role={depth === 0 ? 'tree' : 'group'} aria-label={depth === 0 ? _('Contents') : undefined}>
+    <ul
+      className={depth === 0 ? 'list-none m-0 p-0' : 'list-none m-0 p-0 pl-3.5 border-l border-l-line ml-2'}
+      role={depth === 0 ? 'tree' : 'group'}
+      aria-label={depth === 0 ? _('Contents') : undefined}
+    >
       {(children.get(key) ?? []).map((p) => {
         const kids = children.get(p.path) ?? []
         const open = v.open.has(p.path)
         return (
           <li key={p.path} role="treeitem" aria-expanded={kids.length > 0 ? (open ? 'true' : 'false') : undefined}>
-            <div className="gnode">
+            <div className="gnode flex items-baseline gap-1 py-0.25">
               {kids.length > 0 ? (
                 <button
                   type="button"
@@ -543,11 +557,11 @@ function Tree({ v, books }: { v: GuideView; books: BooksAnswer }) {
                 {p.title}
               </a>
               {p.lang === 'en_us' ? (
-                <span className="glang" title={_('This page is only in English')}>
+                <span className="text-[10.5px] text-warn border border-[#5a4619] rounded-[3px] px-0.75 ml-1" title={_('This page is only in English')}>
                   {_('EN')}
                 </span>
               ) : null}
-              {kids.length > 0 ? <span className="gcount">{String(kids.length)}</span> : null}
+              {kids.length > 0 ? <span className="text-[11px] text-faint">{String(kids.length)}</span> : null}
             </div>
             {kids.length > 0 && open ? branch(p.path, depth + 1) : null}
           </li>
@@ -556,7 +570,10 @@ function Tree({ v, books }: { v: GuideView; books: BooksAnswer }) {
     </ul>
   )
   return (
-    <nav className="gtree-wrap" aria-label={_('Contents of {{book}}', { book: books.books.find((b) => b.book === v.book)?.title ?? '' })}>
+    <nav
+      className="max-h-[calc(100vh_-_250px)] overflow-y-auto pr-1 phone:max-h-65 phone:border phone:border-line phone:rounded-md phone:p-1"
+      aria-label={_('Contents of {{book}}', { book: books.books.find((b) => b.book === v.book)?.title ?? '' })}
+    >
       {branch('', 0)}
     </nav>
   )
@@ -588,7 +605,7 @@ function SearchBox({ query }: { query: string }) {
 function SideColumn({ v, books }: { v: GuideView; books: BooksAnswer }) {
   const { _ } = useTranslation()
   return (
-    <div className="guide-side">
+    <div className="guide-side flex flex-col gap-2 sticky top-0 min-w-0 phone:static">
       {/* Keyed by the book shown: the choice stays on the picked book while its contents load, and follows a page opened in another book */}
       <select
         key={v.book ?? ''}
@@ -609,7 +626,7 @@ function SideColumn({ v, books }: { v: GuideView; books: BooksAnswer }) {
           </option>
         ))}
       </select>
-      <div className="row guide-search">
+      <div className="row guide-search flex-nowrap">
         <SearchBox query={v.query} />
         <select
           aria-label={_('Where to search')}
@@ -642,13 +659,13 @@ function Article({ v, page }: { v: GuideView; page: GuidePage }) {
   const items = page.items ?? []
   const children = page.children ?? []
   return (
-    <article className="card detail guide-page" aria-label={page.title}>
+    <article className="card detail guide-page pt-4.5 pb-5.5 px-5.5" aria-label={page.title}>
       {crumbs.length > 0 ? (
-        <nav className="gcrumbs" aria-label={_('Position in the contents')}>
+        <nav className="text-sm mb-1" aria-label={_('Position in the contents')}>
           {crumbs.map((c) => (
             <Fragment key={c.path}>
               <a href={guideHash(c.path)}>{c.title}</a>
-              <span className="faint">{' › '}</span>
+              <span className="text-faint">{' › '}</span>
             </Fragment>
           ))}
         </nav>
@@ -671,7 +688,7 @@ function Article({ v, page }: { v: GuideView; page: GuidePage }) {
       </div>
       <p className="hint mono">{[page.path, page.author ? _('by {{author}}', { author: page.author }) : '', page.date ?? ''].filter(Boolean).join(' · ')}</p>
       {items.length > 0 ? (
-        <p className="gitems">
+        <p className="gitems flex flex-wrap gap-1 items-center">
           <span className="muted">{_('This page covers: ')}</span>
           {items.slice(0, 24).map((it, n) => (
             <span
@@ -687,24 +704,24 @@ function Article({ v, page }: { v: GuideView; page: GuidePage }) {
         </p>
       ) : null}
       {sections.length >= 3 ? (
-        <nav className="gtoc" aria-label={_('Sections of this page')}>
+        <nav className="flex flex-wrap gap-x-3 gap-y-1 py-1.5 px-2.5 mt-2 mb-1 border border-line rounded-md text-md" aria-label={_('Sections of this page')}>
           {sections.map((s, n) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: the sections of a page, in its order; two may share a title
-            <a key={n} href={guideHash(page.path, slugOf(s.title))} className={s.level > 1 ? 'sub' : ''}>
+            <a key={n} href={guideHash(page.path, slugOf(s.title))} className={s.level > 1 ? 'sub text-sm text-[#9fc2ff]' : ''}>
               {s.title}
             </a>
           ))}
         </nav>
       ) : null}
-      <div className="gbody">{blockNodes(blocks, page)}</div>
+      <div className="gbody text-[14.5px] leading-[1.75] max-w-205">{blockNodes(blocks, page)}</div>
       {children.length > 0 ? (
-        <div className="gkids">
+        <div className="gkids mt-4.5 pt-2.5 border-t border-t-line">
           <h3>{_('Subpages')}</h3>
           <ul className="plain">
             {children.map((c) => (
               <li key={c.path}>
                 <a href={guideHash(c.path)}>{c.title}</a>
-                {c.lang === 'en_us' ? <span className="glang">{_('EN')}</span> : null}
+                {c.lang === 'en_us' ? <span className="text-[10.5px] text-warn border border-[#5a4619] rounded-[3px] px-0.75 ml-1">{_('EN')}</span> : null}
               </li>
             ))}
           </ul>
@@ -718,14 +735,14 @@ function PageColumn({ v }: { v: GuideView }) {
   const { _ } = useTranslation()
   if (v.error) {
     return (
-      <div className="card detail guide-page">
+      <div className="card detail guide-page pt-4.5 pb-5.5 px-5.5">
         <Empty title={v.error} hint={_('Click a page in the contents on the left.')} />
       </div>
     )
   }
   if (!v.page) {
     return (
-      <div className="card detail guide-page">
+      <div className="card detail guide-page pt-4.5 pb-5.5 px-5.5">
         <Empty title={_('Click a page in the contents on the left')} hint="" />
       </div>
     )

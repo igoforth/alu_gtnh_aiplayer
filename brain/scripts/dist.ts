@@ -60,7 +60,7 @@ const PLANNER_FILES = [
 export const AGENT_SDK = '@anthropic-ai/claude-agent-sdk'
 const NPM_REGISTRY = 'https://registry.npmjs.org'
 /** What the panel's static export has bundled in, for the notices. */
-const PANEL_BUNDLED = ['next', 'react', 'react-dom', 'i18next', 'react-i18next']
+const PANEL_BUNDLED = ['next', 'react', 'react-dom', 'i18next', 'react-i18next', 'rambda']
 
 export type { AddonPackage, AddonPlatform, Addons } from '../src/llm/addon.ts'
 

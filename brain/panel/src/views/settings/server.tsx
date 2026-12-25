@@ -4,16 +4,13 @@
 // and whichever bot of the squad reads it. For now the time zone of the clock the bots read; empty is the zone of the
 // machine the brain runs on.
 
-import type { SubmitEvent } from 'react'
+import { FormCard } from '@/components/form'
 import { Field } from '@/components/ui'
 import { useTranslation } from '@/i18n'
 import { useClock } from '@/lib/clock'
 import { serverNow } from '@/lib/data'
-import { botStore, saveBot } from './bot'
-import { dropDraft, useBusy, useDraft } from './forms'
+import { useBotForm } from './bot'
 import type { ServerSettings } from './types'
-
-const DRAFT = 'bot-server'
 
 let listed: string[] | undefined
 /** The zones this browser lists, to choose from under the field. The brain decides what it takes. */
@@ -60,21 +57,11 @@ export function zoneClock(zone: string, now: number): string | undefined {
 export function ServerCard({ name, server }: { name: string; server: ServerSettings }) {
   const { _ } = useTranslation()
   useClock()
-  const [v, edit] = useDraft(DRAFT, { timezone: server.timezone })
-  const [saving, run] = useBusy()
-  const submit = async (ev: SubmitEvent) => {
-    ev.preventDefault()
-    const saved = await run(() => saveBot({ server: { timezone: v.timezone.trim() } }), _('Saved; it reads the new clock from the next turn'))
-    if (saved) {
-      botStore.set(saved)
-      dropDraft(DRAFT)
-    }
-  }
+  const { v, edit, saving, save } = useBotForm('bot-server', { timezone: server.timezone }, _('Saved; it reads the new clock from the next turn'))
   const zone = v.timezone.trim()
   const clock = zoneClock(zone || server.hostTimezone, serverNow())
   return (
-    <form className="card" onSubmit={(ev) => void submit(ev)}>
-      <h2>{_('This server')}</h2>
+    <FormCard title={_('This server')} busy={saving} onSubmit={(ev) => save(ev, { server: { timezone: zone } })}>
       <p className="muted">{_('Kept once for the whole game server: every world it loads has the same, and the bots of a squad all read the same.')}</p>
       <div className="fields">
         <Field
@@ -110,11 +97,6 @@ export function ServerCard({ name, server }: { name: string; server: ServerSetti
             : _("The host's clock shows {{time}} now.", { time: clock })
           : _('This browser knows no time zone named {{zone}}.', { zone })}
       </p>
-      <div className="row">
-        <button type="submit" className="primary" disabled={saving}>
-          {_('Save')}
-        </button>
-      </div>
-    </form>
+    </FormCard>
   )
 }

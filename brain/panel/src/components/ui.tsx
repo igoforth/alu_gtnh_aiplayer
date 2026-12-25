@@ -22,7 +22,7 @@ export function Badge({ text, tone = '', title }: { text: ReactNode; tone?: stri
 /** A key-value list; falsy pairs are left out. */
 export function Kv({ pairs }: { pairs: (readonly [ReactNode, ReactNode] | null | undefined | false)[] }) {
   return (
-    <dl className="kv">
+    <dl className="kv grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 gap-y-0.75 m-0">
       {pairs.map((pair, n) =>
         pair ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: the pairs are a fixed list in the order written
@@ -36,10 +36,24 @@ export function Kv({ pairs }: { pairs: (readonly [ReactNode, ReactNode] | null |
   )
 }
 
-/** A form field: its label (for the control with id `htmlFor`), the control, and a hint under it. */
-export function Field({ label, htmlFor, hint, children }: { label: ReactNode; htmlFor: string; hint?: ReactNode; children: ReactNode }) {
+/** A form field: its label (for the control with id `htmlFor`), the control, and a hint under it. `wide` takes the whole width of the fields. */
+export function Field({
+  label,
+  htmlFor,
+  hint,
+  wide,
+  hidden,
+  children,
+}: {
+  label: ReactNode
+  htmlFor: string
+  hint?: ReactNode
+  wide?: boolean | undefined
+  hidden?: boolean | undefined
+  children: ReactNode
+}) {
   return (
-    <div className="field">
+    <div className={wide ? 'field-wide' : 'field'} hidden={hidden}>
       <label htmlFor={htmlFor}>{label}</label>
       {children}
       {hint ? <p className="hint">{hint}</p> : null}
@@ -51,7 +65,7 @@ export function Field({ label, htmlFor, hint, children }: { label: ReactNode; ht
 export function Empty({ title, hint }: { title: ReactNode; hint?: ReactNode }) {
   return (
     <div className="empty">
-      <p className="empty-title">{title}</p>
+      <p className="font-semibold mt-0 mb-1 in-[.empty.bad]:text-bad">{title}</p>
       {hint ? <p className="hint">{hint}</p> : null}
     </div>
   )
@@ -62,7 +76,7 @@ export function LoadError({ message, retry }: { message: ReactNode; retry?: (() 
   const { _ } = useTranslation()
   return (
     <div className="empty bad">
-      <p className="empty-title">{message}</p>
+      <p className="font-semibold mt-0 mb-1 in-[.empty.bad]:text-bad">{message}</p>
       {retry ? (
         <button type="button" className="small" onClick={retry}>
           {_('Retry')}
@@ -104,7 +118,7 @@ export function Segmented<T extends string>({
   label?: string
 }) {
   return (
-    <div className="segmented" role="radiogroup" aria-label={label}>
+    <div className="segmented inline-flex border border-line-strong rounded-[7px] overflow-hidden" role="radiogroup" aria-label={label}>
       {options.map((opt) => (
         <button
           key={opt.value}
@@ -123,24 +137,60 @@ export function Segmented<T extends string>({
   )
 }
 
-export interface SubTab {
+interface SubTab {
   id: string
   label: ReactNode
-  count?: number | undefined
 }
 
-/** The second row of tabs inside a page (Knowledge, Build, Settings). */
-export function SubTabs({ tabs, current, onPick }: { tabs: SubTab[]; current: string; onPick: (id: string) => void }) {
+function SubTabs({ tabs, current, onPick }: { tabs: SubTab[]; current: string; onPick: (id: string) => void }) {
   return (
-    <div className="subtabs" role="tablist">
+    <div className="subtabs flex gap-1 border-b border-b-line mb-4 overflow-x-auto" role="tablist">
       {tabs.map((tab) => (
         <button key={tab.id} type="button" role="tab" aria-selected={tab.id === current ? 'true' : 'false'} data-id={tab.id} onClick={() => onPick(tab.id)}>
           {tab.label}
-          {tab.count ? <span className="count">{String(tab.count)}</span> : null}
         </button>
       ))}
     </div>
   )
+}
+
+interface TabbedPageProps<T extends string> {
+  /** The page's name in the address. */
+  name: string
+  title: string
+  tabs: { id: T; label: ReactNode }[]
+  current: T
+  /** What is in a tab's box; the boxes of the other tabs are hidden. */
+  pane: (id: T) => ReactNode
+}
+
+/** A page with a second row of tabs inside (Knowledge, Build, Settings). */
+export function TabbedPage<T extends string>({ name, title, tabs, current, pane }: TabbedPageProps<T>) {
+  return (
+    <section id={`page-${name}`} className="page" aria-label={title}>
+      <h1 className="page-title">{title}</h1>
+      <SubTabs
+        tabs={tabs}
+        current={current}
+        onPick={(id) => {
+          location.hash = `#${name}/${id}`
+        }}
+      />
+      {tabs.map((tab) => (
+        <div key={tab.id} data-tab={tab.id} hidden={tab.id !== current}>
+          {pane(tab.id)}
+        </div>
+      ))}
+    </section>
+  )
+}
+
+/** The tabs shown so far, this one included: a pane is drawn the first time it is shown and kept after that. */
+export function useShownTabs<T extends string>(current: T): ReadonlySet<T> {
+  const [shown, setShown] = useState<ReadonlySet<T>>(() => new Set([current]))
+  // Updated while rendering: the tab asked for is drawn in the same pass
+  if (!shown.has(current)) setShown(new Set([...shown, current]))
+  return shown
 }
 
 type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'type'>

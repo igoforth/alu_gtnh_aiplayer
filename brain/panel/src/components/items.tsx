@@ -102,6 +102,13 @@ const amountText = (n: number): string => (n === 1 ? _('1 item') : _('{{n}} item
 
 // ── Icons ──
 
+/** The nth picture of a sheet of them, each drawn `size` pixels wide. */
+const tile = (url: string | undefined, { columns, rows }: { columns: number; rows: number }, n: number, size: number): CSSProperties => ({
+  backgroundImage: `url("${url}")`,
+  backgroundSize: `${columns * size}px ${rows * size}px`,
+  backgroundPosition: `-${(n % columns) * size}px -${Math.floor(n / columns) * size}px`,
+})
+
 /** An item's icon; with no picture sheet (or no picture in it), a colored square with the name's first letter. */
 export function ItemIcon({ item, looks, size = ICON }: { item: Pick<ItemView, 'name' | 'en' | 'look'>; looks: Looks | null | undefined; size?: number }) {
   const look = item.look ?? {}
@@ -110,21 +117,11 @@ export function ItemIcon({ item, looks, size = ICON }: { item: Pick<ItemView, 'n
   const textures = looks?.textures
   if (typeof look.icon === 'number' && icons) {
     const perSheet = icons.columns * icons.rows
-    const sheet = Math.floor(look.icon / perSheet)
-    const cell = look.icon % perSheet
-    Object.assign(style, {
-      backgroundImage: `url("${icons.sheets[sheet]}")`,
-      backgroundSize: `${icons.columns * size}px ${icons.rows * size}px`,
-      backgroundPosition: `-${(cell % icons.columns) * size}px -${Math.floor(cell / icons.columns) * size}px`,
-    })
+    Object.assign(style, tile(icons.sheets[Math.floor(look.icon / perSheet)], icons, look.icon % perSheet, size))
     return <span className="icon sprite" aria-hidden="true" style={style} />
   }
   if (typeof look.tex === 'number' && textures) {
-    Object.assign(style, {
-      backgroundImage: `url("${textures.url}")`,
-      backgroundSize: `${textures.columns * size}px ${textures.rows * size}px`,
-      backgroundPosition: `-${(look.tex % textures.columns) * size}px -${Math.floor(look.tex / textures.columns) * size}px`,
-    })
+    Object.assign(style, tile(textures.url, textures, look.tex, size))
     // Grey textures (grass, leaves) are tinted: multiplied with the background color
     if (look.tint) Object.assign(style, { backgroundColor: `rgb(${look.tint.join(',')})`, backgroundBlendMode: 'multiply' })
     return <span className="icon sprite block" aria-hidden="true" style={style} />
@@ -154,7 +151,7 @@ const hideTip = (): void => tipStore.set(null)
 function TipLines({ slot }: { slot: SlotView }) {
   const { _ } = useTranslation()
   const item = slot.item
-  if (!item) return <div className="tip-dim">{slot.label ?? _('Empty slot')}</div>
+  if (!item) return <div className="text-[#a8a8a8] text-xs">{slot.label ?? _('Empty slot')}</div>
   // The name in the panel's language first, the other one under it
   const [first, second] = currentLanguage() === 'eng' && item.en ? [item.en, item.name] : [item.name, item.en]
   const facts = [amountText(item.count)]
@@ -164,11 +161,11 @@ function TipLines({ slot }: { slot: SlotView }) {
   if (slot.ghost) facts.push(_('Display only; nothing is really in it'))
   return (
     <>
-      <div className="tip-name">{first}</div>
-      {second ? <div className="tip-dim">{second}</div> : null}
-      <div className="tip-id">{`${item.id}${item.meta ? ` / ${item.meta}` : ''}`}</div>
-      <div className="tip-dim">{facts.join(' · ')}</div>
-      {item.look?.known === false ? <div className="tip-dim">{_('No icon for it; the colored square only tells it apart')}</div> : null}
+      <div className="font-semibold">{first}</div>
+      {second ? <div className="text-[#a8a8a8] text-xs">{second}</div> : null}
+      <div className="text-[#7c7c8a] font-mono text-2xs leading-[normal] font-normal wrap-anywhere">{`${item.id}${item.meta ? ` / ${item.meta}` : ''}`}</div>
+      <div className="text-[#a8a8a8] text-xs">{facts.join(' · ')}</div>
+      {item.look?.known === false ? <div className="text-[#a8a8a8] text-xs">{_('No icon for it; the colored square only tells it apart')}</div> : null}
     </>
   )
 }
@@ -196,7 +193,12 @@ export function ItemTip() {
   // A tooltip left showing when the slots go away (the page is left, it goes offline) is hidden for next time
   useEffect(() => () => hideTip(), [])
   return createPortal(
-    <div ref={ref} className="mc-tip" role="tooltip" hidden={!tip}>
+    <div
+      ref={ref}
+      className="mc-tip fixed z-50 max-w-80 py-1.25 px-2 [background:rgba(16,0,16,0.95)] border-2 border-[#2d0a63] [box-shadow:0_0_0_2px_rgba(16,0,16,0.95)] rounded-[2px] text-white text-md leading-[1.45] pointer-events-none"
+      role="tooltip"
+      hidden={!tip}
+    >
       {tip ? <TipLines slot={tip.slot} /> : null}
     </div>,
     document.body,
@@ -236,7 +238,7 @@ export function Slot({
         <ItemIcon item={item} looks={looks} />
         {item.count !== 1 ? <span className="count">{countText(item.count)}</span> : null}
         {typeof item.durability === 'number' && item.durability < 0.999 ? (
-          <span className="dura">
+          <span className="dura absolute left-1 right-1 bottom-0.75 h-1 bg-black pointer-events-none">
             <span
               style={{ width: `${Math.max(4, Math.round(item.durability * 100))}%`, backgroundColor: `hsl(${Math.round(item.durability * 120)}, 90%, 45%)` }}
             />
@@ -245,7 +247,7 @@ export function Slot({
       </>
     )
   } else if (slot.mark) {
-    inside = <span className="mark">{slot.mark}</span>
+    inside = <span className="mark absolute inset-0 grid place-items-center text-[15px] text-[#6f6f6f]">{slot.mark}</span>
   }
   return (
     <button
@@ -359,7 +361,7 @@ export function InventoryPanel({ live, onPick }: { live: InventoryView; onPick?:
     if (s.slot !== undefined) onPick?.({ where: 'inv', slot: s.slot }, s)
   }
   return (
-    <div className="mc-panel inventory">
+    <div className="w-88 max-w-full pt-2.5 pb-3 px-3 bg-[#c6c6c6] text-[#3f3f3f] border-2 border-black rounded-[3px] [box-shadow:inset_2px_2px_0_#fff,inset_-2px_-2px_0_#555] inventory">
       <div className="mc-title">
         <span>{_('Inventory')}</span>
         <span className="mc-note">
@@ -372,7 +374,7 @@ export function InventoryPanel({ live, onPick }: { live: InventoryView; onPick?:
               : _('{{n}} slots used', { n: used })}
         </span>
       </div>
-      <div className="inv-top">
+      <div className="flex items-center gap-3.5 mb-2 mx-0.5">
         <SlotGrid
           className="slots armor"
           label={_('Armor')}
@@ -392,9 +394,9 @@ export function InventoryPanel({ live, onPick }: { live: InventoryView; onPick?:
             onPick={(s, n) => onPick?.({ where: 'worn', index: n }, s)}
           />
         ) : null}
-        <div className="inv-held">
+        <div className="inv-held flex flex-col min-w-0">
           <span className="mc-note">{_('Holding')}</span>
-          <span className="inv-held-name">{held ? shownName(held) : _('Empty hand')}</span>
+          <span className="inv-held-name truncate font-semibold">{held ? shownName(held) : _('Empty hand')}</span>
         </div>
       </div>
       <SlotGrid className="slots grid9" label={_('Backpack')} columns={9} slots={range(9, 36)} looks={looks} onPick={pickSlot} />
@@ -436,12 +438,12 @@ const compactNumber = (n: unknown): string => (typeof n === 'number' ? n.toLocal
 function ControlRow({ c, looks }: { c: ScreenControl; looks: Looks | null | undefined }) {
   const { _ } = useTranslation()
   const name = (
-    <span className="ctl-name" title={c.key}>
+    <span className="truncate font-mono text-xs min-w-0" title={c.key}>
       {c.name}
     </span>
   )
   const lock = c.readOnly ? (
-    <span className="ctl-note" title={_('Display only; players cannot change it')}>
+    <span className="flex-none text-[11px] text-[#5a5a5a]" title={_('Display only; players cannot change it')}>
       {_('Read-only')}
     </span>
   ) : null
@@ -449,7 +451,11 @@ function ControlRow({ c, looks }: { c: ScreenControl; looks: Looks | null | unde
     const on = c.value === true
     return (
       <div className={`ctl switch${on ? ' on' : ''}`}>
-        <span className="ctl-light" role="img" aria-label={on ? _('Switched on') : _('Switched off')} />
+        <span
+          className="size-3 flex-none bg-[#5b1f1f] [box-shadow:inset_2px_2px_0_#373737,inset_-2px_-2px_0_#fff] in-[.ctl.switch.on]:bg-[#3fbf4a]"
+          role="img"
+          aria-label={on ? _('Switched on') : _('Switched off')}
+        />
         {name}
         <span className="ctl-value">{on ? _('On') : _('Off')}</span>
         {lock}
@@ -474,8 +480,12 @@ function ControlRow({ c, looks }: { c: ScreenControl; looks: Looks | null | unde
       <div className="ctl fluid" title={`${c.key}${f.id ? `\n${f.id}` : ''}`}>
         <span className="ctl-kind">{_('Fluid slot')}</span>
         {has && f.look ? <ItemIcon item={{ name: f.name ?? '', look: f.look }} looks={looks} size={16} /> : null}
-        <span className="ctl-fluid">{has ? (f.name ?? f.id) : _('Empty')}</span>
-        <span className="ctl-tank" role="img" aria-label={has ? _('{{percent}}% full', { percent: Math.round(ratio * 100) }) : _('Empty')}>
+        <span className="ctl-fluid truncate font-semibold min-w-0">{has ? (f.name ?? f.id) : _('Empty')}</span>
+        <span
+          className="ctl-tank flex-[1_1_40px] min-w-7.5 max-w-22.5 h-2.5 bg-[#8b8b8b] [box-shadow:inset_2px_2px_0_#373737,inset_-2px_-2px_0_#fff] p-0.5"
+          role="img"
+          aria-label={has ? _('{{percent}}% full', { percent: Math.round(ratio * 100) }) : _('Empty')}
+        >
           <span style={{ width: `${Math.round(ratio * 100)}%` }} />
         </span>
         <span className="ctl-value">
@@ -485,7 +495,7 @@ function ControlRow({ c, looks }: { c: ScreenControl; looks: Looks | null | unde
               ? _('Holds {{amount}} mB', { amount: compactNumber(f.capacity) })
               : ''}
         </span>
-        {ways ? <span className="ctl-note">{ways}</span> : null}
+        {ways ? <span className="flex-none text-[11px] text-[#5a5a5a]">{ways}</span> : null}
       </div>
     )
   }
@@ -535,7 +545,7 @@ function ControlsBlock({ screen, looks }: { screen: ScreenView; looks: Looks | n
   }
   const total = screen.controlsTotal ?? controls.length
   return (
-    <div className="ctls" role="group" aria-label={_('Controls on the interface')}>
+    <div className="mt-2.5 pt-2 border-t-2 border-t-[#8b8b8b]" role="group" aria-label={_('Controls on the interface')}>
       <div className="mc-title">
         <span>{_('Besides the slots')}</span>
         <span className="mc-note">
@@ -554,7 +564,7 @@ function ControlsBlock({ screen, looks }: { screen: ScreenView; looks: Looks | n
 function ControlGroup({ panel, list, looks }: { panel: string; list: ScreenControl[]; looks: Looks | null | undefined }) {
   return (
     <>
-      {panel ? <div className="ctl-panel">{panel}</div> : null}
+      {panel ? <div className="font-mono text-[11px] leading-[normal] font-normal text-[#555] mt-1.5 mb-0.5 wrap-anywhere">{panel}</div> : null}
       {list.map((c, n) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the controls come in the screen's own order; keys can repeat
         <ControlRow key={n} c={c} looks={looks} />
@@ -577,14 +587,14 @@ export function ScreenPanel({
   const theirs = (screen.slots ?? []).filter((s) => !s.own)
   const filled = theirs.filter((s) => s.item).length
   return (
-    <div className="mc-panel screen">
+    <div className="w-88 max-w-full pt-2.5 pb-3 px-3 bg-[#c6c6c6] text-[#3f3f3f] border-2 border-black rounded-[3px] [box-shadow:inset_2px_2px_0_#fff,inset_-2px_-2px_0_#555] screen">
       <div className="mc-title">
         <span>{_('Open interface: {{title}}', { title: screenTitle(screen.name) })}</span>
         <span className="mc-note">
           {theirs.length === 1 ? _('1 slot, {{filled}} filled', { filled }) : _('{{slots}} slots, {{filled}} filled', { slots: theirs.length, filled })}
         </span>
       </div>
-      <p className="mc-note mc-sub">
+      <p className="mc-note -mt-1 mb-1.5">
         {theirs.some((s) => s.takesNothing)
           ? _('In slot number order, not their positions in the game. The light ones are output slots.')
           : _('In slot number order, not their positions in the game.')}
@@ -646,7 +656,7 @@ async function askTooltip(key: string): Promise<void> {
     tooltipStore.set((s) => ({ ...s, available: res.available === false ? false : s.available, table: new Map(s.table).set(key, res.tooltips?.[key] ?? null) }))
   } catch {
     // This brain has no such endpoint, or could not be reached just now: show nothing
-    tooltipStore.set((s) => ({ ...s, available: false }))
+    tooltipStore.patch({ available: false })
   } finally {
     asking.delete(key)
   }
@@ -664,17 +674,17 @@ function TooltipBox({ item }: { item: ItemView }) {
   useEffect(() => {
     if (!tooltipStore.get().table.has(key) && tooltipStore.get().available) void askTooltip(key)
   }, [key])
-  if (!available) return <div className="mc-tt-box" />
+  if (!available) return <div className="mt-1.5" />
   if (tt === undefined) {
     return (
-      <div className="mc-tt-box">
+      <div className="mt-1.5">
         <p className="hint">{_('Loading its tooltip…')}</p>
       </div>
     )
   }
   if (tt === null) {
     return (
-      <div className="mc-tt-box">
+      <div className="mt-1.5">
         <p className="hint">{_('In the game there is nothing under its name.')}</p>
       </div>
     )
@@ -683,27 +693,24 @@ function TooltipBox({ item }: { item: ItemView }) {
   const screen = have.some(([k]) => k === lastScreen) ? lastScreen : 'tip'
   const lines = tt[screen] ?? []
   return (
-    <div className="mc-tt-box">
+    <div className="mt-1.5">
       {have.length > 1 ? (
-        <div className="mc-tt-tabs" role="tablist" aria-label={_('Which key is held')}>
+        <div className="mc-tt-tabs flex gap-1 mb-1" role="tablist" aria-label={_('Which key is held')}>
           {have.map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              className="small"
-              aria-selected={k === screen}
-              onClick={() => tooltipStore.set((s) => ({ ...s, screen: k }))}
-            >
+            <button key={k} type="button" role="tab" className="small" aria-selected={k === screen} onClick={() => tooltipStore.patch({ screen: k })}>
               {t(label)}
             </button>
           ))}
         </div>
       ) : null}
-      <div className="mc-tt" role="tabpanel" aria-label={_('Tooltip: {{screen}}', { screen: t(SCREENS.find(([k]) => k === screen)?.[1] ?? '') })}>
-        <div className="mc-tt-name">{shownName(item)}</div>
+      <div
+        className="mc-tt py-1.5 px-2.25 [background:rgba(16,0,16,0.94)] border-2 border-[#2d0a62] [outline:1px_solid_#100010] [box-shadow:inset_0_0_0_1px_#5000ff55] rounded-[3px] text-[#d8d8d8] text-md leading-[1.45] whitespace-pre-wrap wrap-anywhere"
+        role="tabpanel"
+        aria-label={_('Tooltip: {{screen}}', { screen: t(SCREENS.find(([k]) => k === screen)?.[1] ?? '') })}
+      >
+        <div className="text-white mb-0.75">{shownName(item)}</div>
         {lines.length === 0 ? (
-          <div className="mc-tt-empty">
+          <div className="text-[#777] italic">
             {screen === 'tip'
               ? _('(With no key held there is nothing under the name; it appears only while holding Shift)')
               : _('(Nothing under the name in this view)')}
@@ -712,7 +719,7 @@ function TooltipBox({ item }: { item: ItemView }) {
           lines.map((line, n) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: the lines are fixed text in their order
             <Fragment key={n}>
-              {line === '---' ? <hr /> : line.trim() === '' ? <div className="mc-tt-gap" /> : <div className="mc-tt-line">{line}</div>}
+              {line === '---' ? <hr /> : line.trim() === '' ? <div className="h-[0.7em]" /> : <div className="text-[#c6c6c6]">{line}</div>}
             </Fragment>
           ))
         )}
@@ -730,10 +737,10 @@ function TooltipBox({ item }: { item: ItemView }) {
 export function SlotDetail({ slot }: { slot: SlotView | null }) {
   const { _ } = useTranslation()
   const item = slot?.item
-  if (!item) return <p className="slot-detail muted">{_('Click a slot to see what it is.')}</p>
+  if (!item) return <p className="slot-detail m-0 text-sm wrap-anywhere muted">{_('Click a slot to see what it is.')}</p>
   return (
     <div>
-      <p className="slot-detail">
+      <p className="slot-detail m-0 text-sm wrap-anywhere">
         <strong>{shownName(item)}</strong>
         {` ×${item.count}`}
         {typeof item.durability === 'number' ? ` · ${_('Durability {{percent}}% left', { percent: Math.round(item.durability * 100) })}` : null}

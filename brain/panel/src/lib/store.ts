@@ -11,6 +11,8 @@ import { useSyncExternalStore } from 'react'
 export interface Store<T> {
   get(): T
   set(next: T | ((prev: T) => T)): void
+  /** set() for a value that is an object: changes some of its fields. */
+  patch(change: Partial<T>): void
   subscribe(listener: () => void): () => void
   /** The current value in a component; it re-renders when set() changes it. */
   use(): T
@@ -44,20 +46,22 @@ export function createStore<T>(initial: T, kind?: 'shared'): Store<T> {
     }
   }
   const get = () => value
+  const set: Store<T>['set'] = (next) => {
+    const updated = typeof next === 'function' ? (next as (prev: T) => T)(value) : next
+    if (Object.is(updated, value)) return
+    value = updated
+    for (const listener of [...listeners]) {
+      try {
+        listener()
+      } catch (e) {
+        console.error(e)
+      }
+    }
+  }
   const store: Store<T> = {
     get,
-    set(next) {
-      const updated = typeof next === 'function' ? (next as (prev: T) => T)(value) : next
-      if (Object.is(updated, value)) return
-      value = updated
-      for (const listener of [...listeners]) {
-        try {
-          listener()
-        } catch (e) {
-          console.error(e)
-        }
-      }
-    },
+    set,
+    patch: (change) => set((v) => ({ ...v, ...change })),
     subscribe,
     use: () => useSyncExternalStore(subscribe, get, get),
   }

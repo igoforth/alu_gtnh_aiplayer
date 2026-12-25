@@ -11,62 +11,33 @@ import { panelStore } from '@/lib/data'
 import { clearLog, startLog } from '@/lib/logstore'
 import { ChatPage } from '@/views/chat/page'
 import { useLanguage } from './catalog'
+import { FakeEventSource, mockBrain, notFound, one, stubImage, text, texts, type } from './harness'
 
-/** The newest EventSource the log store opened: entries are sent through it as the brain would. */
-let stream: FakeEventSource | null = null
-class FakeEventSource {
-  static readonly CLOSED = 2
-  readyState = 1
-  onopen: (() => void) | null = null
-  onmessage: ((ev: { data: string }) => void) | null = null
-  onerror: (() => void) | null = null
-  constructor(readonly url: string) {
-    stream = this
-  }
-  close(): void {
-    this.readyState = FakeEventSource.CLOSED
-  }
-}
-
-/** The requests the page made (path without /api), and how the brain answers them. */
-let requests: { method: string; path: string; body: unknown }[] = []
 const scene = { size: { x: 1, y: 1, z: 1 } }
-/** What the brain answers when the page asks for entries before its first. */
-let earlier: LogEntry[] = []
+const brain = mockBrain({ otherwise: notFound })
 
 beforeEach(() => {
-  requests = []
-  earlier = []
   localStorage.clear()
   vi.stubGlobal('EventSource', FakeEventSource)
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    const method = init?.method ?? 'GET'
-    const path = url.replace(/^\/api/, '')
-    const body: unknown = init?.body ? JSON.parse(String(init.body)) : undefined
-    requests.push({ method, path, body })
-    if (path.startsWith('/pictures/model')) return Response.json(scene)
-    if (path.startsWith('/items/names')) return Response.json({ names: {} })
-    if (path === '/command') return Response.json({ ok: true })
-    if (path.startsWith('/runs/records?file=routine-2-r5.jsonl&after=0')) {
-      return Response.json({
-        records: [
-          { t: 'call', n: 1, tool: 'look_around', input: {}, text: 'You are at (1,64,-3)', ok: true, ms: 40 },
-          { t: 'log', text: '第 1 眼' },
-        ],
-        next: 2,
-        total: 2,
-      })
-    }
-    if (path.startsWith('/runs/records')) return Response.json({ records: [], next: 2, total: 2 })
-    if (path.startsWith('/log?before=')) return Response.json({ entries: earlier, more: false })
-    return Response.json({ error: { code: 'not_found', message: 'no' } }, { status: 404 })
-  })
+  brain.answers = {
+    '/pictures/model': scene,
+    '/items/names': { names: {} },
+    '/command': { ok: true },
+    '/runs/records?file=routine-2-r5.jsonl&after=0&limit=200': {
+      records: [
+        { t: 'call', n: 1, tool: 'look_around', input: {}, text: 'You are at (1,64,-3)', ok: true, ms: 40 },
+        { t: 'log', text: '第 1 眼' },
+      ],
+      next: 2,
+      total: 2,
+    },
+    '/runs/records': { records: [], next: 2, total: 2 },
+    '/log': { entries: [], more: false },
+  }
 })
 afterEach(() => {
   panelStore.set((p) => ({ ...p, status: null, overview: null }))
   clearLog()
-  stream = null
-  vi.unstubAllGlobals()
 })
 
 const T0 = Date.now() - 120_000
@@ -140,10 +111,8 @@ function entries(): LogEntry[] {
 async function chatPage(): Promise<HTMLElement> {
   const { container } = render(<ChatPage sub={undefined} />)
   act(() => startLog())
-  const source = stream
-  assert.ok(source, 'the log store opened no stream')
   act(() => {
-    for (const entry of entries()) source.onmessage?.({ data: JSON.stringify(entry) })
+    for (const entry of entries()) FakeEventSource.send(entry)
   })
   await waitFor(() => assert.ok(container.querySelector('.run')))
   const page = container.querySelector('section#page-chat')
@@ -151,15 +120,8 @@ async function chatPage(): Promise<HTMLElement> {
   return page
 }
 
-const one = (root: ParentNode, selector: string): HTMLElement => {
-  const el = root.querySelector(selector)
-  assert.ok(el instanceof HTMLElement, `nothing matches ${selector}`)
-  return el
-}
-const text = (root: ParentNode, selector: string): string => one(root, selector).textContent ?? ''
-const texts = (root: ParentNode, selector: string): string[] => [...root.querySelectorAll(selector)].map((el) => el.textContent ?? '')
 /** The work line's turn (the newest: open by default). */
-const workTurn = (page: HTMLElement): HTMLElement => one(page, '.lane.work .turn')
+const workTurn = (page: HTMLElement): HTMLElement => one('.lane.work .turn', page)
 
 describe('the Chat page in English', () => {
   beforeAll(() => useLanguage('eng'))
@@ -167,68 +129,58 @@ describe('the Chat page in English', () => {
   it('labels where each line was said, the relay, the work turn open with its steps, and the run', async () => {
     const page = await chatPage()
     assert.equal(page.className, 'page page-chat')
-    assert.deepEqual(texts(page, '.segmented button'), ['Talk only', "Plus the model's decisions", 'Everything'])
-    assert.equal(one(page, '.segmented button[aria-checked="true"]').textContent, "Plus the model's decisions")
-    assert.deepEqual(texts(page, '.lane-head'), ['What was said', 'What was done'])
+    assert.deepEqual(texts('.segmented button', page), ['Talk only', "Plus the model's decisions", 'Everything'])
+    assert.equal(one('.segmented button[aria-checked="true"]', page).textContent, "Plus the model's decisions")
+    assert.deepEqual(texts('.lane-head', page), ['What was said', 'What was done'])
 
     // A player in public chat; its whisper back, with its head
-    const player = one(page, '.msg.from-player')
-    assert.equal(player.className, 'msg from-player at-public')
-    assert.equal(text(player, '.who'), '阿露')
-    assert.equal(text(player, '.ch'), 'Public chat')
-    const said = one(page, '.msg.from-bot')
-    assert.equal(said.className, 'msg from-bot at-whisper whisper')
-    assert.equal(text(said, '.ch.ch-whisper'), 'Whisper → 阿露')
-    assert.equal(one(said, '.ch.ch-whisper').title, 'Whispered to 阿露 in the game: only they see it')
-    assert.equal(one(said, 'canvas.head').getAttribute('aria-label'), "Alu's avatar")
-    assert.equal(text(said, '.bubble'), '好，这就拆。')
+    const player = one('.msg.from-player', page)
+    assert.ok(player.matches('.msg.from-player.at-public:not(.whisper)'))
+    assert.equal(text('.who', player), '阿露')
+    assert.equal(text('.ch', player), 'Public chat')
+    const said = one('.msg.from-bot', page)
+    assert.ok(said.matches('.msg.from-bot.at-whisper.whisper'))
+    assert.equal(text('.ch.ch-whisper', said), 'Whisper → 阿露')
+    assert.equal(one('.ch.ch-whisper', said).title, 'Whispered to 阿露 in the game: only they see it')
+    assert.equal(one('canvas.head', said).getAttribute('aria-label'), "Alu's avatar")
+    assert.equal(text('.bubble', said), '好，这就拆。')
 
     // The relay spans both sides
-    const relay = one(page, '.trow.span .lane.both .rband')
-    assert.equal(relay.className, 'rband k-tell to-work')
-    assert.equal(text(relay, '.relay-route'), 'Talk line──→Work line')
-    assert.equal(text(relay, '.chip'), 'Handed over')
-    assert.equal(text(relay, '.relay-text'), '把他指着的那个箱子拆了')
+    const relay = one('.trow.span .lane.both .rband', page)
+    assert.equal(relay.className, 'rband k-tell')
+    assert.equal(text('.relay-route', relay), 'Talk line──→Work line')
+    assert.equal(text('.chip', relay), 'Handed over')
+    assert.equal(text('.relay-text', relay), '把他指着的那个箱子拆了')
 
     // The talk line's turn is collapsed (not running); the work line's newest is open
-    const talk = one(page, '.lane.talk .turn')
-    assert.equal(talk.className, 'turn quiet')
-    assert.equal(text(talk, '.tag'), 'Talk line')
-    assert.equal(text(talk, '.turn-n'), 'Turn 40')
-    assert.equal(text(talk, '.stats'), '1 step · 4.0 s')
-    assert.equal(one(talk, '.turn-head').getAttribute('aria-expanded'), 'false')
+    const talk = one('.lane.talk .turn', page)
+    assert.ok(talk.matches('.turn.quiet:not(.open)'))
+    assert.equal(text('.tag', talk), 'Talk line')
+    assert.equal(text('.turn-n', talk), 'Turn 40')
+    assert.equal(text('.stats', talk), '1 step · 4.0 s')
+    assert.equal(one('.turn-head', talk).getAttribute('aria-expanded'), 'false')
     const work = workTurn(page)
-    assert.equal(work.className, 'turn open')
-    assert.equal(one(work, '.turn-head').getAttribute('aria-expanded'), 'true')
-    assert.equal(text(work, '.tag'), 'Work line')
-    assert.equal(text(work, '.turn-n'), 'Turn 41')
-    assert.equal(text(work, '.turn-trigger'), '对话线交代：把他指着的那个箱子拆了')
-    assert.equal(text(work, '.turn-meta .stats'), '2 steps · 1 tool use · 6.0 s · in 2200 (cached 1900) · out 40')
-    assert.deepEqual(texts(work, '.step-head'), ['Step 17.5 s·in 1000 (cached 900) · out 30', 'Step 22.5 s·in 1200 (cached 1000) · out 10·Finished writing'])
-    assert.equal(text(work, '.model-text'), 'It wrote开始平了。')
+    assert.ok(work.matches('.turn.open:not(.quiet)'))
+    assert.equal(one('.turn-head', work).getAttribute('aria-expanded'), 'true')
+    assert.equal(text('.tag', work), 'Work line')
+    assert.equal(text('.turn-n', work), 'Turn 41')
+    assert.equal(text('.turn-trigger', work), '对话线交代：把他指着的那个箱子拆了')
+    assert.equal(text('.turn-meta .stats', work), '2 steps · 1 tool use · 6.0 s · in 2200 (cached 1900) · out 40')
+    assert.deepEqual(texts('.step-head', work), ['Step 17.5 s·in 1000 (cached 900) · out 30', 'Step 22.5 s·in 1200 (cached 1000) · out 10·Finished writing'])
+    assert.equal(text('.model-text', work), 'It wrote开始平了。')
 
     // A routine's run: one summary block
-    const run = one(page, '.run')
+    const run = one('.run', page)
     assert.equal(run.className, 'run done')
-    assert.equal(text(run, '.tag'), 'Routine')
-    assert.equal(text(run, '.run-name'), 'r3 整理抽屉')
-    assert.equal(text(run, '.turn-meta .chip'), 'Finished · 2.5 s')
-    assert.equal(text(run, '.stats'), '12 calls · started 2 tasks · no errors')
-    assert.deepEqual(texts(run, 'details.fold > summary'), ['The program it wrote', 'Each step (12 calls)'])
+    assert.equal(text('.tag', run), 'Routine')
+    assert.equal(text('.run-name', run), 'r3 整理抽屉')
+    assert.equal(text('.turn-meta .chip', run), 'Finished · 2.5 s')
+    assert.equal(text('.stats', run), '12 calls · started 2 tasks · no errors')
+    assert.deepEqual(texts('details.fold > summary', run), ['The program it wrote', 'Each step (12 calls)'])
   })
 
   it("the bot's own lines have its head drawn from its skin picture, loaded once for all of them", async () => {
-    const asked: string[] = []
-    vi.stubGlobal(
-      'Image',
-      class {
-        onload: (() => void) | null = null
-        onerror: (() => void) | null = null
-        set src(value: string) {
-          asked.push(value)
-        }
-      },
-    )
+    const asked = stubImage()
     act(() => panelStore.set((p) => ({ ...p, overview: { bot: { name: 'Alu', skinPicture: 'a1' } } })))
     const page = await chatPage()
     assert.equal(page.querySelectorAll('.msg.from-bot canvas.head').length, 1)
@@ -238,57 +190,57 @@ describe('the Chat page in English', () => {
 
   it('a tool call reads as one line collapsed, and shows its arguments and result expanded', async () => {
     const page = await chatPage()
-    const tool = one(workTurn(page), 'details.tool')
+    const tool = one('details.tool', workTurn(page))
     assert.equal(tool.className, 'tool ok')
-    assert.equal(text(tool, '.tool-name'), 'flatten_area')
-    assert.equal(text(tool, '.tool-args.said'), '(6,-8)–(13,-1) · y=64')
-    assert.equal(text(tool, '.tool-result'), '→ Task t1 (flatten) started')
-    assert.equal(text(tool, '.tool-body'), '')
-    fireEvent.click(one(tool, 'summary'))
-    await waitFor(() => assert.deepEqual(texts(tool, '.tool-body .label'), ['Arguments', 'Result']))
-    assert.deepEqual(texts(tool, '.tool-body pre'), [JSON.stringify({ x1: 6, z1: -8, x2: 13, z2: -1, y: 64 }, null, 2), 'Task t1 (flatten) started'])
+    assert.equal(text('.tool-name', tool), 'flatten_area')
+    assert.equal(text('.tool-args.said', tool), '(6,-8)–(13,-1) · y=64')
+    assert.equal(text('.tool-result', tool), '→ Task t1 (flatten) started')
+    assert.equal(text('.tool-body', tool), '')
+    fireEvent.click(one('summary', tool))
+    await waitFor(() => assert.deepEqual(texts('.tool-body .label', tool), ['Arguments', 'Result']))
+    assert.deepEqual(texts('.tool-body pre', tool), [JSON.stringify({ x1: 6, z1: -8, x2: 13, z2: -1, y: 64 }, null, 2), 'Task t1 (flatten) started'])
   })
 
   it('a collapsed turn opens on its head, and "Collapse all" closes every open one', async () => {
     const page = await chatPage()
-    const talk = one(page, '.lane.talk .turn')
-    fireEvent.click(one(talk, '.turn-head'))
-    await waitFor(() => assert.equal(one(page, '.lane.talk .turn').className, 'turn open quiet'))
-    const opened = one(page, '.lane.talk .turn')
-    assert.equal(text(opened, '.turn-model'), 'Woken by:阿露 说：把箱子拆了')
-    assert.equal(text(opened, '.step-head'), 'Step 1900 ms·in 500 · out 20')
-    fireEvent.click(one(page, '.chat-bar button[title="Collapse every turn that is open"]'))
+    const talk = one('.lane.talk .turn', page)
+    fireEvent.click(one('.turn-head', talk))
+    await waitFor(() => assert.ok(one('.lane.talk .turn', page).matches('.open.quiet')))
+    const opened = one('.lane.talk .turn', page)
+    assert.equal(text('.turn-model', opened), 'Woken by:阿露 说：把箱子拆了')
+    assert.equal(text('.step-head', opened), 'Step 1900 ms·in 500 · out 20')
+    fireEvent.click(one('.chat-bar button[title="Collapse every turn that is open"]', page))
     await waitFor(() => assert.equal(page.querySelectorAll('.turn-head[aria-expanded="true"]').length, 0))
   })
 
   it('a picture from a tool result opens a 3D preview, one at a time; a picture cleaned up says so', async () => {
     const page = await chatPage()
-    const box = one(page, '.tool-pictures .log-picture-box')
-    const img = one(box, 'img.log-picture')
+    const box = one('.tool-pictures .log-picture-box', page)
+    const img = one('img.log-picture', box)
     assert.equal(img.getAttribute('src'), '/api/pictures/file?id=pic1')
-    assert.equal(one(box, 'a').getAttribute('href'), '/api/pictures/file?id=pic1')
-    const button = one(box, '.row button')
+    assert.equal(one('a', box).getAttribute('href'), '/api/pictures/file?id=pic1')
+    const button = one('.row button', box)
     assert.equal(button.textContent, '3D preview')
     fireEvent.click(button)
-    await waitFor(() => assert.equal(one(box, '.row button').textContent, 'Close 3D preview'))
-    assert.ok(requests.some((r) => r.path === '/pictures/model?id=pic1'))
+    await waitFor(() => assert.equal(one('.row button', box).textContent, 'Close 3D preview'))
+    assert.ok(brain.requests.some((r) => r.path === '/pictures/model?id=pic1'))
     // jsdom has no WebGL: the viewer says so inside the preview
-    assert.match(text(box, '.log-viewer'), /cannot run WebGL/)
-    fireEvent.click(one(box, '.row button'))
-    await waitFor(() => assert.equal(one(box, '.row button').textContent, '3D preview'))
-    assert.equal(text(box, '.log-viewer'), '')
+    assert.match(text('.log-viewer', box), /cannot run WebGL/)
+    fireEvent.click(one('.row button', box))
+    await waitFor(() => assert.equal(one('.row button', box).textContent, '3D preview'))
+    assert.equal(text('.log-viewer', box), '')
     fireEvent.error(img)
-    await waitFor(() => assert.equal(text(box, 'span.muted'), '(this picture has been cleaned up)'))
+    await waitFor(() => assert.equal(text('span.muted', box), '(this picture has been cleaned up)'))
   })
 
   it('talk only shows one column of what was said, with the relay in one line; the level is remembered', async () => {
     const page = await chatPage()
-    fireEvent.click(one(page, '.segmented button[title="What players said, what it said, and what you said on the panel"]'))
+    fireEvent.click(one('.segmented button[title="What players said, what it said, and what you said on the panel"]', page))
     await waitFor(() => assert.equal(page.className, 'page page-chat talk-only'))
-    assert.equal(one(page, '.timeline').className, 'timeline talk-only')
+    assert.equal(one('.timeline', page).className, 'timeline talk-only')
     assert.equal(page.querySelectorAll('.turn, .run').length, 0)
-    const relay = one(page, '.rband')
-    assert.equal(relay.className, 'rband k-tell to-work compact')
+    const relay = one('.rband', page)
+    assert.equal(relay.className, 'rband k-tell compact')
     assert.equal(relay.title, '把他指着的那个箱子拆了')
     assert.equal(localStorage.getItem('aiplayer.chat.level'), '1')
   })
@@ -306,62 +258,58 @@ describe('the Chat page in English', () => {
           agents: [{ agent: 'work', model: { state: 'idle' }, turn: null, pending: 0, routine: { ...routine, waiting: 'look_around {}' } }],
         },
       }))
-      stream?.onmessage?.({
-        data: JSON.stringify({
-          id: 9000,
-          time: startedAt,
-          kind: 'run',
-          text: '例程 r5：在跑',
-          source: 'routine',
-          runId: 'r5',
-          agent: 'work',
-          run: { ...routine, waiting: 'look_around {}' },
-        }),
+      FakeEventSource.send({
+        id: 9000,
+        time: startedAt,
+        kind: 'run',
+        text: '例程 r5：在跑',
+        source: 'routine',
+        runId: 'r5',
+        agent: 'work',
+        run: { ...routine, waiting: 'look_around {}' },
       })
     })
-    const run = (): HTMLElement => one(page, '.run.running')
-    await waitFor(() => assert.equal(text(run(), '.stats'), '3 calls · started 0 tasks · no errors'))
-    assert.match(text(run(), '.turn-meta .chip'), /^Running for \d+\.\d s$/)
-    assert.equal(text(run(), '.run-wait'), 'Waiting forlook_around')
-    assert.equal(text(run(), '.turn-meta button'), 'Stop this routine')
+    const run = (): HTMLElement => one('.run.running', page)
+    await waitFor(() => assert.equal(text('.stats', run()), '3 calls · started 0 tasks · no errors'))
+    assert.match(text('.turn-meta .chip', run()), /^Running for \d+\.\d s$/)
+    assert.equal(text('.run-wait', run()), 'Waiting forlook_around')
+    assert.equal(text('.turn-meta button', run()), 'Stop this routine')
     // The same entry again, changed in place: the block follows
     act(() => {
-      stream?.onmessage?.({
-        data: JSON.stringify({
-          id: 9000,
-          time: startedAt,
-          kind: 'run',
-          text: '例程 r5：在跑',
-          source: 'routine',
-          runId: 'r5',
-          agent: 'work',
-          run: { ...routine, calls: 20, errors: 1 },
-        }),
+      FakeEventSource.send({
+        id: 9000,
+        time: startedAt,
+        kind: 'run',
+        text: '例程 r5：在跑',
+        source: 'routine',
+        runId: 'r5',
+        agent: 'work',
+        run: { ...routine, calls: 20, errors: 1 },
       })
     })
-    await waitFor(() => assert.equal(text(run(), '.stats'), '20 calls · started 0 tasks · 1 failed'))
-    fireEvent.click(one(run(), 'details.fold:last-of-type > summary'))
-    await waitFor(() => assert.deepEqual(texts(run(), '.run-calls .tool-name'), ['look_around']))
-    assert.equal(text(run(), '.run-calls .run-log'), 'log第 1 眼')
-    assert.ok(requests.some((r) => r.path === '/runs/records?file=routine-2-r5.jsonl&after=0&limit=200'))
+    await waitFor(() => assert.equal(text('.stats', run()), '20 calls · started 0 tasks · 1 failed'))
+    fireEvent.click(one('details.fold:last-of-type > summary', run()))
+    await waitFor(() => assert.deepEqual(texts('.run-calls .tool-name', run()), ['look_around']))
+    assert.equal(text('.run-calls .run-log', run()), 'log第 1 眼')
+    assert.ok(brain.requests.some((r) => r.path === '/runs/records?file=routine-2-r5.jsonl&after=0&limit=200'))
   })
 
   it('scrolling to the top fetches the entries before the first and puts them above; the start of the log says so', async () => {
-    earlier = [{ id: firstId - 1, time: T0, kind: 'chat', text: '早上好', who: 'Steve' }]
+    brain.answers['/log'] = { entries: [{ id: firstId - 1, time: T0, kind: 'chat', text: '早上好', who: 'Steve' }], more: false }
     const page = await chatPage()
-    assert.equal(text(page, '.older'), 'Show earlier')
+    assert.equal(text('.older', page), 'Show earlier')
     // jsdom lays nothing out: the log is at its top (and its bottom)
-    fireEvent.scroll(one(page, '.log-scroll'))
-    await waitFor(() => assert.equal(text(page, '.older'), "That's the start: older entries have expired and been deleted (they are kept for 14 days)."))
-    const asked = requests.find((r) => r.path.startsWith('/log?before='))
+    fireEvent.scroll(one('.log-scroll', page))
+    await waitFor(() => assert.equal(text('.older', page), "That's the start: older entries have expired and been deleted (they are kept for 14 days)."))
+    const asked = brain.requests.find((r) => r.path.startsWith('/log?before='))
     assert.equal(asked?.path, `/log?before=${firstId - 99}&limit=300`)
-    assert.deepEqual(texts(page, '.msg .bubble').slice(0, 2), ['早上好', '把箱子拆了'])
+    assert.deepEqual(texts('.msg .bubble', page).slice(0, 2), ['早上好', '把箱子拆了'])
   })
 
   it('away from the bottom, "Back to latest" shows and says when newer entries came; it takes the view back down', async () => {
     const page = await chatPage()
-    const scroller = one(page, '.log-scroll')
-    const jump = one(page, '.jump')
+    const scroller = one('.log-scroll', page)
+    const jump = one('.jump', page)
     assert.equal(jump.hidden, true)
     // jsdom lays nothing out: give the log a height and a place in it, halfway up
     Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 1000 })
@@ -370,7 +318,7 @@ describe('the Chat page in English', () => {
     fireEvent.scroll(scroller)
     await waitFor(() => assert.equal(jump.hidden, false))
     assert.equal(jump.textContent, 'Back to latest')
-    act(() => stream?.onmessage?.({ data: JSON.stringify({ id: firstId + 50, time: Date.now(), kind: 'chat', text: '在吗', who: 'Steve' }) }))
+    act(() => FakeEventSource.send({ id: firstId + 50, time: Date.now(), kind: 'chat', text: '在吗', who: 'Steve' }))
     await waitFor(() => assert.equal(jump.textContent, 'Back to latest (new entries)'))
     // It stayed where the viewer left it
     assert.equal(scroller.scrollTop, 500)
@@ -381,16 +329,16 @@ describe('the Chat page in English', () => {
 
   it('Enter sends what is typed as the owner and empties the box', async () => {
     const page = await chatPage()
-    const box = one(page, '.composer textarea') as HTMLTextAreaElement
+    const box = one('.composer textarea', page) as HTMLTextAreaElement
     assert.equal(box.getAttribute('aria-label'), 'Give it an instruction')
-    fireEvent.change(box, { target: { value: '  平一下  ' } })
+    type(box, '  平一下  ')
     fireEvent.keyDown(box, { key: 'Enter' })
-    await waitFor(() => assert.deepEqual(requests.find((r) => r.path === '/command')?.body, { text: '平一下' }))
+    await waitFor(() => assert.deepEqual(brain.requests.find((r) => r.path === '/command')?.body, { text: '平一下' }))
     await waitFor(() => assert.equal(box.value, ''))
     // Shift+Enter is a new line, not a send
-    fireEvent.change(box, { target: { value: 'two' } })
+    type(box, 'two')
     fireEvent.keyDown(box, { key: 'Enter', shiftKey: true })
-    assert.equal(requests.filter((r) => r.path === '/command').length, 1)
+    assert.equal(brain.requests.filter((r) => r.path === '/command').length, 1)
   })
 })
 
@@ -399,34 +347,34 @@ describe('the Chat page in Chinese', () => {
 
   it('the same entries in Chinese', async () => {
     const page = await chatPage()
-    assert.deepEqual(texts(page, '.segmented button'), ['只看对话', '加上模型的决策', '全部'])
-    assert.deepEqual(texts(page, '.lane-head'), ['说了什么', '干了什么'])
-    assert.equal(text(page, '.msg.from-player .ch'), '公屏')
-    assert.equal(text(page, '.msg.from-bot .ch'), '私聊 → 阿露')
-    const relay = one(page, '.rband')
-    assert.equal(text(relay, '.relay-route'), '对话线──→干活线')
-    assert.equal(text(relay, '.chip'), '交事')
-    const talk = one(page, '.lane.talk .turn')
-    assert.equal(text(talk, '.turn-n'), '第 40 轮')
-    assert.equal(text(talk, '.stats'), '1 步 · 4.0 秒')
+    assert.deepEqual(texts('.segmented button', page), ['只看对话', '加上模型的决策', '全部'])
+    assert.deepEqual(texts('.lane-head', page), ['说了什么', '干了什么'])
+    assert.equal(text('.msg.from-player .ch', page), '公屏')
+    assert.equal(text('.msg.from-bot .ch', page), '私聊 → 阿露')
+    const relay = one('.rband', page)
+    assert.equal(text('.relay-route', relay), '对话线──→干活线')
+    assert.equal(text('.chip', relay), '交事')
+    const talk = one('.lane.talk .turn', page)
+    assert.equal(text('.turn-n', talk), '第 40 轮')
+    assert.equal(text('.stats', talk), '1 步 · 4.0 秒')
     const work = workTurn(page)
-    assert.equal(text(work, '.tag'), '干活线')
-    assert.equal(text(work, '.turn-n'), '第 41 轮')
-    assert.equal(texts(work, '.step-head')[0], '第 1 步7.5 秒·入 1000（缓存 900） · 出 30')
-    assert.equal(text(work, '.model-text'), '它写道开始平了。')
-    const run = one(page, '.run')
-    assert.equal(text(run, '.tag'), '例程')
-    assert.equal(text(run, '.turn-meta .chip'), '跑完了 · 2.5 秒')
-    assert.equal(text(run, '.stats'), '12 次调用 · 开了 2 个任务 · 没有出错')
-    assert.equal(text(page, '.composer button[type="submit"]'), '发送')
+    assert.equal(text('.tag', work), '干活线')
+    assert.equal(text('.turn-n', work), '第 41 轮')
+    assert.equal(texts('.step-head', work)[0], '第 1 步7.5 秒·入 1000（缓存 900） · 出 30')
+    assert.equal(text('.model-text', work), '它写道开始平了。')
+    const run = one('.run', page)
+    assert.equal(text('.tag', run), '例程')
+    assert.equal(text('.turn-meta .chip', run), '跑完了 · 2.5 秒')
+    assert.equal(text('.stats', run), '12 次调用 · 开了 2 个任务 · 没有出错')
+    assert.equal(text('.composer button[type="submit"]', page), '发送')
   })
 
   it('expanding a tool call shows its arguments', async () => {
     const page = await chatPage()
-    const tool = one(workTurn(page), 'details.tool')
-    fireEvent.click(one(tool, 'summary'))
-    await waitFor(() => assert.deepEqual(texts(tool, '.tool-body .label'), ['参数', '结果']))
-    assert.equal(texts(tool, '.tool-body pre')[0], JSON.stringify({ x1: 6, z1: -8, x2: 13, z2: -1, y: 64 }, null, 2))
-    assert.equal(text(one(page, '.tool-pictures'), '.row button'), '三维预览')
+    const tool = one('details.tool', workTurn(page))
+    fireEvent.click(one('summary', tool))
+    await waitFor(() => assert.deepEqual(texts('.tool-body .label', tool), ['参数', '结果']))
+    assert.equal(texts('.tool-body pre', tool)[0], JSON.stringify({ x1: 6, z1: -8, x2: 13, z2: -1, y: 64 }, null, 2))
+    assert.equal(text('.row button', one('.tool-pictures', page)), '三维预览')
   })
 })

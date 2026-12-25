@@ -3,9 +3,10 @@
 
 import assert from 'node:assert/strict'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeAll, beforeEach, describe, it, vi } from 'vitest'
+import { beforeAll, describe, it } from 'vitest'
 import { InventoryPanel, type ItemView, ItemTip, ScreenPanel, Slot, SlotDetail, type SlotView, screenTitle } from '@/components/items'
 import { useLanguage } from './catalog'
+import { mockBrain } from './harness'
 
 const steelPlate: ItemView = {
   id: 'gregtech:gt.metaitem.01',
@@ -17,20 +18,7 @@ const steelPlate: ItemView = {
   look: { color: [120, 120, 130], known: true },
 }
 
-/** What /api/items/tooltips answers, and the requests made. */
-let tooltips: Record<string, unknown> = {}
-let requests: string[] = []
-
-beforeEach(() => {
-  requests = []
-  tooltips = {}
-  vi.stubGlobal('fetch', async (url: string) => {
-    requests.push(url)
-    if (url.startsWith('/api/items/tooltips')) return Response.json({ available: true, tooltips })
-    return Response.json({})
-  })
-})
-afterEach(() => vi.unstubAllGlobals())
+const brain = mockBrain()
 
 const slotLabel = (slot: SlotView): string =>
   render(<Slot slot={slot} looks={null} />)
@@ -97,7 +85,10 @@ describe('items in English', () => {
 
   it('a picked slot asks for its tooltip text once, and shows each key view apart', async () => {
     const item: ItemView = { id: 'gregtech:gt.blockmachines', meta: 31080, name: '离心机', en: 'Centrifuge', count: 1, look: { color: [90, 90, 90] } }
-    tooltips = { 'gregtech:gt.blockmachines/31080': { tip: ['Machine type: Centrifuge', '', '---', 'Voltage IN: 32'], shift: ['Hold to see more'] } }
+    brain.answers['/items/tooltips'] = {
+      available: true,
+      tooltips: { 'gregtech:gt.blockmachines/31080': { tip: ['Machine type: Centrifuge', '', '---', 'Voltage IN: 32'], shift: ['Hold to see more'] } },
+    }
     render(<SlotDetail slot={{ item }} />)
     assert.match(document.body.textContent ?? '', /Loading its tooltip…/)
     await waitFor(() => assert.ok(screen.queryByRole('tabpanel')))
@@ -111,18 +102,21 @@ describe('items in English', () => {
     const panel = screen.getByRole('tabpanel')
     assert.equal(panel.getAttribute('aria-label'), 'Tooltip: No key')
     assert.deepEqual(
-      [...panel.children].map((line) => [line.tagName, line.className, line.textContent]),
+      [...panel.children].map((line) => [line.tagName, line.textContent]),
       [
-        ['DIV', 'mc-tt-name', 'Centrifuge'],
-        ['DIV', 'mc-tt-line', 'Machine type: Centrifuge'],
-        ['DIV', 'mc-tt-gap', ''],
-        ['HR', '', ''],
-        ['DIV', 'mc-tt-line', 'Voltage IN: 32'],
+        ['DIV', 'Centrifuge'],
+        ['DIV', 'Machine type: Centrifuge'],
+        ['DIV', ''],
+        ['HR', ''],
+        ['DIV', 'Voltage IN: 32'],
       ],
     )
     fireEvent.click(screen.getByRole('tab', { name: 'Holding Shift' }))
     assert.match(screen.getByRole('tabpanel').textContent ?? '', /^CentrifugeHold to see more$/)
-    assert.deepEqual(requests, ['/api/items/tooltips?q=gregtech%3Agt.blockmachines%2F31080'])
+    assert.deepEqual(
+      brain.requests.map((r) => r.path),
+      ['/items/tooltips?q=gregtech%3Agt.blockmachines%2F31080'],
+    )
   })
 
   it('a grid of slots is one Tab stop, and the arrow keys move between its slots', async () => {

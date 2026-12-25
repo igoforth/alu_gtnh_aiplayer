@@ -10,7 +10,7 @@
 //   Feedback book problems it noted down by itself while working; mark them seen and handled (feedback.tsx)
 
 import { type ReactNode, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
-import { SubTabs } from '@/components/ui'
+import { TabbedPage } from '@/components/ui'
 import { N_, useTranslation } from '@/i18n'
 import { panelStore } from '@/lib/data'
 import type { PageProps } from '../types'
@@ -93,34 +93,25 @@ export function KnowledgePage({ sub }: PageProps) {
   }
 
   return (
-    <section id="page-knowledge" className="page" aria-label={_('Knowledge')}>
-      <h1 className="page-title">{_('Knowledge')}</h1>
-      <SubTabs
-        tabs={TABS.map((tab) => ({
-          id: tab.id,
-          // The unseen count carries its own title, so it goes in the label rather than SubTabs' plain count
-          label:
-            tab.id === 'feedback' && unread > 0 ? (
-              <>
-                {t(tab.label)}
-                <span className="count" title={_('Entries not seen yet')}>
-                  {String(unread)}
-                </span>
-              </>
-            ) : (
-              t(tab.label)
-            ),
-        }))}
-        current={entry.tab}
-        onPick={(id) => {
-          location.hash = `#knowledge/${id}`
-        }}
-      />
-      {TABS.map((tab) => (
-        <div key={tab.id} data-tab={tab.id} hidden={tab.id !== entry.tab}>
-          {tab.id === entry.tab ? panes[tab.id]() : null}
-        </div>
-      ))}
-    </section>
+    <TabbedPage
+      name="knowledge"
+      title={_('Knowledge')}
+      tabs={TABS.map((tab) => ({
+        id: tab.id,
+        label:
+          tab.id === 'feedback' && unread > 0 ? (
+            <>
+              {t(tab.label)}
+              <span className="count" title={_('Entries not seen yet')}>
+                {String(unread)}
+              </span>
+            </>
+          ) : (
+            t(tab.label)
+          ),
+      }))}
+      current={entry.tab}
+      pane={(id) => (id === entry.tab ? panes[id]() : null)}
+    />
   )
 }

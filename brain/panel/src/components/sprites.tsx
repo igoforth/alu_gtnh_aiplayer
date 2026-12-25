@@ -84,7 +84,7 @@ function Pips({
   const n = Math.max(1, Math.ceil(max / 2))
   return (
     <PixelCanvas
-      className="pips"
+      className="in-[.pcard-vitals]:mr-0 [image-rendering:pixelated] block flex-none"
       width={(n * 8 + 1) * scale}
       height={9 * scale}
       label={label}
@@ -263,7 +263,7 @@ export function PlayerHead({ name, skin, scale = 5 }: { name: string; skin?: str
   const face = useSkinFace(skin)
   return (
     <PixelCanvas
-      className="head"
+      className="head [image-rendering:pixelated] rounded-sm flex-none"
       width={8 * scale}
       height={8 * scale}
       label={_("{{name}}'s avatar", { name })}

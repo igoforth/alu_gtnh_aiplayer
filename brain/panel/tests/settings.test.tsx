@@ -16,22 +16,12 @@ import { PlayerTab } from '@/views/settings/player'
 import { RecordsTab } from '@/views/settings/records'
 import { ServerCard, zoneClock } from '@/views/settings/server'
 import { useLanguage } from './catalog'
-import { botData, mockBrain, providers, refusal, showTwoLines, trialResult } from './settings-fixtures'
+import { buttonIn, input, one, submit, type } from './harness'
+import { botData, mockBrain, providers, refusal, showTwoLines, toastNow, compactResult, trialResult } from './settings-fixtures'
 
 const brain = mockBrain()
 beforeAll(() => useLanguage('eng'))
 
-const input = (id: string): HTMLInputElement => {
-  const el = document.getElementById(id)
-  assert.ok(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement, `no control #${id}`)
-  return el as HTMLInputElement
-}
-const type = (id: string, value: string) => fireEvent.change(input(id), { target: { value } })
-const buttonIn = (el: Element, text: string): HTMLButtonElement => {
-  const button = [...el.querySelectorAll('button')].find((b) => b.textContent === text)
-  assert.ok(button, `no button "${text}"`)
-  return button
-}
 const cardOf = (name: string): HTMLElement => {
   const card = [...document.querySelectorAll<HTMLElement>('.card')].find((c) => c.querySelector('.provider-head .name')?.textContent === name)
   assert.ok(card, `no provider card "${name}"`)
@@ -43,7 +33,7 @@ const controlValues = (): string[] => [...document.querySelectorAll<HTMLInputEle
 describe('Settings → Models: the provider form', () => {
   const openEdit = async (name: string) => {
     providerStore.set({ data: providers(), loaded: true })
-    brain.answer = (method, path) => (method === 'GET' && path === '/providers' ? Response.json(providers()) : Response.json(providers()))
+    brain.answer = () => Response.json(providers())
     render(<ModelsTab shown />)
     fireEvent.click(buttonIn(cardOf(name).querySelector('.provider-head') as HTMLElement, 'Edit'))
     await screen.findByText(`Edit provider: ${name}`)
@@ -58,7 +48,7 @@ describe('Settings → Models: the provider form', () => {
     // The provider-wide switch is shown as saved
     assert.equal(input('pf-url').value, 'https://api.anthropic.com')
     type('pf-label', 'Official API')
-    fireEvent.submit(input('pf-label').closest('form') as HTMLFormElement)
+    submit('pf-label')
     await waitFor(() => assert.equal(brain.writes().length, 1))
     assert.deepEqual(brain.writes()[0], {
       method: 'PUT',
@@ -67,14 +57,14 @@ describe('Settings → Models: the provider form', () => {
     })
     assert.doesNotMatch(JSON.stringify(brain.writes()[0]?.body), /abcd|…/)
     await waitFor(() => assert.equal(document.getElementById('pf-key'), null))
-    assert.deepEqual({ message: toastStore.get()?.message, bad: toastStore.get()?.bad }, { message: 'Saved', bad: false })
+    assert.deepEqual(toastNow(), { message: 'Saved', bad: false })
   })
 
   it('sends a key only when one is typed', async () => {
     await openEdit('Gateway')
     assert.equal(input('pf-key').placeholder, 'Set (sk-…wxyz); leave empty to keep it')
     type('pf-key', 'sk-brand-new')
-    fireEvent.submit(input('pf-key').closest('form') as HTMLFormElement)
+    submit('pf-key')
     await waitFor(() => assert.equal(brain.writes().length, 1))
     assert.deepEqual(brain.writes()[0]?.body, {
       kind: 'openai-chat',
@@ -91,15 +81,15 @@ describe('Settings → Models: the provider form', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add provider' }))
     assert.equal(input('pf-key').placeholder, 'Not set yet')
     assert.equal(input('pf-url').placeholder, 'For example https://api.openai.com/v1')
-    fireEvent.change(input('pf-kind'), { target: { value: 'claude-code' } })
+    type('pf-kind', 'claude-code')
     assert.equal(input('pf-url').closest('div')?.hidden, true)
     assert.equal(input('pf-key').closest('div')?.hidden, true)
     screen.getByText('No URL or key needed: run claude auth login first.')
     assert.equal(input('pf-url').required, false)
-    fireEvent.change(input('pf-kind'), { target: { value: 'openai-chat' } })
+    type('pf-kind', 'openai-chat')
     type('pf-url', 'https://gateway.example.com/v1')
     type('pf-headers', '{oops')
-    fireEvent.submit(input('pf-url').closest('form') as HTMLFormElement)
+    submit('pf-url')
     await waitFor(() => assert.equal(toastStore.get()?.message, 'Extra request headers is not valid JSON'))
     assert.equal(toastStore.get()?.bad, true)
     assert.deepEqual(brain.writes(), [])
@@ -138,46 +128,17 @@ describe('Settings → Models: the provider form', () => {
 
 describe('Settings → Models: TestResultBox picture hint', () => {
   it('omits the picture hint on parameter errors and non-bad_request errors, keeps it for generic or image bad_request', () => {
-    const { rerender } = render(
-      <TestResultBox
-        res={{
-          ok: false,
-          withPicture: true,
-          error: { kind: 'bad_request', status: 400, message: 'reasoning_effort: Extra inputs are not permitted' },
-        }}
-      />,
-    )
-    assert.doesNotMatch(document.body.textContent ?? '', /small picture/)
-    rerender(
-      <TestResultBox
-        res={{
-          ok: false,
-          withPicture: true,
-          error: { kind: 'auth', status: 401, message: 'invalid key' },
-        }}
-      />,
-    )
-    assert.doesNotMatch(document.body.textContent ?? '', /small picture/)
-    rerender(
-      <TestResultBox
-        res={{
-          ok: false,
-          withPicture: true,
-          error: { kind: 'bad_request', status: 400, message: 'Invalid request' },
-        }}
-      />,
-    )
-    assert.match(document.body.textContent ?? '', /small picture/)
-    rerender(
-      <TestResultBox
-        res={{
-          ok: false,
-          withPicture: true,
-          error: { kind: 'bad_request', status: 400, message: 'image input is not supported for this model' },
-        }}
-      />,
-    )
-    assert.match(document.body.textContent ?? '', /small picture/)
+    const cases: [string, number, string, boolean][] = [
+      ['bad_request', 400, 'reasoning_effort: Extra inputs are not permitted', false],
+      ['auth', 401, 'invalid key', false],
+      ['bad_request', 400, 'Invalid request', true],
+      ['bad_request', 400, 'image input is not supported for this model', true],
+    ]
+    for (const [kind, status, message, hint] of cases) {
+      const { container, unmount } = render(<TestResultBox res={{ ok: false, withPicture: true, error: { kind, status, message } }} />)
+      assert.equal(/small picture/.test(container.textContent ?? ''), hint, message)
+      unmount()
+    }
   })
 })
 
@@ -189,7 +150,7 @@ describe('Settings → Player: the panel language', () => {
     render(<LanguageCard bot={botData().bot} />)
     assert.equal(input('bf-panel-lang').value, 'eng')
     assert.equal(screen.getByText('Only for this browser. Changing it reloads the page.').className, 'hint')
-    fireEvent.change(input('bf-panel-lang'), { target: { value: 'zho' } })
+    type('bf-panel-lang', 'zho')
     assert.equal(localStorage.getItem('panel.lang'), 'zho')
     assert.equal(reload.mock.calls.length, 1)
     // The panel's language is not the bot's: nothing is sent
@@ -201,8 +162,8 @@ describe('Settings → Player: the panel language', () => {
     brain.answer = () => Response.json({ ...botData(), bot: { ...botData().bot, language: 'zho' } })
     render(<LanguageCard bot={botData().bot} />)
     assert.equal(screen.getByText("Alu's language").tagName, 'LABEL')
-    fireEvent.change(input('bf-bot-lang'), { target: { value: 'zho' } })
-    fireEvent.submit(input('bf-bot-lang').closest('form') as HTMLFormElement)
+    type('bf-bot-lang', 'zho')
+    submit('bf-bot-lang')
     await waitFor(() => assert.equal(botStore.get()?.bot.language, 'zho'))
     assert.deepEqual(brain.writes(), [{ method: 'PUT', path: '/bot', body: { language: 'zho' } }])
     assert.equal(toastStore.get()?.message, 'Saved; takes effect from the next turn')
@@ -283,10 +244,7 @@ describe('Settings → Player: saving', () => {
     assert.deepEqual(brain.writes()[0]?.body, { name: 'Alu Two', aliases: 'alu lulu', owners: 'Steve', wake: { mode: 'mention', conversationWindowSec: 300 } })
     await act(async () => reply(refusal(400, 'A player name may only hold letters, digits and underscores')))
     await waitFor(() => assert.equal(save.disabled, false))
-    assert.deepEqual(
-      { message: toastStore.get()?.message, bad: toastStore.get()?.bad },
-      { message: 'A player name may only hold letters, digits and underscores', bad: true },
-    )
+    assert.deepEqual(toastNow(), { message: 'A player name may only hold letters, digits and underscores', bad: true })
     assert.equal(input('bf-name').value, 'Alu Two')
     // Another form's unsaved input is untouched, and so is the preview of the top-left band
     assert.equal(input('bf-env-name').value, 'Test server')
@@ -301,7 +259,7 @@ describe('Settings → Player: name and skin', () => {
   /** Saves the identity form; the brain answers with the settings it then has and what came of it in the game. */
   const saveIdentity = async (game: unknown, bot = botData().bot) => {
     brain.answer = (method) => Response.json(method === 'PUT' ? { ...botData(), bot, game } : botData())
-    fireEvent.submit(input('bf-name').closest('form') as HTMLFormElement)
+    submit('bf-name')
     await waitFor(() => assert.equal(brain.writes().length, 1))
     await waitFor(() => assert.ok(toastStore.get()))
   }
@@ -331,10 +289,10 @@ describe('Settings → Player: name and skin', () => {
       owners: 'Steve',
       wake: { mode: 'mention', conversationWindowSec: 300 },
     })
-    assert.deepEqual(
-      { message: toastStore.get()?.message, bad: toastStore.get()?.bad },
-      { message: 'It rejoined the game as Lua: the same player, with the same inventory, position and homes. It wears the skin of jeb_ now.', bad: false },
-    )
+    assert.deepEqual(toastNow(), {
+      message: 'It rejoined the game as Lua: the same player, with the same inventory, position and homes. It wears the skin of jeb_ now.',
+      bad: false,
+    })
     assert.equal(document.querySelector('form .warn'), null)
     await waitFor(() => assert.equal(input('bf-skin').value, 'jeb_'))
   })
@@ -397,11 +355,7 @@ describe('Settings → History and reminders: trial write and compact now', () =
     assert.deepEqual(brain.writes(), [{ method: 'POST', path: '/history/compact', body: { line: 'work', dryRun: true } }])
 
     await act(async () => reply(Response.json(trialResult())))
-    const box = await waitFor(() => {
-      const el = document.querySelector('.compact-box')
-      assert.ok(el && !el.classList.contains('running'))
-      return el
-    })
+    const box = await compactResult()
     assert.equal(box.className, 'compact-box warn')
     assert.match(box.querySelector('strong')?.textContent ?? '', /^Work line: trial result \(started \d\d:\d\d:\d\d\)$/)
     assert.equal(box.querySelector('.badge')?.textContent, 'History unchanged')
@@ -454,11 +408,7 @@ describe('Settings → History and reminders: trial write and compact now', () =
     assert.deepEqual(brain.writes(), [])
     ask.mockReturnValue(true)
     fireEvent.click(buttonIn(lineItem('Work line'), 'Compact now'))
-    const box = await waitFor(() => {
-      const el = document.querySelector('.compact-box')
-      assert.ok(el && !el.classList.contains('running'))
-      return el
-    })
+    const box = await compactResult()
     assert.deepEqual(brain.writes(), [{ method: 'POST', path: '/history/compact', body: { line: 'work' } }])
     assert.match(box.querySelector('strong')?.textContent ?? '', /^Work line: compaction result \(started /)
     assert.equal(box.querySelector('.badge.warn')?.textContent, 'History changed')
@@ -477,11 +427,7 @@ describe('Settings → History and reminders: trial write and compact now', () =
     brain.answer = () => refusal(409, 'This line is in the middle of a turn')
     render(<RecordsTab />)
     fireEvent.click(buttonIn(lineItem('Work line'), 'Trial write'))
-    const box = await waitFor(() => {
-      const el = document.querySelector('.compact-box.bad')
-      assert.ok(el)
-      return el
-    })
+    const box = await waitFor(() => one('.compact-box.bad'))
     assert.equal(box.querySelector('strong')?.textContent, 'Work line: the trial write failed')
     assert.equal(box.querySelector('p.error')?.textContent, 'This line is in the middle of a turn')
   })

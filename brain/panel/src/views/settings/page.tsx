@@ -10,8 +10,8 @@
 //   records    the conversation history it remembers (compact, clear), today's usage, reminders
 // A tab is drawn the first time it is shown and stays (hidden) while another is, so what it holds survives a switch.
 
-import { useEffect, useState } from 'react'
-import { SubTabs } from '@/components/ui'
+import { useEffect } from 'react'
+import { TabbedPage, useShownTabs } from '@/components/ui'
 import { N_, useTranslation } from '@/i18n'
 import type { PageProps } from '../types'
 import { GameTab } from './game'
@@ -59,24 +59,14 @@ export function SettingsPage({ sub }: PageProps) {
   useEffect(() => {
     lastTab = current
   }, [current])
-  // The tabs shown so far on this visit (updated while rendering: the tab asked for is drawn in the same pass)
-  const [drawn, setDrawn] = useState<ReadonlySet<TabId>>(() => new Set([current]))
-  if (!drawn.has(current)) setDrawn(new Set([...drawn, current]))
+  const drawn = useShownTabs(current)
   return (
-    <section id="page-settings" className="page" aria-label={_('Settings')}>
-      <h1 className="page-title">{_('Settings')}</h1>
-      <SubTabs
-        tabs={TABS.map((tab) => ({ id: tab.id, label: t(tab.label) }))}
-        current={current}
-        onPick={(id) => {
-          location.hash = `#settings/${id}`
-        }}
-      />
-      {TABS.map((tab) => (
-        <div key={tab.id} data-tab={tab.id} hidden={tab.id !== current}>
-          {drawn.has(tab.id) ? <TabBody id={tab.id} shown={tab.id === current} /> : null}
-        </div>
-      ))}
-    </section>
+    <TabbedPage
+      name="settings"
+      title={_('Settings')}
+      tabs={TABS.map((tab) => ({ id: tab.id, label: t(tab.label) }))}
+      current={current}
+      pane={(id) => (drawn.has(id) ? <TabBody id={id} shown={id === current} /> : null)}
+    />
   )
 }

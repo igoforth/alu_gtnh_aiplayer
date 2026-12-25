@@ -6,7 +6,7 @@
 
 import { Badge, Kv, Since } from '@/components/ui'
 import { N_, _, useTranslation } from '@/i18n'
-import { ApiError, api } from '@/lib/api'
+import { api, errorText, sessionLost } from '@/lib/api'
 import { refresh, serverNow } from '@/lib/data'
 import { clock, duration, num } from '@/lib/format'
 import { createStore } from '@/lib/store'
@@ -53,8 +53,8 @@ export async function compactNow(line: string, label: string, dryRun: boolean): 
     setRun(line, { dryRun, startedAt, result })
     if (!dryRun) void refresh()
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) return
-    setRun(line, { dryRun, startedAt, error: e instanceof Error ? e.message : String(e) })
+    if (sessionLost(e)) return
+    setRun(line, { dryRun, startedAt, error: errorText(e) })
   }
 }
 
