@@ -389,6 +389,17 @@ public final class Leaps {
         return best;
     }
 
+    /**
+     * By how much a body that is at this place along the line, on the floor and going this fast, comes down onto the
+     * other floor if it goes straight on and jumps where this jump leaves from; negative when it does not. For a
+     * body that reaches a jump already moving: whether it has to stop and start as the jump was worked out.
+     */
+    public static double carries(Offset o, double rise, double pace, Ground ground, Jump jump, double along,
+        double speed) {
+        if (along > jump.last) return -1;
+        return fly(o, rise, along, Math.max(0, speed), false, jump.run, pace, ground, jump.last, null)[0];
+    }
+
     /** The slowest the body comes down from this jump, along its line: what a jump made on from it counts on. */
     public static double slowestLanding(Jump j) {
         double slowest = Double.MAX_VALUE;

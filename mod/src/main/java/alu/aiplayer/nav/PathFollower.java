@@ -88,6 +88,9 @@ public final class PathFollower {
     /** How the jump across in hand is made, settled when it starts. */
     private Leaps.Jump leapJump;
     /** The jump the step before was, when it was one, and its line: what a jump made on from it starts with. */
+    /** How high the floor the jump in hand lands on is, and the ground it is run at over, as it was worked out. */
+    private double leapRise;
+    private Leaps.Ground leapGround;
     private Leaps.Jump landedJump;
     private Leaps.Offset landedLine;
     /** How the jump in hand left the floor, in words, for a miss to tell and for the jump log. */
@@ -360,6 +363,8 @@ public final class PathFollower {
         if (leapJump == null) {
             double rise = s.y + nav.floorHeightFrom(s.x, s.y, s.z, ux, uz) - from.y;
             Leaps.Ground ground = nav.ground(from.x, from.y, from.z, o);
+            leapRise = rise;
+            leapGround = ground;
             // On from the jump before, when the body is down from it as that was worked out: on the floor, and
             // no slower. Otherwise this is a jump of its own, if one reaches.
             if (s.move == PathSearch.LEAP_ON && landedJump != null && p.onGround && bot.motion.canSprint(p)
@@ -390,7 +395,11 @@ public final class PathFollower {
         }
         // Coming at the gap already, on its line and at speed: that is the run. Stopping to line up is for a body
         // that comes from the side or stands, and for a jump that has to start further back.
-        if (leapStage == 0 && jump.level && jump.back == 0 && p.onGround && aside <= 0.2 && speed >= LEAP_RUNNING && along <= 0.3) {
+        // Whether going straight on lands is worked out from where the body is and how fast it goes, over the
+        // same ground the jump was worked out over.
+        if (leapStage == 0 && p.onGround && aside <= 0.2 && speed >= LEAP_RUNNING
+            && Math.abs(p.motionX * uz - p.motionZ * ux) <= 0.05
+            && Leaps.carries(o, leapRise, pace, leapGround, jump, along, speed) >= 0) {
             leapStage = 1;
             leapFromRun = true;
         }

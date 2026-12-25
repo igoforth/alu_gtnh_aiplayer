@@ -220,4 +220,20 @@ class LeapsTest {
         Leaps.Offset two = Leaps.offset(3, 0);
         assertNull(Leaps.chain(three, 0, 1, floor, Leaps.jump(two, 0, true, 0, 1), two.length));
     }
+    @Test
+    void aBodyAlreadyRunningAtAJumpGoesStraightOnWhereThatLands() {
+        Leaps.Offset three = Leaps.offset(4, 0);
+        Leaps.Ground floor = Leaps.Ground.flat(three, 2);
+        Leaps.Jump jump = Leaps.jump(three, 0, true, 2, 1);
+        // At a run, a block and a half short of the edge: it lands, with no stop to line up.
+        assertTrue(Leaps.carries(three, 0, 1, floor, jump, -0.7, 0.15) >= 0);
+        // Past where the jump leaves from there is no going on.
+        assertTrue(Leaps.carries(three, 0, 1, floor, jump, 0.9, 0.15) < 0);
+        // Over a stair's upper step the jump planned with a block of run is also made by a body that comes running.
+        Leaps.Jump stair = Leaps.jump(three, 0, true, 1, stairTop(1));
+        assertNotNull(stair);
+        assertTrue(Leaps.carries(three, 0, 1, stairTop(1), stair, -0.6, 0.15) >= 0);
+        // Barely moving and right at the edge, it does not: that body lines up and takes its run.
+        assertTrue(Leaps.carries(three, 0, 1, stairTop(1), stair, 0.25, 0.0) < 0);
+    }
 }

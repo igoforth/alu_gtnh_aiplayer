@@ -388,12 +388,13 @@ public final class PathSearch {
             // Heights from the bottom of the cell the jump leaves, as the ground's are.
             double rise = by + dy + nav.floorHeightFrom(lx, by + dy, lz, ux, uz) - y;
             Leaps.Ground ground = nav.ground(x, y, z, o);
-            Leaps.Jump jump = Leaps.jump(o, rise, canRun, pace, ground);
-            // Come here by a jump along this same line, the body can go straight on into the next with the speed
-            // it came down with: that reaches where a jump from standing or from a short run does not.
-            if (jump == null && canRun && n.leap != null && n.leapLine.dx * o.dz == n.leapLine.dz * o.dx && n.leapLine.dx * o.dx + n.leapLine.dz * o.dz > 0) {
+            // Come here by a jump along this same line, the body goes straight on into the next with the speed it
+            // came down with: no stop between them, and further than a jump from standing or from a short run.
+            Leaps.Jump jump = null;
+            if (canRun && n.leap != null && n.leapLine.dx * o.dz == n.leapLine.dz * o.dx && n.leapLine.dx * o.dx + n.leapLine.dz * o.dz > 0) {
                 jump = Leaps.chain(o, rise, pace, ground, n.leap, n.leapLine.length);
             }
+            if (jump == null) jump = Leaps.jump(o, rise, canRun, pace, ground);
             if (jump == null) {
                 notMade(n, lx, by + dy, lz, SHORT, null, o, rise, ground);
                 continue;
