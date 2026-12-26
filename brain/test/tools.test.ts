@@ -558,6 +558,15 @@ describe('observing', () => {
     const villager = (await s.run('open_screen', { entity: { uuid: '0f0e0d0c-0b0a-4908-8706-050403020100', dim: 0 } })).content
     assert.deepEqual(opened.entity, { uuid: '0f0e0d0c-0b0a-4908-8706-050403020100', dim: 0 })
     assert.ok(villager.includes('- trade [choice]: "1: 20× Wheat → 1× Emerald" of 1: 20× Wheat → 1× Emerald, 2: 1× Emerald → 3× Bread (locked)'), villager)
+    // A vending machine's trades: a choice that says how many more there are and what it is for
+    s.game.handlers['screen.open'] = () => ({ open: true, screen: 'ModularContainer', slotCount: 36, slots: [], controls: [
+      { key: 'search', kind: 'text', value: 'steel' },
+      { key: 'trade', kind: 'choice', value: 'none', options: ['3: 4× Steel Ingot for 2 smith coin(s) [can buy]'], more: 12, label: 'by its number or its line' },
+      { key: 'buy', kind: 'button', label: 'ask the machine for the chosen trade once; lastBuy says what came of it' },
+    ] })
+    const vending = (await s.run('open_screen', { at: { x: 5, y: 65, z: 5 } })).content
+    assert.ok(vending.includes('- trade [choice]: "none" of 3: 4× Steel Ingot for 2 smith coin(s) [can buy], … and 12 more not listed (by its number or its line)'), vending)
+    assert.ok(vending.includes('- buy [button]: "ask the machine for the chosen trade once; lastBuy says what came of it"'), vending)
     // A slot the screen keeps for itself (a maintenance hatch's repair slot) is a control, pressed with the cursor's item
     s.game.handlers['screen.open'] = () => ({ open: true, screen: 'ModularContainer', slotCount: 36, slots: [], controls: [{ panel: 'main', key: 'itemSlot:0', kind: 'item' }, { panel: 'main', key: 'filter:0', kind: 'item', item: { id: 'minecraft:coal', meta: 0, count: 1, name: 'Coal' } }] })
     const hatch = (await s.run('open_screen', { at: { x: 5, y: 65, z: 5 } })).content

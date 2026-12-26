@@ -67,6 +67,8 @@ public final class ModClients {
             "Wireless Crafting Terminal is here but its client parts cannot be reached; bots cannot press its key");
         load(out, "StevesCarts", StevesCartsClient::new,
             "Steve's Carts is here but its cart assembler's button cannot be reached");
+        load(out, "vendingmachine", VendingMachineClient::new,
+            "Vending Machine is here but its trade list cannot be reached; bots cannot buy from it");
         load(out, "EnderIO", EnderIoClient::new,
             "EnderIO is here but its conduit screen's settings cannot be reached; bots cannot set how a conduit's join passes things");
         return out;

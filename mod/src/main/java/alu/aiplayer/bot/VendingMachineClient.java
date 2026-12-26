@@ -1,0 +1,282 @@
+package alu.aiplayer.bot;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.WeakHashMap;
+
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.inventory.Container;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.tileentity.TileEntity;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import alu.aiplayer.act.Controls;
+import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.util.J;
+import alu.aiplayer.util.Names;
+
+/**
+ * The Vending Machine's trade list and its buy click (MTEVendingMachineGui's trade panel, TradeItemDisplayWidget and
+ * NetTradeRequestSync.sendTradeRequest). The machine's screen keeps its wallet amounts, its wallet mode and its eject
+ * switches on the server, where they are ordinary controls; the list of trades is drawn by the client from the
+ * player's own trade state, and a click on one sends the machine a request of the mod's own.
+ * <p>
+ * The machine's server takes such a request from anyone, for any machine. A player can only send one for the machine
+ * whose screen it has open, so that is checked here. The machine works a request off on a later tick and answers the
+ * same whether the trade went through or not: what came of it shows in the wallet, in the output slots and in the
+ * count of trades made, which {@code lastBuy} reads.
+ */
+final class VendingMachineClient implements ModClient {
+
+    private static final String P = "com.cubefury.vendingmachine.";
+    private static final int SHOWN = 40;
+
+    private final Class<?> machine = Class.forName(P + "blocks.MTEVendingMachine");
+    private final Method active = machine.getMethod("getActive");
+    private final Method user = machine.getMethod("getCurrentUser");
+    private final Class<?> tradeType = Class.forName(P + "trade.Trade");
+    private final Class<?> walletMode = Class.forName(P + "blocks.gui.WalletMode");
+    private final Method payable = machine.getMethod("checkTrade", tradeType, UUID.class, walletMode, boolean.class);
+    private final Object trades = Class.forName(P + "trade.TradeManager").getField("INSTANCE").get(null);
+    private final Class<?> groupType = Class.forName(P + "trade.TradeGroup");
+    private final Method openGroups = trades.getClass().getMethod("getAvailableTradeGroups", UUID.class);
+    private final Method openNow = trades.getClass().getMethod("canExecuteTrade", UUID.class, groupType);
+    private final Method history = trades.getClass().getMethod("getTradeState", UUID.class, groupType);
+    private final Field made = Class.forName(P + "trade.TradeHistory").getField("tradeCount");
+    private final Method groupId = groupType.getMethod("getId");
+    private final Method groupTrades = groupType.getMethod("getTrades");
+    private final Field costs = tradeType.getField("fromCurrency");
+    private final Field takes = tradeType.getField("fromItems");
+    private final Field keeps = tradeType.getField("nonConsumedItems");
+    private final Field gives = tradeType.getField("toItems");
+    private final Class<?> coin = Class.forName(P + "trade.CurrencyItem");
+    private final Field coinType = coin.getField("type");
+    private final Field coinValue = coin.getField("value");
+    private final Field coinId = Class.forName(P + "trade.CurrencyType").getField("id");
+    private final Class<?> stack = Class.forName(P + "util.BigItemStack");
+    private final Method stackItem = stack.getMethod("getBaseStack");
+    private final Field stackCount = stack.getField("stackSize");
+    private final Object names = Class.forName(P + "storage.NameCache").getField("INSTANCE").get(null);
+    private final Method playerId = names.getClass().getMethod("getUUIDFromPlayer", EntityPlayer.class);
+    private final Method request = Class.forName(P + "network.handlers.NetTradeRequestSync")
+        .getMethod("onServer", NBTTagCompound.class, EntityPlayerMP.class);
+    private final Object groupIdField = Enum.valueOf(idKinds(), "TRADEGROUP");
+    private final Method writeId = groupIdField.getClass().getMethod("writeId", UUID.class, NBTTagCompound.class);
+
+    VendingMachineClient() throws ReflectiveOperationException {}
+
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    private static Class<? extends Enum> idKinds() throws ClassNotFoundException {
+        return (Class<? extends Enum>) Class.forName(P + "util.NBTConverter$UuidValueType");
+    }
+
+    /** One trade a player can pick: a trade group and which of its trades. */
+    private static final class Offer {
+
+        Object group;
+        Object trade;
+        int order;
+        /** Its number and what it gives for what: the same whatever the wallet holds. */
+        String line;
+        boolean open;
+    }
+
+    /** What the player has typed and picked on one open screen, and the last buy it sent. */
+    private static final class Picked {
+
+        String search = "";
+        UUID group;
+        int order;
+        String boughtLine;
+        Object boughtGroup;
+        int madeBefore;
+    }
+
+    private final Map<Container, Picked> picked = new WeakHashMap<>();
+
+    private Picked picked(Container c) {
+        return picked.computeIfAbsent(c, k -> new Picked());
+    }
+
+    /** The vending machine whose screen this is; null for any other screen. */
+    private Object machineOf(Container c) {
+        try {
+            Object data = c.getClass().getMethod("getGuiData").invoke(c);
+            Object te = data.getClass().getMethod("getTileEntity").invoke(data);
+            if (!(te instanceof TileEntity)) return null;
+            Object mte = te.getClass().getMethod("getMetaTileEntity").invoke(te);
+            return machine.isInstance(mte) ? mte : null;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** The wallet the screen is set to pay from. */
+    private Object wallet(Container c) {
+        Object[] modes = walletMode.getEnumConstants();
+        for (JsonElement e : Controls.list(c)) {
+            JsonObject o = e.getAsJsonObject();
+            if (!J.str(o, "key", "").startsWith("walletMode") || !o.has("value")) continue;
+            for (Object m : modes) if (m.toString().equalsIgnoreCase(o.get("value").getAsString())) return m;
+        }
+        return modes[0];
+    }
+
+    private String things(List<?> stacks) throws ReflectiveOperationException {
+        List<String> out = new ArrayList<>();
+        for (Object s : stacks) {
+            if (s == null) continue;
+            ItemStack item = (ItemStack) stackItem.invoke(s);
+            out.add(stackCount.getInt(s) + "× " + (item == null ? "?" : Names.displayName(item)));
+        }
+        return String.join(" + ", out);
+    }
+
+    /** Whether the wallet and the input slots hold what the trade costs: the machine's own check, changing nothing. */
+    private boolean paid(EntityPlayerMP p, Object mte, Object mode, Offer o) throws ReflectiveOperationException {
+        return (Boolean) payable.invoke(mte, o.trade, playerId.invoke(names, p), mode, true);
+    }
+
+    /** The trade's line with what stands in the way of buying it now, worked out for the lines that are shown. */
+    private String shown(EntityPlayerMP p, Object mte, Object mode, Offer o) throws ReflectiveOperationException {
+        return o.line + (!o.open ? " [not now: its limit is reached or it is cooling down]" : paid(p, mte, mode, o) ? " [can buy]" : " [cannot pay]");
+    }
+
+    /** Every trade open to the player at this machine, in the order the machine's own lists give them. */
+    private List<Offer> offers(EntityPlayerMP p) throws ReflectiveOperationException {
+        UUID id = (UUID) playerId.invoke(names, p);
+        List<Offer> out = new ArrayList<>();
+        for (Object group : (List<?>) openGroups.invoke(trades, id)) {
+            if (group == null) continue;
+            boolean open = (Boolean) openNow.invoke(trades, id, group);
+            List<?> list = (List<?>) groupTrades.invoke(group);
+            for (int i = 0; i < list.size(); i++) {
+                Object trade = list.get(i);
+                Offer o = new Offer();
+                o.group = group;
+                o.trade = trade;
+                o.order = i;
+                o.open = open;
+                List<String> pay = new ArrayList<>();
+                for (Object c : (List<?>) costs.get(trade)) pay.add(coinValue.getInt(c) + " " + coinId.get(coinType.get(c)) + " coin(s)");
+                String items = things((List<?>) takes.get(trade));
+                if (!items.isEmpty()) pay.add(items);
+                String kept = things((List<?>) keeps.get(trade));
+                o.line = (out.size() + 1) + ": " + things((List<?>) gives.get(trade)) + " for " + (pay.isEmpty() ? "nothing" : String.join(" + ", pay))
+                    + (kept.isEmpty() ? "" : " (with " + kept + " in the input slots, kept)");
+                out.add(o);
+            }
+        }
+        return out;
+    }
+
+    private Offer chosen(List<Offer> offers, Picked t) throws ReflectiveOperationException {
+        for (Offer o : offers) if (groupId.invoke(o.group).equals(t.group) && o.order == t.order) return o;
+        return null;
+    }
+
+    @Override
+    public void controls(Bot bot, Container c, JsonArray out) throws ReflectiveOperationException {
+        Object mte = machineOf(c);
+        if (mte == null) return;
+        EntityPlayerMP p = bot.player();
+        Picked t = picked(c);
+        Object mode = wallet(c);
+        List<Offer> offers = offers(p);
+        String want = t.search.toLowerCase(Locale.ROOT);
+        List<String> lines = new ArrayList<>();
+        int matching = 0;
+        for (Offer o : offers) {
+            if (!want.isEmpty() && !o.line.toLowerCase(Locale.ROOT).contains(want)) continue;
+            if (++matching <= SHOWN) lines.add(shown(p, mte, mode, o));
+        }
+        Offer now = chosen(offers, t);
+        out.add(J.obj("key", "search", "kind", "text", "value", t.search, "label", "narrows the trades listed to those containing it"));
+        JsonObject list = J.obj(
+            "key", "trade", "kind", "choice", "value", now == null ? "none" : shown(p, mte, mode, now), "options", J.strings(lines),
+            "label", offers.isEmpty() ? "no trade is open to you at this machine" : "by its number or its line; it pays from the wallet set in walletMode and from the input slots");
+        if (matching > SHOWN) list.addProperty("more", matching - SHOWN);
+        out.add(list);
+        out.add(J.obj("key", "buy", "kind", "button", "label", "ask the machine for the chosen trade once; lastBuy says what came of it"));
+        if (t.boughtLine != null) {
+            UUID id = (UUID) playerId.invoke(names, p);
+            boolean through = made.getInt(history.invoke(trades, id, t.boughtGroup)) > t.madeBefore;
+            out.add(J.obj(
+                "key", "lastBuy", "kind", "text", "readOnly", true,
+                "value", (through ? "went through: " : "not through (the machine works a request off a tick or two later; if it stays so, it was refused): ") + t.boughtLine
+                    + (through ? "; the goods drop into the machine's output slots" : "")));
+        }
+    }
+
+    @Override
+    public boolean setControl(Bot bot, Container c, String key, JsonElement value, String typed) {
+        Object mte = machineOf(c);
+        if (mte == null || !(key.equals("search") || key.equals("trade"))) return false;
+        Picked t = picked(c);
+        String text = typed != null ? typed : value == null || value.isJsonNull() ? "" : value.getAsString();
+        if (key.equals("search")) {
+            t.search = text.trim();
+            return true;
+        }
+        try {
+            List<Offer> offers = offers(bot.player());
+            // By its number, or by its line as listed (the note in brackets at its end left aside).
+            String wanted = text.trim().replaceFirst("\\s*\\[[^\\]]*\\]$", "");
+            for (Offer o : offers) {
+                if (!o.line.equals(wanted) && !o.line.startsWith(wanted + ":")) continue;
+                t.group = (UUID) groupId.invoke(o.group);
+                t.order = o.order;
+                return true;
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        throw RpcException.badRequest("no trade open to you here has that number or line; the trade control lists them, and search narrows the list");
+    }
+
+    @Override
+    public boolean pressControl(Bot bot, Container c, String key) {
+        Object mte = machineOf(c);
+        if (mte == null || !key.equals("buy")) return false;
+        EntityPlayerMP p = bot.player();
+        Picked t = picked(c);
+        try {
+            if (!(Boolean) active.invoke(mte)) throw new RpcException("invalid", "the vending machine is not running (its structure is incomplete or it is switched off); nothing was asked for");
+            if (user.invoke(mte) != p) throw new RpcException("invalid", "another player is using this vending machine; nothing was asked for");
+            Object mode = wallet(c);
+            Offer o = chosen(offers(p), t);
+            if (o == null) throw RpcException.badRequest("choose a trade first: set the trade control to one of its lines");
+            if (!o.open) throw new RpcException("invalid", "that trade is not open now: its limit is reached or it is cooling down; nothing was asked for");
+            if (!paid(p, mte, mode, o)) throw new RpcException("no_material", "the wallet and the input slots do not hold what that trade costs; nothing was asked for");
+            UUID id = (UUID) playerId.invoke(names, p);
+            UUID group = (UUID) groupId.invoke(o.group);
+            TileEntity te = (TileEntity) machine.getMethod("getBaseMetaTileEntity").invoke(mte);
+            // What a click on the trade sends, handed to what the server runs when it arrives.
+            NBTTagCompound tag = new NBTTagCompound();
+            writeId.invoke(groupIdField, group, tag);
+            tag.setInteger("tradeGroupOrder", o.order);
+            tag.setInteger("dim", p.dimension);
+            tag.setInteger("x", te.xCoord);
+            tag.setInteger("y", te.yCoord);
+            tag.setInteger("z", te.zCoord);
+            tag.setByte("wallet", (byte) ((Enum<?>) mode).ordinal());
+            t.boughtLine = o.line;
+            t.boughtGroup = o.group;
+            t.madeBefore = made.getInt(history.invoke(trades, id, o.group));
+            request.invoke(null, tag, p);
+            return true;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

@@ -383,6 +383,7 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 - 匠魂（Tinkers' Construct）：模具加工台的 `stencil:<编号>` 形状按钮（见下面 `screen.open`）。
 - 史蒂夫的矿车（Steve's Carts）：矿车装配机的 `{"key":"assemble","kind":"button","label":"Assemble cart"}`（里面放着要改装的矿车时 `label` 是 `Modify cart`）。`screen.press` 做的就是界面上点那一下做的事：这个 mod 的 0 号包、不带数据，交给打开着的那台装配机。装配机有错误时不理这一下，所以身体先读它的错误，有就以 `invalid` 失败，带上装配机自己的那几句话（没有车体、模块互相不搭、产物格里还有一辆车）；已经在装配、或者按完没有开始，也是 `invalid`。开始时不查燃料：没燃料会开始了却停着不动。身体不替它放模块和燃料，也不等矿车做好。照 StevesCarts 2.3.15 的字节码写的，还没在游戏里跑过。
 - EnderIO：导管束某一侧的界面（`ExternalConnectionContainer`）。导管束里每根在这一侧接着方块的导管各有 `{"key":"<kind>.mode","kind":"choice","value":…,"options":["in and out","in","out","off"]}`，会往外抽东西的导管另有 `{"key":"<kind>.redstone","kind":"choice","options":["always","with a signal","without a signal","never"]}`；`<kind>` 是 `power`、`item`、`fluid`、`redstone`、`gas`、`me` 或 `oc`。`screen.set` 发的是导管自己的消息（`PacketConnectionMode`、`PacketExtractMode`），服务器只收开着这个界面的玩家发来的。过滤器是界面里的格子；信号颜色和频道不列。还没有在游戏里跑过。
+- 售货机（Vending Machine）：在机器的界面上，除了它自己留着的钱包数额（`coinAmount_<type>`）、`walletMode` 和弹出开关之外，还有：`search`（文本；缩小列表）、`trade`（选项：对这个玩家开放的每一笔交易，每条是 `n: 货物 for 价钱`，结尾是 `[can buy]`、`[cannot pay]` 或 `[not now: …]`；最多列 40 条，`more` 是其余的条数；用编号或整行来设）、`buy`（按钮），买过之后还有 `lastBuy`（文本，只读：成没成）。`buy` 把点一下交易时客户端发的请求（`NetTradeRequestSync`）交给机器，只对开着界面的那台机器、并且这个玩家是它的使用者时才发，而且只在交易开放、付得起时才发；机器要过一两个 tick 才处理，所以 `lastBuy` 要在之后的 `screen.look` 里看。货物掉进机器的输出格。把硬币放进机器的输入格就进了钱包。还没有在游戏里跑过。
 
 装饰盔甲（Cosmetic Armor Reworked，`cosmeticarmorreworked`）有一个键和四个开关：
 
