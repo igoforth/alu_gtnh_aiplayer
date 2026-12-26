@@ -69,6 +69,8 @@ public final class ContainerSession {
 
     private static final int CLICK_INTERVAL = 3;
     private static final int OPEN_WAIT = 4;
+    /** How long fed slots may sit unchanged before a deposit stops waiting for them to empty. */
+    private static final int FEED_WAIT = 240;
     /** Two right-clicks on a drawer within ten ticks count as a double click, which empties the whole inventory
      * of that kind into it. */
     private static final int DRAWER_PUT_INTERVAL = 12;
@@ -103,6 +105,13 @@ public final class ContainerSession {
     private final Set<Integer> offeredAhead = new HashSet<>();
     private boolean viaScreen;
     private int rejected;
+    /** The screen's slots a deposit goes into and waits on, by their numbers on that screen; null for any slot. */
+    private int[] feedSlots;
+    /** What the fed slots held in all when last looked at, and the world time at which that last changed. */
+    private int feedHeld = -1;
+    private long feedChangedAt;
+    /** Everything to deposit has been offered to the fed slots; only what they still hold is waited on. */
+    private boolean feedOffered;
     private boolean takeAll;
 
     public int moved;
@@ -122,6 +131,10 @@ public final class ContainerSession {
     public int smallestPickup, wantedPickup;
     /** A drawer clicks the held stack, so a partial stack needs somewhere to put the surplus first. */
     public boolean splitSpaceRequired;
+    /** True when a deposit into named slots gave up because they stopped emptying. */
+    public boolean feedStalled;
+    /** What sat in the named slots when a deposit into them ended; null when it named none. */
+    public List<ItemStack> feedLeft;
     /** True when the screen used was an ME terminal's: what was moved went into or came out of its network. */
     public boolean meNetwork;
     /** True when an ME terminal listed something wanted and a click on it gave nothing. */
@@ -166,6 +179,15 @@ public final class ContainerSession {
 
     public ContainerSession deposit(DepositPlan plan) {
         this.deposit = plan;
+        return this;
+    }
+
+    /**
+     * The deposit goes into these slots of the screen that opens and no others, and waits while they are full for as
+     * long as they keep emptying themselves: a slot that sends on what is put into it, a machine's input.
+     */
+    public ContainerSession into(int[] slots) {
+        feedSlots = slots.length == 0 ? null : slots.clone();
         return this;
     }
 
@@ -214,8 +236,9 @@ public final class ContainerSession {
         return this;
     }
 
+    /** Whether whatever screen a click opens is the one to use: a face was chosen, or slots of that screen were. */
     private boolean viaFace() {
-        return openSide >= 0 || openSneak;
+        return openSide >= 0 || openSneak || feedSlots != null;
     }
 
     /** At a processing machine, take from the input slots instead of the output slots: getting back what was put in. */
@@ -837,8 +860,29 @@ public final class ContainerSession {
             failMessage = "the controller screen has no usable input/output slots; nothing was put in";
             return false;
         }
+        List<Slot> fed = null;
+        if (deposit != null && feedSlots != null) {
+            fed = new ArrayList<>();
+            List<Integer> absent = new ArrayList<>();
+            for (int number : feedSlots) {
+                Slot named = null;
+                for (Slot s : theirs) if (s.slotNumber == number) named = s;
+                if (named == null) absent.add(number);
+                else fed.add(named);
+            }
+            if (!absent.isEmpty()) {
+                return stop("the screen that opened has no slot " + absent + " that holds items of its own (it has " + theirs.size()
+                    + " such slots); nothing was put in");
+            }
+            int held = 0;
+            for (Slot s : fed) if (s.getStack() != null) held += s.getStack().stackSize;
+            if (held != feedHeld) {
+                feedHeld = held;
+                feedChangedAt = p.worldObj.getTotalWorldTime();
+            }
+        }
         if (deposit != null) {
-            for (; cursor < mine.size(); cursor++) {
+            for (; !feedOffered && cursor < mine.size(); cursor++) {
                 Slot at = mine.get(cursor);
                 Slot s = depositFrom(p, mine, at);
                 if (s == null) continue;
@@ -850,7 +894,16 @@ public final class ContainerSession {
                 // Counted across the whole inventory: some screens answer a shift-click by shuffling the stack
                 // to another of the bot's own slots, which is not a deposit.
                 int before = Inventories.count(p, exact(type));
-                List<Slot> targets = inputs != null ? inputs : theirs;
+                List<Slot> targets = fed != null ? fed : inputs != null ? inputs : theirs;
+                if (fed != null && fed.stream().anyMatch(target -> target.isItemValid(stack))
+                    && fed.stream().noneMatch(target -> target.isItemValid(stack) && hasStackSpace(target, stack))) {
+                    // Full for now: the slots are waited on for as long as they go on emptying.
+                    if (ahead) offeredAhead.remove(ownIndex(p, s));
+                    if (p.worldObj.getTotalWorldTime() - feedChangedAt < FEED_WAIT) return true;
+                    feedStalled = true;
+                    rejected++;
+                    break;
+                }
                 if (beforeScreenDeposit != null) {
                     // The recipe may depend on the new circuit. Check physical room, not recipe validity with
                     // the old setting. No attempted input, or no space for one: leave the controls alone.
@@ -864,7 +917,7 @@ public final class ContainerSession {
                     }
                     beforeScreenDeposit = null;
                 }
-                if (inputs != null || offered < stack.stackSize) {
+                if (fed != null || inputs != null || offered < stack.stackSize) {
                     // Even a whole-stack shift lets the screen choose the destination. When the task targets
                     // recipe inputs, click those slots instead, returning anything they did not take.
                     if (p.inventory.getItemStack() != null) return stop(CURSOR_TAKEN);
@@ -873,9 +926,27 @@ public final class ContainerSession {
                     if (p.inventory.getItemStack() != null) c.slotClick(s.slotNumber, 0, 0, p);
                 } else c.slotClick(s.slotNumber, 0, 1, p);
                 c.detectAndSendChanges();
-                put(type, before - Inventories.count(p, exact(type)), offered);
+                int gone = before - Inventories.count(p, exact(type));
+                if (fed != null && gone > 0 && gone < offered) {
+                    // The slots took a part: the rest of this stack follows when they have room again.
+                    put(type, gone, gone);
+                    if (ahead) offeredAhead.remove(ownIndex(p, s));
+                    return true;
+                }
+                put(type, gone, offered);
                 if (!ahead) cursor++;
                 return true;
+            }
+            if (fed != null) {
+                // Everything is in: what the slots still hold is waited on like the rest, so the result can say
+                // whether it went on from there.
+                boolean holding = fed.stream().anyMatch(Slot::getHasStack);
+                if (holding && !feedStalled && p.worldObj.getTotalWorldTime() - feedChangedAt < FEED_WAIT) {
+                    feedOffered = true;
+                    return true;
+                }
+                feedLeft = new ArrayList<>();
+                for (Slot s : fed) if (s.getStack() != null) feedLeft.add(s.getStack().copy());
             }
             depositDone();
         }

@@ -37,6 +37,7 @@ Read this when you need to see what is in storage, put things into or take them 
   - Logistics Pipes: into an inventory touching the request pipe, onto the ground at the pipe when none touches it, or into the Request Table's own slots. Nothing reports arrival: look there.
 - ME network: choices { cpu } names the crafting CPU; without it the network picks. no_cpu: every CPU is busy or too small.
 - A plain Request Logistics Pipe opens only with a wrench in your inventory; a Mk2 pipe and a Request Table open bare-handed.
+- A Request Table's sorting slot sends what is put into it into the network, one stack at a time, and holds a stack the network has no place for. To send many things in, find the slot's number with open_screen and give it to deposit_items as "slots": the task feeds the slot as it empties, and "leftInSlots" in the result is what stayed there.
 - denied: the network's security does not let you order; the owner adds you.
 - cancel_order { at, cpu } stops the job on one ME crafting CPU; what it already made stays in the network. A Logistics Pipes order stays ordered.
 - An ME network also makes fluids: order_items with fluid (its name in list_offers) in place of item, and count in mB. Logistics Pipes: items only.
