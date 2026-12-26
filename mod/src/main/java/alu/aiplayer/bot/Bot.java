@@ -70,6 +70,7 @@ public final class Bot implements BotConnection.Listener {
     public JsonObject skin;
 
     public final Motion motion = new Motion();
+    public final Attention attention = new Attention();
     public final TaskQueue tasks;
 
     private final BotManager manager;
@@ -81,6 +82,9 @@ public final class Bot implements BotConnection.Listener {
     private int spam;
     private int deadTicks;
     private long ticksOnline;
+    private String sightOf;
+    private long sightChecked;
+    private boolean sightClear;
 
     Bot(BotManager manager, String name, UUID uuid) {
         this.manager = manager;
@@ -142,11 +146,77 @@ public final class Bot implements BotConnection.Listener {
         if (!online()) return; // a task or command may have logged the bot out
         p = player();
         if (p.getHealth() <= 0.0F || p.isDead) return;
+        Float glance = attend(p);
         motion.apply(p);
         step(scm, p);
+        if (p == player() && !p.isDead) {
+            // The game's own step has put the head back to the front; a head that is turned is turned from there.
+            float head = attention.glance(p.rotationYaw, glance);
+            if (head != 0.0F) p.rotationYawHead = p.rotationYaw + head;
+            attention.left(p.rotationYaw, p.rotationPitch);
+        }
         // A client ends its flight when it touches the ground.
         if (p == player() && p.onGround && p.capabilities.isFlying) fly(false);
         motion.clear();
+    }
+
+    // ---- looking at whoever is talking ------------------------------------------------------------------------
+
+    /** Ticks between two checks of whether the speaker can be seen. */
+    private static final int SIGHT_EVERY = 5;
+
+    /**
+     * Turns the bot to whoever it is talking with, when it sees them. With no task and no tool holding its view it
+     * turns all of it, and back when the talk is over. Otherwise the view stays where the work needs it, and the
+     * direction the head alone may turn to is returned.
+     */
+    private Float attend(EntityPlayerMP p) {
+        EntityPlayerMP other = p.isPlayerSleeping() ? null : seenSpeaker(p);
+        if (!tasks.idle() || attention.ownsView(ticksOnline)) {
+            attention.forgetHome();
+            return other == null ? null : Motion.yawTo(p, other.posX, other.posZ);
+        }
+        if (other != null) {
+            attention.turning(p.rotationYaw, p.rotationPitch);
+            motion.lookAt(p, other.posX, other.posY + other.getEyeHeight(), other.posZ);
+            return null;
+        }
+        float[] home = attention.home(p.rotationYaw, p.rotationPitch);
+        if (home != null) motion.lookTo(home[0], home[1]);
+        return null;
+    }
+
+    private EntityPlayerMP seenSpeaker(EntityPlayerMP p) {
+        String name = attention.target(ticksOnline);
+        if (name == null) return null;
+        EntityPlayerMP other = BotManager.playerNamed(name);
+        if (other == null || other == p
+            || other.isDead
+            || other.isInvisible()
+            || other.dimension != p.dimension
+            || p.getDistanceSqToEntity(other) > Attention.RANGE * Attention.RANGE) return null;
+        if (!name.equals(sightOf) || ticksOnline >= sightChecked + SIGHT_EVERY) {
+            sightOf = name;
+            sightChecked = ticksOnline;
+            sightClear = alu.aiplayer.act.Sight.sees(p, other);
+        }
+        return sightClear ? other : null;
+    }
+
+    /**
+     * A tool is about to read where the bot looks, or to point it somewhere: the view is the one the bot had before
+     * it turned to a speaker, and speakers get the head alone for a while.
+     */
+    public void ownView() {
+        EntityPlayerMP p = player();
+        float[] home = attention.home(p.rotationYaw, p.rotationPitch);
+        if (home != null) {
+            p.rotationYaw = home[0];
+            p.rotationPitch = home[1];
+            p.rotationYawHead = home[0];
+        }
+        attention.forgetHome();
+        attention.ownView(ticksOnline);
     }
 
     /**
@@ -286,6 +356,11 @@ public final class Bot implements BotConnection.Listener {
         }
         long mark = heardMark();
         if (!conn.sendCommand(command)) throw RpcException.badRequest("the command is too long for a chat line");
+        String[] words = command.trim()
+            .split("\\s+", 3);
+        if (words.length == 3 && ("tell".equals(words[0]) || "msg".equals(words[0]) || "w".equals(words[0]))) {
+            attention.spokeTo(words[1], ticksOnline);
+        }
         spam += SPAM_PER_LINE;
         return heardSince(mark);
     }
@@ -315,6 +390,7 @@ public final class Bot implements BotConnection.Listener {
         MinecraftServer.getServer()
             .getCommandManager()
             .executeCommand(player(), command + clean);
+        attention.spokeTo(to.name, ticksOnline);
         return heardSince(mark);
     }
 

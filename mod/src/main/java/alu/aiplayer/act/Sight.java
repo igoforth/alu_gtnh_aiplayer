@@ -52,6 +52,44 @@ public final class Sight {
         return mo != null && mo.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK ? mo : null;
     }
 
+    /** How many blocks that let light through (glass, leaves, fences) a look at a player may pass. */
+    private static final int SEEN_THROUGH = 16;
+
+    /**
+     * Whether one player sees another: a straight line from eyes to eyes that meets nothing but air and blocks that
+     * light goes through.
+     */
+    public static boolean sees(EntityPlayerMP p, EntityPlayerMP other) {
+        World w = p.worldObj;
+        Vec3 from = eyes(p);
+        double tx = other.posX, ty = other.posY + other.getEyeHeight(), tz = other.posZ;
+        double dx = tx - from.xCoord, dy = ty - from.yCoord, dz = tz - from.zCoord;
+        double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (length < 1.0e-3) return true;
+        double ux = dx / length, uy = dy / length, uz = dz / length;
+        double x = from.xCoord, y = from.yCoord, z = from.zCoord;
+        for (int passed = 0; passed <= SEEN_THROUGH; passed++) {
+            // The game's ray moves the vectors it is given.
+            MovingObjectPosition mo = w
+                .rayTraceBlocks(Vec3.createVectorHelper(x, y, z), Vec3.createVectorHelper(tx, ty, tz));
+            if (mo == null || mo.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) return true;
+            if (w.getBlock(mo.blockX, mo.blockY, mo.blockZ)
+                .getLightOpacity(w, mo.blockX, mo.blockY, mo.blockZ) >= 255) return false;
+            // On from the far side of that block.
+            x = mo.hitVec.xCoord;
+            y = mo.hitVec.yCoord;
+            z = mo.hitVec.zCoord;
+            do {
+                x += ux * 0.25;
+                y += uy * 0.25;
+                z += uz * 0.25;
+                if ((x - from.xCoord) * ux + (y - from.yCoord) * uy + (z - from.zCoord) * uz >= length) return true;
+            } while (MathHelper.floor_double(x) == mo.blockX && MathHelper.floor_double(y) == mo.blockY
+                && MathHelper.floor_double(z) == mo.blockZ);
+        }
+        return false;
+    }
+
     /** The block a player's crosshair is on: the first solid one within reach; liquids are looked through. */
     public static MovingObjectPosition crosshair(EntityPlayerMP p) {
         return ray(p, CROSSHAIR_REACH, false, false);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
 import type { AgentEvent } from '../src/agent/events.ts'
 import { describeEvent, fromBridgeEvent } from '../src/agent/events.ts'
-import { DEFAULT_WAKE_TUNING, decideWake, mentions } from '../src/agent/wake.ts'
+import { addressed, DEFAULT_WAKE_TUNING, decideWake, mentions } from '../src/agent/wake.ts'
 import type { WakePolicy, WakeState } from '../src/agent/wake.ts'
 
 const NOW = 1_800_000_000_000
@@ -26,6 +26,21 @@ const chat = (player: string, message: string, time = NOW): AgentEvent => ({ typ
 const wakes = (ev: AgentEvent, p = policy(), s = state()) => decideWake(ev, p, s).wake
 
 describe('wake policy: chat', () => {
+  it('A line is said to it by name or while it listens for a reply, whoever says it', () => {
+    const said = (ev: AgentEvent, p = policy(), s = state()) => ev.type === 'chat' && addressed(ev, p, s)
+    assert.equal(said(chat('Steve', 'Alu come here')), true)
+    assert.equal(said(chat('Steve', 'Nice weather today')), false)
+    assert.equal(said(chat('Steve', 'ok'), policy(), state({ listening: new Map([['steve', NOW + 1000]]) })), true)
+    // Another bot and a player who may not give orders wake nobody, and are still looked at
+    const fromBot: AgentEvent = { type: 'chat', time: NOW, player: 'Beta', message: 'Alu, the chest is full', isBot: true }
+    assert.equal(said(fromBot), true)
+    assert.equal(wakes(fromBot), false)
+    assert.equal(said(chat('Stranger', 'hi Alu'), policy({ owners: ['Steve'] })), true)
+    // Not its own words, and not old ones replayed
+    assert.equal(said(chat('Alu', 'Alu here')), false)
+    assert.equal(said(chat('Steve', 'Alu come here', NOW - DEFAULT_WAKE_TUNING.staleChatMs - 1)), false)
+  })
+
   it('Only its name or an alias triggers it, ignoring case', () => {
     assert.equal(wakes(chat('Steve', 'Alu come here')), true)
     assert.equal(wakes(chat('Steve', 'hey ALU, come here')), true)

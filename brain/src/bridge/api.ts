@@ -353,6 +353,13 @@ export class BridgeApi {
   botTell(bot: string, to: string, message: string): Promise<{ output?: string[] }> {
     return this.call('bot.tell', { bot, to, message })
   }
+  /**
+   * A player or bot is speaking to this bot: it looks at them for a while, when it sees them (bodies from before it
+   * answer unknown_method).
+   */
+  botAttend(bot: string, player: string): Promise<Record<string, never>> {
+    return this.call('bot.attend', { bot, player })
+  }
   botLook(bot: string, pos: BlockPos): Promise<Record<string, never>> {
     return this.call('bot.look', { bot, ...pos })
   }

@@ -374,7 +374,7 @@ public final class BotManager implements TaskQueue.Listener {
     }
 
     /** The player online under that name, or null. */
-    private static EntityPlayerMP playerNamed(String name) {
+    static EntityPlayerMP playerNamed(String name) {
         return MinecraftServer.getServer()
             .getConfigurationManager()
             .func_152612_a(name);
@@ -534,6 +534,7 @@ public final class BotManager implements TaskQueue.Listener {
 
     void emitWhisper(Bot b, String from, String message) {
         EntityPlayerMP speaker = playerNamed(from);
+        b.attention.heard(from, b.ticksOnline());
         // Another bot whispering: the brain must not be woken by it, or two bots answer each other forever.
         boolean bot = speaker != null && isBot(speaker);
         JsonObject seen = speaker == null || bot ? null : PlayerView.describe(speaker);
@@ -552,6 +553,15 @@ public final class BotManager implements TaskQueue.Listener {
 
     public void markDirty() {
         dirty = true;
+    }
+
+    /**
+     * A line of public chat: the bot that said it has spoken. Whom it was said to only a brain knows, which then
+     * asks for the look (bot.attend).
+     */
+    public void heardChat(EntityPlayer speaker) {
+        Bot b = botOf(speaker);
+        if (b != null && b.online()) b.attention.spoke(b.ticksOnline());
     }
 
     private String chatBroadcast;

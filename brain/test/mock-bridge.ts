@@ -1780,6 +1780,7 @@ export class MockBridge {
       return { output: [`You whisper to ${to.name}: ${String(p.message)}`] }
     },
     'bot.look': (p) => (this.onlineBot(p.bot), {}),
+    'bot.attend': (p) => (this.onlineBot(p.bot), {}),
     'bot.drop': (p) => (this.onlineBot(p.bot), { dropped: 0 }),
     'bot.keys': () => ({ keys: MOCK_KEYS, clientOnly: [MOCK_CLIENT_ONLY] }),
     'quest.submit': (p) => this.questPress(this.onlineBot(p.bot), p, 'submit'),

@@ -145,6 +145,7 @@ public final class ServerEvents {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onChat(ServerChatEvent event) {
         if (event.player == null) return;
+        bots.heardChat(event.player);
         JsonObject data = J.obj(
             "player", event.username, "uuid", event.player.getUniqueID().toString(), "message", event.message,
             "isBot", bots.isBot(event.player));
