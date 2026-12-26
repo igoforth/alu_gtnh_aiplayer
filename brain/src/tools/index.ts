@@ -76,6 +76,7 @@ import type { FoundBy, RosterEntry } from './roster.ts'
 import { repair, validate } from './schema.ts'
 import type { Schema } from './schema.ts'
 import { listContainers, listDrawers, listStock } from './storage.ts'
+import { listOffers, listOrders, orderItems } from './orders.ts'
 import { listEntities } from './entities.ts'
 import {
   cancelTask,
@@ -160,6 +161,7 @@ export const WORK_TOOLS: readonly Tool[] = [
   deleteDraft,
   depositItems,
   withdrawItems,
+  orderItems,
   collectItems,
   giveItems,
   useItem,
@@ -175,6 +177,8 @@ export const WORK_TOOLS: readonly Tool[] = [
   findItem,
   findRecipes,
   findInContainers,
+  listOffers,
+  listOrders,
   findMachines,
   craftItem,
   processItems,
@@ -278,6 +282,8 @@ export const HELPER_TOOLS: readonly Tool[] = [
   findItem,
   findRecipes,
   findInContainers,
+  listOffers,
+  listOrders,
   findMachines,
   findQuests,
   getQuest,
@@ -364,6 +370,8 @@ export const QUERY_TOOLS: readonly string[] = [
   'inspect_item',
   'find_blocks',
   'list_containers',
+  'list_offers',
+  'list_orders',
   'inspect_entity',
   'get_player_position',
   'list_designs',

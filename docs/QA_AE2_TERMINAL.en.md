@@ -73,7 +73,7 @@ This is one model, two instructions, and a small network with only twenty-odd it
 
 ## Boundaries
 
-- Items only. Fluids in the network are not listed or retrieved; things the network can craft are not listed, and crafting requests can't be placed.
+- Items only. Fluids in the network are not listed or retrieved. Storing and taking do not list what the network can craft; ordering is a separate path (`order.offers`, the `order` task; PROTOCOL, "Ordering from a network"), which has not been run in game yet.
 - Terminals other than AE2's own (AE2FC fluid terminals, Thaumic Energistics terminals, etc.) are not recognized. The crafting diagnostics terminal is not recognized.
 - ME drives, ME chests and ME interfaces are unchanged and are still ordinary inventories; what's listed in a drive is the storage cells themselves.
 - The list is merged by id and meta (as with chests), so items of the same kind with different NBT are combined into one count.

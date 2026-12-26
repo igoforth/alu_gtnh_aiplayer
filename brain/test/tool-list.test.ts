@@ -96,7 +96,7 @@ async function offered(h: AgentHarness, line: LineName = 'work'): Promise<{ name
 const LOOKUPS = [
   'get_status', 'look_around', 'scan_area', 'view_area', 'inspect_block', 'trace_network', 'inspect_item', 'find_blocks', 'list_containers', 'inspect_entity',
   'list_designs', 'view_image', 'view_draft',
-  'find_item', 'find_recipes', 'find_in_containers', 'find_machines', 'find_quests', 'get_quest', 'read_guide', 'task_status',
+  'find_item', 'find_recipes', 'find_in_containers', 'list_offers', 'list_orders', 'find_machines', 'find_quests', 'get_quest', 'read_guide', 'task_status',
 ]
 // The lookups the talk line keeps: where the body is and what is around it, where a player is, what an item is called
 // and where the stock of it lies, the body's tasks, the chat and the log. The rest it puts to ask.
@@ -109,7 +109,7 @@ const ACTING = [
   'go_to', 'go_to_player', 'follow_player', 'go_home', 'run_command',
   'flatten_area', 'clear_area', 'fill_area', 'dig_blocks', 'place_blocks', 'build_blueprint',
   'start_routine', 'routine_status', 'stop_routine', 'publish_draft', 'delete_draft',
-  'deposit_items', 'withdraw_items', 'collect_items', 'give_items', 'use_item', 'open_screen', 'click_slot', 'use_control', 'close_screen',
+  'deposit_items', 'withdraw_items', 'order_items', 'collect_items', 'give_items', 'use_item', 'open_screen', 'click_slot', 'use_control', 'close_screen',
   'press_key', 'hold_keys', 'computer_shell', 'computer_edit', 'computer_screen', 'quest_book',
   'craft_item', 'process_items', 'cancel_task',
 ]
@@ -481,7 +481,10 @@ describe('the list of tools the model gets', () => {
   // work 72,847 (ceiling 72,100 → 72,850).
   // hold_keys heads for an exact point as well as a column's middle (+17: the two numbers and the few words).
   // work 72,867 (ceiling 72,850 → 72,900).
-  for (const [line, ceiling] of [['work', 72_900], ['talk', 26_000]] as const) {
+  // Ordering from a network that makes or delivers on request (an ME terminal, a Logistics Pipes request pipe):
+  // list_offers, list_orders and order_items, all three found by searching (+332: their names in find_tools).
+  // work 73,199 (ceiling 72,900 → 73,200).
+  for (const [line, ceiling] of [['work', 73_200], ['talk', 26_000]] as const) {
     it(`Against growing back: all the tools ${line === 'work' ? 'the work line' : 'the talk line'} has, those in its list and those it finds (for a model that cannot see pictures), are at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))
@@ -584,7 +587,8 @@ describe('library functions: not in the list, called in programs', () => {
     // Include the new calculator's name in this one-off diagnostic; per-turn tool/index budgets are unchanged.
     // start_helper and helper_status are among the work line's tools: 1181 characters
     // The three computer tools are too: 1238 characters
-    assert.ok(blind.length < 1310, `${blind.length} characters`)
+    // The three for ordering from a network are too: 1345 characters
+    assert.ok(blind.length < 1350, `${blind.length} characters`)
     for (const old of OLD_NAMES) assert.equal(blind.includes(old), false, old)
 
     await fails(modelCalls(setup({ vision: true }), 'fly_to_the_moon'), /Your tools: .*\bview_area\b.*\bview_image\b.*\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, .*, total_materials, planner\.$/)

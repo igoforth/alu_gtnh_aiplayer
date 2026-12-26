@@ -36,6 +36,8 @@ import type {
   Vec3,
   WornItem,
   EquippedItem,
+  OrderArrival,
+  OrderQuote,
 } from '../bridge/protocol.ts'
 import type { Language } from '../i18n/index.ts'
 import { gameName, localName } from '../packdata/names.ts'
@@ -422,7 +424,66 @@ const layoutArea: Layout = (r) => (Array.isArray(r.placedItems) || hasTerrainLin
 const layoutPlacing: Layout = (r) => (isRecord(r.skipped) || count(r.cameOutDifferent) > 0 || Array.isArray(r.cameOutAs) ? areaResultLines(r) : layoutArea(r))
 const layoutMove: Layout = (r, params) => (isRecord(r.block) ? moveResultLines(r, params) : undefined)
 
+// ── Orders from a network (an ME terminal, a Logistics Pipes request pipe) ──
+
+/** Where what is ordered arrives, in one clause. */
+export function arrivalText(a: OrderArrival | undefined): string {
+  if (!a) return 'where it arrives is not known'
+  const at = typeof a.x === 'number' && typeof a.y === 'number' && typeof a.z === 'number' ? formatPos({ x: a.x, y: a.y, z: a.z }) : ''
+  if (a.where === 'network') return "into the network's own storage (withdraw_items at a terminal takes it)"
+  if (a.where === 'table') return `into the request table's own slots at ${at}`
+  if (a.where === 'ground') return `on the ground at the pipe ${at}: no inventory touches it (collect_items picks it up)`
+  const into = (a.into ?? []).map(formatPos)
+  return into.length > 1 ? `into one of the inventories touching the pipe: ${into.join(', ')}` : `into the inventory at ${into[0] ?? at}`
+}
+
+export const orderThing = (t: { id?: string; meta?: number; name?: string; count?: number }): string => {
+  if (typeof t.id !== 'string') return `${t.count ?? 0}× ${t.name ?? 'something that is not an item'}`
+  const m: MergedItem = { id: t.id, meta: t.meta ?? 0, count: t.count ?? 0 }
+  if (typeof t.name === 'string') m.name = t.name
+  return formatItem(m)
+}
+
+const things = (list: OrderQuote['uses'] | undefined): string => (list ?? []).map(orderThing).join(', ')
+
+/** A quote as lines: what the order takes from stock, what it has made on the way, and what the network lacks. */
+export function quoteLines(q: OrderQuote): string[] {
+  const lines: string[] = []
+  if ((q.missing ?? []).length > 0) lines.push(`MISSING: ${things(q.missing)}`)
+  if ((q.uses ?? []).length > 0) lines.push(`takes from stock: ${things(q.uses)}`)
+  if ((q.crafts ?? []).length > 0) lines.push(`makes on the way: ${things(q.crafts)}`)
+  if (typeof q.bytes === 'number') lines.push(`needs ${q.bytes} bytes of crafting storage`)
+  if (q.cpus) {
+    lines.push(
+      q.cpus.length === 0
+        ? 'the network has no crafting CPU'
+        : `crafting CPUs: ${q.cpus.map((c) => `${c.name || '(unnamed)'} ${c.canTake ? 'can take it' : c.busy ? 'busy' : 'cannot take it'}`).join(', ')}`,
+    )
+  }
+  if (q.error) lines.push(`the network says: ${q.error}`)
+  return lines
+}
+
+/** The result of an order task, laid out. */
+export function orderResultLines(r: Record<string, unknown>): string[] | undefined {
+  const quote = r.quote as OrderQuote | undefined
+  const item = r.item as { id?: string; meta?: number; name?: string; count?: number } | undefined
+  if (!quote && !item) return undefined
+  const lines: string[] = []
+  const desk = r.desk as { kind?: string } | undefined
+  const what = item ? orderThing(item) : 'the order'
+  if (r.placed === true) {
+    lines.push(`ORDERED ${what}${typeof r.cpu === 'string' ? ` on crafting CPU ${r.cpu}` : ''}; it arrives ${arrivalText(r.arrives as OrderArrival | undefined)}`)
+    lines.push(desk?.kind === 'me_terminal' ? 'list_orders shows how far it is' : 'nothing reports when it has arrived: look where it arrives')
+  } else {
+    lines.push(`NOT ORDERED: ${what}${typeof r.inStock === 'number' ? ` (the network has ${r.inStock} now)` : ''}`)
+  }
+  if (quote) lines.push(...quoteLines(quote))
+  return lines
+}
+
 const RESULT_LAYOUTS: Record<string, Layout> = {
+  order: (r) => orderResultLines(r),
   blueprint: (r) => (isFilled(r) ? blueprintResultLines(r) : undefined),
   collect: (r) => (isFilled(r) ? collectResultLines(r) : undefined),
   craft: (r) => (isRecord(r.item) ? craftResultLines(r) : undefined),

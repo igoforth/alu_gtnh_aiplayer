@@ -32,6 +32,7 @@ public final class TaskFactory {
             case "process" -> new ProcessTask(params);
             case "use" -> params.has("entity") ? new EntityUseTask(params) : new UseTask(params);
             case "hold" -> new HoldTask(params);
+            case "order" -> new OrderTask(params);
             default -> throw RpcException.badRequest("unknown task type: " + type);
         };
     }

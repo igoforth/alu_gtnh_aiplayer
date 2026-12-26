@@ -27,6 +27,7 @@ import alu.aiplayer.act.Inventories;
 import alu.aiplayer.act.ItemFilter;
 import alu.aiplayer.act.MachineOverclock;
 import alu.aiplayer.act.Machines;
+import alu.aiplayer.act.OrderDesk;
 import alu.aiplayer.act.Protection;
 import alu.aiplayer.act.Reach;
 import alu.aiplayer.act.Screens;
@@ -81,6 +82,19 @@ public final class BridgeApi {
     private interface AreaHandler {
 
         JsonElement handle(WorldServer world, int[] centre, JsonObject params) throws Exception;
+    }
+
+    /** What takes orders at that block, from the face a request names; not_found when nothing there does. */
+    private static OrderDesk orderDesk(net.minecraft.world.World w, int x, int y, int z, JsonObject p) {
+        int side = -1;
+        if (J.has(p, "side")) {
+            String name = J.str(p, "side", "");
+            for (int i = 0; i < Machines.SIDES.length; i++) if (Machines.SIDES[i].equalsIgnoreCase(name)) side = i;
+            if (side < 0) throw RpcException.badRequest("side is one of down, up, north, south, west, east");
+        }
+        OrderDesk desk = w.blockExists(x, y, z) ? OrderDesk.at(w.getTileEntity(x, y, z), side) : null;
+        if (desk == null) throw RpcException.notFound("nothing at that position takes orders: it is neither an ME terminal nor a Logistics Pipes request pipe or table");
+        return desk;
     }
 
     private void forBot(String method, BotHandler handler) {
@@ -149,6 +163,16 @@ public final class BridgeApi {
         atBlock("world.wiring", (w, x, y, z, p) -> Wiring
             .trace(w, x, y, z, J.str(p, "kind", null), clamped(p, "limit", Wiring.DEFAULT_PIECES, 1, Wiring.MAX_PIECES)));
         bridge.register("world.stacks", p -> stacks(p));
+        atBlock("order.offers", (w, x, y, z, p) -> {
+            OrderDesk desk = orderDesk(w, x, y, z, p);
+            List<OrderDesk.Offer> offers = desk.offers();
+            if (offers == null) throw RpcException.notFound("it cannot be read now: dark, without power, or not joined to a network");
+            return OrderDesk.page(desk, offers, J.str(p, "match", null), Math.max(0, J.i(p, "offset", 0)), clamped(p, "limit", 40, 1, 100));
+        });
+        atBlock("order.status", (w, x, y, z, p) -> {
+            OrderDesk desk = orderDesk(w, x, y, z, p);
+            return J.put(desk.orders(), "kind", desk.kind(), "arrives", desk.arrives());
+        });
         bridge.register("world.scan", p -> WorldQueries
             .scan(world(p), J.reqCoord(p, "x1"), J.reqCoord(p, "z1"), J.reqCoord(p, "x2"), J.reqCoord(p, "z2")));
         bridge.register("world.find", p -> {

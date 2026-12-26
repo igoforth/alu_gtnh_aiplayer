@@ -43,6 +43,7 @@ dependencies {
 
     // Only compiled against: a bot works an OpenComputers computer when the mod is present (alu.aiplayer.act.Computers).
     compileOnly("com.github.GTNewHorizons:OpenComputers:1.12.72-GTNH:dev") { transitive = false }
+    compileOnly("com.github.GTNewHorizons:LogisticsPipes:1.5.39-GTNH:dev") { transitive = false }
 
     // Unit tests only (src/test); nothing of it reaches the jar.
     testImplementation(platform("org.junit:junit-bom:5.14.5"))

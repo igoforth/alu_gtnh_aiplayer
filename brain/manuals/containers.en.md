@@ -1,4 +1,4 @@
-Read this when you need to see what is in storage, put things into or take them out of chests and drawers, move things between containers, hand things to a player, or pick up things from the ground.
+Read this when you need to see what is in storage, put things into or take them out of chests and drawers, move things between containers, hand things to a player, pick up things from the ground, or order things from an ME or Logistics Pipes network.
 
 # Inventory
 - Tools and Inventory are two display groups of the same 36-slot carried inventory, not a separate free toolbar. Tools with the same name can still differ in durability or data, so the count shown alone doesn't tell you whether they stack or can be used in a recipe.
@@ -23,8 +23,21 @@ Read this when you need to see what is in storage, put things into or take them 
 - A terminal marked dark is off: the network has no power, or this terminal didn't get a channel. Nothing can be seen, stored or taken through it, which doesn't mean the network is empty.
 - When the network can't hold something (the storage cells are full, or no cell will take that kind of item), deposit_items fails with container_full, and whatever didn't go in is still on you.
 - When a terminal won't open, or it lists things but none can be taken out (denied), the network's security terminal hasn't given you permission; the owner adds you there.
-- The store and take tasks move items only. Fluids in the network, and ordering items in the terminal so the network crafts them, go through open_screen.
+- The store and take tasks move items only. Fluids in the network go through open_screen. Having the network craft something: see "Ordering from a network" below.
 - ME Drives, ME Chests and ME Interfaces are listed like ordinary containers: what a drive lists is the storage cells themselves.
+
+# Ordering from a network
+- Some networks make or deliver things on request. Orders are taken at an ME terminal, or at a Logistics Pipes Request Logistics Pipe or Request Table.
+- list_offers { at } lists what the network has and what it can make; match narrows it.
+- order_items { at, item, count } walks there, asks the network what the order would use and lack, and starts it. quoteOnly: true stops after the quote.
+- When the network lacks something, nothing is started and the result lists what is missing.
+- The task ends when the order is started, not when the goods are there. The result says where they arrive:
+  - ME network: into the network's storage; withdraw_items at a terminal takes them. list_orders shows each crafting CPU, what it makes and how much is left.
+  - Logistics Pipes: into an inventory touching the request pipe, onto the ground at the pipe when none touches it, or into the Request Table's own slots. Nothing reports arrival: look there.
+- ME network: choices { cpu } names the crafting CPU; without it the network picks. no_cpu: every CPU is busy or too small.
+- A plain Request Logistics Pipe opens only with a wrench in your inventory; a Mk2 pipe and a Request Table open bare-handed.
+- denied: the network's security does not let you order; the owner adds you.
+- Items only. An order that has started stays started.
 
 # Things in covers
 - A cover is a GregTech plate attached to one face of a machine or pipe (conveyor, pump, slot expansion…). The slot expansion cover (槽位扩展) has 9 slots of its own.
