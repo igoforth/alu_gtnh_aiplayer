@@ -31,6 +31,9 @@ public final class WithdrawTask extends ContainerTask {
         if (session.inventoryFull) fail("inventory_full", "not enough inventory capacity for the requested items or this slot's native pickup; missing lists what was not collected");
         else if (session.pickupLimited) fail("invalid", "the output slot cannot accept a surplus back: its smallest native pickup is "
             + session.smallestPickup + " but only " + session.wantedPickup + " more were requested; that stack was left untouched");
+        else if (session.moved == 0 && session.passedOver > 0) fail("invalid", fromInputs
+            ? session.passedOver + " of what was asked for sit in the block's output slots, and fromInputs takes only from its other slots; nothing was taken"
+            : session.passedOver + " of what was asked for sit in the block's input slots, and a plain withdrawal takes only its products; fromInputs: true takes them. Nothing was taken");
         else if (session.networkRefused && session.moved == 0) fail("denied", "the ME terminal lists the items but gave none of them: its network's security does not let this player take things out");
         else done();
     }
@@ -46,6 +49,8 @@ public final class WithdrawTask extends ContainerTask {
         return Json.of(
             "moved", trip.session.moved,
             "pickupLimited", trip.session.pickupLimited ? trip.pickupLimit() : null,
+            // Wanted items left where they were because of the kind of slot they are in.
+            "passedOver", Json.some(trip.session.passedOver),
             // Requested items not actually received (absence, capacity or native slot limits).
             "missing", Json.some(missing));
     }

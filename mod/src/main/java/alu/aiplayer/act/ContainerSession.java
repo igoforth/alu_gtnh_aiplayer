@@ -114,6 +114,11 @@ public final class ContainerSession {
     public boolean inventoryFull;
     /** No native whole/half pickup fits the requested remaining count. Nothing from that slot was taken. */
     public boolean pickupLimited;
+    /**
+     * How many wanted items sat in slots a withdrawal passed over for what they are: a machine's inputs when its
+     * products were asked for, its products when its inputs were.
+     */
+    public int passedOver;
     public int smallestPickup, wantedPickup;
     /** A drawer clicks the held stack, so a partial stack needs somewhere to put the surplus first. */
     public boolean splitSpaceRequired;
@@ -693,6 +698,18 @@ public final class ContainerSession {
     }
 
     /** An actual output declaration, not a restricted slot refusing one arbitrary probe item. */
+    /**
+     * Whether a slot holds what the block gives out. A GregTech machine or bus says which of its own slots are
+     * inputs and which outputs; an output bus's slots take items from a hand too, so the slot alone does not tell.
+     */
+    private static boolean isProduct(TileEntity host, Slot s) {
+        if (host != null && Machines.ownSlot(host, s)) {
+            String role = Machines.slotRole(host, s.getSlotIndex());
+            if (role != null) return role.equals("output");
+        }
+        return isOutput(s);
+    }
+
     private static boolean isOutput(Slot s) {
         if (s instanceof SlotCrafting || s instanceof SlotFurnace
             || s instanceof SlotMerchantResult) return true;
@@ -773,6 +790,7 @@ public final class ContainerSession {
 
     /** Does one transfer. Returns false when there is nothing left to do. */
     private boolean screenStep(EntityPlayerMP p) {
+        TileEntity host = opener == null ? p.worldObj.getTileEntity(x, y, z) : null;
         Container c = p.openContainer;
         List<Slot> mine = new ArrayList<>();
         List<Slot> theirs = new ArrayList<>();
@@ -787,7 +805,7 @@ public final class ContainerSession {
             }
             if (isGhostSlot(s)) continue;
             theirs.add(s);
-            if (opener == null && isOutput(s)) hasProductSlots = true;
+            if (opener == null && isProduct(host, s)) hasProductSlots = true;
         }
         List<Slot> inputs = recipeInputs(p, theirs);
         if (!hasProductSlots && opener == null && withdraw != null && !fromInputs) {
@@ -853,9 +871,12 @@ public final class ContainerSession {
                 Slot s = sources.get(cursor);
                 ItemStack stack = s.getStack();
                 if (stack == null || !s.canTakeStack(p)) continue;
-                if (!recipeRefund && hasProductSlots && isOutput(s) == fromInputs) continue;
                 int f = matchingFilter(stack);
                 if (f < 0) continue;
+                if (!recipeRefund && hasProductSlots && isProduct(host, s) == fromInputs) {
+                    passedOver += stack.stackSize;
+                    continue;
+                }
                 ItemStack type = stack.copy();
                 int had = Inventories.count(p, exact(type));
                 int room = roomFor(p, stack);
