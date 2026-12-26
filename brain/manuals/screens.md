@@ -30,6 +30,7 @@
 - 标着 display only 的只是显示，不收改动；shown value 也只是显示。
 - 有的界面整个只在客户端里画，服务器上没有（任务书）：open_screen 会直接说打不开，并说它的按钮用什么工具按。
 - 有的 mod 的按钮只画在它自己的客户端里（探险背包那几样东西界面上的 equip / unequip：背到背上、卸下来；匠魂模具加工台的形状按钮；史蒂夫的矿车（Steve's Carts）矿车装配机上的 assemble）。身体照那个 mod 的客户端按下它时做的事去做，所以它们也列成 `[button]`，后面是鼠标移上去时它写的话。按完界面可能就关了，结果里接着写你现在背上穿着什么。
+- EnderIO 导管：对着导管束挨着机器的那一侧 open_screen。接在那里的每根导管有 `<kind>.mode`（in and out、in、out、off），会往外抽东西的还有 `<kind>.redstone`（always、with a signal、without a signal、never）；用 use_control 带 value 来设。什么都没挨着的那一侧打不开界面。
 - use_control 按或者设一个控件，给它的名字（key）：
   - 不给 value 是按一下，和玩家点它是一回事：开关翻过来；面板打开（已经开着就关上）；按钮做它的事；流体格见下一条。right: true 是右键，shift: true 是按着 Shift。
   - 给 value 是设成那个值：开关 true / false，数字，文字，选项里的一个。
