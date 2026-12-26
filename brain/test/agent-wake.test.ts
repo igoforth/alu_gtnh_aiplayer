@@ -135,6 +135,21 @@ describe('wake policy: other events', () => {
     assert.equal(wakes({ type: 'task_ended', time: NOW, task: { id: 't2', type: 'goto', state: 'done' } }, policy(), state({ failureStreak: 9 })), true)
   })
 
+  it('Picking up what an owner dropped wakes it; what another bot or someone who is not an owner dropped is background', () => {
+    const data = { bot: 'Alu', from: 'Steve', isBot: false, items: [{ id: 'minecraft:iron_ingot', meta: 0, count: 74, name: 'Iron Ingot' }, { id: 'minecraft:stick', meta: 0, count: 2, name: 'Stick' }] }
+    const given = (extra: Record<string, unknown> = {}) => fromBridgeEvent({ event: 'bot.given', seq: 1, time: NOW, data: { ...data, ...extra } }, 'Alu', NOW)!
+    assert.equal(describeEvent(given()), 'You picked up what Steve dropped: 74× minecraft:iron_ingot "Iron Ingot", 2× minecraft:stick "Stick"')
+    assert.equal(describeEvent(given({ isBot: true, moreKinds: 3 })), 'You picked up what Steve (another bot) dropped: 74× minecraft:iron_ingot "Iron Ingot", 2× minecraft:stick "Stick", and 3 more kinds')
+    assert.equal(decideWake(given(), policy(), state()).reason, 'given')
+    assert.equal(decideWake(given(), policy({ owners: ['Steve'] }), state()).wake, true)
+    assert.equal(decideWake(given(), policy({ owners: ['Bob'] }), state()).reason, 'background')
+    assert.equal(decideWake(given({ isBot: true }), policy(), state()).reason, 'background')
+    assert.equal(decideWake(given(), policy(), state({ now: NOW + DEFAULT_WAKE_TUNING.staleChatMs + 1 })).reason, 'stale')
+    // Another bot's pickup, or a report with nothing in it, is not this bot's event
+    assert.equal(fromBridgeEvent({ event: 'bot.given', seq: 1, time: NOW, data: { ...data, bot: 'Beta' } }, 'Alu', NOW), undefined)
+    assert.equal(given({ items: [] }), undefined)
+  })
+
   it('Being hurt triggers it only at low health, and at most once per minute', () => {
     const hurt = (health: number): AgentEvent => ({ type: 'hurt', time: NOW, source: 'zombie', amount: 3, health })
     assert.equal(wakes(hurt(15)), false)

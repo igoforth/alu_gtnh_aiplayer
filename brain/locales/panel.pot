@@ -7285,7 +7285,7 @@ msgid "{{name}} {{pos}}, dimension {{dim}}: {{what}}"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/components/sprites.tsx:269
+#: panel/src/components/sprites.tsx:291
 msgid "{{name}}'s avatar"
 msgstr ""
 
