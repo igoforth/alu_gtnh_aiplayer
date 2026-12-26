@@ -43,6 +43,8 @@ public final class Leaps {
          */
         public final int[][] cells;
         final double ux, uz;
+        /** The cells are a grid: its lowest dx and dz, and how many it is along dz. A cell's place is (dx - lowX) * deep + (dz - lowZ). */
+        final int lowX, lowZ, wide, deep;
 
         Offset(int dx, int dz) {
             this.dx = dx;
@@ -56,6 +58,10 @@ public final class Leaps {
                 for (int cz = Math.min(0, dz) - 1; cz <= Math.max(0, dz) + 1; cz++) all.add(new int[] { cx, cz });
             }
             this.cells = all.toArray(new int[0][]);
+            this.lowX = Math.min(0, dx) - 1;
+            this.lowZ = Math.min(0, dz) - 1;
+            this.wide = Math.max(0, dx) + 1 - lowX + 1;
+            this.deep = Math.max(0, dz) + 1 - lowZ + 1;
         }
     }
 
@@ -97,10 +103,17 @@ public final class Leaps {
             // (a step up, a wall it stops at) is the next step's to deal with, not in the way of the jump.
             x = Math.min(x, o.length);
             double px = 0.5 + o.ux * x - o.uz * c, pz = 0.5 + o.uz * x + o.ux * c;
-            for (int i = 0; i < low.length; i++) {
-                if (Math.abs(px - (o.cells[i][0] + 0.5)) >= 0.5 + BESIDE || Math.abs(pz - (o.cells[i][1] + 0.5)) >= 0.5 + BESIDE) continue;
-                low[i] = Math.min(low[i], feetLow);
-                high[i] = Math.max(high[i], feetHigh + BODY_HEIGHT);
+            // Only the few cells around the place can be under the body: no need to ask all of them.
+            int x0 = Math.max(o.lowX, (int) Math.floor(px - 1.5 - BESIDE)), x1 = Math.min(o.lowX + o.wide - 1, (int) Math.floor(px + BESIDE));
+            int z0 = Math.max(o.lowZ, (int) Math.floor(pz - 1.5 - BESIDE)), z1 = Math.min(o.lowZ + o.deep - 1, (int) Math.floor(pz + BESIDE));
+            for (int cx = x0; cx <= x1; cx++) {
+                if (Math.abs(px - (cx + 0.5)) >= 0.5 + BESIDE) continue;
+                for (int cz = z0; cz <= z1; cz++) {
+                    if (Math.abs(pz - (cz + 0.5)) >= 0.5 + BESIDE) continue;
+                    int i = (cx - o.lowX) * o.deep + (cz - o.lowZ);
+                    low[i] = Math.min(low[i], feetLow);
+                    high[i] = Math.max(high[i], feetHigh + BODY_HEIGHT);
+                }
             }
         }
     }
@@ -283,7 +296,72 @@ public final class Leaps {
      */
     public static Jump jump(Offset o, double rise, boolean canRun, double pace, Ground ground) {
         if (ground.flat) return jump(o, rise, canRun, ground.behind, pace);
-        return best(o, rise, canRun, Math.max(0.05, Math.min(3, Math.round(pace * 20) / 20.0)), ground, null);
+        double paced = Math.max(0.05, Math.min(3, Math.round(pace * 20) / 20.0));
+        Uneven key = new Uneven(o, rise, canRun, paced, ground);
+        synchronized (UNEVEN) {
+            Jump known = UNEVEN.get(key);
+            if (known != null) return known == NONE ? null : known;
+        }
+        Jump j = best(o, rise, canRun, paced, ground, null);
+        synchronized (UNEVEN) {
+            UNEVEN.put(key, j == null ? NONE : j);
+        }
+        return j;
+    }
+
+    /** How many jumps over uneven ground are remembered; the least lately asked for goes first. */
+    private static final int UNEVEN_KEPT = 16384;
+
+    /**
+     * Jumps over ground that is not level floor, by exactly what they were worked out from. Terrain is made of
+     * blocks, so the same few shapes of ground come up again and again: steps one block up or down, a slab, an edge.
+     */
+    private static final Map<Uneven, Jump> UNEVEN = new java.util.LinkedHashMap<Uneven, Jump>(1024, 0.75f, true) {
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Uneven, Jump> eldest) {
+            return size() > UNEVEN_KEPT;
+        }
+    };
+
+    /** Everything {@link #best} goes by. */
+    private static final class Uneven {
+
+        private final Offset o;
+        private final double rise, pace;
+        private final boolean canRun;
+        private final Ground ground;
+        private final int hash;
+
+        Uneven(Offset o, double rise, boolean canRun, double pace, Ground ground) {
+            this.o = o;
+            this.rise = rise;
+            this.canRun = canRun;
+            this.pace = pace;
+            this.ground = ground;
+            int h = System.identityHashCode(o) * 31 + Double.hashCode(rise);
+            h = h * 31 + Double.hashCode(pace) + (canRun ? 1 : 0);
+            h = h * 31 + java.util.Arrays.hashCode(ground.from);
+            h = h * 31 + java.util.Arrays.hashCode(ground.to);
+            h = h * 31 + java.util.Arrays.hashCode(ground.height);
+            this.hash = h * 31 + ground.behind;
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (!(other instanceof Uneven)) return false;
+            Uneven u = (Uneven) other;
+            return o == u.o && canRun == u.canRun && Double.compare(rise, u.rise) == 0 && Double.compare(pace, u.pace) == 0
+                && ground.behind == u.ground.behind
+                && java.util.Arrays.equals(ground.from, u.ground.from)
+                && java.util.Arrays.equals(ground.to, u.ground.to)
+                && java.util.Arrays.equals(ground.height, u.ground.height);
+        }
     }
 
     /**

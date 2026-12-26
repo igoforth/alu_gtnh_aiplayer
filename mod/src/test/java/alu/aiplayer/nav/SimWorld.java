@@ -226,6 +226,13 @@ final class SimWorld extends NavWorld {
         return s;
     }
 
+    /** What a search came to, as one number: its way cell by cell, how it ended and how many cells it went through. */
+    static int print(PathSearch s, PathSearch.Status st) {
+        int print = st.ordinal() * 31 + s.expanded();
+        for (PathSearch.Step step : s.path()) print = print * 31 + ((step.x * 73 + step.y) * 73 + step.z) * 73 + step.move;
+        return print;
+    }
+
     static List<Scenario> all() {
         List<Scenario> out = new ArrayList<>();
         out.add(flat());

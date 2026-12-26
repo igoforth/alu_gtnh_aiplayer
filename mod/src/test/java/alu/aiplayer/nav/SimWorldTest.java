@@ -27,6 +27,20 @@ class SimWorldTest {
         }
     }
 
+    /**
+     * Work on the search's speed must leave every way as it was. When a change is meant to plan differently, this
+     * fails: look at the new ways, and put their numbers here.
+     */
+    @Test
+    void theWaysAreTheOnesRecorded() {
+        int[] recorded = { 0x04d56a73, 0xea1bbb93, 0x3df8c6f0, 0xfa5044d2, 0x24d7f5f9, 0x0000268d, 0x0c4a5760, 0x00000216 };
+        java.util.List<SimWorld.Scenario> all = SimWorld.all();
+        for (int i = 0; i < all.size(); i++) {
+            PathSearch search = run(all.get(i));
+            assertEquals(String.format("%08x", recorded[i]), String.format("%08x", SimWorld.print(search, search.step(1))), all.get(i).name);
+        }
+    }
+
     @Test
     void theParkourCourseIsCrossedByJumps() {
         PathSearch search = run(SimWorld.parkour());

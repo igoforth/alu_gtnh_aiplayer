@@ -262,7 +262,6 @@ public final class PathSearch {
     public Status step(long budgetNanos) {
         if (status != Status.RUNNING) return status;
         long deadline = System.nanoTime() + budgetNanos;
-        int sinceCheck = 0;
         while (true) {
             Entry e = open.poll();
             Node n = e == null ? null : e.node;
@@ -283,10 +282,9 @@ public final class PathSearch {
                     : finish(null, Status.NONE);
             }
             expand(n);
-            if (++sinceCheck >= 16) {
-                sinceCheck = 0;
-                if (System.nanoTime() > deadline) return Status.RUNNING;
-            }
+            // After every cell: one on uneven ground can cost a hundred times one on a floor, and reading the clock
+            // costs less than a hundredth of the cheapest.
+            if (System.nanoTime() > deadline) return Status.RUNNING;
         }
     }
 
@@ -389,6 +387,10 @@ public final class PathSearch {
                 notMade(n, lx, by + dy, lz, NOT_PLAIN, null, o, 0, null);
                 continue;
             }
+            // A floor a way has already come to as cheaply as the shortest jump here would is not asked about: the
+            // jump could not better it, and working one out is the dearest thing the search does.
+            Node known = nodes.get(NavWorld.key(lx, by + dy, lz));
+            if (known != null && (known.closed || n.g + WALK * (o.length + 1) + JUMP + LEAP_COST + FALL_PER_BLOCK * Math.max(0, -dy) >= known.g)) continue;
             double ux = o.dx / o.length, uz = o.dz / o.length;
             // Heights from the bottom of the cell the jump leaves, as the ground's are.
             double rise = by + dy + nav.floorHeightFrom(lx, by + dy, lz, ux, uz) - y;

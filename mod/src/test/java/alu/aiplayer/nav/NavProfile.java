@@ -23,6 +23,8 @@ public final class NavProfile {
     private static final long SLICE_NANOS = 2_500_000L;
     private static final int WARM = 6;
     private static final int RUNS = 12;
+    /** The searching thread's own time, which other programs on the machine do not stretch. */
+    private static final java.lang.management.ThreadMXBean CPU = java.lang.management.ManagementFactory.getThreadMXBean();
 
     private NavProfile() {}
 
@@ -74,6 +76,8 @@ public final class NavProfile {
     private static final class Result {
 
         String name, status;
+        /** What the search came to, as one number: its way cell by cell, how it ended and how many cells it took. */
+        int print;
         int nodes, steps, jumps;
         double totalMs, sliceMaxMs, sliceP95Ms;
         int slices;
@@ -108,9 +112,9 @@ public final class NavProfile {
             SimWorld.Scenario sc = make.get();
             PathSearch s = sc.search();
             sampler.searching = true;
-            long t = System.nanoTime();
+            long t = CPU.getCurrentThreadCpuTime();
             PathSearch.Status st = s.step(Long.MAX_VALUE / 4);
-            long took = System.nanoTime() - t;
+            long took = CPU.getCurrentThreadCpuTime() - t;
             sampler.searching = false;
             totals[i] = took / 1e6;
             searchNanos += took;
@@ -120,6 +124,7 @@ public final class NavProfile {
             r.nodes = s.expanded();
             r.steps = s.path().size();
             r.jumps = (int) s.path().stream().filter(step -> PathSearch.leaps(step.move)).count();
+            r.print = SimWorld.print(s, st);
             r.groundCalls = sc.world.groundCalls;
             r.classifyCalls = sc.world.classifyCalls;
         }
@@ -153,13 +158,13 @@ public final class NavProfile {
         List<Supplier<SimWorld.Scenario>> makers = Arrays.asList(SimWorld::flat, SimWorld::maze, SimWorld::hill, SimWorld::parkour,
             SimWorld::rough, SimWorld::walledIn, SimWorld::digIn, SimWorld::island);
         StringBuilder out = new StringBuilder();
-        out.append("| Terrain | Ends | Cells | Whole search | Per cell | Ticks at 2.5 ms | Longest slice | 95% of slices | Way |\n");
-        out.append("|---|---|---|---|---|---|---|---|---|\n");
+        out.append("| Terrain | Ends | Cells | Whole search | Per cell | Ticks at 2.5 ms | Longest slice | 95% of slices | Way | Print |\n");
+        out.append("|---|---|---|---|---|---|---|---|---|---|\n");
         StringBuilder where = new StringBuilder();
         for (Supplier<SimWorld.Scenario> make : makers) {
             Result r = measure(make);
-            out.append(String.format("| %s | %s | %d | %.1f ms | %.1f µs | %d | %.1f ms | %.1f ms | %d steps, %d jumps |%n", r.name, r.status,
-                r.nodes, r.totalMs, 1000 * r.totalMs / Math.max(1, r.nodes), r.slices, r.sliceMaxMs, r.sliceP95Ms, r.steps, r.jumps));
+            out.append(String.format("| %s | %s | %d | %.1f ms | %.1f µs | %d | %.1f ms | %.1f ms | %d steps, %d jumps | %08x |%n", r.name, r.status,
+                r.nodes, r.totalMs, 1000 * r.totalMs / Math.max(1, r.nodes), r.slices, r.sliceMaxMs, r.sliceP95Ms, r.steps, r.jumps, r.print));
             where.append(String.format("%n### %s%n- Parts of the search: %s%n- Methods: %s%n- Run-up ground read %d times (%.0f%% of the time); %d cells classified%n",
                 r.name, r.phases, r.leaves, r.groundCalls, 100 * r.groundShare, r.classifyCalls));
         }
