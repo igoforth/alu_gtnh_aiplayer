@@ -108,10 +108,15 @@ public final class TaskQueue {
         Task t = active;
         active = null;
         t.state = Task.State.QUEUED;
+        t.resumed = true;
         queue.addFirst(t);
     }
 
     public void tick() {
+        if (settling > 0) {
+            settling--;
+            return;
+        }
         // A task that ends without using its tick hands the tick to the one behind it. Each round takes a task out of
         // the queue, which holds at most MAX_QUEUED.
         while (runActive() && !queue.isEmpty()) {}
@@ -192,15 +197,22 @@ public final class TaskQueue {
     }
 
     /** Pending tasks in execution order, for the save file. */
+    /**
+     * How long saved tasks wait after a server start before the first of them runs: blocks and machines around the
+     * bot take a moment to be what they were, and a click in the first ticks can open nothing.
+     */
+    private static final int SETTLE_TICKS = 100;
+    private int settling;
+
     public JsonArray save() {
         JsonArray a = new JsonArray();
-        if (active != null && !active.finished()) a.add(saveOne(active));
+        if (active != null && !active.finished()) a.add(Json.put(saveOne(active), "resumed", true));
         for (Task t : queue) a.add(saveOne(t));
         return a;
     }
 
     private static JsonObject saveOne(Task t) {
-        return Json.of("id", t.id, "type", t.type, "params", t.params, "createdAt", t.createdAt);
+        return Json.of("id", t.id, "type", t.type, "params", t.params, "createdAt", t.createdAt, "resumed", t.resumed ? Boolean.TRUE : null);
     }
 
     public void load(JsonArray saved) {
@@ -211,7 +223,10 @@ public final class TaskQueue {
                 Task t = TaskFactory.create(J.reqStr(o, "type"), J.object(o, "params"));
                 t.id = J.str(o, "id", nextId());
                 t.createdAt = J.l(o, "createdAt", t.createdAt);
+                // Only one that had been running did anything before; those behind it start for the first time.
+                t.resumed = J.bool(o, "resumed", false);
                 queue.addLast(t);
+                settling = SETTLE_TICKS;
             } catch (Exception ex) {
                 AiPlayerMod.LOG.warn("Dropping saved task that no longer loads: {}", e, ex);
             }

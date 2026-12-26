@@ -378,6 +378,7 @@ export function formatTask(task: TaskInfo, opts: { params?: boolean } = {}): str
       s += lines.error ? lines.error.map((l) => `; ${l}`).join('') : ` detail=${compactJson(withLocalNames(e.detail), 300)}`
     }
   }
+  if (task.resumed && task.state !== 'queued') s += '; it was started again after a restart, so this counts only what it did since: what it did before is in the world (a machine may still hold what it put in)'
   if (task.result && Object.keys(task.result).length > 0) {
     const label = task.state === 'done' ? 'result' : 'partial result'
     s += lines.result ? `; ${label}: ${lines.result.join('; ')}` : ` ${label}=${compactJson(withLocalNames(trimTaskResult(task.result)), 600)}`

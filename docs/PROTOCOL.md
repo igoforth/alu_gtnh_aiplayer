@@ -737,6 +737,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
   "state":"queued|running|done|failed|canceled",
   "progress":{"done":120,"total":400,"phase":"clearing","note":"layer y=70"},
   "createdAt":…, "startedAt":…, "finishedAt":…,          // epoch ms
+  "resumed":true,                                         // 只在它按参数重新开始时才有（服务器重启、机器人离线）：result 从那时算起。重启后留下来的任务等 5 秒才开始第一个
   "result":{…},                                           // 已经做成的部分；运行中、失败、取消时也有
   "error":{"code":"no_tool","message":"…","detail":{…}}   // failed 时
 }

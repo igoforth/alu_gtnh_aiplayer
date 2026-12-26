@@ -36,6 +36,11 @@ public abstract class Task {
     public long createdAt = System.currentTimeMillis();
     public long startedAt;
     public long finishedAt;
+    /**
+     * Set when the task starts again from its params: after a server restart, or after the bot was offline. What it
+     * did before is in the world, not in what this run counts.
+     */
+    public boolean resumed;
 
     protected Bot bot;
     protected int progressDone;
@@ -196,6 +201,7 @@ public abstract class Task {
             "type", type,
             "params", params,
             "state", state.name().toLowerCase(),
+            "resumed", resumed ? Boolean.TRUE : null,
             "progress", Json.of("done", progressDone, "total", progressTotal, "phase", phase, "note", note),
             "createdAt", createdAt,
             "startedAt", startedAt > 0 ? startedAt : null,
