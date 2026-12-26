@@ -248,6 +248,7 @@ abstract class AreaTask extends Task {
                 int[] dug = diggingAt != null ? diggingAt : c;
                 if (diggingOwnClimbingBlock) bot.terrain()
                     .takenDown(dug[0], dug[1], dug[2], diggingBlock, diggingMeta);
+                else if (diggingUnlisted) clearedInFront.add(Json.put(Json.pos(dug), "block", Names.blockId(diggingBlock) + "/" + diggingMeta));
                 else removed++;
                 bot.forgetScaffold(dug[0], dug[1], dug[2]);
                 // What stood in front of the cell is gone; the cell itself is still to do.
@@ -284,7 +285,9 @@ abstract class AreaTask extends Task {
             if (why != null) return skipped(c, why);
             // A player digs the block the crosshair is on: within reach is not enough, it has to be seen.
             if (Reach.canReach(p, x, y, z)) {
-                int[] dig = Sight.lookPoint(p, x, y, z, -1, null, false) != null ? c : wantedInFront(p, w, x, y, z);
+                boolean seen = Sight.lookPoint(p, x, y, z, -1, null, false) != null;
+                if (seen) diggingUnlisted = false;
+                int[] dig = seen ? c : wantedInFront(p, w, x, y, z);
                 if (dig != null) {
                     diggingAt = dig == c ? null : dig;
                     diggingBlock = w.getBlock(dig[0], dig[1], dig[2]);
@@ -308,11 +311,16 @@ abstract class AreaTask extends Task {
 
     /** The cell being dug in place of the current one, because it stands in front of it; null when the current one is. */
     private int[] diggingAt;
+    /** Whether that cell is one the work did not name. */
+    private boolean diggingUnlisted;
+    /** What was cleared from in front of the work's own cells without being named in it: {x, y, z, block}. */
+    private final JsonArray clearedInFront = new JsonArray();
 
     /**
      * The block the bot's look at a cell it cannot see lands on, when that block is itself to be dug in this work and
-     * may be, or is a plant in the way: a player digs what is in front to get at what is behind. Null when what stands
-     * in front is a block the work does not name, so that the bot goes to where the cell is seen instead.
+     * may be, or is something the game lets a block replace (a snow layer, tall grass): a player digs what is in front
+     * to get at what is behind. Null when what stands in front is any other block the work does not name, so that
+     * the bot goes to where the cell is seen instead.
      */
     private int[] wantedInFront(EntityPlayerMP p, World w, int x, int y, int z) {
         net.minecraft.util.MovingObjectPosition hit = w.func_147447_a(
@@ -328,9 +336,14 @@ abstract class AreaTask extends Task {
         for (int[] t : targets) if (t[0] == fx && t[1] == fy && t[2] == fz) found = t;
         if (found == null) for (int[] t : deferred) if (t[0] == fx && t[1] == fy && t[2] == fz) found = t;
         Block front = w.getBlock(fx, fy, fz);
-        // A plant or the like, which the body walks through and a hand breaks at a touch, is cleared as a player clears
-        // it, whether or not the work names it.
-        if (found == null && front.getCollisionBoundingBoxFromPool(w, fx, fy, fz) == null) found = new int[] { fx, fy, fz };
+        // What the game itself lets a block be put in place of (a snow layer, tall grass) is cleared as a player
+        // clears it, whether or not the work names it, and is told in the result. Nothing else is: a rail, a torch or
+        // a lever has no body to bump into either, and is somebody's work.
+        diggingUnlisted = false;
+        if (found == null && front.getMaterial().isReplaceable() && !front.getMaterial().isLiquid()) {
+            found = new int[] { fx, fy, fz };
+            diggingUnlisted = true;
+        }
         if (found == null) return null;
         String why = untouchable(w, fx, fy, fz, front);
         if ("has contents".equals(why) && named(fx, fy, fz)) why = null;
@@ -1250,6 +1263,7 @@ abstract class AreaTask extends Task {
     protected JsonObject summary() {
         JsonObject o = Json.of(
             "removed", removed,
+            "clearedInFront", Json.some(clearedInFront),
             "placed", placed,
             "alreadyMatches", Json.some(alreadyMatches),
             "remainingDrops", Json.some(remainingDrops),

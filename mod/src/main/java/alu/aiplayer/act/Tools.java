@@ -178,6 +178,7 @@ public final class Tools {
                 .getAsString();
             String verdict;
             if (c.has("excluded")) verdict = "never used (it breaks several blocks at once)";
+            else if (c.has("worn")) verdict = "is left alone: under " + Math.round(MIN_DURABILITY * 100) + "% of its durability is left, and digging would use it up (repair or replace it)";
             else if (c.get("harvest")
                 .getAsBoolean()) verdict = "can harvest it";
             else if (named && c.has("level") && c.get("level")
@@ -238,6 +239,9 @@ public final class Tools {
                 JsonObject o = new JsonObject();
                 J.put(o, "slot", slot, "item", s == null ? "hand" : Names.itemId(s.getItem()) + ":" + s.getItemDamage());
                 if (excluded) o.addProperty("excluded", true);
+                // Left alone when digging, so that it is not used up: the same rule as in best().
+                Double left = s == null ? null : Names.durabilityLeft(s);
+                if (left != null && left < MIN_DURABILITY) o.addProperty("worn", true);
                 J.put(o, "harvest", c.harvest, "strength", c.strength);
                 describeTool(o, s, block, meta);
                 o.addProperty("ticks", c.ticks() == Integer.MAX_VALUE ? -1 : c.ticks());
