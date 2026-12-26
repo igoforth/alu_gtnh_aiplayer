@@ -302,9 +302,16 @@ public final class ContainerSession {
                     if (openSide >= 0 && !Drawers.inFront(p, x, y, z, openSide)) {
                         return fail("out_of_reach", "that face of the block cannot be reached from here");
                     }
+                    // A player clicks what the crosshair is on: the face has to be seen, not merely near.
+                    if (actualHit == null) {
+                        double[] seen = Sight.lookPoint(p, x, y, z, openSide, null, false);
+                        if (seen == null) return fail("out_of_reach", openSide >= 0 ? UNSEEN_FACE : UNSEEN);
+                        openSide = (int) seen[0];
+                        actualHit = new float[] { (float) seen[1], (float) seen[2], (float) seen[3] };
+                    }
                     closeScreen(p);
-                    int side = openSide >= 0 ? openSide : Reach.facingSide(p, x, y, z);
-                    float[] at = actualHit == null ? middleOf(side) : actualHit;
+                    int side = openSide;
+                    float[] at = actualHit;
                     Motion.face(p, x + at[0], y + at[1], z + at[2]);
                     boolean was = p.isSneaking();
                     if (openSneak || routedMachineClick) p.setSneaking(openSneak);
@@ -323,13 +330,18 @@ public final class ContainerSession {
                     if (!Drawers.inFront(p, x, y, z, Drawers.front(te))) {
                         return fail("out_of_reach", "the front of the drawer cannot be reached from here");
                     }
+                    if (Sight.lookPoint(p, x, y, z, Drawers.front(te), null, false) == null) {
+                        return fail("out_of_reach", "the front of the drawer cannot be seen from here: something stands between the bot and it; nothing was clicked");
+                    }
                     if (Drawers.isSealed(te)) return fail("denied", "the drawer is sealed");
                     phase = 5;
                     wait = interval;
                     return Status.WORKING;
                 }
-                Motion.face(p, x + 0.5, y + 0.5, z + 0.5);
-                clickEmptyHanded(bot, x, y, z);
+                double[] seen = Sight.lookPoint(p, x, y, z, -1, null, false);
+                if (seen == null) return fail("out_of_reach", UNSEEN);
+                Motion.face(p, x + seen[1], y + seen[2], z + seen[3]);
+                clickEmptyHanded(bot, x, y, z, (int) seen[0], (float) seen[1], (float) seen[2], (float) seen[3]);
                 return go(1);
             }
             case 1:
@@ -454,6 +466,9 @@ public final class ContainerSession {
         failMessage = message;
         return false;
     }
+
+    private static final String UNSEEN = "no face of the block can be seen from here: something stands between the bot and it; nothing was clicked";
+    private static final String UNSEEN_FACE = "that face of the block cannot be seen from here: something stands between the bot and it; nothing was clicked";
 
     private static final String CURSOR_TAKEN = "the cursor already holds an item; clear it before transferring";
 

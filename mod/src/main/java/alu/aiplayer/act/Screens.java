@@ -78,8 +78,9 @@ public final class Screens {
         if (side >= 0 && !Drawers.inFront(p, at[0], at[1], at[2], side)) {
             throw new RpcException("out_of_reach", "that face of the block cannot be clicked from where the bot stands; go to that side of it first");
         }
-        int face = side >= 0 ? side : Reach.facingSide(p, at[0], at[1], at[2]);
-        float[] where = hit != null ? hit : ContainerSession.middleOf(face);
+        double[] seen = seen(p, at, side, hit);
+        int face = (int) seen[0];
+        float[] where = { (float) seen[1], (float) seen[2], (float) seen[3] };
         Motion.face(p, at[0] + where[0], at[1] + where[1], at[2] + where[2]);
         clicking(p, sneak, () -> {
             if (item == null) {
@@ -130,6 +131,17 @@ public final class Screens {
         }
     }
 
+    /**
+     * The point of the block the click lands on, {face, x, y, z}: one the bot sees, as a player clicks what the
+     * crosshair is on. out_of_reach when something stands between the bot and every such point.
+     */
+    private static double[] seen(EntityPlayerMP p, int[] at, int side, float[] hit) {
+        double[] seen = Sight.lookPoint(p, at[0], at[1], at[2], side, hit, false);
+        if (seen != null) return seen;
+        throw new RpcException("out_of_reach", (hit != null ? "that point of the block" : side >= 0 ? "that face of the block" : "no face of the block")
+            + (hit == null && side < 0 ? " can" : " cannot") + " be seen from where the bot stands: something stands between them. Go to where it is in plain view first");
+    }
+
     /** Clicks, sneaking when asked to and standing as before afterwards. */
     private static void clicking(EntityPlayerMP p, boolean sneak, Runnable click) {
         boolean was = p.isSneaking();
@@ -159,8 +171,9 @@ public final class Screens {
             clicking(p, sneak, () -> bot.conn().useItem());
         } else {
             reachable(p, at);
-            Motion.face(p, at[0] + 0.5, at[1] + 0.5, at[2] + 0.5);
-            ContainerSession.clickEmptyHanded(bot, at[0], at[1], at[2]);
+            double[] seen = seen(p, at, -1, null);
+            Motion.face(p, at[0] + seen[1], at[1] + seen[2], at[2] + seen[3]);
+            ContainerSession.clickEmptyHanded(bot, at[0], at[1], at[2], (int) seen[0], (float) seen[1], (float) seen[2], (float) seen[3]);
             if (bot.clickWasRefused(at[0], at[1], at[2])) throw RpcException.denied(bot.refused("opening that"));
         }
         opened(bot, item != null ? null : at);

@@ -556,6 +556,8 @@ Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?
 
 物品与方块位置可同时给：拿着item，按side/hit/sneak点该方块，保留正常打开的界面；只给item时是在空气中使用。原use任务仍自动关屏，不偷换其含义。匠魂模具加工台的原生形状选择作为现有controls暴露，screen.press发送原生StencilTable选择消息，不直接写产物或槽位。
 
+点方块时点的是机器人从它站的地方看得见的一点（沿视线遇到的第一个方块就是它），和玩家点准星所指的东西一样：`side` 和 `hit` 限定是哪一点。机器人和每一个这样的点之间都隔着方块时：`out_of_reach`。`deposit`、`withdraw`、`haul`、`process`、`craft` 任务守同一条规则，并且会走到看得见某个面的地方（抽屉的正面、终端所在的面、`side` 指定的面）；从机器人能站的任何地方都看不见任何一个面的方块，按到不了失败。
+
 常用的点法：按着 Shift 点自己的一格，东西会进界面里“该去的地方”（机器的原料格、熔炉的燃料格）；按着 Shift 点界面里的一格，东西回到背包；左键点一格是拿起或放下一整组，右键是拿一半或放一个。
 
 ### OpenComputers 电脑

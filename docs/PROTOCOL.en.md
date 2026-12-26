@@ -558,6 +558,8 @@ Slot: `{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?,
 
 Item and block position can be given together: holding the item, click that block with side/hit/sneak, keeping the screen that opens normally; with only item, it is used in the air. The existing use task still closes the screen automatically; its meaning is not quietly swapped. The native shape selection of the Tinkers' Construct Stencil Table is exposed as existing controls; screen.press sends the native StencilTable selection message and never writes the product or slots directly.
 
+A block is clicked on a point of it the bot sees from where it stands (the first block along the look is that block), as a player clicks what the crosshair is on: `side` and `hit` narrow which point. When blocks stand between the bot and every such point: `out_of_reach`. The `deposit`, `withdraw`, `haul`, `process` and `craft` tasks hold to the same rule and walk to a place from which a face is seen (a drawer's front, a terminal's face, the face given as `side`); a block no face of which is seen from anywhere the bot can stand fails as unreachable.
+
 Common ways to click: Shift-clicking one of your own slots sends the item to "where it belongs" in the screen (a machine's input slot, a furnace's fuel slot); Shift-clicking a slot in the screen returns it to the inventory; left-clicking a slot picks up or puts down a whole stack, right-clicking takes half or puts down one.
 
 ### OpenComputers computers

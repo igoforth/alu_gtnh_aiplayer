@@ -123,8 +123,14 @@ public final class CraftTask extends Task {
                     fail("invalid", "there is no crafting table at that position", Json.pos(table));
                     return;
                 }
+                double[] seen = alu.aiplayer.act.Sight.lookPoint(p, table[0], table[1], table[2], -1, null, false);
+                if (seen == null) {
+                    fail("unreachable", "the crafting table cannot be seen from here: something stands between the bot and it", Json.pos(table));
+                    return;
+                }
                 bot.closeScreen();
-                ContainerSession.clickEmptyHanded(bot, table[0], table[1], table[2]);
+                alu.aiplayer.bot.Motion.face(p, table[0] + seen[1], table[1] + seen[2], table[2] + seen[3]);
+                ContainerSession.clickEmptyHanded(bot, table[0], table[1], table[2], (int) seen[0], (float) seen[1], (float) seen[2], (float) seen[3]);
                 phase = "crafting";
                 stage = 2;
                 wait = 0;
@@ -260,7 +266,8 @@ public final class CraftTask extends Task {
         }
         if (!withinTravel(table[0], table[2])) return;
         phase = "going to the crafting table";
-        nav.go(Goal.reach(table[0], table[1], table[2], false), Rules.NATURAL_ONLY, false);
+        // To where the table is seen: a player clicks what the crosshair is on.
+        nav.go(alu.aiplayer.act.Sight.seeing(bot.player().worldObj, table[0], table[1], table[2], -1, false), Rules.NATURAL_ONLY, false);
         stage = 1;
     }
 

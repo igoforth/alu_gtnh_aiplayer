@@ -6,6 +6,7 @@ Read this when you need to see what is in storage, put things into or take them 
 
 # Containers you can use
 - Three kinds: storage blocks with a screen (chests, iron chests, chests from various mods), drawers (Storage Drawers), and ME network terminals (see "ME network" below). The buses and hatches of multiblock machines can also be used as containers.
+- The body clicks a block only on a face it sees, as a player does. The store and take tasks walk to where one is in view; open_screen opens from where you stand, and fails out_of_reach when blocks stand between you and it.
 - Drawers: the body walks to the drawer's front, left-clicks to take and right-clicks to store, in exact amounts. Give the drawer's coordinates as the container.
 - deposit_items with no count for a kind of item double-clicks the drawer slot and everything of that kind goes in; with a count it is exact to the item.
 - Where each slot of a drawer is on its front is in data.slots of list_drawers: front is which way the front faces, and hit is the point to click for that slot. To click a slot yourself (for example, double-click while holding something to put it all in), pass those two as they are to use_item's side and hit; there is an example in the inventory manual.

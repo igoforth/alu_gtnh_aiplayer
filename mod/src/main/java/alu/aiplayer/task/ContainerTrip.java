@@ -33,8 +33,11 @@ final class ContainerTrip {
     /** Null when there is no walk. */
     final Navigator nav;
     private boolean arrived;
-    private boolean frontChecked;
+    private int frontChecks;
     private boolean approachingMachineFace;
+    private boolean approachingSight;
+    /** The face the caller chose to click, or -1 when it chose none. */
+    private final int face;
     private final Bot bot;
     private final int[] at;
     /** What the walk may dig out of its way: natural blocks when the task was allowed to dig, nothing otherwise. */
@@ -58,6 +61,7 @@ final class ContainerTrip {
     ContainerTrip(Bot bot, ItemFilter opener) {
         this.bot = bot;
         at = null;
+        face = -1;
         session = new ContainerSession(bot, opener);
         nav = null;
         travelRule = Rules.NO_BREAK;
@@ -69,7 +73,7 @@ final class ContainerTrip {
      *            use up the goods.
      */
     ContainerTrip(Bot bot, int[] at, boolean dig) {
-        this(bot, at, new ContainerSession(bot, at[0], at[1], at[2]), Goal.reach(at[0], at[1], at[2], false), dig);
+        this(bot, at, new ContainerSession(bot, at[0], at[1], at[2]), Goal.reach(at[0], at[1], at[2], false), dig, -1);
     }
 
     /** To the block, and opening it by a click on one face (sneaking or not): see {@link ContainerSession#via}. */
@@ -79,13 +83,14 @@ final class ContainerTrip {
             at,
             new ContainerSession(bot, at[0], at[1], at[2]).via(side, sneak),
             side >= 2 ? Goal.reachFacing(at[0], at[1], at[2], side) : Goal.reach(at[0], at[1], at[2], false),
-            dig);
-        frontChecked = true;
+            dig,
+            side);
     }
 
-    private ContainerTrip(Bot bot, int[] at, ContainerSession session, Goal goal, boolean dig) {
+    private ContainerTrip(Bot bot, int[] at, ContainerSession session, Goal goal, boolean dig, int face) {
         this.bot = bot;
         this.at = at;
+        this.face = face;
         this.session = session;
         travelRule = dig ? Rules.NATURAL_ONLY : Rules.NO_BREAK;
         nav = new Navigator(bot);
@@ -110,11 +115,14 @@ final class ContainerTrip {
             Navigator.Status st = nav.tick();
             if (st == Navigator.Status.WORKING) return Status.WORKING;
             if (st == Navigator.Status.FAILED) {
-                String what = approachingMachineFace ? "cannot reach a machine face without operating a cover: " : "cannot get to the container: ";
+                String what = approachingMachineFace ? "cannot reach a machine face without operating a cover: "
+                    : approachingSight ? "cannot get to a place from which the block is seen (something stands between it and every place within reach): "
+                    : "cannot get to the container: ";
                 return fail(nav.failCode, what + nav.failMessage, nav.failDetail);
             }
-            if (!frontChecked) {
-                frontChecked = true;
+            // Twice at most: once to the side the block is used from, once more to where that side is seen.
+            if (frontChecks < 2) {
+                frontChecks++;
                 Goal front = front();
                 if (front != null) {
                     nav.go(front, travelRule, false);
@@ -141,6 +149,8 @@ final class ContainerTrip {
         EntityPlayerMP p = bot.player();
         int x = at[0], y = at[1], z = at[2];
         TileEntity te = p.worldObj.getTileEntity(x, y, z);
+        // A face the caller chose is the one clicked, whatever the block is: it has to be seen.
+        if (face >= 0) return seen(p, x, y, z, face);
         // Drawers are only used from the front; being within reach behind one is not enough.
         if (Drawers.is(te) && !Drawers.inFront(p, x, y, z, Drawers.front(te))) return Goal.reachFacing(x, y, z, Drawers.front(te));
         // For an unspecified face the target is the machine, never a filter on its side.
@@ -155,7 +165,18 @@ final class ContainerTrip {
         }
         // So is a terminal on a cable: it is clicked on the face it is on.
         int terminal = MeNetworks.terminalSide(te, p);
-        return terminal >= 2 && !Drawers.inFront(p, x, y, z, terminal) ? Goal.reachFacing(x, y, z, terminal) : null;
+        if (terminal >= 2 && !Drawers.inFront(p, x, y, z, terminal)) return Goal.reachFacing(x, y, z, terminal);
+        // A machine with covers is clicked on a face the crosshair lands on (checked above); anything else on a face
+        // that is seen: the drawer's front, the terminal's face, any face of a chest.
+        if (faces > 0) return null;
+        return seen(p, x, y, z, Drawers.is(te) ? Drawers.front(te) : terminal);
+    }
+
+    /** Where to stand to see that face of the block (-1: any face); null when it is seen from here. */
+    private Goal seen(EntityPlayerMP p, int x, int y, int z, int side) {
+        if (Sight.lookPoint(p, x, y, z, side, null, false) != null) return null;
+        approachingSight = true;
+        return Sight.seeing(p.worldObj, x, y, z, side, false);
     }
 
     void stop() {
