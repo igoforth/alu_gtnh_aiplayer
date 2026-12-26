@@ -20,7 +20,7 @@
 - 过一会儿可能就成的事（区块还在加载），可以隔 `await wait(1)` 再试几次。
 - 一次查好几样：`const all = await Promise.all(places.map((p) => tool("inspect_block", p)))`。只用于查询；开任务的工具一次一个。
 - 程序里按名字调工具，不管它在不在你的工具列表里。find_tools 是你自己调的，程序里调不了：先调它，结果里的 "input" 就是 `tool("名字", {…})` 要的参数；库函数它也找得到。
-- run_program 的程序能调：get_status, look_around, scan_area, view_area, inspect_block, trace_network, inspect_item, find_blocks, list_containers, inspect_entity, list_designs, view_image, view_draft, find_item, find_recipes, find_in_containers, find_machines, find_quests, get_quest, read_guide, task_status, base_methods, list_manuals, read_manual, recent_chat, read_log, list_stock, list_drawers, list_entities, find_uses, list_quest_lines, probe_block, check_blueprint, read_blueprint, read_blocks, find_structure, check_structure, total_materials, planner。例程能调这些，还能调会动手的工具。
+- run_program 的程序能调：get_status, look_around, scan_area, view_area, inspect_block, trace_network, inspect_item, find_blocks, list_containers, list_offers, list_orders, inspect_entity, list_designs, view_image, view_draft, find_item, find_recipes, find_in_containers, find_machines, find_quests, get_quest, read_guide, task_status, base_methods, list_manuals, read_manual, recent_chat, read_log, list_stock, list_drawers, list_entities, find_uses, list_quest_lines, probe_block, check_blueprint, read_blueprint, read_blocks, find_structure, check_structure, total_materials, planner。例程能调这些，还能调会动手的工具。
 - 手册也能在程序里读（read_manual、list_manuals）。
 
 # 弄清一个结果里有什么

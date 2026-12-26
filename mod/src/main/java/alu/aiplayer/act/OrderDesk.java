@@ -1,0 +1,124 @@
+package alu.aiplayer.act;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import net.minecraft.item.ItemStack;
+import net.minecraft.tileentity.TileEntity;
+
+import com.github.bsideup.jabel.Desugar;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+
+import alu.aiplayer.bot.Bot;
+import alu.aiplayer.util.J;
+import alu.aiplayer.util.Names;
+
+/**
+ * A place where a player asks a network for things and the network delivers or makes them: an ME terminal, a
+ * Logistics Pipes request pipe. Each kind of network is one implementation; what they have in common is here, and
+ * where they differ is said in what they answer, not left out: a network that cannot quote, track or cancel says so.
+ * <p>
+ * Reading ({@link #offers}, {@link #orders}, {@link #arrives}) opens nothing and changes nothing. Ordering
+ * ({@link #order}) is done the way a player does it, at the block, through its screen and the network's own rules.
+ */
+public interface OrderDesk {
+
+    /** What kind of desk this is, as answers name it: "me_terminal", "logistics_request_pipe". */
+    String kind();
+
+    /** The face a player clicks to open it (0 down .. 5 east), or -1 when any face does. */
+    int side();
+
+    /** One thing the network offers. */
+    @Desugar
+    record Offer(
+        /** One item of the kind. */
+        ItemStack prototype,
+        /** How many the network has now. */
+        long stock,
+        /** Whether the network can make more of it. */
+        boolean craftable) {}
+
+    /**
+     * Everything the network offers now: what it has and what it can make.
+     *
+     * @return null when the desk cannot be read (dark, not joined to a network)
+     */
+    List<Offer> offers();
+
+    /**
+     * What the network is working on, as far as the desk shows it. Always says in {@code tracked} whether this kind
+     * of network shows its orders at all.
+     */
+    JsonObject orders();
+
+    /** Where what is ordered here arrives: {@code where} is "network", "inventory", "table" or "ground". */
+    JsonObject arrives();
+
+    /** What to order, and how. */
+    @Desugar
+    record Ask(ItemFilter item, long count,
+        /** Stop after the quote: nothing is started. */
+        boolean quoteOnly,
+        /** The choices this kind of desk gives the player, by name; null for none. */
+        JsonObject choices) {}
+
+    /** Starts one order: the steps a player takes at the desk, one {@link Session#tick} at a time. */
+    Session order(Bot bot, Ask ask);
+
+    /** One order in progress at a desk. It ends with a result; a failure also names its code and says why. */
+    abstract class Session {
+
+        public String failCode;
+        public String failMessage;
+        /** What the quote said and what was started; filled in as far as the order got. */
+        public final JsonObject result = new JsonObject();
+
+        /** One server tick of work. False once there is nothing left to do. */
+        public abstract boolean tick();
+
+        /** Closes whatever is open; nothing more is clicked. */
+        public abstract void abort();
+
+        protected final boolean fail(String code, String message) {
+            failCode = code;
+            failMessage = message;
+            return false;
+        }
+    }
+
+    /** The desk on this block, opened from that face when one is given (-1 for whichever there is); null for none. */
+    static OrderDesk at(TileEntity te, int side) {
+        if (te == null) return null;
+        OrderDesk desk = MeOrders.at(te, side);
+        return desk != null ? desk : LogisticsOrders.at(te);
+    }
+
+    /** One page of offers as an answer: those whose name or id contains {@code match}, what can be made first. */
+    static JsonObject page(OrderDesk desk, List<Offer> offers, String match, int offset, int limit) {
+        String want = match == null ? "" : match.trim().toLowerCase(Locale.ROOT);
+        List<Offer> kept = new ArrayList<>();
+        for (Offer o : offers) {
+            if (want.isEmpty() || Names.itemId(o.prototype().getItem()).toLowerCase(Locale.ROOT).contains(want)
+                || Names.displayName(o.prototype()).toLowerCase(Locale.ROOT).contains(want)) kept.add(o);
+        }
+        kept.sort((a, b) -> a.craftable() != b.craftable() ? (a.craftable() ? -1 : 1) : Long.compare(b.stock(), a.stock()));
+        JsonArray out = new JsonArray();
+        for (int i = offset; i < kept.size() && out.size() < limit; i++) out.add(describe(kept.get(i).prototype(), kept.get(i).stock(), kept.get(i).craftable()));
+        JsonObject o = J.obj("kind", desk.kind(), "total", kept.size(), "offers", out, "arrives", desk.arrives());
+        if (offset + out.size() < kept.size()) o.addProperty("more", kept.size() - offset - out.size());
+        return o;
+    }
+
+    /** An item of an answer with a count that may be past an int, and whether it can be made when that is known. */
+    static JsonObject describe(ItemStack prototype, long count, Boolean craftable) {
+        ItemStack one = prototype.copy();
+        one.stackSize = 1;
+        JsonObject o = Names.describe(one);
+        o.addProperty("count", count);
+        if (craftable != null) o.addProperty("craftable", craftable);
+        return o;
+    }
+}

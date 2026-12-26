@@ -3,7 +3,7 @@ import { describe, it as base } from 'vitest'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { ALL_TOOLS, LEGACY_TOOLS, LIBRARY_TOOLS, programTools, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
-import { holdResultLines } from '../src/tools/format.ts'
+import { formatTask, holdResultLines } from '../src/tools/format.ts'
 import { FakeGame } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
 import { fails, NOW, ok, sends, toolContext, WALK, without } from './tool-harness.ts'
@@ -74,7 +74,7 @@ describe('how tools are written', () => {
   it('Every tool that starts a task has the queue parameter', () => {
     const taskTools = [
       'go_to', 'go_to_player', 'follow_player', 'go_home', 'flatten_area', 'clear_area', 'fill_area', 'dig_blocks',
-      'place_blocks', 'build_blueprint', 'deposit_items', 'withdraw_items', 'haul_items', 'collect_items', 'give_items', 'use_item', 'hold_keys', 'craft_item', 'process_items',
+      'place_blocks', 'build_blueprint', 'deposit_items', 'withdraw_items', 'order_items', 'haul_items', 'collect_items', 'give_items', 'use_item', 'hold_keys', 'craft_item', 'process_items',
     ]
     for (const name of taskTools) {
       const tool = programTools(ALL_TOOLS).find((x) => x.name === name)!
@@ -1968,6 +1968,86 @@ describe('inspect_entity', () => {
     const former = await h.run('get_player_position', { player: 'Steve' })
     assert.match(now.content, /^Steve is in overworld \(dim 0\) at \(12,64,3\), facing north\.\n[\s\S]*\nWearing: head: /)
     assert.deepEqual([former.isError, former.content], [now.isError, now.content])
+  })
+})
+
+describe('ordering from a network: list_offers, list_orders, order_items', () => {
+  const terminal = { x: 5, y: 64, z: 9, side: 'north' }
+
+  it('list_offers pages what the network has and can make, and says where an order arrives', async ({ s }) => {
+    s.game.handlers['order.offers'] = () => ({
+      kind: 'me_terminal', total: 45, more: 43, arrives: { where: 'network' },
+      offers: [
+        { id: 'gregtech:gt.metaitem.01', meta: 17305, name: 'Steel Plate', count: 0, craftable: true },
+        { id: 'minecraft:iron_ingot', meta: 0, name: 'Iron Ingot', count: 640, craftable: false },
+      ],
+    })
+    const offers = await s.run('list_offers', { at: terminal, match: ' plate ', page: 2 })
+    assert.deepEqual(s.game.callsOf('order.offers').at(-1), { bot: 'Alu', ...terminal, match: 'plate', offset: 40, limit: 40 })
+    assert.equal(offers.content, [
+      "ME terminal at (5,64,9): 45 kind(s), showing 41–42. What is ordered arrives into the network's own storage (withdraw_items at a terminal takes it).",
+      '0× gregtech:gt.metaitem.01/17305 "Steel Plate" (none now; can make it)',
+      '640× minecraft:iron_ingot "Iron Ingot"',
+      '… 43 more: the next page, or "match".',
+    ].join('\n'))
+    delete s.game.handlers['order.offers']
+    await fails(s.run('list_offers', { at: terminal }), /too old to read or place orders/)
+  })
+
+  it('list_orders shows each crafting CPU, and says so for a network that shows nothing of its orders', async ({ s }) => {
+    s.game.handlers['order.status'] = () => ({
+      kind: 'me_terminal', tracked: true, arrives: { where: 'network' },
+      cpus: [
+        { name: 'Main', busy: true, storage: 65536, coProcessors: 4, making: { id: 'minecraft:piston', meta: 0, name: 'Piston', count: 64 }, remaining: 120, of: 400, by: 'Alu' },
+        { name: '', busy: false, storage: 16384, coProcessors: 0 },
+      ],
+    })
+    const busy = await s.run('list_orders', { at: terminal })
+    assert.equal(busy.content, 'ME terminal at (5,64,9): 2 crafting CPU(s)\nMain: making 64× minecraft:piston "Piston", 120 of 400 items left, ordered by Alu\n(unnamed): idle, 16384 bytes')
+
+    s.game.handlers['order.status'] = () => ({
+      kind: 'logistics_request_pipe', tracked: false, note: 'a request pipe shows nothing of an order once it is made',
+      arrives: { where: 'inventory', into: [{ x: 1, y: 64, z: 2 }] },
+    })
+    const pipe = await s.run('list_orders', { at: { x: 1, y: 64, z: 1 } })
+    assert.equal(pipe.content, 'Logistics Pipes request pipe at (1,64,1): a request pipe shows nothing of an order once it is made. What was ordered arrives into the inventory at (1,64,2).')
+  })
+
+  it('order_items starts an order task, and its result reads as what was ordered, what it uses and what is missing', async ({ s }) => {
+    await s.run('order_items', { at: terminal, item: { id: 'minecraft:piston' }, count: 64, choices: { cpu: ' Main ' } })
+    await s.run('order_items', { at: { x: 1, y: 64, z: 1 }, item: { id: 'minecraft:piston', meta: 0 }, count: 2, quoteOnly: true, queue: true })
+    assert.deepEqual(s.game.callsOf('task.start').slice(-2).map((p) => [p.task, p.mode]), [
+      [{ type: 'order', at: terminal, item: { id: 'minecraft:piston' }, count: 64, choices: { cpu: 'Main' }, dig: false }, 'replace'],
+      [{ type: 'order', at: { x: 1, y: 64, z: 1 }, item: { id: 'minecraft:piston', meta: 0 }, count: 2, quoteOnly: true, dig: false }, 'append'],
+    ])
+
+    const item = { id: 'minecraft:piston', meta: 0, name: 'Piston', count: 64 }
+    const cpus = [{ name: 'Main', busy: false, storage: 65536, coProcessors: 4, canTake: true }, { name: 'Small', busy: true, storage: 1024, coProcessors: 0, canTake: false }]
+    const ordered = formatTask({
+      id: 't1', type: 'order', state: 'done', params: {},
+      result: {
+        item, inStock: 3, placed: true, cpu: 'Main', desk: { kind: 'me_terminal', ...terminal }, arrives: { where: 'network' },
+        quote: { uses: [{ id: 'minecraft:planks', meta: 0, name: 'Oak Wood Planks', count: 192 }], crafts: [{ ...item }], missing: [], bytes: 2048, cpus },
+      },
+    })
+    assert.equal(ordered, [
+      't1 order [done]; result: ORDERED 64× minecraft:piston "Piston" on crafting CPU Main; it arrives into the network\'s own storage (withdraw_items at a terminal takes it)',
+      'list_orders shows how far it is',
+      'takes from stock: 192× minecraft:planks "Oak Wood Planks"',
+      'makes on the way: 64× minecraft:piston "Piston"',
+      'needs 2048 bytes of crafting storage',
+      'crafting CPUs: Main can take it, Small busy',
+    ].join('; '))
+
+    const lacking = formatTask({
+      id: 't2', type: 'order', state: 'failed', params: {},
+      error: { code: 'missing_ingredients', message: 'the network lacks what 64 of minecraft:piston needs (quote.missing); nothing was ordered' },
+      result: {
+        item, inStock: 0, placed: false, desk: { kind: 'logistics_request_pipe', x: 1, y: 64, z: 1 }, arrives: { where: 'ground', x: 1, y: 64, z: 1 },
+        quote: { uses: [], missing: [{ id: 'minecraft:redstone', meta: 0, name: 'Redstone', count: 64 }] },
+      },
+    })
+    assert.equal(lacking, 't2 order [failed] error=missing_ingredients: the network lacks what 64 of minecraft:piston needs (quote.missing); nothing was ordered; partial result: NOT ORDERED: 64× minecraft:piston "Piston" (the network has 0 now); MISSING: 64× minecraft:redstone "Redstone"')
   })
 })
 

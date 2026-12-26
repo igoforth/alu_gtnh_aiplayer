@@ -80,7 +80,7 @@ describe('the names a program may call, as the model is told them', () => {
   })
 
   it('A name that is no tool at all is told as that, with the closest names a program can call; a real tool gets no such text', () => {
-    assert.equal(noSuchToolInProgram('list_drawer'), 'There is no tool named "list_drawer". The closest a program here can call: list_drawers, list_designs, list_stock, list_containers. The "programs" manual lists them all.')
+    assert.equal(noSuchToolInProgram('list_drawer'), 'There is no tool named "list_drawer". The closest a program here can call: list_drawers, list_orders, list_offers, list_designs. The "programs" manual lists them all.')
     assert.equal(noSuchToolInProgram('no_such_tool_xyz'), 'There is no tool named "no_such_tool_xyz". The "programs" manual lists them all.')
     assert.equal(noSuchToolInProgram('go_to'), undefined)
     assert.equal(noSuchToolInProgram('find_in_storage'), undefined)

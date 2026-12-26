@@ -119,6 +119,11 @@ public final class MeNetworks {
         Loader.isModLoaded("appliedenergistics2"),
         () -> Ae2.check());
 
+    /** Whether Applied Energistics 2 is there in a form this mod knows. */
+    static boolean usable() {
+        return MOD.usable();
+    }
+
     /** What {@code read} gives; {@code otherwise} without the mod or when it fails, which is logged as the complaint. */
     private static <T> T ask(T otherwise, String complaint, Callable<T> read) {
         if (!MOD.usable()) return otherwise;

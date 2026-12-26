@@ -454,6 +454,8 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 | `world.machines` | `{radius?=32(≤64), name?, limit?=30(≤60)}` + 中心 | 附近的 GregTech 加工机器（单方块的，和多方块机器的主机），由近到远：`{machines:[{x,y,z,name,id,meta,recipes,tier,inputSlots,outputSlots,active,progress?,maxProgress?,storedEU,inputVoltage,switchedOff?,autoOutput?,dist}], total}`。`autoOutput` 是单方块机器界面上的自动输出开着时（两个开关都关着不带）：`{items, fluids, side?, to?:{x,y,z,name}, outputFaceIsFront?}`，开着的那几样做出来就从输出面 `side` 推给挨着的 `to`，不留在产物格；`outputFaceIsFront` 时输出面就是它的正面，什么都推不出去。`recipes` 是它跑哪种配方，`recipeKey` 是这种配方在配方册里的页（`handlers.json` 的 `key`），`circuit` 是它现在设的编程电路（没设不带）（和 `recipe.find` 里的 `machine` 同名，如 `Lathe`）；`id`+`meta` 是这台机器作为物品时的那一对，和配方册 `handlers.json` 里每个配方页的 `machines` 可以直接比对；`storedEU` 为 0 就是没电；`name` 给了就只列名字或 `recipes` 里含它的 |
 | `recipe.overclock` | `{eut,ticks,recipeKey,machine?:{x,y,z},tier?,bot?,dim?}`（machine/tier 二选一） | 只读安装 GT 的 NEI 超频预测，见下 |
 | `world.stock` | `{items:[{id,meta?} \| {ore}], radius?=32(≤64), areas?}` + 中心 | 这些东西存在哪：`{items:[{id,meta?\|ore, total, places:[{x,y,z,container,kind?,cover?,side?,network?,through?,shared?,readBy?,dim?,moreNetworks?,count,items?}], morePlaces?}], containersLookedInto}`。查的是半径内已加载区块里的所有箱子、抽屉（真实数量）和其他带物品栏的方块，以及亮着的 ME 终端后面的网络（记在离中心最近的那个终端上：`kind:"me_terminal"`，`side` 是终端在哪个面，`network` 同 `world.containers`；`count` 只算网络自己的存储，存储总线对着的箱子、抽屉、桶和经接口读到的网络各是各的存放点，见上“几处算一处”；`containersLookedInto` 里一个网络算一个）；每样最多列 6 处普通的，数量多的在前，另加别的答案也可能报的全部（`me:`、`shared`、带 `readBy` 的、范围之外的），它们不会折进 `morePlaces`。几次查询要合起来时，每次都带同一份 `areas`（合起来盖住的盒子 `{x1,y1,z1,x2,y2,z2}` 列表）：在其中一块里、却不在这次范围里的方块留给把它放在范围里的那一次；合起来时每个键留第一个，重复的个数从 `total` 里减掉。按矿辞名或不带 meta 查时，每处带 `items`：具体是哪几种（id、meta、名字、数量），可以直接拿去 `withdraw` |
+| `order.offers` | `{dim?,x,y,z, side?, match?, offset?=0, limit?=40(≤100)}` | 一个网络在它接单的地方能给什么：`{kind, total, offers:[{…Item, count, craftable}], more?, arrives}`；见下文“向网络下单”。那里没有接单的东西，或者眼下读不了：`not_found` |
+| `order.status` | `{dim?,x,y,z, side?}` | 那个网络正在做什么：`{kind, tracked, note?, cpus?, arrives}`；见下文“向网络下单” |
 
 新增 `recipe.tradeRules {id,meta?=0}`：从安装的售货机 `TradeDatabase` 只读匹配商品的原生静态规则，返回 `{source,scope,trades:[{group,cooldownSeconds,maxTrades,products,inputs,nonConsumedItems,currency,requirements}],unavailable?}`。冷却是现实秒，maxTrades=-1表示无总次数限制；币值是原生货币单位，不一定是高面额硬币个数。requirements中BQ条件另带精确字符串questId。它不查询当前玩家资格、钱包、剩余额度或当前冷却，也不执行交易。大脑把该handler的NEI other解释为商品，find_uses的机器/catalyst用途独立放在data.performedBy，原料用途筛选/分页不变。
 
@@ -518,6 +520,24 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 
 - 总线和仓也是容器：`deposit` / `withdraw` 可以直接对着它们的位置用，和对着箱子一样走它自己的界面。
 - `attached` 说明这个口有漏斗或管道在自动喂料、抽料：输入总线可能一直是满的，输出总线里的东西可能留不住。
+
+### 向网络下单
+
+有些网络会按要求制作或送来东西。每一种是同一套步骤的一个实现（`act/OrderDesk`）：读它能给什么、拿它的报价、开始下单。某一种做不了的步骤，它的回答里会说明。`kind` 说的是哪一种：
+
+| `kind` | 接单的地方 | 报价 | 送到哪（`arrives.where`） | 能看到的订单 | 可选项 |
+|---|---|---|---|---|---|
+| `me_terminal` | Applied Energistics 2 的终端部件（普通、合成、样板）；一个方块上有几个时用 `side` 选 | 从库存取什么、途中做什么、缺什么；字节数；CPU | `network`：网络自己的存储 | 每个合成 CPU | `cpu`：CPU 的名字 |
+| `logistics_request_pipe` | Logistics Pipes 的请求物流管道（含 Mk2） | 用什么、缺什么 | `inventory`（`into`：贴着管道的容器）或 `ground` | 没有 | 没有 |
+| `logistics_request_table` | Logistics Pipes 的请求台 | 用什么、缺什么 | `table`：它自己的格子 | 没有 | 没有 |
+
+- `order.offers` 和 `order.status` 什么都不打开，也不改动任何东西。`offers` 先列能做的，再按库存多少；`count` 是库存（可以超过 2³¹），`craftable` 是网络能不能再做。`match` 只留显示名或 id 含它的条目。
+- `order.status`：看不到订单的那种网络是 `tracked:false` 加一条 `note`。`me_terminal` 给 `cpus:[{name, busy, storage, coProcessors, making?, remaining?, of?, suspended?, by?}]`。
+- `order` 任务做的就是玩家在那个方块前做的事：打开它（普通请求管道只对机器人带着的扳手打开；模组在这一步问它的安全站），指明物品，给出数量，读报价，开始。Logistics Pipes 的服务端不检查请求是不是来自站在管道前的玩家，所以由身体来检查。ME 的报价只在它的界面开着时存在，而且要算若干 tick，所以报价和开始是同一趟；`quoteOnly:true` 到报价为止。
+- 结果（任务失败或取消时也有）：`{desk:{kind,x,y,z,side?}, item?, inStock?, quote?:{uses, crafts?, missing, bytes?, error?, cpus?:[{name,busy,storage,coProcessors,canTake}]}, placed, cpu?, arrives}`。报价里不是物品的东西（流体、源质）写成 `{name, count, notAnItem:true}`。
+- 任务的错误码：`missing_ingredients`（网络缺东西：`quote.missing`；Logistics Pipes 里没接上网络的管道也是这个样子）、`not_craftable` / `not_offered`（网络没有办法做它）、`no_cpu`、`not_started`（报价之后库存或 CPU 变了）、`no_power`、`no_tool`（普通请求管道没有扳手）、`timeout`（报价算了一分钟以上）、`denied`、`out_of_reach`、`invalid`。
+- 这个任务不做的：等货、取货、停掉订单、订流体或源质、Project Red 的请求管道。
+- 旧的身体既没有这两个方法（`unknown_method`），也没有这个任务（`bad_request`：未知任务类型）。
 
 ### 界面（通用）
 
@@ -756,6 +776,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 | `flatten` | `{x1,z1,x2,z2, y, fill?=true, fillItems?:[id], maxFillDepth?=3, dropoff?, supply?, overflow?}`，≤64×64 | 把区域整成地面顶层在 y 的平地：挖掉 y 以上的一切，再把 y 及以下的坑由低到高填上 |
 | `deposit` | `{container:{x,y,z, side?, sneak?}, items?:[ItemFilter], keep?:[id]}` | 走过去把物品放进箱子。`container` 里带 `side` / `sneak` 时，不是普通地右键它，而是点那个面（蹲着或不蹲）打开界面，打开的是什么界面就往什么界面里放（覆盖板里的格子就这样存取）；`withdraw` 同。不给 items 则放入除工具、食物和 keep 以外的全部 |
 | `withdraw` | `{container:{x,y,z, side?, sneak?}, items:[ItemFilter], fromInputs?=false}` | 走过去按请求数量取物。默认取已识别产物槽或普通仓储槽；`fromInputs:true`才明确取机器输入。不能因空限制槽拒绝圆石就把它认作输出；读原生槽声明、实际接受情况，角色不明则保守拒绝并说明可用screen选槽，不默默取走待加工输入。不可回填输出槽若原生最小整/半组超过所需数则不取，返回pickupLimited |
+| `order` | `{at:{x,y,z, side?}, item:{id,meta?}, count, quoteOnly?=false, choices?, dig?}` | 走到网络接单的地方，在那里下一个单；见“向网络下单”。单一开始任务就结束，不等货到 |
 | `haul` | `{from:{x,y,z}, to:{x,y,z}, items?:[ItemFilter]}` | 在两个箱子之间来回搬，直到源箱子里符合条件的搬完或数量够。只搬这一趟取出来的东西，bot 自己的物品不动 |
 | `collect` | `{x,y,z, radius?=8, dig?=true, climb?=true, maxDrop?}` | 捡起范围内的掉落物（包括水下）。`dig:false` 不挖任何路，包括旧垫脚；`climb:false` 不垫块。协议旧调用默认仍允许；大脑 `collect_items` 默认两者都是 false，能显式开启 |
 | `give` | `{player, items:[ItemFilter]}` | 走到玩家面前，把物品扔给他 |

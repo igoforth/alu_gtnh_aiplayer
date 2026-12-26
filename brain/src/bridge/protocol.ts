@@ -341,6 +341,58 @@ export interface WiringNetwork {
   unloadedNotListed?: number
 }
 
+/** One thing in an order's quote, or made by a crafting CPU; without id when it is not an item (a fluid, essentia). */
+export interface OrderThing {
+  id?: string
+  meta?: number
+  name?: string
+  count: number
+  notAnItem?: boolean
+}
+
+/** Where what is ordered at a place arrives. */
+export interface OrderArrival {
+  where: 'network' | 'inventory' | 'table' | 'ground'
+  x?: number
+  y?: number
+  z?: number
+  /** where:"inventory": the inventories touching the request pipe. */
+  into?: BlockPos[]
+  note?: string
+}
+
+/** order.offers: what a network offers at the place it takes orders. */
+export interface OrderOffers {
+  kind: string
+  /** How many kinds match. */
+  total: number
+  offers: (Item & { count: number; craftable: boolean })[]
+  /** How many kinds come after this page. */
+  more?: number
+  arrives: OrderArrival
+}
+
+/** order.status: what a network is working on, as far as it shows. */
+export interface OrderStatus {
+  kind: string
+  /** False for a kind of network that shows nothing of its orders; note says so. */
+  tracked: boolean
+  note?: string
+  cpus?: { name: string; busy: boolean; storage: number; coProcessors: number; making?: OrderThing; remaining?: number; of?: number; suspended?: boolean; by?: string }[]
+  arrives: OrderArrival
+}
+
+/** What a network said an order would use and lack (an order task's result.quote). */
+export interface OrderQuote {
+  uses?: OrderThing[]
+  /** An ME network: what it makes on the way. */
+  crafts?: OrderThing[]
+  missing?: OrderThing[]
+  bytes?: number
+  error?: string
+  cpus?: { name: string; busy: boolean; storage: number; coProcessors: number; canTake: boolean }[]
+}
+
 export interface WiringTrace extends BlockPos {
   /** False when the block is not a cable, pipe or conduit the body reads. Absent with loaded:false. */
   piece?: boolean

@@ -2,7 +2,7 @@
 // back as they are.
 
 import type {
-  BlockInfo, WiringTrace,
+  BlockInfo, WiringTrace, OrderOffers, OrderStatus,
   BlockPos,
   BlueprintCheck,
   BlueprintContent,
@@ -91,6 +91,17 @@ export class BridgeApi {
    */
   worldWiring(p: Dim & BlockPos & { kind?: string; limit?: number }): Promise<WiringTrace> {
     return this.call('world.wiring', p)
+  }
+  /**
+   * What the network offers at the place it takes orders (an ME terminal, a Logistics Pipes request pipe or table).
+   * Nothing there takes orders, or it cannot be read now: not_found. Older bodies don't have this method.
+   */
+  orderOffers(p: Dim & BlockPos & { side?: string; match?: string; offset?: number; limit?: number }): Promise<OrderOffers> {
+    return this.call('order.offers', p)
+  }
+  /** What the network is working on, as far as that kind of network shows it. Older bodies don't have this method. */
+  orderStatus(p: Dim & BlockPos & { side?: string }): Promise<OrderStatus> {
+    return this.call('order.status', p)
   }
   /**
    * The data single stacks carry. At a block position: that inventory's; with player: what that player holds;
