@@ -86,6 +86,8 @@ export interface MergedItem {
   /** The lowest remaining durability among items of the same kind (tools only). */
   minDurability?: number
   damageRanges?: { min: number; max: number; limit: number }[]
+  /** GregTech tools' wear, in their own points, by the most each takes. */
+  wearRanges?: { min: number; max: number; limit: number }[]
   /** The slots of this kind whose stack carries data of its own (a container listing), and how many more there are. */
   dataSlots?: number[]
   moreDataSlots?: number
@@ -115,6 +117,12 @@ export function mergeItems(items: readonly (Item | InventoryItem)[]): MergedItem
       const range = ranges.find((r) => r.limit === it.maxDamage)
       if (range) { range.min = Math.min(range.min, it.rawDamage); range.max = Math.max(range.max, it.rawDamage) }
       else ranges.push({ min: it.rawDamage, max: it.rawDamage, limit: it.maxDamage })
+    }
+    if (typeof it.wearUsed === 'number' && typeof it.wearMax === 'number') {
+      const ranges = m.wearRanges ??= []
+      const range = ranges.find((r) => r.limit === it.wearMax)
+      if (range) { range.min = Math.min(range.min, it.wearUsed); range.max = Math.max(range.max, it.wearUsed) }
+      else ranges.push({ min: it.wearUsed, max: it.wearUsed, limit: it.wearMax })
     }
   }
   return [...map.values()].sort((a, b) => b.count - a.count || a.id.localeCompare(b.id))
@@ -315,12 +323,19 @@ export function dataWithLocalNames(value: unknown, depth = 0, key = ''): unknown
   return out
 }
 
+/** A remaining fraction as a percentage; one that is not zero is never rounded down to 0%. */
+export function percentLeft(fraction: number): string {
+  const percent = Math.round(fraction * 100)
+  return percent === 0 && fraction > 0 ? 'under 1%' : `${percent}%`
+}
+
 /** dataSlots: also which slots hold stacks with data of their own (for the listing of one whole container). */
 export function formatItem(m: MergedItem, opts: { dataSlots?: boolean } = {}): string {
   let s = `${m.count}× ${itemKey(m)}`
   const name = nameOf(m)
   if (name) s += ` "${name}"`
-  if (m.minDurability !== undefined) s += ` (${Math.round(m.minDurability * 100)}% durability)`
+  if (m.minDurability !== undefined) s += ` (${percentLeft(m.minDurability)} durability)`
+  if (m.wearRanges?.length) s += ` [wear ${m.wearRanges.map((r) => `${r.min}${r.max !== r.min ? `–${r.max}` : ''}/${r.limit}`).join(', ')}]`
   if (m.damageRanges?.length) s += ` [raw damage ${m.damageRanges.map((r) => `${r.min}${r.max !== r.min ? `–${r.max}` : ''}/${r.limit}`).join(', ')}]`
   if (m.fluidContainer) s += ` {container: ${tankText(m.fluidContainer)}}`
   if (opts.dataSlots && m.dataSlots?.length) s += ` <data: slot ${m.dataSlots.join(', ')}${m.moreDataSlots ? ` and ${m.moreDataSlots} more` : ''}>`
@@ -735,7 +750,7 @@ export function equippedText(w: EquippedItem): string {
   const given = w.customName !== undefined && w.customName !== name ? ` named "${w.customName.replace(/§./g, '')}"` : ''
   const facts = joined(
     ', ',
-    typeof w.durability === 'number' && `${Math.round(w.durability * 100)}% durability`,
+    typeof w.durability === 'number' && `${percentLeft(w.durability)} durability`,
     typeof w.attackDamage === 'number' && `+${w.attackDamage} attack damage`,
     typeof w.enchantDamage === 'number' && `+${w.enchantDamage} from enchantments`,
     typeof w.armorPoints === 'number' && `${w.armorPoints} armor`,

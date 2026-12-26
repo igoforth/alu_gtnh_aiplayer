@@ -70,7 +70,7 @@
 - 方块坐标是整数 `x y z`，维度是整数 `dim`（主世界 0）。x、z 超出 ±3000 万或 y 明显不是高度时返回 `bad_request`。`world.*` 方法省略 `dim` 时：带了 `bot` 就用它所在的维度，否则主世界。
 - 实体位置 `pos` 是小数；`block` 是脚所在格子的整数坐标。
 - 方块：`{"id":"minecraft:stone","meta":0}`。物品：`{"id":"minecraft:dirt","meta":0,"count":64,"name":"Dirt"}`。
-  `name` 是服务器语言（英文）下的显示名，只给人和模型看，不用于匹配。工具的展示 `meta` 继续兼容为0；原生耐久物品另带 `rawDamage`/`maxDamage` 保留真实状态，不从取整后的耐久百分比反推配方匹配。物品原生流体接口可读时另带 `fluidContainer:{amount,capacity,fluid?,name?}`：这一只容器真实内容（空的 amount 0），鼠标、背包、界面格子均有；不带不代表空。
+  `name` 是服务器语言（英文）下的显示名，只给人和模型看，不用于匹配。工具的展示 `meta` 继续兼容为0；原生耐久物品另带 `rawDamage`/`maxDamage` 保留真实状态（GregTech 工具的磨损记在它自己的数据里，另带 `wearUsed`/`wearMax`，按它自己的点数），不从取整后的耐久百分比反推配方匹配。物品原生流体接口可读时另带 `fluidContainer:{amount,capacity,fluid?,name?}`：这一只容器真实内容（空的 amount 0），鼠标、背包、界面格子均有；不带不代表空。
 - 物品筛选 `ItemFilter`：`{"id":"minecraft:dirt"}`（任意 meta）或带 `"meta":0`，可带 `"count":N`。
 
 ## 方法

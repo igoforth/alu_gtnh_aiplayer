@@ -3,7 +3,7 @@ import { describe, it as base } from 'vitest'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { ALL_TOOLS, LEGACY_TOOLS, LIBRARY_TOOLS, programTools, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
-import { formatTask, holdResultLines } from '../src/tools/format.ts'
+import { formatItem, formatTask, holdResultLines, mergeItems } from '../src/tools/format.ts'
 import { FakeGame } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
 import { fails, NOW, ok, sends, toolContext, WALK, without } from './tool-harness.ts'
@@ -2061,6 +2061,15 @@ describe('a task that was started again after a restart', () => {
     const task = { id: 't9', type: 'process', state: 'failed' as const, resumed: true, params: {}, error: { code: 'invalid', message: 'the machine opened no input screen; nothing was moved' }, result: { put: 0 } }
     assert.match(formatTask(task), /nothing was moved; it was started again after a restart, so this counts only what it did since: what it did before is in the world \(a machine may still hold what it put in\)/)
     assert.doesNotMatch(formatTask({ ...task, resumed: false }), /started again/)
+  })
+})
+
+describe('a tool that is nearly worn out', () => {
+  it("shows a GregTech tool's wear in its own points, and never rounds what is left down to 0%", () => {
+    const wrench = { id: 'gregtech:gt.metatool.01', meta: 16, count: 1, name: 'Wrench', wearMax: 12800 }
+    const [merged] = mergeItems([{ ...wrench, durability: 0.004, wearUsed: 12750 }, { ...wrench, durability: 0.5, wearUsed: 6400 }])
+    assert.equal(formatItem(merged!), '2× gregtech:gt.metatool.01/16 "Wrench" (under 1% durability) [wear 6400–12750/12800]')
+    assert.equal(formatItem(mergeItems([{ ...wrench, durability: 0, wearUsed: 12800 }])[0]!), '1× gregtech:gt.metatool.01/16 "Wrench" (0% durability) [wear 12800/12800]')
   })
 })
 

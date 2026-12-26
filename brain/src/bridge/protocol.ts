@@ -23,6 +23,9 @@ export interface Item {
   /** Actual damage state, separate from normalized selector meta and rounded durability. */
   rawDamage?: number
   maxDamage?: number
+  /** A GregTech tool's wear in its own points: used so far, and the most it takes. */
+  wearUsed?: number
+  wearMax?: number
   id: string
   meta?: number
   count: number
