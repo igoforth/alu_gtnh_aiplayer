@@ -447,20 +447,21 @@ export const placeBlocks: Tool = {
 export const depositItems: Tool = {
   name: 'deposit_items',
   description:
-    'Walk to a container (a chest or similar, Storage Drawers, a machine, an ME terminal) and put items into it (task). Without "items": everything except tools, food and the ids in "keep". Fails with container_full if it does not fit. Give "container" or "bag".',
+    'Walk to a container (a chest or similar, Storage Drawers, a machine, an ME terminal) and put items into it (task). Without "items": everything except tools, food and the ids in "keep". Fails with container_full if it does not fit. Give "container" or "bag". "slots": only into those slots, waiting while they keep emptying.',
   inputSchema: obj({
     container: containerAt,
     bag,
     items: arr(`What to put in, ${EACH_ITEM}. A bag needs this list.`, itemFilter, { min: 1, max: 36 }),
     keep: arr('Item ids to keep in your inventory.', str(), { min: 1, max: 36 }),
+    slots: arr('Slot numbers, as open_screen lists them.', int(undefined, { min: 0 }), { min: 1, max: 54 }),
     queue,
   }),
   run: starts(
     'deposit',
-    (i: Stores & { items?: unknown[]; keep?: string[] }) => ({ container: containerOf(i), items: i.items, keep: i.keep, ...NO_DIG_ON_THE_WAY }),
+    (i: Stores & { items?: unknown[]; keep?: string[]; slots?: number[] }) => ({ container: i.slots && !i.bag ? { ...(i.container as object), slots: i.slots } : containerOf(i), items: i.items, keep: i.keep, ...NO_DIG_ON_THE_WAY }),
     // The body's rule: putting things into a bag requires saying what (otherwise "everything except tools and food"
     // would empty the whole inventory into it)
-    (i) => badContainer(i) ?? (i.bag && i.items === undefined ? fail('Putting things into a bag needs "items": list what goes in.') : undefined),
+    (i) => badContainer(i) ?? (i.bag && i.items === undefined ? fail('Putting things into a bag needs "items": list what goes in.') : i.bag && i.slots !== undefined ? fail('"slots" are slots of the screen a block opens: give its position as "container", not a bag.') : undefined),
   ),
 }
 

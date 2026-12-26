@@ -37,6 +37,7 @@
   - Logistics Pipes：进贴着请求管道的容器；没有容器贴着时掉在管道处的地上；请求台则进它自己的格子。货到了没有任何通知：去那里看。
 - ME 网络：choices { cpu } 指定合成 CPU；不给就由网络挑。no_cpu：每个 CPU 都在忙或者太小。
 - 普通的请求物流管道只有背包里带着扳手才打得开；Mk2 管道和请求台空手就能开。
+- 请求台的分拣格把放进去的东西送进网络，一次一组；网络没地方收的那一组会留在格子里。要送进去很多东西：用 open_screen 找到这个格子的编号，作为 "slots" 交给 deposit_items，任务会在格子空出来时接着放，结果里的 "leftInSlots" 是留在格子里的东西。
 - denied：网络的安全设置不让你下单；由主人把你加上。
 - cancel_order { at, cpu } 停掉一个 ME 合成 CPU 上的作业；已经做出来的留在网络里。Logistics Pipes 的单下了就撤不了。
 - ME 网络还能做流体：order_items 用 fluid（list_offers 里的名字）代替 item，count 以 mB 计。Logistics Pipes 只能订物品。

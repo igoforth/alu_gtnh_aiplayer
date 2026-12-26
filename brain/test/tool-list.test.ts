@@ -488,7 +488,9 @@ describe('the list of tools the model gets', () => {
   // work 73,545 (ceiling 73,200 → 73,550).
   // order_items names a fluid in place of an item (+147: the parameter).
   // work 73,692 (ceiling 73,550 → 73,700).
-  for (const [line, ceiling] of [['work', 73_700], ['talk', 26_000]] as const) {
+  // deposit_items names slots of the screen to put into and waits while they empty (+214: the parameter and a sentence).
+  // work 73,906 (ceiling 73,700 → 73,910).
+  for (const [line, ceiling] of [['work', 73_910], ['talk', 26_000]] as const) {
     it(`Against growing back: all the tools ${line === 'work' ? 'the work line' : 'the talk line'} has, those in its list and those it finds (for a model that cannot see pictures), are at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))
