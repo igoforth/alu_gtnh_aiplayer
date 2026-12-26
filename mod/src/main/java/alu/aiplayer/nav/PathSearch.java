@@ -193,6 +193,11 @@ public final class PathSearch {
         return path;
     }
 
+    /** How many cells the search has gone on from so far. */
+    public int expanded() {
+        return expanded;
+    }
+
     /** How much nearer the goal the path's end is than its start, by the goal's own estimate. */
     public double progress() {
         return progress;

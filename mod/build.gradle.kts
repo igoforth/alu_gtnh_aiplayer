@@ -11,6 +11,17 @@ tasks.test {
     useJUnitPlatform()
 }
 
+// Where the route search spends its time, on the simulated terrains under src/test (alu.aiplayer.nav.NavProfile).
+// Not part of the build: it measures, so it wants a quiet machine. Writes build/nav-profile.md.
+tasks.register<JavaExec>("navProfile") {
+    description = "Profiles the route search on simulated terrain."
+    group = "verification"
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("alu.aiplayer.nav.NavProfile")
+    args(layout.buildDirectory.file("nav-profile.md").get().asFile.path)
+    jvmArgs("-Xmx2g")
+}
+
 // ---- the brain inside the jar ---------------------------------------------------------------------------------
 //
 // -PbrainDist=<dir> names what `pnpm build:panel && pnpm dist` wrote in brain/ (brain.zip and manifest.json; a

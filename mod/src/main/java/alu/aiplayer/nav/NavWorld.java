@@ -25,7 +25,7 @@ import alu.aiplayer.act.Tools;
  * The world as the pathfinder sees it: every cell is one of a few movement classes, cached for the lifetime of one
  * search. Also answers whether a cell may be broken to get through, and what that would cost.
  */
-public final class NavWorld {
+public class NavWorld {
 
     /** Nothing to bump into: air, plants, torches, thin snow. */
     public static final byte OPEN = 0;
@@ -91,6 +91,35 @@ public final class NavWorld {
         this.ownScaffold = ownScaffold;
     }
 
+    /**
+     * For terrain that is no live world (a simulation, a recording): the subclass answers what the methods below
+     * that read the world ask, and there is no player. Nothing may be broken unless it overrides the break cost.
+     */
+    protected NavWorld() {
+        this.shutDoors = new java.util.HashSet<>();
+        this.world = null;
+        this.player = null;
+        this.rule = Rules.NO_BREAK;
+        this.gentle = true;
+        this.ownScaffold = new java.util.HashSet<>();
+    }
+
+    /** The movement class of a cell, read from the world (not from this search's memory of it). */
+    protected byte classifyCell(int x, int y, int z) {
+        return classify(world, x, y, z, player);
+    }
+
+    /** The boxes a body in this cell collides with; null if the block threw. */
+    protected List<AxisAlignedBB> cellBoxes(int x, int y, int z) {
+        return collisionBoxes(world, x, y, z, world.getBlock(x, y, z), player);
+    }
+
+    /** Whether the block in this cell moves a body standing on it as plain ground does (not ice, soul sand, slime). */
+    protected boolean plainGround(int x, int y, int z) {
+        Block b = world.getBlock(x, y, z);
+        return b.slipperiness == 0.6F && b != Blocks.soul_sand;
+    }
+
     public static long key(int x, int y, int z) {
         return ((long) (x + 30000000) << 38) | ((long) (z + 30000000) << 12) | (y & 0xFFFL);
     }
@@ -101,7 +130,7 @@ public final class NavWorld {
         long k = key(x, y, z);
         Byte cached = classes.get(k);
         if (cached != null) return cached;
-        byte c = classify(world, x, y, z, player);
+        byte c = classifyCell(x, y, z);
         if (c == DOOR && shutDoors.contains(k)) c = OBSTACLE;
         if (c == UNLOADED) sawUnloaded = true;
         classes.put(k, c);
@@ -264,8 +293,7 @@ public final class NavWorld {
             under = y - 1;
         }
         if (nearHazard(x, y, z)) return false;
-        net.minecraft.block.Block b = world.getBlock(x, under, z);
-        if (b.slipperiness != 0.6F || b == net.minecraft.init.Blocks.soul_sand) return false;
+        if (!plainGround(x, under, z)) return false;
         if (feet == SLAB) return true;
         // A floor a little lower than a whole block (a path) is jumped from and onto at its own height.
         return floorHeight(x, y, z) >= -0.1;
@@ -342,7 +370,7 @@ public final class NavWorld {
         long k = key(x, y, z);
         List<AxisAlignedBB> b = boxes.get(k);
         if (b == null) {
-            b = collisionBoxes(world, x, y, z, world.getBlock(x, y, z), player);
+            b = cellBoxes(x, y, z);
             // The game hands out boxes from a pool it empties each tick: keep copies.
             if (b == null) b = THREW;
             else {
@@ -428,7 +456,7 @@ public final class NavWorld {
         return breakCosts.computeIfAbsent(key(x, y, z), k -> computeBreakCost(x, y, z));
     }
 
-    private int computeBreakCost(int x, int y, int z) {
+    protected int computeBreakCost(int x, int y, int z) {
         if (rule == Rules.NO_BREAK) return -1;
         byte c = cls(x, y, z);
         if (c != SOLID && c != OBSTACLE && c != SLAB) return -1;
