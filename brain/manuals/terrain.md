@@ -36,6 +36,7 @@
 
 # 施工时怎么走
 - flatten_area、clear_area、fill_area、dig_blocks、place_blocks、build_blueprint 共用 dig / climb / maxDrop：默认不挖路、不自动垫脚、单次规划落差最多 3 格，无敌也一样。dig 只管为走路额外挖块，不取消点名的 dig_blocks 或任务本身的清障。
+- 只挖你看得见的方块，和玩家挖准星所指的方块一样。同一个任务里挡在它前面的方块先挖，挡路的植物会清掉。藏在任务没点名的方块后面的方块按到不了跳过：把那些也点上，或者先挖掉它们。
 - 允许改路时给 dig:true：先找不改地形的路，走不通再按天然方块规则挖。允许垫脚时给 climb:true，并带泥土、圆石等填料；maxDrop 是愿意走下的最大落差（0–40），不是挖坑深度或施工高度。这些选择也约束补料、卸货、捡掉落时的走路。
 - 高处没有站位、低矮洞里只有掉落物能塞进去时，unreachable 就是当前限制下的正常结果。
 - place_blocks、fill_area、flatten_area 站在哪儿就把够得着的都放了，先放低的，再走到能够着剩下的里面最近最低的那些的地方。skipped 里的 not tried: no way was found to any of the 72 nearest and lowest cells before these 是连着 3 次寻路都找不到路之后、剩下没去试的活：换个地方站，或者改一下走路允许做的事，再跑一次。
