@@ -72,7 +72,7 @@ test.skipIf(!executable)('the work line and a real helper the talk line asks sen
     assert.equal(out.isError, false, out.content)
     assert.match(out.content, /tick 12345/)
     assert.match(out.content, /captured box/)
-    assert.match(out.content, /pipes\/machines can appear as solid cubes/)
+    assert.match(out.content, /pipes and machines as solid cubes/)
     const seen = results(model.requests[before + 1]!).find(result => result.images?.length)
     assert.equal(seen?.images?.[0]?.mediaType, 'image/jpeg')
     assert.ok(Buffer.from(seen!.images![0]!.data, 'base64').equals(native.jpeg))
