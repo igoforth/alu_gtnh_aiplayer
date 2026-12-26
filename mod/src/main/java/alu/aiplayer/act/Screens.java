@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.entity.Entity;
@@ -202,6 +203,7 @@ public final class Screens {
         TileEntity block = where == null || !p.worldObj.blockExists(where[0], where[1], where[2]) ? null
             : p.worldObj.getTileEntity(where[0], where[1], where[2]);
         boolean gt = block != null && Machines.inputSlots(block) != null;
+        long scanUntil = System.nanoTime() + SCAN_BUDGET_NANOS;
         for (Object each : c.inventorySlots) {
             Slot s = (Slot) each;
             JsonObject j = J.obj("slot", s.slotNumber);
@@ -230,10 +232,11 @@ public final class Screens {
                     // A slot for some things only (fuel, fluid containers, tools, patterns) is told from one that takes
                     // nothing by what the bot carries, by a few things of those kinds, and failing those by the game's
                     // whole list of items: the kinds of what the bot carries that it would take are listed (maybe
-                    // none), and when none fit, a few of the game's items that it takes.
+                    // none), and when none fit, a few of the game's items that it takes. Going through that list has
+                    // a time limit for the whole screen; a slot it ran out on is not said to take nothing.
                     JsonArray takes = shown != null ? new JsonArray() : carriedThatFit(p, s);
-                    JsonArray accepts = shown != null || takes.size() > 0 || "output".equals(role) ? new JsonArray() : anyThatFit(s);
-                    if (takes.size() > 0 || (shown == null && takesSomeKind(s)) || accepts.size() > 0) {
+                    JsonArray accepts = shown != null || takes.size() > 0 || "output".equals(role) ? new JsonArray() : anyThatFit(s, scanUntil);
+                    if (takes.size() > 0 || (shown == null && takesSomeKind(s)) || accepts == UNFINISHED || accepts.size() > 0) {
                         j.add("takes", takes);
                         if (accepts.size() > 0) j.add("accepts", accepts);
                     } else {
@@ -281,8 +284,36 @@ public final class Screens {
     /** One of every item the game has (each at meta 0), to ask a slot whether it takes anything at all. */
     private static ItemStack[] everyItem;
 
-    /** A few of the game's items an empty slot takes, when the bot carries none: [{id, meta, name}], at most 4. */
-    private static JsonArray anyThatFit(Slot s) {
+    /**
+     * How long one description of a screen may spend asking its slots about the game's whole list of items. The
+     * list has tens of thousands of entries and some slots answer slowly (a Forestry carpenter's box slot goes
+     * through its recipes for each), and this runs on the server thread.
+     */
+    private static final long SCAN_BUDGET_NANOS = 5_000_000L;
+
+    /** Stands for "the time ran out before any item fit": the slot may take something. Always empty. */
+    private static final JsonArray UNFINISHED = new JsonArray();
+
+    /**
+     * What going through the list gave for a slot, kept while its screen is open: every click describes the screen
+     * again, and a slot that ran out of time once is not gone through again.
+     */
+    private static final Map<Slot, JsonArray> FIT = new WeakHashMap<>();
+
+    /**
+     * A few of the game's items an empty slot takes, when the bot carries none: [{id, meta, name}], at most 4;
+     * UNFINISHED when the screen's time for this ran out first.
+     */
+    private static JsonArray anyThatFit(Slot s, long until) {
+        JsonArray known = FIT.get(s);
+        if (known != null) return known;
+        JsonArray found = scanThatFit(s, until);
+        FIT.put(s, found);
+        return found;
+    }
+
+    private static JsonArray scanThatFit(Slot s, long until) {
+        if (System.nanoTime() > until) return UNFINISHED;
         if (everyItem == null) {
             List<ItemStack> all = new ArrayList<>();
             for (Object o : Item.itemRegistry) {
@@ -291,7 +322,9 @@ public final class Screens {
             everyItem = all.toArray(new ItemStack[0]);
         }
         JsonArray out = new JsonArray();
+        int asked = 0;
         for (ItemStack each : everyItem) {
+            if ((++asked & 31) == 0 && System.nanoTime() > until) return out.size() > 0 ? out : UNFINISHED;
             try {
                 if (!s.isItemValid(each)) continue;
                 JsonObject item = Kinds.of(each);
