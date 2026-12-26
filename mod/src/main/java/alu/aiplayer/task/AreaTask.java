@@ -32,6 +32,7 @@ import alu.aiplayer.act.Machines;
 import alu.aiplayer.act.Orientation;
 import alu.aiplayer.act.Placer;
 import alu.aiplayer.act.Reach;
+import alu.aiplayer.act.Sight;
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Json;
 import alu.aiplayer.nav.Goal;
@@ -244,12 +245,17 @@ abstract class AreaTask extends Task {
             if (st == Digger.Status.DONE) {
                 // A climbing block of the bot's own coming down is not part of the work: it is said in the
                 // climbing blocks' list, not counted as removed.
+                int[] dug = diggingAt != null ? diggingAt : c;
                 if (diggingOwnClimbingBlock) bot.terrain()
-                    .takenDown(x, y, z, diggingBlock, diggingMeta);
+                    .takenDown(dug[0], dug[1], dug[2], diggingBlock, diggingMeta);
                 else removed++;
-                bot.forgetScaffold(x, y, z);
-                return Act.OK;
+                bot.forgetScaffold(dug[0], dug[1], dug[2]);
+                // What stood in front of the cell is gone; the cell itself is still to do.
+                boolean inFront = diggingAt != null;
+                diggingAt = null;
+                return inFront ? Act.BUSY : Act.OK;
             }
+            diggingAt = null;
             return digFailed(c);
         }
         if (walking) {
@@ -276,23 +282,59 @@ abstract class AreaTask extends Task {
             if ("has contents".equals(why) && named(x, y, z)) why = null;
             if (why == null && nextToLava(w, x, y, z)) why = "next to lava";
             if (why != null) return skipped(c, why);
+            // A player digs the block the crosshair is on: within reach is not enough, it has to be seen.
             if (Reach.canReach(p, x, y, z)) {
-                diggingBlock = block;
-                diggingMeta = w.getBlockMetadata(x, y, z);
-                // Asked for by position (dig_blocks on one of its own climbing blocks), it is the work itself.
-                diggingOwnClimbingBlock = bot.scaffoldCells()
-                    .contains(key(x, y, z)) && Rules.isFiller(block) && !named(x, y, z);
-                digger.begin(x, y, z);
-                return Act.BUSY;
+                int[] dig = Sight.lookPoint(p, x, y, z, -1, null, false) != null ? c : wantedInFront(p, w, x, y, z);
+                if (dig != null) {
+                    diggingAt = dig == c ? null : dig;
+                    diggingBlock = w.getBlock(dig[0], dig[1], dig[2]);
+                    diggingMeta = w.getBlockMetadata(dig[0], dig[1], dig[2]);
+                    // Asked for by position (dig_blocks on one of its own climbing blocks), it is the work itself.
+                    diggingOwnClimbingBlock = bot.scaffoldCells()
+                        .contains(key(dig[0], dig[1], dig[2])) && Rules.isFiller(diggingBlock) && !named(dig[0], dig[1], dig[2]);
+                    digger.begin(dig[0], dig[1], dig[2]);
+                    return Act.BUSY;
+                }
             }
         }
         if (bump(x, y, z) > MAX_ATTEMPTS_PER_CELL) return Act.UNREACHABLE;
         // Treetops and what lies on them hang far above anything to stand on. Not worth a search, or a tower.
         if (w.blockExists(x, y, z) && isFoliage(w, x, y, z) && y > groundNear(w, x, z) + 6) return Act.UNREACHABLE;
-        // While tidying up, no new climbing blocks: that would never end.
-        nav.go(Goal.reach(x, y, z, false), rule, tidyList == null);
+        // To where the block is seen. While tidying up, no new climbing blocks: that would never end.
+        nav.go(Sight.seeing(w, x, y, z, -1, false), rule, tidyList == null);
         walking = true;
         return Act.BUSY;
+    }
+
+    /** The cell being dug in place of the current one, because it stands in front of it; null when the current one is. */
+    private int[] diggingAt;
+
+    /**
+     * The block the bot's look at a cell it cannot see lands on, when that block is itself to be dug in this work and
+     * may be, or is a plant in the way: a player digs what is in front to get at what is behind. Null when what stands
+     * in front is a block the work does not name, so that the bot goes to where the cell is seen instead.
+     */
+    private int[] wantedInFront(EntityPlayerMP p, World w, int x, int y, int z) {
+        net.minecraft.util.MovingObjectPosition hit = w.func_147447_a(
+            Sight.eyes(p),
+            net.minecraft.util.Vec3.createVectorHelper(x + 0.5, y + 0.5, z + 0.5),
+            false,
+            false,
+            false);
+        if (hit == null || hit.typeOfHit != net.minecraft.util.MovingObjectPosition.MovingObjectType.BLOCK) return null;
+        int fx = hit.blockX, fy = hit.blockY, fz = hit.blockZ;
+        if ((fx == x && fy == y && fz == z) || !Reach.canReach(p, fx, fy, fz)) return null;
+        int[] found = null;
+        for (int[] t : targets) if (t[0] == fx && t[1] == fy && t[2] == fz) found = t;
+        if (found == null) for (int[] t : deferred) if (t[0] == fx && t[1] == fy && t[2] == fz) found = t;
+        Block front = w.getBlock(fx, fy, fz);
+        // A plant or the like, which the body walks through and a hand breaks at a touch, is cleared as a player clears
+        // it, whether or not the work names it.
+        if (found == null && front.getCollisionBoundingBoxFromPool(w, fx, fy, fz) == null) found = new int[] { fx, fy, fz };
+        if (found == null) return null;
+        String why = untouchable(w, fx, fy, fz, front);
+        if ("has contents".equals(why) && named(fx, fy, fz)) why = null;
+        return why == null && !nextToLava(w, fx, fy, fz) ? found : null;
     }
 
     private Block diggingBlock;
@@ -351,7 +393,8 @@ abstract class AreaTask extends Task {
     }
 
     private Act walkFailed(int[] c) {
-        cellWhy.put(key(c), nav.failCode + ": " + nav.failMessage);
+        cellWhy.put(key(c), nav.failCode + ": " + nav.failMessage
+            + " (the walk was to a place from which the block is seen: blocks that are not part of this work may stand in front of it)");
         // Running out of blocks to climb with only means this cell is too high; a missing tool stops everything.
         if ("no_tool".equals(nav.failCode) && stopsWithoutTool()) {
             fail(nav.failCode, nav.failMessage, Json.put(Json.pos(c), "block", nav.failBlock));
