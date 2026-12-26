@@ -135,8 +135,11 @@ public final class Layout {
     public static boolean matches(Object cell, ItemStack stack) {
         if (stack == null) return false;
         if (cell instanceof ItemStack s) return OreDictionary.itemMatches(s, stack, false);
-        return cell instanceof List<?> any
-            && any.stream().anyMatch(o -> o instanceof ItemStack s && OreDictionary.itemMatches(s, stack, false));
+        if (!(cell instanceof List<?> any)) return false;
+        // Iterated, never streamed: the list the ore dictionary hands out is a view over another list, and it
+        // answers stream(), forEach() and spliterator() as if it were empty.
+        for (Object o : any) if (o instanceof ItemStack s && OreDictionary.itemMatches(s, stack, false)) return true;
+        return false;
     }
 
     /**
