@@ -140,10 +140,11 @@ export interface HelperAccess {
    */
   start(task: string, manuals?: readonly string[]): string
   /**
-   * Sends one off with this question and waits for what it hands back. When it takes longer than the wait, or the
-   * turn is interrupted, the text says so and what it hands back comes later as an event.
+   * Sends one off with this question and waits for what it hands back. When it takes longer than the wait, the turn
+   * is interrupted, or something arrives for the line (arrival), the text says so and what it hands back comes later
+   * as an event.
    */
-  ask(question: string, signal?: AbortSignal, manuals?: readonly string[]): Promise<string>
+  ask(question: string, signal?: AbortSignal, manuals?: readonly string[], arrival?: AbortSignal): Promise<string>
   /**
    * Without id: those thinking and those that finished recently; with id: the details of that one. stop: stop that
    * one.
@@ -243,6 +244,11 @@ export interface ToolContext {
   botName: string
   /** The lifetime of this invocation; offline computations may stop with their caller. */
   signal?: AbortSignal
+  /**
+   * A signal for this call that fires when something is queued for the calling line (someone speaks to it, the other
+   * line or a helper hands something over): a tool that only waits ends its wait on it.
+   */
+  arrival?(): AbortSignal
   /**
    * Which line is calling. When given, the other line's business called by name isn't run, and the reply says
    * truthfully whose it is (the talk line calling a tool that moves the body, the work line calling say).

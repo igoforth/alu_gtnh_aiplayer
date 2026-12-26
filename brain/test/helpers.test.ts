@@ -116,6 +116,24 @@ describe('helpers: the talk line asks', () => {
     assert.deepEqual([h.helperStore.get('h1')!.asked, h.helperStore.get('h1')!.status, h.llm.requests.length, h.talk.requests.length], [true, 'done', 0, 4])
   })
 
+  it('Someone speaks to the talk line while ask waits: ask returns at once saying something arrived, their words join the turn after it, and the helper goes on and hands back as an event', async ({ h }) => {
+    const answer = 'Conclusion: enough.'
+    const gate = held(reply(answer))
+    h.helper!.enqueue(gate.script)
+    h.talk.enqueue(reply('', [{ id: 'c1', name: 'ask', input: { question: TASK } }]), reply('One moment.'))
+    h.agent.handleEvent(chat('Steve', 'Alu are there enough steel ingots for 64 steel plates'))
+    await gate.asked
+    h.agent.handleEvent(chat('Steve', 'Alu never mind the plates'))
+    await h.talk.asked(2)
+    assert.match(h.talk.toolResult(1, 'c1').content, /^No answer yet: something arrived for you meanwhile\. Helper h1 continues \(0 of at most 40 steps so far\), and what it finds comes to you as an event\./)
+    assert.ok(h.talk.lastUserText(1).includes('never mind the plates'))
+    await waitFor('the talk turn ended', () => h.agent.talk.idle())
+    gate.answer()
+    await waitFor('the helper event reached the talk line', () => sawHelperEvent(h.talk))
+    await h.agent.whenIdle()
+    assert.equal(h.helperStore.get('h1')!.status, 'done')
+  })
+
   it("The turn's abort signal fires while ask waits: ask returns saying the turn was interrupted, the helper goes on thinking, and what it hands back comes as an event", async ({ h }) => {
     const gate = held(reply('Conclusion: enough.'))
     h.helper!.enqueue(gate.script)
