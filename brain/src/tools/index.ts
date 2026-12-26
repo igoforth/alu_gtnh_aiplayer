@@ -100,6 +100,7 @@ import {
   taskStatus,
   useItem,
   withdrawItems,
+  attack,
 } from './tasks.ts'
 import { clickSlot, closeScreen, openScreen, useControl } from './screen.ts'
 import { checkStructure, findStructure, readBlocks } from './structures.ts'
@@ -166,6 +167,7 @@ export const WORK_TOOLS: readonly Tool[] = [
   collectItems,
   giveItems,
   useItem,
+  attack,
   openScreen,
   clickSlot,
   useControl,

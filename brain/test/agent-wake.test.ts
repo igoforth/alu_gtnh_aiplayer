@@ -219,3 +219,38 @@ describe('bridge events → agent events', () => {
     assert.equal(ev('done')?.time, 5)
   })
 })
+
+describe('wake policy: creatures that came after it', () => {
+  const threat = (data: Record<string, unknown>): AgentEvent => {
+    const ev = fromBridgeEvent({ event: 'bot.threat', time: NOW, data: { bot: 'Alu', ...data } }, 'Alu', NOW)
+    assert.ok(ev)
+    return ev
+  }
+  const zombies = [{ uuid: 'a', kind: 'Zombie', health: 20, maxHealth: 20, distance: 3 }, { uuid: 'b', kind: 'Zombie', health: 20, maxHealth: 20, distance: 5 }, { uuid: 'c', kind: 'Skeleton', health: 20, maxHealth: 20, distance: 9 }]
+  const weighing = { margin: 0.4, secondsToKillThem: 12, secondsToBeKilled: 5 }
+
+  it('The body fighting or getting away is only told; cornered, or still getting away after a while, wakes the work line', () => {
+    const fight = threat({ state: 'fight', threats: zombies, weighing: { margin: 3, secondsToKillThem: 6, secondsToBeKilled: 18 }, health: 20, seconds: 0, task: 't7' })
+    assert.equal(describeEvent(fight), 'Creatures came after you and your body is fighting them by itself: 2× Zombie, Skeleton; it kills them in about 6 s, they kill you in about 18 s; health 20; task t7 waits and starts again afterwards')
+    assert.equal(wakes(fight), false)
+    const evade = threat({ state: 'evade', threats: zombies, more: 2, weighing, health: 9, seconds: 0 })
+    assert.equal(describeEvent(evade), 'Creatures came after you and your body is getting away from them by itself: 2× Zombie, Skeleton and 2 more; it kills them in about 12 s, they kill you in about 5 s; health 9')
+    assert.equal(wakes(evade), false)
+    const lasting = threat({ state: 'evade', threats: zombies, weighing, health: 9, seconds: 20 })
+    assert.match(describeEvent(lasting), /^Your body has been getting away from creatures for 20 s and they are still after you: 2× Zombie, Skeleton; /)
+    assert.equal(decideWake(lasting, policy(), state()).reason, 'threat')
+    const cornered = threat({ state: 'cornered', threats: zombies, weighing, health: 5, seconds: 8 })
+    assert.match(describeEvent(cornered), /^Your body found no way to get away and is fighting, cornered: /)
+    assert.equal(wakes(cornered), true)
+    // Not again within the pause that being hurt has
+    assert.equal(wakes(cornered, policy(), state({ lastHurtWake: NOW - 1000 })), false)
+    const clear = threat({ state: 'clear', health: 14, seconds: 31, killed: ['Zombie', 'Zombie'], task: 't7' })
+    assert.equal(describeEvent(clear), 'Nothing is after you any more; it took 31 s; died in it: 2× Zombie; health 14; task t7 starts again from the beginning')
+    assert.equal(wakes(clear), false)
+  })
+
+  it('An event about another bot, or with a state it does not know, is nothing', () => {
+    assert.equal(fromBridgeEvent({ event: 'bot.threat', time: NOW, data: { bot: 'Beta', state: 'fight', health: 20 } }, 'Alu', NOW), undefined)
+    assert.equal(fromBridgeEvent({ event: 'bot.threat', time: NOW, data: { bot: 'Alu', state: 'dancing', health: 20 } }, 'Alu', NOW), undefined)
+  })
+})

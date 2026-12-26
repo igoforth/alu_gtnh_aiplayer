@@ -1007,7 +1007,7 @@ export class MockBridge {
         { slot: 11, id: 'minecraft:cobblestone', meta: 0, count: 64, name: 'Cobblestone' },
         { slot: 12, id: 'gregtech:gt.metaitem.01', meta: 5036, count: 3, name: 'Crushed Zinc Ore' },
       ],
-      settings: { invulnerable: true, hunger: false },
+      settings: { invulnerable: true, hunger: false, defends: true },
       homes: ['base'],
       task: null,
       queue: [],
@@ -1969,6 +1969,11 @@ export class MockBridge {
         if (typeof p.item !== 'string' || bot.inventory.some(matches(want))) return undefined
         const name = want.meta === undefined ? p.item : `${p.item}:${want.meta}`
         return failed('no_material', `out of ${name}; 1 more needed`, { removed: 0, placed: 0, freeSlots: freeSlots(bot) }, { item: want, missing: 1 })
+      },
+    },
+    attack: {
+      check: ({ entities }) => {
+        if (listOf(entities).length === 0) throw badRequest('give entities: 1 to 16 of {uuid,dim} from world.entities')
       },
     },
     hold: {
@@ -3059,6 +3064,7 @@ const SAMPLE_RESULTS: Record<string, (p: Json) => Json> = {
   give: (p) => ({ dropped: listOf(p.items).reduce((n, i) => n + numberOr(i.count, 1), 0) }),
   goto: (p) => ({ block: { x: Number(p.x ?? 0), y: Number(p.y ?? 64), z: Number(p.z ?? 0) } }),
   home: () => ({ dim: 0, block: { x: 0, y: 64, z: 0 } }),
+  attack: (p) => ({ killed: listOf(p.entities).map(() => 'Zombie'), health: 20 }),
   // In the fake world pressing keys doesn't move it: it stands in place for the full time (the real body moves by the
   // world and what it wears here)
   hold: (p) => {

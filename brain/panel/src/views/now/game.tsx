@@ -13,7 +13,7 @@ import { api } from '@/lib/api'
 import { actions, presenceOf, refresh, usePanel } from '@/lib/data'
 import { bearing, dimName, facing, gameClock, pos } from '@/lib/game'
 import { aboutBot, createStore } from '@/lib/store'
-import type { LiveGame, MiniMap, PlayerView } from './types'
+import type { LiveGame, MiniMap, PlayerView, ThreatView } from './types'
 
 /** Which way it faces, and whether it is looking down or up. */
 function headText(live: LiveGame): string {
@@ -56,7 +56,13 @@ function Hud({ live }: { live: LiveGame }) {
             {_('Gets hungry')}
           </span>
         ) : null}
+        {live.settings?.invulnerable !== true && live.settings?.defends === false ? (
+          <span className="chip warn" title={_('It does nothing by itself about creatures that come after it. Change it in Settings → Player')}>
+            {_('Does not defend itself')}
+          </span>
+        ) : null}
       </div>
+      {live.threat ? <Threat threat={live.threat} /> : null}
       <Kv
         pairs={[
           [
@@ -334,6 +340,39 @@ function Online({ live }: { live: LiveGame }) {
       <MapBlock />
       <ItemTip />
     </>
+  )
+}
+
+/** How many of each kind: "2× Zombie, Skeleton". */
+export function threatKinds(threat: ThreatView): string {
+  const kinds = new Map<string, number>()
+  for (const t of threat.threats ?? []) kinds.set(t.kind, (kinds.get(t.kind) ?? 0) + 1)
+  return [...kinds].map(([kind, count]) => (count > 1 ? `${count}× ${kind}` : kind)).join(_(', '))
+}
+
+/** What its body is doing about what is after it, in a word. */
+export function threatWord(state: string | undefined): string {
+  return state === 'fight' ? _('Fighting') : state === 'evade' ? _('Getting away') : state === 'cornered' ? _('Cornered') : _('Under threat')
+}
+
+/** Creatures are after it: what its body is doing, what they are, and the odds it weighed. */
+function Threat({ threat }: { threat: ThreatView }) {
+  const { _ } = useTranslation()
+  const w = threat.weighing
+  const them = threatKinds(threat)
+  return (
+    <div className="flex flex-wrap gap-x-3 gap-y-1 items-center text-sm mb-2 tabular-nums" data-threat={threat.state}>
+      <span className={`chip ${threat.state === 'fight' ? 'warn' : 'bad'}`} title={_('Its body deals with creatures that come after it by itself; its task waits meanwhile')}>
+        {threatWord(threat.state)}
+      </span>
+      <span>{threat.more ? _('{{them}} and {{more}} more', { them, more: threat.more }) : them}</span>
+      {w?.secondsToKillThem != null && w.secondsToBeKilled != null ? (
+        <span className="text-muted" title={_('How long it needs to kill them with {{weapon}}, and how long they need to kill it', { weapon: w.weapon ?? '?' })}>
+          {_('kills them in {{kill}} s · dies in {{die}} s', { kill: w.secondsToKillThem, die: w.secondsToBeKilled })}
+        </span>
+      ) : null}
+      {threat.task ? <span className="text-muted">{_('task {{task}} waits', { task: threat.task })}</span> : null}
+    </div>
   )
 }
 

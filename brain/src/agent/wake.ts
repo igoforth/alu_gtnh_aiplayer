@@ -2,6 +2,7 @@
 // Events that don't trigger one are put into "what happened recently" by the caller and shown to the model with the
 // next turn.
 
+import { THREAT_LASTING_S } from './events.ts'
 import type { AgentEvent } from './events.ts'
 
 export interface WakePolicy {
@@ -64,6 +65,7 @@ export interface WakeDecision {
     | 'watcher'
     | 'death'
     | 'low_health'
+    | 'threat'
     | 'notice'
     | 'told'
     | 'worker'
@@ -170,6 +172,13 @@ export function decideWake(ev: AgentEvent, policy: WakePolicy, state: WakeState)
       if (ev.health > policy.hurtWakeHealth) return no('background')
       if (state.now - state.lastHurtWake < policy.hurtCooldownMs) return no('background')
       return yes('low_health')
+    }
+    // The body deals with what comes after it by itself. The work line is woken where that is not working out:
+    // cornered, or still getting away after a while (both under the same pause as being hurt)
+    case 'threat': {
+      const stuck = ev.state === 'cornered' || (ev.state === 'evade' && (ev.seconds ?? 0) >= THREAT_LASTING_S)
+      if (!stuck || state.now - state.lastHurtWake < policy.hurtCooldownMs) return no('background')
+      return yes('threat')
     }
     case 'notice':
       return ev.wake ? yes('notice') : no('background')

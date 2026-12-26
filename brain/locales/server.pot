@@ -172,7 +172,7 @@ msgstr ""
 msgid "In a thumbnail address, t must be the \"size-blocks\" from the list, such as 11×12×12-496"
 msgstr ""
 
-#: src/panel/live.ts:406
+#: src/panel/live.ts:407
 msgid "It is not online"
 msgstr ""
 
@@ -298,7 +298,7 @@ msgid "Not connected to the body in the game"
 msgstr ""
 
 #: src/panel/live.ts:289
-#: src/panel/live.ts:400
+#: src/panel/live.ts:401
 msgid "Not connected to the game"
 msgstr ""
 
@@ -670,7 +670,7 @@ msgstr ""
 msgid "The sign-in could not go on: {{message}}"
 msgstr ""
 
-#: src/panel/live.ts:418
+#: src/panel/live.ts:419
 msgid "The surface data from the body is wrong"
 msgstr ""
 

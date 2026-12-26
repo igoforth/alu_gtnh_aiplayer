@@ -46,7 +46,6 @@ public final class ServerEvents {
     private final BotManager bots;
     private final BrainHost brainHost;
     private final BrainSupervisor brains;
-    private final Map<String, Long> lastHurtEvent = new HashMap<>();
     private final Handovers handovers = new Handovers();
     /** The item entities players dropped that still lie in the world, and who dropped each. */
     private final Map<EntityItem, Dropper> dropped = new WeakHashMap<>();
@@ -237,13 +236,8 @@ public final class ServerEvents {
     public void onHurt(LivingHurtEvent event) {
         Bot bot = botOf(event.entityLiving);
         if (bot == null) return;
-        long now = System.currentTimeMillis();
-        Long last = lastHurtEvent.get(bot.name);
-        if (last != null && now - last < 2000) return;
-        lastHurtEvent.put(bot.name, now);
-        JsonObject data = J.obj(
-            "bot", bot.name, "source", event.source == null ? "unknown" : event.source.getDamageType(),
-            "amount", J.round(event.ammount), "health", J.round(event.entityLiving.getHealth()));
-        bridge.emit("bot.hurt", data);
+        if (event.source != null) bot.reflex.struckBy(event.source.getEntity());
+        // The hit has not landed yet: the bot tells the brain at the end of the tick, with the health it is left with.
+        bot.hurt(event.source == null ? "unknown" : event.source.getDamageType(), event.ammount);
     }
 }

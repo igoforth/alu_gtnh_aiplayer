@@ -359,6 +359,7 @@ public final class BridgeApi {
             if (s != null) {
                 b.invulnerable = J.bool(s, "invulnerable", b.invulnerable);
                 b.hunger = J.bool(s, "hunger", b.hunger);
+                b.defends = J.bool(s, "defends", b.defends);
                 bots.markDirty();
             }
             return J.obj("settings", b.status().get("settings"));

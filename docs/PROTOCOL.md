@@ -94,7 +94,7 @@
 
 “中心”是 `{x,y,z}`，或者 `{bot}`（用该 bot 站的位置）。
 
-Entity 保留旧字段 `type,name,pos,dist,item?`，新增 `uuid`（稳定身份）、`dim`、`entityId`（仅当前运行期诊断用，不作持久目标）、`kind`（游戏的实体注册名，玩家为 `Player`）、`motion`、`state`。`pos/motion` 保留原始小数精度。`state` 有 `alive,burning,inWater,onGround,sneaking,invisible`；活物还有 `health,maxHealth,child`，动物还有 `inLove`，驯服动物有 `tamed,sitting,ownerUuid?`，羊有 `sheared,woolColor,woolMeta`（如红色 `red`、14）；骑乘有 `riding/rider` UUID。不认识的 mod 状态可精查 `detail/path`，省略处会明说。列表是每次查询时的实况，不是冻结的快照：动物移动会改变分页顺序；跨页合并按 UUID 去重，再动作时重新核对目标。
+Entity 保留旧字段 `type,name,pos,dist,item?`，新增 `uuid`（稳定身份）、`dim`、`entityId`（仅当前运行期诊断用，不作持久目标）、`kind`（游戏的实体注册名，玩家为 `Player`）、`motion`、`state`。`pos/motion` 保留原始小数精度。`state` 有 `alive,burning,inWater,onGround,sneaking,invisible`；活物还有 `health,maxHealth,child`，动物还有 `inLove`，驯服动物有 `tamed,sitting,ownerUuid?`，羊有 `sheared,woolColor,woolMeta`（如红色 `red`、14）；骑乘有 `riding/rider` UUID。不认识的 mod 状态可精查 `detail/path`，省略处会明说。列表是每次查询时的实况，不是冻结的快照：动物移动会改变分页顺序；跨页合并按 UUID 去重，再动作时重新核对目标。 活物的 `state` 还有以下几项，游戏里有才给：`targets`（它在冲谁来：玩家的名字，或另一个生物的种类）、`attackDamage`（它打一下在难度和护甲换算前的伤害），快要爆炸的苦力怕还有 `swelling`。
 
 Container：
 
@@ -295,7 +295,7 @@ PlayerView（`world.player` 的结果，也是 `chat`、`whisper` 事件里的 `
 | `bot.despawn` | `{bot}` | `{}`。背包和位置存入玩家存档，任务被中断 |
 | `bot.remove` | `{bot}` | `{}`。忘掉一个离线的 bot（玩家存档不删，以后同名的 bot 又是那个玩家，接着用） |
 | `bot.status` | `{bot}` | `BotStatus` |
-| `bot.configure` | `{bot, settings:{invulnerable?,hunger?}}` | `{settings}` |
+| `bot.configure` | `{bot, settings:{invulnerable?,hunger?,defends?}}` | `{settings}` |
 | `bot.chat` | `{bot, message}` | `{lines, droppedLines?, cutChars?}`：排进去了几行；队列满了没排进去的行数；超过 1000 字被截掉的字数。以该玩家身份在公共聊天说话，超过 100 字自动分行（尽量在标点或空格后面断开，不把一句话从中间切开），约每秒一行；一次最多 1000 字，排队最多 20 行，超出的丢弃。每一行开头的 `/` 和空白都会被去掉，聊天内容不会被当成指令 |
 | `bot.command` | `{bot, command}` | `{output:[string]}`。以该玩家身份执行指令（不带 `/`，连斜杠最多 100 字符，超出返回 `bad_request`）。`output` 是执行当下服务器回给它的消息；之后才到的走 `bot.message` 事件。指令必须以 mod 配置 `allowedCommands` 里某一项的全部单词开头，否则 `denied`。短时间内说话和指令加起来超过大约 8 条也返回 `denied`（再多会被服务器当刷屏踢掉），等几秒再试 |
 | `bot.tell` | `{bot, to, message}` | `{output:[string]}`。用服务器自己的 `/tell` 私聊另一个 bot，直接交给指令系统：一条消息最多 4000 字符，保留换行，不计入聊天行的节奏。只在 bot 之间用，因为不需要哪个客户端来显示：`to` 不是另一个 bot 返回 `not_found`，那个 bot 不在游戏里返回 `offline`，`allowedCommands` 里没有 `tell` 返回 `denied`，超过 4000 返回 `too_large`。对方收到带 `isBot:true` 的 `whisper` 事件。没有这个方法的旧身体返回 `unknown_method`，大脑改发普通私聊。还没在游戏里测过 |
@@ -349,7 +349,8 @@ PlayerView（`world.player` 的结果，也是 `chat`、`whisper` 事件里的 `
   "motion":{"x":0.0,"y":0.18,"z":0.0},   // 上一个 tick 实际移动了多少（格/tick，一秒 20 tick）
   "freeSlots":20,
   "task":TaskInfo|null,"queue":[TaskInfo],
-  "settings":{"invulnerable":true,"hunger":false},
+  "settings":{"invulnerable":true,"hunger":false,"defends":true},
+  "threat":{"state":"fight","threats":[{"uuid":"…","kind":"Zombie","health":20,"maxHealth":20,"distance":3.2}],"weighing":{…},"seconds":4,"task":"t7"},   // 只在有生物冲它来时才有，见“冲着 bot 来的生物”；state 是 fight、evade、cornered，或 wary（身体还没被接管）；more?：列出的 8 个之外还有几个
   "skin":true                      // 它有皮肤：在线时，签过名的 textures 在它玩家的 profile 里，别人看到的就是这个；离线时，记着一个下次上线用。没有皮肤时不带
 }
 ```
@@ -442,10 +443,19 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 
 还没有在游戏里实测：照 Share Where I am 2.1.11 和 JourneyMap 5.2.24 的源码写的。
 
-**设置**：`invulnerable`（默认开）不受伤害，怪物也不把它当目标（关着时，创造模式下的机器人仍然不受伤害，和该模式下的任何玩家一样）；`hunger`（默认关）关着时饱食度不下降。
+**设置**：`defends`（默认开）：bot 自己处理冲它来的生物，见“冲着 bot 来的生物”。`invulnerable`（默认开）不受伤害，怪物也不把它当目标（关着时，创造模式下的机器人仍然不受伤害，和该模式下的任何玩家一样）；`hunger`（默认关）关着时饱食度不下降。
 进食用 `use` 任务（把食物拿在手里右键）；打开 `hunger` 后没人让它吃它就会饿死。
 
 **死亡**：和玩家一样。发 `bot.death`，当前任务以 `interrupted` 失败、队列清空；约 1.5 秒后自动重生（发 `bot.spawned`），位置和掉落物按服务器规则。死亡到重生之间 `bot.status` 的 `health` 是 0。
+
+**冲着 bot 来的生物**（2026 年 12 月 26 日加入；尚未在游戏里测试）。会受伤的 bot 会自己处理冲它来的生物，排在任务之前。“冲它来”是指：游戏里那个生物的目标是这个 bot，或者它在最近 10 秒内伤到过 bot，或者它是一只在 7 格内正在膨胀的苦力怕。只是在附近不算，玩家从来不算。怪物不会把 `invulnerable` 的 bot 当目标，所以对这样的 bot，这套东西只在 `attack` 任务里运行。bot 的 `defends` 设置（默认开；新 bot 取服务器的 `defaultDefends`）可以关掉自动的那部分。反射正在做什么在 `bot.status` 的 `threat` 里。
+
+- **掂量。**每 5 tick 身体算一次：bot 用身上最好的武器杀掉它们全部要多久（每 10 tick 算一次完整的命中；对方每点护甲减 4%），以及它们杀掉 bot 要多久（每个生物的攻击伤害按世界难度换算、减去 bot 的护甲，每 20 tick 一下；弓箭手每 40 tick）。一个生物实际打掉过 bot 多少，就用那个数代替估计。苦力怕在 30 tick 的引信内能被杀掉就算无害，否则算一次爆炸。生物不报伤害又还没打中过时按 4 算，并用 `theirHitsGuessed` 说明。`margin` 是第二个时间除以第一个。
+- **打**：margin 在 1.5 以上时开打，降到 1.0 才停：把武器拿到手里，走过去（几格空地直接走，否则按规划的路线），每当游戏会算这一下时用普通的攻击包打。
+- **撤**：其余情况，以及生命值 8 或更低时不管 margin（直到回到 14）：找一条离它们全部 24 格远的路，不挖也不垫方块，能绕就离它们 4 格以上。
+- **被逼到角落**：没有这样的路，或者试了 3 秒最近的那个仍在 6 格内而且没有变远时，bot 不管 margin 打 5 秒，然后再找出路。
+- 一个姿态至少保持 1 秒。最后一个走掉或死掉 1 秒后结束。
+- **任务。**这期间 bot 的任务不运行。正在跑的任务放下手里占着的东西，回到队列最前面，之后按它的参数从头开始（`resumed`，和 bot 掉线回来一样）。`attack` 和 `home` 任务这期间照常运行。
 
 **被踢或被顶号**：变为离线并保持离线（发 `bot.despawned`，`reason` 是踢人理由），需要再次 `bot.spawn`。
 
@@ -800,6 +810,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 | `process` | `{machine:{x,y,z}, inputs:[{id,meta?,count}], circuit?, fluids?:[{id,meta?,count}], expect?:[{id,meta?,count}], bus?:{x,y,z}, wait?=180, leave?=false}` | 用一台 GT 机器加工一批：把原料放进去，等它做完，把产物取回来。`machine` 是单方块机器，或多方块机器的主机。`wait` 是最多等多少秒（5–3600）。其余见下 |
 | `use` | `{item?:{id,meta?}, on?:{x,y,z}, entity?:{uuid,dim}, approach?:"walk"\|"current", side?, hit?:{x,y,z}, times?=1(≤64), every?=4(1–40 tick), sneak?=false, left?=false}` | 右键一下，像玩家那样：手里拿着 `item`（不给就是空手，这时必须给 `on` 或 `entity`），对着空中（不给目标：吃、喝、穿戴、打开它自己的界面）、方块 `on` 或实体 `entity`（会先走过去）。可以指定点哪个面、点面上的哪一点、连点几下。见下 |
 | `hold` | `{ticks(1–1200), jump?, sneak?, sprint?, jumpAtEdge?, fly?, toward?:{x,z}, range?=1, y?, above?}` | 按住几个键一段时间，像玩家那样：`jump` 跳（空格）、`sneak` 潜行（Shift）、`toward` 朝一个点按住前进（边走边转向它）：整数表示那一列方块，取它的中心；其他数就是那个点本身（比这旧的身体只接受整数）。不找路、不挖不放，前面有什么就撞上什么。按了会怎样由世界和身上穿的东西决定（穿着开着的直升机背包，按住跳是往上升、按住潜行是往下降）。给了 `toward` 时，`sprint` 按住疾跑键（和玩家一样的条件下才跑：向前、不饿、不在水里），`jumpAtEdge` 在身体还站得住的最后一 tick 按跳（下一步脚下就什么都没有了，不管边缘朝哪个方向），这样助跑和跳过缺口是一个任务。`fly`（true 或 false）先连按两下跳，像玩家开始或结束创造模式的那种飞行一样：只对可以飞的 bot 生效（`BotStatus` 的 `canFly`），不管是什么给的；不能飞时什么也不做。在地上时第一下是起跳，脚离地后飞行才开始。飞行中按住跳上升、按住潜行下降，每 tick 给速度加减 0.15 格，和客户端的做法一样；都不按就悬停，任务结束后也一样；碰到地面时飞行结束。不认识 `fly` 的旧身体会忽略它，结果里也没有 `flying`。到 `ticks`、脚到 `y`（从下往上升到它，或从上往下降到它）、离地高度到 `above`（同样两个方向；0 是落地）、或者离 `toward` 水平不到 `range` 格（最小 0.05）时松手结束。N tick 的任务，键正好按住 N tick：下一 tick 一开始、还没按任何键时结束，排在它后面的任务就在这同一 tick 开始，所以一个接一个的 hold 之间键不会松开（比这旧的身体要晚一 tick 才开始下一个任务，中间那一 tick 没有键按着）。`jumpAtEdge` 只看脚底下有什么；比这旧的身体把身旁的方块也当成地面，挨着方块时不跳。身体最后顶着身旁一个方块时，结果里有 `pushing:{x,y,z,id}`；头顶正上方有方块时（再升 0.05 就撞上）有 `headAgainst:{x,y,z,id}`；带着 `toward` 在地面上潜行、最后一 tick 因为前面地面到头而没有移动时有 `atEdge:true`（游戏不让潜行的玩家走下去）。见下 |
+| `attack` | `{entities:[{uuid,dim}…](1–16，同一维度)}` | 按“冲着 bot 来的生物”的规则杀掉列出的生物：把身上最好的武器拿到手里，走过去逐个打到死。动手前先掂量这场架（连同其他正冲着 bot 来的生物），打不赢的不打：任务以 `outmatched` 失败，`detail` 里是掂量的结果（`margin`、`secondsToKillThem`、`secondsToBeKilled`、`health`、`hit`、`weapon`、`theirHitsGuessed?`）。玩家会被拒绝（`invalid`）。其他失败：`not_found`（没有一个加载着且活着）、`wrong_dimension`、`out_of_reach`（30 秒内找不到走到任何一个攻击距离内的路）、`denied`（服务器连续三次拒绝对其中一个的攻击）、`stuck`（5 分钟没打完）。反射占用身体期间照常运行 |
 | `wait` | `{ticks}` | 原地等待 |
 
 规则和边界：
@@ -930,6 +941,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
   - `climb:false` 走不到、而允许垫方块就能到时，消息是 `no way to get there: <where the way on foot ends and why>; a way that stacks N blocks to climb on exists (climb: true allows it)`，`error.detail.climbingBlocksWouldTake` 是 N；身上没有垫脚方块时消息里另说一句。
   - **以 `stuck` 结束的走路**（任何任务都一样：走路的部分是共用的）会说出它知道的事实，写在消息里原因的后面，也写在 `goto`、`goto_player`、`give` 和走向容器的任务的 `error.detail` 里：`at:{x,y,z}` 是停下的位置；站在水里时有 `inWater:true` 和 `waterFlows`（那里的水是不是流动的水，流水会推着 bot 走）；`blocked:{x,y,z, move, why, by?:{x,y,z, block?}}` 是路线上最后没走成的那一步（它要到的格子、这一步是哪种走法、哪里不对，以及挡路的格子和它的 `id/meta`，走路说得出是哪一格时才有；只是超时的一步没有）；`blockedTimes` 是这趟路上有多少步被挡住；`serverMoves` 是走路期间服务器把 bot 传送走了几次（命令、别的 mod、插件；走路自己乘的电梯不算），不为 0 时还有 `lastServerMove:{from:{x,y,z}, to:{x,y,z}}`。bot 的移动是服务器按它按的键算出来的，没有客户端位置可供服务器纠正：身体到了它没走去的地方，要么是被传送了（这里计数），要么是被流水带走了（`waterFlows`）。原来消息只有 `kept getting blocked on the way`（意见簿 f12：一再停在水洞里的走路，分不清是不是服务器把 bot 拉了回去）。
 - `hold`：`{held, stopped, from, pos, block, onGround, canFly, flying, aboveGround?, motion, lowest, highest, distance?, track, tanks?}`。`held` 是按了几个 tick；`canFly`、`flying` 是现在游戏是否允许 bot 像创造模式那样飞、它是否正在这样飞（认识 `fly` 的身体总会给出这两项）；`stopped` 是为什么松手（`ticks` 时间到、`y` 到了那个高度、`above` 离地到了那个高度、`arrived` 到了 `toward` 的 `range` 以内）；`from`、`pos` 是开始和现在的位置（小数）；`aboveGround`、`motion` 同 `BotStatus`（松手那一刻还在动的，之后还会接着滑一段）；`lowest`、`highest` 是脚的最低、最高；`distance` 是现在离 `toward` 多远；`track` 是路上最多约 30 个点 `[{t, x,y,z, above?}]`（`t` 是第几个 tick）；`tanks` 是穿着的东西的罐 `[{slot, fluid?, name?, amount, capacity, was}]`（`was` 是开始时的量）。
+- `attack`：`{killed:[kind…], alive?, notFound?, health}`。`killed` 是每个死掉的生物的种类，`alive` 是还剩几个，`notFound` 是结束时没加载着的有几个，`health` 是 bot 自己的生命值。
 
 ### 托管的大脑
 
@@ -965,7 +977,8 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 | `machine.circuit` | `{bot, task, machine:{x,y,z}, bus?:{x,y,z}, dim, set, was, now?, restored, reason?}` | 带 `leave` 的、或者被取消、中断的 `process` 设过的编程电路，在那一批做完后设回去了（`restored:true`，`now` 就是 `was`），或者没设回去（`restored:false`，`reason` 说为什么：中途被设成了 `now`、那里没有电路设置了）。`bus` 是电路在的输入总线（多方块）；`set` 是那个任务设的 |
 | `bot.spawned` | `{bot, was?}` | 上线，以及死亡后重生。`was`：`bot.profile` 改名之后的那次上线，带上它原来的名字 |
 | `bot.despawned` | `{bot, reason, rejoin?}` | `rejoin:true`：`bot.profile` 重新上线的下线那一半；同一个 tick 里它就又上线了（后面跟着 `bot.spawned`） |
-| `bot.hurt` | `{bot, source, amount, health}` | 每个 bot 最多每 2 秒一次 |
+| `bot.hurt` | `{bot, source, amount, health, taken}` | 每个 bot 最多每 2 秒一次。`amount` 是护甲减免前的伤害，`taken` 是 bot 实际掉的生命值，`health` 是剩下的生命值（2026 年 12 月 26 日之前的身体发的是挨打前的生命值，没有 `taken`） |
+| `bot.threat` | `{bot, state, threats?, more?, weighing?, health, seconds?, killed?, task?}` | 有生物冲着 bot 来，身体正在处理（见“冲着 bot 来的生物”）。`state`：`fight`、`evade`、`cornered`，结束时是 `clear`。状态变化时发，`evade` 持续期间每 20 秒再发一次。`threats`：最多 8 个 `{uuid, kind, health, maxHealth, distance}`，`more` 是另外还有几个；`weighing` 同 `attack` 任务的 `outmatched`；`seconds` 是从它们来算起的秒数；`killed`：这期间死掉的种类；`task`：被搁下的任务的 id。还没在游戏里测过 |
 | `bot.death` | `{bot, cause}` | |
 | `bot.given` | `{bot, from, isBot, items:[ItemStack…], moreKinds?}` | bot 捡起了别的玩家从手上或背包里丢出来的物品（玩家就是这样把东西交给它的）。`from` 是丢的人，`isBot` 表示那是不是另一个 bot；`items` 是进了 bot 背包的东西，每种一项，数量是实际捡到的，最多 24 种（`moreKinds`：另外还有几种）。每个 bot 和每个玩家一条事件，一秒内没有再捡到东西时发出，最迟五秒。玩家死亡掉落的、bot 自己丢的不算。身体只在那个掉落物实体一直加载着的时候知道是谁丢的。还没在游戏里测过 |
 | `player.join` / `player.leave` | `{player, uuid}` | 真人玩家 |

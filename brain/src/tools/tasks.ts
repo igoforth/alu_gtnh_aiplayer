@@ -564,6 +564,23 @@ export const useItem: Tool = {
   },
 }
 
+/**
+ * Killing creatures. The body's reflex does the fighting by its own rules (it weighs the fight first and does not
+ * take one it would lose); this names the targets to it.
+ */
+export const attack: Tool = {
+  name: 'attack',
+  description:
+    'Kill creatures (task): entities from list_entities. Takes your best weapon, walks up and hits until each is dead. A fight you would lose fails with outmatched and the numbers. What comes after you is fought or fled by reflex, without this. Details: combat manual.',
+  inputSchema: obj({
+    entities: must(arr('Targets, all in your dimension.', obj({ uuid: must(str()), dim: must(int()) }), { min: 1, max: 16 })),
+    queue,
+  }),
+  async run(ctx, i: { entities: { uuid: string; dim: number }[]; queue?: boolean }) {
+    return startTask(ctx, { type: 'attack', entities: i.entities }, i.queue)
+  },
+}
+
 // ── Managing tasks ──
 
 export const taskStatus: Tool = {

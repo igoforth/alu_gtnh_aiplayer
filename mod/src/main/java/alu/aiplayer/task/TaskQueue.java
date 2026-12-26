@@ -50,6 +50,11 @@ public final class TaskQueue {
         return active;
     }
 
+    /** The task that runs now, or the one that would start next; null when there is none. */
+    public Task next() {
+        return active != null ? active : queue.peekFirst();
+    }
+
     public boolean idle() {
         return active == null && queue.isEmpty();
     }

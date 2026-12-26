@@ -13,6 +13,7 @@ A failed task comes with an error code and a one-line reason:
   - Claims (ServerUtilities), sealed drawers and the like are refused by another mod; all you know is that it was refused. In a ServerUtilities claim, players the claim owner has made allies or members can dig, place and open chests (they run /team status yourname ally or invited; joining a team is sending `team join teamname` with run_command).
 - invalid: the arguments aren't valid, or the server refused the command (for example, go_home to a home that doesn't exist); the message says which.
 - interrupted: you went offline, died, or were taken to another dimension.
+- outmatched: attack weighed the fight and it is not one you win (combat manual).
 - internal: a fault on the body's side, not in what you asked; the same call fails the same way.
 - busy: the server has just started and the recipe index isn't built yet; it takes a few seconds.
 
@@ -20,6 +21,9 @@ Tasks such as digging, filling, levelling and building from a blueprint can be r
 
 # When you die
 - When you die you respawn automatically after a second or two (where depends on the server's rules), the current task fails with interrupted, the queue is cleared, and what was in your inventory may be lying where you died (collect_items picks it up).
+
+# When creatures come after you
+- Your body deals with them by itself, and the running task waits and then starts again from the beginning, as after a restart (combat manual).
 
 # When the server restarts
 - After a server restart you come online automatically, and unfinished tasks start over from the beginning by themselves.

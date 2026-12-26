@@ -189,6 +189,32 @@ public abstract class Goal {
         };
     }
 
+    /**
+     * At least {@code distance} blocks, measured on the ground, from every one of the points: getting away. The
+     * estimate is the distance still to be put between the body and the nearest of them, so a search that runs out
+     * before it finds such a place ends at the farthest place it saw.
+     */
+    public static Goal away(final double[][] points, final double distance) {
+        return new Goal() {
+
+            private double shortBy(int x, int z) {
+                double least = Double.MAX_VALUE;
+                for (double[] at : points) least = Math.min(least, Math.hypot(x + 0.5 - at[0], z + 0.5 - at[2]));
+                return Math.max(0, distance - least);
+            }
+
+            @Override
+            public boolean reached(int x, int y, int z) {
+                return shortBy(x, z) <= 0;
+            }
+
+            @Override
+            public double heuristic(int x, int y, int z) {
+                return shortBy(x, z) * WALK;
+            }
+        };
+    }
+
     /** Any one of several goals: there once one of them is, and as far off as the nearest. */
     public static Goal any(final List<Goal> goals) {
         return new Goal() {

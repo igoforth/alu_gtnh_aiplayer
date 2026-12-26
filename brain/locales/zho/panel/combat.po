@@ -1,0 +1,44 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Cornered"
+msgstr "被逼到角落"
+
+msgid "Defends itself"
+msgstr "自卫"
+
+msgid "Does not defend itself"
+msgstr "不自卫"
+
+msgid "Fighting"
+msgstr "战斗中"
+
+msgid "Getting away"
+msgstr "撤退中"
+
+msgid "How long it needs to kill them with {{weapon}}, and how long they need to kill it"
+msgstr "它用{{weapon}}杀掉它们要多久，以及它们杀掉它要多久"
+
+msgid "It does nothing by itself about creatures that come after it. Change it in Settings → Player"
+msgstr "有生物冲它来时它自己什么都不做。在“设置 → 玩家”里改"
+
+msgid "Its body deals with creatures that come after it by itself; its task waits meanwhile"
+msgstr "身体会自己处理冲它来的生物；这期间任务等着"
+
+msgid "Under threat"
+msgstr "有威胁"
+
+msgid "kills them in {{kill}} s · dies in {{die}} s"
+msgstr "{{kill}} 秒杀掉它们 · {{die}} 秒被杀"
+
+msgid "task {{task}} waits"
+msgstr "任务 {{task}} 等着"
+
+msgid "{{them}} and {{more}} more"
+msgstr "{{them}}，另外还有 {{more}} 个"
+
+msgid "“Defends itself” matters once “Invulnerable” is off: when a creature comes after it, it fights the ones it can beat and gets away from the ones it cannot, and its task waits meanwhile. Off, it does nothing about them unless it is told to attack."
+msgstr "关掉“无敌”后“自卫”才起作用：有生物冲它来时，打得过的它会打，打不过的它会躲开，这期间任务等着。关掉后，除非让它去攻击，否则它对这些生物什么都不做。"

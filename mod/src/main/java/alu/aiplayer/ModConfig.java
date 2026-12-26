@@ -70,6 +70,11 @@ public final class ModConfig {
     /** Whether a bot runs along straight, level stretches of its way, as a player holding sprint would. */
     public boolean sprint = true;
     /**
+     * Whether a new bot deals by itself with creatures that come after it: fights the ones it can beat, gets away
+     * from the ones it cannot. Each bot has the setting of its own (bot.configure: defends).
+     */
+    public boolean defaultDefends = true;
+    /**
      * Commands a bot may run. An entry is one or more words; a command is allowed when it begins with all the words
      * of some entry ("team join" allows "team join base" but not "team leave"; the "chunks" entries leave out unclaim_all and unload_all).
      */

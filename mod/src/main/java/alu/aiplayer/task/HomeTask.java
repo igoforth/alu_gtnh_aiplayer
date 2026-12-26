@@ -9,7 +9,7 @@ import alu.aiplayer.bot.Json;
 import alu.aiplayer.util.J;
 
 /** Runs /home and waits for the teleport to land. */
-public final class HomeTask extends Task {
+public final class HomeTask extends Task implements alu.aiplayer.bot.Reflex.Order {
 
     private static final int TIMEOUT = 20 * 15;
 
