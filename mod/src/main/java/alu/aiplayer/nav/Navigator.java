@@ -26,7 +26,10 @@ public final class Navigator {
         FAILED
     }
 
-    private static final long SEARCH_BUDGET_NANOS = 2_500_000L;
+    /** The searches of every bot share one tick's search time. */
+    private static final SearchPace PACE = new SearchPace();
+    /** A search that ran for this many ticks is written to the log with what it cost. */
+    private static final int SLOW_SEARCH_TICKS = 40;
     private static final int MAX_NODES = 16000;
     /** A search that may stack blocks to climb has far more to consider, and is only run when walking failed. */
     private static final int MAX_NODES_CLIMBING = 48000;
@@ -46,6 +49,9 @@ public final class Navigator {
     private Goal goal;
     private NavWorld.BreakRule rule = Rules.NATURAL_ONLY;
     private PathSearch search;
+    /** Of the search now running: the ticks it has been given and the time it has worked. */
+    private int searchTicks;
+    private long searchNanos;
     private PathFollower follower;
     private int fruitless;
     private int plans;
@@ -238,6 +244,8 @@ public final class Navigator {
             if (++plans > MAX_PLANS) return fail("stuck", "could not get there after many attempts", null);
             // First look for a way that leaves the terrain as it is. Digging through and stacking blocks to climb
             // are the fallback, for when walking there is impossible.
+            searchTicks = 0;
+            searchNanos = 0;
             search = new PathSearch(
                 new NavWorld(p, rule, gentle, bot.scaffoldCells(), bot.shutDoors()),
                 bot.blockX(),
@@ -251,10 +259,23 @@ public final class Navigator {
                 mayFly).body(bot.motion.canSprint(p), bot.motion.pace(p));
         }
 
+        long began = System.nanoTime();
         PathSearch.Status st = search.step(budget());
+        searchNanos += System.nanoTime() - began;
+        searchTicks++;
         if (st == PathSearch.Status.RUNNING) return Status.WORKING;
         PathSearch finished = search;
         search = null;
+        if (searchTicks >= SLOW_SEARCH_TICKS) {
+            alu.aiplayer.AiPlayerMod.LOG.info(
+                "Route search for {}: {} cells in {} ticks, {} ms of work, ended {}{}",
+                bot.name,
+                finished.expanded(),
+                searchTicks,
+                searchNanos / 1_000_000L,
+                st,
+                gentle ? "" : " (may dig or stack)");
+        }
         if (probing) {
             probing = false;
             climbingBlocksWouldTake = st != PathSearch.Status.FOUND ? 0
@@ -301,12 +322,13 @@ public final class Navigator {
         return false;
     }
 
-    /** Planning time for this tick: the normal slice, or a fraction of it while the server is behind. */
+    /** Planning time for this search in this tick: its part of what all searches may take (see {@link SearchPace}). */
     private static long budget() {
-        long[] times = MinecraftServer.getServer().tickTimeArray;
+        MinecraftServer server = MinecraftServer.getServer();
+        long[] times = server.tickTimeArray;
         long mean = LongStream.of(times)
             .sum() / times.length;
-        return mean > 45_000_000L ? SEARCH_BUDGET_NANOS / 5 : SEARCH_BUDGET_NANOS;
+        return PACE.take(server.getTickCounter(), mean);
     }
 
     /**
