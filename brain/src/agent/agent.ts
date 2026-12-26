@@ -38,7 +38,7 @@ import type { RoutineLimits, RoutineView } from './routine.ts'
 import { Shown } from './shown.ts'
 import { LIVE_IMAGES_MAX, ProgramRuns, TRACE_CALLS_KEPT, callBrief, callMeant, callModel, llmErrorText, runToolCall } from './steps.ts'
 import type { OwnLog } from './steps.ts'
-import { DEFAULT_WAKE_TUNING, decideWake, isOwner } from './wake.ts'
+import { addressed, DEFAULT_WAKE_TUNING, decideWake, isOwner } from './wake.ts'
 import type { WakeDecision, WakePolicy } from './wake.ts'
 import { atMost, defined, errorText, firstLine, keepLast } from '../util.ts'
 
@@ -905,7 +905,7 @@ export class Agent {
       if (this.shared.commandsInFlight > 0) return
     }
 
-    const decision = decideWake(ev, this.wakePolicy(), {
+    const wakeState = {
       now,
       listening: this.listening(),
       lastHurtWake: this.lastHurtWake,
@@ -913,7 +913,13 @@ export class Agent {
         ev.type === 'task_ended' && ev.task.state === 'canceled' && (this.cancelsInFlight > 0 || this.selfCanceled.includes(ev.task.id)),
       failureStreak: this.failureStreak,
       botOnline: this.shared.online,
-    })
+    }
+    const decision = decideWake(ev, this.wakePolicy(), wakeState)
+    // The body turns to whoever speaks to it; only the brain knows whom a line of public chat is for. A body from
+    // before it could look answers unknown_method, and then it simply does not turn
+    if (ev.type === 'chat' && this.line === 'talk' && !opts.logged && addressed(ev, this.wakePolicy(), wakeState)) {
+      void this.deps.bridge.botAttend(this.deps.settings().botName, ev.player).catch(() => {})
+    }
     if (!opts.logged) this.logEvent(ev, decision)
 
     if (!decision.wake) {

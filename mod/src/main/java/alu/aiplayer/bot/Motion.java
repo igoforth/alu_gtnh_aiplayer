@@ -50,6 +50,18 @@ public final class Motion {
         lookPitch = yp[1];
     }
 
+    /** Turn the head to a direction. */
+    public void lookTo(float yaw, float pitch) {
+        looking = true;
+        lookYaw = yaw;
+        lookPitch = pitch;
+    }
+
+    /** The direction from the body to a point, as the game counts a player's facing. */
+    public static float yawTo(EntityPlayerMP p, double x, double z) {
+        return (float) (Math.atan2(-(x - p.posX), z - p.posZ) * 180.0 / Math.PI);
+    }
+
     public void clear() {
         moving = false;
         jump = false;

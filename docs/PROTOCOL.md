@@ -300,7 +300,8 @@ PlayerView（`world.player` 的结果，也是 `chat`、`whisper` 事件里的 `
 | `bot.command` | `{bot, command}` | `{output:[string]}`。以该玩家身份执行指令（不带 `/`，连斜杠最多 100 字符，超出返回 `bad_request`）。`output` 是执行当下服务器回给它的消息；之后才到的走 `bot.message` 事件。指令必须以 mod 配置 `allowedCommands` 里某一项的全部单词开头，否则 `denied`。短时间内说话和指令加起来超过大约 8 条也返回 `denied`（再多会被服务器当刷屏踢掉），等几秒再试 |
 | `bot.tell` | `{bot, to, message}` | `{output:[string]}`。用服务器自己的 `/tell` 私聊另一个 bot，直接交给指令系统：一条消息最多 4000 字符，保留换行，不计入聊天行的节奏。只在 bot 之间用，因为不需要哪个客户端来显示：`to` 不是另一个 bot 返回 `not_found`，那个 bot 不在游戏里返回 `offline`，`allowedCommands` 里没有 `tell` 返回 `denied`，超过 4000 返回 `too_large`。对方收到带 `isBot:true` 的 `whisper` 事件。没有这个方法的旧身体返回 `unknown_method`，大脑改发普通私聊。还没在游戏里测过 |
 | `bot.look` | `{bot, x,y,z}` | `{}` |
-| `bot.snapshot` | `{bot, radius?=12}`，radius为0–31 | 只读第一人称快照，见下；不改变站位或朝向，不加载缺失区块 |
+| `bot.attend` | `{bot, player}` | `{}`。那个玩家或 bot 正在对这个 bot 说话：看得见对方时，它会看向对方 12 秒；见“看向说话的人”。名字不属于任何在线玩家不算错误 |
+| `bot.snapshot` | `{bot, radius?=12}`，radius为0–31 | 只读第一人称快照，见下；不改变站位或朝向（转向说话者的 bot 会先看回原来的方向，见“看向说话的人”），不加载缺失区块 |
 | `bot.drop` | `{bot, items:[ItemFilter]\|all:true}` | `{dropped:n}`，丢在面前 |
 | `bot.probe` | `{bot, x,y,z}` | `world.block` 的内容，加 `{canDig, digTicks, toolSlot, inReach, needs, candidates:[{slot,item,harvest,strength,ticks,level?,classes?,excluded?}], shearing?, protection?}`：它现在能不能挖这个方块、用哪件工具、要多久，见下；`protection` 是服务器自己的保护不让它动这一格（见“任务”下面的“服务器自己的保护”），这时工具挖得动也一样 |
 
@@ -365,6 +366,12 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 ```
 
 `data` 的键是那个 mod 起的名字，值原样；身体不解释（探险背包的直升机背包：`wearableData.status` 0 关、1 普通、2 悬停，是这个 mod 的代码里的意思）。
+
+**看向说话的人**（2026 年 12 月 26 日加入；尚未在游戏里测试）。有玩家或 bot 私聊它、或在公共聊天里对它说话时，bot 会转向对方，从对方最后一句起持续 12 秒。私聊身体自己知道。公共聊天里的一句话是对谁说的只有大脑知道，规则和唤醒它的规则相同（话里有 bot 的名字或别名，或 bot 正在等这个人的回复；别的 bot 说的话也算，虽然不会唤醒谁），这时大脑调用 `bot.attend`。bot 自己说话时也会转向说话的对象，持续 5 秒：它私聊的那个 bot，它用 `tell`、`msg` 或 `w` 发消息的玩家，以及它在公共聊天里发言时最近听到的那个人（一分钟以内）。只有看得见对方时才转：同一维度、32 格以内，并且从眼睛到眼睛的直线上只有空气和透光的方块（玻璃、树叶、栅栏）。每 5 tick 重新检查一次视线，所以对方走进视野时它会转过去，离开视野时它会转开。
+
+- **队列里没有任务时**，整个视角转向对方，谈话结束后转回原来的方向。
+- **有任务在执行时**，视角留在干活需要的方向上，只有头转过去，最多偏离身体朝向 60°：注意力被分散的 bot 看起来就是这样。别的玩家看到的是头；状态里的 `yaw`、准星以及任务用视角做的一切都不变。
+- `bot.look` 和 `bot.snapshot` 会先把视角放回 bot 转向说话者之前的方向，之后 5 秒内说话的人只能得到它的头。
 
 ### mod 的客户端
 

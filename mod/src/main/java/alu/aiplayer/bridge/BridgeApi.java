@@ -363,7 +363,10 @@ public final class BridgeApi {
             }
             return J.obj("settings", b.status().get("settings"));
         });
-        forBot("bot.snapshot", (b, p) -> FirstPersonSnapshot.capture(b.player(), J.i(p, "radius", 12)));
+        forBot("bot.snapshot", (b, p) -> {
+            b.ownView();
+            return FirstPersonSnapshot.capture(b.player(), J.i(p, "radius", 12));
+        });
         forBot("bot.chat", (b, p) -> {
             int[] sent = b.say(J.reqStr(p, "message"));
             JsonObject o = J.obj("lines", sent[0]);
@@ -386,7 +389,12 @@ public final class BridgeApi {
             if (!to.online()) throw RpcException.offline(to.name + " is not in the game");
             return J.obj("output", J.strings(b.tell(to, J.reqStr(p, "message"))));
         });
+        forBot("bot.attend", (b, p) -> {
+            b.attention.heard(J.reqStr(p, "player"), b.ticksOnline());
+            return null;
+        });
         forBot("bot.look", (b, p) -> {
+            b.ownView();
             Motion.face(b.player(), J.reqCoord(p, "x") + 0.5, J.reqHeight(p, "y") + 0.5, J.reqCoord(p, "z") + 0.5);
             return null;
         });

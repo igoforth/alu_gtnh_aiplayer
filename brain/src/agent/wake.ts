@@ -112,6 +112,27 @@ export function mentions(message: string, names: readonly string[]): boolean {
   return false
 }
 
+type ChatEvent = Extract<AgentEvent, { type: 'chat' }>
+
+/** Why a line of public chat counts as said to this bot, or null when it does not. */
+function addressedBy(ev: ChatEvent, policy: WakePolicy, state: WakeState): 'all_chat' | 'mention' | 'listening' | null {
+  if (policy.mode === 'all') return 'all_chat'
+  if (mentions(ev.message, [policy.botName, ...policy.aliases])) return 'mention'
+  const until = state.listening.get(ev.player.toLowerCase())
+  if (until !== undefined && state.now <= until) return 'listening'
+  return null
+}
+
+/**
+ * Whether a line of public chat that was just said is said to this bot, whoever said it: a player who may not give it
+ * orders and another bot count too. This is what the body turns to look at; whether to take a turn is decideWake's.
+ */
+export function addressed(ev: ChatEvent, policy: WakePolicy, state: WakeState): boolean {
+  if (ev.player.toLowerCase() === policy.botName.toLowerCase()) return false
+  if (state.botOnline === false || state.now - ev.time > policy.staleChatMs) return false
+  return addressedBy(ev, policy, state) !== null
+}
+
 export function decideWake(ev: AgentEvent, policy: WakePolicy, state: WakeState): WakeDecision {
   switch (ev.type) {
     case 'chat': {
@@ -119,11 +140,8 @@ export function decideWake(ev: AgentEvent, policy: WakePolicy, state: WakeState)
       if (!isOwner(ev.player, policy.owners)) return no('not_owner')
       if (state.botOnline === false) return no('bot_offline')
       if (state.now - ev.time > policy.staleChatMs) return no('stale')
-      if (policy.mode === 'all') return yes('all_chat')
-      if (mentions(ev.message, [policy.botName, ...policy.aliases])) return yes('mention')
-      const until = state.listening.get(ev.player.toLowerCase())
-      if (until !== undefined && state.now <= until) return yes('listening')
-      return no('not_addressed')
+      const why = addressedBy(ev, policy, state)
+      return why === null ? no('not_addressed') : yes(why)
     }
     case 'whisper': {
       // A whisper from another bot (or from itself) doesn't wake it: two bots whispering to each other would go back

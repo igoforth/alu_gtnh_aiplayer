@@ -302,7 +302,8 @@ The surface means the highest block or liquid that would stop a person. Leaves, 
 | `bot.command` | `{bot, command}` | `{output:[string]}`. Runs a command as that player (without the `/`; at most 100 characters including the slash, otherwise `bad_request`). `output` is the messages the server sent back to it at the moment of execution; anything that arrives later comes as `bot.message` events. The command must start with all the words of some entry in the mod config's `allowedCommands`, otherwise `denied`. More than about 8 chat lines and commands combined in a short time also returns `denied` (any more and the server kicks it for spamming); wait a few seconds and try again |
 | `bot.tell` | `{bot, to, message}` | `{output:[string]}`. Whispers to another bot with the server's own `/tell`, handed straight to the command system: one message of up to 4000 characters, line breaks kept, not counted against the pace of chat lines. Only between bots, since no client has to show it: `not_found` when `to` is not another bot, `offline` when that bot is not in the game, `denied` when `tell` is not in `allowedCommands`, `too_large` beyond 4000. The other bot gets a `whisper` event with `isBot:true`. Bodies from before it answer `unknown_method`; the brain then sends an ordinary whisper. Not yet tested in the game |
 | `bot.look` | `{bot, x,y,z}` | `{}` |
-| `bot.snapshot` | `{bot, radius?=12}`, radius 0–31 | A read-only first-person snapshot, see below; does not change position or facing and does not load missing chunks |
+| `bot.attend` | `{bot, player}` | `{}`. That player or bot is speaking to this bot: it looks at them for 12 seconds, when it sees them; see "Looking at whoever is talking". A name nobody online has is not an error |
+| `bot.snapshot` | `{bot, radius?=12}`, radius 0–31 | A read-only first-person snapshot, see below; does not change position or facing (a bot turned to a speaker first looks where it looked before, see "Looking at whoever is talking") and does not load missing chunks |
 | `bot.drop` | `{bot, items:[ItemFilter]\|all:true}` | `{dropped:n}`, dropped in front of it |
 | `bot.probe` | `{bot, x,y,z}` | The contents of `world.block`, plus `{canDig, digTicks, toolSlot, inReach, needs, candidates:[{slot,item,harvest,strength,ticks,level?,classes?,excluded?}], shearing?, protection?}`: whether it can dig this block now, with which tool, and how long it takes, see below; `protection` means the server's own protection won't let it touch this cell (see "The server's own protection" under "Tasks"), even when a tool could dig it |
 
@@ -367,6 +368,12 @@ Worn: one thing worn outside the armor slots. Some mods put what a player wears 
 ```
 
 The keys of `data` are names chosen by that mod, values as is; the body does not interpret them (for the Adventure Backpack copter pack, `wearableData.status` 0 off, 1 normal, 2 hover is the meaning in that mod's code).
+
+**Looking at whoever is talking** (added 26 Dec 2026; not yet tested in the game). A bot turns to a player or bot who whispers to it, or who says something to it in public chat, for 12 seconds from their last line. A whisper the body knows by itself. Whom a line of public chat is for only the brain knows, by the rules that wake it (the bot's name or an alias in the line, or the bot listening for that speaker's reply; another bot's line counts too, though it wakes nobody), and it then calls `bot.attend`. A bot also turns to whom it speaks itself, for 5 seconds: the bot it whispers to, the player it sends `tell`, `msg` or `w` to, and for its own public chat whoever it last heard, when that was within the last minute. It turns only while it sees them: same dimension, within 32 blocks, and a straight line from eyes to eyes that meets nothing but air and blocks light goes through (glass, leaves, fences). Sight is checked again every 5 ticks, so it turns when they come into view and turns away when they leave it.
+
+- **With no task in the queue** the whole view turns to them, and turns back to where it was when the talk is over.
+- **While a task runs** the view stays where the work needs it and only the head turns, up to 60° from the body's facing: that is how a bot looks whose attention is divided. Other players see the head; `yaw` in the status, the crosshair and everything a task does with the view are unchanged.
+- `bot.look` and `bot.snapshot` first put the view back to where it was before the bot turned to a speaker, and for 5 seconds after either a speaker gets the head only.
 
 ### Mod clients
 
