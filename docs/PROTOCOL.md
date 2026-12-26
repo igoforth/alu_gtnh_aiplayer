@@ -930,5 +930,6 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 | `bot.despawned` | `{bot, reason, rejoin?}` | `rejoin:true`：`bot.profile` 重新上线的下线那一半；同一个 tick 里它就又上线了（后面跟着 `bot.spawned`） |
 | `bot.hurt` | `{bot, source, amount, health}` | 每个 bot 最多每 2 秒一次 |
 | `bot.death` | `{bot, cause}` | |
+| `bot.given` | `{bot, from, isBot, items:[ItemStack…], moreKinds?}` | bot 捡起了别的玩家从手上或背包里丢出来的物品（玩家就是这样把东西交给它的）。`from` 是丢的人，`isBot` 表示那是不是另一个 bot；`items` 是进了 bot 背包的东西，每种一项，数量是实际捡到的，最多 24 种（`moreKinds`：另外还有几种）。每个 bot 和每个玩家一条事件，一秒内没有再捡到东西时发出，最迟五秒。玩家死亡掉落的、bot 自己丢的不算。身体只在那个掉落物实体一直加载着的时候知道是谁丢的。还没在游戏里测过 |
 | `player.join` / `player.leave` | `{player, uuid}` | 真人玩家 |
 | `server.stopping` | `{}` | 之后连接会断开 |

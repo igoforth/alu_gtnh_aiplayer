@@ -1,9 +1,9 @@
 // The agent's input events: game events from the bridge, plus those the brain produces itself (panel commands,
 // reminders, internal notices).
 
-import type { BridgeEvent, PlayerView, TaskInfo } from '../bridge/protocol.ts'
+import type { BridgeEvent, Item, PlayerView, TaskInfo } from '../bridge/protocol.ts'
 import { N_, _, t } from '../i18n/agent.ts'
-import { compactJson, dimName, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
+import { compactJson, dimName, formatItems, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
 import { waypointText } from '../tools/waypoints.ts'
 import { clockText, sameDate, wallTime } from '../time-zone.ts'
 import { firstLine } from '../util.ts'
@@ -30,6 +30,11 @@ export type AgentEvent =
   | { type: 'machine_circuit'; time: number; task: string; at: { x: number; y: number; z: number }; machine?: { x: number; y: number; z: number }; set: number; was: number; now?: number; restored: boolean; reason?: string }
   | { type: 'hurt'; time: number; source: string; amount: number; health: number }
   | { type: 'death'; time: number; cause: string }
+  /**
+   * It picked up stacks that a player had dropped: how someone hands it things. items: what went into its inventory,
+   * one entry per kind; moreKinds: how many further kinds the body left out. isBot: another bot dropped them.
+   */
+  | { type: 'given'; time: number; from: string; isBot?: boolean; items: Item[]; moreKinds?: number }
   /**
    * renamed: the owner changed its name (bot.profile); it came online again under the new name, name, and used to be
    * called was.
@@ -218,6 +223,11 @@ export function fromBridgeEvent(e: BridgeEvent, botName: string, now: number): A
       return mine ? { type: 'despawned', time, reason: s(d.reason, 'unknown') } : undefined
     case 'bot.hurt':
       return mine ? { type: 'hurt', time, source: s(d.source, 'unknown'), amount: n(d.amount), health: n(d.health) } : undefined
+    case 'bot.given': {
+      const items = Array.isArray(d.items) ? d.items.filter((i: unknown): i is Item => i !== null && typeof i === 'object' && typeof (i as Item).id === 'string') : []
+      if (!mine || s(d.from).length === 0 || items.length === 0) return undefined
+      return { type: 'given', time, from: s(d.from), ...(d.isBot === true ? { isBot: true } : {}), items, ...(typeof d.moreKinds === 'number' && d.moreKinds > 0 ? { moreKinds: d.moreKinds } : {}) }
+    }
     case 'bot.death':
       return mine ? { type: 'death', time, cause: s(d.cause, 'unknown') } : undefined
     case 'player.join':
@@ -267,6 +277,9 @@ export function speakerLine(name: string, view: PlayerView): string {
   return _('{{name}} {{position}}', { name, position: [where, dim].filter(Boolean).join(' ') })
 }
 
+/** How many kinds of item a "picked up what someone dropped" line names. */
+const GIVEN_KINDS_SHOWN = 12
+
 /** A speaker or a player who joined, marked when it is another bot. */
 function playerName(player: string, isBot: boolean | undefined): string {
   return isBot ? _('{{player}} (another bot)', { player }) : player
@@ -305,6 +318,12 @@ export function describeEvent(ev: AgentEvent): string {
     }
     case 'hurt':
       return _('You took {{amount}} damage (source: {{source}}); health left: {{health}}', { amount: ev.amount, source: ev.source, health: ev.health })
+    case 'given': {
+      const given = { who: playerName(ev.from, ev.isBot), items: formatItems(ev.items, GIVEN_KINDS_SHOWN) }
+      return ev.moreKinds
+        ? _('You picked up what {{who}} dropped: {{items}}, and {{more}} more kinds', { ...given, more: ev.moreKinds })
+        : _('You picked up what {{who}} dropped: {{items}}', given)
+    }
     case 'death':
       return _('You died ({{cause}}). What was in your inventory may have dropped where you died.', { cause: ev.cause })
     case 'spawned':

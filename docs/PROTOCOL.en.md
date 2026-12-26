@@ -932,5 +932,6 @@ Mixed versions: these methods and the event `squad.changed` were added without b
 | `bot.despawned` | `{bot, reason, rejoin?}` | `rejoin:true`: the logout half of a `bot.profile` rejoin; it is back online in the same tick (`bot.spawned` follows) |
 | `bot.hurt` | `{bot, source, amount, health}` | At most once every 2 seconds per bot |
 | `bot.death` | `{bot, cause}` | |
+| `bot.given` | `{bot, from, isBot, items:[ItemStack…], moreKinds?}` | The bot picked up stacks that another player had dropped out of their hand or inventory (how a player hands it things). `from` is who dropped them, `isBot` whether that was another bot; `items` is what went into the bot's inventory, one entry per kind with the count taken, at most 24 kinds (`moreKinds`: how many further kinds). One event per bot and player, sent once no more has been picked up for a second, and after five seconds at the latest. What a player dropped by dying, and what the bot dropped itself, does not count. The body knows who dropped a stack only while that item entity stays loaded. Not yet tested in the game |
 | `player.join` / `player.leave` | `{player, uuid}` | Human players |
 | `server.stopping` | `{}` | The connection will be closed afterwards |

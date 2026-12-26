@@ -1160,11 +1160,12 @@ describe('which line an event goes to', () => {
         lineOf({ type: 'panel_command', time: now, text: 'x' }),
         lineOf({ type: 'reminder', time: now, note: 'x' }),
         lineOf({ type: 'player_join', time: now, player: 'Bob' }),
+        lineOf({ type: 'given', time: now, from: 'Steve', items: [{ id: 'minecraft:stick', count: 1 }] }),
         lineOf({ type: 'worker', time: now, kind: 'report', text: 'x' }),
         // A reminder goes to the line that set it
         lineOf({ type: 'reminder', time: now, note: 'x', line: 'work' }),
       ],
-      ['talk', 'talk', 'talk', 'talk', 'talk', 'talk', 'work'],
+      ['talk', 'talk', 'talk', 'talk', 'talk', 'talk', 'talk', 'work'],
     )
     assert.deepEqual(
       [

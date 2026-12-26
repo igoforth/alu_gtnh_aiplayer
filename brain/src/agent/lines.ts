@@ -227,6 +227,7 @@ export function lineOf(ev: AgentEvent): LineName | 'both' {
     case 'panel_command':
     case 'player_join':
     case 'player_leave':
+    case 'given':
     case 'worker':
       return 'talk'
     // A helper hands back to the line that sent it
@@ -460,7 +461,7 @@ export class Lines {
     // What another bot says doesn't count: two bots chatting back and forth should not keep resetting the count that
     // prevents idle loops
     const fromBot = (ev.type === 'chat' || ev.type === 'whisper') && ev.isBot === true
-    if (!fromBot && (ev.type === 'chat' || ev.type === 'whisper' || ev.type === 'panel_command' || ev.type === 'reminder' || ev.type === 'task_ended' || ev.type === 'death')) this.outside()
+    if ((ev.type === 'given' && ev.isBot !== true) || (!fromBot && (ev.type === 'chat' || ev.type === 'whisper' || ev.type === 'panel_command' || ev.type === 'reminder' || ev.type === 'task_ended' || ev.type === 'death'))) this.outside()
     // A whisper from a bot of the squad is heard as a player's is, and may wake the talk line: only so often an hour
     if (ev.type === 'whisper' && ev.isBot === true && ev.mate === undefined && this.squad?.mate(ev.from) !== undefined) ev = { ...ev, mate: true, wake: this.squad.wakes(ev.from) }
     const to = lineOf(ev)

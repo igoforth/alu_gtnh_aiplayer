@@ -70,6 +70,7 @@ export interface WakeDecision {
     | 'todo'
     | 'helper'
     | 'player_join'
+    | 'given'
     | 'not_owner'
     | 'not_addressed'
     | 'other_bot'
@@ -182,6 +183,11 @@ export function decideWake(ev: AgentEvent, policy: WakePolicy, state: WakeState)
       if (ev.isBot === true || ev.wake !== true) return no('background')
       if (state.now - ev.time > policy.staleChatMs) return no('stale')
       return yes('player_join')
+    // Someone handed it things: the talk line decides what they are for, as it does when the same person speaks
+    case 'given':
+      if (ev.isBot === true || !isOwner(ev.from, policy.owners)) return no('background')
+      if (state.now - ev.time > policy.staleChatMs) return no('stale')
+      return yes('given')
     // The batch that was dropped off and left is done and the circuit was changed back (or wasn't): she only needs to
     // know, there is nothing for her to do
     case 'machine_circuit':

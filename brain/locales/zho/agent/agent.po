@@ -764,6 +764,12 @@ msgstr "你上线了"
 msgid "You died ({{cause}}). What was in your inventory may have dropped where you died."
 msgstr "你死了（{{cause}}）。背包里的东西可能掉在了死亡地点。"
 
+msgid "You picked up what {{who}} dropped: {{items}}"
+msgstr "你捡起了 {{who}} 丢下的东西：{{items}}"
+
+msgid "You picked up what {{who}} dropped: {{items}}, and {{more}} more kinds"
+msgstr "你捡起了 {{who}} 丢下的东西：{{items}}，另有 {{more}} 种"
+
 msgid "You took {{amount}} damage (source: {{source}}); health left: {{health}}"
 msgstr "你受到 {{amount}} 点伤害（来源：{{source}}），剩余血量 {{health}}"
 

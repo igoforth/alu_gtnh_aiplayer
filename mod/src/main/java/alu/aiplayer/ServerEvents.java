@@ -2,16 +2,21 @@ package alu.aiplayer;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.item.ItemStack;
 import net.minecraftforge.event.ServerChatEvent;
+import net.minecraftforge.event.entity.item.ItemTossEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.EntityInteractEvent;
+import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.world.BlockEvent;
 
@@ -26,10 +31,12 @@ import cpw.mods.fml.relauncher.Side;
 
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.BotManager;
+import alu.aiplayer.bot.Handovers;
 import alu.aiplayer.bot.ModClients;
 import alu.aiplayer.brain.BrainSupervisor;
 import alu.aiplayer.bridge.BridgeServer;
 import alu.aiplayer.util.J;
+import alu.aiplayer.util.Names;
 import alu.aiplayer.world.PlayerView;
 
 /** Hooks into the server: drives bots every tick and turns game happenings into bridge events. */
@@ -40,6 +47,23 @@ public final class ServerEvents {
     private final BrainHost brainHost;
     private final BrainSupervisor brains;
     private final Map<String, Long> lastHurtEvent = new HashMap<>();
+    private final Handovers handovers = new Handovers();
+    /** The item entities players dropped that still lie in the world, and who dropped each. */
+    private final Map<EntityItem, Dropper> dropped = new WeakHashMap<>();
+    /** The dropped item a bot is about to take, and its stack before any of it went into the inventory. */
+    private EntityItem taking;
+    private ItemStack takingStack;
+
+    private static final class Dropper {
+
+        final String name;
+        final boolean isBot;
+
+        Dropper(String name, boolean isBot) {
+            this.name = name;
+            this.isBot = isBot;
+        }
+    }
 
     ServerEvents(BridgeServer bridge, BotManager bots, BrainHost brainHost, BrainSupervisor brains) {
         this.brainHost = brainHost;
@@ -59,6 +83,50 @@ public final class ServerEvents {
         brainHost.pump();
         bridge.pump();
         bots.tick();
+        for (JsonObject given : handovers.tick()) bridge.emit("bot.given", given);
+    }
+
+    /** A player dropped a stack out of their inventory or their hand: remembered, in case a bot picks it up. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onToss(ItemTossEvent event) {
+        if (event.player == null || event.entityItem == null || event.player.worldObj.isRemote) return;
+        dropped.put(event.entityItem, new Dropper(event.player.getCommandSenderName(), bots.isBot(event.player)));
+    }
+
+    /** Before the game moves a dropped stack into a bot's inventory; how much of it went in is known only afterwards. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onPickupStart(EntityItemPickupEvent event) {
+        taking = null;
+        takingStack = null;
+        Dropper by = dropped.get(event.item);
+        if (by == null || bots.botOf(event.entityPlayer) == null) return;
+        if (by.name.equalsIgnoreCase(event.entityPlayer.getCommandSenderName())) return;
+        ItemStack stack = event.item.getEntityItem();
+        if (stack == null || stack.stackSize <= 0) return;
+        taking = event.item;
+        takingStack = stack.copy();
+    }
+
+    /** The game's own notice that a pickup happened: a bot took some or all of a stack a player had dropped. */
+    @SubscribeEvent
+    public void onPickedUp(PlayerEvent.ItemPickupEvent event) {
+        if (event.pickedUp == null || event.pickedUp != taking) return;
+        ItemStack before = takingStack;
+        taking = null;
+        takingStack = null;
+        Bot bot = bots.botOf(event.player);
+        Dropper by = dropped.get(event.pickedUp);
+        if (bot == null || by == null) return;
+        ItemStack left = event.pickedUp.getEntityItem();
+        int taken = before.stackSize - (left == null ? 0 : Math.max(0, left.stackSize));
+        if (taken <= 0) return;
+        before.stackSize = taken;
+        try {
+            handovers.add(bot.name, by.name, by.isBot, Names.describe(before));
+        } catch (RuntimeException | LinkageError e) {
+            // An item that throws when described must not cost the bot its pickup.
+            AiPlayerMod.LOG.warn("Cannot describe what {} picked up", bot.name, e);
+        }
     }
 
     /**
