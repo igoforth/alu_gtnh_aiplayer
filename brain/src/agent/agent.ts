@@ -675,6 +675,8 @@ export class Agent {
   private turnEnded: { id: number; triggers: readonly AgentEvent[] } | undefined
   /** A tool is running. */
   private toolRunning = false
+  /** Waits of the tool call in progress that end when something is queued for this line (ToolContext.arrival). */
+  private arrivalWaits = new Set<AbortController>()
   /**
    * How many events were already joined to the step being thought through and not yet seen by the model (on a halt
    * they count as "dropped", like the queued ones).
@@ -951,6 +953,7 @@ export class Agent {
     }
     if (ev.type === 'hurt') this.lastHurtWake = now
     this.pending.push(ev)
+    this.endArrivalWaits()
     this.persist()
     this.schedule()
   }
@@ -1632,6 +1635,7 @@ export class Agent {
         this.toolRunning = refused === undefined
         const { res, part } = await runToolCall(call, { log: this.log, where: { turn: turnId, step: steps }, tools: this.deps.tools, ctx, cutOff: result.stopReason === 'max_tokens', pictures: this.deps.pictures }, refused).finally(() => {
           this.toolRunning = false
+          this.arrivalWaits.clear()
         })
         if (call.name === 'todo' && !res.isError) this.shown.sawTodo(res.content, this.deps.todo?.list() ?? [], this.now())
         keepLast(this.turnTrace.calls, TRACE_CALLS_KEPT, callBrief(call, res))
@@ -2377,6 +2381,19 @@ export class Agent {
     return _('Listening for a reply from: {{who}}.', { who })
   }
 
+  private endArrivalWaits(): void {
+    for (const wait of this.arrivalWaits) wait.abort()
+    this.arrivalWaits.clear()
+  }
+
+  /** A signal for the tool call in progress: fired already when something is queued for this line, else when it is. */
+  private arrival(): AbortSignal {
+    const wait = new AbortController()
+    if (this.pending.length > 0) wait.abort()
+    else this.arrivalWaits.add(wait)
+    return wait.signal
+  }
+
   private toolContext(botName: string, canSee = false, signal?: AbortSignal): ToolContext {
     const { line, links } = this
     const { todo, watchers } = this.deps
@@ -2392,6 +2409,7 @@ export class Agent {
         reported: ({ id, title }) => this.log.add({ kind: 'info', text: _('It added an entry to the feedback book ({{report}}): {{title}}', { report: id, title }) }),
       }),
       ...defined({ signal, todo, watchers, helpers: links.helpers, squad: links.squad?.access }),
+      arrival: () => this.arrival(),
       line,
       programSlot: line,
       ...(line === 'talk'

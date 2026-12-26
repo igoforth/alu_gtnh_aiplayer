@@ -39,7 +39,7 @@ export const ask: Tool = {
   description:
     'Put a question to a helper and get its answer, for what your other tools do not answer. ' +
     "The helper has not seen this conversation: write the question so it stands alone, with the names, places and numbers it turns on, and say what form you want the answer in. " +
-    'If the helper is not finished in time, the result gives its id; it carries on, and its answer reaches you as an event (helper_status shows or stops it).',
+    'If the helper is not finished in time, or something arrives for you while you wait, the result gives its id; it carries on, and its answer reaches you as an event (helper_status shows or stops it).',
   inputSchema: obj({ question: must(str('What you want to know or have worked out, with its background.', { maxLength: ASK_MAX_CHARS })), manuals: manualsField() }),
   async run(ctx, i: { question: string; manuals?: string[] }) {
     if (!ctx.helpers) return fail('Helpers are not set up on this brain.')
@@ -47,7 +47,7 @@ export const ask: Tool = {
     if (question.length === 0) return fail('question is empty')
     const manuals = namedManuals(ctx, i.manuals)
     if ('error' in manuals) return fail(manuals.error)
-    return ctx.helpers.ask(question, ctx.signal, manuals.names)
+    return ctx.helpers.ask(question, ctx.signal, manuals.names, ctx.arrival?.())
   },
 }
 

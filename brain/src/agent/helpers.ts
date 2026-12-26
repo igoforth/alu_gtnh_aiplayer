@@ -234,7 +234,7 @@ export class Helpers {
 
   /** The interface the talk line's tools need. */
   access(line: LineName): HelperAccess {
-    return { start: (task, manuals) => this.dispatch(task, line, false, manuals).text, ask: (question, signal, manuals) => this.ask(question, signal, manuals), status: (id, stop) => this.statusText(id, stop, line) }
+    return { start: (task, manuals) => this.dispatch(task, line, false, manuals).text, ask: (question, signal, manuals, arrival) => this.ask(question, signal, manuals, arrival), status: (id, stop) => this.statusText(id, stop, line) }
   }
 
   /** Stops one. why is a sentence for people to read (who stopped it). Returns false when it isn't thinking. */
@@ -349,10 +349,10 @@ export class Helpers {
 
   /**
    * The talk line's ask: sends a helper off with the question and waits for what it hands back, which becomes the
-   * tool result. When the wait runs out or the turn is interrupted, the helper thinks on and hands back with an event
-   * like any other.
+   * tool result. When the wait runs out, the turn is interrupted or something arrives for the line, the helper thinks on
+   * and hands back with an event like any other.
    */
-  private async ask(question: string, signal?: AbortSignal, manuals?: readonly string[]): Promise<string> {
+  private async ask(question: string, signal?: AbortSignal, manuals?: readonly string[], arrival?: AbortSignal): Promise<string> {
     const sent = this.dispatch(question, 'talk', true, manuals)
     const r = sent.running
     if (!r) return sent.text
@@ -361,7 +361,8 @@ export class Helpers {
     const waitMs = this.deps.askWaitMs?.() ?? ASK_WAIT_MS
     const over = new AbortController()
     const interrupted = signal ? [whenAborted(AbortSignal.any([signal, over.signal])).then(() => 'your turn was interrupted')] : []
-    const why = await atMost(waitMs, Promise.race([r.done.then(() => 'it is still thinking'), ...interrupted]))
+    const arrived = arrival ? [whenAborted(AbortSignal.any([arrival, over.signal])).then(() => 'something arrived for you meanwhile')] : []
+    const why = await atMost(waitMs, Promise.race([r.done.then(() => 'it is still thinking'), ...interrupted, ...arrived]))
     over.abort()
     const ended = waited.ended
     if (ended) return askedText(ended)
