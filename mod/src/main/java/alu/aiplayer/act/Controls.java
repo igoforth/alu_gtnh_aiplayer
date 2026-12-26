@@ -101,6 +101,19 @@ public final class Controls {
             }
             return J.put(o, "range", "0 (none) or 1-24");
         }
+        // A slot that is no slot of the container: the screen itself takes a click on it, with what the cursor holds.
+        // A setting keeps a copy of the item there; some screens act on the click instead (a maintenance hatch
+        // is repaired by a click on its one such slot with the tool on the cursor).
+        if (is(h, PHANTOM_SLOT)) {
+            JsonObject o = J.obj("kind", "item");
+            try {
+                ItemStack shown = Reflect.call(Reflect.call(h, "getSlot"), "getStack");
+                if (shown != null && shown.getItem() != null) o.add("item", alu.aiplayer.util.Names.describe(shown));
+            } catch (Throwable t) {
+                o.addProperty("unreadable", true);
+            }
+            return o;
+        }
         // Item slots are the screen's slots already; the cursor is the bot's own hand.
         if (is(h, "value.sync.ItemSlotSH", "value.sync.CursorSlotSyncHandler")) return null;
         JsonObject o = new JsonObject();
@@ -136,6 +149,8 @@ public final class Controls {
         }
         return o;
     }
+
+    private static final String PHANTOM_SLOT = "value.sync.PhantomItemSlotSH";
 
     private static final String[] NUMBERS = { "api.value.sync.IIntSyncValue", "api.value.sync.ILongSyncValue",
         "api.value.sync.IDoubleSyncValue", "api.value.sync.IFloatSyncValue", "api.value.sync.IShortSyncValue",
@@ -244,6 +259,12 @@ public final class Controls {
                 PacketBuffer buf = buffer();
                 Reflect.method(click.getClass(), "writeToPacket", PacketBuffer.class).invoke(click, buf);
                 send(h, 1, buf);
+            } else if (is(h, PHANTOM_SLOT) && !isCircuit(h)) {
+                // What a click on it sends: the click, read on the server against the cursor's item.
+                Object click = click(button, shift);
+                PacketBuffer buf = buffer();
+                Reflect.method(click.getClass(), "writeToPacket", PacketBuffer.class).invoke(click, buf);
+                send(h, Reflect.<Integer>constant(cls(PHANTOM_SLOT), "SYNC_CLICK"), buf);
             } else if (is(h, "value.sync.InteractionSyncHandler")) {
                 boolean did = false;
                 for (String action : new String[] { "mousePressed", "mouseReleased", "mouseTapped" }) {

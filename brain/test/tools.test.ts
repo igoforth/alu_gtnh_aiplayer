@@ -558,6 +558,11 @@ describe('observing', () => {
     const villager = (await s.run('open_screen', { entity: { uuid: '0f0e0d0c-0b0a-4908-8706-050403020100', dim: 0 } })).content
     assert.deepEqual(opened.entity, { uuid: '0f0e0d0c-0b0a-4908-8706-050403020100', dim: 0 })
     assert.ok(villager.includes('- trade [choice]: "1: 20× Wheat → 1× Emerald" of 1: 20× Wheat → 1× Emerald, 2: 1× Emerald → 3× Bread (locked)'), villager)
+    // A slot the screen keeps for itself (a maintenance hatch's repair slot) is a control, pressed with the cursor's item
+    s.game.handlers['screen.open'] = () => ({ open: true, screen: 'ModularContainer', slotCount: 36, slots: [], controls: [{ panel: 'main', key: 'itemSlot:0', kind: 'item' }, { panel: 'main', key: 'filter:0', kind: 'item', item: { id: 'minecraft:coal', meta: 0, count: 1, name: 'Coal' } }] })
+    const hatch = (await s.run('open_screen', { at: { x: 5, y: 65, z: 5 } })).content
+    assert.ok(hatch.includes('- itemSlot:0 [slot the screen keeps for itself]: empty; use_control clicks it with what your cursor holds (click_slot on one of your own slots picks an item up first)'), hatch)
+    assert.ok(hatch.includes('- filter:0 [slot the screen keeps for itself]: shows 1× minecraft:coal "Coal"; use_control clicks it'), hatch)
     s.game.handlers['world.block'] = () => ({ x: 5, y: 65, z: 5, id: 'minecraft:standing_sign', meta: 8, name: 'Sign', solid: true, tileEntity: true, sign: ['Iron ore', '', 'north 40', ''] })
     const read = (await s.run('inspect_block', { x: 5, y: 65, z: 5 })).content
     assert.ok(read.includes('The sign reads "Iron ore /  / north 40".'), read)

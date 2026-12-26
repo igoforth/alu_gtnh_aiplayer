@@ -11,7 +11,7 @@
 
 import { BridgeError } from '../bridge/protocol.ts'
 import type { ClientOnlyScreen, Item, ScreenClosed, ScreenControl, ScreenSlot, ScreenState } from '../bridge/protocol.ts'
-import { compactJson, fluidName, formatPos, itemKey, nameOf, signText, tankText, wornText } from './format.ts'
+import { compactJson, fluidName, formatItem, formatPos, itemKey, nameOf, signText, tankText, wornText } from './format.ts'
 import { joined, parts } from './parts.ts'
 import { answered, refusal } from './refusals.ts'
 import { bool, int, must, num, obj, pos, str } from './schema.ts'
@@ -61,6 +61,8 @@ function controlLine(c: ScreenControl): string {
       const hand = c.phantom === true ? 'a setting, holds no real fluid' : ways.length > 0 ? `${ways.join(' and ')} a fluid container on your cursor` : 'not worked with a container'
       return `- ${c.key} [fluid slot]: ${holds}; ${hand}${c.cursorFillableMb !== undefined ? `; one cursor container can accept ${c.cursorFillableMb} mB of this fluid now (native simulation)` : ''}`
     }
+    case 'item':
+      return `- ${c.key} [slot the screen keeps for itself]: ${c.item ? `shows ${formatItem({ id: c.item.id, meta: c.item.meta ?? 0, count: c.item.count, ...(c.item.name ? { name: c.item.name } : {}) })}` : 'empty'}; use_control clicks it with what your cursor holds (click_slot on one of your own slots picks an item up first)`
     case 'choice':
       return `- ${c.key} [choice${fixed}]: ${shown(c.value)}${c.options && c.options.length > 0 ? ` of ${c.options.join(', ')}` : ''}`
     case 'text':

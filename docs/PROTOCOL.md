@@ -156,6 +156,7 @@ Container：
 - 非虚拟流体控件带 `cursorFillableMb` 时：鼠标上一只容器原生 `IFluidContainerItem.fill(...,false)` 接受槽内当前流体的 mB；在容器和流体副本上探测，真 NBT/罐不变。0 不表示槽本身不能用，结合物品 `fluidContainer` 核对是否异液或满容器。操作仍是原来的 `screen.press`，没有额外传液方法。
 - `circuit` 是 GregTech 的编程电路设置（玩家点它弹出一个小窗口选号）：`value` 是现在的号，0 是没有。`screen.set {key, value}` 给 0–24 就设成那个号，和玩家在小窗口里点一样，不用电路物品。实测：进阶组装机 24 → 5 → 0 → 24。界面另外列着的 `ghostCircuitIndex`（只读文字）是从 0 数的序号，比号小 1。
 
+- `item` 是界面自己留着的格子，不是容器的格子（ModularUI 2 的幻影物品格）：`{kind:"item", item?:Item}`，`item` 是它显示的东西。`screen.press` 用鼠标上拿着的东西点它，和玩家点它一样：过滤格留下那件物品的一份副本；GregTech 维护仓在鼠标上拿着它要的工具时被这一下修好。默认左键；`button:1` 和 `shift` 由界面自己解释。
 - `key` 可以写全（`fluidAutoOutput:0`），也可以只写冒号前的名字（不重名时）；`panel` 只在重名时需要。
 - 实测：流体提取机 `screen.press {key:"fluidAutoOutput"}` 之后，它罐里的 288 mB 熔融钢几秒内进了隔壁的固化器；固化器 `screen.press {key:"cover_panel_west"}` 之后格子从 40 个变成 49 个，多出来的 9 个就是西面覆盖板里的东西。
 - 这些改的是机器的设置，和玩家点那个按钮是一回事。
