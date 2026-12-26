@@ -220,11 +220,12 @@ public final class MeOrders {
                     if (phase == 0) {
                         String refusal = refusal();
                         if (refusal != null) return fail("invalid", refusal);
-                        if (!Reach.canReach(p, x, y, z) || !Drawers.inFront(p, x, y, z, side)) return fail("out_of_reach", "the terminal's face cannot be reached from here");
+                        // A player clicks what the crosshair is on: the terminal's face has to be seen.
+                        double[] seen = Reach.canReach(p, x, y, z) ? Sight.lookPoint(p, x, y, z, side, null, false) : null;
+                        if (seen == null) return fail("out_of_reach", "the terminal's face cannot be seen from here: it is out of reach, or something stands between the bot and it");
                         if (c != p.inventoryContainer) bot.conn().closeWindow();
-                        float[] at = ContainerSession.middleOf(side);
-                        Motion.face(p, x + at[0], y + at[1], z + at[2]);
-                        ContainerSession.clickEmptyHanded(bot, x, y, z, side, at[0], at[1], at[2]);
+                        Motion.face(p, x + seen[1], y + seen[2], z + seen[3]);
+                        ContainerSession.clickEmptyHanded(bot, x, y, z, side, (float) seen[1], (float) seen[2], (float) seen[3]);
                         return next(1);
                     }
                     if (phase == 1) {

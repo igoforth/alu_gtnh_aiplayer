@@ -260,12 +260,15 @@ public final class LogisticsOrders {
                         if (ask.fluid() != null) return fail("invalid", "this request pipe orders items; a fluid is not ordered here");
                         if (ask.count() > Integer.MAX_VALUE) return fail("invalid", "a request pipe takes at most " + Integer.MAX_VALUE + " in one order");
                         if (te.isInvalid() || pipe(te) == null) return fail("invalid", "the request pipe is gone");
-                        if (!Reach.canReach(p, x, y, z)) return fail("out_of_reach", "the request pipe is out of reach");
+                        // A player clicks what the crosshair is on: a face of the pipe has to be seen.
+                        double[] seen = Reach.canReach(p, x, y, z) ? Sight.lookPoint(p, x, y, z, -1, null, false) : null;
+                        if (seen == null) return fail("out_of_reach", "the request pipe cannot be seen from here: it is out of reach, or something stands between the bot and it");
                         if (p.openContainer != p.inventoryContainer) bot.conn().closeWindow();
-                        Motion.face(p, x + 0.5, y + 0.5, z + 0.5);
-                        int face = Reach.facingSide(p, x, y, z);
+                        Motion.face(p, x + seen[1], y + seen[2], z + seen[3]);
+                        int face = (int) seen[0];
+                        float hx = (float) seen[1], hy = (float) seen[2], hz = (float) seen[3];
                         if (opensBareHanded(te)) {
-                            ContainerSession.clickEmptyHanded(bot, x, y, z);
+                            ContainerSession.clickEmptyHanded(bot, x, y, z, face, hx, hy, hz);
                         } else {
                             int wrench = -1;
                             ItemStack[] inv = p.inventory.mainInventory;
@@ -274,7 +277,7 @@ public final class LogisticsOrders {
                             }
                             if (wrench < 0) return fail("no_tool", "a Request Logistics Pipe opens only for a wrench in hand, and the bot carries none; nothing was ordered");
                             Inventories.hold(bot, wrench);
-                            bot.conn().useOnBlock(x, y, z, face, 0.5F, 0.5F, 0.5F);
+                            bot.conn().useOnBlock(x, y, z, face, hx, hy, hz);
                         }
                         return next(1);
                     }

@@ -27,6 +27,7 @@ public final class OrderTask extends Task {
     private final OrderDesk.Ask ask;
     private Navigator nav;
     private boolean arrived;
+    private boolean soughtSight;
     private OrderDesk desk;
     private OrderDesk.Session session;
 
@@ -74,9 +75,11 @@ public final class OrderTask extends Task {
                 fail("invalid", "nothing at that position takes orders: it is neither an ME terminal nor a Logistics Pipes request pipe or table");
                 return;
             }
-            // A terminal is clicked on the face it is on: being within reach behind it is not enough.
-            if (side < 0 && desk.side() >= 2 && !alu.aiplayer.act.Drawers.inFront(bot.player(), at[0], at[1], at[2], desk.side())) {
-                nav.go(Goal.reachFacing(at[0], at[1], at[2], desk.side()), Rules.NO_BREAK, false);
+            // The click is made on a face that is seen (a terminal's own face): once more, to where it is.
+            int face = side >= 0 ? side : desk.side();
+            if (!soughtSight && alu.aiplayer.act.Sight.lookPoint(bot.player(), at[0], at[1], at[2], face, null, false) == null) {
+                soughtSight = true;
+                nav.go(alu.aiplayer.act.Sight.seeing(bot.player().worldObj, at[0], at[1], at[2], face, false), Rules.NO_BREAK, false);
                 desk = null;
                 return;
             }
