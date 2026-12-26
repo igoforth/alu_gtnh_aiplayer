@@ -70,7 +70,7 @@ public class NavWorld {
     private final boolean gentle;
     private final Set<Long> ownScaffold;
     private final Set<Long> shutDoors;
-    private final Map<Long, Byte> classes = new HashMap<>();
+    private final Cells classes = new Cells();
     private final Map<Long, Integer> breakCosts = new HashMap<>();
     private final Map<Integer, Integer> digTicks = new HashMap<>();
     public boolean sawUnloaded;
@@ -128,8 +128,8 @@ public class NavWorld {
         if (y < 0) return OBSTACLE;
         if (y > 255) return OPEN;
         long k = key(x, y, z);
-        Byte cached = classes.get(k);
-        if (cached != null) return cached;
+        byte cached = classes.get(k);
+        if (cached != Cells.NONE) return cached;
         byte c = classifyCell(x, y, z);
         if (c == DOOR && shutDoors.contains(k)) c = OBSTACLE;
         if (c == UNLOADED) sawUnloaded = true;
@@ -355,7 +355,8 @@ public class NavWorld {
         boolean whole = boxes.size() == 1;
         for (AxisAlignedBB bb : boxes) {
             double[] t = { -Double.MAX_VALUE, Double.MAX_VALUE };
-            if (!within(t, ox + 0.5, ux, bb.minX - 0.3, bb.maxX + 0.3) || !within(t, oz + 0.5, uz, bb.minZ - 0.3, bb.maxZ + 0.3)) continue;
+            // Counted from the cell the jump leaves, so that the same ground gives the same numbers wherever it is.
+            if (!within(t, 0.5, ux, bb.minX - ox - 0.3, bb.maxX - ox + 0.3) || !within(t, 0.5, uz, bb.minZ - oz - 0.3, bb.maxZ - oz + 0.3)) continue;
             out.add(new double[] { t[0], t[1], bb.maxY - oy });
             if (bb.minX > cx + 0.01 || bb.maxX < cx + 0.99 || bb.minZ > cz + 0.01 || bb.maxZ < cz + 0.99 || Math.abs(bb.maxY - oy) > 0.001) whole = false;
         }
@@ -479,6 +480,55 @@ public class NavWorld {
         });
         // Priced low on purpose: coming down through its own pillar tidies up after the bot.
         return own && known > 0 ? 1 : known;
+    }
+
+    /**
+     * The movement classes this search has read, by cell: what the search asks most, many times a cell. Kept in two
+     * plain arrays, with no object made per cell.
+     */
+    private static final class Cells {
+
+        static final byte NONE = -1;
+        private long[] keys = new long[1024];
+        private byte[] values = new byte[1024];
+        private int size;
+
+        Cells() {
+            java.util.Arrays.fill(values, NONE);
+        }
+
+        private static int slot(long key, int mask) {
+            long h = key * 0x9E3779B97F4A7C15L;
+            return (int) (h >>> 40) & mask;
+        }
+
+        byte get(long key) {
+            int mask = keys.length - 1;
+            for (int i = slot(key, mask);; i = (i + 1) & mask) {
+                if (values[i] == NONE) return NONE;
+                if (keys[i] == key) return values[i];
+            }
+        }
+
+        void put(long key, byte value) {
+            if (size * 2 >= keys.length) grow();
+            int mask = keys.length - 1;
+            int i = slot(key, mask);
+            while (values[i] != NONE && keys[i] != key) i = (i + 1) & mask;
+            if (values[i] == NONE) size++;
+            keys[i] = key;
+            values[i] = value;
+        }
+
+        private void grow() {
+            long[] oldKeys = keys;
+            byte[] oldValues = values;
+            keys = new long[oldKeys.length * 2];
+            values = new byte[oldValues.length * 2];
+            java.util.Arrays.fill(values, NONE);
+            size = 0;
+            for (int i = 0; i < oldKeys.length; i++) if (oldValues[i] != NONE) put(oldKeys[i], oldValues[i]);
+        }
     }
 
     private static final int[][] SIDES = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, 1, 0 },
