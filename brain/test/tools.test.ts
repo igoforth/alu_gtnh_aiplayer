@@ -2051,6 +2051,14 @@ describe('ordering from a network: list_offers, list_orders, order_items', () =>
   })
 })
 
+describe('a task that was started again after a restart', () => {
+  it('says that its result counts only what it did since', () => {
+    const task = { id: 't9', type: 'process', state: 'failed' as const, resumed: true, params: {}, error: { code: 'invalid', message: 'the machine opened no input screen; nothing was moved' }, result: { put: 0 } }
+    assert.match(formatTask(task), /nothing was moved; it was started again after a restart, so this counts only what it did since: what it did before is in the world \(a machine may still hold what it put in\)/)
+    assert.doesNotMatch(formatTask({ ...task, resumed: false }), /started again/)
+  })
+})
+
 describe('trace_network: a cable, pipe or conduit followed along its real joins', () => {
   it('says how large the network is, what it is joined to and where two pieces side by side are not joined; inspect_block names the joined sides of one piece', async ({ s }) => {
     s.game.handlers['world.wiring'] = (p) => ({

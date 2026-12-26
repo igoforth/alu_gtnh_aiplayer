@@ -736,6 +736,7 @@ Task state and the queue are saved with the world save and resume automatically 
   "state":"queued|running|done|failed|canceled",
   "progress":{"done":120,"total":400,"phase":"clearing","note":"layer y=70"},
   "createdAt":…, "startedAt":…, "finishedAt":…,          // epoch ms
+  "resumed":true,                                         // only when it started again from its params (a server restart, the bot offline): result counts from then. Tasks saved over a restart wait 5 s before the first runs
   "result":{…},                                           // the part already done; present also while running, failed or canceled
   "error":{"code":"no_tool","message":"…","detail":{…}}   // when failed
 }

@@ -105,6 +105,8 @@ export interface TaskInfo {
   createdAt?: number
   startedAt?: number
   finishedAt?: number
+  /** The task started again from its arguments (a server restart, the bot offline): its result counts from then. */
+  resumed?: boolean
   /**
    * What has been accomplished so far; also present while running, on failure and on cancel. Known fields:
    * - area tasks (dig / place / clear / fill / flatten): removed, placed, skipped ({reason: count}), skippedExamples
