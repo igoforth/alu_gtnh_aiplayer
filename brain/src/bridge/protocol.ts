@@ -915,6 +915,8 @@ export interface ScreenControl {
   options?: string[]
   /** For a panel: whether it is open now. Once open, its slots appear in slots. */
   open?: boolean
+  /** kind "item": a slot the screen keeps for itself, not one of the container's; what it shows, when anything. */
+  item?: Item
   readOnly?: boolean
   /**
    * Fluid slot: what is in it, how much, and how much it holds; whether a player clicking it with a container can
