@@ -114,7 +114,7 @@ export class SquadStore {
   /** A sign of life, and what it is doing. */
   beat(name: string, doing: Doing, now: number): void {
     this.write(() => {
-      if (this.rows('SELECT 1 FROM member WHERE name = ? AND id <> ?', name, this.id).length > 0) throw new SquadRefused(`another bot of the squad is already called ${name}`)
+      if (this.rows('SELECT 1 FROM member WHERE name = ? AND id <> ?', name, this.id).length > 0) throw new SquadRefused(`another member of the squad is already called ${name}`)
       this.rename(name)
       this.run('UPDATE member SET seen_at = ?, doing = ? WHERE id = ?', now, JSON.stringify(doing), this.id)
     })

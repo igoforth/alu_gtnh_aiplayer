@@ -195,7 +195,7 @@ export const productionPlan: Tool = {
           return {
             content: [
               `Shared "${plan.name}" in chat with everyone online: ${plan.cards} card(s), ${plan.wires} wire(s), ${plan.drawers} drawer(s), ${plan.ghosts} ghost spot(s).`,
-              `Players who run the GTNH Planner client mod see "${ctx.botName} shared the plan [${plan.name}]" and open it with a click; other players see a link to a paper of that name. Nothing shows whether anyone opened it.`,
+              `Humans who run the GTNH Planner client mod see "${ctx.botName} shared the plan [${plan.name}]" and open it with a click; others see a link to a paper of that name. Nothing shows whether anyone opened it.`,
               'The planner works the plan out again from the game\'s own recipes, so its numbers are the planner\'s, not this analysis\'s. A ghost is only a picture at its spot: nothing is built.',
               ...(plan.notes.length > 0 ? ['What may not come through as planned:', ...plan.notes.map(note => `- ${note}`)] : []),
             ].join('\n'), data, keepWhole: true,

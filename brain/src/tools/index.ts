@@ -637,7 +637,7 @@ function findTools(tools: readonly Tool[], view: ModelView, input: unknown): Too
 const BRIDGE_HINTS: Record<string, string> = {
   disconnected: 'The brain is not connected to the game server right now. Nothing in the game can be done until it reconnects.',
   timeout: 'The game server did not answer in time; it may be lagging. Try again later.',
-  offline: 'The bot is not in the game world right now.',
+  offline: 'You are not in the game world right now.',
   denied: 'The server refused this; asking again gives the same answer.',
   not_found: 'Check the name or id.',
   bad_request: 'The arguments were rejected; fix them before trying again.',
@@ -657,7 +657,7 @@ const BRIDGE_HINTS: Record<string, string> = {
  */
 const MESSAGE_HINTS: readonly { code?: string; message: RegExp; hint: string }[] = [
   { code: 'denied', message: /too many chat lines and commands/i, hint: 'You are talking and running commands too fast. Nothing is wrong: wait a few seconds, then do it once more, and say less at a time.' },
-  { code: 'denied', message: /allow list/i, hint: 'Bots are not allowed to use this command on this server. Retrying will not help; ask a player to do it.' },
+  { code: 'denied', message: /allow list/i, hint: 'You are not allowed to use this command on this server. Retrying will not help; ask a human to do it.' },
   { message: /no blueprint named/i, hint: 'list_designs shows the blueprints on the server; a name is the file name without ".schematic".' },
   { code: 'too_large', message: /queue/i, hint: 'Your task queue is full. Wait for queued tasks to finish, or cancel some, before adding more.' },
 ]

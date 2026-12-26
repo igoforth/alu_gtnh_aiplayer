@@ -22,7 +22,7 @@ export function firstPersonTool(renderer: Pick<FirstPersonRenderer, 'render'>): 
       const data = { snapshot, ...FRAME, captureMs, ...renderInfo, totalMs: performance.now() - start, pngBytes: png.length, jpegBytes: jpeg.length }
       return {
         content: `Current first-person block reconstruction, ${FRAME.width}×${FRAME.height}, vertical FOV ${FRAME.fov}°, dimension ${snapshot.dim}, tick ${snapshot.tick}. Eye (${Object.values(snapshot.camera.eye).map(n => n.toFixed(2)).join(', ')}), yaw ${snapshot.camera.yaw.toFixed(1)}°, pitch ${snapshot.camera.pitch.toFixed(1)}°. Unloaded cells: ${snapshot.blocks.unloaded ?? 0}; missing textures shown magenta: ${picture.substitutes.join(', ') || 'none'}. No entities, dynamic tile entities, lighting simulation or scenery beyond the captured box. Non-full blocks (stairs, doors, panes, etc.) use approximate shapes.`,
-        images: [{ label: 'current view from the bot’s eyes (block reconstruction)', mediaType: 'image/jpeg', data: jpeg }],
+        images: [{ label: 'current view from your eyes (block reconstruction)', mediaType: 'image/jpeg', data: jpeg }],
         data,
       }
     },

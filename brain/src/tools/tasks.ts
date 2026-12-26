@@ -253,7 +253,7 @@ export const goHome: Tool = {
 export const runCommand: Tool = {
   name: 'run_command',
   description:
-    'Run one server command as yourself and get what the server replies. An allow list on the game server decides which commands a bot may run. Examples: "sethome base", "home list", "team join <team>" (travel and failures manuals).',
+    'Run one server command as yourself and get what the server replies. An allow list on the game server decides which commands you may run. Examples: "sethome base", "home list", "team join <team>" (travel and failures manuals).',
   inputSchema: obj({ command: must(str('The command line, without the leading "/", e.g. "sethome base".', { maxLength: COMMAND_MAX_CHARS + 1 })) }),
   async run(ctx, i: { command: string }): Promise<ToolResult> {
     const command = i.command.trim().replace(/^\/+\s*/, '')
@@ -264,8 +264,8 @@ export const runCommand: Tool = {
     // the current one)
     const output = await answered(() => sendCommand(ctx, command), refusal({
       denied: (why) => (/allow list/i.test(why)
-        ? `The game server refused "/${command}": it is not on its allow list of commands for bots. Asking again gives the same answer. ` +
-          `The list is in the mod's config (allowedCommands) and cannot be read from here; unless your owner changed it, it holds: ${DEFAULT_ALLOWED_COMMANDS.join(', ')}. A player can run the command, or your owner can add it to the list.`
+        ? `The game server refused "/${command}": it is not on its allow list. Asking again gives the same answer. ` +
+          `The list is in the mod's config (allowedCommands) and cannot be read from here; unless your owner changed it, it holds: ${DEFAULT_ALLOWED_COMMANDS.join(', ')}. A human can run the command, or your owner can add it to the list.`
         : undefined),
     }))
     if ('content' in output) return output

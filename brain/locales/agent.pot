@@ -528,7 +528,11 @@ msgid "Created {{name}} as a new member of the squad and started it."
 msgstr ""
 
 #: src/agent/agent.ts:497
-msgid "Did not wake the model: another bot said this."
+msgid "Did not wake the model: a squad mate said this."
+msgstr ""
+
+#: src/agent/agent.ts:500
+msgid "Did not wake the model: it canceled this task itself (or the owner did)."
 msgstr ""
 
 #: src/agent/agent.ts:499
@@ -555,10 +559,6 @@ msgstr ""
 
 #: src/agent/agent.ts:498
 msgid "Did not wake the model: this is an old message from while the connection was down."
-msgstr ""
-
-#: src/agent/agent.ts:500
-msgid "Did not wake the model: this task was canceled by the bot itself (or by the owner)."
 msgstr ""
 
 #. Keep the placeholders: {{result}}
@@ -691,6 +691,11 @@ msgstr ""
 
 #: src/tools/structures.ts:178
 msgid "How it is built (the machine's own notes; \"any casing\" means that part may replace any casing):"
+msgstr ""
+
+#. Keep the placeholders: {{players}}
+#: src/agent/presence.ts:103
+msgid "Humans are on the server ({{players}})"
 msgstr ""
 
 #: src/agent/agent.ts:1851
@@ -1119,11 +1124,6 @@ msgstr ""
 msgid "Reached the {{max}}-step limit per turn; this turn is cut short. It gets one more step to wrap up (only {{tools}} will run, and the text it writes is for the owner), then the turn ends."
 msgstr ""
 
-#. Keep the placeholders: {{players}}
-#: src/agent/presence.ts:103
-msgid "Real players are on the server ({{players}})"
-msgstr ""
-
 #. Keep the placeholders: {{line}} {{path}}
 #: src/tools/computers.ts:793
 msgid "Replaced the text at line {{line}} of {{path}}."
@@ -1222,7 +1222,7 @@ msgstr ""
 
 #: src/tools/squad.ts:145
 msgid ""
-"Start or stop the other bots of your squad. The game server runs at most 6 of them at a time.\n"
+"Start or stop the members of your squad. The game server runs at most 6 of them at a time.\n"
 "- name: starts a member that exists (roster lists them). It returns as it was: its own memory, todo list and settings.\n"
 "- name, new: true: creates a member that does not exist yet and starts it, with an empty memory. Optional: job (what it mainly does), style (how it speaks), skin (a Minecraft account's name).\n"
 "- name, leave: true: sends a member out. Its body leaves the game in the middle of whatever it is doing and its brain ends; its memory and settings stay for the next start.\n"
@@ -1979,7 +1979,7 @@ msgid "What replaces it, or the text to insert."
 msgstr ""
 
 #: src/agent/prompt.ts:222
-msgid "What the squad shares is the base methods and the manuals; memory, todo lists and conversations are each bot's own. A whisper that only acknowledges or thanks needs no reply. Public chat reaches all of you and the players. Machines, chests and stocks are not reserved by anything: say in chat or by whisper what you are about to occupy and for how long, say when you are done, and stay off what another has said it is using."
+msgid "What the squad shares is the base methods and the manuals; memory, todo lists and conversations are each member's own. A whisper that only acknowledges or thanks needs no reply. Public chat reaches all of you and the humans. Machines, chests and stocks are not reserved by anything: say in chat or by whisper what you are about to occupy and for how long, say when you are done, and stay off what another has said it is using."
 msgstr ""
 
 #: src/agent/events.ts:503
@@ -2092,7 +2092,7 @@ msgid "You are listening to every report on this job: each of its report calls w
 msgstr ""
 
 #: src/agent/prompt.ts:210
-msgid "You are one of a squad of AI players: other bots, each with its own body and mind, work in the same world. The talk line whispers with them, and what they asked or agreed is in what it hands you. The squad shares the base methods and the manuals. When a machine, a chest or a stock of material turns out to be in use by another of them, leave it as it is and say so in what you report."
+msgid "You are one of a squad of AI players: your squad mates, each with its own body and mind, work in the same world. The talk line whispers with them, and what they asked or agreed is in what it hands you. The squad shares the base methods and the manuals. When a machine, a chest or a stock of material turns out to be in use by another of them, leave it as it is and say so in what you report."
 msgstr ""
 
 #: src/agent/prompt.ts:216
@@ -2664,6 +2664,10 @@ msgstr ""
 msgid "still working, left this on the way"
 msgstr ""
 
+#: src/agent/agent.ts:2301
+msgid "stop_routine was called"
+msgstr ""
+
 #: src/agent/agent.ts:1147
 msgid "stopped along with everything else"
 msgstr ""
@@ -2699,10 +2703,6 @@ msgstr ""
 
 #: src/agent/lines.ts:899
 msgid "the body had no task in progress"
-msgstr ""
-
-#: src/agent/agent.ts:2301
-msgid "the bot stopped it with stop_routine"
 msgstr ""
 
 #: src/agent/agent.ts:848
@@ -2930,7 +2930,7 @@ msgstr ""
 
 #. Keep the placeholders: {{bot}} {{minutes}}
 #: src/agent/presence.ts:205
-msgid "{{bot}} went offline by itself: no real players on the server and nothing on its hands for {{minutes}} minutes. It comes back by itself when a real player joins, the owner sends a direct message, or one of its reminders is due."
+msgid "{{bot}} went offline by itself: no humans on the server and nothing on its hands for {{minutes}} minutes. It comes back by itself when a human joins, the owner sends a direct message, or one of its reminders is due."
 msgstr ""
 
 #. Keep the placeholders: {{bus}} {{machine}}
@@ -3187,7 +3187,7 @@ msgstr ""
 
 #. Keep the placeholders: {{player}}
 #: src/agent/events.ts:285
-msgid "{{player}} (another bot)"
+msgid "{{player}} (a squad mate)"
 msgstr ""
 
 #. Keep the placeholders: {{left}} {{player}}
@@ -3207,7 +3207,7 @@ msgstr ""
 
 #. Keep the placeholders: {{message}} {{player}}
 #: src/agent/events.ts:299
-msgid "{{player}}, a bot of your squad, whispers to you: {{message}}"
+msgid "{{player}}, a squad mate, whispers to you: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{prefix}}

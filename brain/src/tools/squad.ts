@@ -143,7 +143,7 @@ async function summonMember(ctx: ToolContext, i: SummonInput): Promise<ToolResul
 export const summon: Tool = {
   name: 'summon',
   description: N_(
-    "Start or stop the other bots of your squad. The game server runs at most 6 of them at a time.\n- name: starts a member that exists (roster lists them). It returns as it was: its own memory, todo list and settings.\n- name, new: true: creates a member that does not exist yet and starts it, with an empty memory. Optional: job (what it mainly does), style (how it speaks), skin (a Minecraft account's name).\n- name, leave: true: sends a member out. Its body leaves the game in the middle of whatever it is doing and its brain ends; its memory and settings stay for the next start.\njob, style and skin given for a member that exists change it from this start on. A member that is out hears no whisper. A start takes a little while; \"Current state\" shows who is in.",
+    "Start or stop the members of your squad. The game server runs at most 6 of them at a time.\n- name: starts a member that exists (roster lists them). It returns as it was: its own memory, todo list and settings.\n- name, new: true: creates a member that does not exist yet and starts it, with an empty memory. Optional: job (what it mainly does), style (how it speaks), skin (a Minecraft account's name).\n- name, leave: true: sends a member out. Its body leaves the game in the middle of whatever it is doing and its brain ends; its memory and settings stay for the next start.\njob, style and skin given for a member that exists change it from this start on. A member that is out hears no whisper. A start takes a little while; \"Current state\" shows who is in.",
   ),
   inputSchema: obj({
     name: must(str(N_("The member's name."))),
@@ -198,7 +198,7 @@ export const roster: Tool = {
 async function whisperToMate(ctx: ToolContext, mate: string, message: string): Promise<ToolResult | string> {
   const text = message.replace(/\r\n?/g, '\n').trim()
   if (text.length === 0) return fail('message is empty')
-  if (text.length > MATE_WHISPER_MAX_CHARS) return fail(`Not sent: the message has ${text.length} characters, and a whisper to a bot of your squad holds at most ${MATE_WHISPER_MAX_CHARS}. Shorten it or send it in parts.`)
+  if (text.length > MATE_WHISPER_MAX_CHARS) return fail(`Not sent: the message has ${text.length} characters, and a whisper to a squad mate holds at most ${MATE_WHISPER_MAX_CHARS}. Shorten it or send it in parts.`)
   let reply: string
   ctx.hooks.commandStart?.()
   try {
@@ -206,7 +206,7 @@ async function whisperToMate(ctx: ToolContext, mate: string, message: string): P
   } catch (e) {
     if (!(e instanceof BridgeError)) throw e
     if (e.code === 'unknown_method') {
-      if (text.length > WHISPER_MAX_CHARS) return fail(`Not sent: the body on the game server is older than long whispers between bots, so this one holds at most ${WHISPER_MAX_CHARS} characters. Shorten it, or send it in parts.`)
+      if (text.length > WHISPER_MAX_CHARS) return fail(`Not sent: the body on the game server is older than long whispers between squad mates, so this one holds at most ${WHISPER_MAX_CHARS} characters. Shorten it, or send it in parts.`)
       return whisper.run(ctx, { player: mate, message: text })
     }
     if (e.code === 'offline' || e.code === 'not_found') return fail(`${mate} did not get it: it is not in the game. A whisper does not wait for it.`)
@@ -222,13 +222,13 @@ async function whisperToMate(ctx: ToolContext, mate: string, message: string): P
 /** The talk line's whisper in a squad: to a player as ever, to a squad-mate in one long piece. */
 const squadWhisper: Tool = {
   name: whisper.name,
-  description: `${whisper.description} To another bot of your squad it can be long (up to ${MATE_WHISPER_MAX_CHARS} characters, line breaks kept) and arrives at once. That bot is another player with its own memory and context: it knows only what you write. It must be in the game to get it.`,
-  inputSchema: obj({ player: must(str('Exact name of the player or the bot.')), message: must(str('What to tell them.')), listen: bool(`${WHISPER_LISTEN} For players only: what a bot says in chat wakes nobody.`) }),
+  description: `${whisper.description} To a squad mate it can be long (up to ${MATE_WHISPER_MAX_CHARS} characters, line breaks kept) and arrives at once. A squad mate is another player with its own memory and context: it knows only what you write. It must be in the game to get it.`,
+  inputSchema: obj({ player: must(str('Exact name of the player.')), message: must(str('What to tell them.')), listen: bool(`${WHISPER_LISTEN} For humans only: what a squad mate says in chat wakes nobody.`) }),
   async run(ctx, i: { player: string; message: string; listen?: boolean }) {
     const mate = ctx.squad?.mate(i.player)
     if (mate === undefined) return whisper.run(ctx, i)
     const res = await whisperToMate(ctx, mate, i.message)
-    return typeof res === 'string' && i.listen === true ? `${res} Not listening for its chat lines: ${mate} is a bot, and what a bot says in chat wakes nobody. Its whispers reach you as before.` : res
+    return typeof res === 'string' && i.listen === true ? `${res} Not listening for its chat lines: ${mate} is a squad mate, and what a squad mate says in chat wakes nobody. Its whispers reach you as before.` : res
   },
 }
 

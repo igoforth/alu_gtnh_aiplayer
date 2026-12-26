@@ -141,7 +141,7 @@ describe('speaking', () => {
     assert.equal(/not allowed|ask a player/i.test(busy.content), false)
     assert.deepEqual(s.spoke, [], 'what was not said does not count as having spoken')
 
-    await fails(s.run('list_homes'), /Bots are not allowed to use this command/, without(/wait a few seconds/))
+    await fails(s.run('list_homes'), /You are not allowed to use this command/, without(/wait a few seconds/))
   })
 
   it("When the one whispered to is offline, the model learns that it wasn't delivered, and it doesn't count as having spoken", async ({ s }) => {
@@ -1791,8 +1791,8 @@ describe('sending server commands (run_command)', () => {
     s.game.handlers['bot.command'] = (p) => {
       throw new BridgeError('denied', `command is not on the bot allow list: ${String(p.command)}`)
     }
-    assert.equal(await fails(s.run('run_command', { command: 'team leave' })), 'The game server refused "/team leave": it is not on its allow list of commands for bots. Asking again gives the same answer. ' +
-        "The list is in the mod's config (allowedCommands) and cannot be read from here; unless your owner changed it, it holds: home, sethome, delhome, homes, spawn, back, tell, msg, w, tpa, tpaccept, team join, chunks claim, chunks unclaim, chunks load, chunks unload, chunks info. A player can run the command, or your owner can add it to the list.")
+    assert.equal(await fails(s.run('run_command', { command: 'team leave' })), 'The game server refused "/team leave": it is not on its allow list. Asking again gives the same answer. ' +
+        "The list is in the mod's config (allowedCommands) and cannot be read from here; unless your owner changed it, it holds: home, sethome, delhome, homes, spawn, back, tell, msg, w, tpa, tpaccept, team join, chunks claim, chunks unclaim, chunks load, chunks unload, chunks info. A human can run the command, or your owner can add it to the list.")
   })
 
   it("Commands that are empty, contain line breaks or are too long aren't sent", async ({ s }) => {

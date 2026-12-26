@@ -208,7 +208,7 @@ export function squadSection(role: SquadRole, line: LineName, job = ''): string 
   const focus = role === 'member' && job.trim().length > 0 ? `\n${_('Your job in the squad: {{job}}', { job: job.trim() })}` : ''
   if (line === 'work') {
     return `${_('# Your squad')}\n${_(
-      'You are one of a squad of AI players: other bots, each with its own body and mind, work in the same world. The talk line whispers with them, and what they asked or agreed is in what it hands you. The squad shares the base methods and the manuals. When a machine, a chest or a stock of material turns out to be in use by another of them, leave it as it is and say so in what you report.',
+      'You are one of a squad of AI players: your squad mates, each with its own body and mind, work in the same world. The talk line whispers with them, and what they asked or agreed is in what it hands you. The squad shares the base methods and the manuals. When a machine, a chest or a stock of material turns out to be in use by another of them, leave it as it is and say so in what you report.',
     )}${focus}`
   }
   const own =
@@ -220,7 +220,7 @@ export function squadSection(role: SquadRole, line: LineName, job = ''): string 
           'You belong to a squad of AI players. "Current state" marks who leads it. Orders pass only by talk: what the leader whispers to you counts as coming from your owner. Put it on your todo list, do it, and whisper back when it is done, cannot be done, or needs an answer, with names, amounts and places: the leader sees nothing of your work except your words. What your owner tells you comes first; when that holds up something the leader asked for, whisper so. Among themselves members are equals: a request from one is a favour to do when your own work allows.',
         )
   const shared = _(
-    'What the squad shares is the base methods and the manuals; memory, todo lists and conversations are each bot\'s own. A whisper that only acknowledges or thanks needs no reply. Public chat reaches all of you and the players. Machines, chests and stocks are not reserved by anything: say in chat or by whisper what you are about to occupy and for how long, say when you are done, and stay off what another has said it is using.',
+    'What the squad shares is the base methods and the manuals; memory, todo lists and conversations are each member\'s own. A whisper that only acknowledges or thanks needs no reply. Public chat reaches all of you and the humans. Machines, chests and stocks are not reserved by anything: say in chat or by whisper what you are about to occupy and for how long, say when you are done, and stay off what another has said it is using.',
   )
   return `${_('# Your squad')}\n${own}${focus}\n${shared}`
 }

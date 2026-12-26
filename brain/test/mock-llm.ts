@@ -465,8 +465,8 @@ export function talkRelay(opts: { whisperTo?: string } = {}): Responder {
       // In both languages the bot can speak
       const fromWorker = /^(?:The work line reports|The work line asks \([^)]*\)|The work line has stopped(?: \([^)]*\))?; it left this|Something went wrong with the work line \([^)]*\)): ([\s\S]*)$/.exec(thing)
         ?? /^干活线(?:汇报：|提问（[^）]*）：|停下来了(?:（[^）]*）)?，它留下的话：|出了状况（[^）]*）：)([\s\S]*)$/.exec(thing)
-      const said = /^(?:\S+(?: \(another bot\))? says|\S+ whispers to you|Your owner says to you directly): ([^\n]*)/.exec(thing)
-        ?? /^(?:\S+(?:（另一个 bot）)? 说：|\S+ 私聊你：|主人直接对你说：)([^\n]*)/.exec(thing)
+      const said = /^(?:\S+(?: \(a squad mate\))? says|\S+ whispers to you|Your owner says to you directly): ([^\n]*)/.exec(thing)
+        ?? /^(?:\S+(?:（队友）)? 说：|\S+ 私聊你：|主人直接对你说：)([^\n]*)/.exec(thing)
       if (fromWorker) {
         if (opts.whisperTo !== undefined) toolCalls.push({ name: 'whisper', input: { player: opts.whisperTo, message: fromWorker[1]! } })
         else toolCalls.push({ name: 'say', input: { text: fromWorker[1]! } })

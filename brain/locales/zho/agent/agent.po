@@ -184,8 +184,11 @@ msgstr "拿不到：{{error}}"
 msgid "Could not get your own status: {{error}}"
 msgstr "拿不到自己的状态：{{error}}"
 
-msgid "Did not wake the model: another bot said this."
-msgstr "没有叫醒模型：这是另一个 bot 说的。"
+msgid "Did not wake the model: a squad mate said this."
+msgstr "没有叫醒模型：这是队友说的。"
+
+msgid "Did not wake the model: it canceled this task itself (or the owner did)."
+msgstr "没有叫醒模型：这是它自己（或主人）取消的任务。"
 
 msgid "Did not wake the model: it is not online right now."
 msgstr "没有叫醒模型：它现在不在线。"
@@ -201,9 +204,6 @@ msgstr "没有叫醒模型：说话的人不在主人名单里。"
 
 msgid "Did not wake the model: this is an old message from while the connection was down."
 msgstr "没有叫醒模型：这是断线期间的旧消息。"
-
-msgid "Did not wake the model: this task was canceled by the bot itself (or by the owner)."
-msgstr "没有叫醒模型：这是它自己（或主人）取消的任务。"
 
 msgid "Done so far: {{result}}"
 msgstr "已完成的部分：{{result}}"
@@ -1060,6 +1060,9 @@ msgstr "站在 {{pos}}"
 msgid "still working, left this on the way"
 msgstr "还在干，中途留下的话"
 
+msgid "stop_routine was called"
+msgstr "用 stop_routine 停的"
+
 msgid "stopped along with everything else"
 msgstr "全部停下的时候一起停的"
 
@@ -1075,14 +1078,14 @@ msgstr "出错停下了"
 msgid "stopped routine {{routine}}"
 msgstr "停掉例程 {{routine}}"
 
+msgid "stopped with stop_routine"
+msgstr "用 stop_routine 停的"
+
 msgid "stopped, and left this"
 msgstr "停下来了，留下的话"
 
 msgid "the body had no task in progress"
 msgstr "身体没有在做的任务"
-
-msgid "the bot stopped it with stop_routine"
-msgstr "它自己用 stop_routine 停的"
 
 msgid "the brain stopped or restarted"
 msgstr "大脑停了或者重启了"
@@ -1276,8 +1279,8 @@ msgstr "{{n}} 秒"
 msgid "{{n}} steps"
 msgstr "{{n}} 步"
 
-msgid "{{player}} (another bot)"
-msgstr "{{player}}（另一个 bot）"
+msgid "{{player}} (a squad mate)"
+msgstr "{{player}}（队友）"
 
 msgid "{{player}} left the server"
 msgstr "{{player}} 离开了服务器"

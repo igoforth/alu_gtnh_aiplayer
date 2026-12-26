@@ -10,7 +10,7 @@ msgstr "、"
 msgid "Automatic presence was turned off"
 msgstr "自动上下线关掉了"
 
-msgid "Real players are on the server ({{players}})"
+msgid "Humans are on the server ({{players}})"
 msgstr "服务器上有真人（{{players}}）"
 
 msgid "Tried to bring {{bot}} online by itself ({{reason}}), but it failed: {{error}}"
@@ -22,7 +22,7 @@ msgstr "想让 {{bot}} 自动下线但没成功：{{error}}"
 msgid "{{bot}} came online by itself: {{reason}}."
 msgstr "{{bot}} 自动上线了：{{reason}}。"
 
-msgid "{{bot}} went offline by itself: no real players on the server and nothing on its hands for {{minutes}} minutes. It comes back by itself when a real player joins, the owner sends a direct message, or one of its reminders is due."
+msgid "{{bot}} went offline by itself: no humans on the server and nothing on its hands for {{minutes}} minutes. It comes back by itself when a human joins, the owner sends a direct message, or one of its reminders is due."
 msgstr "{{bot}} 自动下线了：服务器上没有真人，它手上也没有事，已经 {{minutes}} 分钟。有真人进服、主人直接发来消息、或者它定的提醒到点，它会自己再上来。"
 
 msgid "{{name}} joined the server"

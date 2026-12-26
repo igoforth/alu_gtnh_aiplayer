@@ -282,7 +282,7 @@ const GIVEN_KINDS_SHOWN = 12
 
 /** A speaker or a player who joined, marked when it is another bot. */
 function playerName(player: string, isBot: boolean | undefined): string {
-  return isBot ? _('{{player}} (another bot)', { player }) : player
+  return isBot ? _('{{player}} (a squad mate)', { player }) : player
 }
 
 /** Where the speaker stood and what they pointed at, indented under what they said. */
@@ -296,7 +296,7 @@ export function describeEvent(ev: AgentEvent): string {
     case 'chat':
       return `${_('{{who}} says: {{message}}', { who: playerName(ev.player, ev.isBot), message: ev.message })}${speakerSuffix(ev.player, ev.speaker)}`
     case 'whisper':
-      if (ev.mate) return _('{{player}}, a bot of your squad, whispers to you: {{message}}', { player: ev.from, message: ev.message })
+      if (ev.mate) return _('{{player}}, a squad mate, whispers to you: {{message}}', { player: ev.from, message: ev.message })
       return `${_('{{player}} whispers to you: {{message}}', { player: ev.from, message: ev.message })}${speakerSuffix(ev.from, ev.speaker)}`
     case 'bot_message':
       return _('System message: {{text}}', { text: ev.text })

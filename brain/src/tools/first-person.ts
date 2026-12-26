@@ -57,7 +57,7 @@ export async function firstPersonView(ctx: ToolContext, input: { radius?: number
     if (ctx.signal?.aborted) return fail('First-person observation canceled. No completed picture was returned.')
     if (timeout.aborted) return fail(`First-person observation timed out after ${timeoutMs / 1000} seconds. No completed picture was returned; try again when the local renderer is available.`)
     if (error instanceof BridgeError && /unknown|no such|not found/i.test(error.message)) {
-      return fail(`First-person snapshot was unavailable from the body (${error.code}: ${error.message}). Check that the bot is online and the body includes bot.snapshot; no diagram was substituted.`)
+      return fail(`First-person snapshot was unavailable from the body (${error.code}: ${error.message}). Check that you are online and the body includes bot.snapshot; no diagram was substituted.`)
     }
     return fail(`First-person observation failed: ${error instanceof Error ? error.message : String(error)}. No completed picture was returned.`)
   }

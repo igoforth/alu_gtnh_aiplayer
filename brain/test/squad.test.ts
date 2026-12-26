@@ -70,8 +70,8 @@ describe('a squad: whispers', () => {
     const sent = await lineCalls(alpha.h, 'talk', 'whisper', { player: 'beta', message: 'Make 64 iron plates.\nPut them in the chest at 10,64,10.' }, 'Alpha, plates please')
     assert.deepEqual(sent, { content: 'Whispered to Beta.', isError: false })
     await waitFor('the answer reached the leader', () => requestWith(alpha.h.talk, 'Done: 64 plates') !== undefined)
-    assert.match(requestWith(beta.h.talk, 'Make 64 iron plates')!, /Alpha, a bot of your squad, whispers to you: Make 64 iron plates\.\nPut them in the chest at 10,64,10\./)
-    assert.match(requestWith(alpha.h.talk, 'Done: 64 plates')!, /Beta, a bot of your squad, whispers to you: Done: 64 plates are in the chest at 10,64,10/)
+    assert.match(requestWith(beta.h.talk, 'Make 64 iron plates')!, /Alpha, a squad mate, whispers to you: Make 64 iron plates\.\nPut them in the chest at 10,64,10\./)
+    assert.match(requestWith(alpha.h.talk, 'Done: 64 plates')!, /Beta, a squad mate, whispers to you: Done: 64 plates are in the chest at 10,64,10/)
     // In one piece through the game, not as a player's chat lines
     assert.deepEqual(alpha.h.game.callsOf('bot.tell').map((c) => [c.bot, c.to]), [['Alpha', 'Beta']])
     assert.deepEqual(alpha.h.game.callsOf('bot.command'), [])
@@ -93,7 +93,7 @@ describe('a squad: whispers', () => {
     delete alpha.h.game.handlers['bot.tell']
     await ok(lineCalls(alpha.h, 'talk', 'whisper', { player: 'Beta', message: 'hello' }, 'Alpha, greet Beta'))
     assert.deepEqual(alpha.h.game.callsOf('bot.command').map((c) => c.command), ['tell Beta hello'])
-    await fails(lineCalls(alpha.h, 'talk', 'whisper', { player: 'Beta', message: 'x'.repeat(300) }, 'Alpha, more'), /^Not sent: the body on the game server is older than long whispers between bots/)
+    await fails(lineCalls(alpha.h, 'talk', 'whisper', { player: 'Beta', message: 'x'.repeat(300) }, 'Alpha, more'), /^Not sent: the body on the game server is older than long whispers between squad mates/)
   })
 
   it("a squad-mate's whisper wakes the talk line; a strange bot's does not, and neither does the mate's twenty-first in an hour", async () => {
@@ -279,7 +279,7 @@ describe('a squad: what each sees', () => {
       const own = new Set(LINE_TOOLS[line].map((x) => x.name))
       return reachable(await tools(h, line)).filter((n) => !own.has(n))
     }
-    const whisper = (list: Awaited<ReturnType<typeof tools>>) => list.filter((x) => x.name === 'whisper').map((x) => x.description.includes('bot of your squad'))
+    const whisper = (list: Awaited<ReturnType<typeof tools>>) => list.filter((x) => x.name === 'whisper').map((x) => x.description.includes('To a squad mate it can be long'))
     assert.deepEqual(whisper(await tools(alpha.h, 'talk')), [true])
     assert.deepEqual(await extra(alpha.h, 'talk'), ['summon', 'roster'])
     assert.deepEqual(await extra(alpha.h, 'work'), [])

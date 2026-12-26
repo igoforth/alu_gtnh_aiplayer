@@ -156,13 +156,13 @@ describe('the Chat timeline: old-shape logs', () => {
 
   it('chat that did not wake the model carries why; system messages and comings and goings in a row form one group', () => {
     const { items } = buildTimeline([
-      e('chat', 'sethome x', { who: 'Scout', detail: '没有叫醒模型：这是另一个 bot 说的。' }),
+      e('chat', 'sethome x', { who: 'Scout', detail: '没有叫醒模型：这是队友说的。' }),
       e('event', '系统消息：Welcome'),
       e('event', '系统消息：See what is new'),
       e('event', '任务 t1（goto）开始执行'),
     ])
     assert.deepEqual(kinds(items), ['msg', 'events'])
-    assert.equal(as(items[0], 'msg').note, '没有叫醒模型：这是另一个 bot 说的。')
+    assert.equal(as(items[0], 'msg').note, '没有叫醒模型：这是队友说的。')
     assert.deepEqual(
       as(items[1], 'events').lines.map((l) => [l.system, l.text]),
       [

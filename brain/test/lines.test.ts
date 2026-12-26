@@ -181,8 +181,8 @@ describe('the talk line speaks: the text it writes is only for the owner on the 
     // In the next turn it sees these in the background (without repeating what it said itself)
     await h.settle(chat('Steve', 'Alu who came just now'))
     const background = h.talk.lastUserText(h.talk.requests.length - 1).split('[Recent events')[1]?.split('[Current state]')[0] ?? ''
-    assert.match(background, /Robo \(another bot\) says: Alu hello there/)
-    assert.match(background, /Bob \(another bot\) joined the server[\s\S]*Bob left the server/)
+    assert.match(background, /Robo \(a squad mate\) says: Alu hello there/)
+    assert.match(background, /Bob \(a squad mate\) joined the server[\s\S]*Bob left the server/)
     assert.equal(background.includes('I am here'), false)
   })
 
@@ -1348,7 +1348,7 @@ describe('someone joins', () => {
     assert.match(woken(h)[1]!, /\] Steve joined the server \(30 seconds since they last left the server; they last spoke in chat 70 minutes ago\)\n/)
     // The events in between are visible in the background
     const background = second.split('[Recent events')[1]!.split('[Current state]')[0]!
-    assert.match(background, /Robo \(another bot\) joined the server[\s\S]*Steve left the server[\s\S]*Steve joined the server/)
+    assert.match(background, /Robo \(a squad mate\) joined the server[\s\S]*Steve left the server[\s\S]*Steve joined the server/)
     // Someone else joining isn't affected by Steve
     join(h, 'Alex', clock.now + 1000)
     await askedInAll(h, h.talk, 3)

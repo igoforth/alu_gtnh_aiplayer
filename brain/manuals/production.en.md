@@ -7,7 +7,7 @@ Read this before planning a production line.
 - For loops and byproducts (a gas recycled back into a reactor, creosote from coke ovens): what must be fed in or carried away to keep the line running.
 - Another overclock tier, parallels, coils, or one machine shared by several recipes: change the setting and solve again to compare.
 
-In a squad the saved analyses are in the shared folder: `list` and `read` show every bot's.
+In a squad the saved analyses are in the shared folder: `list` and `read` show every member's.
 
 `planner` is a library function that both lines, helpers and `run_program` can call. What it saves is a static analysis: it places no machines, takes no materials, changes no base methods and starts no body tasks.
 

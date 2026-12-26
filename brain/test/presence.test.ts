@@ -92,7 +92,7 @@ describe('going online and offline automatically', () => {
     assert.deepEqual([s.calls, s.settings.away], [[], false])
     await s.after(0.1)
     assert.deepEqual([s.calls, s.world.online, s.settings.away], [['despawn'], false, true])
-    assert.deepEqual(s.log, ['info: Alu went offline by itself: no real players on the server and nothing on its hands for 5 minutes. It comes back by itself when a real player joins, the owner sends a direct message, or one of its reminders is due.'])
+    assert.deepEqual(s.log, ['info: Alu went offline by itself: no humans on the server and nothing on its hands for 5 minutes. It comes back by itself when a human joins, the owner sends a direct message, or one of its reminders is due.'])
     // Once offline it doesn't go offline again
     await s.after(30)
     assert.deepEqual(s.calls, ['despawn'])
@@ -227,7 +227,7 @@ describe('going online and offline automatically', () => {
     someone.world.players = [{ name: 'Steve' }, { name: 'Alex' }]
     await someone.presence.onReady()
     assert.deepEqual([someone.calls, someone.world.online, someone.settings.away], [['spawn'], true, false])
-    assert.equal(someone.log.at(-1), 'info: Alu came online by itself: Real players are on the server (steve, alex).')
+    assert.equal(someone.log.at(-1), 'info: Alu came online by itself: Humans are on the server (steve, alex).')
   })
 
   it("Time isn't counted while disconnected from the game; when the body refuses to go online or offline the state stays right, the log notes that it failed, and it tries again the next time something happens", async ({ s }) => {

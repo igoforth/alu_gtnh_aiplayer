@@ -66,7 +66,7 @@ describe('a waypoint someone shares', () => {
 
   it("is marked when another bot shared it; the bot's own and ones that are not a place are not heard", () => {
     const other = heard({ kind: 'share', player: 'Beta', uuid: 'u', isBot: true, name: 'Tin', x: 1, y: 2, z: 3, dim: 0 })!
-    assert.equal(describeEvent(other), 'Beta (another bot) says: [shared a map waypoint: "Tin" at (1,2,3) in overworld (dim 0)]')
+    assert.equal(describeEvent(other), 'Beta (a squad mate) says: [shared a map waypoint: "Tin" at (1,2,3) in overworld (dim 0)]')
     assert.equal(heard({ kind: 'share', player: 'alu', uuid: 'u', isBot: true, name: 'Tin', x: 1, y: 2, z: 3, dim: 0 }), undefined)
     assert.equal(heard({ kind: 'share', player: 'Steve', uuid: 'u', isBot: false, name: 'Tin', x: 1, y: 2, dim: 0 }), undefined)
     assert.equal(heard({ kind: 'share', player: 'Steve', uuid: 'u', isBot: false, name: 'Tin', x: 1, y: 2, z: 3 }), undefined)

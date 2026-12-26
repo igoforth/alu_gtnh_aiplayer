@@ -494,10 +494,10 @@ export const TEXT_NOT_SAID_NOTE = N_(
 // The sentence for not_addressed states whether a listen for that player had run out, so notAddressedNote writes it
 const NOT_WOKEN_NOTES: Partial<Record<WakeDecision['reason'], string>> = {
   not_owner: N_('Did not wake the model: the speaker is not on the owner list.'),
-  other_bot: N_('Did not wake the model: another bot said this.'),
+  other_bot: N_('Did not wake the model: a squad mate said this.'),
   stale: N_('Did not wake the model: this is an old message from while the connection was down.'),
   bot_offline: N_('Did not wake the model: it is not online right now.'),
-  self_canceled: N_('Did not wake the model: this task was canceled by the bot itself (or by the owner).'),
+  self_canceled: N_('Did not wake the model: it canceled this task itself (or the owner did).'),
   failure_streak: N_('Did not wake the model: tasks have failed too many times in a row; waiting for someone to step in.'),
 }
 
@@ -2298,7 +2298,7 @@ export class Agent {
         const view = routine.view()
         return view ? describeRoutine(view, this.now()) : undefined
       },
-      stop: () => routine.stop('you stopped it with stop_routine', _('the bot stopped it with stop_routine')),
+      stop: () => routine.stop('you stopped it with stop_routine', _('stop_routine was called')),
     }
   }
 

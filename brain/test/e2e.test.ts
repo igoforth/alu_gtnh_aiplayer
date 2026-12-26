@@ -1207,7 +1207,7 @@ it('end to end: going online and offline automatically is on → with no real pe
   //    by itself after a few seconds
   await s.until('it came online', () => alu().online)
   await s.until('it went offline by itself', () => !alu().online, 15_000)
-  const first = await s.untilLogged('Alu went offline by itself: no real players on the server and nothing on its hands for 0.05 minutes. It comes back by itself when a real player joins, the owner sends a direct message, or one of its reminders is due.')
+  const first = await s.untilLogged('Alu went offline by itself: no humans on the server and nothing on its hands for 0.05 minutes. It comes back by itself when a human joins, the owner sends a direct message, or one of its reminders is due.')
   // It went offline by itself: the owner's choice is still "online", and it wasn't taken for "taken offline by
   // someone"
   assert.deepEqual(saved(), { ...saved(), wantOnline: true, awayIdle: true })

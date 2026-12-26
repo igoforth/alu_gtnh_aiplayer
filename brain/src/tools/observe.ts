@@ -50,7 +50,7 @@ export async function botBlock(ctx: ToolContext): Promise<BlockPos & { dim?: num
   const status = await ctx.bridge.botStatus(ctx.botName)
   if (!status.online) throw new ToolFailure(`${ctx.botName} is offline; it must be brought online first`)
   const p = status.block ?? status.pos
-  if (!p) throw new ToolFailure('the bot status has no position')
+  if (!p) throw new ToolFailure('your status has no position')
   const out: BlockPos & { dim?: number } = { x: Math.floor(p.x), y: Math.floor(p.y), z: Math.floor(p.z) }
   if (status.dim !== undefined) out.dim = status.dim
   return out

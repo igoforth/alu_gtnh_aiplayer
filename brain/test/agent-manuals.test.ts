@@ -132,7 +132,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // This fact is the first item in the talk line's own part
     assert.ok(
       talk.slice(common.length).startsWith(
-        '\n\n# You are the talk line\n- **Your text reaches only the owner**, and is how you answer their direct messages. Players hear you through say (public), whisper (one person) and share_waypoint (a place people save to their map, named as they would look for it). A place meant for one person goes by whisper, with the coordinates. Other bots have no waypoints: whisper them coordinates and dimension. The work line hears you through tell_worker.\n',
+        '\n\n# You are the talk line\n- **Your text reaches only the owner**, and is how you answer their direct messages. Players hear you through say (public), whisper (one person) and share_waypoint (a place people save to their map, named as they would look for it). A place meant for one person goes by whisper, with the coordinates. Squad mates have no waypoints: whisper them coordinates and dimension. The work line hears you through tell_worker.\n',
       ),
     )
     // Not a sentence of the kind "what you write is what you say" is left

@@ -311,7 +311,7 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`)
     h.agent.handleEvent(taskEnded('t3', 'canceled', { type: 'goto' }))
     assert.equal((await ended(h, 'stopped')).ending, 'its task t3 (goto) was canceled by someone else')
     // The three log entries for the owner: how each was stopped, in the bot's language
-    assert.deepEqual(endings(h).map((text) => text.replace(/^Routine r\d \([^)]*\) /, '')), ['stopped: the bot stopped it with stop_routine', 'stopped: the owner stopped it', 'stopped: its task t3 (goto) was canceled by someone else'])
+    assert.deepEqual(endings(h).map((text) => text.replace(/^Routine r\d \([^)]*\) /, '')), ['stopped: stop_routine was called', 'stopped: the owner stopped it', 'stopped: its task t3 (goto) was canceled by someone else'])
     assert.equal(h.game.callsOf('task.start').length, 3)
   })
 

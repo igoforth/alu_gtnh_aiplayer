@@ -139,7 +139,7 @@ describe('wake policy: other events', () => {
     const data = { bot: 'Alu', from: 'Steve', isBot: false, items: [{ id: 'minecraft:iron_ingot', meta: 0, count: 74, name: 'Iron Ingot' }, { id: 'minecraft:stick', meta: 0, count: 2, name: 'Stick' }] }
     const given = (extra: Record<string, unknown> = {}) => fromBridgeEvent({ event: 'bot.given', seq: 1, time: NOW, data: { ...data, ...extra } }, 'Alu', NOW)!
     assert.equal(describeEvent(given()), 'You picked up what Steve dropped: 74× minecraft:iron_ingot "Iron Ingot", 2× minecraft:stick "Stick"')
-    assert.equal(describeEvent(given({ isBot: true, moreKinds: 3 })), 'You picked up what Steve (another bot) dropped: 74× minecraft:iron_ingot "Iron Ingot", 2× minecraft:stick "Stick", and 3 more kinds')
+    assert.equal(describeEvent(given({ isBot: true, moreKinds: 3 })), 'You picked up what Steve (a squad mate) dropped: 74× minecraft:iron_ingot "Iron Ingot", 2× minecraft:stick "Stick", and 3 more kinds')
     assert.equal(decideWake(given(), policy(), state()).reason, 'given')
     assert.equal(decideWake(given(), policy({ owners: ['Steve'] }), state()).wake, true)
     assert.equal(decideWake(given(), policy({ owners: ['Bob'] }), state()).reason, 'background')
