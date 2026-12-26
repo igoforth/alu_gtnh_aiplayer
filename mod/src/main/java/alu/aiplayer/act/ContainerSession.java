@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 import java.util.stream.IntStream;
 
@@ -98,6 +99,8 @@ public final class ContainerSession {
     private boolean explicitFace;
     private int wait;
     private int cursor;
+    /** The bot's own slots a counted deposit has already offered ahead of their turn. */
+    private final Set<Integer> offeredAhead = new HashSet<>();
     private boolean viaScreen;
     private int rejected;
     private boolean takeAll;
@@ -230,6 +233,7 @@ public final class ContainerSession {
         phase = next;
         wait = 0;
         cursor = 0;
+        offeredAhead.clear();
         return Status.WORKING;
     }
 
@@ -440,6 +444,7 @@ public final class ContainerSession {
     private void depositDone() {
         deposit = null;
         cursor = 0;
+        offeredAhead.clear();
         containerFull = rejected > 0;
     }
 
@@ -477,10 +482,14 @@ public final class ContainerSession {
                     return true;
                 }
             }
-            for (int i = 0; i < mine.length; i++) {
+            for (int at = 0; at < mine.length; at++) {
+                if (mine[at] == null || unplaceable.contains(mine[at])) continue;
+                int asked = deposit.wanted(mine[at]);
+                if (asked == 0) continue;
+                // Every pass starts from the first slot, so a stack is taken out of turn simply by choosing it here.
+                int i = asked > 0 ? smallestLike(p, at, k -> !unplaceable.contains(mine[k])) : at;
                 ItemStack stack = mine[i];
-                if (stack == null || unplaceable.contains(stack)) continue;
-                int want = deposit.wanted(stack);
+                int want = i == at ? asked : deposit.wanted(stack);
                 if (want == 0) continue;
                 // A drawer already holding this kind comes first; an unassigned one only when none does.
                 Drawers.Slot target = slots.stream().filter(s -> s.room() > 0 && sameItem(s.prototype(), stack)).findFirst()
@@ -490,6 +499,7 @@ public final class ContainerSession {
                 if (hit == null) {
                     unplaceable.add(stack);
                     rejected++;
+                    if (i != at) at--;
                     continue;
                 }
                 // The click puts in the whole held stack, so the part to keep is set aside first.
@@ -497,6 +507,7 @@ public final class ContainerSession {
                     inventoryFull = true;
                     splitSpaceRequired = true;
                     unplaceable.add(stack);
+                    if (i != at) at--;
                     continue;
                 }
                 ItemStack type = stack.copy();
@@ -795,15 +806,12 @@ public final class ContainerSession {
         }
         if (deposit != null) {
             for (; cursor < mine.size(); cursor++) {
-                Slot s = mine.get(cursor);
+                Slot at = mine.get(cursor);
+                Slot s = depositFrom(p, mine, at);
+                if (s == null) continue;
+                boolean ahead = s != at;
                 ItemStack stack = s.getStack();
-                if (stack == null) continue;
-                int index = ownIndex(p, s);
-                if (index < 0 || index >= Inventories.CARRY_SLOTS) continue;
-                // The bag in the hand does not go into itself.
-                if (opener != null && index == openerSlot) continue;
                 int want = deposit.wanted(stack);
-                if (want == 0) continue;
                 ItemStack type = stack.copy();
                 int offered = want < 0 ? stack.stackSize : Math.min(want, stack.stackSize);
                 // Counted across the whole inventory: some screens answer a shift-click by shuffling the stack
@@ -815,6 +823,7 @@ public final class ContainerSession {
                     // the old setting. No attempted input, or no space for one: leave the controls alone.
                     if (targets.stream().noneMatch(target -> hasStackSpace(target, stack))) {
                         rejected++;
+                        if (ahead) cursor--;
                         continue;
                     }
                     if (!c.canInteractWith(p) || p.inventory.getItemStack() != null || !beforeScreenDeposit.test(c)) {
@@ -832,7 +841,7 @@ public final class ContainerSession {
                 } else c.slotClick(s.slotNumber, 0, 1, p);
                 c.detectAndSendChanges();
                 put(type, before - Inventories.count(p, exact(type)), offered);
-                cursor++;
+                if (!ahead) cursor++;
                 return true;
             }
             depositDone();
@@ -917,22 +926,73 @@ public final class ContainerSession {
         }
     }
 
+    /**
+     * Which of the bot's stacks a counted deposit takes from when it comes to the one in slot {@code at}: the smallest
+     * stack of that item still open to it, as a player uses up the odd stack before breaking a full one. {@code at}
+     * itself when none is smaller.
+     */
+    private static int smallestLike(EntityPlayerMP p, int at, IntPredicate open) {
+        ItemStack[] inv = p.inventory.mainInventory;
+        int best = at;
+        for (int i = 0; i < inv.length && i < Inventories.CARRY_SLOTS; i++) {
+            if (i == at || inv[i] == null || !open.test(i) || !sameItem(inv[i], inv[at])) continue;
+            if (inv[i].stackSize < inv[best].stackSize) best = i;
+        }
+        return best;
+    }
+
+    /** The slot a counted deposit takes from at {@code at}; a slot taken ahead of its turn is marked, and skipped later. */
+    private int takeFrom(EntityPlayerMP p, int at, IntPredicate open) {
+        int from = smallestLike(p, at, i -> !offeredAhead.contains(i) && open.test(i));
+        if (from != at) offeredAhead.add(from);
+        return from;
+    }
+
+    /**
+     * The own slot a deposit takes from when its turn comes to {@code at}; null to pass over it: empty, kept, already
+     * offered ahead of its turn, or holding the item that opened this screen (a bag does not go into itself, nor a
+     * wireless terminal into its own network).
+     */
+    private Slot depositFrom(EntityPlayerMP p, List<Slot> mine, Slot at) {
+        int index = ownIndex(p, at);
+        if (index < 0 || index >= Inventories.CARRY_SLOTS || offeredAhead.contains(index)) return null;
+        if (opener != null && index == openerSlot) return null;
+        int asked = deposit.wanted(at.getStack());
+        if (asked <= 0) return asked == 0 ? null : at;
+        int from = smallestLike(p, index, i -> !offeredAhead.contains(i) && (opener == null || i != openerSlot));
+        Slot slot = from == index ? at : slotOf(p, mine, from);
+        if (slot == null) return at;
+        if (slot != at) offeredAhead.add(from);
+        return slot;
+    }
+
+    private static Slot slotOf(EntityPlayerMP p, List<Slot> mine, int index) {
+        for (Slot s : mine) if (ownIndex(p, s) == index) return s;
+        return null;
+    }
+
+    /**
+     * Sets {@code count} items of the stack in a slot aside: onto the bot's other stacks of that item first, and
+     * into an empty slot for what those do not take.
+     */
     private static boolean splitOff(EntityPlayerMP p, int invSlot, int count) {
         if (p.inventory.getItemStack() != null) return false;
         Container c = p.openContainer;
-        Slot source = null, spare = null;
+        Slot source = null;
+        List<Slot> others = new ArrayList<>();
         for (Object o : c.inventorySlots) {
             Slot s = (Slot) o;
             if (s.inventory != p.inventory || s.getSlotIndex() >= Inventories.CARRY_SLOTS) continue;
             if (s.getSlotIndex() == invSlot) source = s;
-            else if (s.getStack() == null) spare = s;
+            else others.add(s);
         }
-        if (source == null || spare == null || source.getStack() == null) return false;
+        if (source == null || source.getStack() == null) return false;
+        int had = source.getStack().stackSize;
         c.slotClick(source.slotNumber, 0, 0, p);
-        placeCount(p, c, Collections.singletonList(spare), count);
+        placeCount(p, c, others, count);
         if (p.inventory.getItemStack() != null) c.slotClick(source.slotNumber, 0, 0, p);
         c.detectAndSendChanges();
-        return spare.getStack() != null && spare.getStack().stackSize == count;
+        return source.getStack() != null && source.getStack().stackSize == had - count;
     }
 
     private int matchingFilter(ItemStack stack) {
@@ -976,15 +1036,12 @@ public final class ContainerSession {
         if (p.inventory.getItemStack() != null) return stop(CURSOR_TAKEN);
         if (deposit != null) {
             for (; cursor < mine.size(); cursor++) {
-                Slot s = mine.get(cursor);
+                Slot at = mine.get(cursor);
+                Slot s = depositFrom(p, mine, at);
+                if (s == null) continue;
+                boolean ahead = s != at;
                 ItemStack stack = s.getStack();
-                if (stack == null) continue;
-                int index = ownIndex(p, s);
-                if (index < 0) continue;
-                // The wireless terminal in the hand does not go into its own network.
-                if (opener != null && index == openerSlot) continue;
                 int want = deposit.wanted(stack);
-                if (want == 0) continue;
                 ItemStack type = stack.copy();
                 int offered = want < 0 ? stack.stackSize : Math.min(want, stack.stackSize);
                 int before = Inventories.count(p, exact(type));
@@ -1014,7 +1071,7 @@ public final class ContainerSession {
                 }
                 c.detectAndSendChanges();
                 put(type, before - Inventories.count(p, exact(type)), offered);
-                cursor++;
+                if (!ahead) cursor++;
                 return true;
             }
             depositDone();
@@ -1080,20 +1137,22 @@ public final class ContainerSession {
         ItemStack[] mine = p.inventory.mainInventory;
         if (deposit != null) {
             for (; cursor < mine.length; cursor++) {
-                ItemStack stack = mine[cursor];
-                if (stack == null) continue;
-                int want = deposit.wanted(stack);
-                if (want == 0) continue;
+                if (mine[cursor] == null || offeredAhead.contains(cursor)) continue;
+                int asked = deposit.wanted(mine[cursor]);
+                if (asked == 0) continue;
+                int from = asked > 0 ? takeFrom(p, cursor, i -> true) : cursor;
+                ItemStack stack = mine[from];
+                int want = from == cursor ? asked : deposit.wanted(stack);
                 if (want < 0 || want > stack.stackSize) want = stack.stackSize;
                 ItemStack type = stack.copy();
                 int put = insert(inv, stack, want);
-                if (stack.stackSize <= 0) mine[cursor] = null;
+                if (stack.stackSize <= 0) mine[from] = null;
                 put(type, put, want);
                 if (put > 0) {
                     inv.markDirty();
                     p.inventory.markDirty();
                 }
-                cursor++;
+                if (from == cursor) cursor++;
                 return true;
             }
             depositDone();
