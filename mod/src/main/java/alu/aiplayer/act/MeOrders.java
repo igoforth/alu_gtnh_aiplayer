@@ -93,6 +93,11 @@ public final class MeOrders {
         public Session order(Bot bot, Ask ask) {
             return new Ae2.Order(bot, te.xCoord, te.yCoord, te.zCoord, side, ask);
         }
+
+        @Override
+        public Session cancel(Bot bot, JsonObject which) {
+            return new Ae2.Cancel(bot, te.xCoord, te.yCoord, te.zCoord, side, which);
+        }
     }
 
     /** Everything that names Applied Energistics 2. Loaded only when the mod is. */
@@ -109,7 +114,12 @@ public final class MeOrders {
             appeng.api.networking.IGrid grid = grid(te, side);
             if (grid == null) return null;
             appeng.api.networking.storage.IStorageGrid storage = grid.getCache(appeng.api.networking.storage.IStorageGrid.class);
-            return offers(storage.getItemInventory());
+            List<OrderDesk.Offer> out = offers(storage.getItemInventory());
+            for (appeng.api.storage.data.IAEFluidStack f : storage.getFluidInventory().getStorageList()) {
+                if (f == null || f.getFluid() == null || (f.getStackSize() <= 0 && !f.isCraftable())) continue;
+                out.add(new OrderDesk.Offer(null, f.getFluid().getName(), f.getDisplayName(), Math.max(0, f.getStackSize()), f.isCraftable()));
+            }
+            return out;
         }
 
         private static List<OrderDesk.Offer> offers(appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> monitor) {
@@ -120,7 +130,7 @@ public final class MeOrders {
                 ItemStack one = s.getItemStack();
                 if (one == null || one.getItem() == null) continue;
                 one.stackSize = 1;
-                out.add(new OrderDesk.Offer(one, Math.max(0, s.getStackSize()), s.isCraftable()));
+                out.add(new OrderDesk.Offer(one, null, null, Math.max(0, s.getStackSize()), s.isCraftable()));
             }
             return out;
         }
@@ -130,6 +140,9 @@ public final class MeOrders {
             if (s instanceof appeng.api.storage.data.IAEItemStack item) {
                 ItemStack one = item.getItemStack();
                 if (one != null && one.getItem() != null) return OrderDesk.describe(one, count, null);
+            }
+            if (s instanceof appeng.api.storage.data.IAEFluidStack fluid && fluid.getFluid() != null) {
+                return OrderDesk.fluid(fluid.getFluid().getName(), s.getDisplayName(), count, null);
             }
             return J.obj("name", s.getDisplayName(), "count", count, "notAnItem", true);
         }
@@ -154,38 +167,40 @@ public final class MeOrders {
             return J.obj("tracked", true, "cpus", cpus);
         }
 
-        /** One order at a terminal. */
-        static final class Order extends OrderDesk.Session {
+        /** One visit to a terminal: opens it, then does what the visit is for on the screens that follow. */
+        abstract static class Visit extends OrderDesk.Session {
 
             private static final int OPEN_WAIT = 6;
-            private static final int STEP = 3;
-            /** How long the network may take to work a plan out: big ones take many ticks. */
-            private static final int QUOTE_WAIT = 20 * 60;
+            static final int STEP = 3;
 
-            private final Bot bot;
-            private final int x, y, z, side;
-            private final OrderDesk.Ask ask;
-            private int phase;
-            private int wait;
-            private String cpuName;
+            final Bot bot;
+            final int x, y, z, side;
+            /** 0 and 1 are the opening; what follows is the visit's own. */
+            int phase;
+            int wait;
 
-            Order(Bot bot, int x, int y, int z, int side, OrderDesk.Ask ask) {
+            Visit(Bot bot, int x, int y, int z, int side) {
                 this.bot = bot;
                 this.x = x;
                 this.y = y;
                 this.z = z;
                 this.side = side;
-                this.ask = ask;
             }
 
-            private boolean next(int to) {
+            /** Why the visit cannot be made as asked, before anything is clicked; null when it can. */
+            abstract String refusal();
+
+            /** One tick at the open terminal, from phase 2 on. */
+            abstract boolean at(EntityPlayerMP p, Container c) throws Exception;
+
+            final boolean next(int to) {
                 phase = to;
                 wait = 0;
                 return true;
             }
 
             /** Fails after closing whatever of the terminal is open. */
-            private boolean end(String code, String message) {
+            final boolean end(String code, String message) {
                 abort();
                 return fail(code, message);
             }
@@ -200,22 +215,11 @@ public final class MeOrders {
             @Override
             public boolean tick() {
                 try {
-                    return step(bot.player());
-                } catch (Throwable t) {
-                    AiPlayerMod.LOG.warn("Ordering at an ME terminal failed", t);
-                    return end("invalid", "the ME terminal could not be used: " + t);
-                }
-            }
-
-            private boolean step(EntityPlayerMP p) throws Exception {
-                Container c = p.openContainer;
-                switch (phase) {
-                    case 0: {
-                        if (ask.choices() != null) {
-                            for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : ask.choices().entrySet()) {
-                                if (!"cpu".equals(e.getKey())) return fail("invalid", "an ME terminal has no choice named " + e.getKey() + "; its one choice is cpu, the name of a crafting CPU");
-                            }
-                        }
+                    EntityPlayerMP p = bot.player();
+                    Container c = p.openContainer;
+                    if (phase == 0) {
+                        String refusal = refusal();
+                        if (refusal != null) return fail("invalid", refusal);
                         if (!Reach.canReach(p, x, y, z) || !Drawers.inFront(p, x, y, z, side)) return fail("out_of_reach", "the terminal's face cannot be reached from here");
                         if (c != p.inventoryContainer) bot.conn().closeWindow();
                         float[] at = ContainerSession.middleOf(side);
@@ -223,33 +227,157 @@ public final class MeOrders {
                         ContainerSession.clickEmptyHanded(bot, x, y, z, side, at[0], at[1], at[2]);
                         return next(1);
                     }
-                    case 1:
+                    if (phase == 1) {
                         if (bot.clickWasRefused(x, y, z)) return fail("denied", "the click on the terminal was refused here");
-                        if (c instanceof appeng.container.implementations.ContainerMEMonitorable) return next(2);
+                        if (c instanceof appeng.container.implementations.ContainerMEMonitorable m) {
+                            if (!MeNetworks.screenOnline(m)) return end("denied", "the ME terminal is dark: its network has no power or no channel for it; nothing was done");
+                            return next(2);
+                        }
                         if (++wait >= OPEN_WAIT) return end("denied", "the ME terminal did not open: its network's security does not let this player use it");
                         return true;
+                    }
+                    return at(p, c);
+                } catch (Throwable t) {
+                    AiPlayerMod.LOG.warn("A visit to an ME terminal failed", t);
+                    return end("invalid", "the ME terminal could not be used: " + t);
+                }
+            }
+        }
+
+        /** Takes back the job one crafting CPU is working on, at the terminal's crafting status screen. */
+        static final class Cancel extends Visit {
+
+            private final String cpu;
+
+            Cancel(Bot bot, int x, int y, int z, int side, JsonObject which) {
+                super(bot, x, y, z, side);
+                cpu = which == null ? null : J.str(which, "cpu", null);
+            }
+
+            @Override
+            String refusal() {
+                return cpu == null || cpu.trim().isEmpty() ? "an ME network's order is named by the crafting CPU working on it: give cpu" : null;
+            }
+
+            @Override
+            boolean at(EntityPlayerMP p, Container c) throws Exception {
+                switch (phase) {
+                    case 2: {
+                        if (++wait < STEP) return true;
+                        if (!(c instanceof appeng.container.implementations.ContainerMEMonitorable)) return end("denied", "the ME terminal closed while it was being used");
+                        new appeng.core.sync.packets.PacketSwitchGuis(appeng.core.sync.GuiBridge.GUI_CRAFTING_STATUS).serverPacketData(null, null, p);
+                        if (!(p.openContainer instanceof appeng.container.implementations.ContainerCraftingStatus)) {
+                            return end("denied", "the crafting status screen did not open: the network's security does not let this player craft");
+                        }
+                        return next(3);
+                    }
+                    case 3: {
+                        if (!(c instanceof appeng.container.implementations.ContainerCraftingStatus status)) return end("denied", "the crafting status screen closed while it was being used");
+                        // The list of CPUs is filled in as the screen is kept up to date.
+                        status.detectAndSendChanges();
+                        if (++wait < STEP) return true;
+                        appeng.container.implementations.CraftingCPUStatus chosen = null;
+                        List<String> names = new ArrayList<>();
+                        for (appeng.container.implementations.CraftingCPUStatus s : status.getCPUs()) {
+                            names.add(s.getName());
+                            if (cpu.trim().equalsIgnoreCase(s.getName())) chosen = s;
+                        }
+                        if (chosen == null) return end("invalid", "the network has no crafting CPU named " + cpu.trim() + "; it has: " + String.join(", ", names));
+                        result.addProperty("cpu", chosen.getName());
+                        result.addProperty("cancelled", false);
+                        if (!chosen.isBusy()) return end("invalid", "the crafting CPU " + chosen.getName() + " is working on nothing; nothing was changed");
+                        appeng.api.storage.data.IAEStack<?> making = chosen.getCrafting();
+                        if (making != null) result.add("was", thing(making, making.getStackSize()));
+                        result.addProperty("remaining", chosen.getRemainingItems());
+                        new appeng.core.sync.packets.PacketValueConfig("CPUTable.Cpu.Set", Integer.toString(chosen.getSerial())).serverPacketData(null, null, p);
+                        return next(4);
+                    }
+                    case 4: {
+                        if (!(c instanceof appeng.container.implementations.ContainerCraftingStatus status)) return end("denied", "the crafting status screen closed while it was being used");
+                        status.detectAndSendChanges();
+                        if (++wait < STEP) return true;
+                        new appeng.core.sync.packets.PacketValueConfig("TileCrafting.Cancel", "Cancel").serverPacketData(null, null, p);
+                        return next(5);
+                    }
+                    case 5: {
+                        if (c instanceof appeng.container.implementations.ContainerCraftingStatus status) {
+                            status.detectAndSendChanges();
+                            if (++wait < STEP) return true;
+                            for (appeng.container.implementations.CraftingCPUStatus s : status.getCPUs()) {
+                                if (result.get("cpu").getAsString().equals(s.getName()) && s.isBusy()) {
+                                    return end("denied", "the crafting CPU " + s.getName() + " is still working: the network did not take the job back");
+                                }
+                            }
+                        }
+                        result.addProperty("cancelled", true);
+                        abort();
+                        return false;
+                    }
+                    default:
+                        abort();
+                        return false;
+                }
+            }
+        }
+
+        /** One order at a terminal. */
+        static final class Order extends Visit {
+
+            /** How long the network may take to work a plan out: big ones take many ticks. */
+            private static final int QUOTE_WAIT = 20 * 60;
+
+            private final OrderDesk.Ask ask;
+            private String cpuName;
+
+            Order(Bot bot, int x, int y, int z, int side, OrderDesk.Ask ask) {
+                super(bot, x, y, z, side);
+                this.ask = ask;
+            }
+
+            @Override
+            String refusal() {
+                if (ask.choices() != null) {
+                    for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : ask.choices().entrySet()) {
+                        if (!"cpu".equals(e.getKey())) return "an ME terminal has no choice named " + e.getKey() + "; its one choice is cpu, the name of a crafting CPU";
+                    }
+                }
+                return null;
+            }
+
+            @Override
+            boolean at(EntityPlayerMP p, Container c) throws Exception {
+                switch (phase) {
                     case 2: {
                         if (++wait < STEP) return true;
                         if (!(c instanceof appeng.container.implementations.ContainerMEMonitorable m)) return end("denied", "the ME terminal closed while it was being used");
                         if (!MeNetworks.screenOnline(m)) return end("denied", "the ME terminal is dark: its network has no power or no channel for it; nothing was ordered");
                         Object target = m.getTarget();
                         if (!(target instanceof appeng.api.storage.ITerminalHost host)) return end("invalid", "that terminal shows no list to order from");
-                        appeng.api.storage.data.IAEItemStack entry = null;
+                        appeng.api.storage.data.IAEStack<?> entry = null;
                         long stock = 0;
                         boolean listed = false;
-                        for (appeng.api.storage.data.IAEItemStack s : host.getItemInventory().getStorageList()) {
-                            if (s == null || !ask.item().matches(s.getItemStack())) continue;
-                            listed = true;
-                            stock += Math.max(0, s.getStackSize());
-                            // Of several that match, the plain one before those that carry data of their own.
-                            if (s.isCraftable() && (entry == null || !s.getItemStack().hasTagCompound())) entry = s;
+                        if (ask.fluid() != null) {
+                            for (appeng.api.storage.data.IAEFluidStack f : host.getFluidInventory().getStorageList()) {
+                                if (f == null || f.getFluid() == null || !ask.fluid().equalsIgnoreCase(f.getFluid().getName())) continue;
+                                listed = true;
+                                stock += Math.max(0, f.getStackSize());
+                                if (f.isCraftable()) entry = f;
+                            }
+                        } else {
+                            for (appeng.api.storage.data.IAEItemStack i : host.getItemInventory().getStorageList()) {
+                                if (i == null || !ask.item().matches(i.getItemStack())) continue;
+                                listed = true;
+                                stock += Math.max(0, i.getStackSize());
+                                // Of several that match, the plain one before those that carry data of their own.
+                                if (i.isCraftable() && (entry == null || !i.getItemStack().hasTagCompound())) entry = i;
+                            }
                         }
                         if (entry == null) {
                             return end("not_craftable", listed
-                                ? "the network has " + stock + " of " + ask.item().label() + " and no pattern to make more; nothing was ordered"
-                                : "the network neither has nor can make " + ask.item().label() + "; nothing was ordered");
+                                ? "the network has " + stock + " of " + ask.label() + " and no pattern to make more; nothing was ordered"
+                                : "the network neither has nor can make " + ask.label() + "; nothing was ordered");
                         }
-                        result.add("item", OrderDesk.describe(entry.getItemStack(), ask.count(), null));
+                        result.add("item", thing(entry, ask.count()));
                         result.addProperty("inStock", stock);
                         // A client names the entry under its cursor, then says how it clicked.
                         m.setTargetStack(entry.copy());
@@ -271,7 +399,7 @@ public final class MeOrders {
                     case 4: {
                         if (!(c instanceof appeng.container.implementations.ContainerCraftConfirm confirm)) return end("denied", "the terminal closed while the network worked the plan out");
                         confirm.detectAndSendChanges();
-                        if (!confirm.isValidContainer()) return end("invalid", "the network could not work a plan out for " + ask.item().label());
+                        if (!confirm.isValidContainer()) return end("invalid", "the network could not work a plan out for " + ask.label());
                         appeng.api.networking.crafting.ICraftingJob<?> job = Reflect.field(confirm, "result");
                         if (job == null) {
                             if (++wait > QUOTE_WAIT) return end("timeout", "the network was still working the plan out after " + QUOTE_WAIT / 20 + " seconds; nothing was ordered");
@@ -332,7 +460,7 @@ public final class MeOrders {
             private boolean decide(EntityPlayerMP p, appeng.container.implementations.ContainerCraftConfirm confirm, appeng.api.networking.crafting.ICraftingJob<?> job) throws Exception {
                 result.add("quote", quote(confirm, job));
                 result.addProperty("placed", false);
-                if (job.isSimulation()) return end("missing_ingredients", "the network lacks ingredients for " + ask.count() + " of " + ask.item().label() + " (quote.missing); nothing was ordered");
+                if (job.isSimulation()) return end("missing_ingredients", "the network lacks ingredients for " + ask.count() + " of " + ask.label() + " (quote.missing); nothing was ordered");
                 if (ask.quoteOnly()) return next(6);
                 List<appeng.container.implementations.CraftingCPUStatus> cpus = confirm.cpuTable.getCPUs();
                 String wanted = ask.choices() == null ? null : J.str(ask.choices(), "cpu", null);

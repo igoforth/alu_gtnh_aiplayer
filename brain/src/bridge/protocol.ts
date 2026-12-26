@@ -346,9 +346,10 @@ export interface WiringNetwork {
   unloadedNotListed?: number
 }
 
-/** One thing in an order's quote, or made by a crafting CPU; without id when it is not an item (a fluid, essentia). */
+/** One thing in an order's quote, or made by a crafting CPU: an item (id), a fluid (fluid; count in millibuckets), or neither (essentia). */
 export interface OrderThing {
   id?: string
+  fluid?: string
   meta?: number
   name?: string
   count: number
@@ -371,7 +372,8 @@ export interface OrderOffers {
   kind: string
   /** How many kinds match. */
   total: number
-  offers: (Item & { count: number; craftable: boolean })[]
+  /** Items as items are written; a fluid as {fluid, name, count} with count in millibuckets. */
+  offers: (OrderThing & { craftable: boolean })[]
   /** How many kinds come after this page. */
   more?: number
   arrives: OrderArrival

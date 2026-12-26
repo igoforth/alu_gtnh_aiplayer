@@ -453,7 +453,8 @@ export function arrivalText(a: OrderArrival | undefined): string {
   return into.length > 1 ? `into one of the inventories touching the pipe: ${into.join(', ')}` : `into the inventory at ${into[0] ?? at}`
 }
 
-export const orderThing = (t: { id?: string; meta?: number; name?: string; count?: number }): string => {
+export const orderThing = (t: { id?: string; fluid?: string; meta?: number; name?: string; count?: number }): string => {
+  if (typeof t.fluid === 'string') return `${t.count ?? 0} mB of ${t.name ?? t.fluid} (fluid ${t.fluid})`
   if (typeof t.id !== 'string') return `${t.count ?? 0}× ${t.name ?? 'something that is not an item'}`
   const m: MergedItem = { id: t.id, meta: t.meta ?? 0, count: t.count ?? 0 }
   if (typeof t.name === 'string') m.name = t.name
@@ -498,8 +499,18 @@ export function orderResultLines(r: Record<string, unknown>): string[] | undefin
   return lines
 }
 
+/** The result of taking an order back, laid out. */
+export function cancelResultLines(r: Record<string, unknown>): string[] | undefined {
+  if (typeof r.cpu !== 'string') return undefined
+  const was = r.was as { id?: string; meta?: number; name?: string; count?: number } | undefined
+  const what = was ? orderThing(was) : 'its job'
+  const left = typeof r.remaining === 'number' ? ` (${r.remaining} items were left to make)` : ''
+  return [r.cancelled === true ? `STOPPED ${what} on crafting CPU ${r.cpu}${left}; what it had made stays in the network` : `NOT STOPPED: ${what} on crafting CPU ${r.cpu}`]
+}
+
 const RESULT_LAYOUTS: Record<string, Layout> = {
   order: (r) => orderResultLines(r),
+  cancel_order: (r) => cancelResultLines(r),
   blueprint: (r) => (isFilled(r) ? blueprintResultLines(r) : undefined),
   collect: (r) => (isFilled(r) ? collectResultLines(r) : undefined),
   craft: (r) => (isRecord(r.item) ? craftResultLines(r) : undefined),

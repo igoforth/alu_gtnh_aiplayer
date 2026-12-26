@@ -76,7 +76,7 @@ import type { FoundBy, RosterEntry } from './roster.ts'
 import { repair, validate } from './schema.ts'
 import type { Schema } from './schema.ts'
 import { listContainers, listDrawers, listStock } from './storage.ts'
-import { listOffers, listOrders, orderItems } from './orders.ts'
+import { cancelOrder, listOffers, listOrders, orderItems } from './orders.ts'
 import { listEntities } from './entities.ts'
 import {
   cancelTask,
@@ -162,6 +162,7 @@ export const WORK_TOOLS: readonly Tool[] = [
   depositItems,
   withdrawItems,
   orderItems,
+  cancelOrder,
   collectItems,
   giveItems,
   useItem,
