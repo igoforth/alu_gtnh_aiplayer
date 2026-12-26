@@ -23,6 +23,7 @@
 - `find_uses {id,meta}` 分开列“物品被当原料的用途”和“它作为机器 / NEI catalyst 能做的配方”。后者在 data.performedBy，不混进原料用途的 total/ways；给返回的 way、contains、page 看商品或产物。
 - 自动售货机商品也能从 find_recipes 查，或从机器物品 `gregtech:gt.blockmachines/2741` 的 find_uses 查。Server trade rules 来自运行服的原生交易表：currency 是货币种类/面值，inputs 是消耗物品，nonConsumedItems 是保留的要求，requirements 是解锁规则，cooldownSeconds 是现实时间秒，maxTrades:-1 是没有总次数上限。这是静态规则；当前玩家资格、余额和剩余冷却只在实际界面里看得到。
 - 铜矿石交易不等于直接卖铜锭；用准确 id/meta 查商品。交易 # 编号用于查资料，不交给 process_items；兑换需要售货机自己的交易界面。
+- 在售货机买东西：对它 open_screen。放进它输入格的硬币进钱包（coinAmount_… 是各种硬币的余额；walletMode 选个人还是队伍）。用 use_control 设 search 缩小交易列表；把 trade 设成某一行的编号；按 buy。再看一次：lastBuy 说成没成，货在机器的输出格里。
 
 # 基地的做法
 全队共用的、这座基地的记录（提示词里每一轮列着其中一部分；base_methods 看全部）。set_base_method 记一条、改一条（同一个键再记一次）、删一条（remove 给它的键）。有这几种：

@@ -920,6 +920,8 @@ export interface ScreenControl {
   value?: unknown
   /** For a choice: the options available. */
   options?: string[]
+  /** For a choice: how many more options there are than are listed. */
+  more?: number
   /** For a panel: whether it is open now. Once open, its slots appear in slots. */
   open?: boolean
   /** kind "item": a slot the screen keeps for itself, not one of the container's; what it shows, when anything. */

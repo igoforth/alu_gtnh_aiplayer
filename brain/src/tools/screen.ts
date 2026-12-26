@@ -64,7 +64,7 @@ function controlLine(c: ScreenControl): string {
     case 'item':
       return `- ${c.key} [slot the screen keeps for itself]: ${c.item ? `shows ${formatItem({ id: c.item.id, meta: c.item.meta ?? 0, count: c.item.count, ...(c.item.name ? { name: c.item.name } : {}) })}` : 'empty'}; use_control clicks it with what your cursor holds (click_slot on one of your own slots picks an item up first)`
     case 'choice':
-      return `- ${c.key} [choice${fixed}]: ${shown(c.value)}${c.options && c.options.length > 0 ? ` of ${c.options.join(', ')}` : ''}`
+      return `- ${c.key} [choice${fixed}]: ${shown(c.value)}${c.options && c.options.length > 0 ? ` of ${c.options.join(', ')}` : ''}${typeof c.more === 'number' && c.more > 0 ? `, … and ${c.more} more not listed` : ''}${c.label ? ` (${c.label})` : ''}`
     case 'text':
       // Display-only text is often a number the GUI turned into text (how far GregTech's current round is:
       // 0.11333333333333333, and when idle 0/0 is NaN)
