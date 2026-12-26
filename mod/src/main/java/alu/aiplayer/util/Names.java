@@ -55,6 +55,14 @@ public final class Names {
         if (stack.isItemStackDamageable()) {
             J.put(o, "rawDamage", stack.getItemDamage(), "maxDamage", stack.getMaxDamage());
         }
+        // A GregTech tool counts its wear in its own tag: the fraction alone rounds a nearly worn tool to 0.
+        try {
+            if (stack.hasTagCompound() && stack.getTagCompound().hasKey("GT.ToolStats", 10)) {
+                net.minecraft.nbt.NBTTagCompound stats = stack.getTagCompound().getCompoundTag("GT.ToolStats");
+                long max = stats.getLong("MaxDamage");
+                if (max > 0) J.put(o, "wearUsed", stats.getLong("Damage"), "wearMax", max);
+            }
+        } catch (Throwable ignored) {}
         // Fluid cells keep their contents in NBT, not in their display name or meta. Ask the item's own
         // interface on a copy: a named "Large Fluid Cell" is not necessarily empty.
         try {

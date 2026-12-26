@@ -3,7 +3,7 @@ import { describe, it as base } from 'vitest'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { ALL_TOOLS, LEGACY_TOOLS, LIBRARY_TOOLS, programTools, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
-import { formatTask, holdResultLines } from '../src/tools/format.ts'
+import { formatItem, formatTask, holdResultLines, mergeItems } from '../src/tools/format.ts'
 import { FakeGame } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
 import { fails, NOW, ok, sends, toolContext, WALK, without } from './tool-harness.ts'
@@ -2048,6 +2048,15 @@ describe('ordering from a network: list_offers, list_orders, order_items', () =>
       },
     })
     assert.equal(lacking, 't2 order [failed] error=missing_ingredients: the network lacks what 64 of minecraft:piston needs (quote.missing); nothing was ordered; partial result: NOT ORDERED: 64× minecraft:piston "Piston" (the network has 0 now); MISSING: 64× minecraft:redstone "Redstone"')
+  })
+})
+
+describe('a tool that is nearly worn out', () => {
+  it("shows a GregTech tool's wear in its own points, and never rounds what is left down to 0%", () => {
+    const wrench = { id: 'gregtech:gt.metatool.01', meta: 16, count: 1, name: 'Wrench', wearMax: 12800 }
+    const [merged] = mergeItems([{ ...wrench, durability: 0.004, wearUsed: 12750 }, { ...wrench, durability: 0.5, wearUsed: 6400 }])
+    assert.equal(formatItem(merged!), '2× gregtech:gt.metatool.01/16 "Wrench" (under 1% durability) [wear 6400–12750/12800]')
+    assert.equal(formatItem(mergeItems([{ ...wrench, durability: 0, wearUsed: 12800 }])[0]!), '1× gregtech:gt.metatool.01/16 "Wrench" (0% durability) [wear 12800/12800]')
   })
 })
 
