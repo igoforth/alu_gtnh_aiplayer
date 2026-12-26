@@ -103,6 +103,11 @@ public final class LogisticsOrders {
         public Session order(Bot bot, Ask ask) {
             return new Lp.Order(bot, te, ask);
         }
+
+        @Override
+        public Session cancel(Bot bot, JsonObject which) {
+            return OrderDesk.refused("invalid", "a Logistics Pipes network lets no order be taken back once it is made; nothing was changed");
+        }
     }
 
     /** Everything that names Logistics Pipes. Loaded only when the mod is. */

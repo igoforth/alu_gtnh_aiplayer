@@ -16,22 +16,28 @@ import alu.aiplayer.util.J;
 /**
  * Walks to a place where a network takes orders (an ME terminal, a Logistics Pipes request pipe) and orders one
  * thing there: the network's quote first, then the order itself unless only the quote was asked for or the network
- * lacks something. It does not wait for what was ordered, nor fetch it: the result says where it arrives.
+ * lacks something. It does not wait for what was ordered, nor fetch it: the result says where it arrives. As
+ * "cancel_order" it walks there and takes an order back instead.
  */
 public final class OrderTask extends Task {
 
     private final int[] at;
     private final int side;
+    /** What to order; null for a task that takes an order back. */
     private final OrderDesk.Ask ask;
     private Navigator nav;
     private boolean arrived;
     private OrderDesk desk;
     private OrderDesk.Session session;
 
-    public OrderTask(JsonObject params) {
-        super("order", params);
+    public OrderTask(String type, JsonObject params) {
+        super(type, params);
         at = Params.pos(params, "at");
         side = Params.face(params, "at")[0];
+        if (type.equals("cancel_order")) {
+            ask = null;
+            return;
+        }
         JsonObject item = J.object(params, "item");
         if (item == null) throw new IllegalArgumentException("item says what to order: {id, meta?}");
         ItemFilter filter = ItemFilter.parse(item);
@@ -74,8 +80,8 @@ public final class OrderTask extends Task {
                 return;
             }
             arrived = true;
-            phase = ask.quoteOnly() ? "asking for a quote" : "ordering";
-            session = desk.order(bot, ask);
+            phase = ask == null ? "taking an order back" : ask.quoteOnly() ? "asking for a quote" : "ordering";
+            session = ask == null ? desk.cancel(bot, params) : desk.order(bot, ask);
         }
         if (session.tick()) return;
         if (session.failCode != null) fail(session.failCode, session.failMessage);
@@ -95,7 +101,7 @@ public final class OrderTask extends Task {
         JsonObject where = Json.of("kind", desk.kind(), "x", at[0], "y", at[1], "z", at[2]);
         if (desk.side() >= 0) where.addProperty("side", Params.SIDES[desk.side()]);
         r.add("desk", where);
-        r.add("arrives", desk.arrives());
+        if (ask != null) r.add("arrives", desk.arrives());
         return r;
     }
 }

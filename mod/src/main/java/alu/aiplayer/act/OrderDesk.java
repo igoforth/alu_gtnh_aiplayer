@@ -68,7 +68,14 @@ public interface OrderDesk {
     /** Starts one order: the steps a player takes at the desk, one {@link Session#tick} at a time. */
     Session order(Bot bot, Ask ask);
 
-    /** One order in progress at a desk. It ends with a result; a failure also names its code and says why. */
+    /**
+     * Takes an order back, the way a player does at the desk. {@code which} names it as this kind of desk names its
+     * orders (an ME network: {@code cpu}, the crafting CPU working on it). A kind of network that lets no order be
+     * taken back answers with a session that fails saying so.
+     */
+    Session cancel(Bot bot, JsonObject which);
+
+    /** One visit to a desk, to order or to take an order back. It ends with a result; a failure also names its code and says why. */
     abstract class Session {
 
         public String failCode;
@@ -87,6 +94,20 @@ public interface OrderDesk {
             failMessage = message;
             return false;
         }
+    }
+
+    /** A session that does nothing and fails at once: for what a kind of desk cannot do. */
+    static Session refused(String code, String message) {
+        return new Session() {
+
+            @Override
+            public boolean tick() {
+                return fail(code, message);
+            }
+
+            @Override
+            public void abort() {}
+        };
     }
 
     /** The desk on this block, opened from that face when one is given (-1 for whichever there is); null for none. */

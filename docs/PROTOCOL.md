@@ -536,7 +536,8 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 - `order` 任务做的就是玩家在那个方块前做的事：打开它（普通请求管道只对机器人带着的扳手打开；模组在这一步问它的安全站），指明物品，给出数量，读报价，开始。Logistics Pipes 的服务端不检查请求是不是来自站在管道前的玩家，所以由身体来检查。ME 的报价只在它的界面开着时存在，而且要算若干 tick，所以报价和开始是同一趟；`quoteOnly:true` 到报价为止。
 - 结果（任务失败或取消时也有）：`{desk:{kind,x,y,z,side?}, item?, inStock?, quote?:{uses, crafts?, missing, bytes?, error?, cpus?:[{name,busy,storage,coProcessors,canTake}]}, placed, cpu?, arrives}`。报价里不是物品的东西（流体、源质）写成 `{name, count, notAnItem:true}`。
 - 任务的错误码：`missing_ingredients`（网络缺东西：`quote.missing`；Logistics Pipes 里没接上网络的管道也是这个样子）、`not_craftable` / `not_offered`（网络没有办法做它）、`no_cpu`、`not_started`（报价之后库存或 CPU 变了）、`no_power`、`no_tool`（普通请求管道没有扳手）、`timeout`（报价算了一分钟以上）、`denied`、`out_of_reach`、`invalid`。
-- 这个任务不做的：等货、取货、停掉订单、订流体或源质、Project Red 的请求管道。
+- `cancel_order` 任务在那种网络允许玩家撤单的地方撤单。`me_terminal`：在合成状态界面停掉 `cpu` 指名的那个合成 CPU 的作业；结果 `{desk, cpu, cancelled, was?, remaining?}`；作业已经做出来的东西留在网络里。Logistics Pipes 的单撤不了：`invalid`。
+- 这个任务不做的：等货、取货、订流体或源质、Project Red 的请求管道。
 - 旧的身体既没有这两个方法（`unknown_method`），也没有这个任务（`bad_request`：未知任务类型）。
 
 ### 界面（通用）
@@ -777,6 +778,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 | `deposit` | `{container:{x,y,z, side?, sneak?}, items?:[ItemFilter], keep?:[id]}` | 走过去把物品放进箱子。`container` 里带 `side` / `sneak` 时，不是普通地右键它，而是点那个面（蹲着或不蹲）打开界面，打开的是什么界面就往什么界面里放（覆盖板里的格子就这样存取）；`withdraw` 同。不给 items 则放入除工具、食物和 keep 以外的全部 |
 | `withdraw` | `{container:{x,y,z, side?, sneak?}, items:[ItemFilter], fromInputs?=false}` | 走过去按请求数量取物。默认取已识别产物槽或普通仓储槽；`fromInputs:true`才明确取机器输入。不能因空限制槽拒绝圆石就把它认作输出；读原生槽声明、实际接受情况，角色不明则保守拒绝并说明可用screen选槽，不默默取走待加工输入。不可回填输出槽若原生最小整/半组超过所需数则不取，返回pickupLimited |
 | `order` | `{at:{x,y,z, side?}, item:{id,meta?}, count, quoteOnly?=false, choices?, dig?}` | 走到网络接单的地方，在那里下一个单；见“向网络下单”。单一开始任务就结束，不等货到 |
+| `cancel_order` | `{at:{x,y,z, side?}, cpu, dig?}` | 走到网络接单的地方，撤掉一个单；见“向网络下单” |
 | `haul` | `{from:{x,y,z}, to:{x,y,z}, items?:[ItemFilter]}` | 在两个箱子之间来回搬，直到源箱子里符合条件的搬完或数量够。只搬这一趟取出来的东西，bot 自己的物品不动 |
 | `collect` | `{x,y,z, radius?=8, dig?=true, climb?=true, maxDrop?}` | 捡起范围内的掉落物（包括水下）。`dig:false` 不挖任何路，包括旧垫脚；`climb:false` 不垫块。协议旧调用默认仍允许；大脑 `collect_items` 默认两者都是 false，能显式开启 |
 | `give` | `{player, items:[ItemFilter]}` | 走到玩家面前，把物品扔给他 |

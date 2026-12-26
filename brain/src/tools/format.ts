@@ -482,8 +482,18 @@ export function orderResultLines(r: Record<string, unknown>): string[] | undefin
   return lines
 }
 
+/** The result of taking an order back, laid out. */
+export function cancelResultLines(r: Record<string, unknown>): string[] | undefined {
+  if (typeof r.cpu !== 'string') return undefined
+  const was = r.was as { id?: string; meta?: number; name?: string; count?: number } | undefined
+  const what = was ? orderThing(was) : 'its job'
+  const left = typeof r.remaining === 'number' ? ` (${r.remaining} items were left to make)` : ''
+  return [r.cancelled === true ? `STOPPED ${what} on crafting CPU ${r.cpu}${left}; what it had made stays in the network` : `NOT STOPPED: ${what} on crafting CPU ${r.cpu}`]
+}
+
 const RESULT_LAYOUTS: Record<string, Layout> = {
   order: (r) => orderResultLines(r),
+  cancel_order: (r) => cancelResultLines(r),
   blueprint: (r) => (isFilled(r) ? blueprintResultLines(r) : undefined),
   collect: (r) => (isFilled(r) ? collectResultLines(r) : undefined),
   craft: (r) => (isRecord(r.item) ? craftResultLines(r) : undefined),

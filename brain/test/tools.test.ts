@@ -74,7 +74,7 @@ describe('how tools are written', () => {
   it('Every tool that starts a task has the queue parameter', () => {
     const taskTools = [
       'go_to', 'go_to_player', 'follow_player', 'go_home', 'flatten_area', 'clear_area', 'fill_area', 'dig_blocks',
-      'place_blocks', 'build_blueprint', 'deposit_items', 'withdraw_items', 'order_items', 'haul_items', 'collect_items', 'give_items', 'use_item', 'hold_keys', 'craft_item', 'process_items',
+      'place_blocks', 'build_blueprint', 'deposit_items', 'withdraw_items', 'order_items', 'cancel_order', 'haul_items', 'collect_items', 'give_items', 'use_item', 'hold_keys', 'craft_item', 'process_items',
     ]
     for (const name of taskTools) {
       const tool = programTools(ALL_TOOLS).find((x) => x.name === name)!
@@ -2048,6 +2048,11 @@ describe('ordering from a network: list_offers, list_orders, order_items', () =>
       },
     })
     assert.equal(lacking, 't2 order [failed] error=missing_ingredients: the network lacks what 64 of minecraft:piston needs (quote.missing); nothing was ordered; partial result: NOT ORDERED: 64× minecraft:piston "Piston" (the network has 0 now); MISSING: 64× minecraft:redstone "Redstone"')
+
+    await s.run('cancel_order', { at: terminal, cpu: ' Main ' })
+    assert.deepEqual(s.game.callsOf('task.start').at(-1)!.task, { type: 'cancel_order', at: terminal, cpu: 'Main', dig: false })
+    const stopped = formatTask({ id: 't3', type: 'cancel_order', state: 'done', params: {}, result: { cpu: 'Main', cancelled: true, was: item, remaining: 120, desk: { kind: 'me_terminal', ...terminal } } })
+    assert.equal(stopped, 't3 cancel_order [done]; result: STOPPED 64× minecraft:piston "Piston" on crafting CPU Main (120 items were left to make); what it had made stays in the network')
   })
 })
 
