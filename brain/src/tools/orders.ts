@@ -51,7 +51,7 @@ export const listOffers: Tool = {
 
 function offersText(o: OrderOffers, at: DeskAt, offset: number): string {
   const head = `${kindName(o.kind)} at ${formatPos(at)}: ${o.total} kind(s)${offset > 0 || o.more ? `, showing ${offset + 1}–${offset + o.offers.length}` : ''}. What is ordered arrives ${arrivalText(o.arrives)}.`
-  const lines = o.offers.map((f) => `${thing({ ...f, count: f.count })}${f.craftable ? (f.count > 0 ? ' (can make more)' : ' (none now; can make it)') : ''}`)
+  const lines = o.offers.map((f) => `${thing(f)}${f.craftable ? (f.count > 0 ? ' (can make more)' : ' (none now; can make it)') : ''}`)
   return [head, ...lines, ...(o.more ? [`… ${o.more} more: the next page, or "match".`] : [])].join('\n')
 }
 
@@ -87,17 +87,20 @@ export const orderItems: Tool = {
     'Order one thing from a network that makes or delivers on request (task): at its ME terminal or Logistics Pipes request pipe or table, it gets the quote and starts the order. Lacking ingredients start nothing and are listed. It ends once the order is started; the result says where the goods arrive. Details: containers manual.',
   inputSchema: obj({
     at: must(deskAt),
-    item: must(obj({ id: must(str()), meta: int(undefined, { min: 0 }) }, 'What to order.')),
+    item: obj({ id: must(str()), meta: int(undefined, { min: 0 }) }, 'The item to order.'),
+    fluid: str('Instead of "item", on an ME network: a fluid by its name in list_offers; count is then mB.', { maxLength: 80 }),
     count: must(int('How many.', { min: 1 })),
     quoteOnly: bool('true: stop after the quote; nothing is started.'),
     choices: obj({ cpu: str('ME: the crafting CPU to use. Default: the network picks.', { maxLength: 60 }) }),
     queue,
   }),
-  async run(ctx, i: { at: DeskAt; item: { id: string; meta?: number }; count: number; quoteOnly?: boolean; choices?: { cpu?: string }; queue?: boolean }) {
+  async run(ctx, i: { at: DeskAt; item?: { id: string; meta?: number }; fluid?: string; count: number; quoteOnly?: boolean; choices?: { cpu?: string }; queue?: boolean }) {
     const cpu = i.choices?.cpu?.trim()
+    const fluid = i.fluid?.trim()
+    if ((i.item === undefined) === !fluid) return fail('Give "item" or "fluid", one of the two.')
     return startTask(
       ctx,
-      { type: 'order', at: i.at, item: i.item, count: i.count, ...(i.quoteOnly === true ? { quoteOnly: true } : {}), ...(cpu ? { choices: { cpu } } : {}), ...NO_DIG_ON_THE_WAY },
+      { type: 'order', at: i.at, ...(fluid ? { fluid } : { item: i.item }), count: i.count, ...(i.quoteOnly === true ? { quoteOnly: true } : {}), ...(cpu ? { choices: { cpu } } : {}), ...NO_DIG_ON_THE_WAY },
       i.queue,
     )
   },

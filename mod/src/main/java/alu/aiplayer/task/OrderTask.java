@@ -39,11 +39,12 @@ public final class OrderTask extends Task {
             return;
         }
         JsonObject item = J.object(params, "item");
-        if (item == null) throw new IllegalArgumentException("item says what to order: {id, meta?}");
-        ItemFilter filter = ItemFilter.parse(item);
+        String fluid = J.str(params, "fluid", null);
+        if ((item == null) == (fluid == null)) throw new IllegalArgumentException("say what to order: item {id, meta?}, or fluid (its registry name; count is then millibuckets)");
+        ItemFilter filter = item == null ? null : ItemFilter.parse(item);
         long count = J.l(params, "count", 0);
         if (count < 1) throw new IllegalArgumentException("count is how many to order, at least 1");
-        ask = new OrderDesk.Ask(filter, count, J.bool(params, "quoteOnly", false), J.object(params, "choices"));
+        ask = new OrderDesk.Ask(filter, fluid, count, J.bool(params, "quoteOnly", false), J.object(params, "choices"));
     }
 
     @Override

@@ -114,7 +114,12 @@ public final class MeOrders {
             appeng.api.networking.IGrid grid = grid(te, side);
             if (grid == null) return null;
             appeng.api.networking.storage.IStorageGrid storage = grid.getCache(appeng.api.networking.storage.IStorageGrid.class);
-            return offers(storage.getItemInventory());
+            List<OrderDesk.Offer> out = offers(storage.getItemInventory());
+            for (appeng.api.storage.data.IAEFluidStack f : storage.getFluidInventory().getStorageList()) {
+                if (f == null || f.getFluid() == null || (f.getStackSize() <= 0 && !f.isCraftable())) continue;
+                out.add(new OrderDesk.Offer(null, f.getFluid().getName(), f.getDisplayName(), Math.max(0, f.getStackSize()), f.isCraftable()));
+            }
+            return out;
         }
 
         private static List<OrderDesk.Offer> offers(appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> monitor) {
@@ -125,7 +130,7 @@ public final class MeOrders {
                 ItemStack one = s.getItemStack();
                 if (one == null || one.getItem() == null) continue;
                 one.stackSize = 1;
-                out.add(new OrderDesk.Offer(one, Math.max(0, s.getStackSize()), s.isCraftable()));
+                out.add(new OrderDesk.Offer(one, null, null, Math.max(0, s.getStackSize()), s.isCraftable()));
             }
             return out;
         }
@@ -135,6 +140,9 @@ public final class MeOrders {
             if (s instanceof appeng.api.storage.data.IAEItemStack item) {
                 ItemStack one = item.getItemStack();
                 if (one != null && one.getItem() != null) return OrderDesk.describe(one, count, null);
+            }
+            if (s instanceof appeng.api.storage.data.IAEFluidStack fluid && fluid.getFluid() != null) {
+                return OrderDesk.fluid(fluid.getFluid().getName(), s.getDisplayName(), count, null);
             }
             return J.obj("name", s.getDisplayName(), "count", count, "notAnItem", true);
         }
@@ -345,22 +353,31 @@ public final class MeOrders {
                         if (!MeNetworks.screenOnline(m)) return end("denied", "the ME terminal is dark: its network has no power or no channel for it; nothing was ordered");
                         Object target = m.getTarget();
                         if (!(target instanceof appeng.api.storage.ITerminalHost host)) return end("invalid", "that terminal shows no list to order from");
-                        appeng.api.storage.data.IAEItemStack entry = null;
+                        appeng.api.storage.data.IAEStack<?> entry = null;
                         long stock = 0;
                         boolean listed = false;
-                        for (appeng.api.storage.data.IAEItemStack s : host.getItemInventory().getStorageList()) {
-                            if (s == null || !ask.item().matches(s.getItemStack())) continue;
-                            listed = true;
-                            stock += Math.max(0, s.getStackSize());
-                            // Of several that match, the plain one before those that carry data of their own.
-                            if (s.isCraftable() && (entry == null || !s.getItemStack().hasTagCompound())) entry = s;
+                        if (ask.fluid() != null) {
+                            for (appeng.api.storage.data.IAEFluidStack f : host.getFluidInventory().getStorageList()) {
+                                if (f == null || f.getFluid() == null || !ask.fluid().equalsIgnoreCase(f.getFluid().getName())) continue;
+                                listed = true;
+                                stock += Math.max(0, f.getStackSize());
+                                if (f.isCraftable()) entry = f;
+                            }
+                        } else {
+                            for (appeng.api.storage.data.IAEItemStack i : host.getItemInventory().getStorageList()) {
+                                if (i == null || !ask.item().matches(i.getItemStack())) continue;
+                                listed = true;
+                                stock += Math.max(0, i.getStackSize());
+                                // Of several that match, the plain one before those that carry data of their own.
+                                if (i.isCraftable() && (entry == null || !i.getItemStack().hasTagCompound())) entry = i;
+                            }
                         }
                         if (entry == null) {
                             return end("not_craftable", listed
-                                ? "the network has " + stock + " of " + ask.item().label() + " and no pattern to make more; nothing was ordered"
-                                : "the network neither has nor can make " + ask.item().label() + "; nothing was ordered");
+                                ? "the network has " + stock + " of " + ask.label() + " and no pattern to make more; nothing was ordered"
+                                : "the network neither has nor can make " + ask.label() + "; nothing was ordered");
                         }
-                        result.add("item", OrderDesk.describe(entry.getItemStack(), ask.count(), null));
+                        result.add("item", thing(entry, ask.count()));
                         result.addProperty("inStock", stock);
                         // A client names the entry under its cursor, then says how it clicked.
                         m.setTargetStack(entry.copy());
@@ -382,7 +399,7 @@ public final class MeOrders {
                     case 4: {
                         if (!(c instanceof appeng.container.implementations.ContainerCraftConfirm confirm)) return end("denied", "the terminal closed while the network worked the plan out");
                         confirm.detectAndSendChanges();
-                        if (!confirm.isValidContainer()) return end("invalid", "the network could not work a plan out for " + ask.item().label());
+                        if (!confirm.isValidContainer()) return end("invalid", "the network could not work a plan out for " + ask.label());
                         appeng.api.networking.crafting.ICraftingJob<?> job = Reflect.field(confirm, "result");
                         if (job == null) {
                             if (++wait > QUOTE_WAIT) return end("timeout", "the network was still working the plan out after " + QUOTE_WAIT / 20 + " seconds; nothing was ordered");
@@ -443,7 +460,7 @@ public final class MeOrders {
             private boolean decide(EntityPlayerMP p, appeng.container.implementations.ContainerCraftConfirm confirm, appeng.api.networking.crafting.ICraftingJob<?> job) throws Exception {
                 result.add("quote", quote(confirm, job));
                 result.addProperty("placed", false);
-                if (job.isSimulation()) return end("missing_ingredients", "the network lacks ingredients for " + ask.count() + " of " + ask.item().label() + " (quote.missing); nothing was ordered");
+                if (job.isSimulation()) return end("missing_ingredients", "the network lacks ingredients for " + ask.count() + " of " + ask.label() + " (quote.missing); nothing was ordered");
                 if (ask.quoteOnly()) return next(6);
                 List<appeng.container.implementations.CraftingCPUStatus> cpus = confirm.cpuTable.getCPUs();
                 String wanted = ask.choices() == null ? null : J.str(ask.choices(), "cpu", null);

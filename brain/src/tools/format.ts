@@ -437,7 +437,8 @@ export function arrivalText(a: OrderArrival | undefined): string {
   return into.length > 1 ? `into one of the inventories touching the pipe: ${into.join(', ')}` : `into the inventory at ${into[0] ?? at}`
 }
 
-export const orderThing = (t: { id?: string; meta?: number; name?: string; count?: number }): string => {
+export const orderThing = (t: { id?: string; fluid?: string; meta?: number; name?: string; count?: number }): string => {
+  if (typeof t.fluid === 'string') return `${t.count ?? 0} mB of ${t.name ?? t.fluid} (fluid ${t.fluid})`
   if (typeof t.id !== 'string') return `${t.count ?? 0}× ${t.name ?? 'something that is not an item'}`
   const m: MergedItem = { id: t.id, meta: t.meta ?? 0, count: t.count ?? 0 }
   if (typeof t.name === 'string') m.name = t.name

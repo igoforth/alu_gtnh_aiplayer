@@ -34,9 +34,11 @@ public interface OrderDesk {
     /** One thing the network offers. */
     @Desugar
     record Offer(
-        /** One item of the kind. */
+        /** One item of the kind; null for a fluid. */
         ItemStack prototype,
-        /** How many the network has now. */
+        /** A fluid's registry name, and the name it is shown by; null for an item. */
+        String fluid, String fluidName,
+        /** How many the network has now; millibuckets of a fluid. */
         long stock,
         /** Whether the network can make more of it. */
         boolean craftable) {}
@@ -59,11 +61,21 @@ public interface OrderDesk {
 
     /** What to order, and how. */
     @Desugar
-    record Ask(ItemFilter item, long count,
+    record Ask(
+        /** The item to order; null when a fluid is ordered. */
+        ItemFilter item,
+        /** The registry name of the fluid to order, counted in millibuckets; null when an item is ordered. */
+        String fluid, long count,
         /** Stop after the quote: nothing is started. */
         boolean quoteOnly,
         /** The choices this kind of desk gives the player, by name; null for none. */
-        JsonObject choices) {}
+        JsonObject choices) {
+
+        /** How messages name what is wanted. */
+        public String label() {
+            return fluid != null ? "the fluid " + fluid : item.label();
+        }
+    }
 
     /** Starts one order: the steps a player takes at the desk, one {@link Session#tick} at a time. */
     Session order(Bot bot, Ask ask);
@@ -122,14 +134,25 @@ public interface OrderDesk {
         String want = match == null ? "" : match.trim().toLowerCase(Locale.ROOT);
         List<Offer> kept = new ArrayList<>();
         for (Offer o : offers) {
-            if (want.isEmpty() || Names.itemId(o.prototype().getItem()).toLowerCase(Locale.ROOT).contains(want)
-                || Names.displayName(o.prototype()).toLowerCase(Locale.ROOT).contains(want)) kept.add(o);
+            String id = o.fluid() != null ? o.fluid() : Names.itemId(o.prototype().getItem());
+            String name = o.fluid() != null ? String.valueOf(o.fluidName()) : Names.displayName(o.prototype());
+            if (want.isEmpty() || id.toLowerCase(Locale.ROOT).contains(want) || name.toLowerCase(Locale.ROOT).contains(want)) kept.add(o);
         }
         kept.sort((a, b) -> a.craftable() != b.craftable() ? (a.craftable() ? -1 : 1) : Long.compare(b.stock(), a.stock()));
         JsonArray out = new JsonArray();
-        for (int i = offset; i < kept.size() && out.size() < limit; i++) out.add(describe(kept.get(i).prototype(), kept.get(i).stock(), kept.get(i).craftable()));
+        for (int i = offset; i < kept.size() && out.size() < limit; i++) {
+            Offer o = kept.get(i);
+            out.add(o.fluid() != null ? fluid(o.fluid(), o.fluidName(), o.stock(), o.craftable()) : describe(o.prototype(), o.stock(), o.craftable()));
+        }
         JsonObject o = J.obj("kind", desk.kind(), "total", kept.size(), "offers", out, "arrives", desk.arrives());
         if (offset + out.size() < kept.size()) o.addProperty("more", kept.size() - offset - out.size());
+        return o;
+    }
+
+    /** A fluid of an answer: its registry name, the name it is shown by, and millibuckets. */
+    static JsonObject fluid(String fluid, String name, long millibuckets, Boolean craftable) {
+        JsonObject o = J.obj("fluid", fluid, "name", name, "count", millibuckets);
+        if (craftable != null) o.addProperty("craftable", craftable);
         return o;
     }
 

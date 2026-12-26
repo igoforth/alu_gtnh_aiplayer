@@ -1980,14 +1980,16 @@ describe('ordering from a network: list_offers, list_orders, order_items', () =>
       offers: [
         { id: 'gregtech:gt.metaitem.01', meta: 17305, name: 'Steel Plate', count: 0, craftable: true },
         { id: 'minecraft:iron_ingot', meta: 0, name: 'Iron Ingot', count: 640, craftable: false },
+        { fluid: 'molten.steel', name: 'Molten Steel', count: 1440, craftable: true },
       ],
     })
     const offers = await s.run('list_offers', { at: terminal, match: ' plate ', page: 2 })
     assert.deepEqual(s.game.callsOf('order.offers').at(-1), { bot: 'Alu', ...terminal, match: 'plate', offset: 40, limit: 40 })
     assert.equal(offers.content, [
-      "ME terminal at (5,64,9): 45 kind(s), showing 41–42. What is ordered arrives into the network's own storage (withdraw_items at a terminal takes it).",
+      "ME terminal at (5,64,9): 45 kind(s), showing 41–43. What is ordered arrives into the network's own storage (withdraw_items at a terminal takes it).",
       '0× gregtech:gt.metaitem.01/17305 "Steel Plate" (none now; can make it)',
       '640× minecraft:iron_ingot "Iron Ingot"',
+      '1440 mB of Molten Steel (fluid molten.steel) (can make more)',
       '… 43 more: the next page, or "match".',
     ].join('\n'))
     delete s.game.handlers['order.offers']
@@ -2048,6 +2050,11 @@ describe('ordering from a network: list_offers, list_orders, order_items', () =>
       },
     })
     assert.equal(lacking, 't2 order [failed] error=missing_ingredients: the network lacks what 64 of minecraft:piston needs (quote.missing); nothing was ordered; partial result: NOT ORDERED: 64× minecraft:piston "Piston" (the network has 0 now); MISSING: 64× minecraft:redstone "Redstone"')
+
+    await s.run('order_items', { at: terminal, fluid: ' molten.steel ', count: 1440 })
+    assert.deepEqual(s.game.callsOf('task.start').at(-1)!.task, { type: 'order', at: terminal, fluid: 'molten.steel', count: 1440, dig: false })
+    await fails(s.run('order_items', { at: terminal, count: 1 }), /Give "item" or "fluid", one of the two\./)
+    await fails(s.run('order_items', { at: terminal, item: { id: 'minecraft:piston' }, fluid: 'water', count: 1 }), /one of the two/)
 
     await s.run('cancel_order', { at: terminal, cpu: ' Main ' })
     assert.deepEqual(s.game.callsOf('task.start').at(-1)!.task, { type: 'cancel_order', at: terminal, cpu: 'Main', dig: false })

@@ -38,7 +38,7 @@ Read this when you need to see what is in storage, put things into or take them 
 - A plain Request Logistics Pipe opens only with a wrench in your inventory; a Mk2 pipe and a Request Table open bare-handed.
 - denied: the network's security does not let you order; the owner adds you.
 - cancel_order { at, cpu } stops the job on one ME crafting CPU; what it already made stays in the network. A Logistics Pipes order stays ordered.
-- Items only.
+- An ME network also makes fluids: order_items with fluid (its name in list_offers) in place of item, and count in mB. Logistics Pipes: items only.
 
 # Things in covers
 - A cover is a GregTech plate attached to one face of a machine or pipe (conveyor, pump, slot expansion…). The slot expansion cover (槽位扩展) has 9 slots of its own.

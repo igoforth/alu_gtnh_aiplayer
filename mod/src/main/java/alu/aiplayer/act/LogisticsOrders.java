@@ -159,9 +159,9 @@ public final class LogisticsOrders {
             Set<logisticspipes.utils.item.ItemIdentifier> craftable = new HashSet<>(logisticspipes.proxy.SimpleServiceLocator.logisticsManager.getCraftableItems(routes));
             List<OrderDesk.Offer> out = new ArrayList<>();
             for (Map.Entry<logisticspipes.utils.item.ItemIdentifier, Integer> e : stock.entrySet()) {
-                out.add(new OrderDesk.Offer(e.getKey().makeNormalStack(1), e.getValue(), craftable.remove(e.getKey())));
+                out.add(new OrderDesk.Offer(e.getKey().makeNormalStack(1), null, null, e.getValue(), craftable.remove(e.getKey())));
             }
-            for (logisticspipes.utils.item.ItemIdentifier id : craftable) out.add(new OrderDesk.Offer(id.makeNormalStack(1), 0, true));
+            for (logisticspipes.utils.item.ItemIdentifier id : craftable) out.add(new OrderDesk.Offer(id.makeNormalStack(1), null, null, 0, true));
             return out;
         }
 
@@ -257,6 +257,7 @@ public final class LogisticsOrders {
                 switch (phase) {
                     case 0: {
                         if (ask.choices() != null && !ask.choices().entrySet().isEmpty()) return fail("invalid", "a request pipe gives no choices: it takes an item and a count");
+                        if (ask.fluid() != null) return fail("invalid", "this request pipe orders items; a fluid is not ordered here");
                         if (ask.count() > Integer.MAX_VALUE) return fail("invalid", "a request pipe takes at most " + Integer.MAX_VALUE + " in one order");
                         if (te.isInvalid() || pipe(te) == null) return fail("invalid", "the request pipe is gone");
                         if (!Reach.canReach(p, x, y, z)) return fail("out_of_reach", "the request pipe is out of reach");
@@ -293,7 +294,7 @@ public final class LogisticsOrders {
                             // Of several that match, the plain one before those that carry data of their own.
                             if (ask.item().matches(o.prototype()) && (entry == null || !o.prototype().hasTagCompound())) entry = o;
                         }
-                        if (entry == null) return end("not_offered", "the network reached from this pipe neither has nor can make " + ask.item().label() + "; nothing was ordered");
+                        if (entry == null) return end("not_offered", "the network reached from this pipe neither has nor can make " + ask.label() + "; nothing was ordered");
                         result.add("item", OrderDesk.describe(entry.prototype(), ask.count(), entry.craftable()));
                         result.addProperty("inStock", entry.stock());
                         logisticspipes.utils.item.ItemIdentifierStack wanted = logisticspipes.utils.item.ItemIdentifier.get(entry.prototype()).makeStack((int) ask.count());
@@ -301,7 +302,7 @@ public final class LogisticsOrders {
                         logisticspipes.request.RequestTree.simulate(wanted.clone(), pipe, quote);
                         result.add("quote", J.obj("uses", things(quote.used), "missing", things(quote.missing)));
                         result.addProperty("placed", false);
-                        if (!quote.missing.isEmpty()) return end("missing_ingredients", "the network lacks what " + ask.count() + " of " + ask.item().label() + " needs (quote.missing); nothing was ordered. A pipe that is not joined to the network reads the same way");
+                        if (!quote.missing.isEmpty()) return end("missing_ingredients", "the network lacks what " + ask.count() + " of " + ask.label() + " needs (quote.missing); nothing was ordered. A pipe that is not joined to the network reads the same way");
                         if (ask.quoteOnly()) return next(3);
                         // As the mod does for a player's request: it costs power, and all of it is promised or none is.
                         if (!pipe.useEnergy(5)) return end("no_power", "the Logistics Pipes network has no power for a request; nothing was ordered");
@@ -309,7 +310,7 @@ public final class LogisticsOrders {
                         logisticspipes.request.RequestTree.request(wanted.clone(), pipe, made, null);
                         if (!made.made) {
                             result.getAsJsonObject("quote").add("missing", things(made.missing));
-                            return end("missing_ingredients", "the network could not promise " + ask.count() + " of " + ask.item().label() + " (quote.missing); nothing was ordered");
+                            return end("missing_ingredients", "the network could not promise " + ask.count() + " of " + ask.label() + " (quote.missing); nothing was ordered");
                         }
                         result.addProperty("placed", true);
                         return next(3);
