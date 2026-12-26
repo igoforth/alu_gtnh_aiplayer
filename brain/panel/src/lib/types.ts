@@ -214,6 +214,7 @@ export interface Live {
   maxHealth?: number | null
   food?: number | null
   settings?: { invulnerable?: boolean; [key: string]: unknown }
+  threat?: { state?: string; threats?: { kind: string }[]; more?: number } | null
   [key: string]: unknown
 }
 

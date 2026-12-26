@@ -322,6 +322,7 @@ export class PanelLive {
       heldSlot: finite(status.heldSlot) ?? null,
       freeSlots: finite(status.freeSlots) ?? null,
       settings: status.settings ?? {},
+      threat: status.threat ?? null,
       inventory,
       // The order of armor in the protocol is 1.7.10's armorInventory: 0 boots, 1 leggings, 2 chestplate, 3 helmet
       armor: [0, 1, 2, 3].map((n) => this.itemView(status.armor?.[n]) ?? null),

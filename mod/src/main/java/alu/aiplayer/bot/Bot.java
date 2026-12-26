@@ -67,10 +67,14 @@ public final class Bot implements BotConnection.Listener {
     public boolean wantOnline;
     public boolean invulnerable;
     public boolean hunger;
+    /** Whether it deals by itself with creatures that come after it (see {@link Reflex}). */
+    public boolean defends = true;
     public JsonObject skin;
 
     public final Motion motion = new Motion();
     public final Attention attention = new Attention();
+    public final Reflex reflex = new Reflex(this);
+    private boolean reflexHolds;
     public final TaskQueue tasks;
 
     private final BotManager manager;
@@ -123,8 +127,13 @@ public final class Bot implements BotConnection.Listener {
     void tick(ServerConfigurationManager scm) {
         EntityPlayerMP p = player();
         ticksOnline++;
+        tellHurt(p);
         if (p.getHealth() <= 0.0F || p.isDead) {
-            if (deadTicks == 0) tasks.interrupt("the bot died");
+            if (deadTicks == 0) {
+                tasks.interrupt("the bot died");
+                reflex.reset();
+                reflexHolds = false;
+            }
             // Movement is no longer applied, so nothing else turns the run off; a dead body is not running.
             if (p.isSprinting()) p.setSprinting(false);
             if (++deadTicks >= RESPAWN_DELAY) {
@@ -142,7 +151,7 @@ public final class Bot implements BotConnection.Listener {
         conn.markActive();
         conn.onNetworkTick();
         flushChat();
-        tasks.tick();
+        defend(p);
         if (!online()) return; // a task or command may have logged the bot out
         p = player();
         if (p.getHealth() <= 0.0F || p.isDead) return;
@@ -160,6 +169,56 @@ public final class Bot implements BotConnection.Listener {
         motion.clear();
     }
 
+    private String hurtBy;
+    private float hurtAmount;
+    private float healthBefore = -1;
+    private long hurtTold;
+    /** Ticks between two bot.hurt events of one bot. */
+    private static final int HURT_EVERY = 40;
+
+    /** Something is hurting the bot, by this much before its armor. Told to the brain once the hit has landed. */
+    public void hurt(String source, float amount) {
+        if (hurtBy == null) healthBefore = player().getHealth();
+        hurtBy = source;
+        hurtAmount = amount;
+    }
+
+    private void tellHurt(EntityPlayerMP p) {
+        if (hurtBy == null) return;
+        String source = hurtBy;
+        hurtBy = null;
+        if (hurtTold > 0 && ticksOnline - hurtTold < HURT_EVERY) return;
+        hurtTold = ticksOnline;
+        float health = Math.max(0.0F, p.getHealth());
+        manager.emitBot(
+            "bot.hurt",
+            this,
+            "source", source,
+            "amount", alu.aiplayer.util.J.round(hurtAmount),
+            "health", alu.aiplayer.util.J.round(health),
+            "taken", alu.aiplayer.util.J.round(Math.max(0.0F, healthBefore - health)));
+    }
+
+    /**
+     * Lets the reflex have the body when creatures are after the bot, and the tasks otherwise. A task set aside for
+     * it starts again from its params afterwards, as one does after the bot was offline.
+     */
+    private void defend(EntityPlayerMP p) {
+        boolean landed = p.onGround || p.isInWater() || p.isOnLadder() || p.capabilities.isFlying;
+        boolean holds = reflex.tick(p, reflexHolds || landed || tasks.active() == null);
+        if (!holds || tasks.next() instanceof Reflex.Order) {
+            reflexHolds = false;
+            tasks.tick();
+            return;
+        }
+        if (reflexHolds) return;
+        reflexHolds = true;
+        closeScreen();
+        tasks.suspend();
+        motion.clear();
+        // What the reflex asked of the body this tick was asked before the task let go of it; it asks again next tick.
+    }
+
     // ---- looking at whoever is talking ------------------------------------------------------------------------
 
     /** Ticks between two checks of whether the speaker can be seen. */
@@ -172,7 +231,7 @@ public final class Bot implements BotConnection.Listener {
      */
     private Float attend(EntityPlayerMP p) {
         EntityPlayerMP other = p.isPlayerSleeping() ? null : seenSpeaker(p);
-        if (!tasks.idle() || attention.ownsView(ticksOnline)) {
+        if (!tasks.idle() || reflexHolds || attention.ownsView(ticksOnline)) {
             attention.forgetHome();
             return other == null ? null : Motion.yawTo(p, other.posX, other.posZ);
         }
@@ -643,12 +702,13 @@ public final class Bot implements BotConnection.Listener {
             "name", name,
             "uuid", uuid.toString(),
             "online", online(),
-            "settings", Json.of("invulnerable", invulnerable, "hunger", hunger),
+            "settings", Json.of("invulnerable", invulnerable, "hunger", hunger, "defends", defends),
             "task", tasks.activeInfo(),
             "queue", tasks.queueInfo(),
             "skin", Json.flag(skinned));
         if (!online()) return o;
         EntityPlayerMP p = player();
+        Json.put(o, "threat", reflex.status(p));
         JsonArray inv = new JsonArray();
         int free = 0;
         for (int i = 0; i < p.inventory.mainInventory.length; i++) {

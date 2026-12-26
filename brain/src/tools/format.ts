@@ -38,6 +38,7 @@ import type {
   EquippedItem,
   OrderArrival,
   OrderQuote,
+  BotThreat,
 } from '../bridge/protocol.ts'
 import type { Language } from '../i18n/index.ts'
 import { gameName, localName } from '../packdata/names.ts'
@@ -393,7 +394,7 @@ export function formatTask(task: TaskInfo, opts: { params?: boolean } = {}): str
       s += lines.error ? lines.error.map((l) => `; ${l}`).join('') : ` detail=${compactJson(withLocalNames(e.detail), 300)}`
     }
   }
-  if (task.resumed && task.state !== 'queued') s += '; it was started again after a restart, so this counts only what it did since: what it did before is in the world (a machine may still hold what it put in)'
+  if (task.resumed && task.state !== 'queued') s += '; it was started again (after a restart, or after a fight set it aside), so this counts only what it did since: what it did before is in the world (a machine may still hold what it put in)'
   if (task.result && Object.keys(task.result).length > 0) {
     const label = task.state === 'done' ? 'result' : 'partial result'
     s += lines.result ? `; ${label}: ${lines.result.join('; ')}` : ` ${label}=${compactJson(withLocalNames(trimTaskResult(task.result)), 600)}`
@@ -556,6 +557,7 @@ export function formatStatus(status: BotStatus, opts: { itemLimit?: number } = {
       status.onGround === false && airText(status.aboveGround, status.motion),
       status.flying === true ? 'flying (hold_keys)' : status.canFly === true && 'able to fly (hold_keys)',
     ),
+    status.threat !== undefined && threatLine(status.threat),
     (effects.length > 0 || typeof status.walkSpeed === 'number') &&
       `Effects: ${effects.join(', ') || 'none'}${typeof status.walkSpeed === 'number' ? `; you walk at ${Math.round(status.walkSpeed * 100)}% of a player's usual speed` : ''}`,
     status.held && `Holding: ${formatItem(mergeItems([status.held])[0]!)}`,
@@ -788,6 +790,23 @@ export function equipmentLines(x: { held?: EquippedItem | null; armor?: Equipped
   return [`Holding: ${x.held ? equippedText(x.held) : 'nothing'}.`, armor.length > 0 ? `Wearing: ${armor.join('; ')}.` : 'Wearing no armor.']
 }
 
+/** What is after the bot and what its body is doing about it, for get_status. */
+function threatLine(t: BotThreat): string {
+  const kinds = new Map<string, number>()
+  for (const x of t.threats ?? []) kinds.set(x.kind, (kinds.get(x.kind) ?? 0) + 1)
+  const them = [...kinds].map(([k, c]) => (c > 1 ? `${c}× ${k}` : k)).join(', ') + (t.more ? ` and ${t.more} more` : '')
+  const doing = { fight: 'your body is fighting them', evade: 'your body is getting away from them', cornered: 'your body is cornered and fighting', wary: 'your body has not turned to them yet' }[t.state]
+  const w = t.weighing
+  const odds = w?.secondsToKillThem !== undefined && w.secondsToBeKilled !== undefined ? ` (it kills them in about ${w.secondsToKillThem} s, they kill you in about ${w.secondsToBeKilled} s)` : ''
+  return `After you: ${them || 'something'}; ${doing}${odds}${t.task ? `; task ${t.task} waits` : ''} (combat manual)`
+}
+
+/** Whom a creature is after, where the body says: " after Alpha". */
+function afterWhom(e: EntityInfo): string {
+  const targets = (e.state as { targets?: unknown } | undefined)?.targets
+  return typeof targets === 'string' && targets.length > 0 ? ` after ${targets}` : ''
+}
+
 export function formatEntities(entities: readonly EntityInfo[]): string {
   if (entities.length === 0) return 'none'
   const players: string[] = []
@@ -799,7 +818,7 @@ export function formatEntities(entities: readonly EntityInfo[]): string {
       continue
     }
     const label =
-      e.type === 'item' ? `dropped item ${e.item ? `${itemKey(e.item)}${quoted(e.item)}` : (e.name ?? '?')}` : `${e.type} ${e.name ?? '?'}`
+      e.type === 'item' ? `dropped item ${e.item ? `${itemKey(e.item)}${quoted(e.item)}` : (e.name ?? '?')}` : `${e.type} ${e.name ?? '?'}${afterWhom(e)}`
     const amount = e.type === 'item' && e.item && typeof e.item.count === 'number' ? e.item.count : 1
     const g = groups.get(label) ?? { count: 0, nearest: Number.POSITIVE_INFINITY }
     g.count += amount

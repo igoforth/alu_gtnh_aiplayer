@@ -674,11 +674,35 @@ public final class PathSearch {
         }
     }
 
+    private double[][] crowd;
+    private double crowdRadiusSq;
+    private double crowdFactor = 1;
+
+    /**
+     * Makes a step that ends within {@code radius} blocks of one of the points cost {@code factor} times what it
+     * would: the way then keeps clear of them where another way is not much longer.
+     */
+    public PathSearch avoid(double[][] points, double radius, double factor) {
+        crowd = points == null || points.length == 0 ? null : points;
+        crowdRadiusSq = radius * radius;
+        crowdFactor = factor;
+        return this;
+    }
+
+    private double crowding(int x, int y, int z) {
+        if (crowd == null) return 1;
+        for (double[] at : crowd) {
+            double dx = x + 0.5 - at[0], dy = y - at[1], dz = z + 0.5 - at[2];
+            if (dx * dx + dy * dy + dz * dz <= crowdRadiusSq) return crowdFactor;
+        }
+        return 1;
+    }
+
     /** Returns the node when this way to it is the best so far, null when it is not. */
     private Node relax(Node from, int x, int y, int z, byte move, double cost) {
         long k = NavWorld.key(x, y, z);
         Node n = nodes.get(k);
-        double g = from.g + cost;
+        double g = from.g + cost * crowding(x, y, z);
         if (n == null) {
             n = new Node(x, y, z);
             n.h = goal.heuristic(x, y, z);

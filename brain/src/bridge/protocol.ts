@@ -161,6 +161,15 @@ export interface TaskInfo {
   error?: { code: string; message?: string; detail?: Record<string, unknown> }
 }
 
+export interface BotThreat {
+  state: 'fight' | 'evade' | 'cornered' | 'wary'
+  threats?: { uuid?: string; kind: string; health?: number; maxHealth?: number; distance?: number }[]
+  more?: number
+  weighing?: { margin?: number; secondsToKillThem?: number; secondsToBeKilled?: number; health?: number; hit?: number; weapon?: string; theirHitsGuessed?: boolean }
+  seconds?: number
+  task?: string
+}
+
 export interface BotStatus {
   name: string
   uuid?: string
@@ -202,6 +211,12 @@ export interface BotStatus {
   task?: TaskInfo | null
   queue?: TaskInfo[]
   settings?: Record<string, unknown>
+  /**
+   * Creatures are after it and its body is dealing with them by itself; absent when none is. state: fight, evade,
+   * cornered, or wary (something is after it and the body has not been taken yet). threats: up to 8 of them, more:
+   * how many further ones. weighing: the times it compares. seconds: how long it has gone on. task: the task set aside.
+   */
+  threat?: BotThreat
   /** It has a skin: online, the one others are shown; offline, the one it logs in with (old bodies never say). */
   skin?: boolean
   /** bot.profile only: it was online, changed, and could not log back in; it is offline now. */

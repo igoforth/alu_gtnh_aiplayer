@@ -253,6 +253,9 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
     assert.equal(last({}, true), 'jump was not tapped twice: the body on the game server is older than that flight')
     assert.ok(last({})!.startsWith('started at'))
     assert.ok(formatStatus({ name: 'Alu', online: true, canFly: true } as BotStatus).includes('able to fly (hold_keys)'))
+    // What is after it and what its body is doing about it
+    const threat: BotStatus['threat'] = { state: 'evade', threats: [{ kind: 'Zombie' }, { kind: 'Zombie' }, { kind: 'Creeper' }], more: 1, weighing: { secondsToKillThem: 12, secondsToBeKilled: 5 }, task: 't7' }
+    assert.ok(formatStatus({ name: 'Alu', online: true, threat } as BotStatus).includes('After you: 2× Zombie, Creeper and 1 more; your body is getting away from them (it kills them in about 12 s, they kill you in about 5 s); task t7 waits (combat manual)'))
     assert.ok(formatStatus({ name: 'Alu', online: true, canFly: true, flying: true, onGround: false, aboveGround: 4 } as BotStatus).includes('flying (hold_keys)'))
   })
 

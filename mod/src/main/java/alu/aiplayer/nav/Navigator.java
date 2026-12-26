@@ -142,6 +142,16 @@ public final class Navigator {
         allowPillar = climb;
     }
 
+    /** How near a point to keep clear of a step counts as crowded, and how many times its cost it then costs. */
+    private static final double CROWD_RADIUS = 4.0;
+    private static final double CROWD_FACTOR = 3.0;
+    private double[][] crowd;
+
+    /** Points the routes of this navigator keep clear of where they can; null for none. Read when a route is planned. */
+    public void avoid(double[][] points) {
+        crowd = points;
+    }
+
     /** Whether routes of this navigator may fly when the bot may: false keeps it on foot. */
     public void flight(boolean allowed) {
         allowFlight = allowed;
@@ -256,7 +266,8 @@ public final class Navigator {
                 gentle ? MAX_NODES : MAX_NODES_CLIMBING,
                 maxDrop(),
                 swim,
-                mayFly).body(bot.motion.canSprint(p), bot.motion.pace(p));
+                mayFly).body(bot.motion.canSprint(p), bot.motion.pace(p))
+                    .avoid(crowd, CROWD_RADIUS, CROWD_FACTOR);
         }
 
         long began = System.nanoTime();

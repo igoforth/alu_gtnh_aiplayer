@@ -163,6 +163,11 @@ function PlayerCard({ s }: { s: PanelState }) {
                 {_('Invulnerable')}
               </span>
             ) : null}
+            {live.threat ? (
+              <span className={`chip ${live.threat.state === 'fight' ? 'warn' : 'bad'}`} title={(live.threat.threats ?? []).map((t) => t.kind).join(_(', '))}>
+                {live.threat.state === 'fight' ? _('Fighting') : live.threat.state === 'evade' ? _('Getting away') : live.threat.state === 'cornered' ? _('Cornered') : _('Under threat')}
+              </span>
+            ) : null}
           </div>
         ) : null}
       </div>

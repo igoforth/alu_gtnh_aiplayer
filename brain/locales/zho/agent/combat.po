@@ -1,0 +1,41 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid " and {{more}} more"
+msgstr "，另外还有 {{more}} 个"
+
+msgid "Creatures came after you and your body is fighting them by itself: {{them}}"
+msgstr "有生物冲你来，身体正在自己和它们打：{{them}}"
+
+msgid "Creatures came after you and your body is getting away from them by itself: {{them}}"
+msgstr "有生物冲你来，身体正在自己躲开它们：{{them}}"
+
+msgid "Nothing is after you any more"
+msgstr "已经没有生物冲你来了"
+
+msgid "Nothing is after you any more; it took {{seconds}} s"
+msgstr "已经没有生物冲你来了；前后用了 {{seconds}} 秒"
+
+msgid "Your body found no way to get away and is fighting, cornered: {{them}}"
+msgstr "身体找不到退路，被逼到角落正在打：{{them}}"
+
+msgid "Your body has been getting away from creatures for {{seconds}} s and they are still after you: {{them}}"
+msgstr "身体已经躲了 {{seconds}} 秒，它们还在冲你来：{{them}}"
+
+msgid "died in it: {{killed}}"
+msgstr "这期间死掉的：{{killed}}"
+
+msgid "health {{health}}"
+msgstr "生命值 {{health}}"
+
+msgid "it kills them in about {{kill}} s, they kill you in about {{die}} s"
+msgstr "它杀掉它们大约要 {{kill}} 秒，它们杀掉你大约要 {{die}} 秒"
+
+msgid "task {{task}} starts again from the beginning"
+msgstr "任务 {{task}} 从头重新开始"
+
+msgid "task {{task}} waits and starts again afterwards"
+msgstr "任务 {{task}} 等着，之后重新开始"

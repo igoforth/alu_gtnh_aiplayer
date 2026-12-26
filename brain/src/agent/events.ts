@@ -29,6 +29,13 @@ export type AgentEvent =
    */
   | { type: 'machine_circuit'; time: number; task: string; at: { x: number; y: number; z: number }; machine?: { x: number; y: number; z: number }; set: number; was: number; now?: number; restored: boolean; reason?: string }
   | { type: 'hurt'; time: number; source: string; amount: number; health: number }
+  /**
+   * Creatures came after it and the body is dealing with them by itself (state: fighting them, getting away from
+   * them, cornered and fighting), or it is over (clear). threats: what is after it, more: how many further ones.
+   * kill / die: the seconds it needs to kill them and they need to kill it, where the body could work them out.
+   * seconds: how long this has gone on. killed: what died in it. task: the task that was set aside and starts again.
+   */
+  | { type: 'threat'; time: number; state: 'fight' | 'evade' | 'cornered' | 'clear'; threats: { kind: string; health?: number; distance?: number }[]; more?: number; kill?: number; die?: number; health: number; seconds?: number; killed?: string[]; task?: string }
   | { type: 'death'; time: number; cause: string }
   /**
    * It picked up stacks that a player had dropped: how someone hands it things. items: what went into its inventory,
@@ -223,6 +230,22 @@ export function fromBridgeEvent(e: BridgeEvent, botName: string, now: number): A
       return mine ? { type: 'despawned', time, reason: s(d.reason, 'unknown') } : undefined
     case 'bot.hurt':
       return mine ? { type: 'hurt', time, source: s(d.source, 'unknown'), amount: n(d.amount), health: n(d.health) } : undefined
+    case 'bot.threat': {
+      const state = s(d.state)
+      if (!mine || (state !== 'fight' && state !== 'evade' && state !== 'cornered' && state !== 'clear')) return undefined
+      const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+      const threats = (Array.isArray(d.threats) ? d.threats : [])
+        .filter((t: unknown): t is Record<string, unknown> => t !== null && typeof t === 'object')
+        .map((t) => ({ kind: s(t.kind, '?'), ...(num(t.health) === undefined ? {} : { health: num(t.health) as number }), ...(num(t.distance) === undefined ? {} : { distance: num(t.distance) as number }) }))
+      const w = (d.weighing !== null && typeof d.weighing === 'object' ? d.weighing : {}) as Record<string, unknown>
+      const killed = Array.isArray(d.killed) ? d.killed.filter((k: unknown): k is string => typeof k === 'string') : []
+      const opt = <K extends string>(key: K, v: number | undefined): Partial<Record<K, number>> => (v === undefined ? {} : ({ [key]: v } as Record<K, number>))
+      return {
+        type: 'threat', time, state, threats, health: n(d.health),
+        ...opt('more', num(d.more)), ...opt('kill', num(w.secondsToKillThem)), ...opt('die', num(w.secondsToBeKilled)), ...opt('seconds', num(d.seconds)),
+        ...(killed.length > 0 ? { killed } : {}), ...(s(d.task).length > 0 ? { task: s(d.task) } : {}),
+      }
+    }
     case 'bot.given': {
       const items = Array.isArray(d.items) ? d.items.filter((i: unknown): i is Item => i !== null && typeof i === 'object' && typeof (i as Item).id === 'string') : []
       if (!mine || s(d.from).length === 0 || items.length === 0) return undefined
@@ -290,6 +313,36 @@ function speakerSuffix(name: string, view: PlayerView | undefined): string {
   return view ? `\n  ${_('({{view}})', { view: speakerLine(name, view) })}` : ''
 }
 
+
+/** How many of each kind, nearest first: "2× Zombie, Skeleton". */
+function countKinds(kinds: readonly string[]): string {
+  const counts = new Map<string, number>()
+  for (const k of kinds) counts.set(k, (counts.get(k) ?? 0) + 1)
+  return [...counts].map(([k, c]) => (c > 1 ? `${c}× ${k}` : k)).join(', ')
+}
+
+/** What the body's reflex is doing about creatures that came after the bot, in one sentence. */
+function describeThreat(ev: Extract<AgentEvent, { type: 'threat' }>): string {
+  const parts: string[] = []
+  const them = countKinds(ev.threats.map((t) => t.kind)) + (ev.more ? _(' and {{more}} more', { more: ev.more }) : '')
+  if (ev.state === 'clear') {
+    parts.push(ev.seconds === undefined ? _('Nothing is after you any more') : _('Nothing is after you any more; it took {{seconds}} s', { seconds: ev.seconds }))
+    if (ev.killed) parts.push(_('died in it: {{killed}}', { killed: countKinds(ev.killed) }))
+  } else {
+    if (ev.state === 'fight') parts.push(_('Creatures came after you and your body is fighting them by itself: {{them}}', { them }))
+    else if (ev.state === 'cornered') parts.push(_('Your body found no way to get away and is fighting, cornered: {{them}}', { them }))
+    else if (ev.seconds !== undefined && ev.seconds >= THREAT_LASTING_S) parts.push(_('Your body has been getting away from creatures for {{seconds}} s and they are still after you: {{them}}', { seconds: ev.seconds, them }))
+    else parts.push(_('Creatures came after you and your body is getting away from them by itself: {{them}}', { them }))
+    if (ev.kill !== undefined && ev.die !== undefined) parts.push(_('it kills them in about {{kill}} s, they kill you in about {{die}} s', { kill: ev.kill, die: ev.die }))
+  }
+  parts.push(_('health {{health}}', { health: ev.health }))
+  if (ev.task) parts.push(ev.state === 'clear' ? _('task {{task}} starts again from the beginning', { task: ev.task }) : _('task {{task}} waits and starts again afterwards', { task: ev.task }))
+  return parts.join(_('; '))
+}
+
+/** Getting away that has gone on this long is told as lasting, and wakes the work line. */
+export const THREAT_LASTING_S = 20
+
 /** One sentence describing an event. For the model, and also used in the panel's log. */
 export function describeEvent(ev: AgentEvent): string {
   switch (ev.type) {
@@ -318,6 +371,8 @@ export function describeEvent(ev: AgentEvent): string {
     }
     case 'hurt':
       return _('You took {{amount}} damage (source: {{source}}); health left: {{health}}', { amount: ev.amount, source: ev.source, health: ev.health })
+    case 'threat':
+      return describeThreat(ev)
     case 'given': {
       const given = { who: playerName(ev.from, ev.isBot), items: formatItems(ev.items, GIVEN_KINDS_SHOWN) }
       return ev.moreKinds

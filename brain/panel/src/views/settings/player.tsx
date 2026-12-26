@@ -149,7 +149,13 @@ function LiveCard({ bot }: { bot: BotConfig }) {
         </ActButton>
         <GameToggle setting="invulnerable" label={_('Invulnerable')} on={st?.settings?.invulnerable === true} online={st?.online === true} />
         <GameToggle setting="hunger" label={_('Gets hungry')} on={st?.settings?.hunger === true} online={st?.online === true} />
+        <GameToggle setting="defends" label={_('Defends itself')} on={st?.settings?.defends !== false} online={st?.online === true} />
       </div>
+      <p className="hint">
+        {_(
+          '“Defends itself” matters once “Invulnerable” is off: when a creature comes after it, it fights the ones it can beat and gets away from the ones it cannot, and its task waits meanwhile. Off, it does nothing about them unless it is told to attack.',
+        )}
+      </p>
       <p className="error">
         {_(
           'Be careful with “Gets hungry” on: it can eat the food it carries, but it only eats when it is woken and sees its hunger is low; if nobody wakes it and it carries no food, it still starves once the hunger bar runs out. Keep it off unless you have a reason.',

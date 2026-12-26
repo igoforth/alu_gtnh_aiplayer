@@ -242,6 +242,7 @@ export function lineOf(ev: AgentEvent): LineName | 'both' {
     case 'task_ended':
     case 'machine_circuit':
     case 'hurt':
+    case 'threat':
     case 'bot_message':
     case 'told':
     case 'halted':

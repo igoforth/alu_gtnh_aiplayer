@@ -924,14 +924,14 @@ describe('panel: conversation, AI player, memory', () => {
     // nothing and only records the choice
     s.game.online = true
     await s.ok('POST', '/api/bot/spawn', {})
-    await s.ok('POST', '/api/bot/configure', { invulnerable: false, hunger: true, fly: true })
+    await s.ok('POST', '/api/bot/configure', { invulnerable: false, hunger: true, defends: false, fly: true })
     assert.deepEqual((await s.call('POST', '/api/tasks/cancel', { id: 't7' })).json, { canceled: 1 })
     await s.ok('POST', '/api/bot/despawn', {})
     assert.equal(s.config.get().bot.wantOnline, false)
 
     assert.deepEqual(s.game.callsOf('bot.spawn'), [{ name: 'Alu' }])
     // Only the two switches the panel supports are passed on
-    assert.deepEqual(s.game.callsOf('bot.configure'), [{ bot: 'Alu', settings: { invulnerable: false, hunger: true } }])
+    assert.deepEqual(s.game.callsOf('bot.configure'), [{ bot: 'Alu', settings: { invulnerable: false, hunger: true, defends: false } }])
     assert.deepEqual(s.game.callsOf('task.cancel'), [{ bot: 'Alu', id: 't7' }])
     assert.deepEqual(s.game.callsOf('bot.despawn'), [{ bot: 'Alu' }])
     // A task the owner cancels himself goes through the agent, so that the "task cancelled" that follows doesn't wake

@@ -119,6 +119,16 @@ export interface PlayerView {
   dz?: number
 }
 
+/** What is after the bot and what its body is doing about it (bot.status: threat). */
+export interface ThreatView {
+  state?: 'fight' | 'evade' | 'cornered' | 'wary' | string
+  threats?: { kind: string; health?: number; maxHealth?: number; distance?: number }[]
+  more?: number
+  weighing?: { secondsToKillThem?: number; secondsToBeKilled?: number; hit?: number; weapon?: string }
+  seconds?: number
+  task?: string
+}
+
 /** GET /api/live as the page reads it. */
 export interface LiveGame extends Live, InventoryView {
   connected?: boolean
@@ -131,7 +141,9 @@ export interface LiveGame extends Live, InventoryView {
   onGround?: boolean | null
   inWater?: boolean | null
   xpLevel?: number | null
-  settings?: { invulnerable?: boolean; hunger?: boolean; [key: string]: unknown }
+  settings?: { invulnerable?: boolean; hunger?: boolean; defends?: boolean; [key: string]: unknown }
+  /** Creatures are after it and its body is dealing with them; null when none is. */
+  threat?: ThreatView | null
   screen?: ScreenView | null
   players?: PlayerView[]
   world?: { dayTime: number | null; isDay: boolean | null; raining: boolean | null; tps: number | null } | null

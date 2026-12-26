@@ -80,6 +80,7 @@ public final class EntityView {
             J.put(s,
                 "health", J.round(living.getHealth()), "maxHealth", J.round(living.getMaxHealth()), "child", living.isChild());
         }
+        if (e instanceof EntityLivingBase living) hostility(s, living);
         if (e instanceof EntityAnimal) s.addProperty("inLove", ((EntityAnimal) e).isInLove());
         if (e instanceof EntityTameable tame) {
             J.put(s, "tamed", tame.isTamed(), "sitting", tame.isSitting());
@@ -91,6 +92,29 @@ public final class EntityView {
                 "woolColor", WOOL_COLORS[sheep.getFleeceColor() & 15]);
         }
         return s;
+    }
+
+    /**
+     * What a creature is up to against others: whom the game says it is after (a player's name, or another
+     * creature's kind), what one of its hits is worth before difficulty and armor, and whether it is a creeper about
+     * to go off. Each only when the game says it; a creature that keeps its target to itself shows none.
+     */
+    private static void hostility(JsonObject s, EntityLivingBase e) {
+        try {
+            Entity target = e instanceof net.minecraft.entity.EntityLiving ? ((net.minecraft.entity.EntityLiving) e).getAttackTarget() : null;
+            if (target == null && e instanceof net.minecraft.entity.EntityCreature) target = ((net.minecraft.entity.EntityCreature) e).getEntityToAttack();
+            if (target != null) {
+                String kind = EntityList.getEntityString(target);
+                s.addProperty("targets", target instanceof EntityPlayer || kind == null ? target.getCommandSenderName() : kind);
+            }
+            if (!(e instanceof EntityPlayer)) {
+                net.minecraft.entity.ai.attributes.IAttributeInstance hit = e.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.attackDamage);
+                if (hit != null) s.addProperty("attackDamage", J.round(hit.getAttributeValue()));
+            }
+            if (e instanceof net.minecraft.entity.monster.EntityCreeper && ((net.minecraft.entity.monster.EntityCreeper) e).getCreeperState() > 0) s.addProperty("swelling", true);
+        } catch (Throwable ignored) {
+            // A creature of another mod that answers these oddly: then nothing is said.
+        }
     }
 
     public static JsonObject detail(Entity e, boolean detail, String path) {

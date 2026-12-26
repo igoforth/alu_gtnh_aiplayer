@@ -109,7 +109,7 @@ const ACTING = [
   'go_to', 'go_to_player', 'follow_player', 'go_home', 'run_command',
   'flatten_area', 'clear_area', 'fill_area', 'dig_blocks', 'place_blocks', 'build_blueprint',
   'start_routine', 'routine_status', 'stop_routine', 'publish_draft', 'delete_draft',
-  'deposit_items', 'withdraw_items', 'order_items', 'cancel_order', 'collect_items', 'give_items', 'use_item', 'open_screen', 'click_slot', 'use_control', 'close_screen',
+  'deposit_items', 'withdraw_items', 'order_items', 'cancel_order', 'collect_items', 'give_items', 'use_item', 'attack', 'open_screen', 'click_slot', 'use_control', 'close_screen',
   'press_key', 'hold_keys', 'computer_shell', 'computer_edit', 'computer_screen', 'quest_book',
   'craft_item', 'process_items', 'cancel_task',
 ]
@@ -490,7 +490,9 @@ describe('the list of tools the model gets', () => {
   // work 73,692 (ceiling 73,550 → 73,700).
   // deposit_items names slots of the screen to put into and waits while they empty (+214: the parameter and a sentence).
   // work 73,906 (ceiling 73,700 → 73,910).
-  for (const [line, ceiling] of [['work', 73_910], ['talk', 26_000]] as const) {
+  // attack, which names creatures for the body's reflex to kill (+706: the tool, found by searching).
+  // work 74,612 (ceiling 73,910 → 74,620).
+  for (const [line, ceiling] of [['work', 74_620], ['talk', 26_000]] as const) {
     it(`Against growing back: all the tools ${line === 'work' ? 'the work line' : 'the talk line'} has, those in its list and those it finds (for a model that cannot see pictures), are at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))
@@ -594,7 +596,8 @@ describe('library functions: not in the list, called in programs', () => {
     // start_helper and helper_status are among the work line's tools: 1181 characters
     // The three computer tools are too: 1238 characters
     // The four for ordering from a network are too: 1359 characters
-    assert.ok(blind.length < 1360, `${blind.length} characters`)
+    // attack is too: 1367 characters
+    assert.ok(blind.length < 1368, `${blind.length} characters`)
     for (const old of OLD_NAMES) assert.equal(blind.includes(old), false, old)
 
     await fails(modelCalls(setup({ vision: true }), 'fly_to_the_moon'), /Your tools: .*\bview_area\b.*\bview_image\b.*\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, .*, total_materials, planner\.$/)

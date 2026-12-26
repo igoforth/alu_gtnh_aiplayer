@@ -1521,7 +1521,7 @@ export class PanelServer {
 
   private async configureBot(body: Record<string, unknown>): Promise<unknown> {
     const settings: Record<string, unknown> = {}
-    for (const key of ['invulnerable', 'hunger'] as const) {
+    for (const key of ['invulnerable', 'hunger', 'defends'] as const) {
       if (typeof body[key] === 'boolean') settings[key] = body[key]
     }
     if (Object.keys(settings).length === 0) throw bad(N_('No settings to change'))

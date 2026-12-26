@@ -51,7 +51,7 @@ msgstr ""
 
 #: panel/src/components/items.tsx:434
 #: panel/src/lib/logmodel.ts:1132
-#: panel/src/shell/side.tsx:241
+#: panel/src/shell/side.tsx:246
 #: panel/src/views/chat/tools.tsx:393
 #: panel/src/views/now/work.tsx:282
 #: panel/src/views/now/work.tsx:499
@@ -103,7 +103,7 @@ msgid "({{waiting}})"
 msgstr ""
 
 #. Keep the placeholders: {{x}} {{z}}
-#: panel/src/views/now/game.tsx:252
+#: panel/src/views/now/game.tsx:258
 msgid "({{x}}, {{z}}) no surface, or the chunk is not loaded"
 msgstr ""
 
@@ -112,9 +112,11 @@ msgstr ""
 #: panel/src/lib/logmodel.ts:1336
 #: panel/src/lib/logmodel.ts:1341
 #: panel/src/lib/status.ts:97
-#: panel/src/shell/side.tsx:363
+#: panel/src/shell/side.tsx:167
+#: panel/src/shell/side.tsx:368
 #: panel/src/views/knowledge/method-kinds.tsx:227
-#: panel/src/views/now/game.tsx:69
+#: panel/src/views/now/game.tsx:75
+#: panel/src/views/now/game.tsx:350
 #: panel/src/views/settings/chatgpt.tsx:113
 #: panel/src/views/settings/game.tsx:83
 #: panel/src/views/settings/models.tsx:45
@@ -132,7 +134,7 @@ msgstr ""
 msgid ", only for {{material}}"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:86
+#: panel/src/views/now/game.tsx:92
 msgid "1 block"
 msgstr ""
 
@@ -144,13 +146,13 @@ msgstr ""
 msgid "1 book"
 msgstr ""
 
-#: panel/src/shell/side.tsx:248
-#: panel/src/shell/side.tsx:559
+#: panel/src/shell/side.tsx:253
+#: panel/src/shell/side.tsx:564
 #: panel/src/views/chat/tools.tsx:351
 msgid "1 call"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:262
+#: panel/src/views/now/game.tsx:268
 msgid "1 column is in an unloaded chunk and is drawn dark."
 msgstr ""
 
@@ -170,7 +172,7 @@ msgstr ""
 msgid "1 error"
 msgstr ""
 
-#: panel/src/shell/side.tsx:249
+#: panel/src/shell/side.tsx:254
 #: panel/src/views/chat/tools.tsx:355
 msgid "1 failed"
 msgstr ""
@@ -204,11 +206,11 @@ msgstr ""
 msgid "1 model call, {{chars}} characters shown to it, the API reported {{input}} input and {{output}} output tokens, waited {{time}}"
 msgstr ""
 
-#: panel/src/shell/side.tsx:320
+#: panel/src/shell/side.tsx:325
 msgid "1 more queued"
 msgstr ""
 
-#: panel/src/shell/side.tsx:391
+#: panel/src/shell/side.tsx:396
 msgid "1 more thing is waiting for it"
 msgstr ""
 
@@ -259,7 +261,7 @@ msgstr ""
 msgid "1 step so far"
 msgstr ""
 
-#: panel/src/shell/side.tsx:281
+#: panel/src/shell/side.tsx:286
 #: panel/src/views/now/work.tsx:357
 msgid "1 task queued"
 msgstr ""
@@ -347,7 +349,7 @@ msgstr ""
 msgid "A change applies from the next turn, with no restart. You can also switch on the cards in the status area."
 msgstr ""
 
-#: panel/src/shell/side.tsx:195
+#: panel/src/shell/side.tsx:200
 msgid "A change takes effect from the next turn; no restart needed"
 msgstr ""
 
@@ -475,7 +477,7 @@ msgstr ""
 msgid "Alarms it set itself: when one is due, it wakes the line that set it, with the note it wrote at the time. They survive a brain restart."
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:331
+#: panel/src/views/settings/player.tsx:337
 msgid "Aliases"
 msgstr ""
 
@@ -557,7 +559,7 @@ msgstr ""
 msgid "Asking the API which models it has…"
 msgstr ""
 
-#: panel/src/shell/side.tsx:510
+#: panel/src/shell/side.tsx:515
 #: panel/src/views/now/work.tsx:64
 msgid "Asking the brain…"
 msgstr ""
@@ -591,11 +593,11 @@ msgstr ""
 msgid "At the top left it will look like this: "
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:180
+#: panel/src/views/settings/player.tsx:186
 msgid "Automatic presence"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:359
+#: panel/src/views/now/game.tsx:398
 msgid "Automatic presence is on: with no real players on the server and nothing on its hands, it went offline. It comes back by itself when a real player joins, you send an instruction here, or one of its reminders is due; you can also click “Bring online” now."
 msgstr ""
 
@@ -661,7 +663,7 @@ msgstr ""
 msgid "Based on {{parent}}"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:154
+#: panel/src/views/settings/player.tsx:160
 msgid "Be careful with “Gets hungry” on: it can eat the food it carries, but it only eats when it is woken and sees its hunger is low; if nobody wakes it and it carries no food, it still starves once the hunger bar runs out. Keep it off unless you have a reason."
 msgstr ""
 
@@ -689,8 +691,8 @@ msgstr ""
 msgid "Blocks in this part"
 msgstr ""
 
-#: panel/src/shell/side.tsx:275
-#: panel/src/shell/side.tsx:298
+#: panel/src/shell/side.tsx:280
+#: panel/src/shell/side.tsx:303
 #: panel/src/views/now/work.tsx:355
 msgid "Body"
 msgstr ""
@@ -725,7 +727,7 @@ msgstr ""
 msgid "Boots (empty)"
 msgstr ""
 
-#: panel/src/shell/side.tsx:504
+#: panel/src/shell/side.tsx:509
 msgid "Both lines"
 msgstr ""
 
@@ -734,7 +736,7 @@ msgid "Brain"
 msgstr ""
 
 #: panel/src/shell/side.tsx:99
-#: panel/src/views/now/game.tsx:378
+#: panel/src/views/now/game.tsx:417
 #: panel/src/views/squad/page.tsx:152
 msgid "Bring online"
 msgstr ""
@@ -744,7 +746,7 @@ msgid "Broke off mid-thought, with nothing after"
 msgstr ""
 
 #: panel/src/shell/side.tsx:98
-#: panel/src/views/now/game.tsx:377
+#: panel/src/views/now/game.tsx:416
 #: panel/src/views/settings/player.tsx:144
 #: panel/src/views/squad/page.tsx:149
 msgid "Brought it online"
@@ -803,8 +805,8 @@ msgstr ""
 msgid "Can fill"
 msgstr ""
 
-#: panel/src/shell/side.tsx:287
-#: panel/src/shell/side.tsx:330
+#: panel/src/shell/side.tsx:292
+#: panel/src/shell/side.tsx:335
 #: panel/src/views/knowledge/manuals.tsx:157
 #: panel/src/views/knowledge/methods.tsx:187
 #: panel/src/views/now/work.tsx:340
@@ -820,13 +822,13 @@ msgstr ""
 msgid "Cancel all"
 msgstr ""
 
-#: panel/src/shell/side.tsx:325
+#: panel/src/shell/side.tsx:330
 msgid "Cancel this task (queued ones stay)"
 msgstr ""
 
 #: panel/src/lib/game.ts:19
-#: panel/src/shell/side.tsx:286
-#: panel/src/shell/side.tsx:327
+#: panel/src/shell/side.tsx:291
+#: panel/src/shell/side.tsx:332
 #: panel/src/views/now/work.tsx:339
 msgid "Canceled"
 msgstr ""
@@ -846,7 +848,7 @@ msgstr ""
 msgid "Cannot reach the brain"
 msgstr ""
 
-#: panel/src/shell/side.tsx:466
+#: panel/src/shell/side.tsx:471
 #: panel/src/views/now/work.tsx:59
 msgid "Cannot reach the brain process"
 msgstr ""
@@ -856,17 +858,17 @@ msgid "Cannot reach the brain process (it may not be running)"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: panel/src/shell/side.tsx:510
+#: panel/src/shell/side.tsx:515
 msgid "Cannot reach the brain process: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: panel/src/shell/side.tsx:278
+#: panel/src/shell/side.tsx:283
 msgid "Cannot see it ({{error}})"
 msgstr ""
 
 #. Keep the placeholders: {{reason}}
-#: panel/src/views/now/game.tsx:305
+#: panel/src/views/now/game.tsx:311
 msgid "Cannot see: {{reason}}"
 msgstr ""
 
@@ -900,7 +902,7 @@ msgstr ""
 msgid "Chat"
 msgstr ""
 
-#: panel/src/shell/side.tsx:348
+#: panel/src/shell/side.tsx:353
 #: panel/src/views/now/work.tsx:323
 msgid "Chat page"
 msgstr ""
@@ -1028,7 +1030,7 @@ msgstr ""
 msgid "Confirming ({{k}}/{{n}})"
 msgstr ""
 
-#: panel/src/shell/side.tsx:530
+#: panel/src/shell/side.tsx:535
 #: panel/src/views/settings/game.tsx:36
 msgid "Connected"
 msgstr ""
@@ -1041,7 +1043,7 @@ msgstr ""
 msgid "Connecting"
 msgstr ""
 
-#: panel/src/shell/side.tsx:532
+#: panel/src/shell/side.tsx:537
 msgid "Connecting now"
 msgstr ""
 
@@ -1123,6 +1125,11 @@ msgstr ""
 
 #: panel/src/views/settings/models.tsx:208
 msgid "Copy"
+msgstr ""
+
+#: panel/src/shell/side.tsx:168
+#: panel/src/views/now/game.tsx:355
+msgid "Cornered"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
@@ -1307,11 +1314,11 @@ msgstr ""
 msgid "Data or manual problem"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:73
+#: panel/src/views/now/game.tsx:79
 msgid "Day"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:198
+#: panel/src/views/settings/player.tsx:204
 msgid "Decimals allowed, 0.05 to 1440"
 msgstr ""
 
@@ -1331,12 +1338,16 @@ msgstr ""
 msgid "Default 240000. How it is measured and compacted is explained below."
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:391
+#: panel/src/views/settings/player.tsx:397
 msgid "Default prompt filled back in; it takes effect once saved"
 msgstr ""
 
 #: panel/src/views/settings/limits.tsx:86
 msgid "Default routine time limit (minutes)"
+msgstr ""
+
+#: panel/src/views/settings/player.tsx:152
+msgid "Defends itself"
 msgstr ""
 
 #: panel/src/views/build/blueprints.tsx:183
@@ -1471,6 +1482,10 @@ msgstr ""
 msgid "Do not remove the covers on the sides"
 msgstr ""
 
+#: panel/src/views/now/game.tsx:61
+msgid "Does not defend itself"
+msgstr ""
+
 #: panel/src/lib/game.ts:19
 msgid "Done"
 msgstr ""
@@ -1588,7 +1603,7 @@ msgstr ""
 msgid "Empty = all materials"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:339
+#: panel/src/views/settings/player.tsx:345
 msgid "Empty = anyone can give it work"
 msgstr ""
 
@@ -1643,7 +1658,7 @@ msgstr ""
 msgid "Error"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:351
+#: panel/src/views/settings/player.tsx:357
 msgid "Every chat message (uses tokens)"
 msgstr ""
 
@@ -1719,7 +1734,7 @@ msgstr ""
 msgid "F"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:69
+#: panel/src/views/now/game.tsx:75
 msgid "Facing"
 msgstr ""
 
@@ -1738,7 +1753,7 @@ msgid "Failed once since {{since}}; retrying at {{time}}. {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{time}}
-#: panel/src/shell/side.tsx:376
+#: panel/src/shell/side.tsx:381
 msgid "Failed once; retrying at {{time}}"
 msgstr ""
 
@@ -1758,7 +1773,7 @@ msgid "Failed {{failures}} times in a row; retrying at {{time}}: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{time}}
-#: panel/src/shell/side.tsx:377
+#: panel/src/shell/side.tsx:382
 msgid "Failed {{n}} times in a row; retrying at {{time}}"
 msgstr ""
 
@@ -1785,6 +1800,11 @@ msgstr ""
 
 #: panel/src/views/settings/model-forms.tsx:180
 msgid "Fetch from the API"
+msgstr ""
+
+#: panel/src/shell/side.tsx:168
+#: panel/src/views/now/game.tsx:355
+msgid "Fighting"
 msgstr ""
 
 #: panel/src/views/build/upload.tsx:47
@@ -1912,7 +1932,7 @@ msgstr ""
 msgid "For example {{example}}"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:327
+#: panel/src/views/settings/player.tsx:333
 msgid "For example: Notch"
 msgstr ""
 
@@ -2027,7 +2047,7 @@ msgstr ""
 msgid "Furnace"
 msgstr ""
 
-#: panel/src/shell/side.tsx:545
+#: panel/src/shell/side.tsx:550
 msgid "Game"
 msgstr ""
 
@@ -2057,6 +2077,11 @@ msgstr ""
 msgid "Gets hungry"
 msgstr ""
 
+#: panel/src/shell/side.tsx:168
+#: panel/src/views/now/game.tsx:355
+msgid "Getting away"
+msgstr ""
+
 #: panel/src/views/chat/page.tsx:226
 #: panel/src/views/now/activity.tsx:180
 msgid "Give it an instruction"
@@ -2074,7 +2099,7 @@ msgstr ""
 msgid "Go offline"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:184
+#: panel/src/views/settings/player.tsx:190
 msgid "Go offline by itself when nobody is around and it has nothing to do"
 msgstr ""
 
@@ -2213,7 +2238,7 @@ msgid "Helpers now use {{model}}, starting with the next one sent out"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{steps}}
-#: panel/src/shell/side.tsx:400
+#: panel/src/shell/side.tsx:405
 msgid "Helpers thinking ({{n}}): {{steps}}"
 msgstr ""
 
@@ -2287,6 +2312,11 @@ msgstr ""
 msgid "How it is arranged and run"
 msgstr ""
 
+#. Keep the placeholders: {{weapon}}
+#: panel/src/views/now/game.tsx:370
+msgid "How long it needs to kill them with {{weapon}}, and how long they need to kill it"
+msgstr ""
+
 #: panel/src/views/chat/page.tsx:175
 msgid "How much to show"
 msgstr ""
@@ -2295,7 +2325,7 @@ msgstr ""
 msgid "How one part of the base is arranged and run: a short text naming the locations it involves, what feeds what, and the settings that matter."
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:387
+#: panel/src/views/settings/player.tsx:393
 msgid "How the talk line speaks"
 msgstr ""
 
@@ -2325,7 +2355,7 @@ msgstr ""
 msgid "I have read this. I agree to use my own ChatGPT plan for this bot, including while I am away."
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:299
+#: panel/src/views/settings/player.tsx:305
 msgid "Identity and who it listens to"
 msgstr ""
 
@@ -2465,12 +2495,16 @@ msgid "It asked a question and will not go on until someone answers. The questio
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: panel/src/views/settings/player.tsx:220
+#: panel/src/views/settings/player.tsx:226
 msgid "It changed in the game, but could not log back in ({{error}}). Bring it online with “Go online” above."
 msgstr ""
 
 #: panel/src/views/now/helpers.tsx:159
 msgid "It did not complete a single step."
+msgstr ""
+
+#: panel/src/views/now/game.tsx:60
+msgid "It does nothing by itself about creatures that come after it. Change it in Settings → Player"
 msgstr ""
 
 #: panel/src/views/now/helpers.tsx:159
@@ -2486,7 +2520,7 @@ msgid "It is asking"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/settings/player.tsx:231
+#: panel/src/views/settings/player.tsx:237
 msgid "It is called {{name}} in the game now, the same player; it comes online under that name."
 msgstr ""
 
@@ -2499,11 +2533,11 @@ msgid "It is no longer in the item table"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/settings/player.tsx:232
+#: panel/src/views/settings/player.tsx:238
 msgid "It is not in the game yet; it comes online as {{name}}."
 msgstr ""
 
-#: panel/src/views/now/game.tsx:368
+#: panel/src/views/now/game.tsx:407
 msgid "It is not in the game, so its health, position and inventory cannot be seen. Click “Bring online” at the top left to bring it into the game."
 msgstr ""
 
@@ -2524,7 +2558,7 @@ msgstr ""
 msgid "It left no message."
 msgstr ""
 
-#: panel/src/shell/side.tsx:469
+#: panel/src/shell/side.tsx:474
 msgid "It may not be running, or the network between this computer and it is down. Below is how things looked just before the connection dropped; it recovers by itself once reconnected."
 msgstr ""
 
@@ -2545,7 +2579,7 @@ msgid "It records problems by itself when it runs into them."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/settings/player.tsx:230
+#: panel/src/views/settings/player.tsx:236
 msgid "It rejoined the game as {{name}}: the same player, with the same inventory, position and homes."
 msgstr ""
 
@@ -2575,21 +2609,21 @@ msgstr ""
 msgid "It was #{{ref}} when recorded"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:249
+#: panel/src/views/settings/player.tsx:255
 msgid "It wears the default skin from the next time it comes online."
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:249
+#: panel/src/views/settings/player.tsx:255
 msgid "It wears the default skin now."
 msgstr ""
 
 #. Keep the placeholders: {{account}}
-#: panel/src/views/settings/player.tsx:254
+#: panel/src/views/settings/player.tsx:260
 msgid "It wears the skin of {{account}} from the next time it comes online."
 msgstr ""
 
 #. Keep the placeholders: {{account}}
-#: panel/src/views/settings/player.tsx:253
+#: panel/src/views/settings/player.tsx:259
 msgid "It wears the skin of {{account}} now."
 msgstr ""
 
@@ -2640,6 +2674,10 @@ msgstr ""
 msgid "Items are in item/s and fluids in mB/s (1 GT L = 1 mB). Average power use is not the supply capacity whole machines need to run; for steam, running power and machine type conditions, see the machines' full parameters. The different upstream views of external flows must not be added together."
 msgstr ""
 
+#: panel/src/views/now/game.tsx:365
+msgid "Its body deals with creatures that come after it by itself; its task waits meanwhile"
+msgstr ""
+
 #: panel/src/views/squad/page.tsx:45
 msgid "Its body leaves the game and its brain ends. Its memory and settings are kept."
 msgstr ""
@@ -2664,8 +2702,8 @@ msgstr ""
 msgid "Job"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:427
-#: panel/src/views/settings/player.tsx:428
+#: panel/src/views/settings/player.tsx:433
+#: panel/src/views/settings/player.tsx:434
 msgid "Job in the squad"
 msgstr ""
 
@@ -2793,7 +2831,7 @@ msgstr ""
 msgid "Limits"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:358
+#: panel/src/views/settings/player.tsx:364
 msgid "Listen for a reply (seconds)"
 msgstr ""
 
@@ -2842,7 +2880,7 @@ msgstr ""
 #: panel/src/views/settings/game.tsx:201
 #: panel/src/views/settings/limits.tsx:124
 #: panel/src/views/settings/models.tsx:341
-#: panel/src/views/settings/player.tsx:445
+#: panel/src/views/settings/player.tsx:451
 #: panel/src/views/settings/records.tsx:214
 #: panel/src/views/todo/page.tsx:56
 msgid "Loading…"
@@ -2869,11 +2907,11 @@ msgstr ""
 msgid "Longest time a routine can ask for (minutes)"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:347
+#: panel/src/views/now/game.tsx:386
 msgid "Looking at it in the game…"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:303
+#: panel/src/views/now/game.tsx:309
 msgid "Looking…"
 msgstr ""
 
@@ -3017,7 +3055,7 @@ msgstr ""
 msgid "Memory"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:332
+#: panel/src/views/settings/player.tsx:338
 msgid "Mentioning any of these in chat also counts as calling it."
 msgstr ""
 
@@ -3030,7 +3068,7 @@ msgstr ""
 msgid "Methods, first choice first"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:197
+#: panel/src/views/settings/player.tsx:203
 msgid "Minutes before going offline"
 msgstr ""
 
@@ -3040,7 +3078,7 @@ msgstr ""
 
 #: panel/src/lib/logmodel.ts:437
 #: panel/src/lib/logmodel.ts:971
-#: panel/src/shell/side.tsx:368
+#: panel/src/shell/side.tsx:373
 #: panel/src/views/now/activity.tsx:75
 #: panel/src/views/now/helpers.tsx:154
 #: panel/src/views/now/work.tsx:185
@@ -3052,12 +3090,12 @@ msgid "Model API outage"
 msgstr ""
 
 #. Keep the placeholders: {{cached}} {{calls}} {{input}} {{output}}
-#: panel/src/shell/side.tsx:555
+#: panel/src/shell/side.tsx:560
 msgid "Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}"
 msgstr ""
 
 #. Keep the placeholders: {{cached}} {{calls}} {{input}} {{limit}} {{output}}
-#: panel/src/shell/side.tsx:554
+#: panel/src/shell/side.tsx:559
 msgid "Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}; daily limit {{limit}}"
 msgstr ""
 
@@ -3082,7 +3120,7 @@ msgid "Model text"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
-#: panel/src/shell/side.tsx:194
+#: panel/src/shell/side.tsx:199
 msgid "Model used by {{line}}"
 msgstr ""
 
@@ -3126,7 +3164,7 @@ msgstr ""
 msgid "Name"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:306
+#: panel/src/views/settings/player.tsx:312
 msgid "Name (player name in the game)"
 msgstr ""
 
@@ -3170,7 +3208,7 @@ msgstr ""
 msgid "Next"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:73
+#: panel/src/views/now/game.tsx:79
 msgid "Night"
 msgstr ""
 
@@ -3239,7 +3277,7 @@ msgstr ""
 msgid "No model available yet"
 msgstr ""
 
-#: panel/src/shell/side.tsx:214
+#: panel/src/shell/side.tsx:219
 msgid "No model chosen yet"
 msgstr ""
 
@@ -3251,7 +3289,7 @@ msgstr ""
 msgid "No model set up"
 msgstr ""
 
-#: panel/src/shell/side.tsx:214
+#: panel/src/shell/side.tsx:219
 #: panel/src/views/now/work.tsx:122
 msgid "No model set up yet"
 msgstr ""
@@ -3274,7 +3312,7 @@ msgstr ""
 
 #. Keep the placeholders: {{time}}
 #: panel/src/shell/bar.tsx:40
-#: panel/src/shell/side.tsx:315
+#: panel/src/shell/side.tsx:320
 msgid "No progress for {{time}}"
 msgstr ""
 
@@ -3302,7 +3340,7 @@ msgstr ""
 msgid "No squad to show"
 msgstr ""
 
-#: panel/src/shell/side.tsx:283
+#: panel/src/shell/side.tsx:288
 msgid "No tasks"
 msgstr ""
 
@@ -3318,7 +3356,7 @@ msgstr ""
 msgid "Nobody"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:358
+#: panel/src/views/now/game.tsx:397
 msgid "Nobody around, so it went offline by itself"
 msgstr ""
 
@@ -3326,7 +3364,7 @@ msgstr ""
 msgid "Nobody around; went offline by itself"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:103
+#: panel/src/views/now/game.tsx:109
 msgid "Nobody else is on the server right now."
 msgstr ""
 
@@ -3342,12 +3380,12 @@ msgstr ""
 msgid "None"
 msgstr ""
 
-#: panel/src/shell/side.tsx:229
+#: panel/src/shell/side.tsx:234
 msgid "None running"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{status}}
-#: panel/src/shell/side.tsx:229
+#: panel/src/shell/side.tsx:234
 msgid "None running (last: {{id}}, {{status}})"
 msgstr ""
 
@@ -3387,16 +3425,16 @@ msgstr ""
 msgid "Not chosen yet"
 msgstr ""
 
-#: panel/src/shell/side.tsx:534
+#: panel/src/shell/side.tsx:539
 msgid "Not configured yet"
 msgstr ""
 
-#: panel/src/shell/side.tsx:535
+#: panel/src/shell/side.tsx:540
 msgid "Not connected"
 msgstr ""
 
 #: panel/src/lib/data.ts:195
-#: panel/src/views/now/game.tsx:365
+#: panel/src/views/now/game.tsx:404
 msgid "Not connected to the game"
 msgstr ""
 
@@ -3518,7 +3556,7 @@ msgstr ""
 msgid "Nothing found"
 msgstr ""
 
-#: panel/src/shell/side.tsx:441
+#: panel/src/shell/side.tsx:446
 msgid "Nothing is running right now"
 msgstr ""
 
@@ -3546,7 +3584,7 @@ msgstr ""
 msgid "Nothing to replace: there are no turns before the latest stretch."
 msgstr ""
 
-#: panel/src/shell/side.tsx:452
+#: panel/src/shell/side.tsx:457
 msgid "Nothing to stop"
 msgstr ""
 
@@ -3556,7 +3594,7 @@ msgstr ""
 msgid "Now"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:207
+#: panel/src/views/settings/player.tsx:213
 msgid "Now: nobody is around, and it has gone offline by itself."
 msgstr ""
 
@@ -3565,7 +3603,7 @@ msgstr ""
 msgid "Now: only {{name}} can direct it."
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:323
+#: panel/src/views/settings/player.tsx:329
 msgid "Now: the default skin. Enter the name of a Minecraft account to wear the skin that account has now; changing it while it is online makes it rejoin the game."
 msgstr ""
 
@@ -3574,7 +3612,7 @@ msgid "Now: the owner list is empty, so every player can direct it."
 msgstr ""
 
 #. Keep the placeholders: {{account}}
-#: panel/src/views/settings/player.tsx:317
+#: panel/src/views/settings/player.tsx:323
 msgid "Now: the skin of {{account}}, as it was when you set it. Empty the field for the default skin; changing it while it is online makes it rejoin the game."
 msgstr ""
 
@@ -3702,7 +3740,7 @@ msgstr ""
 msgid "Open interface: {{title}}"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:384
+#: panel/src/views/now/game.tsx:423
 msgid "Open settings"
 msgstr ""
 
@@ -3783,7 +3821,7 @@ msgstr ""
 msgid "Other"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:99
+#: panel/src/views/now/game.tsx:105
 msgid "Other players"
 msgstr ""
 
@@ -3828,7 +3866,7 @@ msgstr ""
 msgid "Overworld"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:337
+#: panel/src/views/settings/player.tsx:343
 msgid "Owners"
 msgstr ""
 
@@ -3866,8 +3904,8 @@ msgstr ""
 msgid "Password changed; sign-ins elsewhere are no longer valid"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:387
-#: panel/src/views/settings/player.tsx:406
+#: panel/src/views/settings/player.tsx:393
+#: panel/src/views/settings/player.tsx:412
 msgid "Persona prompt"
 msgstr ""
 
@@ -3918,7 +3956,7 @@ msgstr ""
 msgid "Port"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:63
+#: panel/src/views/now/game.tsx:69
 msgid "Position"
 msgstr ""
 
@@ -4137,7 +4175,7 @@ msgstr ""
 msgid "Remove…"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:307
+#: panel/src/views/settings/player.tsx:313
 msgid "Renaming keeps the same player: the same inventory, position and homes. If it is online, it logs out and straight back in under the new name, and what it was doing is interrupted."
 msgstr ""
 
@@ -4167,7 +4205,7 @@ msgid "Reply on the Chat page (or in the input box below); the talk line passes 
 msgstr ""
 
 #. Keep the placeholders: {{page}}
-#: panel/src/shell/side.tsx:348
+#: panel/src/shell/side.tsx:353
 msgid "Reply on the {{page}} and the talk line passes it on."
 msgstr ""
 
@@ -4194,7 +4232,7 @@ msgid "Restarting"
 msgstr ""
 
 #: panel/src/views/knowledge/manuals.tsx:196
-#: panel/src/views/settings/player.tsx:398
+#: panel/src/views/settings/player.tsx:404
 msgid "Restore default"
 msgstr ""
 
@@ -4252,14 +4290,14 @@ msgstr ""
 msgid "Round"
 msgstr ""
 
-#: panel/src/shell/side.tsx:228
-#: panel/src/shell/side.tsx:236
+#: panel/src/shell/side.tsx:233
+#: panel/src/shell/side.tsx:241
 #: panel/src/views/chat/tools.tsx:390
 #: panel/src/views/now/work.tsx:277
 msgid "Routine"
 msgstr ""
 
-#: panel/src/shell/side.tsx:258
+#: panel/src/shell/side.tsx:263
 #: panel/src/views/chat/tools.tsx:404
 #: panel/src/views/now/work.tsx:294
 msgid "Routine stopped"
@@ -4293,7 +4331,7 @@ msgstr ""
 msgid "Running a routine"
 msgstr ""
 
-#: panel/src/shell/side.tsx:245
+#: panel/src/shell/side.tsx:250
 #: panel/src/views/chat/tools.tsx:24
 #: panel/src/views/now/work.tsx:287
 msgid "Running for"
@@ -4348,7 +4386,7 @@ msgstr ""
 msgid "Same materials: use {{use}}, not {{over}} (only when {{use}} needs no tools)"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:87
+#: panel/src/views/now/game.tsx:93
 msgid "Same spot"
 msgstr ""
 
@@ -4384,14 +4422,14 @@ msgid "Saved; it sees the new version from the next turn"
 msgstr ""
 
 #: panel/src/views/settings/language.tsx:16
-#: panel/src/views/settings/player.tsx:384
-#: panel/src/views/settings/player.tsx:425
+#: panel/src/views/settings/player.tsx:390
+#: panel/src/views/settings/player.tsx:431
 msgid "Saved; takes effect from the next turn"
 msgstr ""
 
 #: panel/src/views/settings/limits.tsx:104
-#: panel/src/views/settings/player.tsx:175
-#: panel/src/views/settings/player.tsx:295
+#: panel/src/views/settings/player.tsx:181
+#: panel/src/views/settings/player.tsx:301
 msgid "Saved; takes effect now"
 msgstr ""
 
@@ -4519,7 +4557,7 @@ msgstr ""
 msgid "Sent {{name}} out"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:333
+#: panel/src/views/settings/player.tsx:339
 msgid "Separated by spaces, for example: alu lulu"
 msgstr ""
 
@@ -4658,7 +4696,7 @@ msgstr ""
 msgid "Sizes are east–west (x) × height (y) × north–south (z). When you click \"View\", the brain reads the schematic from the game, for the 3D view you can rotate and the sketches it draws (with view_draft it sees a schematic as this kind of picture too). The files are in {{folder}} on the game server; you can also put them there directly, with no restart. It builds without rotating or mirroring."
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:315
+#: panel/src/views/settings/player.tsx:321
 #: panel/src/views/squad/page.tsx:208
 msgid "Skin"
 msgstr ""
@@ -4780,7 +4818,7 @@ msgstr ""
 msgid "Stop"
 msgstr ""
 
-#: panel/src/shell/side.tsx:456
+#: panel/src/shell/side.tsx:461
 msgid "Stop all"
 msgstr ""
 
@@ -4788,7 +4826,7 @@ msgstr ""
 msgid "Stop everyone"
 msgstr ""
 
-#: panel/src/shell/side.tsx:456
+#: panel/src/shell/side.tsx:461
 msgid "Stop everything"
 msgstr ""
 
@@ -4796,7 +4834,7 @@ msgstr ""
 msgid "Stop everything every bot of the squad is doing"
 msgstr ""
 
-#: panel/src/shell/side.tsx:438
+#: panel/src/shell/side.tsx:443
 msgid "Stop everything: interrupt the step the work line is thinking about, stop the routine, cancel every task the body is doing or has queued, and stop the helpers that are thinking (what they have worked out is still handed back to the talk line)"
 msgstr ""
 
@@ -4804,7 +4842,7 @@ msgstr ""
 msgid "Stop it: what it has worked out so far is still handed back to the talk line, noting that you stopped it"
 msgstr ""
 
-#: panel/src/shell/side.tsx:261
+#: panel/src/shell/side.tsx:266
 msgid "Stop routine"
 msgstr ""
 
@@ -4816,7 +4854,7 @@ msgstr ""
 msgid "Stop this routine"
 msgstr ""
 
-#: panel/src/shell/side.tsx:256
+#: panel/src/shell/side.tsx:261
 msgid "Stop this routine; the task it is doing is canceled too, and the model is woken to see the result"
 msgstr ""
 
@@ -4825,7 +4863,7 @@ msgid "Stop waiting"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/shell/side.tsx:456
+#: panel/src/shell/side.tsx:461
 msgid "Stop {{name}}"
 msgstr ""
 
@@ -4855,7 +4893,7 @@ msgid "Stopped: today's usage limit was reached"
 msgstr ""
 
 #. Keep the placeholders: {{what}}
-#: panel/src/shell/side.tsx:452
+#: panel/src/shell/side.tsx:457
 msgid "Stopped: {{what}}"
 msgstr ""
 
@@ -5153,11 +5191,11 @@ msgid "The full upstream parameters are still in the analysis record."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{was}}
-#: panel/src/views/settings/player.tsx:237
+#: panel/src/views/settings/player.tsx:243
 msgid "The game is not connected, so it was not renamed there: if a player named {{was}} is in the game, it stays, and {{name}} comes online as a new player."
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:247
+#: panel/src/views/settings/player.tsx:253
 msgid "The game is not connected: the skin it has there stays until you change it again while connected."
 msgstr ""
 
@@ -5174,11 +5212,11 @@ msgid "The game's mod does not say which world it has loaded, so one name and on
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{was}}
-#: panel/src/views/settings/player.tsx:233
+#: panel/src/views/settings/player.tsx:239
 msgid "The game's mod is too old to rename a player: the player named {{was}} stays in the game, and {{name}} comes online as a new player."
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:246
+#: panel/src/views/settings/player.tsx:252
 msgid "The game's mod is too old to take a skin off: it keeps the one it has until the mod is updated."
 msgstr ""
 
@@ -5388,7 +5426,7 @@ msgid "The talk line should answer fast and the work line should think deeply: p
 msgstr ""
 
 #. Keep the placeholders: {{time}}
-#: panel/src/shell/side.tsx:311
+#: panel/src/shell/side.tsx:316
 msgid "The task has made no progress for {{time}} (the body keeps reporting the same number); it may be stuck. You can cancel it."
 msgstr ""
 
@@ -5425,7 +5463,7 @@ msgstr ""
 msgid "The values its programs return are cut to this length too."
 msgstr ""
 
-#: panel/src/views/now/game.tsx:257
+#: panel/src/views/now/game.tsx:263
 msgid "The white arrow is it (pointing the way it faces); yellow dots are players. Hover to see what block is there."
 msgstr ""
 
@@ -5735,11 +5773,11 @@ msgstr ""
 msgid "Top view"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:299
+#: panel/src/views/now/game.tsx:305
 msgid "Top-down map"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:237
+#: panel/src/views/now/game.tsx:243
 msgid "Top-down view of the ground around it"
 msgstr ""
 
@@ -5782,9 +5820,14 @@ msgid "Turn {{n}}"
 msgstr ""
 
 #. Keep the placeholders: {{turn}}
-#: panel/src/shell/side.tsx:382
+#: panel/src/shell/side.tsx:387
 #: panel/src/views/chat/items.tsx:514
 msgid "Turn {{turn}}"
+msgstr ""
+
+#: panel/src/shell/side.tsx:168
+#: panel/src/views/now/game.tsx:355
+msgid "Under threat"
 msgstr ""
 
 #: panel/src/shell/app.tsx:53
@@ -5930,7 +5973,7 @@ msgstr ""
 msgid "Use this one"
 msgstr ""
 
-#: panel/src/shell/side.tsx:558
+#: panel/src/shell/side.tsx:563
 msgid "Used today"
 msgstr ""
 
@@ -5942,11 +5985,11 @@ msgstr ""
 msgid "Using ChatGPT plan"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:394
+#: panel/src/views/settings/player.tsx:400
 msgid "Using a custom prompt"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:393
+#: panel/src/views/settings/player.tsx:399
 msgid "Using the default prompt"
 msgstr ""
 
@@ -5989,7 +6032,7 @@ msgid "Waiting for"
 msgstr ""
 
 #: panel/src/shell/bar.tsx:29
-#: panel/src/shell/side.tsx:344
+#: panel/src/shell/side.tsx:349
 msgid "Waiting for an answer"
 msgstr ""
 
@@ -6106,7 +6149,7 @@ msgstr ""
 msgid "What it is dedicated to"
 msgstr ""
 
-#: panel/src/shell/side.tsx:504
+#: panel/src/shell/side.tsx:509
 msgid "What it is doing"
 msgstr ""
 
@@ -6119,7 +6162,7 @@ msgstr ""
 msgid "What it mainly does in the squad, in a sentence or two. It reads this every turn."
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:430
+#: panel/src/views/settings/player.tsx:436
 msgid "What it mainly does in the squad, in a sentence or two: it reads this every turn, next to what the leader asks of it. Empty: no job of its own. What the leader sets when it starts this member replaces it."
 msgstr ""
 
@@ -6186,11 +6229,11 @@ msgstr ""
 msgid "What {{name}} reads and says: its prompts, manuals, tool results and game names."
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:344
+#: panel/src/views/settings/player.tsx:350
 msgid "When it answers chat"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:359
+#: panel/src/views/settings/player.tsx:365
 msgid "When it asks someone a question, it can listen for their reply: for this long, or until it has answered that reply, what they say wakes it without its name. 0: it never listens, and only its name wakes it."
 msgstr ""
 
@@ -6198,15 +6241,15 @@ msgstr ""
 msgid "When it starts a routine it can ask for more time, up to this. Default 720 (12 hours)."
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:350
+#: panel/src/views/settings/player.tsx:356
 msgid "When its name is called, or it is listening for a reply"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:338
+#: panel/src/views/settings/player.tsx:344
 msgid "When not empty, only players on the list can give it orders; anyone else's words are only background to it."
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:203
+#: panel/src/views/settings/player.tsx:209
 msgid "When on: once there have been no real players on the server (other bots do not count) and nothing on its hands (neither line thinking, nothing queued, no tasks or routines) for this many minutes, it goes offline by itself. When a real player joins, you send an instruction from the panel, or one of its reminders is due, it comes back by itself and handles that as usual. Clicking “Go offline” yourself is different: it stays offline even when someone arrives, until you click “Go online”."
 msgstr ""
 
@@ -6331,7 +6374,7 @@ msgid "Who it is and how it talks. Empty: the default style."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/settings/player.tsx:411
+#: panel/src/views/settings/player.tsx:417
 msgid "Who it is, how it talks, its boundaries. The work line does not talk to players and has no use for this part. How to do each kind of job goes in “Knowledge → Manuals”. {{name}} in the prompt is replaced with its name."
 msgstr ""
 
@@ -6411,7 +6454,7 @@ msgstr ""
 msgid "Work line: max model calls per turn"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:72
+#: panel/src/views/now/game.tsx:78
 msgid "World"
 msgstr ""
 
@@ -6429,7 +6472,7 @@ msgid "Write coordinates as three integers, for example -510 70 84"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/settings/player.tsx:414
+#: panel/src/views/settings/player.tsx:420
 msgid "Write here only what applies at all times: who it is, how it talks, its boundaries. How to do each kind of job goes in “Knowledge → Manuals”, which it looks up when it does that kind of work. {{name}} in the prompt is replaced with its name; the manual index, name, aliases, owner list and memory are appended by the program, so leave them out."
 msgstr ""
 
@@ -6523,7 +6566,7 @@ msgstr ""
 msgid "Your session has expired; please log in again"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:159
+#: panel/src/views/settings/player.tsx:165
 msgid "Your “Go online” and “Go offline” are remembered: when the brain reconnects to the game, it brings it in or not by your last choice. If it is kicked, it only comes back when you click “Go online” here. Going offline through “Automatic presence” below is different: it comes back by itself when someone arrives. By default it is invulnerable and does not lose hunger; with invulnerability off it can get hurt and die, drops items by the server's rules and respawns automatically."
 msgstr ""
 
@@ -6535,7 +6578,7 @@ msgstr ""
 msgid "[error]"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:186
+#: panel/src/views/settings/player.tsx:192
 msgid "after"
 msgstr ""
 
@@ -6552,7 +6595,7 @@ msgstr ""
 msgid "any player"
 msgstr ""
 
-#: panel/src/shell/side.tsx:384
+#: panel/src/shell/side.tsx:389
 msgid "at the limit, wrapping up"
 msgstr ""
 
@@ -6566,12 +6609,12 @@ msgstr ""
 msgid "by {{author}}"
 msgstr ""
 
-#: panel/src/shell/side.tsx:449
+#: panel/src/shell/side.tsx:454
 msgid "canceled 1 task"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:449
+#: panel/src/shell/side.tsx:454
 msgid "canceled {{n}} tasks"
 msgstr ""
 
@@ -6653,7 +6696,7 @@ msgstr ""
 msgid "fired {{time}}"
 msgstr ""
 
-#: panel/src/shell/side.tsx:467
+#: panel/src/shell/side.tsx:472
 #: panel/src/views/now/work.tsx:313
 #: panel/src/views/now/work.tsx:361
 #: panel/src/views/now/work.tsx:587
@@ -6706,7 +6749,7 @@ msgstr ""
 msgid "ingot, ingotSteel or minecraft:stone/0"
 msgstr ""
 
-#: panel/src/shell/side.tsx:447
+#: panel/src/shell/side.tsx:452
 msgid "interrupted the step it was thinking about"
 msgstr ""
 
@@ -6715,7 +6758,12 @@ msgstr ""
 msgid "it"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:200
+#. Keep the placeholders: {{die}} {{kill}}
+#: panel/src/views/now/game.tsx:371
+msgid "kills them in {{kill}} s · dies in {{die}} s"
+msgstr ""
+
+#: panel/src/views/settings/player.tsx:206
 msgid "minutes (decimals allowed)"
 msgstr ""
 
@@ -6740,7 +6788,7 @@ msgstr ""
 msgid "no routine running"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:251
+#: panel/src/views/now/game.tsx:257
 msgid "not in the color table; the color only tells it apart"
 msgstr ""
 
@@ -6753,7 +6801,7 @@ msgstr ""
 msgid "on {{month}}/{{day}} at {{time}}"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:73
+#: panel/src/views/now/game.tsx:79
 #: panel/src/views/settings/game.tsx:80
 msgid "raining"
 msgstr ""
@@ -6780,7 +6828,7 @@ msgstr ""
 msgid "started {{n}} tasks"
 msgstr ""
 
-#: panel/src/shell/side.tsx:450
+#: panel/src/shell/side.tsx:455
 msgid "stopped 1 helper"
 msgstr ""
 
@@ -6793,16 +6841,16 @@ msgid "stopped on an error"
 msgstr ""
 
 #. Keep the placeholders: {{id}}
-#: panel/src/shell/side.tsx:448
+#: panel/src/shell/side.tsx:453
 msgid "stopped routine {{id}}"
 msgstr ""
 
-#: panel/src/shell/side.tsx:448
+#: panel/src/shell/side.tsx:453
 msgid "stopped the routine"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:450
+#: panel/src/shell/side.tsx:455
 msgid "stopped {{n}} helpers"
 msgstr ""
 
@@ -6812,6 +6860,11 @@ msgstr ""
 
 #: panel/src/views/now/work.tsx:304
 msgid "task"
+msgstr ""
+
+#. Keep the placeholders: {{task}}
+#: panel/src/views/now/game.tsx:374
+msgid "task {{task}} waits"
 msgstr ""
 
 #: panel/src/views/now/work.tsx:304
@@ -6911,7 +6964,7 @@ msgid ""
 msgstr ""
 
 #. Keep the placeholders: {{block}} {{x}} {{y}} {{z}}
-#: panel/src/views/now/game.tsx:251
+#: panel/src/views/now/game.tsx:257
 msgid "{{block}} ({{x}}, {{y}}, {{z}})"
 msgstr ""
 
@@ -6966,12 +7019,12 @@ msgid "{{count}} turns, context about {{tokens}} tokens"
 msgstr ""
 
 #. Keep the placeholders: {{direction}} {{n}}
-#: panel/src/views/now/game.tsx:90
+#: panel/src/views/now/game.tsx:96
 msgid "{{direction}}, {{n}} down"
 msgstr ""
 
 #. Keep the placeholders: {{direction}} {{n}}
-#: panel/src/views/now/game.tsx:90
+#: panel/src/views/now/game.tsx:96
 msgid "{{direction}}, {{n}} up"
 msgstr ""
 
@@ -7047,7 +7100,7 @@ msgid "{{id}} ({{type}})"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{step}}
-#: panel/src/shell/side.tsx:363
+#: panel/src/shell/side.tsx:368
 msgid "{{id}} step {{step}}"
 msgstr ""
 
@@ -7062,7 +7115,7 @@ msgid "{{id}} · {{category}} · {{status}} · recorded {{when}}"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{task}}
-#: panel/src/shell/side.tsx:398
+#: panel/src/shell/side.tsx:403
 msgid "{{id}}: {{task}}"
 msgstr ""
 
@@ -7147,7 +7200,7 @@ msgid "{{line}} is waiting for an answer"
 msgstr ""
 
 #. Keep the placeholders: {{line}} {{model}}
-#: panel/src/shell/side.tsx:207
+#: panel/src/shell/side.tsx:212
 msgid "{{line}} now uses {{model}}, from the next turn"
 msgstr ""
 
@@ -7270,7 +7323,7 @@ msgid "{{name}} is created and starting"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/now/game.tsx:365
+#: panel/src/views/now/game.tsx:404
 msgid "{{name}} is not online"
 msgstr ""
 
@@ -7335,7 +7388,7 @@ msgid "{{name}}: {{n}} calls"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/views/now/game.tsx:86
+#: panel/src/views/now/game.tsx:92
 msgid "{{n}} blocks"
 msgstr ""
 
@@ -7355,14 +7408,14 @@ msgid "{{n}} books"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:248
-#: panel/src/shell/side.tsx:559
+#: panel/src/shell/side.tsx:253
+#: panel/src/shell/side.tsx:564
 #: panel/src/views/chat/tools.tsx:351
 msgid "{{n}} calls"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/views/now/game.tsx:263
+#: panel/src/views/now/game.tsx:269
 msgid "{{n}} columns are in unloaded chunks and are drawn dark."
 msgstr ""
 
@@ -7382,7 +7435,7 @@ msgid "{{n}} errors"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:249
+#: panel/src/shell/side.tsx:254
 #: panel/src/views/chat/tools.tsx:355
 msgid "{{n}} failed"
 msgstr ""
@@ -7438,12 +7491,12 @@ msgid "{{n}} kinds of block are not in the color table; the colors given to them
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:320
+#: panel/src/shell/side.tsx:325
 msgid "{{n}} more queued"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:391
+#: panel/src/shell/side.tsx:396
 msgid "{{n}} more things are waiting for it"
 msgstr ""
 
@@ -7463,7 +7516,7 @@ msgid "{{n}} older entries are not listed; the export has everything."
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/views/now/game.tsx:100
+#: panel/src/views/now/game.tsx:106
 msgid "{{n}} online"
 msgstr ""
 
@@ -7494,7 +7547,7 @@ msgid "{{n}} steps"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:282
+#: panel/src/shell/side.tsx:287
 #: panel/src/views/now/work.tsx:357
 msgid "{{n}} tasks queued"
 msgstr ""
@@ -7515,7 +7568,7 @@ msgid "{{n}} thinking"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:559
+#: panel/src/shell/side.tsx:564
 msgid "{{n}} tokens"
 msgstr ""
 
@@ -7585,7 +7638,7 @@ msgid "{{pos}} progress ≥ {{pct}}%"
 msgstr ""
 
 #. Keep the placeholders: {{reason}}
-#: panel/src/views/now/game.tsx:371
+#: panel/src/views/now/game.tsx:410
 msgid "{{reason}}. Set up the connection in Settings → Game connection."
 msgstr ""
 
@@ -7660,7 +7713,7 @@ msgid "{{steps}} steps so far"
 msgstr ""
 
 #. Keep the placeholders: {{max}} {{steps}}
-#: panel/src/shell/side.tsx:383
+#: panel/src/shell/side.tsx:388
 msgid "{{steps}}/{{max}} steps"
 msgstr ""
 
@@ -7698,6 +7751,11 @@ msgstr ""
 #. Keep the placeholders: {{count}} {{from}} {{text}} {{to}}
 #: panel/src/views/settings/records.tsx:33
 msgid "{{text}}; the {{count}} earlier turns (between turns {{from}}–{{to}}) are in a handoff note"
+msgstr ""
+
+#. Keep the placeholders: {{more}} {{them}}
+#: panel/src/views/now/game.tsx:368
+msgid "{{them}} and {{more}} more"
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{kind}} {{time}}
@@ -7791,7 +7849,7 @@ msgid "{{who}} · whispered to it"
 msgstr ""
 
 #. Keep the placeholders: {{depth}} {{width}}
-#: panel/src/views/now/game.tsx:300
+#: panel/src/views/now/game.tsx:306
 msgid "{{width}}×{{depth}} blocks, north up"
 msgstr ""
 
@@ -7819,6 +7877,10 @@ msgstr ""
 msgid "“Automatic presence” is on: with no real players on the server and nothing on its hands, it went offline by itself when the time came. It comes back by itself when a real player joins, you send an instruction from the panel, or one of its reminders is due."
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:345
+#: panel/src/views/settings/player.tsx:155
+msgid "“Defends itself” matters once “Invulnerable” is off: when a creature comes after it, it fights the ones it can beat and gets away from the ones it cannot, and its task waits meanwhile. Off, it does nothing about them unless it is told to attack."
+msgstr ""
+
+#: panel/src/views/settings/player.tsx:351
 msgid "“When its name is called”: a public chat message wakes it only if it mentions its name or an alias, or comes from someone whose reply it asked to hear (when it asks a question, it can listen for that person’s answer). Any other message is only background (it sees it the next time it wakes; on the Chat page, the message notes why it did not wake). Whispers to it and messages from the panel always wake it."
 msgstr ""

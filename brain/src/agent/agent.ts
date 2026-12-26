@@ -951,7 +951,7 @@ export class Agent {
         this.reschedule()
       }
     }
-    if (ev.type === 'hurt') this.lastHurtWake = now
+    if (ev.type === 'hurt' || ev.type === 'threat') this.lastHurtWake = now
     this.pending.push(ev)
     this.endArrivalWaits()
     this.persist()

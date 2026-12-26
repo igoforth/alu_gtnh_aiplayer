@@ -249,6 +249,7 @@ public final class BotManager implements TaskQueue.Listener {
             b = new Bot(this, name, player);
             b.invulnerable = config.defaultInvulnerable;
             b.hunger = config.defaultHunger;
+            b.defends = config.defaultDefends;
             bots.put(name.toLowerCase(), b);
         }
         if (checkedSkin != null) b.skin = checkedSkin;
@@ -631,6 +632,7 @@ public final class BotManager implements TaskQueue.Listener {
                 b.wantOnline = J.bool(o, "online", false);
                 b.invulnerable = J.bool(o, "invulnerable", config.defaultInvulnerable);
                 b.hunger = J.bool(o, "hunger", config.defaultHunger);
+                b.defends = J.bool(o, "defends", config.defaultDefends);
                 b.skin = J.object(o, "skin");
                 b.tasks.load(J.array(o, "tasks"));
                 bots.put(name.toLowerCase(), b);
@@ -677,6 +679,7 @@ public final class BotManager implements TaskQueue.Listener {
                     "online", b.wantOnline,
                     "invulnerable", b.invulnerable,
                     "hunger", b.hunger,
+                    "defends", b.defends,
                     "skin", b.skin,
                     "tasks", b.tasks.save()));
         }
