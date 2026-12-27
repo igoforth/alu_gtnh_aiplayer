@@ -34,9 +34,12 @@ The body and the brain are two programs released as one file: the mod jar carrie
 | `src/planner/` | Production line planning, wrapping the pinned upstream code in `vendor/gtnh-planner/` |
 | `src/panel/` | The web panel's HTTP API, and serving its pages with their CSP (`static.ts`) |
 | `panel/` | The web panel: a Next.js app (`@aiplayer/panel`) exported to static files in `panel/out`, which the brain serves; there is no Next server. Design in [docs/PANEL_NEXT.en.md](docs/PANEL_NEXT.en.md) |
+| `src/telemetry/` | Opt-in telemetry: sends the feedback book and the programs it wrote to a collector, from the files the brain keeps anyway |
 | `src/script/` | The sandbox that runs programs the model writes |
 | `manuals/` | The manuals Alu (小阿露) reads in-game. They determine how she does things, so they are product behavior, not developer docs |
 | `test/` | Vitest tests (`*.test.ts`, assertions with `node:assert/strict`), with a mock body and a mock model; `live-*.ts` and `mock-*.ts` are scripts run with `node` |
+
+**`telemetry/`: the collector** for opt-in telemetry, its own small Node service with Postgres behind it (`deploy/telemetry/compose.yaml` runs it). The brain's sending side is `brain/src/telemetry/`. It is not part of a release.
 
 `tools/` holds the maintainer's development, test-server and pinning (`pin-node`, `pin-almanac`) scripts for Linux + systemd. Local paths and ports go in `tools/local.env`, which is not committed.
 
@@ -112,4 +115,5 @@ One PR does one thing. Describe the symptom, the cause, what you changed, how yo
 | [docs/SCRIPTS.en.md](docs/SCRIPTS.en.md) | The sandbox that programs written by the model run in |
 | [docs/INSTALL.en.md](docs/INSTALL.en.md) | The one-jar install for server admins: downloads and offline drop-ins, `aiplayer.json`, data layout, troubleshooting |
 | [docs/DEPLOY.en.md](docs/DEPLOY.en.md) | How a release is made, how we update our production server, the test instance |
+| [docs/TELEMETRY.en.md](docs/TELEMETRY.en.md) | Opt-in telemetry: what a brain sends, the record format, the collector service in `telemetry/` |
 | `docs/QA_*.md` | In-game test records and verified scope for each feature |
