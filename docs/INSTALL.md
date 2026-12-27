@@ -60,7 +60,7 @@ AI 玩家会出现在出生点。别的什么都不用装：Node.js 和整合包
 
 服务器访问不了 nodejs.org 但能访问它的镜像时，可以指定镜像：在 `aiplayer.json` 里写 `"nodeMirror": "https://mirror.example/node/dist"`。
 
-你自己放的整合包资料，程序不会替换。想用自己导出的资料而不是下载的，见 [PACKDATA.md](PACKDATA.md)。
+你自己放的整合包资料，程序不会替换。想用自己的数据集而不是下载的，见 [PACKDATA.md](PACKDATA.md)。
 
 ## 安装
 
@@ -277,7 +277,7 @@ GTNH 整合包升级后，大脑会自己下载新版本的整合包资料，前
 | `… is not the official Node … binary`，或 `the brain in … is not what this jar carries` | `aiplayer/runtime/` 下有东西被改过。删掉信息里写的文件或目录（或者把 `aiplayer/runtime/node` 和 `aiplayer/runtime/brain` 整个删掉），再执行 `aiplayer brain start`，它会重新安装 |
 | `this build carries no brain` | 这个 jar 是从源码编译的，没带大脑。用发布的 jar，或者照下面的方法编译 |
 | `leader.log` 里有 `Cannot download the GTNH … dataset` 或 `sha256 mismatch` | 连不上 github.com，或者文件不是钉住的那一个。这期间大脑不带整合包资料运行（名字是英文，配方很少），下次启动时再试。也可以照信息里说的手动放两个文件 |
-| `leader.log` 里有 `No dataset is downloaded: … pins none for pack version …` | 服务器的 GTNH 版本在这个发布里没有对应的整合包资料。自己导出：[PACKDATA.md](PACKDATA.md) |
+| `leader.log` 里有 `No dataset is downloaded: … pins none for pack version …` | 服务器的 GTNH 版本在这个发布里没有对应的整合包资料。用 gtnh-almanac 自己构建：[PACKDATA.md](PACKDATA.md) |
 | 大脑不停重启：`… ended by itself after N s (exit code 1) …; starting it again in N s` | 原因在 `aiplayer/logs/leader.log` 的末尾。最常见的是下一行 |
 | `leader.log` 里有 `EADDRINUSE` | 面板端口被占用了，可能是别的程序，也可能是同一台机器上的另一个服务器。在 `config/aiplayer/aiplayer.json` 里换一个 `panelPort`，重启服务器 |
 | 某个队员是 `failed` | 它的大脑连续五次都在一分钟内结束。看 `aiplayer/logs/<id>.log`，然后在小队页或用 `aiplayer brain start <id>` 再启动 |

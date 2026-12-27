@@ -5,9 +5,9 @@
 /brain/node_modules/
 # a worktree may borrow the main checkout's node_modules through a link
 /brain/node_modules
-# pack data generated from the client pack by tools/make-packdata.py (docs/PACKDATA.md)
+# pack data: gtnh-almanac's dataset, downloaded by the brain or placed by hand (docs/PACKDATA.md)
 /brain/packdata/
-# worktrees may borrow the exported data through a read-only symlink
+# worktrees may borrow the dataset through a read-only symlink
 /brain/packdata
 *.log
 .DS_Store
