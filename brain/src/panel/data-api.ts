@@ -15,6 +15,7 @@ import type { RunLogStore } from '../agent/run-log.ts'
 import type { BridgeApi } from '../bridge/api.ts'
 import type { TaskInfo } from '../bridge/protocol.ts'
 import type { DesignWorkspace } from '../design/index.ts'
+import { shownPage } from '../packdata/guide.ts'
 import type { FluidTable, GuideBook, GuideEntry, ItemTable, ItemTooltip, RecipeBook, TooltipTable } from '../packdata/index.ts'
 import { buildMethod, methodLine, methodState } from '../tools/methods.ts'
 import type { MethodAccess, MethodInput } from '../tools/methods.ts'
@@ -309,7 +310,7 @@ interface GuidePageRef {
   path: string
   book: string
   title: string
-  /** The language of the version given (zh_cn, en_us): Chinese when there is one. */
+  /** The language of the version given (zh_cn, en_us): the English one where english=1 asked for it and the page has one, else Chinese when there is one. */
   lang: string
   /** The same path also has an English version (add english=1 when reading to get it). */
   english?: true
@@ -317,30 +318,36 @@ interface GuidePageRef {
   parent?: string
 }
 
-function guidePageRef(guide: GuideBook, e: GuideEntry): GuidePageRef {
+/** Whether the request asked for the English version of what has one (english=1). */
+const wantsEnglish = (params: URLSearchParams): boolean => ['1', 'true'].includes(params.get('english') ?? '')
+
+function guidePageRef(guide: GuideBook, e: GuideEntry, english: boolean): GuidePageRef {
   const parent = guide.parentOf(e)
-  return { path: e.ref, book: e.book, title: e.page.title, lang: e.page.lang, ...(e.english ? { english: true as const } : {}), ...(parent ? { parent: parent.ref } : {}) }
+  const page = shownPage(e, english)
+  return { path: e.ref, book: e.book, title: page.title, lang: page.lang, ...(e.english ? { english: true as const } : {}), ...(parent ? { parent: parent.ref } : {}) }
 }
 
 /**
  * GET /api/guide: which books there are. With book=… there is also pages: all pages of that book in table-of-contents
  * order (a parent first, siblings in the order of the book), each with its parent, from which the front end builds
- * the tree. available is false without this data.
+ * the tree. available is false without this data. english=1 gives the titles of books and pages in English where
+ * there is an English version.
  */
 export function guideBooks(guide: GuideBook | undefined, params: URLSearchParams): unknown {
   if (!guide) return { available: false, books: [] }
-  const books = guide.books()
+  const english = wantsEnglish(params)
+  const books = guide.books(english)
   const book = params.get('book')
   if (book === null) return { available: true, pages: guide.size, books }
   if (guide.entries(book).length === 0) throw new HttpError(404, 'not_found', N_('The guide has no book {{book}}'), { book })
-  return { available: true, pages: guide.size, books, book, list: guide.entries(book).map((e) => guidePageRef(guide, e)) }
+  return { available: true, pages: guide.size, books, book, list: guide.entries(book).map((e) => guidePageRef(guide, e, english)) }
 }
 
 const GUIDE_HITS_DEFAULT = 30
 const GUIDE_HITS_MAX = 100
 
 /**
- * GET /api/guide/search?q=…&book=…&limit=…: finds pages by words (title, text after tags are turned into words, names
+ * GET /api/guide/search?q=…&book=…&limit=…&english=1: finds pages by words (title, text after tags are turned into words, names
  * of the items described; every word has to be there). Title matches come first.
  */
 export function guideSearch(guideBook: GuideBook | undefined, params: URLSearchParams): unknown {
@@ -350,7 +357,7 @@ export function guideSearch(guideBook: GuideBook | undefined, params: URLSearchP
   const book = params.get('book') ?? undefined
   const hits = guide.search(q, book !== undefined ? { book } : {})
   const limit = whole(params.get('limit'), GUIDE_HITS_DEFAULT, 1, GUIDE_HITS_MAX)
-  return { q, ...(book !== undefined ? { book } : {}), matched: hits.length, hits: hits.slice(0, limit).map((h) => ({ ...guidePageRef(guide, h.entry), score: h.score, ...(h.snippet !== undefined ? { snippet: h.snippet } : {}) })) }
+  return { q, ...(book !== undefined ? { book } : {}), matched: hits.length, hits: hits.slice(0, limit).map((h) => ({ ...guidePageRef(guide, h.entry, wantsEnglish(params)), score: h.score, ...(h.snippet !== undefined ? { snippet: h.snippet } : {}) })) }
 }
 
 /**
@@ -363,17 +370,15 @@ export function guidePage(guideBook: GuideBook | undefined, params: URLSearchPar
   const guide = found(guideBook, N_('This brain has no in-game guide data'))
   const ref = (params.get('path') ?? '').trim()
   const entry = found(guide.get(ref), ref.length > 0 ? N_('The guide has no page {{page}}') : N_('Which page to read: path (book:path)'), { page: ref })
-  const english = ['1', 'true'].includes(params.get('english') ?? '') && entry.english !== undefined
+  const english = wantsEnglish(params) && entry.english !== undefined
   const page = english ? entry.english! : entry.page
   const rendered = guide.render(entry, english)
   return {
-    ...guidePageRef(guide, entry),
-    title: page.title,
-    lang: page.lang,
+    ...guidePageRef(guide, entry, english),
     ...defined({ author: page.author, date: page.date }),
     // The items this page describes (as the page itself states)
     items: page.items,
-    children: guide.childrenOf(entry).map((e) => guidePageRef(guide, e)),
+    children: guide.childrenOf(entry).map((e) => guidePageRef(guide, e, wantsEnglish(params))),
     sections: rendered.sections,
     text: rendered.text,
   }
