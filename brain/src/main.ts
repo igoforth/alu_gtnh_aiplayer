@@ -157,7 +157,9 @@ async function main(): Promise<void> {
     const seedFrom = process.env.AIPLAYER_SEED_FROM
     await seedIdentity({ dataDir, ...(seedFrom ? { seedFrom: path.resolve(BRAIN_ROOT, seedFrom) } : {}), lookUpSkin, log: (message) => info(`[identity] ${message}`) })
   }
-  const config = new ConfigStore(dataDir, { ...overridesFromEnv(process.env), ...(managed ? { bridgeToken: managed.token } : {}) })
+  const fromEnv = overridesFromEnv(process.env)
+  // A squad keeps its model providers once, in the folder its bots share
+  const config = new ConfigStore(dataDir, { ...fromEnv, ...(fromEnv.squad ? { providersDir: path.resolve(BRAIN_ROOT, fromEnv.squad.dir) } : {}), ...(managed ? { bridgeToken: managed.token } : {}) })
   useBotLanguage(() => config.get().bot.language)
   const log = new ActivityLog(dataDir)
   // A bot in a squad shares a folder with the others: who is in it, the base's methods and the owner's manuals
@@ -556,6 +558,8 @@ async function main(): Promise<void> {
       })
     }
   })
+  // Providers another bot's panel changed reach this brain within a few seconds
+  setInterval(() => config.refreshProviders(), 5_000).unref()
   let bridgeFingerprint = JSON.stringify(config.bridgeSettings())
   config.onChange(() => {
     const talkChanged = models.talk.refresh()
