@@ -2,6 +2,8 @@
 // The ProviderKind type and the panel's "API type" dropdown both come from this table; nothing else needs changing.
 
 import { anthropicMessages } from './anthropic-messages.ts'
+import { antigravity } from './antigravity.ts'
+import type { SpawnFn } from './antigravity.ts'
 import { chatgpt } from './chatgpt.ts'
 import type { ChatGptAccount } from './chatgpt-account.ts'
 import { claudeCode } from './claude-code.ts'
@@ -17,6 +19,7 @@ export const ADAPTERS = {
   'openai-chat': openaiChat,
   'anthropic-messages': anthropicMessages,
   'claude-code': claudeCode,
+  antigravity,
   chatgpt,
 } satisfies Record<string, Adapter>
 
@@ -92,6 +95,7 @@ export interface CreateClientOptions {
   retry?: RetryOptions | false
   fetch?: typeof fetch
   claudeQuery?: QueryFn
+  antigravitySpawn?: SpawnFn
   chatgptAccount?: ChatGptAccount
 }
 

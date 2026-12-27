@@ -27,7 +27,7 @@ import type { BotStatus, SquadCustomization, SquadListResult, SquadStartParams }
 import { DRAFTS_MAX, DRAFT_MAX_SIDE, DesignStoreError, IMAGES_MAX, IMAGE_MAX_BYTES, IMAGE_MAX_SIDE, SCHEMATIC_MAX_BYTES, blockCount, kindKey, materialsOf, storeDraft, toSchematic } from '../design/index.ts'
 import type { DesignWorkspace } from '../design/index.ts'
 import { ChatGptAuthError, USAGE_URL, listAdapters } from '../llm/index.ts'
-import type { ChatGptAccount, ProviderConfig, RemoteModelsResult, TestConnectionResult } from '../llm/index.ts'
+import type { AntigravityAccount, ChatGptAccount, ClaudeCodeAccount, ProviderConfig, RemoteModelsResult, TestConnectionResult } from '../llm/index.ts'
 import { StructureBook } from '../packdata/index.ts'
 import type { GuideBook, TextureAtlas, TooltipTable } from '../packdata/index.ts'
 import { PlannerStoreError } from '../planner/store.ts'
@@ -198,6 +198,10 @@ export interface PanelDeps {
   listModels(config: ProviderConfig): Promise<RemoteModelsResult>
   /** The ChatGPT sign-in the squad shares (llm/chatgpt-account.ts). When absent /api/chatgpt says there is none. */
   chatgpt?: ChatGptAccount
+  /** The Antigravity CLI's sign-in on this machine (llm/antigravity-account.ts). When absent /api/antigravity says there is none. */
+  antigravity?: AntigravityAccount
+  /** Claude Code's sign-in on this machine (llm/claude-code-account.ts). When absent /api/claude-code says there is none. */
+  claudeCode?: ClaudeCodeAccount
   /** Looks up the skin a Minecraft account wears (Mojang); without it, skin.ts asks Mojang itself. */
   lookUpSkin?(account: string): Promise<SkinLookup>
   /** The pictures of the skins it wears, for the panel's head (GET /api/bot/skin.png); without it, kept in memory only. */
@@ -256,6 +260,15 @@ const SQUAD_REFUSALS: Refusals = {
   not_found: [404, 'no_such_bot', N_('There is no such bot in the squad')],
   bad_request: [400, 'bad_request', N_('The game server did not accept it: {{message}}')],
   disconnected: [503, 'disconnected', N_('The game is not connected')],
+}
+
+/** An account a command-line program keeps, as the panel drives it. */
+interface CliAccount {
+  status(): Promise<{ signedIn: boolean }>
+  startLogin(): Promise<void>
+  completeLogin(code: string): Promise<void>
+  cancelLogin(): void
+  signOut(): Promise<boolean>
 }
 
 const CHATGPT_REFUSALS: Refusals = {
@@ -923,6 +936,8 @@ export class PanelServer {
       'POST /chatgpt/login/complete': ({ body }) => this.chatgptDo((account) => account.completeLogin(textOf(body.url))),
       'POST /chatgpt/login/cancel': () => this.chatgptDo((account) => account.cancelLogin()),
       'POST /chatgpt/logout': () => this.chatgptLogout(),
+      ...this.cliAccountRoutes('/antigravity', () => found(this.deps.antigravity, N_('This brain has no Antigravity sign-in')), () => _('Signed out of Antigravity on the panel; models of the Antigravity kind cannot be called until someone signs in again.')),
+      ...this.cliAccountRoutes('/claude-code', () => found(this.deps.claudeCode, N_('This brain has no Claude Code sign-in')), () => _('Signed out of Claude Code on the panel; models of the Claude Code kind cannot be called until someone signs in again.')),
       'GET /bot': () => this.botInfo(),
       'PUT /bot': ({ body }) => this.updateBot(body),
       'GET /bot/skin.png': (call) => this.skinPicture(call),
@@ -1212,6 +1227,33 @@ export class PanelServer {
     const { revoked } = await account.signOut()
     if (was.signedIn) this.note(_('Signed out of ChatGPT on the panel; models of the ChatGPT kind cannot be called until someone signs in again.'))
     return { ...(this.chatgptStatus() as object), revoked }
+  }
+
+  // ── The sign-ins of the command-line programs run as models (the Antigravity CLI, Claude Code) ──
+
+  /**
+   * The routes of one such account: who is signed in, a sign-in that gives a page to open and takes a pasted code,
+   * and signing out, which is noted in the log with `signedOutNote`. Every answer is the account's status.
+   */
+  private cliAccountRoutes(route: string, account: () => CliAccount, signedOutNote: () => string): Record<string, (req: { body: Record<string, unknown> }) => unknown> {
+    const after = async (step: (a: CliAccount) => unknown): Promise<unknown> => {
+      const a = account()
+      await step(a)
+      return a.status()
+    }
+    return {
+      [`GET ${route}`]: () => account().status(),
+      [`POST ${route}/login`]: () => after((a) => a.startLogin()),
+      [`POST ${route}/login/complete`]: ({ body }) => after((a) => a.completeLogin(textOf(body.code))),
+      [`POST ${route}/login/cancel`]: () => after((a) => a.cancelLogin()),
+      [`POST ${route}/logout`]: async () => {
+        const a = account()
+        const was = await a.status()
+        const signedOut = await a.signOut()
+        if (was.signedIn && signedOut) this.note(signedOutNote())
+        return { ...(await a.status()), signedOut }
+      },
+    }
   }
 
   private findProvider(id: string): StoredProvider {

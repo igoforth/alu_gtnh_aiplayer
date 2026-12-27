@@ -29,7 +29,7 @@ AI 玩家会出现在出生点。别的什么都不用装：Node.js 和整合包
 - **受支持的机器。** mod 用官方的 Node.js 构建来跑大脑，官方构建有 Linux x64 和 arm64（glibc）、Windows x64 和 arm64、macOS x64 和 arm64。别的系统，包括 Alpine Linux（musl），mod 能加载，但会在日志里写 `unsupported platform`，不启动大脑。
 - **内存**：每个大脑大约 350 MB，不算游戏服务器自己用的。AI 玩家有一个大脑，以后叫来的每个队员各有一个（最多 6 个）。
 - **磁盘**：`<服务器目录>/aiplayer/` 下不到 1 GB，放 Node.js、整合包资料（约 260 MB），用 Claude 订阅时还有 Claude Code（约 320 MB）。
-- **一个模型**：OpenAI 兼容接口（Chat Completions）、Anthropic 兼容接口（Messages），通过 Claude Code 用 Claude 订阅，或者通过 OpenAI 的 Sign in with ChatGPT 用你自己的 ChatGPT 套餐。要支持工具调用，上下文越大越好。用 Claude 订阅时，运行服务器的那个系统账号要先登录好 Claude Code。用 ChatGPT 套餐时在面板上登录；先读下面的“使用 ChatGPT 订阅”，因为 OpenAI 的条款限制了 bot 可以回应谁。
+- **一个模型**：OpenAI 兼容接口（Chat Completions）、Anthropic 兼容接口（Messages），通过 Claude Code 用 Claude 订阅，通过 OpenAI 的 Sign in with ChatGPT 用你自己的 ChatGPT 套餐，或者通过 Google 的 Antigravity CLI 用 Google AI 套餐。要支持工具调用，上下文越大越好。用 Claude 订阅时，Claude Code 要为运行服务器的那个系统账号登录好：可以在面板上登录，也可以用那个账号运行 `claude auth login`。用 ChatGPT 套餐时在面板上登录；先读下面的“使用 ChatGPT 订阅”，因为 OpenAI 的条款限制了 bot 可以回应谁。用 Google AI 套餐时先读下面的“使用 Google AI 订阅”。
 - **服务器机器能通过 HTTPS 访问外网**，或者手动把文件放好（见下一节）：
 
   | 访问 | 用来 | 什么时候 |
@@ -107,7 +107,7 @@ aiplayer list | spawn <名字> | despawn <名字> | stop <名字>
 
 打开面板，登录，进 **设置**：
 
-1. **模型**：添加服务商，填接口类型、服务地址、API key 和模型名，点“测试连接”。再给对话线（和人说话）、干活线（操作身体）各选一个模型。用 Claude 订阅的话，接口类型选 Claude Code；第一次使用时要下载 Agent SDK，需要几分钟，这期间的调用会等它。用 ChatGPT 套餐的话，接口类型选 ChatGPT，然后在服务商的卡片上登录（见下面的“使用 ChatGPT 订阅”）。
+1. **模型**：添加服务商，填接口类型、服务地址、API key 和模型名，点“测试连接”。再给对话线（和人说话）、干活线（操作身体）各选一个模型。用 Claude 订阅的话，接口类型选 Claude Code；第一次使用时要下载 Agent SDK，需要几分钟，这期间的调用会等它。服务商的卡片上会显示 Claude Code 以谁的身份登录；点那里的“用 Claude 登录”会打开 Claude 的页面，再把页面显示的授权码粘贴回来。用 ChatGPT 套餐的话，接口类型选 ChatGPT，然后在服务商的卡片上登录（见下面的“使用 ChatGPT 订阅”）。
 2. **玩家**：在“身份和听谁的”里给它起名字，填主人名单（你们的游戏名）。填了以后，只有主人能指挥它。
 3. **游戏连接** 会显示它由游戏服务器管理，没有要填的东西。
 
@@ -162,6 +162,20 @@ aiplayer list | spawn <名字> | despawn <名字> | stop <名字>
 - 服务商卡片上的 **退出登录** 会结束 OpenAI 那边的会话并删除令牌。要把这个应用从你的账号里彻底移除：ChatGPT → Settings → Security and login → Login connections → Sign in with ChatGPT → Disconnect。
 - 模型的输出上限和温度对这种接口不起作用：套餐这条线路不接受这两个字段，所以不会发出去。思考力度用模型的“effort”选项来设。
 - 本项目还没有用真实的 ChatGPT 账号跑过这种接口。登录流程和请求格式依据的是 OpenAI 的页面，以及维护者在另一个程序里用同一流程实测的结果；可能还有毛糙的地方，遇到问题请带上日志里的内容反馈。
+
+### 使用 Google AI 订阅
+
+**Antigravity** 这种接口通过 Google 的 [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli)（`agy`）使用 Google AI 套餐（个人 Google 账号上的 Pro 或 Ultra）。大脑以无界面模式启动 CLI，把它当作模型：bot 自己的指令作为 CLI 的自定义 agent，bot 的工具作为同一台机器上的工具服务器提供给它。不需要 API key。请求计入套餐自己的每周额度和五小时额度，面板上会显示。
+
+**打开之前先读条款。受约束的是你，也就是账号的主人。** [Google Antigravity Additional Terms of Service](https://antigravity.google/terms) 第 6 条禁止 “using entitlements or credentials (such as OAuth tokens) provided by the Antigravity service directly within third-party software”（在第三方软件里直接使用 Antigravity 提供的凭据）和 “repurposing the Antigravity harness to act as a raw model proxy for an external agent loop or inference backend”（把 Antigravity 改作外部智能体循环或推理后端的原始模型代理），并允许 “running the unmodified Antigravity harness through its supported interfaces”（通过受支持的接口运行未经修改的 Antigravity），其中包括 “using the Antigravity CLI in headless mode”，以及用自定义 agent 和 MCP 服务器配置它。本程序从不接触 CLI 的令牌，并且通过这些接口运行未经修改的 CLI，但确实把它用作 bot 的模型，用 bot 自己的指令和工具代替了 Antigravity 的。Google 把这算作允许的用法还是禁止的用法，尚无定论；这是我们的理解，不是法律意见，决定权在你。条款说，违反 “may result in suspension of your Antigravity access with an appeal path for re-enablement”（可能暂停你的 Antigravity 访问，可以申诉），并且 “no impact on your broader Google account”（不影响你 Google 账号的其他部分）。默认情况下 Google 会用发送的内容改进它的产品；可以在 Antigravity 的设置里关闭。
+
+**怎么配置**
+
+1. 为运行游戏服务器的系统用户安装 Antigravity CLI。大脑先找 `~/.local/bin/agy`，再找 PATH 里的 `agy`；`AIPLAYER_ANTIGRAVITY_PATH` 可以另外指定一个。
+2. 在面板上添加一个 Antigravity 类型的服务商。它的卡片会显示有没有找到 CLI、谁登录了。要在那里登录，点“使用 Google 继续”，打开它给出的页面，把 Google 页面显示的授权码粘贴回来。自己以该用户运行 `agy login` 效果相同。
+3. “从接口拉取”会列出套餐提供的模型；模型名里带着思考强度，比如 `gemini-4-neon-high`。
+
+bot 的每段对话在等待工具或两轮之间休息时是一个约 300 MB 的 `agy` 进程，每个 bot 最多保留四个。图片不会传给模型，所以不要打开“这个模型能看图”。这种接口只在 Linux 上用 CLI 1.6.1 跑过。
 
 ### 使用本地部署的模型
 

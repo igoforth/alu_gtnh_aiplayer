@@ -81,8 +81,8 @@ interface LlmClient { generate(req: GenerateRequest): Promise<GenerateResult> }
 ```ts
 interface ProviderConfig {
   id: string; label: string
-  kind: 'openai-chat' | 'anthropic-messages' | 'claude-code' | 'chatgpt'
-  baseUrl: string            // claude-code 和 chatgpt 为空；openai-chat 例: https://api.openai.com/v1   anthropic-messages 例: https://api.anthropic.com
+  kind: 'openai-chat' | 'anthropic-messages' | 'claude-code' | 'antigravity' | 'chatgpt'
+  baseUrl: string            // claude-code、antigravity 和 chatgpt 为空；openai-chat 例: https://api.openai.com/v1   anthropic-messages 例: https://api.anthropic.com
   apiKey: string
   model: string
   maxOutputTokens?: number; temperature?: number; timeoutMs?: number
@@ -102,6 +102,7 @@ interface ProviderConfig {
   开关：`authStyle`（`x-api-key` 默认 / `bearer`，后者给第三方网关用）、`toolSearch`（默认 `auto` / `native` / `call`：搜到的工具是否通过接口的 `defer_loading` 和 `tool_reference` 加载，见下面“工具搜索”）， `promptCaching`（默认开：给 system 和最后一个工具定义加 `cache_control`）。
   `thinking` / `redacted_thinking` 块必须存成 OpaquePart 并在后续请求里原样、原位置回传，否则带思考的工具循环会被接口拒绝。
   连续的同角色消息要合并，工具结果必须紧跟对应的工具调用，这些格式约束在适配器里保证。
+- `antigravity`：通过 Google 的 Antigravity CLI 使用 Google AI 套餐。没有 `baseUrl`，也没有 `apiKey`：CLI 用的是运行大脑的系统用户的登录（`llm/antigravity-account.ts` 替面板驱动它的登录）。一个会话是一个无界面模式的 `agy` 进程（`--input-format stream-json --output-format stream-json`），在它自己的目录里运行，目录里的自定义 agent 就是系统提示词（`excludeDefaultComponents: true`），`mcp_config.json` 指向大脑在 `127.0.0.1` 上的工具服务器，每个工具都是 eager。Antigravity 一次只转交模型的一个工具调用，所以每个调用都作为单独一条消息到达大脑，调用 id 由适配器生成；会话像 Claude Code 的会话那样等待结果，在持续对话的两轮之间休息，其他任何请求都会新开一个会话，把对话以文本重放。`temperature` 和 `maxOutputTokens` 不会发出去，图片以说明它的那一行文字代替。
 - `chatgpt`：通过 OpenAI 的 Sign in with ChatGPT 使用主人的 ChatGPT 套餐。没有 `baseUrl`，也没有 `apiKey`：主人在面板上登录（`llm/chatgpt-account.ts`），请求带着这次登录的访问令牌发到 `POST https://api.openai.com/v1/responses`，`store: false`、`stream: true`，系统提示词作为 `instructions`，整段对话作为 `input` 的各项。
   开关：`effort`（`reasoning.effort`；`default` 不设）、`replayReasoning`（默认开：reasoning 项存成 OpaquePart 并原样回传）。
   `maxOutputTokens` 和 `temperature` 不会发出去：套餐这条线路不接受。回复从事件流里收集，只有 `response.completed` 才算成功。遇到 401 刷新一次令牌；`subscription_sharing_usage_limit_exceeded` 是不重试的 `rate_limit`。
@@ -421,6 +422,18 @@ interface ProviderConfig {
 - `POST /api/chatgpt/consent { agree: true }`：记下主人同意了那份说明（只记一次，带时间，日志里有一行）。`POST /api/chatgpt/welcomed`：记下第一次登录后的确认已经看过。
 - `POST /api/chatgpt/login { fresh?: true }`：开始一次登录（还没同意说明时是 409 `consent_required`），要打开的页面在 `login.url` 里；`fresh` 为另一个账号重新登记应用。`POST /api/chatgpt/login/complete { url }`：用主人浏览器最后停在的地址完成登录（400 `not_callback` / `state_mismatch`，409 `no_login`）。`POST /api/chatgpt/login/cancel`：放弃这次登录，或者清掉已经结束的那次。
 - `POST /api/chatgpt/logout`：结束 OpenAI 那边的会话并删除令牌；回答里多一个 `revoked: boolean`（OpenAI 是否确认）。
+
+**Antigravity CLI 的登录**（`/api/antigravity…`，给 `antigravity` 这种接口的服务商用；CLI 的登录属于系统用户，所以整个小队共用）。大脑只运行 CLI 自己的命令；任何回答里都没有令牌。
+
+- `GET /api/antigravity` → `{ installed, signedIn, account, limits: [{ group, window, remaining, resetsAt? }], login: { state: "pending" | "finishing" | "failed", url?, error? } | null }`，来自 `agy login --status` 和 `agy usage --json`（保留 15 秒）。
+- `POST /api/antigravity/login`：启动 `agy login --no-browser`，要打开的页面在 `login.url` 里。`POST /api/antigravity/login/complete { code }`：把 Google 页面显示的授权码交给 CLI。`POST /api/antigravity/login/cancel`：结束这次尝试。
+- `POST /api/antigravity/logout`：运行 `agy logout`；回答里多一个 `signedOut: boolean`。
+
+**Claude Code 的登录**（`/api/claude-code…`，给 `claude-code` 这种接口的服务商用；同样的几条路由，用会话所用的那个 Claude Code 可执行文件运行，也同样由整个小队共用）。
+
+- `GET /api/claude-code` → `{ installed, signedIn, method, onPlan, email, plan, login: { state, url?, error? } | null }`，来自 `claude auth status --json`（保留 15 秒）。打包的大脑还没取来 Claude Code 时 `installed` 为 false；查询不会去取。登录方式是 `claude.ai` 或 `oauth_token` 时 `onPlan` 为 true。
+- `POST /api/claude-code/login`：需要时先取来 Claude Code，再启动 `claude auth login --claudeai`，给它一个什么都不做的浏览器，要打开的页面在 `login.url` 里。`POST /api/claude-code/login/complete { code }`：把页面显示的授权码交给它。`POST /api/claude-code/login/cancel`：结束这次尝试。
+- `POST /api/claude-code/logout`：运行 `claude auth logout`；回答里多一个 `signedOut: boolean`。
 
 **两条线各选一个模型。**
 

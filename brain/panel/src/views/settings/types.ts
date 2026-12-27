@@ -26,7 +26,7 @@ export interface Adapter {
   signIn?: string
   /** Of a local adapter: what to do before using it. */
   localHint?: string
-  /** The sign-in is made on the panel: which account box the provider's card shows ('chatgpt'). */
+  /** The sign-in is made on the panel: which account box the provider's card shows ('chatgpt', 'antigravity', 'claude-code'). */
   account?: string
   /** Example JSON placeholder shown in the "Extra request parameters" box. */
   extraBodyPlaceholder?: string
@@ -68,6 +68,49 @@ export interface ChatGptStatus {
   /** Who can direct the bot: each of them causes requests on the plan. */
   owners: string[]
   usageUrl: string
+}
+
+// ── The Antigravity CLI's sign-in: GET /api/antigravity and every endpoint that returns it. Never a token ──
+
+/** A sign-in a command-line program on the brain's machine runs: it gives a page to open and takes a pasted code. */
+export interface CliLogin {
+  state: 'pending' | 'finishing' | 'failed'
+  /** While it waits: the page to open. */
+  url?: string
+  error?: string
+}
+
+export interface AntigravityLimit {
+  /** The models that share it. */
+  group: string
+  window: string
+  /** 0 to 1. */
+  remaining: number
+  resetsAt?: string
+}
+
+export interface AntigravityStatus {
+  /** The CLI was found on the machine the brain runs on. */
+  installed: boolean
+  signedIn: boolean
+  account: string
+  limits: AntigravityLimit[]
+  login: CliLogin | null
+}
+
+// ── Claude Code's sign-in: GET /api/claude-code and every endpoint that returns it. Never a token ──
+
+export interface ClaudeCodeStatus {
+  /** The Claude Code executable is on the machine the brain runs on. */
+  installed: boolean
+  signedIn: boolean
+  /** How it is signed in, as Claude Code names it: claude.ai, oauth_token, api_key, … */
+  method: string
+  /** The sign-in draws on a Claude subscription. */
+  onPlan: boolean
+  email: string
+  plan: string
+  login: CliLogin | null
 }
 
 export interface Model {

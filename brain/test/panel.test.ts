@@ -36,6 +36,8 @@ import { useLocalNames } from '../src/tools/format.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame, chat, held, makeAgent, relays, reply, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { FakeOpenAi, ISSUED_CLIENT, credentials } from './fixture-chatgpt.ts'
+import { fakeAccount } from './fixture-agy-account-client.ts'
+import { fakeClaudeAccount } from './fixture-claude-account-client.ts'
 import { buildGuidePackdata, pythonMissing } from './fixture-guide.ts'
 import { P, R, writePlanFixture } from './fixture-plan.ts'
 import { S, writeStructureFixture } from './fixture-structures.ts'
@@ -56,7 +58,7 @@ const skinValue = (hash: string, timestamp = 1) =>
 /** The pages: a stand-in for the static export (brain/panel/out), so these tests need no build. */
 const PANEL_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'panel-export')
 
-interface SetupOptions extends Partial<Pick<PanelDeps, 'textures' | 'structures' | 'guide' | 'tooltips' | 'log' | 'icons' | 'planner' | 'skinPictures' | 'chatgpt'>> {
+interface SetupOptions extends Partial<Pick<PanelDeps, 'textures' | 'structures' | 'guide' | 'tooltips' | 'log' | 'icons' | 'planner' | 'skinPictures' | 'chatgpt' | 'antigravity' | 'claudeCode'>> {
   env?: NodeJS.ProcessEnv
   dir?: { dir: string }
   packdata?: PackData
@@ -398,7 +400,7 @@ describe('panel: API keys can be written, not read', () => {
     assert.equal(afterDelete.json.providers.length, 1)
     assert.equal(s.config.get().activeProviderId, a)
     // The content of the API type drop-down comes from the adapter registry
-    assert.deepEqual(afterDelete.json.adapters.map((x: { kind: string }) => x.kind), ['openai-chat', 'anthropic-messages', 'claude-code', 'chatgpt'])
+    assert.deepEqual(afterDelete.json.adapters.map((x: { kind: string }) => x.kind), ['openai-chat', 'anthropic-messages', 'claude-code', 'antigravity', 'chatgpt'])
   })
 
   it('An invalid provider configuration is refused with the reason', async ({ s }) => {
@@ -409,6 +411,42 @@ describe('panel: API keys can be written, not read', () => {
     assert.match(badUrl.json.error.message, /URL/)
     assert.match(badKind.json.error.message, /Unsupported interface kind/)
     assert.equal(s.config.get().providers.length, 0)
+  })
+})
+
+describe('panel: the Antigravity sign-in', () => {
+  it('Needs a login like everything else; the owner starts the sign-in, pastes the code Google gave, and signing out is logged', async () => {
+    const closed = await setup({ antigravity: fakeAccount(), login: false })
+    assert.equal((await closed.call('GET', '/api/antigravity')).status, 401)
+    assert.equal((await (await setup()).call('GET', '/api/antigravity')).status, 404)
+
+    const s = await setup({ antigravity: fakeAccount() })
+    assert.deepEqual((await s.call('GET', '/api/antigravity')).json, { installed: true, signedIn: false, account: '', limits: [], login: null })
+    const started = await s.call('POST', '/api/antigravity/login', {})
+    assert.deepEqual(started.json.login, { state: 'pending', url: 'https://accounts.google.com/o/oauth2/auth?state=s1' })
+    const done = await s.call('POST', '/api/antigravity/login/complete', { code: 'good-code' })
+    assert.deepEqual({ signedIn: done.json.signedIn, account: done.json.account, login: done.json.login, limits: done.json.limits.length }, { signedIn: true, account: 'steve@example.com', login: null, limits: 2 })
+    const out = await s.call('POST', '/api/antigravity/logout', {})
+    assert.deepEqual({ signedIn: out.json.signedIn, signedOut: out.json.signedOut }, { signedIn: false, signedOut: true })
+    assert.deepEqual(s.log.recent(0, 50).filter((e) => e.text.includes('Antigravity')).map((e) => e.text), ['Signed out of Antigravity on the panel; models of the Antigravity kind cannot be called until someone signs in again.'])
+  })
+})
+
+describe('panel: the Claude Code sign-in', () => {
+  it('Needs a login like everything else; the owner starts the sign-in, pastes the code the page gave, and signing out is logged', async () => {
+    const closed = await setup({ claudeCode: fakeClaudeAccount().account, login: false })
+    assert.equal((await closed.call('GET', '/api/claude-code')).status, 401)
+    assert.equal((await (await setup()).call('GET', '/api/claude-code')).status, 404)
+
+    const s = await setup({ claudeCode: fakeClaudeAccount().account })
+    assert.deepEqual((await s.call('GET', '/api/claude-code')).json, { installed: true, signedIn: false, method: 'none', onPlan: false, email: '', plan: '', login: null })
+    const started = await s.call('POST', '/api/claude-code/login', {})
+    assert.deepEqual(started.json.login, { state: 'pending', url: 'https://claude.ai/oauth/authorize?abc' })
+    const done = await s.call('POST', '/api/claude-code/login/complete', { code: 'good-code' })
+    assert.deepEqual(done.json, { installed: true, signedIn: true, method: 'claude.ai', onPlan: true, email: 'steve@example.com', plan: 'max', login: null })
+    const out = await s.call('POST', '/api/claude-code/logout', {})
+    assert.deepEqual({ signedIn: out.json.signedIn, signedOut: out.json.signedOut }, { signedIn: false, signedOut: true })
+    assert.deepEqual(s.log.recent(0, 50).filter((e) => e.text.includes('Claude Code')).map((e) => e.text), ['Signed out of Claude Code on the panel; models of the Claude Code kind cannot be called until someone signs in again.'])
   })
 })
 

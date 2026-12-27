@@ -74,6 +74,7 @@ pnpm dev:testserver
 | `AIPLAYER_PACKDATA` | 本地资料（任务书、物品表、配方册等）的目录（相对路径相对 `brain/`） | `brain/packdata/` |
 | `AIPLAYER_ADDONS_DIR` | 打包好的大脑把为 Claude Code 取来的 Agent SDK 放在哪；绝对路径，几个大脑可以共用（见下面“Claude Code 和 Agent SDK 附加组件”） | 数据目录下的 `addons/` |
 | `AIPLAYER_CLAUDE_CODE_PATH` | 另外指定一个 Claude Code 可执行文件，代替 Agent SDK 自带的 | Agent SDK 自带的 |
+| `AIPLAYER_ANTIGRAVITY_PATH` | “Antigravity”这种模型接口运行的 Antigravity CLI 可执行文件（`agy`） | `~/.local/bin/agy`（存在时），否则 PATH 里的 `agy` |
 | `AIPLAYER_PACK_VERSION` | 服务器跑的 GTNH 版本，比如 `2.9.3`；游戏服务器的 mod 启动大脑时会设好。有了它，资料目录里没有数据集时就按这个版本下载钉好的那一份（见下面“数据集自己下载”） | 不设（什么都不下载） |
 | `AIPLAYER_WORLD_ID`、`AIPLAYER_WORLD_NAME` | 服务器载入的是哪个世界（存档）：mod 存在存档里的 id，和存档文件夹的名字。游戏服务器的 mod 启动大脑时会设好；手动运行的大脑改为去问身体（见“连哪个游戏”）。有 id 时，属于一个世界的文件放在这个世界的文件夹里（见“数据目录里有什么”） | 不设（所有文件直接放在数据目录里） |
 | `AIPLAYER_SQUAD_DIR`、`AIPLAYER_SQUAD_ROLE` | 小队共用的文件夹和这个 bot 的角色（`leader` / `member`），见 [docs/SQUAD.md](../docs/SQUAD.md) | 空（不在小队里） |
@@ -155,6 +156,15 @@ bot 的皮肤在面板上设：“设置 → 玩家”的“皮肤”一栏填�
 - **`responses.ts`** 和 **`chatgpt.ts`**：请求。`POST https://api.openai.com/v1/responses`，访问令牌放在 Bearer 里，`store: false`、`stream: true`，系统提示词作为 `instructions`，每次把整段对话作为 `input` 的各项发过去（这条线路不接受 `previous_response_id`）。大脑的工具是 `strict: false` 的函数工具；工具结果里的图片放进 `function_call_output`。回复从事件流里收集，因为这条线路上 `response.completed` 的 `output` 可能是空的；reasoning 项带着 `encrypted_content`，在后面的请求里原样交回。`temperature`、`max_output_tokens` 和线路列为不支持的其他字段一律不发。
 - **错误**：遇到 401 刷新一次令牌再试一次。`subscription_sharing_usage_limit_exceeded` 是不重试的 `rate_limit`，面板上会显示它和 ChatGPT 用量设置的链接，并且暂停请求五分钟；`…_usage_unavailable` 和 `…_user_unavailable` 退避重试；`…_unsupported_capability` 带着它点名的参数失败，只有点名 `tools` 时例外：工具改放进一个 namespace 里重发，此后一直这样。
 - **绝不写进日志或返回**：令牌、代码和校验码。面板的 `/api/chatgpt` 只回邮箱、状态和要打开的页面，令牌也在保存意见簿的现场之前被去掉的秘密之列。
+
+### Google AI 套餐（Antigravity CLI）
+
+“Antigravity”这种模型接口（用 Google AI 套餐，不用 API key）把 Google 的 Antigravity CLI（`agy`）作为子进程运行；不下载任何东西，也没有新增依赖。主人要做的步骤和约束他的条款在 [docs/INSTALL.md](../docs/INSTALL.md) 里。
+
+- **`antigravity.ts`**：适配器。每个会话一个无界面模式的 `agy` 进程，在系统临时目录下它自己的目录里运行，目录里放着它的自定义 agent（系统提示词）和 MCP 配置，会话结束时删除。大脑的工具由一个 MCP 服务器列出，走 `127.0.0.1` 上的 HTTP，端口由系统挑选，要带上为这个进程生成的令牌；工具调用在那里等到大脑把结果带来。Antigravity 自己的命令、文件访问和网络访问在会话的设置里被拒绝。API key 和云项目的环境变量不会传给子进程。
+- **`antigravity-account.ts`**：登录，给面板用。它运行 `agy login --status`、`agy login --no-browser`（主人在面板上粘贴 Google 给的授权码）、`agy logout` 和 `agy usage --json`。登录状态由 CLI 保存在系统用户的主目录里；大脑从不读取。
+- **`cli-account.ts`** 和 **`claude-code-account.ts`**：Claude Code 的同一种登录（`claude auth status --json`、`claude auth login --claudeai`、`claude auth logout`），用会话运行的那个可执行文件；两个账号共用的部分在前一个文件里。
+- **没有验证过**：两个程序用真实授权码走完整个登录，Windows 和 macOS，真实的额度用尽或登录失败时的措辞（错误按 CLI 打印的字样分类），以及 Antigravity 怎样处理工具结果里的图片。
 
 ### 不连游戏、不用真模型，先看看面板
 

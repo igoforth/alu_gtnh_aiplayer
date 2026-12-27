@@ -2,8 +2,10 @@
 // that runs without the SDK installed starts as usual, and only using Claude Code needs it. A working tree has it
 // in node_modules; a packaged brain does not carry it and gets it as an add-on (addon.ts), downloaded once.
 
-import { pathToFileURL } from 'node:url'
-import { ADDONS_FILE, AddonError, addonsDir, ensureAgentSdk, readAddons } from './addon.ts'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { ADDONS_FILE, AddonError, addonPlatform, addonsDir, ensureAgentSdk, installedAgentSdk, readAddons } from './addon.ts'
 import type { EnsureOptions } from './addon.ts'
 import { LlmError } from './errors.ts'
 import type { QueryFn } from './claude-code.ts'
@@ -71,4 +73,32 @@ export function sdkQuery(): Promise<QueryFn> {
     throw new LlmError('bad_request', `the Claude Agent SDK (${PACKAGE}) could not be loaded, so Claude Code cannot be used: ${errorText(e)}`, { cause: e })
   })
   return loading
+}
+
+/**
+ * The Claude Code executable the brain's sessions run: the one AIPLAYER_CLAUDE_CODE_PATH names, else the one beside an
+ * installed SDK, else the add-on's. With `install`, a packaged brain that has no add-on yet fetches it first; without,
+ * undefined when there is none yet.
+ */
+export async function claudeCodeExecutable(opts: { install?: boolean; env?: NodeJS.ProcessEnv; addonsFile?: string; log?: (line: string) => void } = {}): Promise<string | undefined> {
+  const env = opts.env ?? process.env
+  if (env.AIPLAYER_CLAUDE_CODE_PATH) return env.AIPLAYER_CLAUDE_CODE_PATH
+  const platform = addonPlatform()
+  const name = platform.startsWith('win32-') ? 'claude.exe' : 'claude'
+  try {
+    // The platform's package is installed beside the SDK's own
+    const beside = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.resolve(PACKAGE)))), `claude-agent-sdk-${platform}`, name)
+    if (existsSync(beside)) return beside
+  } catch {
+    /* no installed SDK: a packaged brain */
+  }
+  let target: { addons: ReturnType<typeof readAddons>; dir: string }
+  try {
+    target = { addons: readAddons(opts.addonsFile ?? ADDONS_FILE), dir: addonsDir(env) }
+  } catch {
+    return undefined
+  }
+  const have = installedAgentSdk(target)
+  if (have || !opts.install) return have?.executable
+  return (await ensureAgentSdk({ ...target, ...(opts.log ? { log: opts.log } : {}) })).executable
 }
