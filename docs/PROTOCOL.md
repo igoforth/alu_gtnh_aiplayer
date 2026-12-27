@@ -479,7 +479,7 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 | `order.offers` | `{dim?,x,y,z, side?, match?, offset?=0, limit?=40(≤100)}` | 一个网络在它接单的地方能给什么：`{kind, total, offers:[{…Item, count, craftable}], more?, arrives}`；见下文“向网络下单”。那里没有接单的东西，或者眼下读不了：`not_found` |
 | `order.status` | `{dim?,x,y,z, side?}` | 那个网络正在做什么：`{kind, tracked, note?, cpus?, arrives}`；见下文“向网络下单” |
 
-新增 `recipe.tradeRules {id,meta?=0}`：从安装的售货机 `TradeDatabase` 只读匹配商品的原生静态规则，返回 `{source,scope,trades:[{group,cooldownSeconds,maxTrades,products,inputs,nonConsumedItems,currency,requirements}],unavailable?}`。冷却是现实秒，maxTrades=-1表示无总次数限制；币值是原生货币单位，不一定是高面额硬币个数。requirements中BQ条件另带精确字符串questId。它不查询当前玩家资格、钱包、剩余额度或当前冷却，也不执行交易。大脑把该handler的NEI other解释为商品，find_uses的机器/catalyst用途独立放在data.performedBy，原料用途筛选/分页不变。
+新增 `recipe.tradeRules {id,meta?=0}`：从安装的售货机 `TradeDatabase` 只读匹配商品的原生静态规则，返回 `{source,scope,trades:[{group,cooldownSeconds,maxTrades,products,inputs,nonConsumedItems,currency,requirements}],unavailable?}`。冷却是现实秒，maxTrades=-1表示无总次数限制；币值是原生货币单位，不一定是高面额硬币个数。requirements中BQ条件另带精确字符串questId。它不查询当前玩家资格、钱包、剩余额度或当前冷却，也不执行交易。大脑把该handler的NEI other解释为商品，find_recipes给`uses`时的机器/catalyst用途独立放在data.performedBy，原料用途筛选/分页不变。
 
 `recipe.overclock`：保留 `{baseEut,baseTicks}`，成功另带 `{eut,ticks,overclocks,scope,source,machine?}`，不能算时带 `unavailable`，不回猜测数值。`machine` 使用已加载 GT 基础电力机器自身的 standard `EUOverclockDescriber`；`recipeKey` 必须与机器配方页相符。`tier` 是显式选用的标准电力单机 1A 模型，不代表任意该等级机器。调用安装的 `EUOverclockDescriber.createCalculator / OverclockCalculator`（与 NEI 路径相同），不改机器。只接受确知不读取配方特殊元数据的标准 describer；特殊 describer、多方块的炉温/并行/电流/速度能耗倍率/超频模式未知时不计算。预测不保证配方实际能运行。`world.machines` 的单机正运行时可另带 `currentEUt`（机器自己的 mEUt）；`maxProgress` 是该轮实际 ticks。
 

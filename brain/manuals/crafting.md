@@ -1,8 +1,8 @@
 做东西之前看：查配方、挑做法、找材料、手工合成或开机器加工、流体、基地的做法。
 
 # 一层层往下查
-1. find_item 确认是哪个物品，拿到 id 和 meta。
-2. find_recipes 看它有哪些做法。结果按加工方式一种种列，不分好坏；每种写着基地里有没有做它的机器、那台机器什么状况。每条配方有一个 # 编号。
+1. find_item 确认是哪个物品，拿到 id 和 meta。find_recipes 也收名字，同名的不止一样时会列出来让你挑。
+2. find_recipes 看它有哪些做法：query 给 id/meta（"gregtech:gt.metaitem.01/17305"）、名字、流体的名字或内部名，或者配方的 # 编号（给出那一条的全部）。结果按加工方式一种种列，每种写着有几条配方、列出其中一两条；附近有机器或工作台能做的那种，写着是哪一台。每条配方有一个 # 编号。
 3. 挑一条，看它要哪些原料。
 4. find_in_containers 一次把这几样原料都查了（“any xxx”的用矿辞名查）。它看的是整个基地。
 5. 库存里没有的原料，回到第 2 步查它怎么做。这样一层层往下，直到每样东西要么库存里有，要么你知道怎么做。
@@ -16,12 +16,13 @@
 - **指定机器后的耗时。** find_recipes 可加 machine:{x,y,z}（实际机器），或 tier:"MV"（标准电力单机、1A 模型）。基础 EU/t、秒数不改，另列安装的 GT/NEI 计算器给的预测 tick 和 EU/t；特殊机器、多方块的炉温、并行、倍率、超频模式未知时写明不算。预测不是供电/进料/输出空间保证。find_machines 的 current recipe tick/EU/t 是正在运行机器的真实读数。
 - **每个成品耗多少料。** 每条配方后面括号里的 per xxx 就是每个成品耗多少：钢板卷板机 1 锭 1 板，手工锤 2 锭 1 板。
 - **流体从哪来。** 配方要流体（mB …）时，find_recipes 在那条配方后面写着做它的那台机器里现在有多少：单方块看它自己的罐，多方块看输入仓。流体从一台机器到另一台有三条路：机器界面上的自动输出开关（往它的输出面推）、主人搭的管道和泵、用流体单元装了倒过去；通没通看两头罐里的量（见下面“流体”一节）。
-- **CAN TRY。** 写 CAN TRY 的（别的 mod 的机器、熔炉）身体读不到状态。配方没列的东西（熔炉的燃料）要自己带上。见 screens 手册。
-- 一种方式下配方很多（工具每种材质一条，几百条）时，用 way 加 contains 缩小：find_recipes 给 way "有序合成"、contains "钢"。结果一页 10 条，要看完就翻页。想知道一样东西能拿来做什么：库函数 find_uses（不在工具清单里，run_program 写一行 `return (await tool('find_uses', { id, meta })).text`；再给 way、contains、circuit 看具体的配方）。
+- **在哪能做。** 做法后面的 “on <机器> at (x,y,z)” 是附近能做它的一台机器，已通过供电、电压、炉温的检查；原料没查。别的 mod 的机器、熔炉会写明状态读不到：配方没列的东西（熔炉的燃料）要自己带上。见 screens 手册。
+- **缩小范围。** way（结果里的名字）、input（原料里的一个词）、output（产物里的一个词）、circuit、maxTier（"MV"：这个等级的机器做得了的）、runnable: true（只留附近有机器或工作台现在能做的方式）、have: true（只留物品原料你都带着的配方）。sort 排序："time"、"power" 或 "yield"。一种方式下配方很多（工具每种材质一条，几百条）时：way "有序合成"、input "钢"。配方一页 10 条：page 翻页，limit 定一页几条（最多 50）。
+- **一样东西能拿来做什么。** uses: true 列出拿它当原料的各种方式和每种几条；再给 way、output、input 或 circuit 看具体的配方。
 
 # 机器用途与交易资料
-- `find_uses {id,meta}` 分开列“物品被当原料的用途”和“它作为机器 / NEI catalyst 能做的配方”。后者在 data.performedBy，不混进原料用途的 total/ways；给返回的 way、contains、page 看商品或产物。
-- 自动售货机商品也能从 find_recipes 查，或从机器物品 `gregtech:gt.blockmachines/2741` 的 find_uses 查。Server trade rules 来自运行服的原生交易表：currency 是货币种类/面值，inputs 是消耗物品，nonConsumedItems 是保留的要求，requirements 是解锁规则，cooldownSeconds 是现实时间秒，maxTrades:-1 是没有总次数上限。这是静态规则；当前玩家资格、余额和剩余冷却只在实际界面里看得到。
+- `find_recipes { query, uses: true }` 分开列“物品被当原料的用途”和“它作为机器 / NEI catalyst 能做的配方”。后者在 data.performedBy，不混进原料用途的 total/ways；给返回的 way、output、page 看商品或产物。
+- 自动售货机商品也能从 find_recipes 查，或对机器物品 `gregtech:gt.blockmachines/2741` 给 uses: true 查。Server trade rules 来自运行服的原生交易表：currency 是货币种类/面值，inputs 是消耗物品，nonConsumedItems 是保留的要求，requirements 是解锁规则，cooldownSeconds 是现实时间秒，maxTrades:-1 是没有总次数上限。这是静态规则；当前玩家资格、余额和剩余冷却只在实际界面里看得到。
 - 铜矿石交易不等于直接卖铜锭；用准确 id/meta 查商品。交易 # 编号用于查资料，不交给 process_items；兑换需要售货机自己的交易界面。
 - 在售货机买东西：对它 open_screen。放进它输入格的硬币进钱包（coinAmount_… 是各种硬币的余额；walletMode 选个人还是队伍）。用 use_control 设 search 缩小交易列表；把 trade 设成某一行的编号；按 buy。每行交易末尾写着它现在的限额：总共还剩几次，这一段时间内还剩几次。后一个是你的 GTNH 队伍里每个在线成员一次，次数是全队共用的，不是你一个人的。再看一次：lastBuy 说成没成。机器给出来的东西每半秒来一组：买到的货，还有你从钱包里取回的硬币（ejectCoins 取全部，ejectCoin_… 取一种）。屏幕开着的时候，每一组都会自己进你的背包，所以等东西都到了再关。放不下的留在机器的输出格里；collect 会说那里还有几组，等你腾出位置后把它们拿走。
 
@@ -40,10 +41,10 @@
 # 流体
 - mB 是千分之一桶，GT提示中的1 L等于1 mB；详见 gregtech 手册的“流体单位与流量”。
 - 流体和物品一样能查。find_item 按中文名、英文名或内部名都找得到流体，结果里它带着内部名（如 熔融钢 [fluid molten.steel]）。NEI 里那个“流体展示”物品（NotEnoughItems:neiFluidDisplay）只是配方画面上代表流体的图，不是能拿的东西；拿它去查，答的是那种流体。
-- 怎么来：find_recipes 给 fluid（名字或内部名）代替 id，列出产出它的配方，按加工方式分。同名的流体不止一种时（“熔融钢”有两种），结果会把它们列出来让你挑内部名。
-- 能做什么：库函数 find_uses 给 fluid。
+- 怎么来：find_recipes 的 query 给流体的名字或内部名，列出产出它的配方，按加工方式分。同名的流体不止一种时（“熔融钢”有两种），结果会把它们列出来让你挑内部名。
+- 能做什么：同样的查询加 uses: true。
 - 罐里现在有什么：见 containers 手册的“流体罐”。一台机器没写罐，它自己存的全部数据在 inspect_block 的 detail 里（screens 手册）。
-- 一台机器现在在做哪条配方：它的加工方式、输入里的流体或物品、编程电路号，三样一筛就是那一条。`find_uses { fluid: "oil", way: "蒸馏塔", circuit: 9 }` 列出对得上的配方和它全部的输入输出（物品和流体各多少）；从产物那头查是 `find_recipes { fluid: "含硫轻燃油", way: "蒸馏塔", circuit: 9 }`，再加 contains（原料里的一个词）缩小。find_machines 在读得出输入流体的机器下面直接写着这句查询。
+- 一台机器现在在做哪条配方：它的加工方式、输入里的流体或物品、编程电路号，三样一筛就是那一条。`find_recipes { query: "oil", uses: true, way: "蒸馏塔", circuit: 9 }` 列出对得上的配方和它全部的输入输出（物品和流体各多少）；从产物那头查是 `find_recipes { query: "含硫轻燃油", way: "蒸馏塔", circuit: 9 }`，再加 input（原料里的一个词）缩小。find_machines 在读得出输入流体的机器下面直接写着这句查询。
 - 算总料时流体也算：`total_materials` 的 recipes 里放上“出这种流体的那条配方”（或者基地的做法里给这种流体记了配方），它就按 mB 往下乘（一轮出 144 mB、要 180 mB 就是 2 轮）；没有的流体列在 fluids to supply 里，写着现在哪个罐里有多少。any one of：任选一种，量各不同；可点名配方。目标本身也可以是流体（给 fluid，count 是 mB）。
 
 例：1钢板提取144 mB熔融钢，固化器每环耗36 mB，正好做4环。模具若在覆盖板内，withdraw_items的容器带对应side和sneak，用后原位归还。
@@ -54,7 +55,7 @@
 # 凿子的花纹（Chisel）
 - 很多建筑方块是“同一种东西的不同花纹”：结构混凝土有 16 种（chisel:nucrete/0 到 /15），圆石、荧石、各种石砖也是。图纸要的常常是其中某一个具体的 meta。
 - 这些花纹之间不是配方：配方册里通常只有其中一种有做法，别的 find_recipes 查不到配方。它们属于凿子的同一个“组”，组里的任何一种都能用凿子变成另一种，一个换一个，不耗别的材料。
-- find_recipes 查到这样的方块时，会把“凿子”当作又一种做法列出来：它在哪一组、同组还有哪些。全部变体：find_recipes 给 way "凿子"；程序里是那个结果的 data.chisel，或者 data.chiselGroupsOf(id, meta)（返回 [{ group, ore?, member, variants: [{ id, meta, name }] }]）。库函数 find_uses 反过来回答“这块东西能凿成什么”。
+- find_recipes 查到这样的方块时，会把“凿子”当作又一种做法列出来：它在哪一组、同组还有哪些。全部变体：find_recipes 给 way "凿子"；程序里是那个结果的 data.chisel，或者 data.chiselGroupsOf(id, meta)（返回 [{ group, ore?, member, variants: [{ id, meta, name }] }]）。加 uses: true 反过来回答“这块东西能凿成什么”。
 - 有的组还认一个矿辞名：带这个矿辞名的东西自己不在组里，也能凿成这一组。
 - 凿子是拿在手里的工具（find_item "凿子" 找得到几种），不是机器。怎么用见 screens 手册的“凿子”。它用一次掉多少耐久，资料里没有。
 - 算总料时带上凿子的一步：`await tool('total_materials', { id: 'chisel:nucrete', meta: 7, count: 4392, recipes: [做 /0 的那条配方的编号], chisel: [{ id: 'chisel:nucrete', meta: 7, from: { id: 'chisel:nucrete', meta: 0 } }] })`。它把这一步当成一个换一个往下乘；两样东西不在同一组时会说明各在哪一组。
@@ -75,8 +76,8 @@
 - 以 invalid 失败时看消息：附近没有工作台就先走到一个旁边；合成格里有别人摆的东西就换一个；摆好后出来的不是要的东西，是这条配方在这个服务器上不成立，换一条或问人。
 
 # 用机器做（process_items）
-- 给 machine（机器的坐标，find_recipes 的 CAN RUN NOW / CAN TRY 后面和 find_machines 里都有；多方块机器给它的主机）、recipe（# 编号）和 rounds（做几轮）。要放什么、放多少、设几号编程电路、预期出什么，工具照配方算。
-- 原版熔炉和别的 mod 的机器（find_recipes 写 CAN TRY）在身体能打开容器、识别输入输出格时也可以这样尝试：不保证开工成功，配方没列的东西（熔炉的燃料）要自己加进 inputs。需要额外按钮或特殊交互的，见 screens 手册。
+- 给 machine（机器的坐标，find_recipes 里做法后面（“on … at (x,y,z)”）和 find_machines 里都有；多方块机器给它的主机）、recipe（# 编号）和 rounds（做几轮）。要放什么、放多少、设几号编程电路、预期出什么，工具照配方算。
+- 原版熔炉和别的 mod 的机器（find_recipes 写明状态读不到）在身体能打开容器、识别输入输出格时也可以这样尝试：不保证开工成功，配方没列的东西（熔炉的燃料）要自己加进 inputs。需要额外按钮或特殊交互的，见 screens 手册。
 - 消耗原料按轮数备足。模具、模头这类“stays in the machine, not used up”要带一个，做完尝试取回；实际退料看returnedInputs，不把尝试当保证。
 - 模具本来就放在那台机器里（主人留在原料格里的）：给 moldInside: true，就不用带、也不会再放一个进去。那是主人摆好的，用完留在原处。
 - **观察机器里已有的一批**（流体已经倒入、模具已在机内）：给 recipe、rounds、moldInside，或自己写 inputs:[] 和 expect。身体不投料、不改电路也不拿模具；只从产物格取 expect 指定的种类、至多指定数量（rounds 只用来算期望收货量）。
