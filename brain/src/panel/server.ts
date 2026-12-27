@@ -27,7 +27,7 @@ import type { BotStatus, SquadCustomization, SquadListResult, SquadStartParams }
 import { DRAFTS_MAX, DRAFT_MAX_SIDE, DesignStoreError, IMAGES_MAX, IMAGE_MAX_BYTES, IMAGE_MAX_SIDE, SCHEMATIC_MAX_BYTES, blockCount, kindKey, materialsOf, storeDraft, toSchematic } from '../design/index.ts'
 import type { DesignWorkspace } from '../design/index.ts'
 import { ChatGptAuthError, USAGE_URL, listAdapters } from '../llm/index.ts'
-import type { ChatGptAccount, ProviderConfig, RemoteModelsResult, TestConnectionResult } from '../llm/index.ts'
+import type { AntigravityAccount, ChatGptAccount, ProviderConfig, RemoteModelsResult, TestConnectionResult } from '../llm/index.ts'
 import { StructureBook } from '../packdata/index.ts'
 import type { GuideBook, TextureAtlas, TooltipTable } from '../packdata/index.ts'
 import { PlannerStoreError } from '../planner/store.ts'
@@ -198,6 +198,8 @@ export interface PanelDeps {
   listModels(config: ProviderConfig): Promise<RemoteModelsResult>
   /** The ChatGPT sign-in the squad shares (llm/chatgpt-account.ts). When absent /api/chatgpt says there is none. */
   chatgpt?: ChatGptAccount
+  /** The Antigravity CLI's sign-in on this machine (llm/antigravity-account.ts). When absent /api/antigravity says there is none. */
+  antigravity?: AntigravityAccount
   /** Looks up the skin a Minecraft account wears (Mojang); without it, skin.ts asks Mojang itself. */
   lookUpSkin?(account: string): Promise<SkinLookup>
   /** The pictures of the skins it wears, for the panel's head (GET /api/bot/skin.png); without it, kept in memory only. */
@@ -923,6 +925,11 @@ export class PanelServer {
       'POST /chatgpt/login/complete': ({ body }) => this.chatgptDo((account) => account.completeLogin(textOf(body.url))),
       'POST /chatgpt/login/cancel': () => this.chatgptDo((account) => account.cancelLogin()),
       'POST /chatgpt/logout': () => this.chatgptLogout(),
+      'GET /antigravity': () => this.antigravity().status(),
+      'POST /antigravity/login': () => this.antigravityDo((account) => account.startLogin()),
+      'POST /antigravity/login/complete': ({ body }) => this.antigravityDo((account) => account.completeLogin(textOf(body.code))),
+      'POST /antigravity/login/cancel': () => this.antigravityDo((account) => account.cancelLogin()),
+      'POST /antigravity/logout': () => this.antigravityLogout(),
       'GET /bot': () => this.botInfo(),
       'PUT /bot': ({ body }) => this.updateBot(body),
       'GET /bot/skin.png': (call) => this.skinPicture(call),
@@ -1212,6 +1219,27 @@ export class PanelServer {
     const { revoked } = await account.signOut()
     if (was.signedIn) this.note(_('Signed out of ChatGPT on the panel; models of the ChatGPT kind cannot be called until someone signs in again.'))
     return { ...(this.chatgptStatus() as object), revoked }
+  }
+
+  // ── The Antigravity CLI's sign-in ──
+
+  private antigravity(): AntigravityAccount {
+    return found(this.deps.antigravity, N_('This brain has no Antigravity sign-in'))
+  }
+
+  /** Who is signed in to the CLI, what is left of the plan's limits, and how a sign-in under way stands. */
+  private async antigravityDo(step: (account: AntigravityAccount) => unknown): Promise<unknown> {
+    const account = this.antigravity()
+    await step(account)
+    return account.status()
+  }
+
+  private async antigravityLogout(): Promise<unknown> {
+    const account = this.antigravity()
+    const was = await account.status()
+    const signedOut = await account.signOut()
+    if (was.signedIn && signedOut) this.note(_('Signed out of Antigravity on the panel; models of the Antigravity kind cannot be called until someone signs in again.'))
+    return { ...(await account.status()), signedOut }
   }
 
   private findProvider(id: string): StoredProvider {

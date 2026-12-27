@@ -117,7 +117,7 @@ function packageNameOf(rest: string): string {
 
 /**
  * The packages the sources import and the subpaths of each: `{ 'i18next': ['.'], '@modelcontextprotocol/sdk':
- * ['./server/mcp.js', './types.js'] }`. Type-only imports are left out, since Node removes them.
+ * ['./server/mcp.js', './server/streamableHttp.js', './types.js'] }`. Type-only imports are left out, since Node removes them.
  */
 export function importedPackages(sources: readonly ZipEntry[]): Map<string, string[]> {
   const code = sources.filter((source) => /\.(ts|js|mjs|cjs)$/.test(source.path)).map((source) => source.data.toString('utf8'))

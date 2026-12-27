@@ -10,6 +10,7 @@ import { type Translate, useTranslation } from '@/i18n'
 import { api } from '@/lib/api'
 import { actions, usePanel } from '@/lib/data'
 import { dotted, num } from '@/lib/format'
+import { AntigravityAccountBox } from './antigravity'
 import { ChatGptAccountBox, PlanLine, chatgptStore } from './chatgpt'
 import { ModelForm, ProviderForm, TestResultBox } from './model-forms'
 import {
@@ -272,6 +273,8 @@ function ProviderCard({ p, lines, state, busy }: { p: Provider; lines: LineChoic
       </div>
       {adapter?.account === 'chatgpt' ? (
         <ChatGptAccountBox />
+      ) : adapter?.account === 'antigravity' ? (
+        <AntigravityAccountBox />
       ) : adapter?.local === true ? (
         <Kv pairs={[[_('Sign-in'), <span key="v">{adapter.signIn}</span>]]} />
       ) : (

@@ -132,22 +132,22 @@ function opensTurn(m: Message): m is UserMessage {
   return m.role === 'user' && m.content.every((p) => p.type !== 'tool_result')
 }
 
-const pictureLine = (image: ImageAttachment): string => `(picture: ${image.label})`
+export const pictureLine = (image: ImageAttachment): string => `(picture: ${image.label})`
 const linesOf = (parts: readonly string[]): string => parts.filter((part) => part.length > 0).join('\n')
 const picturesOf = (parts: Message['content']): ImageAttachment[] => parts.flatMap((p) => (p.type === 'image' ? [p.image] : p.type === 'tool_result' ? (p.images ?? []) : []))
 
 /** Each part of a message as lines of the transcript. `names`: the tools of the calls so far, by the calls' ids. */
-const transcriptLines = (names: Map<string, string>): WireFormat<string> => ({
+const transcriptLines = (names: Map<string, string>, prefix: string): WireFormat<string> => ({
   text: (p) => p.text,
   image: (p) => pictureLine(p.image),
   opaque: () => undefined,
   tool_call: (p) => {
     names.set(p.id, p.name)
-    return `<tool_call tool="${attr(TOOL_PREFIX + p.name)}" id="${attr(p.id)}">${p.invalid ? p.invalid.raw : JSON.stringify(p.input ?? {})}</tool_call>`
+    return `<tool_call tool="${attr(prefix + p.name)}" id="${attr(p.id)}">${p.invalid ? p.invalid.raw : JSON.stringify(p.input ?? {})}</tool_call>`
   },
   tool_result: (p) => {
     const name = names.get(p.toolCallId)
-    const tool = name === undefined ? '' : ` tool="${attr(TOOL_PREFIX + name)}"`
+    const tool = name === undefined ? '' : ` tool="${attr(prefix + name)}"`
     return `<tool_result${tool} id="${attr(p.toolCallId)}"${p.isError ? ' error="true"' : ''}>\n${linesOf([p.content, ...(p.images ?? []).map(pictureLine)])}\n</tool_result>`
   },
 })
@@ -165,14 +165,15 @@ function plainContent(m: UserMessage): Block[] {
  * The blocks are cut where sessions end, so that what an earlier session was sent is a whole number of this one's
  * blocks: a session starts when a turn does, with the user message that opens it, so everything up to each such
  * message is one block. After the last of them (a session started in the middle of a turn) each message is a block.
+ * `prefix`: what the session's harness puts before a tool's name.
  */
-export function promptContent(messages: readonly Message[]): { content: Block[]; replayed: boolean } {
+export function promptContent(messages: readonly Message[], prefix = TOOL_PREFIX): { content: Block[]; replayed: boolean } {
   const normalized = normalizeMessages(messages, { keepOpaque: () => false })
   if (normalized.length === 0) return { content: [{ type: 'text', text: '(continue)' }], replayed: false }
   const only = normalized[0]!
   if (normalized.length === 1 && opensTurn(only)) return { content: plainContent(only), replayed: false }
 
-  const lines = transcriptLines(new Map())
+  const lines = transcriptLines(new Map(), prefix)
   const content: Block[] = []
   /** Where a session's prompt can have ended: the last block of each user message that ends a block. */
   const ends: number[] = []

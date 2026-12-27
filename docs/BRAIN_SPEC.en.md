@@ -83,8 +83,8 @@ Provider config (add/remove/edit in the panel; several can coexist, one is selec
 ```ts
 interface ProviderConfig {
   id: string; label: string
-  kind: 'openai-chat' | 'anthropic-messages' | 'claude-code' | 'chatgpt'
-  baseUrl: string            // empty for claude-code and chatgpt; openai-chat e.g.: https://api.openai.com/v1   anthropic-messages e.g.: https://api.anthropic.com
+  kind: 'openai-chat' | 'anthropic-messages' | 'claude-code' | 'antigravity' | 'chatgpt'
+  baseUrl: string            // empty for claude-code, antigravity and chatgpt; openai-chat e.g.: https://api.openai.com/v1   anthropic-messages e.g.: https://api.anthropic.com
   apiKey: string
   model: string
   maxOutputTokens?: number; temperature?: number; timeoutMs?: number
@@ -104,6 +104,7 @@ Adapters:
   Switches: `authStyle` (`x-api-key` default / `bearer`, the latter for third-party gateways), `toolSearch` (`auto` default / `native` / `call`: whether tools found by search are loaded through the API's `defer_loading` and `tool_reference`, see "Tool search" below), `promptCaching` (on by default: adds `cache_control` to the system prompt and the last tool definition).
   `thinking` / `redacted_thinking` blocks must be stored as OpaqueParts and sent back verbatim, in their original position, in later requests; otherwise the endpoint rejects tool loops that include thinking.
   Consecutive same-role messages must be merged, and a tool result must directly follow its tool call; the adapter guarantees these format constraints.
+- `antigravity`: a Google AI plan through Google's Antigravity CLI. No `baseUrl` and no `apiKey`: the CLI uses the login of the system user the brain runs as (`llm/antigravity-account.ts` drives its sign-in for the panel). A session is one `agy` process in headless mode (`--input-format stream-json --output-format stream-json`) in a directory of its own, whose custom agent is the system prompt with `excludeDefaultComponents: true` and whose `mcp_config.json` names the brain's tool server on `127.0.0.1` with every tool eager. Antigravity passes the model's tool calls on one at a time, so each reaches the brain as a message of its own with a call id the adapter makes; the session waits for the result as a Claude Code session does, rests between turns of a lasting conversation, and any other request starts a fresh session with the conversation replayed as text. `temperature` and `maxOutputTokens` are not sent, and pictures go as the line that names them.
 - `chatgpt`: the owner's ChatGPT plan through OpenAI's Sign in with ChatGPT. No `baseUrl` and no `apiKey`: the owner signs in on the panel (`llm/chatgpt-account.ts`), and requests go to `POST https://api.openai.com/v1/responses` with that sign-in's access token, `store: false` and `stream: true`, the system prompt as `instructions` and the whole conversation as `input` items.
   Switches: `effort` (`reasoning.effort`; `default` leaves it unset), `replayReasoning` (on by default: reasoning items come back as OpaqueParts and are sent back as they came).
   `maxOutputTokens` and `temperature` are not sent: the plan route refuses them. The reply is collected from the event stream, and success is `response.completed` only. A 401 is answered by one token refresh; `subscription_sharing_usage_limit_exceeded` is a `rate_limit` that is not retried.
@@ -423,6 +424,12 @@ Beyond the original ones there are two more `kind`s, and **these two are updated
 - `POST /api/chatgpt/consent { agree: true }` records that the owner agreed to the notice (once, with the time, and a line in the log). `POST /api/chatgpt/welcomed` records that the confirmation after the first sign-in was seen.
 - `POST /api/chatgpt/login { fresh?: true }` starts a sign-in (409 `consent_required` before the notice is agreed to) and returns the page to open in `login.url`; `fresh` registers the app anew for another account. `POST /api/chatgpt/login/complete { url }` finishes it from the address the owner's browser ended on (400 `not_callback` / `state_mismatch`, 409 `no_login`). `POST /api/chatgpt/login/cancel` gives it up, or clears one that is over.
 - `POST /api/chatgpt/logout` ends the session at OpenAI and removes the tokens; the answer adds `revoked: boolean` (whether OpenAI confirmed).
+
+**The Antigravity CLI's sign-in** (`/api/antigravity…`, for providers of the `antigravity` kind; the CLI's login belongs to the system user, so the whole squad shares it). The brain only runs the CLI's own commands; no answer ever holds a token.
+
+- `GET /api/antigravity` → `{ installed, signedIn, account, limits: [{ group, window, remaining, resetsAt? }], login: { state: "pending" | "finishing" | "failed", url?, error? } | null }`, from `agy login --status` and `agy usage --json` (kept for 15 seconds).
+- `POST /api/antigravity/login` starts `agy login --no-browser` and returns the page to open in `login.url`. `POST /api/antigravity/login/complete { code }` gives the CLI the code Google's page showed. `POST /api/antigravity/login/cancel` ends the attempt.
+- `POST /api/antigravity/logout` runs `agy logout`; the answer adds `signedOut: boolean`.
 
 **Each line chooses its own model.**
 

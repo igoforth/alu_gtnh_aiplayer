@@ -26,7 +26,7 @@ export interface Adapter {
   signIn?: string
   /** Of a local adapter: what to do before using it. */
   localHint?: string
-  /** The sign-in is made on the panel: which account box the provider's card shows ('chatgpt'). */
+  /** The sign-in is made on the panel: which account box the provider's card shows ('chatgpt', 'antigravity'). */
   account?: string
   /** Example JSON placeholder shown in the "Extra request parameters" box. */
   extraBodyPlaceholder?: string
@@ -68,6 +68,33 @@ export interface ChatGptStatus {
   /** Who can direct the bot: each of them causes requests on the plan. */
   owners: string[]
   usageUrl: string
+}
+
+// ── The Antigravity CLI's sign-in: GET /api/antigravity and every endpoint that returns it. Never a token ──
+
+export interface AntigravityLogin {
+  state: 'pending' | 'finishing' | 'failed'
+  /** While it waits: the page to open. */
+  url?: string
+  error?: string
+}
+
+export interface AntigravityLimit {
+  /** The models that share it. */
+  group: string
+  window: string
+  /** 0 to 1. */
+  remaining: number
+  resetsAt?: string
+}
+
+export interface AntigravityStatus {
+  /** The CLI was found on the machine the brain runs on. */
+  installed: boolean
+  signedIn: boolean
+  account: string
+  limits: AntigravityLimit[]
+  login: AntigravityLogin | null
 }
 
 export interface Model {

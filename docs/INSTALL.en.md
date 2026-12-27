@@ -31,7 +31,7 @@ The AI player appears at spawn. You install nothing else: Node.js and the pack d
 - **A supported machine.** The mod runs the brain on the official Node.js build, which exists for Linux x64 and arm64 (glibc), Windows x64 and arm64, and macOS x64 and arm64. On anything else, Alpine Linux (musl) included, the mod loads, says `unsupported platform` in the log and starts no brain.
 - **Memory**: about 350 MB for each brain, beside what the game server itself takes. There is one brain for the AI player and one for each squad member you call in later (at most 6).
 - **Disk**: under 1 GB in `<server>/aiplayer/` for Node.js, the pack data (about 260 MB) and, with a Claude subscription, Claude Code (about 320 MB).
-- **A model**: an OpenAI-compatible API (Chat Completions), an Anthropic-compatible API (Messages), a Claude subscription through Claude Code, or your own ChatGPT plan through OpenAI's Sign in with ChatGPT. It must support tool calls; the larger the context, the better. For a Claude subscription, the account the server runs under must be logged in to Claude Code. For a ChatGPT plan you sign in on the panel; read "Using a ChatGPT subscription" below first, because OpenAI's terms limit who the bot may answer.
+- **A model**: an OpenAI-compatible API (Chat Completions), an Anthropic-compatible API (Messages), a Claude subscription through Claude Code, your own ChatGPT plan through OpenAI's Sign in with ChatGPT, or a Google AI plan through Google's Antigravity CLI. It must support tool calls; the larger the context, the better. For a Claude subscription, the account the server runs under must be logged in to Claude Code. For a ChatGPT plan you sign in on the panel; read "Using a ChatGPT subscription" below first, because OpenAI's terms limit who the bot may answer. For a Google AI plan read "Using a Google AI subscription" below first.
 - **Outbound HTTPS from the server machine**, or the files placed by hand (next section):
 
   | To | For | When |
@@ -164,6 +164,20 @@ OpenAI's own guide for a remote machine is to sign in on your computer and copy 
 - **Sign out** on the provider's card ends the session at OpenAI and removes the tokens. To remove the app from your account altogether: ChatGPT → Settings → Security and login → Login connections → Sign in with ChatGPT → Disconnect.
 - A model's output limit and temperature have no effect with this kind: the plan route refuses those fields, so they are not sent. How hard it thinks is the model's "effort" option.
 - This kind has not been run against a real ChatGPT account by this project yet. The sign-in and the request format follow OpenAI's pages and what the maintainer measured with the same flow in another program; expect rough edges, and report what the log says.
+
+### Using a Google AI subscription
+
+The **Antigravity** kind uses a Google AI plan (Pro or Ultra, on a personal Google account) through Google's [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli), `agy`. The brain starts the CLI in its headless mode as its model: the bot's own instructions are the CLI's custom agent, and the bot's tools reach it as a tool server on the same machine. There is no API key. Requests count against the plan's own weekly and five-hour limits, which the panel shows.
+
+**Read the terms before you turn it on. They bind you, the account holder.** Section 6 of the [Google Antigravity Additional Terms of Service](https://antigravity.google/terms) forbids "using entitlements or credentials (such as OAuth tokens) provided by the Antigravity service directly within third-party software" and "repurposing the Antigravity harness to act as a raw model proxy for an external agent loop or inference backend", and permits "running the unmodified Antigravity harness through its supported interfaces", among them "using the Antigravity CLI in headless mode" and configuring it with custom agents and MCP servers. This program never touches the CLI's tokens and runs the CLI unmodified through those interfaces, but it does use it as the bot's model, with the bot's own instructions and tools in place of Antigravity's. Whether Google counts that as the permitted use or the forbidden one is not settled; this is our reading, not legal advice, and the decision is yours. The terms say a violation "may result in suspension of your Antigravity access with an appeal path for re-enablement" and has "no impact on your broader Google account". By default Google uses what is sent to improve its products; Antigravity's settings turn that off.
+
+**Setting it up**
+
+1. Install the Antigravity CLI for the system user the game server runs as. The brain looks for `~/.local/bin/agy`, then for `agy` on the PATH; `AIPLAYER_ANTIGRAVITY_PATH` names another one.
+2. On the panel, add a provider of the Antigravity kind. Its card says whether the CLI was found and who is signed in. To sign in there, choose "Continue with Google", open the page it links to, and paste the authorization code Google's page shows. Running `agy login` yourself as that user does the same.
+3. "Fetch from the API" lists what the plan offers; a model's name carries its thinking effort, as in `gemini-4-neon-high`.
+
+Each conversation the bot holds is one `agy` process of about 300 MB while it waits for a tool or rests between turns, and at most four are kept for each bot. Pictures are not passed to the model, so leave "This model can see pictures" off. This kind has been run against the CLI 1.6.1 on Linux only.
 
 ### Using a locally hosted model
 

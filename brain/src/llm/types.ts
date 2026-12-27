@@ -1,5 +1,6 @@
 // The common types of the model call layer. This layer knows nothing of Minecraft or of the agent.
 
+import type { SpawnFn } from './antigravity.ts'
 import type { ChatGptAccount } from './chatgpt-account.ts'
 import type { QueryFn } from './claude-code.ts'
 import type { ProviderKind } from './registry.ts'
@@ -216,6 +217,8 @@ export interface AdapterDeps {
   fetch?: typeof fetch
   /** Replaces the Agent SDK's query() for the claude-code adapter (tests). */
   claudeQuery?: QueryFn
+  /** Starts the Antigravity CLI for the antigravity adapter in place of a real process (tests). */
+  antigravitySpawn?: SpawnFn
   /** The ChatGPT sign-in the chatgpt adapter uses in place of the process's own (tests). */
   chatgptAccount?: ChatGptAccount
 }

@@ -117,9 +117,10 @@ msgstr ""
 #: panel/src/views/knowledge/method-kinds.tsx:227
 #: panel/src/views/now/game.tsx:75
 #: panel/src/views/now/game.tsx:350
+#: panel/src/views/settings/antigravity.tsx:133
 #: panel/src/views/settings/chatgpt.tsx:113
 #: panel/src/views/settings/game.tsx:83
-#: panel/src/views/settings/models.tsx:45
+#: panel/src/views/settings/models.tsx:46
 #: panel/src/views/squad/page.tsx:289
 msgid ", "
 msgstr ""
@@ -325,6 +326,10 @@ msgstr ""
 msgid "3D scene"
 msgstr ""
 
+#: panel/src/views/settings/antigravity.tsx:124
+msgid ": "
+msgstr ""
+
 #: panel/src/views/knowledge/methods.tsx:259
 msgid ": the recipes, methods or items they mention cannot be found in the current recipe book or item table (most likely they were re-exported). When it uses one, it says plainly that the entry is stale; you can change them or remove them. They are the ones marked red below."
 msgstr ""
@@ -345,7 +350,7 @@ msgstr ""
 msgid "A bot of its own in the game, with its own memory and to-do list. It starts with the models, owners, language and limits of the leader, which you can change on its own pages afterwards."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:132
+#: panel/src/views/settings/models.tsx:133
 msgid "A change applies from the next turn, with no restart. You can also switch on the cards in the status area."
 msgstr ""
 
@@ -373,7 +378,7 @@ msgstr ""
 msgid "A named spot in this world: its position and dimension, or two corners for an area, and one line on what is there. Recording one creates no home and no map waypoint."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:351
+#: panel/src/views/settings/models.tsx:354
 msgid "A provider (API address and key) can hold several models. Keys are write-only: once saved, only a mask is shown anywhere."
 msgstr ""
 
@@ -426,8 +431,8 @@ msgstr ""
 msgid "Add item"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:304
-#: panel/src/views/settings/models.tsx:325
+#: panel/src/views/settings/models.tsx:307
+#: panel/src/views/settings/models.tsx:328
 msgid "Add model"
 msgstr ""
 
@@ -443,8 +448,8 @@ msgstr ""
 msgid "Add one in Settings → Models so it can think."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:355
-#: panel/src/views/settings/models.tsx:360
+#: panel/src/views/settings/models.tsx:358
+#: panel/src/views/settings/models.tsx:363
 msgid "Add provider"
 msgstr ""
 
@@ -534,6 +539,10 @@ msgstr ""
 
 #: panel/src/views/now/work.tsx:251
 msgid "Answer it"
+msgstr ""
+
+#: panel/src/views/settings/antigravity.tsx:59
+msgid "Antigravity Additional Terms of Service"
 msgstr ""
 
 #: panel/src/views/chat/tools.tsx:60
@@ -650,7 +659,7 @@ msgid "Backpack"
 msgstr ""
 
 #: panel/src/views/settings/model-forms.tsx:266
-#: panel/src/views/settings/models.tsx:281
+#: panel/src/views/settings/models.tsx:284
 msgid "Base URL"
 msgstr ""
 
@@ -669,6 +678,10 @@ msgstr ""
 
 #: panel/src/views/settings/chatgpt.tsx:70
 msgid "Before you use your ChatGPT plan here"
+msgstr ""
+
+#: panel/src/views/settings/antigravity.tsx:44
+msgid "Before you use your Google AI plan here"
 msgstr ""
 
 #: panel/src/views/knowledge/method-kinds.tsx:96
@@ -811,6 +824,7 @@ msgstr ""
 #: panel/src/views/knowledge/methods.tsx:187
 #: panel/src/views/now/work.tsx:340
 #: panel/src/views/now/work.tsx:363
+#: panel/src/views/settings/antigravity.tsx:108
 #: panel/src/views/settings/chatgpt.tsx:175
 #: panel/src/views/settings/model-forms.tsx:305
 #: panel/src/views/settings/model-forms.tsx:441
@@ -981,7 +995,7 @@ msgstr ""
 msgid "Click that slot in the inventory to see its id."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:366
+#: panel/src/views/settings/models.tsx:369
 msgid "Click “Add provider” and fill in the API address and key. Without one it cannot think."
 msgstr ""
 
@@ -1098,12 +1112,16 @@ msgid "Context window (tokens)"
 msgstr ""
 
 #. Keep the placeholders: {{tokens}}
-#: panel/src/views/settings/models.tsx:42
+#: panel/src/views/settings/models.tsx:43
 msgid "Context window {{tokens}}"
 msgstr ""
 
 #: panel/src/views/settings/chatgpt.tsx:307
 msgid "Continue with ChatGPT"
+msgstr ""
+
+#: panel/src/views/settings/antigravity.tsx:209
+msgid "Continue with Google"
 msgstr ""
 
 #. Keep the placeholders: {{email}}
@@ -1123,7 +1141,7 @@ msgstr ""
 msgid "Conversation and activity log"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:208
+#: panel/src/views/settings/models.tsx:209
 msgid "Copy"
 msgstr ""
 
@@ -1282,7 +1300,7 @@ msgstr ""
 msgid "Current connection"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:139
+#: panel/src/views/settings/models.tsx:140
 msgid "Current model"
 msgstr ""
 
@@ -1355,8 +1373,8 @@ msgstr ""
 #: panel/src/views/build/images.tsx:149
 #: panel/src/views/knowledge/manuals.tsx:196
 #: panel/src/views/knowledge/memory.tsx:84
-#: panel/src/views/settings/models.tsx:224
-#: panel/src/views/settings/models.tsx:270
+#: panel/src/views/settings/models.tsx:225
+#: panel/src/views/settings/models.tsx:271
 msgid "Delete"
 msgstr ""
 
@@ -1381,17 +1399,17 @@ msgid "Delete the memory note \"{{note}}\"?"
 msgstr ""
 
 #. Keep the placeholders: {{model}} {{provider}}
-#: panel/src/views/settings/models.tsx:213
+#: panel/src/views/settings/models.tsx:214
 msgid "Delete the model “{{model}}” from “{{provider}}”?"
 msgstr ""
 
 #. Keep the placeholders: {{provider}}
-#: panel/src/views/settings/models.tsx:258
+#: panel/src/views/settings/models.tsx:259
 msgid "Delete the provider “{{provider}}”? Its API key and its 1 model are deleted with it."
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{provider}}
-#: panel/src/views/settings/models.tsx:259
+#: panel/src/views/settings/models.tsx:260
 msgid "Delete the provider “{{provider}}”? Its API key and its {{count}} models are deleted with it."
 msgstr ""
 
@@ -1402,8 +1420,8 @@ msgstr ""
 
 #: panel/src/views/knowledge/manuals.tsx:191
 #: panel/src/views/knowledge/memory.tsx:81
-#: panel/src/views/settings/models.tsx:217
-#: panel/src/views/settings/models.tsx:265
+#: panel/src/views/settings/models.tsx:218
+#: panel/src/views/settings/models.tsx:266
 msgid "Deleted"
 msgstr ""
 
@@ -1575,18 +1593,18 @@ msgid "Eat"
 msgstr ""
 
 #: panel/src/views/knowledge/manuals.tsx:178
-#: panel/src/views/settings/models.tsx:199
-#: panel/src/views/settings/models.tsx:251
+#: panel/src/views/settings/models.tsx:200
+#: panel/src/views/settings/models.tsx:252
 msgid "Edit"
 msgstr ""
 
 #. Keep the placeholders: {{model}}
-#: panel/src/views/settings/models.tsx:314
+#: panel/src/views/settings/models.tsx:317
 msgid "Edit model: {{model}}"
 msgstr ""
 
 #. Keep the placeholders: {{provider}}
-#: panel/src/views/settings/models.tsx:238
+#: panel/src/views/settings/models.tsx:239
 msgid "Edit provider: {{provider}}"
 msgstr ""
 
@@ -1710,7 +1728,7 @@ msgid "External outputs"
 msgstr ""
 
 #. Keep the placeholders: {{keys}}
-#: panel/src/views/settings/models.tsx:45
+#: panel/src/views/settings/models.tsx:46
 msgid "Extra parameters {{keys}}"
 msgstr ""
 
@@ -1835,6 +1853,7 @@ msgstr ""
 msgid "Fine wire"
 msgstr ""
 
+#: panel/src/views/settings/antigravity.tsx:100
 #: panel/src/views/settings/chatgpt.tsx:160
 msgid "Finish sign-in"
 msgstr ""
@@ -1870,6 +1889,7 @@ msgstr ""
 msgid "Finished {{n}} steps, checking ({{tool}})"
 msgstr ""
 
+#: panel/src/views/settings/antigravity.tsx:72
 #: panel/src/views/settings/chatgpt.tsx:121
 msgid "Finishing the sign-in…"
 msgstr ""
@@ -2107,6 +2127,15 @@ msgstr ""
 msgid "Go online"
 msgstr ""
 
+#: panel/src/views/settings/antigravity.tsx:87
+msgid "Google’s page then shows an authorization code. Copy it and paste it here:"
+msgstr ""
+
+#. Keep the placeholders: {{terms}}
+#: panel/src/views/settings/antigravity.tsx:55
+msgid "Google’s {{terms}} apply to you. They allow running the unmodified Antigravity CLI from another program, and forbid “repurposing the Antigravity harness to act as a raw model proxy for an external agent loop or inference backend”. This bot runs the CLI as its model, with the bot’s own instructions and tools; whether Google counts that as allowed is not settled. The terms say a violation may suspend your Antigravity access, with an appeal, and does not affect the rest of your Google account."
+msgstr ""
+
 #: panel/src/views/settings/chatgpt.tsx:233
 #: panel/src/views/todo/todo.tsx:377
 msgid "Got it"
@@ -2228,7 +2257,7 @@ msgid "Helper {{id}}"
 msgstr ""
 
 #: panel/src/views/settings/models-state.ts:122
-#: panel/src/views/settings/models.tsx:100
+#: panel/src/views/settings/models.tsx:101
 msgid "Helpers"
 msgstr ""
 
@@ -2242,7 +2271,7 @@ msgstr ""
 msgid "Helpers thinking ({{n}}): {{steps}}"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:169
+#: panel/src/views/settings/models.tsx:170
 msgid "Helpers: in use"
 msgstr ""
 
@@ -2355,6 +2384,10 @@ msgstr ""
 msgid "I have read this. I agree to use my own ChatGPT plan for this bot, including while I am away."
 msgstr ""
 
+#: panel/src/views/settings/antigravity.tsx:205
+msgid "I have read this. I want to use my own Google AI plan for this bot, including while I am away."
+msgstr ""
+
 #: panel/src/views/settings/player.tsx:305
 msgid "Identity and who it listens to"
 msgstr ""
@@ -2424,7 +2457,7 @@ msgstr ""
 msgid "In this turn"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:167
+#: panel/src/views/settings/models.tsx:168
 msgid "In use"
 msgstr ""
 
@@ -2462,6 +2495,10 @@ msgstr ""
 
 #: panel/src/views/settings/records.tsx:132
 msgid "Input tokens"
+msgstr ""
+
+#: panel/src/views/settings/antigravity.tsx:160
+msgid "Install it"
 msgstr ""
 
 #: panel/src/views/knowledge/method-kinds.tsx:344
@@ -2876,10 +2913,11 @@ msgstr ""
 #: panel/src/views/chat/tools.tsx:319
 #: panel/src/views/knowledge/common.tsx:12
 #: panel/src/views/now/helpers.tsx:146
+#: panel/src/views/settings/antigravity.tsx:149
 #: panel/src/views/settings/chatgpt.tsx:208
 #: panel/src/views/settings/game.tsx:201
 #: panel/src/views/settings/limits.tsx:124
-#: panel/src/views/settings/models.tsx:341
+#: panel/src/views/settings/models.tsx:344
 #: panel/src/views/settings/player.tsx:451
 #: panel/src/views/settings/records.tsx:214
 #: panel/src/views/todo/page.tsx:56
@@ -3111,7 +3149,7 @@ msgstr ""
 msgid "Model name, as in the provider's docs, or fetched from the API"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:349
+#: panel/src/views/settings/models.tsx:352
 msgid "Model providers"
 msgstr ""
 
@@ -3139,7 +3177,7 @@ msgid "Models"
 msgstr ""
 
 #. Keep the placeholders: {{count}}
-#: panel/src/views/settings/models.tsx:302
+#: panel/src/views/settings/models.tsx:305
 msgid "Models ({{count}})"
 msgstr ""
 
@@ -3281,7 +3319,7 @@ msgstr ""
 msgid "No model chosen yet"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:366
+#: panel/src/views/settings/models.tsx:369
 msgid "No model provider yet"
 msgstr ""
 
@@ -3294,7 +3332,7 @@ msgstr ""
 msgid "No model set up yet"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:135
+#: panel/src/views/settings/models.tsx:136
 msgid "No models to choose from yet: add a provider and a model for it below. Until then it cannot think."
 msgstr ""
 
@@ -3421,7 +3459,7 @@ msgstr ""
 msgid "Not called yet"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:90
+#: panel/src/views/settings/models.tsx:91
 msgid "Not chosen yet"
 msgstr ""
 
@@ -3476,7 +3514,7 @@ msgstr ""
 msgid "Not seen yet"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:294
+#: panel/src/views/settings/models.tsx:297
 msgid "Not set"
 msgstr ""
 
@@ -3748,6 +3786,10 @@ msgstr ""
 msgid "Open the ChatGPT sign-in page"
 msgstr ""
 
+#: panel/src/views/settings/antigravity.tsx:84
+msgid "Open the Google sign-in page"
+msgstr ""
+
 #: panel/src/views/chat/tools.tsx:93
 msgid "Open the full-size picture"
 msgstr ""
@@ -3842,7 +3884,7 @@ msgid "Output limit (tokens)"
 msgstr ""
 
 #. Keep the placeholders: {{tokens}}
-#: panel/src/views/settings/models.tsx:43
+#: panel/src/views/settings/models.tsx:44
 msgid "Output limit {{tokens}}"
 msgstr ""
 
@@ -3933,6 +3975,10 @@ msgstr ""
 #: panel/src/views/build/blueprints.tsx:48
 #: panel/src/views/build/viewer.tsx:434
 msgid "Place by hand"
+msgstr ""
+
+#: panel/src/views/settings/antigravity.tsx:172
+msgid "Plan limits"
 msgstr ""
 
 #: panel/src/views/knowledge/method-kinds.tsx:54
@@ -4223,6 +4269,10 @@ msgstr ""
 msgid "Requests count against the limits of your own ChatGPT plan. This program charges nothing for it. In ChatGPT’s settings you can see how much this app used and cap it."
 msgstr ""
 
+#: panel/src/views/settings/antigravity.tsx:52
+msgid "Requests count against the limits of your own Google AI plan, the same ones Antigravity itself draws on. This program charges nothing for it."
+msgstr ""
+
 #: panel/src/views/settings/chatgpt.tsx:228
 msgid "Requests this bot makes with a model of this provider count against your ChatGPT plan. You can review and limit this app’s usage in ChatGPT’s settings."
 msgstr ""
@@ -4362,12 +4412,12 @@ msgstr ""
 msgid "Said by the program"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:106
+#: panel/src/views/settings/models.tsx:107
 msgid "Same as the talk line"
 msgstr ""
 
 #. Keep the placeholders: {{model}}
-#: panel/src/views/settings/models.tsx:106
+#: panel/src/views/settings/models.tsx:107
 msgid "Same as the talk line (now {{model}})"
 msgstr ""
 
@@ -4520,7 +4570,7 @@ msgstr ""
 msgid "Seen, not handled"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:41
+#: panel/src/views/settings/models.tsx:42
 msgid "Sees pictures"
 msgstr ""
 
@@ -4593,7 +4643,7 @@ msgid "Set up by"
 msgstr ""
 
 #. Keep the placeholders: {{masked}}
-#: panel/src/views/settings/models.tsx:290
+#: panel/src/views/settings/models.tsx:293
 msgid "Set {{masked}}"
 msgstr ""
 
@@ -4655,25 +4705,33 @@ msgstr ""
 msgid "Sign in with ChatGPT Terms"
 msgstr ""
 
+#: panel/src/views/settings/antigravity.tsx:188
 #: panel/src/views/settings/chatgpt.tsx:276
 #: panel/src/views/settings/chatgpt.tsx:316
 msgid "Sign out"
+msgstr ""
+
+#: panel/src/views/settings/antigravity.tsx:179
+msgid "Sign out of Antigravity? This signs the CLI out on the machine the brain runs on, and every bot of this server stops being able to call models of this kind until you sign in again."
 msgstr ""
 
 #: panel/src/views/settings/chatgpt.tsx:261
 msgid "Sign out of ChatGPT? Every bot of this server stops being able to call models of this kind until you sign in again."
 msgstr ""
 
+#: panel/src/views/settings/antigravity.tsx:171
 #: panel/src/views/settings/chatgpt.tsx:252
-#: panel/src/views/settings/models.tsx:276
+#: panel/src/views/settings/models.tsx:279
 msgid "Sign-in"
 msgstr ""
 
+#: panel/src/views/settings/antigravity.tsx:171
 #: panel/src/views/settings/chatgpt.tsx:252
 msgid "Signed in"
 msgstr ""
 
 #. Keep the placeholders: {{email}}
+#: panel/src/views/settings/antigravity.tsx:171
 #: panel/src/views/settings/chatgpt.tsx:252
 msgid "Signed in as {{email}}"
 msgstr ""
@@ -5046,11 +5104,11 @@ msgid "Temperature"
 msgstr ""
 
 #. Keep the placeholders: {{value}}
-#: panel/src/views/settings/models.tsx:44
+#: panel/src/views/settings/models.tsx:45
 msgid "Temperature {{value}}"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:196
+#: panel/src/views/settings/models.tsx:197
 msgid "Test"
 msgstr ""
 
@@ -5059,7 +5117,7 @@ msgid "Test connection"
 msgstr ""
 
 #: panel/src/views/settings/model-forms.tsx:444
-#: panel/src/views/settings/models.tsx:226
+#: panel/src/views/settings/models.tsx:227
 msgid "Testing…"
 msgstr ""
 
@@ -5096,6 +5154,15 @@ msgstr ""
 msgid "The API returned an empty list; type the name in by hand."
 msgstr ""
 
+#. Keep the placeholders: {{link}}
+#: panel/src/views/settings/antigravity.tsx:159
+msgid "The Antigravity CLI (agy) was not found on the machine the brain runs on. {{link}} for the system user that runs the game server, then load this page again."
+msgstr ""
+
+#: panel/src/views/settings/antigravity.tsx:185
+msgid "The Antigravity CLI did not sign out."
+msgstr ""
+
 #: panel/src/lib/game.ts:11
 msgid "The End"
 msgstr ""
@@ -5116,6 +5183,10 @@ msgstr ""
 #. Keep the placeholders: {{link}}
 #: panel/src/views/now/work.tsx:322
 msgid "The arguments and results of every step are in this run's block on the {{link}} (open “Every step”)."
+msgstr ""
+
+#: panel/src/views/settings/antigravity.tsx:95
+msgid "The authorization code"
 msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:240
@@ -5172,6 +5243,10 @@ msgstr ""
 #. Keep the placeholders: {{host}} {{name}}
 #: panel/src/views/settings/server.tsx:70
 msgid "The clock {{name}} reads: the real-world date and time it is told every turn, and the times in what it reads (what was said, the log, the to-do list). An IANA name such as America/Chicago or Asia/Kolkata; leave it empty for the zone of the machine the brain runs on ({{host}})."
+msgstr ""
+
+#: panel/src/views/settings/antigravity.tsx:105
+msgid "The code is only good for this attempt. It goes to the Antigravity CLI on the machine the brain runs on, which keeps the login."
 msgstr ""
 
 #: panel/src/views/settings/records.tsx:65
@@ -5326,7 +5401,7 @@ msgstr ""
 msgid "The part of an ore dictionary name before the material: the plate in plateSteel, stick, screw, wireGt01."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:101
+#: panel/src/views/settings/models.tsx:102
 msgid "The part of its mind the talk line sends off to think about one thing (looking things up, designing a building); up to 3 think at once. With “Same as the talk line” they follow whatever the talk line uses. A change applies from the next helper sent out."
 msgstr ""
 
@@ -5389,6 +5464,7 @@ msgid "The server already has a schematic called \"{{name}}\". Overwrite it with
 msgstr ""
 
 #. Keep the placeholders: {{detail}}
+#: panel/src/views/settings/antigravity.tsx:199
 #: panel/src/views/settings/chatgpt.tsx:60
 msgid "The sign-in failed: {{detail}}"
 msgstr ""
@@ -5421,7 +5497,7 @@ msgstr ""
 msgid "The talk line only talks and looks things up, so its turns are short anyway. Default 20."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:129
+#: panel/src/views/settings/models.tsx:130
 msgid "The talk line should answer fast and the work line should think deeply: pick a model for each, or the same one for both. A change applies from the next turn, with no restart. You can also switch on the cards in the status area."
 msgstr ""
 
@@ -5621,7 +5697,7 @@ msgstr ""
 msgid "This picture could not be drawn; try another view or reload the page."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:308
+#: panel/src/views/settings/models.tsx:311
 msgid "This provider has no models yet."
 msgstr ""
 
@@ -5965,7 +6041,7 @@ msgstr ""
 msgid "Use an item"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:185
+#: panel/src/views/settings/models.tsx:186
 msgid "Use this"
 msgstr ""
 
@@ -6135,6 +6211,10 @@ msgstr ""
 
 #: panel/src/views/todo/page.tsx:45
 msgid "What has been handed down and is still left. Both lines share this list with you: the talk line and the work line both add, change and check off items, and so can you. When there are open items and the work line is idle, it is woken up to do them. Changes made here count as yours."
+msgstr ""
+
+#: panel/src/views/settings/antigravity.tsx:48
+msgid "What is sent to Google: everything the bot thinks with. Its instructions, its memory and manuals, what players say in chat (with their names), and what it sees and does in the game. Google may use it to improve its products unless you turn that off in Antigravity’s settings."
 msgstr ""
 
 #: panel/src/views/settings/chatgpt.tsx:74
@@ -6315,15 +6395,15 @@ msgstr ""
 msgid "Which methods come first when no more specific rule applies. There is only one of these."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:126
+#: panel/src/views/settings/models.tsx:127
 msgid "Which model each line and the helpers use"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:126
+#: panel/src/views/settings/models.tsx:127
 msgid "Which model each line uses"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:126
+#: panel/src/views/settings/models.tsx:127
 msgid "Which model it uses"
 msgstr ""
 
@@ -6887,7 +6967,7 @@ msgstr ""
 msgid "the one used"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:107
+#: panel/src/views/settings/models.tsx:108
 msgid "the same model as the talk line"
 msgstr ""
 
@@ -6897,6 +6977,14 @@ msgstr ""
 
 #: panel/src/views/knowledge/guide.tsx:479
 msgid "the title"
+msgstr ""
+
+#: panel/src/views/settings/antigravity.tsx:130
+msgid "these five hours"
+msgstr ""
+
+#: panel/src/views/settings/antigravity.tsx:130
+msgid "this week"
 msgstr ""
 
 #: panel/src/lib/logmodel.ts:1273
@@ -7194,6 +7282,16 @@ msgstr ""
 msgid "{{left}} earlier steps; show {{more}} more"
 msgstr ""
 
+#. Keep the placeholders: {{left}} {{window}}
+#: panel/src/views/settings/antigravity.tsx:131
+msgid "{{left}}% left {{window}}"
+msgstr ""
+
+#. Keep the placeholders: {{left}} {{resets}} {{window}}
+#: panel/src/views/settings/antigravity.tsx:131
+msgid "{{left}}% left {{window}} (resets {{resets}})"
+msgstr ""
+
 #. Keep the placeholders: {{line}}
 #: panel/src/views/now/work.tsx:82
 msgid "{{line}} is waiting for an answer"
@@ -7232,7 +7330,7 @@ msgid "{{line}}: compaction result (started {{time}})"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
-#: panel/src/views/settings/models.tsx:167
+#: panel/src/views/settings/models.tsx:168
 msgid "{{line}}: in use"
 msgstr ""
 
@@ -7252,7 +7350,7 @@ msgid "{{line}}: trial result (started {{time}})"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
-#: panel/src/views/settings/models.tsx:185
+#: panel/src/views/settings/models.tsx:186
 msgid "{{line}}: use this"
 msgstr ""
 
@@ -7264,6 +7362,11 @@ msgstr ""
 #. Keep the placeholders: {{line}} {{state}}
 #: panel/src/views/now/work.tsx:90
 msgid "{{line}}: {{state}}"
+msgstr ""
+
+#. Keep the placeholders: {{link}}
+#: panel/src/views/settings/antigravity.tsx:84
+msgid "{{link}} in your browser, choose the Google account that has the plan, and approve."
 msgstr ""
 
 #. Keep the placeholders: {{link}}
@@ -7287,7 +7390,7 @@ msgid "{{memory}}; older turns are already compacted into a summary"
 msgstr ""
 
 #. Keep the placeholders: {{model}}
-#: panel/src/views/settings/models.tsx:206
+#: panel/src/views/settings/models.tsx:207
 msgid "{{model}} (copy)"
 msgstr ""
 

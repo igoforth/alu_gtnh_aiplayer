@@ -193,7 +193,7 @@ describe.skipIf(!available)('the packed brain', () => {
       ['node_modules/@modelcontextprotocol/sdk/package.json', 'node_modules/gettext-parser/package.json', 'node_modules/i18next/package.json', 'node_modules/rambda/package.json'],
     )
     const mcp = JSON.parse(textOf(entries, 'node_modules/@modelcontextprotocol/sdk/package.json')) as { type: string; exports: Record<string, string> }
-    assert.deepEqual([mcp.type, mcp.exports], ['module', { './server/mcp.js': './server/mcp.js', './types.js': './types.js' }])
+    assert.deepEqual([mcp.type, mcp.exports], ['module', { './server/mcp.js': './server/mcp.js', './server/streamableHttp.js': './server/streamableHttp.js', './types.js': './types.js' }])
     const notices = textOf(entries, 'THIRD-PARTY-NOTICES')
     for (const name of ['@modelcontextprotocol/sdk', 'gettext-parser', 'i18next', 'zod', 'react', 'next']) assert.match(notices, new RegExp(`^${name.replace('/', '\\/')} \\d`, 'm'), name)
     // No absolute path of the machine it was packed on

@@ -1,0 +1,71 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid ": "
+msgstr "："
+
+msgid "Antigravity Additional Terms of Service"
+msgstr "Antigravity 附加服务条款"
+
+msgid "Before you use your Google AI plan here"
+msgstr "在这里使用你的 Google AI 套餐之前"
+
+msgid "Continue with Google"
+msgstr "使用 Google 继续"
+
+msgid "Google’s page then shows an authorization code. Copy it and paste it here:"
+msgstr "随后 Google 的页面会显示一个授权码。复制它并粘贴到这里："
+
+msgid "Google’s {{terms}} apply to you. They allow running the unmodified Antigravity CLI from another program, and forbid “repurposing the Antigravity harness to act as a raw model proxy for an external agent loop or inference backend”. This bot runs the CLI as its model, with the bot’s own instructions and tools; whether Google counts that as allowed is not settled. The terms say a violation may suspend your Antigravity access, with an appeal, and does not affect the rest of your Google account."
+msgstr "Google 的{{terms}}对你适用。条款允许从别的程序运行未经修改的 Antigravity CLI，并禁止“repurposing the Antigravity harness to act as a raw model proxy for an external agent loop or inference backend”（把 Antigravity 改作外部智能体循环或推理后端的原始模型代理）。这个机器人把 CLI 当作它的模型来运行，用的是机器人自己的指令和工具；Google 是否认为这在允许范围内，尚无定论。条款说，违反可能导致你的 Antigravity 访问被暂停，可以申诉，并且不影响你 Google 账号的其他部分。"
+
+msgid "I have read this. I want to use my own Google AI plan for this bot, including while I am away."
+msgstr "我已阅读。我要把自己的 Google AI 套餐用于这个机器人，包括我不在的时候。"
+
+msgid "Install it"
+msgstr "安装它"
+
+msgid "Open the Google sign-in page"
+msgstr "打开 Google 登录页面"
+
+msgid "Plan limits"
+msgstr "套餐额度"
+
+msgid "Requests count against the limits of your own Google AI plan, the same ones Antigravity itself draws on. This program charges nothing for it."
+msgstr "请求计入你自己的 Google AI 套餐的额度，和 Antigravity 本身用的是同一份。本程序不为此收费。"
+
+msgid "Sign out of Antigravity? This signs the CLI out on the machine the brain runs on, and every bot of this server stops being able to call models of this kind until you sign in again."
+msgstr "退出 Antigravity 登录？这会让大脑所在机器上的 CLI 退出登录，在你重新登录之前，这台服务器上的每个机器人都无法调用这类模型。"
+
+msgid "The Antigravity CLI (agy) was not found on the machine the brain runs on. {{link}} for the system user that runs the game server, then load this page again."
+msgstr "在大脑所在的机器上没有找到 Antigravity CLI（agy）。请为运行游戏服务器的系统用户{{link}}，然后重新加载本页。"
+
+msgid "The Antigravity CLI did not sign out."
+msgstr "Antigravity CLI 没有退出登录。"
+
+msgid "The authorization code"
+msgstr "授权码"
+
+msgid "The code is only good for this attempt. It goes to the Antigravity CLI on the machine the brain runs on, which keeps the login."
+msgstr "这个授权码只对这一次登录有效。它会交给大脑所在机器上的 Antigravity CLI，登录状态由 CLI 保存。"
+
+msgid "What is sent to Google: everything the bot thinks with. Its instructions, its memory and manuals, what players say in chat (with their names), and what it sees and does in the game. Google may use it to improve its products unless you turn that off in Antigravity’s settings."
+msgstr "发送给 Google 的内容：机器人用来思考的一切。它的指令、记忆和手册，玩家在聊天里说的话（带名字），以及它在游戏里看到和做的事。除非你在 Antigravity 的设置里关闭，Google 可能会用这些内容改进它的产品。"
+
+msgid "these five hours"
+msgstr "这五小时"
+
+msgid "this week"
+msgstr "本周"
+
+msgid "{{left}}% left {{window}}"
+msgstr "{{window}}剩余 {{left}}%"
+
+msgid "{{left}}% left {{window}} (resets {{resets}})"
+msgstr "{{window}}剩余 {{left}}%（{{resets}} 重置）"
+
+msgid "{{link}} in your browser, choose the Google account that has the plan, and approve."
+msgstr "在浏览器里{{link}}，选择有套餐的 Google 账号并同意。"
