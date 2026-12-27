@@ -35,10 +35,12 @@ import com.mojang.authlib.properties.Property;
 
 import alu.aiplayer.AiPlayerMod;
 import alu.aiplayer.ModConfig;
+import alu.aiplayer.act.Claims;
 import alu.aiplayer.act.ItemFilter;
 import alu.aiplayer.bridge.BridgeServer;
 import alu.aiplayer.bridge.RpcException;
-import alu.aiplayer.task.CircuitWatch;
+import alu.aiplayer.queue.BlockQueue;
+import alu.aiplayer.task.CircuitNote;
 import alu.aiplayer.task.Task;
 import alu.aiplayer.task.TaskQueue;
 import alu.aiplayer.util.AtomicFile;
@@ -73,8 +75,7 @@ public final class BotManager implements TaskQueue.Listener {
         return t;
     });
     /** Programmed circuits that process tasks set and left for a running batch, to be set back once their batch is done. */
-    private final List<CircuitWatch> circuitWatches = new ArrayList<>();
-    private int ticksSinceWatch;
+    private final List<CircuitNote> circuitNotes = new ArrayList<>();
 
     public BotManager(ModConfig config, BridgeServer bridge) {
         this.config = config;
@@ -176,47 +177,62 @@ public final class BotManager implements TaskQueue.Listener {
                 }
             }
         }
-        if (++ticksSinceWatch >= 20) {
-            ticksSinceWatch = 0;
-            checkCircuitWatches();
-        }
+        Claims.tick(this);
         if (++ticksSinceSave >= 200 && dirty) save();
     }
 
     // ---- circuits to set back -------------------------------------------------------------------------------
 
+    /** How many circuits one bot may be still to set back; the oldest is forgotten for a newer one. */
+    private static final int NOTES_PER_BOT = 16;
+
     /**
-     * Watches a circuit until its batch is done. One the same bot already watches at that place with the same
-     * setting takes the new batch's kinds instead: it sets the circuit back to what it was before both.
+     * Remembers a circuit a bot set and left set. One the same bot already left at that place with the same setting
+     * takes the new batch's kinds instead: it is set back to what it was before both.
      */
-    public void watchCircuit(CircuitWatch w, List<ItemFilter> usedUp) {
-        CircuitWatch into = circuitWatchAt(w.bot, w.dim, w.at);
+    public void noteCircuit(CircuitNote w, List<ItemFilter> usedUp) {
+        CircuitNote into = circuitNoteAt(w.bot, w.dim, w.at);
         if (into == null || into.set != w.set) {
             into = w;
-            circuitWatches.add(w);
+            circuitNotes.add(w);
+            int own = 0;
+            for (CircuitNote n : circuitNotes) if (n.bot.equals(w.bot)) own++;
+            for (java.util.Iterator<CircuitNote> i = circuitNotes.iterator(); own > NOTES_PER_BOT && i.hasNext();) {
+                if (!i.next().bot.equals(w.bot)) continue;
+                i.remove();
+                own--;
+            }
         }
         for (ItemFilter f : usedUp) into.addUsedUp(f);
         dirty = true;
     }
 
     /** The circuit this bot is still to set back at that place (a machine, or a multiblock's input bus), if any. */
-    public CircuitWatch circuitWatchAt(String bot, int dim, int[] at) {
-        for (CircuitWatch w : circuitWatches) if (w.at(bot, dim, at)) return w;
+    public CircuitNote circuitNoteAt(String bot, int dim, int[] at) {
+        for (CircuitNote w : circuitNotes) if (w.at(bot, dim, at)) return w;
         return null;
     }
 
-    private void checkCircuitWatches() {
-        if (circuitWatches.isEmpty()) return;
-        for (CircuitWatch w : new ArrayList<>(circuitWatches)) {
+    /**
+     * The bot is at a machine and has taken things out of it (the machine itself, or a bus or hatch of a multiblock):
+     * a circuit it left set there goes back to what it was, when the batch that needed it is done. Says so to the
+     * brain then (machine.circuit), or why it was left as it is. Nothing is set back with the bot away.
+     */
+    public void collectedAt(Bot b, int[] at) {
+        if (circuitNotes.isEmpty() || !b.online()) return;
+        net.minecraft.world.World w = b.player().worldObj;
+        BlockQueue.Key here = Claims.key(w, at[0], at[1], at[2]);
+        for (CircuitNote n : new ArrayList<>(circuitNotes)) {
+            if (!n.bot.equals(b.name) || n.dim != here.dim || !Claims.key(w, n.machine[0], n.machine[1], n.machine[2]).equals(here)) continue;
             JsonObject ended;
             try {
-                ended = w.check();
+                ended = n.settle();
             } catch (Throwable t) {
-                AiPlayerMod.LOG.warn("Watching the circuit of task {} failed", w.task, t);
-                ended = Json.of("bot", w.bot, "task", w.task, "restored", false, "reason", "internal error: " + t);
+                AiPlayerMod.LOG.warn("Setting back the circuit of task {} failed", n.task, t);
+                ended = Json.of("bot", n.bot, "task", n.task, "restored", false, "reason", "internal error: " + t);
             }
             if (ended == null) continue;
-            circuitWatches.remove(w);
+            circuitNotes.remove(n);
             dirty = true;
             bridge.emit("machine.circuit", ended);
         }
@@ -342,7 +358,8 @@ public final class BotManager implements TaskQueue.Listener {
         bots.remove(was.toLowerCase());
         b.name = name;
         bots.put(name.toLowerCase(), b);
-        for (CircuitWatch w : circuitWatches) if (w.bot.equals(was)) w.bot = name;
+        for (CircuitNote w : circuitNotes) if (w.bot.equals(was)) w.bot = name;
+        Claims.renamed(was, name);
         // The whitelist keeps players by UUID; adding it again writes the new name into its entry.
         ServerConfigurationManager scm = MinecraftServer.getServer()
             .getConfigurationManager();
@@ -481,6 +498,7 @@ public final class BotManager implements TaskQueue.Listener {
         BotConnection conn = b.conn;
         b.conn = null;
         b.motion.clear();
+        Claims.gone(b.name);
         if (conn != null) conn.onDisconnect(new ChatComponentText(reason));
         emitBot("bot.despawned", b, "reason", reason, "rejoin", Json.flag(rejoin));
         dirty = true;
@@ -581,7 +599,8 @@ public final class BotManager implements TaskQueue.Listener {
     private void load() {
         bots.clear();
         retired.clear();
-        circuitWatches.clear();
+        circuitNotes.clear();
+        Claims.reset();
         if (saveFile == null) return;
         if (saveFile.isFile()) {
             if (loadFrom(saveFile)) return;
@@ -654,7 +673,7 @@ public final class BotManager implements TaskQueue.Listener {
         JsonArray watches = J.array(root, "circuitWatches");
         if (watches != null) for (JsonElement e : watches) {
             try {
-                circuitWatches.add(CircuitWatch.load(e.getAsJsonObject()));
+                circuitNotes.add(CircuitNote.load(e.getAsJsonObject()));
             } catch (RuntimeException bad) {
                 AiPlayerMod.LOG.warn("Dropping an unreadable circuit watch: {}", e, bad);
             }
@@ -689,7 +708,7 @@ public final class BotManager implements TaskQueue.Listener {
             gone.add(e.getValue() == null ? J.prim(e.getKey()) : Json.of("name", e.getKey(), "uuid", e.getValue().toString()));
         }
         JsonArray watches = new JsonArray();
-        for (CircuitWatch w : circuitWatches) watches.add(w.save());
+        for (CircuitNote w : circuitNotes) watches.add(w.save());
         JsonObject root = Json.of("bots", list, "retired", gone, "circuitWatches", Json.some(watches));
         File file = saveFile;
         byte[] bytes = new GsonBuilder().setPrettyPrinting()

@@ -18,19 +18,20 @@ import alu.aiplayer.bot.Json;
 import alu.aiplayer.util.J;
 
 /**
- * A programmed circuit a process task that left its batch running, or one that was canceled, set on a machine (a multiblock: on its input bus), to be set back
- * to what it was once that batch is done: the machine is not running a recipe and none of what the bot put in and
- * the recipe uses up is left in its input slots. Every round of a batch put in at once needs the circuit, so it
- * cannot be set back when the task ends. Someone setting it to something else meanwhile is left alone. Kept in the
- * bots' save file, so a restart does not forget it.
+ * A programmed circuit a process task set on a machine (a multiblock: on its input bus) and left set: every round of
+ * a batch put in at once needs it, so a task that leaves its batch running, or is broken off, cannot set it back.
+ * The bot sets it back when it is at the machine again to take things out and the batch is done: the machine is not
+ * running a recipe and none of what the bot put in and the recipe uses up is left in its input slots. Until then,
+ * and if the bot never comes back, it stays as the bot set it. Someone setting it to something else meanwhile is left
+ * alone. Kept in the bots' save file, so a restart does not forget it.
  */
-public final class CircuitWatch {
+public final class CircuitNote {
 
     /** The bot's name; follows it when bot.profile renames it. */
     public String bot;
     public final String task;
     public final int dim;
-    /** The machine (a multiblock's controller), whose running a recipe is watched. */
+    /** The machine (a multiblock's controller), whose running a recipe means the batch goes on. */
     public final int[] machine;
     /** Where the circuit is: the machine, or the input bus the inputs went into. */
     public final int[] at;
@@ -40,7 +41,7 @@ public final class CircuitWatch {
     /** What the bot put in that the recipe uses up: while any of it is in the input slots the batch is not done. */
     private final List<JsonObject> usedUp = new ArrayList<>();
 
-    public CircuitWatch(String bot, String task, int dim, int[] machine, int[] at, int set, int was) {
+    public CircuitNote(String bot, String task, int dim, int[] machine, int[] at, int set, int was) {
         this.bot = bot;
         this.task = task;
         this.dim = dim;
@@ -63,10 +64,11 @@ public final class CircuitWatch {
     }
 
     /**
-     * Looks at the machine. Null while the batch goes on (or the place is not loaded); otherwise the watch is over
-     * and this is what to tell the brain (machine.circuit): set back, or why not.
+     * With the bot at the machine: sets the circuit back when the batch is done. Null while the batch goes on (or
+     * the place is not loaded), and the note stays; otherwise it is settled and this is what to tell the brain
+     * (machine.circuit): set back, or why not.
      */
-    public JsonObject check() {
+    public JsonObject settle() {
         World w = DimensionManager.getWorld(dim);
         if (w == null || !w.blockExists(at[0], at[1], at[2]) || !w.blockExists(machine[0], machine[1], machine[2])) return null;
         TileEntity where = w.getTileEntity(at[0], at[1], at[2]);
@@ -129,8 +131,8 @@ public final class CircuitWatch {
             "usedUp", kinds);
     }
 
-    public static CircuitWatch load(JsonObject o) {
-        CircuitWatch w = new CircuitWatch(
+    public static CircuitNote load(JsonObject o) {
+        CircuitNote w = new CircuitNote(
             J.reqStr(o, "bot"),
             J.str(o, "task", ""),
             J.i(o, "dim", 0),

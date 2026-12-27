@@ -2,7 +2,7 @@
 // The protocol asks both sides to ignore fields they don't know, and the body is still being developed, so most
 // fields here are treated as possibly missing.
 
-export const PROTOCOL_VERSION = 3
+export const PROTOCOL_VERSION = 4
 export const MAX_LINE_BYTES = 4 * 1024 * 1024
 
 export interface BlockPos {

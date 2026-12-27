@@ -22,6 +22,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import alu.aiplayer.act.Claims;
 import alu.aiplayer.act.ContainerSession;
 import alu.aiplayer.act.Controls;
 import alu.aiplayer.act.Inventories;
@@ -30,10 +31,12 @@ import alu.aiplayer.act.Machines;
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Json;
 import alu.aiplayer.nav.Rules;
+import alu.aiplayer.queue.BlockQueue;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.Kinds;
 import alu.aiplayer.util.Names;
 import alu.aiplayer.world.WorldQueries;
+import alu.aiplayer.world.wiring.Feeds;
 
 /**
  * Runs a batch through a GregTech machine: puts the given items in and sees that it starts; with {@code collect} it
@@ -43,6 +46,11 @@ import alu.aiplayer.world.WorldQueries;
  * its auto-output, a cover or a pipe may move the products on while it works, and the task follows them where a
  * player could: the containers they were pushed into, what dropped beside the machine, and fluid into containers the
  * bot carries.
+ * <p>
+ * The machine is used in turns ({@link alu.aiplayer.act.Turn}): the task waits for its own at the machine, and keeps
+ * it until it ends; a batch it leaves running keeps the machine for the bot until its products are out. When its turn
+ * comes it leaves a machine alone that is busy with something else (a recipe nobody in line started, inputs that are
+ * not the bot's, something that feeds it by itself), unless told to {@code override}.
  * <p>
  * A single-block machine is loaded and emptied at the machine itself. A multiblock is named by its controller and
  * used the way a player uses one by hand: items into an input bus, cells of fluid into an input hatch, the
@@ -117,6 +125,8 @@ public final class ProcessTask extends TripTask {
         expect = Inventories.filters(J.array(params, "expect"));
         limitTicks = 20 * Params.clamp(J.i(params, "wait", 180), 5, 3600);
         collect = J.bool(params, "collect", false);
+        override = J.bool(params, "override", false);
+        failIfBusy = Params.failIfBusy(params);
         if (J.has(params, "expectFluids")) {
             expectFluids = new LinkedHashSet<>();
             for (JsonElement e : J.array(params, "expectFluids")) expectFluids.add(e.getAsString());
@@ -132,6 +142,10 @@ public final class ProcessTask extends TripTask {
      * any container.
      */
     private final boolean collect;
+    /** Whether a machine that is busy with something else is loaded all the same, once it is the bot's turn. */
+    private final boolean override;
+    /** Whether the task fails where it would wait: for its turn, and for a busy machine to be idle and empty. */
+    private final boolean failIfBusy;
     /** Fluids to take into carried containers when collecting; null: the fluids the machine was seen to make. */
     private final Set<String> expectFluids;
     private boolean left;
@@ -243,6 +257,119 @@ public final class ProcessTask extends TripTask {
                 return true;
             }, "this " + (multi ? "input bus" : "machine") + " has no programmed-circuit setting; nothing was put in");
         }
+        if (trip != null) trip.gate(this::clearToLoad);
+    }
+
+    // ---- a machine that is busy with something else --------------------------------------------------------
+
+    /** The error code of a task that left a busy machine alone. */
+    private static final String MACHINE_BUSY = "machine_busy";
+    /** The block the bot's claim on the machine is kept at, once its turn has come. */
+    private BlockQueue.Key ownKey;
+    private int busyLooks;
+    private String phaseBeforeBusy;
+    /** What the machine was busy with when the bot loaded it all the same ({@code override}). */
+    private JsonArray busyFound = new JsonArray();
+    /** The bot whose claim lapsed with its products still in the machine, when the bot's turn came. */
+    private JsonObject lapsed;
+
+    @Override
+    protected boolean keepsTurnAt(int[] where) {
+        if (Arrays.equals(where, at) || Arrays.equals(where, loadAt) || Arrays.equals(where, hatchAt)) return true;
+        for (int[] p : unloadAt) if (Arrays.equals(p, where)) return true;
+        return false;
+    }
+
+    /**
+     * Asked once the machine is the bot's, before anything is opened: whether it may be loaded. A machine busy with
+     * something else is waited for until it is idle and empty, looked at once a second; what feeds it by itself does
+     * not go away, so that fails at once, as everything does with {@code failIfBusy}. {@code override} loads it as
+     * it is.
+     */
+    private ContainerTrip.Status clearToLoad() {
+        if (busyLooks++ % 20 != 0) return ContainerTrip.Status.WORKING;
+        TileEntity te = machine();
+        if (te == null) return trip.refuse("invalid", "the machine is gone", Json.pos(at));
+        if (ownKey == null) {
+            ownKey = trip.held();
+            JsonObject view = ownKey == null ? null : Claims.queue().view(ownKey, Claims.now());
+            lapsed = view == null ? null : J.object(view, "lapsed");
+        }
+        JsonArray busy = busyWith(te);
+        if (busy.size() == 0 || override) {
+            busyFound = busy;
+            if (phaseBeforeBusy != null) {
+                phase = phaseBeforeBusy;
+                note = "";
+            }
+            return ContainerTrip.Status.DONE;
+        }
+        boolean fed = false;
+        List<String> why = new ArrayList<>();
+        for (JsonElement e : busy) {
+            fed |= "fed".equals(J.str(e.getAsJsonObject(), "reason", ""));
+            why.add(J.str(e.getAsJsonObject(), "text", ""));
+        }
+        String said = String.join("; ", why);
+        if (fed || failIfBusy) {
+            JsonObject detail = plain ? Json.pos(at) : Machines.describe(te);
+            if (detail == null) detail = Json.pos(at);
+            detail.add("busy", busy);
+            return trip.refuse(
+                MACHINE_BUSY,
+                "the machine is busy with something else: " + said
+                    + ". Nothing was put in and its circuit was not changed"
+                    + (fed ? "; what feeds it stays, so waiting does not change that" : "; without failIfBusy the task waits until it is idle and empty")
+                    + ". override: true loads it as it is",
+                detail);
+        }
+        if (phaseBeforeBusy == null) phaseBeforeBusy = phase;
+        phase = "waiting for the machine to be idle and empty";
+        note = said;
+        return ContainerTrip.Status.WORKING;
+    }
+
+    /**
+     * What the machine is busy with that is not this bot's: [{reason: "running" | "inputs" | "fed", text, …}].
+     * Running a recipe and items in the input slots count unless the bot has a batch of its own in the machine, and
+     * only for a machine this mod can read; what feeds it by itself always counts. The programmed circuit never
+     * does.
+     */
+    private JsonArray busyWith(TileEntity te) {
+        JsonArray out = new JsonArray();
+        boolean own = ownKey != null && Claims.queue().runs(ownKey, bot.name);
+        List<TileEntity> buses = multi ? Machines.ports(te, "input bus") : Collections.emptyList();
+        if (!plain && !own) {
+            if (Machines.working(te)) {
+                JsonArray making = Machines.making(te);
+                out.add(Json.of(
+                    "reason", "running", "making", Json.some(making), "progress", Machines.progress(te), "maxProgress", Machines.maxProgress(te),
+                    "text", "it is running a recipe that nobody in line started" + (making.size() > 0 ? " (making " + kindsText(making) + ")" : "")));
+            }
+            Kinds held = new Kinds();
+            Slots.addTo(held, Slots.stacks(te, Machines.inputSlots(te)));
+            for (TileEntity bus : buses) Slots.addTo(held, Slots.stacks(bus, Machines.inputSlots(bus)));
+            if (!held.isEmpty()) {
+                out.add(Json.of(
+                    "reason", "inputs", "items", held.toJson(),
+                    "text", "its input " + (multi ? "buses" : "slots") + " hold items that are not this bot's: " + kindsText(held.toJson())));
+            }
+        }
+        JsonArray by = Feeds.ofMachine(te.getWorldObj(), te);
+        if (by.size() > 0) {
+            List<String> each = new ArrayList<>();
+            for (JsonElement e : by) {
+                JsonObject f = e.getAsJsonObject();
+                JsonObject into = J.object(f, "into");
+                String where = "on the " + J.str(f, "face", "?") + " face"
+                    + (into == null ? "" : " of the " + J.str(into, "kind", "port") + " at (" + J.i(into, "x", 0) + ", " + J.i(into, "y", 0) + ", " + J.i(into, "z", 0) + ")");
+                each.add(J.bool(f, "cover", false)
+                    ? "the cover " + J.str(f, "name", "?") + " " + where + " (set to: " + J.str(f, "setting", "?") + ")"
+                    : J.str(f, "name", "?") + " at (" + J.i(f, "x", 0) + ", " + J.i(f, "y", 0) + ", " + J.i(f, "z", 0) + ") " + where + " (" + J.str(f, "kind", "pipe") + ", " + J.str(f, "setting", "joined") + ")");
+            }
+            out.add(Json.of("reason", "fed", "by", by, "text", "something feeds it by itself: " + String.join(", ", each)));
+        }
+        return out;
     }
 
     /** After opening, before the first ingredient: use the circuit of this machine/bus, not another panel's. */
@@ -252,7 +379,7 @@ public final class ProcessTask extends TripTask {
         if (oldCircuit < 0) return false;
         if (oldCircuit != circuit && !Controls.selectMachineCircuit(screen, where, circuit)) return false;
         // An earlier batch left running may own the current setting; keep its original restoration value.
-        CircuitWatch prior = bot.manager().circuitWatchAt(bot.name, bot.player().dimension, loadAt);
+        CircuitNote prior = bot.manager().circuitNoteAt(bot.name, bot.player().dimension, loadAt);
         if (prior != null && prior.set == oldCircuit) joined = prior;
         circuitSet = oldCircuit != circuit || joined != null;
         return true;
@@ -542,8 +669,8 @@ public final class ProcessTask extends TripTask {
                     // It runs (a machine this mod cannot read is taken at its word once the things are in).
                     left = true;
                     leftState = plain ? null : Machines.describe(te);
-                    // The setting stays: every round still to come needs it. Set back once the batch is done.
-                    watchCircuit();
+                    // The setting stays: every round still to come needs it. Set back when the bot collects.
+                    noteCircuit();
                     done();
                     return;
                 }
@@ -733,6 +860,7 @@ public final class ProcessTask extends TripTask {
         }
         // A later output bus supplied the goal despite an earlier slot's pickup limit.
         pickupLimited = null;
+        if (collect) bot.manager().collectedAt(bot, at);
         done();
     }
 
@@ -1103,6 +1231,8 @@ public final class ProcessTask extends TripTask {
 
     private void finish() {
         restoreCircuit();
+        // A circuit an earlier batch of this bot's left set here goes back too, now that the bot is at the machine.
+        bot.manager().collectedAt(bot, at);
         elsewhere = foundAround();
         if (otherRecipe() != null) {
             // It made things, and none of them is what the inputs were for: not done, whatever came back.
@@ -1121,7 +1251,7 @@ public final class ProcessTask extends TripTask {
     }
 
     /** An earlier batch of this bot's on the same circuit setting, still watched to be set back. */
-    private CircuitWatch joined;
+    private CircuitNote joined;
     /** What the circuit goes back to once a batch left running is done, or -1. */
     private int setBackTo = -1;
 
@@ -1131,7 +1261,13 @@ public final class ProcessTask extends TripTask {
         super.cleanup();
         if (drops != null) drops.stop();
         // Not when the bot only goes offline: the task then starts afresh.
-        if (finished()) watchCircuit();
+        if (finished()) noteCircuit();
+        // A batch left in the machine keeps the machine for the bot until its products are out: one that was not
+        // waited for, one that was still going when the wait ran out.
+        if (state == State.DONE && !observing && ownKey != null && put + poured > 0 && online()) {
+            TileEntity te = machine();
+            if (left || timedOut || (te != null && !plain && Machines.working(te))) Claims.queue().run(ownKey, bot.name, Claims.now());
+        }
     }
 
     /** What the circuit this task set is still to go back to, or -1. */
@@ -1141,18 +1277,18 @@ public final class ProcessTask extends TripTask {
     }
 
     /**
-     * The circuit this task set stays for the rounds still to come (a batch left running), or for what a canceled task left in the
-     * machine; the body sets it back to what it was once the batch is done (CircuitWatch), and says so then
-     * (machine.circuit).
+     * The circuit this task set stays for the rounds still to come (a batch left running), or for what a canceled task
+     * left in the machine. The bot sets it back to what it was when it is next at the machine to take things out and
+     * the batch is done ({@link CircuitNote}), and says so then (machine.circuit); until then it stays.
      */
-    private void watchCircuit() {
+    private void noteCircuit() {
         int was = circuitBefore();
         circuitSet = false;
         if (was < 0) return;
         List<ItemFilter> usedUp = new ArrayList<>();
         for (int i = 0; i < inputs.size(); i++) if (!stays[i]) usedUp.add(inputs.get(i));
         bot.manager()
-            .watchCircuit(new CircuitWatch(bot.name, id, startDim, at, loadAt, circuit, was), usedUp);
+            .noteCircuit(new CircuitNote(bot.name, id, startDim, at, loadAt, circuit, was), usedUp);
         setBackTo = was;
     }
 
@@ -1293,7 +1429,9 @@ public final class ProcessTask extends TripTask {
         if (finished() && !left && online() && (monitoring || before != null)) {
             fluidReceipt.report(o, fluidState(), observing);
         }
-        return observing ? observed(o) : left ? leftRunning(o) : processed(o);
+        JsonObject r = observing ? observed(o) : left ? leftRunning(o) : processed(o);
+        // What it was busy with when it was loaded all the same, and whose products were still in it.
+        return Json.put(r, "busy", Json.some(busyFound), "lapsed", lapsed);
     }
 
     private JsonObject observed(JsonObject o) {

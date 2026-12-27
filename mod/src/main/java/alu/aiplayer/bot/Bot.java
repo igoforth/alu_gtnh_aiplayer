@@ -77,6 +77,11 @@ public final class Bot implements BotConnection.Listener {
     public final Reflex reflex = new Reflex(this);
     private boolean reflexHolds;
     public final TaskQueue tasks;
+    /**
+     * The turn the bot waits for at a block someone else holds, as {@link alu.aiplayer.act.Turn} describes it; null
+     * when it waits for none.
+     */
+    public JsonObject turn;
 
     private final BotManager manager;
     BotConnection conn;

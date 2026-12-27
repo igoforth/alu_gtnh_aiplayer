@@ -28,6 +28,7 @@ import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.DrawnScreen;
 import alu.aiplayer.bot.ModClients;
 import alu.aiplayer.bot.Motion;
+import alu.aiplayer.bridge.BridgeServer;
 import alu.aiplayer.bridge.RpcException;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.Kinds;
@@ -54,6 +55,8 @@ public final class Screens {
     private static void opened(Bot bot, int[] at) {
         if (at == null) AT.remove(bot.name);
         else AT.put(bot.name, at.clone());
+        // A screen that is no block's holds no block.
+        if (at == null) Claims.screenClosed(bot);
     }
 
     private static void changed(Bot bot) {
@@ -61,23 +64,52 @@ public final class Screens {
         if (at != null && bot.online()) ContainerSession.markChanged(bot.player().worldObj, at[0], at[1], at[2]);
     }
 
-    /** Opens the screen of a block within reach, or the one a carried item opens when used. */
-    public static JsonObject open(Bot bot, int[] at, ItemFilter item) {
-        return open(bot, at, item, -1, null, false);
-    }
-
     /**
-     * The same, with the click a player would make chosen in full: which face of the block, where on it, sneaking
-     * or not. Some blocks open a different screen depending on that (a cover on a machine's face opens its own
-     * when the face is sneak-clicked).
+     * Opens the screen of a block within reach, or the one a carried item opens when used, with the click a player
+     * would make chosen in full: which face of the block, where on it, sneaking or not. Some blocks open a different
+     * screen depending on that (a cover on a machine's face opens its own when the face is sneak-clicked).
+     * <p>
+     * A block is used in turns ({@link Turn}): when it is someone else's, the answer waits in line for up to
+     * {@code waitMs} and is then {open: false, waiting: {x, y, z, place, holder?, players?, waiting?, text}}; the
+     * bot keeps its place by asking again. With no time to wait the answer is the error {@code block_busy}, at once.
+     * Once the screen is open the block is the bot's until the screen closes.
      */
-    public static JsonObject open(Bot bot, int[] at, ItemFilter item, int side, float[] hit, boolean sneak) {
+    public static BridgeServer.Later opening(Bot bot, int[] at, ItemFilter item, int side, float[] hit, boolean sneak, int waitMs) {
         JsonObject closedBefore = begin(bot);
-        try {
-            return looked(at == null || (item == null && side < 0 && hit == null && !sneak) ? openPlain(bot, at, item, sneak) : openAt(bot, at, item, side, hit, sneak), closedBefore);
-        } catch (RpcException e) {
-            throw afterClosing(e, closedBefore);
-        }
+        boolean plain = at == null || (item == null && side < 0 && hit == null && !sneak);
+        Turn turn = at == null ? null : new Turn(bot, at, Turn.SCREEN, waitMs <= 0);
+        long until = System.currentTimeMillis() + Math.max(0, waitMs);
+        return () -> {
+            try {
+                if (!bot.online()) throw RpcException.offline(bot.name + " is not in the game");
+                if (!bot.tasks.idle()) throw new RpcException("busy", "a task is running; screens are for when the bot is idle");
+                if (turn != null) {
+                    Turn.State state = turn.ask();
+                    JsonObject waiting = bot.turn;
+                    bot.turn = null;
+                    if (state == Turn.State.REFUSED) throw new RpcException(Turn.BUSY, turn.refusal);
+                    if (state == Turn.State.WAITING) {
+                        return System.currentTimeMillis() < until ? null : looked(J.obj("open", false, "waiting", waiting), closedBefore);
+                    }
+                }
+                JsonObject screen;
+                try {
+                    screen = plain ? openPlain(bot, at, item, sneak) : openAt(bot, at, item, side, hit, sneak);
+                } catch (RuntimeException e) {
+                    if (turn != null) turn.leave();
+                    throw e;
+                }
+                if (turn != null) {
+                    Claims.screenOpened(bot, turn.key());
+                    JsonObject view = Claims.queue().view(turn.key(), Claims.now());
+                    // Products of a claim that lapsed are still in there, and not this bot's.
+                    if (view != null && view.has("lapsed")) screen.add("lapsed", view.get("lapsed"));
+                }
+                return looked(screen, closedBefore);
+            } catch (RpcException e) {
+                throw afterClosing(e, closedBefore);
+            }
+        };
     }
 
     /** A refusal of something the open screen was closed for, saying that it was. */

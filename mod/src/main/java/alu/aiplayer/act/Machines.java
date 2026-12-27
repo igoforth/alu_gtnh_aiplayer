@@ -190,6 +190,83 @@ public final class Machines {
     }
 
     /**
+     * The faces of a block that take what a pipe brings, as a mask of sides. A single-block processing machine takes
+     * input on every face but its front; its output face is left out too, since what is joined there carries its
+     * products off. Anything else: every face.
+     */
+    public static int inputFaces(TileEntity te) {
+        Object m = meta(te);
+        if (m == null || !basicClass.isInstance(m)) return 0x3F;
+        int faces = 0x3F;
+        try {
+            Object output = Reflect.call(te, "getFrontFacing"), front = Reflect.field(m, "mMainFacing");
+            if (output instanceof Enum<?> e && e.ordinal() < 6) faces &= ~(1 << e.ordinal());
+            if (front instanceof Enum<?> e && e.ordinal() < 6) faces &= ~(1 << e.ordinal());
+        } catch (Throwable t) {
+            // Not known which face is which: every face counts.
+        }
+        return faces;
+    }
+
+    /**
+     * The covers on a block's faces that move things through it and are set so that things can come in: a conveyor,
+     * a pump, a robot arm, a fluid regulator. Each {face, id, meta, name, setting}: the setting in the cover's own
+     * terms ("import", "export, allow input"). One whose setting cannot be read counts, and says so.
+     */
+    public static JsonArray feedingCovers(TileEntity te) {
+        JsonArray out = new JsonArray();
+        if (!takesCovers(te)) return out;
+        for (int side = 0; side < 6; side++) {
+            try {
+                Object dir = ForgeDirection.getOrientation(side);
+                if (!(Boolean) hasCover.invoke(te, dir)) continue;
+                Object cover = coverAt.invoke(te, dir);
+                ItemStack item = (ItemStack) coverItem.invoke(te, dir);
+                String setting = cover == null ? null : lettingIn(cover);
+                if (setting == null || item == null) continue;
+                out.add(J.obj(
+                    "face", SIDES[side], "id", Names.itemId(item.getItem()), "meta", item.getItemDamage(),
+                    "name", Names.displayName(item), "setting", setting));
+            } catch (Throwable ignored) {}
+        }
+        return out;
+    }
+
+    /** How a cover that moves things is set, when that lets things in; null for any other cover or setting. */
+    private static String lettingIn(Object cover) {
+        boolean io = false;
+        String kind = null;
+        for (Class<?> c = cover.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            String n = c.getSimpleName();
+            if (n.equals("CoverIOBase")) io = true;
+            else if (kind == null && (n.equals("CoverArm") || n.contains("Regulator"))) kind = n;
+        }
+        if (io) {
+            try {
+                // A conveyor or pump: which way it moves things, and whether the other way is allowed through.
+                String mode = String.valueOf(Reflect.<Object>call(cover, "getIOMode")).toLowerCase();
+                boolean allow = "ALLOW".equals(String.valueOf(Reflect.<Object>call(cover, "getBlockMode")));
+                boolean in = mode.equals("import");
+                if (!in && !allow) return null;
+                return mode + (allow ? in ? ", allow output" : ", allow input" : "");
+            } catch (Throwable t) {
+                return "not read";
+            }
+        }
+        if (kind == null) return null;
+        try {
+            if (kind.equals("CoverArm")) {
+                // A robot arm lets items in whichever way it moves them.
+                return (Boolean) Reflect.call(cover, "isExport") ? "export, lets items in" : "import";
+            }
+            Method lets = cover.getClass().getMethod("letsFluidIn", net.minecraftforge.fluids.Fluid.class);
+            return (Boolean) lets.invoke(cover, new Object[] { null }) ? "lets fluid in" : null;
+        } catch (Throwable t) {
+            return "not read";
+        }
+    }
+
+    /**
      * What a block says about itself to a scanner: the lines a player reads off a portable scanner held to it.
      * Machines that give such information write them themselves, so nothing is known here about any kind.
      */
@@ -634,6 +711,16 @@ public final class Machines {
 
     /** The buses or hatches of one kind that a formed multiblock has found for itself. */
     public static List<TileEntity> ports(TileEntity controller, String kind) {
+        return parts(controller, kind);
+    }
+
+    /** All the buses and hatches of a formed multiblock, of the four kinds {@link #portKind} names. */
+    public static List<TileEntity> ports(TileEntity controller) {
+        return parts(controller, null);
+    }
+
+    /** The parts of one kind, or with no kind given of any of the four. */
+    private static List<TileEntity> parts(TileEntity controller, String kind) {
         List<TileEntity> out = new ArrayList<>();
         Object m = meta(controller);
         if (m == null || !isMultiblock(controller)) return out;
@@ -649,7 +736,8 @@ public final class Machines {
                     for (Object part : new ArrayList<Object>(parts)) {
                         if (!metaBase.isInstance(part)) continue;
                         if (!(Reflect.call(metaBase, part, "getBaseMetaTileEntity") instanceof TileEntity te) || te.isInvalid()) continue;
-                        if (kind.equals(portKind(te)) && seen.add(te)) out.add(te);
+                        String its = portKind(te);
+                        if (its != null && (kind == null || kind.equals(its)) && seen.add(te)) out.add(te);
                     }
                 } catch (Throwable ignored) {}
             }

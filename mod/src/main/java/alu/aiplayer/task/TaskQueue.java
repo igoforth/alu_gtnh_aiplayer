@@ -10,6 +10,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 
 import alu.aiplayer.AiPlayerMod;
+import alu.aiplayer.act.Claims;
 import alu.aiplayer.act.Screens;
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Json;
@@ -125,6 +126,7 @@ public final class TaskQueue {
     public void suspend() {
         if (active == null) return;
         release(active);
+        Claims.taskEnded(bot);
         // Back to the head of the queue: it starts afresh when the bot is online again.
         Task t = active;
         active = null;
@@ -188,6 +190,8 @@ public final class TaskQueue {
 
     private void endActive() {
         release(active);
+        // Whatever block the task was at, or waited for, is the next one's: a batch it left in a machine keeps its claim.
+        Claims.taskEnded(bot);
         bot.motion.clear();
         ended(active);
         active = null;

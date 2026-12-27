@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 
 import alu.aiplayer.act.ItemFilter;
 import alu.aiplayer.act.OrderDesk;
+import alu.aiplayer.act.Turn;
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Json;
 import alu.aiplayer.nav.Goal;
@@ -29,6 +30,7 @@ public final class OrderTask extends Task {
     private boolean arrived;
     private boolean soughtSight;
     private OrderDesk desk;
+    private Turn turn;
     private OrderDesk.Session session;
 
     public OrderTask(String type, JsonObject params) {
@@ -81,6 +83,14 @@ public final class OrderTask extends Task {
                 soughtSight = true;
                 nav.go(alu.aiplayer.act.Sight.seeing(bot.player().worldObj, at[0], at[1], at[2], face, false), Rules.NO_BREAK, false);
                 desk = null;
+                return;
+            }
+            // A terminal or request pipe is used in turns, like every block with a screen.
+            if (turn == null) turn = new Turn(bot, at, Turn.TASK, Params.failIfBusy(params));
+            Turn.State mine = turn.ask();
+            if (mine == Turn.State.WAITING) return;
+            if (mine == Turn.State.REFUSED) {
+                fail(Turn.BUSY, turn.refusal, turn.detail);
                 return;
             }
             arrived = true;

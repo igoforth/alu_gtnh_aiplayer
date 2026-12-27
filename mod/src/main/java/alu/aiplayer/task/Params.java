@@ -26,6 +26,14 @@ final class Params {
         return J.bool(params, "dig", true);
     }
 
+    /**
+     * Whether a task fails at once when it is not the bot's turn at a block it works, or when a machine is busy
+     * with something else: its {@code failIfBusy}. Without it the task waits.
+     */
+    static boolean failIfBusy(JsonObject params) {
+        return J.bool(params, "failIfBusy", false);
+    }
+
     static int[] pos(JsonObject o) {
         if (o == null) throw new IllegalArgumentException("a position {x,y,z} is required");
         int y = J.reqHeight(o, "y");

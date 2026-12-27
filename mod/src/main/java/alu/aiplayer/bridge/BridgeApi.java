@@ -58,6 +58,9 @@ import alu.aiplayer.world.wiring.Wiring;
 /** The bridge methods of docs/PROTOCOL.md. Each runs on the server thread. */
 public final class BridgeApi {
 
+    /** The longest one screen.open request waits for the bot's turn at a block; a client that waits longer asks again. */
+    private static final int SCREEN_WAIT_MAX_MS = 8000;
+
     private final BridgeServer bridge;
     private final BotManager bots;
 
@@ -461,7 +464,8 @@ public final class BridgeApi {
     }
 
     private void registerScreensAndComputers() {
-        forBot("screen.open", (b, p) -> {
+        bridge.registerLater("screen.open", (caller, p) -> {
+            Bot b = online(p);
             JsonObject item = J.object(p, "item");
             int side = -1;
             if (J.has(p, "side")) {
@@ -484,16 +488,17 @@ public final class BridgeApi {
                 if (J.has(entity, "dim") && J.i(entity, "dim", 0) != b.player().dimension) {
                     throw new RpcException("wrong_dimension", "the entity was seen in dimension " + J.i(entity, "dim", 0) + "; the bot is in " + b.player().dimension);
                 }
-                return Screens.openOn(
+                JsonObject onEntity = Screens.openOn(
                     b, uuid,
                     item == null ? null : new ItemFilter(J.reqStr(item, "id"), J.has(item, "meta") ? J.i(item, "meta", 0) : -1, 1),
                     J.bool(p, "sneak", false));
+                return () -> onEntity;
             }
-            return Screens.open(
+            return Screens.opening(
                 b,
                 item != null && !J.has(p, "x") ? null : new int[] { J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z") },
                 item == null ? null : new ItemFilter(J.reqStr(item, "id"), J.has(item, "meta") ? J.i(item, "meta", 0) : -1, 1),
-                side, hit, J.bool(p, "sneak", false));
+                side, hit, J.bool(p, "sneak", false), clamped(p, "waitMs", 0, 0, SCREEN_WAIT_MAX_MS));
         });
         forBot("screen.look", (b, p) -> Screens.look(b));
         forBot("screen.click", (b, p) -> Screens.click(b, J.reqInt(p, "slot"), J.i(p, "button", 0), J.bool(p, "shift", false)));

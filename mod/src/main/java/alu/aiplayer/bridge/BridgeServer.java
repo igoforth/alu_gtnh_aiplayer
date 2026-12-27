@@ -483,7 +483,7 @@ public final class BridgeServer {
             conn.socket.setSoTimeout(0);
         } catch (IOException ignored) {}
         JsonObject result = J.obj(
-            "protocol", 3, "modVersion", Tags.VERSION, "mcVersion", "1.7.10", "serverEpoch", epoch, "seq", seq);
+            "protocol", 4, "modVersion", Tags.VERSION, "mcVersion", "1.7.10", "serverEpoch", epoch, "seq", seq);
         String pack = packVersion;
         if (pack != null) result.addProperty("packVersion", pack);
         String world = worldId;

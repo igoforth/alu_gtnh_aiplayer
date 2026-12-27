@@ -202,6 +202,8 @@ public abstract class Task {
     }
 
     public final JsonObject info() {
+        // The turn it waits for at a block someone else holds: only the running task stands in a line.
+        JsonObject waiting = state == State.RUNNING && bot != null ? bot.turn : null;
         JsonObject error = errorCode == null ? null : Json.of("code", errorCode, "message", J.prim(errorMessage), "detail", errorDetail);
         return Json.of(
             "id", id,
@@ -210,7 +212,7 @@ public abstract class Task {
             "state", state.name().toLowerCase(),
             "resumed", resumed ? Boolean.TRUE : null,
             "closedScreen", closedScreen,
-            "progress", Json.of("done", progressDone, "total", progressTotal, "phase", phase, "note", note),
+            "progress", Json.of("done", progressDone, "total", progressTotal, "phase", phase, "note", waiting == null ? note : J.str(waiting, "text", note), "turn", waiting),
             "createdAt", createdAt,
             "startedAt", startedAt > 0 ? startedAt : null,
             "finishedAt", finishedAt > 0 ? finishedAt : null,

@@ -21,8 +21,13 @@ abstract class TripTask extends Task {
 
     /** Sets out for a container; what to do there is said to the session returned. */
     protected final ContainerSession goTo(int[] at) {
-        trip = new ContainerTrip(bot, at, Params.walkDig(params));
+        trip = new ContainerTrip(bot, at, Params.walkDig(params)).turns(Params.failIfBusy(params), keepsTurnAt(at));
         return trip.session;
+    }
+
+    /** Whether a block stays the bot's between this task's trips to it, until the task ends. */
+    protected boolean keepsTurnAt(int[] at) {
+        return false;
     }
 
     /** Ticks the trip. True once it has done what it was for; when it fails, so does the task. */

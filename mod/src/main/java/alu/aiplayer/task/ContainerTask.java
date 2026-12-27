@@ -13,7 +13,7 @@ import alu.aiplayer.util.J;
 /** One trip to one container, or to a bag the bot carries. Subclasses say what is done there and what it came to. */
 abstract class ContainerTask extends TripTask {
 
-    private final int[] at;
+    protected final int[] at;
     protected final ItemFilter bag;
     protected final List<ItemFilter> items;
 
@@ -40,7 +40,7 @@ abstract class ContainerTask extends TripTask {
             if (!withinTravel(at[0], at[2])) return;
             phase = "going to the container";
             int[] face = Params.face(params, "container");
-            if (face[0] >= 0 || face[1] == 1) trip = new ContainerTrip(bot, at, face[0], face[1] == 1, Params.walkDig(params));
+            if (face[0] >= 0 || face[1] == 1) trip = new ContainerTrip(bot, at, face[0], face[1] == 1, Params.walkDig(params)).turns(Params.failIfBusy(params), false);
             else goTo(at);
         }
         prepare(trip.session);

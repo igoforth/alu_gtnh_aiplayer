@@ -189,8 +189,12 @@ public final class ServerEvents {
         boolean right = event.action == PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK;
         if (!right && event.action != PlayerInteractEvent.Action.LEFT_CLICK_BLOCK) return;
         Bot bot = bots.botOf(event.entityPlayer);
-        if (bot == null) return;
         boolean refused = event.isCanceled() || event.useBlock == Event.Result.DENY;
+        if (bot == null) {
+            // A player's click that may open the block's screen: whoever has it open holds the block.
+            if (right && !refused && !event.entityPlayer.worldObj.isRemote) alu.aiplayer.act.Claims.playerClicked(event.entityPlayer, event.x, event.y, event.z);
+            return;
+        }
         if (right && bot.conn()
             .holdsBlockBack()) event.useItem = Event.Result.DENY;
         if (right) bot.noteInteraction(event.x, event.y, event.z, refused);
@@ -233,6 +237,7 @@ public final class ServerEvents {
             "cause", event.source == null ? "unknown" : event.source.getDamageType(),
             "dim", event.entityLiving.dimension,
             "pos", J.pos(event.entityLiving.posX, event.entityLiving.posY, event.entityLiving.posZ));
+        alu.aiplayer.act.Claims.gone(bot.name);
         bridge.emit("bot.death", data);
     }
 

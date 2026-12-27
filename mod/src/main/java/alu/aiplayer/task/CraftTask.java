@@ -20,6 +20,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import alu.aiplayer.act.ContainerSession;
+import alu.aiplayer.act.Turn;
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Json;
 import alu.aiplayer.craft.Layout;
@@ -62,6 +63,7 @@ public final class CraftTask extends Task {
     private int resultSlot;
     private int gridWidth;
     private int stage;
+    private Turn turn;
     private int wait;
     private int cell;
     private int completedRounds;
@@ -126,6 +128,14 @@ public final class CraftTask extends Task {
                 double[] seen = alu.aiplayer.act.Sight.lookPoint(p, table[0], table[1], table[2], -1, null, false);
                 if (seen == null) {
                     fail("unreachable", "the crafting table cannot be seen from here: something stands between the bot and it", Json.pos(table));
+                    return;
+                }
+                // The table is used in turns, like every block with a screen.
+                if (turn == null) turn = new Turn(bot, table, Turn.TASK, Params.failIfBusy(params));
+                Turn.State mine = turn.ask();
+                if (mine == Turn.State.WAITING) return;
+                if (mine == Turn.State.REFUSED) {
+                    fail(Turn.BUSY, turn.refusal, turn.detail);
                     return;
                 }
                 bot.closeScreen();

@@ -1,6 +1,7 @@
 package alu.aiplayer.task;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.tileentity.TileEntity;
@@ -13,12 +14,14 @@ import alu.aiplayer.act.ItemFilter;
 import alu.aiplayer.act.Machines;
 import alu.aiplayer.act.MeNetworks;
 import alu.aiplayer.act.Sight;
+import alu.aiplayer.act.Turn;
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Json;
 import alu.aiplayer.nav.Goal;
 import alu.aiplayer.nav.NavWorld;
 import alu.aiplayer.nav.Navigator;
 import alu.aiplayer.nav.Rules;
+import alu.aiplayer.queue.BlockQueue;
 
 /** Walks to a container and runs one session at it. */
 final class ContainerTrip {
@@ -55,6 +58,46 @@ final class ContainerTrip {
     void beforeSession(BooleanSupplier step, String refusal) {
         beforeSession = step;
         beforeSessionRefusal = refusal;
+    }
+
+    /** The bot's turn at the block; null for a bag it carries. */
+    private Turn turn;
+    private boolean turnAsked, turnMine, keepTurn;
+    /**
+     * Asked each tick once the block is the bot's own, before anything is opened: WORKING holds the trip back, FAILED
+     * ends it with what {@link #refuse} was told.
+     */
+    private Supplier<Status> gate;
+
+    /**
+     * How the trip takes its turn at the block: whether it fails when the block is not the bot's at once, and whether
+     * the block stays the bot's when the trip is over (its task then gives it up).
+     */
+    ContainerTrip turns(boolean failIfBusy, boolean keep) {
+        if (at != null) turn = new Turn(bot, at, Turn.TASK, failIfBusy);
+        this.failIfBusy = failIfBusy;
+        keepTurn = keep;
+        return this;
+    }
+
+    private boolean failIfBusy;
+
+    void gate(Supplier<Status> step) {
+        gate = step;
+    }
+
+    /** For a gate: ends the trip as failed. */
+    Status refuse(String code, String message, JsonObject detail) {
+        return fail(code, message, detail);
+    }
+
+    /** The block the bot's claim is kept at, once its turn has come. */
+    BlockQueue.Key held() {
+        return turn == null || !turnMine ? null : turn.key();
+    }
+
+    private void release() {
+        if (turn != null && !keepTurn) turn.leave();
     }
 
     /** No walking: the container is an item the bot carries and opens in its hand. */
@@ -111,6 +154,18 @@ final class ContainerTrip {
     }
 
     Status tick() {
+        Status st = step();
+        if (st != Status.WORKING) release();
+        return st;
+    }
+
+    private Status step() {
+        if (turn == null && at != null) turns(false, false);
+        if (!turnAsked) {
+            turnAsked = true;
+            // Told at once, before any walking, when the block is someone else's and waiting was not asked for.
+            if (failIfBusy && turn != null && !turn.free()) return fail(Turn.BUSY, turn.refusal, turn.detail);
+        }
         if (!arrived) {
             Navigator.Status st = nav.tick();
             if (st == Navigator.Status.WORKING) return Status.WORKING;
@@ -131,6 +186,17 @@ final class ContainerTrip {
                 if (failCode != null) return Status.FAILED;
             }
             arrived = true;
+        }
+        if (turn != null && !turnMine) {
+            Turn.State state = turn.ask();
+            if (state == Turn.State.WAITING) return Status.WORKING;
+            if (state == Turn.State.REFUSED) return fail(Turn.BUSY, turn.refusal, turn.detail);
+            turnMine = true;
+        }
+        if (gate != null) {
+            Status held = gate.get();
+            if (held != Status.DONE) return held;
+            gate = null;
         }
         if (beforeSession != null) {
             BooleanSupplier step = beforeSession;
@@ -182,5 +248,6 @@ final class ContainerTrip {
     void stop() {
         if (nav != null) nav.stop();
         session.abort();
+        release();
     }
 }

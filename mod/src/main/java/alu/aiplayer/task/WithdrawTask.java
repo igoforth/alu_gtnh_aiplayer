@@ -35,7 +35,11 @@ public final class WithdrawTask extends ContainerTask {
             ? session.passedOver + " of what was asked for sit in the block's output slots, and fromInputs takes only from its other slots; nothing was taken"
             : session.passedOver + " of what was asked for sit in the block's input slots, and a plain withdrawal takes only its products; fromInputs: true takes them. Nothing was taken");
         else if (session.networkRefused && session.moved == 0) fail("denied", "the ME terminal lists the items but gave none of them: its network's security does not let this player take things out");
-        else done();
+        else {
+            // At a machine the bot left a batch in: a circuit it left set there goes back, now that it is here.
+            if (at != null && session.moved > 0) bot.manager().collectedAt(bot, at);
+            done();
+        }
     }
 
     @Override

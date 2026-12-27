@@ -166,6 +166,12 @@ public final class BrainSupervisor {
 
         /** Whether the bot of that name is in the game; null when there is no such bot. On the server thread. */
         Boolean botOnline(String name);
+
+        /**
+         * The brain of the bot of that name has stopped and is not started again by itself: nothing thinks for the
+         * bot any more, so what it held for itself (its turns at blocks) is free.
+         */
+        default void brainGone(String botName) {}
     }
 
     public static final class Settings {
@@ -953,11 +959,16 @@ public final class BrainSupervisor {
             }
         }
         if (token != null) host.revokeToken(token);
+        String idle = null;
         synchronized (lock) {
             // Stopped or given up: nothing thinks for the bot any more, so it does not stay in the game.
-            if (!c.leader && !shuttingDown && (c.state == State.STOPPED || c.state == State.FAILED)) gone = botName(c);
+            boolean over = !shuttingDown && (c.state == State.STOPPED || c.state == State.FAILED);
+            if (over && !c.leader) gone = botName(c);
+            // The leader's bot stays in the game; what it held is given up.
+            else if (over) idle = c.botName;
         }
         if (gone != null) host.despawn(gone);
+        if (idle != null) host.brainGone(idle);
     }
 
     /**

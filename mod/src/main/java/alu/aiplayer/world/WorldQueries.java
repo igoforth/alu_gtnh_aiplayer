@@ -41,6 +41,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import alu.aiplayer.act.Claims;
 import alu.aiplayer.act.DeepStorage;
 import alu.aiplayer.act.Drawers;
 import alu.aiplayer.act.ItemFilter;
@@ -55,6 +56,7 @@ import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
 import alu.aiplayer.util.Nbt;
 import alu.aiplayer.util.Tally;
+import alu.aiplayer.world.wiring.Feeds;
 import alu.aiplayer.world.wiring.Wiring;
 
 /** Read-only views of the world for the brain. None of them load or generate chunks. */
@@ -91,6 +93,14 @@ public final class WorldQueries {
             "replaceable", b.isReplaceable(w, x, y, z), "hardness", J.round(b.getBlockHardness(w, x, y, z)),
             "tileEntity", te != null, "inventory", te instanceof IInventory);
         if (te != null) Machines.attachments(o, te);
+        if (te instanceof IInventory || Machines.isRunnable(te)) {
+            // What brings things into it by itself: a machine that is fed is part of someone's line.
+            JsonArray feeds = Feeds.ofMachine(w, te);
+            if (feeds.size() > 0) o.add("feeds", feeds);
+        }
+        // Who uses it now and who waits for it: any block with a screen is used in turns.
+        JsonObject turns = Claims.view(w, x, y, z);
+        if (turns != null) o.add("turns", turns);
         if (te instanceof TileEntitySign) o.add("sign", J.strings(java.util.Arrays.asList(((TileEntitySign) te).signText)));
         JsonArray wiring = Wiring.describe(te);
         if (wiring != null) o.add("wiring", wiring);
@@ -536,6 +546,8 @@ public final class WorldQueries {
             if (covers.size() > 0) c.add("covers", covers);
             Place p = Stores.isStore(te) ? sv.stores.get(storeKey(te, w)) : null;
             if (p != null && !p.readBy.isEmpty()) c.add("readBy", J.strings(p.readBy));
+            JsonObject turns = Claims.viewAt(w, te.xCoord, te.yCoord, te.zCoord);
+            if (turns != null) c.add("turns", turns);
             list.add(c);
         }
         // kindsOffset and match are told back, so that whoever asked knows the kinds were paged and matched here.
@@ -760,7 +772,14 @@ public final class WorldQueries {
         }
         found.sort(Comparator.comparingLong(m -> (Long) m[0]));
         JsonArray list = new JsonArray();
-        for (Object[] m : found) if (list.size() < limit) list.add(J.put((JsonObject) m[1], "dist", J.round(Math.sqrt((Long) m[0]))));
+        for (Object[] m : found) {
+            if (list.size() >= limit) break;
+            JsonObject machine = (JsonObject) m[1];
+            // Who holds it and who waits, for the ones that are listed.
+            JsonObject turns = Claims.viewAt(w, J.i(machine, "x", 0), J.i(machine, "y", 0), J.i(machine, "z", 0));
+            if (turns != null) machine.add("turns", turns);
+            list.add(J.put(machine, "dist", J.round(Math.sqrt((Long) m[0]))));
+        }
         return J.obj("machines", list, "total", found.size());
     }
 

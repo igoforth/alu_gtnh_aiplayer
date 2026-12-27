@@ -59,6 +59,19 @@ final class BrainHost implements BrainSupervisor.Host {
     }
 
     @Override
+    public void brainGone(final String botName) {
+        if (Thread.currentThread() != serverThread) {
+            onServerThread.add(() -> brainGone(botName));
+            return;
+        }
+        Bot b = bots.find(botName);
+        if (b == null) return;
+        // A screen nobody works any more is closed, and the bot's turns at blocks are free.
+        if (b.online() && b.tasks.idle()) alu.aiplayer.act.Screens.putAway(b);
+        alu.aiplayer.act.Claims.gone(b.name);
+    }
+
+    @Override
     public void checkNewName(String name) {
         try {
             bots.checkNewName(name);
