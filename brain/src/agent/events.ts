@@ -70,7 +70,7 @@ export type AgentEvent =
   | { type: 'notice'; time: number; text: string; wake: boolean }
   // ── Exchanges between the two lines (docs/TALK_WORK.md) ──
   /**
-   * A job or message the talk line hands to the work line (tell_worker). text is written by the talk line itself;
+   * A job or message the talk line hands to the work line (tell_work_line). text is written by the talk line itself;
    * said is what the people talking to the talk line at that time said, attached verbatim by the program (with
    * position and pointing), not retold. saidBefore: this turn's words were already attached to an earlier message and
    * aren't repeated here. reports: which of the work line's reports wake the talk line from this message on (the talk
@@ -89,7 +89,7 @@ export type AgentEvent =
    * progress, what it is still waiting for (a sentence the program writes). heard: for a report, the talk line asked
    * for every report of this job, so this one wakes it.
    */
-  | { type: 'worker'; time: number; kind: WorkerNote; text: string; waiting?: string; heard?: boolean }
+  | { type: 'worker'; time: number; kind: WorkerNote; text: string; waiting?: string; heard?: boolean; routine?: string }
   /**
    * The work line has stopped (no task on the body, no routine, no answer it is waiting for) but the to-do list still
    * has open items: the program wakes it once and lists them (agent/lines.ts).
@@ -126,7 +126,7 @@ export type SaidEvent = Extract<AgentEvent, { type: 'chat' | 'whisper' | 'panel_
 export type WorkerNote = 'report' | 'question' | 'result' | 'progress' | 'trouble'
 /**
  * Which of the work line's report calls wake the talk line: every one, or only questions (a plain report is then
- * background). The talk line chooses with tell_worker, for the job it hands over.
+ * background). The talk line chooses with tell_work_line, for the job it hands over.
  */
 export type ReportsHeard = 'all' | 'questions'
 
@@ -445,6 +445,8 @@ export function describeEvent(ev: AgentEvent): string {
     }
     case 'worker':
       if (ev.kind === 'progress') return _('The work line is still working ({{waiting}}); this is what it left on the way: {{text}}', { waiting: ev.waiting ?? _('its work is not finished yet'), text: ev.text })
+      if (ev.routine !== undefined && ev.kind === 'report') return _('Routine {{routine}}, which the work line started, reports: {{text}}', { routine: ev.routine, text: ev.text })
+      if (ev.routine !== undefined && ev.kind === 'question') return _('Routine {{routine}}, which the work line started, asks (pass the answer to the work line with tell_work_line): {{text}}', { routine: ev.routine, text: ev.text })
       return t(WORKER_NOTE_HEAD[ev.kind], { text: ev.text })
     case 'helper':
       return helperText(ev)
@@ -543,7 +545,7 @@ const TODO_TEXT_SHOWN = 80
 
 const WORKER_NOTE_HEAD: Record<Exclude<WorkerNote, 'progress'>, string> = {
   report: N_('The work line reports: {{text}}'),
-  question: N_('The work line asks (it is waiting for an answer; pass one to it with tell_worker): {{text}}'),
+  question: N_('The work line asks (it is waiting for an answer; pass one to it with tell_work_line): {{text}}'),
   result: N_('The work line has stopped; it left this: {{text}}'),
   trouble: N_('Something went wrong with the work line (the program reports this for it): {{text}}'),
 }

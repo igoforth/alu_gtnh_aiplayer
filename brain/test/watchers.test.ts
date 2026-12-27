@@ -369,7 +369,7 @@ describe('Events, Wake, Routing & Volley Safety', () => {
         step++
         // Fire a watcher event mid-volley: it must NOT reset the volley counter.
         h.agent.handleEvent({ type: 'watcher', time: Date.now(), id: 'w1', note: `mid ${step}`, line: 'work', reason: 'triggered' })
-        return reply('', [{ name: 'tell_worker', input: { text: `ping ${step}` } }])
+        return reply('', [{ name: 'tell_work_line', input: { text: `ping ${step}` } }])
       }
       return undefined
     }

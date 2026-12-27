@@ -151,7 +151,7 @@ describe('read_log: paging through its own activity log', () => {
     assert.match(page.text, /#11 \[11-11 14:30:09\] work turn 8 step 1 · tool_result inspect_block: Electric Blast Furnace at \(5,64,9\): incomplete structure\.\n    detail \(8000 chars, the log kept that much of 12071; id: 11 shows it whole\): Electric Blast Furnace at \(5,64,9\): incomplete structure\.\n    (coil row\. ){24}co…\n/)
     const one = await read({ id: 11 })
     assert.match(one.text, /^#11 \[11-11 14:30:09\] work turn 8 step 1 · tool_result inspect_block: Electric Blast Furnace at \(5,64,9\): incomplete structure\.\ndetail, chars 0–2543 of 8000:\nElectric Blast Furnace at \(5,64,9\): incomplete structure\.\ncoil row\. /)
-    assert.match(one.text, /\n5457 more chars of this detail: id: 11, offset: 2543\.\nThe log kept only the first 8000 of the 12071 chars this had \(it cuts a detail at 8000\); the rest is not stored anywhere\.$/)
+    assert.match(one.text, /\n5457 more chars of this detail: id: 11, offset: 2543\.\nThe log kept only the first 8000 of the 12071 chars this had; the rest is not stored anywhere\.$/)
     assert.ok(one.text.length <= 3000, `${one.text.length} chars`)
     // Reading on to the end
     const rest = await read({ id: 11, offset: 7000 })

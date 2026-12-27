@@ -451,7 +451,7 @@ function thingsToHandle(text: string): string[] {
 
 /**
  * A talk line that only relays (used in end-to-end scenarios of both lines whose subject is how the work line works):
- * someone speaks → handed to the work line unchanged (tell_worker) without a word; what the work line sends (reports,
+ * someone speaks → handed to the work line unchanged (tell_work_line) without a word; what the work line sends (reports,
  * questions, what it leaves when done, problems) → said to people.
  * With whisperTo it is whispered to that player, otherwise said in public chat with say (what the talk line writes
  * without calling a tool doesn't reach the game).
@@ -471,7 +471,7 @@ export function talkRelay(opts: { whisperTo?: string } = {}): Responder {
         if (opts.whisperTo !== undefined) toolCalls.push({ name: 'whisper', input: { player: opts.whisperTo, message: fromWorker[1]! } })
         else toolCalls.push({ name: 'say', input: { text: fromWorker[1]! } })
       } else if (said) {
-        toolCalls.push({ name: 'tell_worker', input: { text: said[1]! } })
+        toolCalls.push({ name: 'tell_work_line', input: { text: said[1]! } })
       }
     }
     return toolCalls.length > 0 ? { toolCalls } : {}

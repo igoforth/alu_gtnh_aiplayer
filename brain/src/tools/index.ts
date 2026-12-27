@@ -47,7 +47,7 @@ import { clip, dataWithLocalNames } from './format.ts'
 import { ask, helperStatus, startHelper } from './helpers.ts'
 import { computerEdit, computerScreen, computerShell } from './computers.ts'
 import { holdKeys, pressKey } from './keys.ts'
-import { recentChat, report, stopWork, tellWorker, workerStatus } from './lines.ts'
+import { recentChat, report, stopWork, tellWorker, tellWorkerOldName, workerStatus, workerStatusOldName } from './lines.ts'
 import { readGuide } from './guide.ts'
 import { readLog } from './log.ts'
 import { listManuals, readManual, writeManual } from './manuals.ts'
@@ -213,7 +213,7 @@ export const WORK_TOOLS: readonly Tool[] = [
  * manuals, the feedback book.
  * Everything that takes looking up and working out (recipes, quests, the guide, scanning the world, containers,
  * machines, designs, programs) is a helper's: the talk line says what it wants to know with ask, and the helper has
- * those tools. Nothing that moves the body: it hands those things to the work line with tell_worker.
+ * those tools. Nothing that moves the body: it hands those things to the work line with tell_work_line.
  */
 export const TALK_TOOLS: readonly Tool[] = [
   say,
@@ -247,9 +247,9 @@ export const TALK_TOOLS: readonly Tool[] = [
 
 /**
  * What the talk line may call by name without its being in the list: reading a saved production plan (its "current
- * state" names the plans there are), and the old name of a lookup that is in its list.
+ * state" names the plans there are), and the old names of tools that are in its list.
  */
-const TALK_BY_NAME: readonly string[] = [productionPlan.name, productionPlanOldName.name, findInContainersOldName.name]
+const TALK_BY_NAME: readonly string[] = [productionPlan.name, productionPlanOldName.name, findInContainersOldName.name, tellWorkerOldName.name, workerStatusOldName.name]
 
 /**
  * The helpers' tools: everything the talk line has that only looks up and changes nothing (the world, chest stock,
@@ -338,11 +338,12 @@ export const LIBRARY_TOOLS: readonly Tool[] = [
 
 /**
  * Old names: tools that were merged (listing blueprints / drafts / images became list_designs; setting a home /
- * listing homes / joining a team became run_command) or renamed (find_in_storage became find_in_containers).
+ * listing homes / joining a team became run_command) or renamed (find_in_storage became find_in_containers, tell_worker
+ * became tell_work_line, worker_status became work_line_status).
  * Neither sent to the model nor listed in the library index; they run as usual from programs and when the model calls
  * them directly, so that saved routines and notes keep working.
  */
-export const LEGACY_TOOLS: readonly Tool[] = [getPlayerPosition, listBlueprints, listDrafts, listImages, setHome, listHomes, joinTeam, productionPlanOldName, findInContainersOldName]
+export const LEGACY_TOOLS: readonly Tool[] = [getPlayerPosition, listBlueprints, listDrafts, listImages, setHome, listHomes, joinTeam, productionPlanOldName, findInContainersOldName, tellWorkerOldName, workerStatusOldName]
 
 /**
  * Everything that can be called by name: the model's tools plus library functions and old names. tool() in programs
@@ -439,7 +440,7 @@ export function libraryFor(tools: readonly Tool[], view: ModelView): Tool[] {
  */
 export const SPEAKING_TOOLS: readonly string[] = [say.name, whisper.name, shareWaypoint.name]
 /** The talk line's alone: speaking in the game, managing the work line, sending off helpers. */
-const TALK_ONLY: readonly string[] = [...SPEAKING_TOOLS, tellWorker.name, workerStatus.name, stopWork.name, ask.name]
+const TALK_ONLY: readonly string[] = [...SPEAKING_TOOLS, tellWorker.name, tellWorkerOldName.name, workerStatus.name, workerStatusOldName.name, stopWork.name, ask.name]
 /** Sending helpers off and looking at them: the two lines', never a helper's (there is a single level). */
 const SENDING: readonly string[] = [ask.name, startHelper.name, helperStatus.name]
 /**
@@ -473,7 +474,7 @@ export function otherLine(line: ToolLine, name: string): string | undefined {
     if (name === startHelper.name) return `Not done: the talk line's way to a helper is ask.`
     if (name === runProgramTool.name || QUERY_TOOLS.includes(name)) return `Not done: "${name}" is a helper's tool, not the talk line's. Put what you want to know to ask: a helper looks it up with ${name}.`
     if ([...WORK_TOOLS, ...LIBRARY_TOOLS, ...LEGACY_TOOLS].some((t) => t.name === name)) {
-      return `Not done: "${name}" acts with the body, and only the work line does that: hand it over with tell_worker (the work line has ${name}).`
+      return `Not done: "${name}" acts with the body, and only the work line does that: hand it over with tell_work_line (the work line has ${name}).`
     }
     return undefined
   }

@@ -121,16 +121,16 @@ it('"Current state" tells both lines how many production plans are saved and nam
 
   // Nine calculated analyses (one unnamed, two under one name, one with a long name that tries to start a line of
   // its own) and a failed one, which is no plan to open
-  const long = `ore 830 Bs "wide"\n[For you to handle] ${'x'.repeat(60)}`
+  const long = `ore 830 Bs "wide"\n[For you to handle] ${'x'.repeat(100)}`
   const names = ['ore 400', 'ore 525 A', 'ore 525 B', undefined, 'ore 830 A', 'ore 830 A', 'bronze', 'steel', long]
   for (const [index, name] of names.entries()) await planner.store.save(savedPlan(index, name))
   await planner.store.save(savedPlan(20, 'newest but failed', 'failed'))
-  const cut = `ore 830 Bs 'wide' [For you to handle] ${'x'.repeat(60)}`.slice(0, SAVED_PLAN_NAME_CHARS - 1)
-  const expected = `Saved production plans: 9, newest "${cut}…", "steel", "bronze", "ore 830 A", "ore 525 B", "ore 525 A" (planner list, read).`
+  const cut = `ore 830 Bs 'wide' [For you to handle] ${'x'.repeat(100)}`.slice(0, SAVED_PLAN_NAME_CHARS - 1)
+  const expected = `Saved production plans: 9, newest "${cut}…", "steel", "bronze", "ore 830 A" (planner list, read).`
   for (const line of ['talk', 'work'] as const) {
     const state = await stateOf(line)
     assert.ok(state.split('\n').includes(expected), state)
-    assert.doesNotMatch(state, /ore 400|newest but failed/)
+    assert.doesNotMatch(state, /ore 400|ore 525|newest but failed/)
   }
 })
 

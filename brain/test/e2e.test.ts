@@ -70,7 +70,7 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
 
   // 5. Someone in the game asks it to work: in one step the talk line answers and hands the job over; the work line
   //    starts the task
-  talk.enqueue({ toolCalls: [{ name: 'say', input: { text: 'OK, I will flatten it.' } }, { name: 'tell_worker', input: { text: 'Flatten (0,0)-(15,15) to y=64 and put what is dug out into the chest at (20,64,0)' } }] }, { text: '' })
+  talk.enqueue({ toolCalls: [{ name: 'say', input: { text: 'OK, I will flatten it.' } }, { name: 'tell_work_line', input: { text: 'Flatten (0,0)-(15,15) to y=64 and put what is dug out into the chest at (20,64,0)' } }] }, { text: '' })
   s.play({ toolCalls: [{ name: 'flatten_area', input: { x1: 0, z1: 0, x2: 15, z2: 15, y: 64, dropoff: [{ x: 20, y: 64, z: 0 }] } }] }, { text: '' })
   bridge.chat('Steve', 'Alu flatten the area from 0,0 to 15,15 to 64')
   const startReq = await s.taskStart()
@@ -89,7 +89,7 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
   assert.match(talkSaw, /Steve says: Alu flatten the area from 0,0 to 15,15 to 64/)
   assert.match(talkSaw, /Work line: idle \(it has done nothing since the brain started\)\./)
   const talkTools = (talkTurn.body.tools as { name: string }[]).map((x) => x.name)
-  assert.ok(talkTools.includes('tell_worker') && talkTools.includes('ask') && !talkTools.includes('find_recipes') && !talkTools.includes('flatten_area') && talkTools.includes('say'), talkTools.join(' '))
+  assert.ok(talkTools.includes('tell_work_line') && talkTools.includes('ask') && !talkTools.includes('find_recipes') && !talkTools.includes('flatten_area') && talkTools.includes('say'), talkTools.join(' '))
   // The first thing the work line sees is the job handed over (a sentence by the talk line, and the owner's original
   // words) and the current state; its list has flattening and nothing for speaking to players
   const firstTurn = llm.requests[1]!
@@ -100,7 +100,7 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
   assert.match(firstUser.content, /Alu: online in overworld/)
   // flatten_area is one it finds by searching: it is named in find_tools' description, and called by name all the same
   const workTools = reachable((firstTurn.body.tools as { function: { name: string; description: string } }[]).map((x) => x.function))
-  assert.ok(workTools.includes('flatten_area') && workTools.includes('report') && !workTools.includes('say') && !workTools.includes('whisper') && !workTools.includes('tell_worker'), workTools.join(' '))
+  assert.ok(workTools.includes('flatten_area') && workTools.includes('report') && !workTools.includes('say') && !workTools.includes('whisper') && !workTools.includes('tell_work_line'), workTools.join(' '))
   // The task is running, and the model wasn't called again
   assert.equal(bridge.bots.get('Alu')?.task?.type, 'flatten')
 
@@ -1111,7 +1111,7 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
   assert.match(asked, /refined iron shafts.*extruder shape \(shaft\).*extruder shape \(rod\)\. The storage has no rod shape and the recipe book no way to make it/)
   // The work line sent this to the talk line as a question (it doesn't speak to players itself), and the talk line
   // said it to the owner for it
-  assert.ok(talk.requests.some((r) => /The work line asks \(it is waiting for an answer; pass one to it with tell_worker\): This is what I found/.test(JSON.stringify(r.body.messages.at(-1)))))
+  assert.ok(talk.requests.some((r) => /The work line asks \(it is waiting for an answer; pass one to it with tell_work_line\): This is what I found/.test(JSON.stringify(r.body.messages.at(-1)))))
   assert.ok(s.sights().some((x) => x.startsWith('Sent to the talk line as a question;')))
   // The tools told it facts and chose nothing for it: at the shafts it says where the extruder is and what state it
   // is in
@@ -1416,7 +1416,7 @@ it('end to end: the data the panel gets: while the model is thinking the state s
   const talkCalls = log.filter((e) => e.kind === 'model_call' && e.agent === 'talk')
   assert.ok(talkCalls.length >= 1 && talkCalls.every((e) => e.turn !== turn && e.call.model === 'talk-e2e'), JSON.stringify(talkCalls))
   assert.deepEqual(log.filter((e) => e.kind === 'relay').map((e) => [e.agent, e.turn, e.relay.type, e.relay.quotes, e.text]), [['talk', talkCalls[0].turn, 'tell', 1, 'Talk line → work line: Take a walk over there']])
-  assert.deepEqual(log.filter((e) => e.who === 'tell_worker').map((e) => [e.kind, e.agent, e.source]), [['tool_call', 'talk', 'model'], ['tool_result', 'talk', 'model']])
+  assert.deepEqual(log.filter((e) => e.who === 'tell_work_line').map((e) => [e.kind, e.agent, e.source]), [['tool_call', 'talk', 'model'], ['tool_result', 'talk', 'model']])
 
   // The routine's three calls don't have two entries each: there is one summary that keeps updating (running), plus
   // the step that failed; the entry for the start has the structured view

@@ -46,9 +46,12 @@ import { isRecord } from '../util.ts'
 import { without } from './given.ts'
 import { joined, parts } from './parts.ts'
 
-/** Cuts what is too long and says how much was cut. */
+/** A cut's own note takes about this much: text over the limit by less is kept whole. */
+const CLIP_NOTE_CHARS = 80
+
+/** Cuts what is too long and says how much was cut; a cut that would save less than its note is not made. */
 export function clip(text: string, max: number): string {
-  if (text.length <= max) return text
+  if (text.length <= max + CLIP_NOTE_CHARS) return text
   return `${text.slice(0, max)}\n…[truncated: ${text.length - max} more characters]`
 }
 
@@ -145,7 +148,7 @@ export function displayName(name: string | undefined): string | undefined {
 
 /** The interface for looking up names in the item table (packdata's ItemTable satisfies it). */
 export interface LocalNames {
-  get(id: string, meta?: number): { name: string; en?: string; variants?: number } | undefined
+  get(id: string, meta?: number): { name: string; en?: string; variants?: number; unnamed?: true } | undefined
   byEnglishName(id: string, english: string): { name: string; en?: string } | undefined
   /**
    * For things with only an English name and no id (attached pipes, the container something is in): the one in the
@@ -231,7 +234,7 @@ export const holdsCoverItems = (x: { covers?: readonly Cover[] }): boolean => (x
  *   When one id + meta has several variants told apart only by extra data (Tinkers' tools, one per material), the
  *   name in the table belongs to just one of them:
  *   if the server gave a name and it doesn't match the table's, the one at hand is another variant, and the server's
- *   name is used (English but accurate);
+ *   name is used (English but accurate); an entry the table has no name for is passed over the same way;
  * - if there is still no match, or there is no id at all (the body reported only a name: attached pipes, the
  *   container something is in), the English name is matched across the whole table;
  * - failing all that, it is the name the server gave (an untranslated language key doesn't count as a name).
@@ -243,7 +246,7 @@ export function nameOf(x: { id?: unknown; meta?: unknown; name?: unknown }, opts
     if (byName) return gameName(byName, opts.lang)
     if (!opts.block) {
       const exact = localNames.get(x.id, typeof x.meta === 'number' ? x.meta : undefined)
-      if (exact && !(exact.variants && server !== undefined)) return gameName(exact, opts.lang)
+      if (exact && !exact.unnamed && !(exact.variants && server !== undefined)) return gameName(exact, opts.lang)
     }
   }
   if (localNames && server !== undefined) {

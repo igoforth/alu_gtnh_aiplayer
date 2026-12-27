@@ -491,9 +491,9 @@ function setScene(name: string): void {
       const talk = turnOf({ turn: turn + 1000, agent: 'talk' }, 'mock-fast')
       talk.call(1, now - 30_000, 1900, 5210, 96, 4400)
       add({ kind: 'say', who: BOT, agent: 'talk', turn: turn + 1000, step: 1, time: now - 28_000, text: 'Right, I am off to chisel it.' })
-      talk.asks(1, now - 27_800, 'tell_worker', '{"text":"Chisel all the dirt you carry into chiseled dirt (chisel:dirt) with the diamond chisel and put it in the chest at (-519,69,85)."}')
+      talk.asks(1, now - 27_800, 'tell_work_line', '{"text":"Chisel all the dirt you carry into chiseled dirt (chisel:dirt) with the diamond chisel and put it in the chest at (-519,69,85)."}')
       add({ kind: 'relay', agent: 'talk', turn: turn + 1000, step: 1, time: now - 27_750, text: 'Talk line → work line: Chisel all the dirt you carry into chiseled dirt (chisel:dirt) with the diamond chisel and put it in the chest at (-519,69,85).', detail: 'Chisel all the dirt you carry into chiseled dirt (chisel:dirt) with the diamond chisel and put it in the chest at (-519,69,85).\n\n[The owner\'s own words]\n(panel) Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).', relay: { type: 'tell', from: 'talk', to: 'work', quotes: 1 } })
-      talk.gets(1, now - 27_700, 'tell_worker', 'Handed to the working line; it starts now.')
+      talk.gets(1, now - 27_700, 'tell_work_line', 'Handed to the working line; it starts now.')
       add({ kind: 'turn', turn: turn + 1000, agent: 'talk', time: now - 26_000, text: `Turn ${turn + 1000} ended (1 model call, mock API / mock-fast)` })
     } else {
       add({ kind: 'command', who: 'Owner', time: now - 27_000, text: 'Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).' })
@@ -612,7 +612,7 @@ function playTwoLines(): void {
   start('talk', 41, '阿露 says: Alu, move everything the drawers hold fewer than 128 of into this chest in front of me')
   call('talk', 41, 1, 1800, 1, 6120)
   say(41, 1, 'Right, I will move it and tell you when it is done.')
-  tool('talk', 41, 1, 'tell_worker', '{"text":"Move everything the drawer controller at (-511,71,86) manages that there are fewer than 128 of into the chest in front of her. Report how many kinds you moved when done."}', 'Handed to the working line; it starts now.')
+  tool('talk', 41, 1, 'tell_work_line', '{"text":"Move everything the drawer controller at (-511,71,86) manages that there are fewer than 128 of into the chest in front of her. Report how many kinds you moved when done."}', 'Handed to the working line; it starts now.')
   relay('talk', 41, 1, 'tell', 'Move everything the drawer controller at (-511,71,86) manages that there are fewer than 128 of into the chest in front of her. Report how many kinds you moved when done.', { quotes: 1, detail: 'Move everything the drawer controller at (-511,71,86) manages that there are fewer than 128 of into the chest in front of her. Report how many kinds you moved when done.\n\n[The owner\'s own words]\n阿露: Alu, move everything the drawers hold fewer than 128 of into this chest in front of me\n(She stands at (-513,69,93), facing north, pointing at the compressed chest at (-509,69,90))' })
   end('talk', 41, 1)
 
@@ -666,7 +666,7 @@ function playTwoLines(): void {
   start('talk', 46, '阿露 says: Good, make one of those blades then')
   call('talk', 46, 1, 1600, 1, 9100)
   say(46, 1, 'Right, making it now.')
-  tool('talk', 46, 1, 'tell_worker', '{"text":"Make 1 Copter Blades (adventurebackpack:backpackComponent/6): crafting table, you carry the materials."}', 'Handed to the working line; it starts now.')
+  tool('talk', 46, 1, 'tell_work_line', '{"text":"Make 1 Copter Blades (adventurebackpack:backpackComponent/6): crafting table, you carry the materials."}', 'Handed to the working line; it starts now.')
   relay('talk', 46, 1, 'tell', 'Make 1 Copter Blades (adventurebackpack:backpackComponent/6): crafting table, you carry the materials.', { quotes: 1, detail: 'Make 1 Copter Blades (adventurebackpack:backpackComponent/6): crafting table, you carry the materials.\n\n[The owner\'s own words]\n阿露: Good, make one of those blades then' })
   end('talk', 46, 1)
   start('work', 47, 'From the talk line: Make 1 Copter Blades (adventurebackpack:backpackComponent/6): crafting table, you carry the materials.')
@@ -776,7 +776,7 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
     if (/compacting the history|交接记录/.test(system)) return { text: handover(/talk line|对话线/.test(system.slice(0, 80))), delayMs: 2500, usage: { input: 30000, output: 1800 } }
     return { text: 'pong' }
   }
-  const talk = tools.includes('tell_worker')
+  const talk = tools.includes('tell_work_line')
   // (Opening messages of several turns may be merged into one, see below: the last part counts)
   const todo = text.split(TO_HANDLE).at(-1)?.split(BACKGROUND)[0] ?? ''
   // A helper the talk line asked: looks things up step by step, draws a draft and hands back a text (a few
@@ -833,7 +833,7 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
     // "think about …", "design …", "work out …": ask a helper (with the owner's original words in the question)
     if (/^(?:think about|design|work out|想想|设计|算算)/i.test(said)) return { toolCalls: [{ name: 'ask', input: { question: `The owner said on the panel: ${said}\nThe main warehouse is the row of compressed chests south of (-522,69,43). Look things up and work them out properly, and name the draft once it is drawn.` } }], usage }
     if (/look up|how to make|查|怎么做/i.test(said)) return { toolCalls: [{ name: 'find_item', input: { query: 'Steel Ingot' } }], usage }
-    if (/\b(?:flatten|haul|move|store|ask|routine|slow|slowly|make|get|chisel|keep working)\b|y=\d+|平|搬|存|问|例程|慢|做|拿|凿|干/i.test(said)) return { text: 'Right, I will see to it.', toolCalls: [{ name: 'tell_worker', input: { text: said } }], usage }
+    if (/\b(?:flatten|haul|move|store|ask|routine|slow|slowly|make|get|chisel|keep working)\b|y=\d+|平|搬|存|问|例程|慢|做|拿|凿|干/i.test(said)) return { text: 'Right, I will see to it.', toolCalls: [{ name: 'tell_work_line', input: { text: said } }], usage }
     return { text: 'I am here. (I am a mock model and only know the words "flatten", "haul", "ask", "routine", "slow", "stop" and "look up".)', usage }
   }
 

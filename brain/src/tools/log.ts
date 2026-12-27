@@ -4,7 +4,7 @@
 // conversation history; what the owner once said and what was found back then can be looked up here.
 
 import { cutDetail } from '../store/activity-log.ts'
-import { DETAIL_MAX, LOG_KEEP_DAYS } from '../store/activity-log.ts'
+import { LOG_KEEP_DAYS } from '../store/activity-log.ts'
 import type { ActivityEntry, ActivityKind, LogQuery } from '../store/activity-log.ts'
 import { defined } from '../util.ts'
 import { joined } from './parts.ts'
@@ -142,7 +142,7 @@ export const readLog: Tool = {
       const room = Math.max(500, cap - e.text.length - 400)
       const piece = detail.text.slice(offset, offset + room)
       const left = detail.text.length - offset - piece.length
-      const kept = detail.original !== undefined ? ` The log kept only the first ${detail.text.length} of the ${detail.original} chars this had (it cuts a detail at ${DETAIL_MAX}); the rest is not stored anywhere.` : ''
+      const kept = detail.original !== undefined ? ` The log kept only the first ${detail.text.length} of the ${detail.original} chars this had; the rest is not stored anywhere.` : ''
       const range = offset > 0 || left > 0 ? `, chars ${offset}–${offset + piece.length} of ${detail.text.length}` : ` (${detail.text.length} chars)`
       const more = left > 0 ? `\n${left} more chars of this detail: id: ${e.id}, offset: ${offset + piece.length}.` : ''
       return { content: `${headOf(e)} ${e.text}\ndetail${range}:\n${piece}${more}${kept ? `\n${kept.trim()}` : ''}`, data }

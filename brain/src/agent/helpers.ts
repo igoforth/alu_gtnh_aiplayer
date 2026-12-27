@@ -66,7 +66,7 @@ export interface HelpersDeps extends BrainParts {
   /** The model helpers use. When the owner hasn't chosen one for them, the layer above provides the talk line's. */
   model: { llm(): LlmClient | undefined; name(): string | undefined; canSee(): boolean; window(): ModelWindow }
   caches: Caches
-  /** The text worker_status gives (agent/lines.ts). */
+  /** The text work_line_status gives (agent/lines.ts). */
   workerStatus(detail: boolean): Promise<string>
   /** Number for a run_program program (p12): counted on together with the two lines, so none repeats. */
   nextProgramId(): string

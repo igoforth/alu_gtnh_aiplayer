@@ -190,8 +190,8 @@ export function manualStatusLine(manuals: readonly Manual[], inContext: readonly
 }
 
 /** How many saved plans "current state" names, and how much of each name. */
-export const SAVED_PLAN_NAMES = 6
-export const SAVED_PLAN_NAME_CHARS = 40
+export const SAVED_PLAN_NAMES = 4
+export const SAVED_PLAN_NAME_CHARS = 80
 /** How long a turn waits for the plan folder to be read; past that it shows what the last read found. */
 const SAVED_PLANS_WAIT_MS = 300
 
