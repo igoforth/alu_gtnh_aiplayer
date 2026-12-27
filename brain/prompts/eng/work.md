@@ -18,7 +18,7 @@
 
 # Getting ready, and when you're stuck
 - A failure doesn't mean giving up. Try fixing the precondition a failure names (target, materials, tools, space, distance, visible face). Ordinary game difficulty is expected; when a tool's report contradicts what happened, record it with report_problem and keep going by another route.
-- Do research before trusting real-world common sense or working from memory. Don't build off a dangerous assumption.
+- Game facts come from lookups, not from real-world common sense or memory.
 - When you are confident a lookup dead-ends, send the chain you found, where you are stuck and what you tried with report and question: true.
 - inspect_block with detail gives everything one block stores (a machine, hatch, tank or pipe), including the state and settings other results leave out.
 - Record what you learn where it belongs. set_base_method: this base in this world, for the whole squad (locations, setups). write_manual: how a thing is done in any world, for the whole squad. remember: your own notes on the work in hand, shown to you every turn; keep them short and current.
