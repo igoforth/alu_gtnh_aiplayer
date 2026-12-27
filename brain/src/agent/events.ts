@@ -3,7 +3,7 @@
 
 import type { BridgeEvent, Item, PlayerView, TaskInfo } from '../bridge/protocol.ts'
 import { N_, _, t } from '../i18n/agent.ts'
-import { compactJson, dimName, formatItems, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
+import { compactJson, dimName, formatItems, formatPos, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
 import { waypointText } from '../tools/waypoints.ts'
 import { clockText, sameDate, wallTime } from '../time-zone.ts'
 import { firstLine } from '../util.ts'
@@ -36,7 +36,7 @@ export type AgentEvent =
    * seconds: how long this has gone on. killed: what died in it. task: the task that was set aside and starts again.
    */
   | { type: 'threat'; time: number; state: 'fight' | 'evade' | 'cornered' | 'clear'; threats: { kind: string; health?: number; distance?: number }[]; more?: number; kill?: number; die?: number; health: number; seconds?: number; killed?: string[]; task?: string }
-  | { type: 'death'; time: number; cause: string }
+  | { type: 'death'; time: number; cause: string; at?: { x: number; y: number; z: number; dim?: number } }
   /**
    * It picked up stacks that a player had dropped: how someone hands it things. items: what went into its inventory,
    * one entry per kind; moreKinds: how many further kinds the body left out. isBot: another bot dropped them.
@@ -149,6 +149,12 @@ function speakerOf(v: unknown): PlayerView | undefined {
   return view.block !== undefined || view.pos !== undefined ? view : undefined
 }
 
+/** Where a death event says the bot died; a body from before the event carried it says nothing. */
+function diedAt(d: Record<string, unknown>): { x: number; y: number; z: number; dim?: number } | undefined {
+  if (!isPos(d.pos)) return undefined
+  return { x: d.pos.x, y: d.pos.y, z: d.pos.z, ...(typeof d.dim === 'number' ? { dim: d.dim } : {}) }
+}
+
 function isPos(v: unknown): v is { x: number; y: number; z: number } {
   if (v === null || typeof v !== 'object') return false
   const p = v as Record<string, unknown>
@@ -252,7 +258,7 @@ export function fromBridgeEvent(e: BridgeEvent, botName: string, now: number): A
       return { type: 'given', time, from: s(d.from), ...(d.isBot === true ? { isBot: true } : {}), items, ...(typeof d.moreKinds === 'number' && d.moreKinds > 0 ? { moreKinds: d.moreKinds } : {}) }
     }
     case 'bot.death':
-      return mine ? { type: 'death', time, cause: s(d.cause, 'unknown') } : undefined
+      return mine ? { type: 'death', time, cause: s(d.cause, 'unknown'), ...(diedAt(d) ? { at: diedAt(d) } : {}) } : undefined
     case 'player.join':
       return s(d.player).length > 0 && !sameName(d.player, botName) ? { type: 'player_join', time, player: s(d.player), ...(d.isBot === true ? { isBot: true } : {}) } : undefined
     case 'player.leave':
@@ -380,7 +386,9 @@ export function describeEvent(ev: AgentEvent): string {
         : _('You picked up what {{who}} dropped: {{items}}', given)
     }
     case 'death':
-      return _('You died ({{cause}}). What was in your inventory may have dropped where you died.', { cause: ev.cause })
+      return ev.at
+        ? _('You died ({{cause}}) at {{at}} in {{dimension}}. What was in your inventory may have dropped there.', { at: formatPos(ev.at), dimension: dimName(ev.at.dim), cause: ev.cause })
+        : _('You died ({{cause}}). What was in your inventory may have dropped where you died.', { cause: ev.cause })
     case 'spawned':
       return ev.renamed ? _('You came back online under a new name, {{name}} (you were {{was}}); you are the same player', ev.renamed) : _('You came online')
     case 'despawned':

@@ -767,6 +767,9 @@ msgstr "干活线：模型接口故障（{{failed}}：{{error}}），{{pending}}
 msgid "You came online"
 msgstr "你上线了"
 
+msgid "You died ({{cause}}) at {{at}} in {{dimension}}. What was in your inventory may have dropped there."
+msgstr "你死了（{{cause}}），地点是{{dimension}}的 {{at}}。背包里的东西可能掉在了那里。"
+
 msgid "You died ({{cause}}). What was in your inventory may have dropped where you died."
 msgstr "你死了（{{cause}}）。背包里的东西可能掉在了死亡地点。"
 

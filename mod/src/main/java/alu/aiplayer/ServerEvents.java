@@ -228,7 +228,11 @@ public final class ServerEvents {
     public void onDeath(LivingDeathEvent event) {
         Bot bot = botOf(event.entityLiving);
         if (bot == null) return;
-        JsonObject data = J.obj("bot", bot.name, "cause", event.source == null ? "unknown" : event.source.getDamageType());
+        JsonObject data = J.obj(
+            "bot", bot.name,
+            "cause", event.source == null ? "unknown" : event.source.getDamageType(),
+            "dim", event.entityLiving.dimension,
+            "pos", J.pos(event.entityLiving.posX, event.entityLiving.posY, event.entityLiving.posZ));
         bridge.emit("bot.death", data);
     }
 
