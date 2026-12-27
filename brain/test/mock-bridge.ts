@@ -1048,7 +1048,7 @@ export class MockBridge {
     const bot = this.onlineBot(botName)
     bot.health = 0
     this.emit('bot.message', { bot: bot.name, text: `${bot.name} was slain by ${cause}` })
-    this.emit('bot.death', { bot: bot.name, cause })
+    this.emit('bot.death', { bot: bot.name, cause, dim: bot.dim, pos: { ...bot.pos } })
     this.interrupt(bot, 'the bot died')
     this.cancelAll(bot)
     this.later(1500, () => {

@@ -715,6 +715,13 @@ describe("a turn of the agent's decisions", () => {
     assert.match(text, /health 20\/20/)
   })
 
+  it('A death says where it happened when the body reports it', async () => {
+    const h = makeAgent({ timing: { afterDeathDelayMs: 10 } })
+    h.agent.handleBridgeEvent({ event: 'bot.death', time: Date.now(), data: { bot: 'Alu', cause: 'Zombie', dim: -1, pos: { x: 10.5, y: 64, z: -3.2 } } })
+    await h.agent.whenIdle()
+    assert.match(h.llm.lastUserText(0), /You died \(Zombie\) at \(10,64,-4\) in nether \(dim -1\)\. What was in your inventory may have dropped there\./)
+  })
+
   it('The end of the same task delivered twice (overlap when resuming) is dealt with only once', async ({ h }) => {
     const ev = taskEnded('t3', 'done')
     h.agent.handleEvent(ev)

@@ -981,7 +981,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 | `bot.despawned` | `{bot, reason, rejoin?}` | `rejoin:true`：`bot.profile` 重新上线的下线那一半；同一个 tick 里它就又上线了（后面跟着 `bot.spawned`） |
 | `bot.hurt` | `{bot, source, amount, health, taken}` | 每个 bot 最多每 2 秒一次。`amount` 是护甲减免前的伤害，`taken` 是 bot 实际掉的生命值，`health` 是剩下的生命值（2026 年 12 月 26 日之前的身体发的是挨打前的生命值，没有 `taken`） |
 | `bot.threat` | `{bot, state, threats?, more?, weighing?, health, seconds?, killed?, task?}` | 有生物冲着 bot 来，身体正在处理（见“冲着 bot 来的生物”）。`state`：`fight`、`evade`、`cornered`，结束时是 `clear`。状态变化时发，`evade` 持续期间每 20 秒再发一次。`threats`：最多 8 个 `{uuid, kind, health, maxHealth, distance}`，`more` 是另外还有几个；`weighing` 同 `attack` 任务的 `outmatched`；`seconds` 是从它们来算起的秒数；`killed`：这期间死掉的种类；`task`：被搁下的任务的 id。还没在游戏里测过 |
-| `bot.death` | `{bot, cause}` | |
+| `bot.death` | `{bot, cause, dim, pos}` | `dim` 和 `pos` `{x, y, z}`：死亡地点 |
 | `bot.given` | `{bot, from, isBot, items:[ItemStack…], moreKinds?}` | bot 捡起了别的玩家从手上或背包里丢出来的物品（玩家就是这样把东西交给它的）。`from` 是丢的人，`isBot` 表示那是不是另一个 bot；`items` 是进了 bot 背包的东西，每种一项，数量是实际捡到的，最多 24 种（`moreKinds`：另外还有几种）。每个 bot 和每个玩家一条事件，一秒内没有再捡到东西时发出，最迟五秒。玩家死亡掉落的、bot 自己丢的不算。身体只在那个掉落物实体一直加载着的时候知道是谁丢的。还没在游戏里测过 |
 | `player.join` / `player.leave` | `{player, uuid}` | 真人玩家 |
 | `server.stopping` | `{}` | 之后连接会断开 |
