@@ -7,6 +7,9 @@
 //   sethome name   →  Home 'name' set!
 //   home list      →  Alu: 2 / 99: name, name
 //   team join a team that doesn't exist →  Team 'name' not found!
+// GTNH Teams (GTNHLib's /gtnhteam: a shared vending wallet and shared ore finds) is a second team system beside it;
+// the bot may answer an invitation (gtnhteam accept / deny) and read its team (gtnhteam info). Its replies were
+// read from the mod's language file, not measured: "You joined <team>.", "You have no pending team invites."
 //   tell someone online   →  You whisper to name: text
 //   tell someone offline  →  That player cannot be found
 // The teleport of /home <name> is done by the body's home task, not here; when the home doesn't exist that task fails
@@ -32,7 +35,7 @@ export const COMMANDS = {
  * The protocol has no way to read the list in force: this one is only given to the model for reference when a command
  * is denied, with a note that the owner may have changed it.
  */
-export const DEFAULT_ALLOWED_COMMANDS: readonly string[] = ['home', 'sethome', 'delhome', 'homes', 'spawn', 'back', 'tell', 'msg', 'w', 'tpa', 'tpaccept', 'team join', 'chunks claim', 'chunks unclaim', 'chunks load', 'chunks unload', 'chunks info']
+export const DEFAULT_ALLOWED_COMMANDS: readonly string[] = ['home', 'sethome', 'delhome', 'homes', 'spawn', 'back', 'tell', 'msg', 'w', 'tpa', 'tpaccept', 'team join', 'gtnhteam accept', 'gtnhteam deny', 'gtnhteam info', 'chunks claim', 'chunks unclaim', 'chunks load', 'chunks unload', 'chunks info']
 
 /** The longest a command can be (the body's limit is 100 characters including the slash). */
 export const COMMAND_MAX_CHARS = 99
