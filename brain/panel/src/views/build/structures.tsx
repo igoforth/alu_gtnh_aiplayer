@@ -1,7 +1,7 @@
 'use client'
 
 // Multiblock structures: how a multiblock machine is built at each tier (the game's hologram projector), from the
-// packdata's structures.jsonl. Search by name; each tier has its materials and a 3D preview.
+// packdata's structures. Search by name; each tier has its materials and a 3D preview.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LoadError } from '@/components/ui'

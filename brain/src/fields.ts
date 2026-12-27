@@ -107,11 +107,3 @@ export const everyOf =
     const list = listOf(read)(raw)
     return Array.isArray(raw) && list.length === raw.length ? list : undefined
   }
-
-/** Like listOf, but a list with nothing in it counts as absent. */
-export const someOf =
-  <T>(read: (raw: unknown) => T | undefined) =>
-  (raw: unknown): T[] | undefined => {
-    const list = listOf(read)(raw)
-    return list.length > 0 ? list : undefined
-  }

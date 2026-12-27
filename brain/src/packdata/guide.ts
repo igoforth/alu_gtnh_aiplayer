@@ -1,6 +1,6 @@
-// The in-game guide (guide.jsonl, format under "In-game guide" in docs/PACKDATA.md): the GuideNH guide that comes
-// with the modpack, the book players see when pressing G in the game.
-// One page per line, with the text as original Markdown plus GuideNH tags (<ItemLink …/>, <GameScene>…). Three things
+// The in-game guide (guide_pages in data.sqlite): the GuideNH guide that comes with the modpack, the book players
+// see when pressing G in the game.
+// One row per page and language, with the text as original Markdown plus GuideNH tags (<ItemLink …/>, <GameScene>…). Three things
 // are done here:
 //   1. Building the table of contents: when a path in a book exists in two languages it counts as one page, and the
 //      Chinese one is given; pages only in English count as usual.
@@ -12,7 +12,6 @@
 // This layer knows nothing of the tools and doesn't touch the bridge. Names of items and quests come from the other
 // data (bind); where one is missing, the id stays as it is.
 
-import path from 'node:path'
 import { _ } from '../i18n/agent.ts'
 import { currentBotLanguage } from '../i18n/index.ts'
 import type { Language } from '../i18n/index.ts'
@@ -22,9 +21,7 @@ import type { FluidTable } from './fluids.ts'
 import type { ItemTable } from './items.ts'
 import { normalizeQuestId } from './quests.ts'
 import type { QuestBook } from './quests.ts'
-import { fields, listOf, number, someOf, string, text as textOf, withDefault } from '../fields.ts'
-import { isRecord, isWhole, pushTo, stringsOf } from '../util.ts'
-import { readJsonLines } from './load.ts'
+import { pushTo } from '../util.ts'
 
 /**
  * The item a page describes: {id, meta}, {id} (any damage value), or {id, metas: [516, [520, 536]]} (a list of damage
@@ -36,7 +33,7 @@ export interface GuideItemRef {
   metas?: (number | [number, number])[]
 }
 
-/** One line of guide.jsonl. */
+/** One page in one language. */
 export interface GuidePage {
   book: string
   /** zh_cn, en_us. */
@@ -123,33 +120,6 @@ export interface GuideNames {
   items?: ItemTable | undefined
   fluids?: FluidTable | undefined
   quests?: QuestBook | undefined
-}
-
-type MetaRange = NonNullable<GuideItemRef['metas']>[number]
-const metaRange = (m: unknown): MetaRange | undefined =>
-  isWhole(m) ? m : Array.isArray(m) && m.length === 2 && m.every(isWhole) ? (m as [number, number]) : undefined
-
-const readItemRef = fields({ id: withDefault(string, ''), meta: (v) => (isWhole(v) ? v : undefined), metas: someOf(metaRange) })
-
-const readPage = fields({
-  book: withDefault(string, ''),
-  lang: withDefault(string, ''),
-  path: withDefault(string, ''),
-  title: (v) => (typeof v === 'string' ? v.trim() : ''),
-  parent: textOf,
-  position: number,
-  items: listOf((v): GuideItemRef | undefined => (isRecord(v) && typeof v.id === 'string' ? readItemRef(v) : undefined)),
-  quests: stringsOf,
-  categories: stringsOf,
-  author: string,
-  date: string,
-  text: withDefault(string, ''),
-})
-
-export function parseGuidePage(raw: unknown): GuidePage | undefined {
-  if (!isRecord(raw) || ![raw.book, raw.lang, raw.path, raw.text].every((v) => typeof v === 'string')) return undefined
-  const page = readPage(raw)
-  return { ...page, title: page.title || page.path }
 }
 
 /** Whether this item is among those the page describes. Without meta only the id counts. */
@@ -431,12 +401,6 @@ export class GuideBook {
       this.byBook.set(book, ordered)
     }
     for (const list of this.byCategory.values()) list.sort(order)
-  }
-
-  /** Reads guide.jsonl. Returns undefined when the file is missing. */
-  static load(dir: string): { guide: GuideBook; rows: number; bad: number } | undefined {
-    const read = readJsonLines(path.join(dir, 'guide.jsonl'), parseGuidePage)
-    return read && { guide: new GuideBook(read.rows), rows: read.rows.length, bad: read.bad }
   }
 
   /**

@@ -1,16 +1,10 @@
-// Item tooltips (tooltips.jsonl, format in the "Item tooltips" section of docs/PACKDATA.md): the lines players see
-// when hovering over an item in their inventory.
-// One line per item that has a tooltip: {id, meta, tip: […], shift?: […], ctrl?: […]}. tip is with no key held; shift
+// Item tooltips (the tooltips of data.sqlite): the lines players see when hovering over an item in their inventory.
+// One entry per item that has a tooltip: {id, meta, tip: […], shift?: […], ctrl?: […]}. tip is with no key held; shift
 // and ctrl are other versions that **replace** it while that key is held, not appended after it. They are three
 // separate screens and are given to the model separately.
 //
-// When read in, a few lines that are only interface hints and not information about the item are removed (see
-// UI_ONLY_LINES); items with all three screens empty afterwards count as having no tooltip.
-// It goes by id + meta, so it can be used even when it isn't from the same export as the item table.
-
-import path from 'node:path'
-import { isRecord } from '../util.ts'
-import { readJsonLines } from './load.ts'
+// When the table is built, a few lines that are only interface hints and not information about the item are removed
+// (see UI_ONLY_LINES); items with all three screens empty afterwards count as having no tooltip.
 
 export interface ItemTooltip {
   /** The lines below the name with no key held. May be empty (there is text only while a key is held). */
@@ -49,8 +43,8 @@ function cleanLines(raw: unknown): string[] {
 
 const sameLines = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((line, n) => line === b[n])
 
-/** One line of the file: the three screens are cleaned when the table is built. */
-type TooltipFileRow = { id: string; meta: number } & Partial<Record<TooltipHit['screen'], unknown>>
+/** One item's screens as the dataset has them: they are cleaned when the table is built. */
+type TooltipSource = { id: string; meta: number } & Partial<Record<TooltipHit['screen'], unknown>>
 
 export interface TooltipHit {
   id: string
@@ -65,11 +59,11 @@ export interface TooltipHit {
 
 export class TooltipTable {
   private readonly byKey = new Map<string, ItemTooltip>()
-  /** The order in the file (the same as the item table's). */
+  /** The order of the rows given (the same as the item table's). */
   private readonly order: { id: string; meta: number }[] = []
   private haystacks: string[] | undefined
 
-  constructor(rows: Iterable<TooltipFileRow>) {
+  constructor(rows: Iterable<TooltipSource>) {
     for (const row of rows) {
       const tip = cleanLines(row.tip)
       const shift = cleanLines(row.shift)
@@ -82,17 +76,6 @@ export class TooltipTable {
       this.byKey.set(key, tooltip)
       this.order.push({ id: row.id, meta: row.meta })
     }
-  }
-
-  /**
-   * Reads tooltips.jsonl. Returns undefined when the file is missing. rows is the number of recognizable lines in the
-   * file (items with a tooltip before interface hints are removed).
-   */
-  static load(dir: string): { table: TooltipTable; rows: number; bad: number } | undefined {
-    const read = readJsonLines(path.join(dir, 'tooltips.jsonl'), (raw) =>
-      isRecord(raw) && typeof raw.id === 'string' && typeof raw.meta === 'number' ? (raw as unknown as TooltipFileRow) : undefined,
-    )
-    return read && { table: new TooltipTable(read.rows), rows: read.rows.length, bad: read.bad }
   }
 
   /** Number of items with a tooltip (after removing lines that are only interface hints). */
@@ -112,7 +95,7 @@ export class TooltipTable {
 
   /**
    * Finds items by words in their tooltips: every word has to appear in the item's tooltip (all three screens
-   * together, ignoring case). In the order of the file (the same as the item table's).
+   * together, ignoring case). In the order of the item table.
    * Item names aren't considered: ItemTable.search finds by name.
    */
   search(query: string): TooltipHit[] {

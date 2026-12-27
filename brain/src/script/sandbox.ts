@@ -74,10 +74,8 @@ export interface SandboxInput {
   /** The images the program can read, and the directory they are in (one <name>.rgba per image). */
   images: readonly { name: string; width: number; height: number }[]
   imagesDir: string
-  /** The local packdata the program can query: name → file. */
-  data: Readonly<Record<string, string>>
-  /** Optional host-side lazy readers for datasets backed by SQLite rather than flat JSONL files. */
-  remoteData?: Readonly<Record<string, () => string | undefined>>
+  /** The local packdata the program can query: name → what gives it as text when the program asks. */
+  data: Readonly<Record<string, () => string | undefined>>
   program: ProgramLimits
 }
 
@@ -221,25 +219,14 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
   const started = Date.now()
   // The permission model compares real paths
   const imagesDir = realDir(input.imagesDir)
-  const data: Record<string, string> = {}
-  for (const [key, file] of Object.entries(input.data)) {
-    try {
-      data[key] = fs.realpathSync(file)
-    } catch {
-      /* The file is missing: this data counts as absent */
-    }
-  }
-  const remoteData = input.remoteData ?? {}
-  const remoteDataKeys = Object.keys(remoteData).filter((k) => !(k in data))
-  const readable = [...new Set([fs.realpathSync(SCRIPT_DIR), imagesDir, ...Object.values(data)])]
+  const readable = [...new Set([fs.realpathSync(SCRIPT_DIR), imagesDir])]
   const how = sandboxSpawn(readable, limits.heapMb)
   const request = JSON.stringify({
     code: input.code,
     palette: input.palette,
     images: input.images,
     imagesDir,
-    data,
-    remoteDataKeys,
+    data: Object.keys(input.data),
     limits: { ...input.program, timeoutMs: limits.timeoutMs, logChars: limits.logChars, tools: hooks.onCall !== undefined, waits: hooks.onWait !== undefined, store: hooks.onStore !== undefined },
   })
 
@@ -335,7 +322,7 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
       } else if (m.t === 'done') {
         done = m
       } else if (m.t === 'data' && typeof m.key === 'string') {
-        const reader = remoteData[m.key]
+        const reader = input.data[m.key]
         const missing = `the ${m.key} data is not loaded on this brain; data.available() says what is`
         let reply: Answer
         try {

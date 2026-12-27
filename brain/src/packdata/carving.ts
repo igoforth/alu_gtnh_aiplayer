@@ -1,14 +1,11 @@
-// Groups of the chisel (Chisel) (carving.jsonl, format in docs/PACKDATA.md): one group per line, and the chisel turns
-// any block of a group into any other of the same group, one for one, without other materials. The recipe book
+// Groups of the chisel (Chisel) (the carving tables of data.sqlite): the chisel turns any block of a group into any
+// other of the same group, one for one, without other materials. The recipe book
 // doesn't have these (the chisel isn't a recipe), while blueprints often ask for one particular pattern
 // (chisel:nucrete/7).
 // Some groups also accept an ore dictionary name: anything registered under it can be carved into this group too,
 // even if it isn't in the group itself.
 
-import path from 'node:path'
-import { fields, listOf, text, withDefault } from '../fields.ts'
-import { isRecord, isWhole, pushTo } from '../util.ts'
-import { readJsonLines } from './load.ts'
+import { pushTo } from '../util.ts'
 
 export interface CarvingVariant {
   id: string
@@ -32,18 +29,6 @@ export interface CarvingMatch {
   member: boolean
 }
 
-const readGroup = fields({
-  group: withDefault(text, ''),
-  ore: text,
-  variants: listOf((v): CarvingVariant | undefined => (isRecord(v) && text(v.id) ? readVariant(v) : undefined)),
-})
-const readVariant = fields({ id: withDefault(text, ''), meta: (v) => (isWhole(v) ? v : 0), name: text })
-
-function parseGroup(raw: unknown): CarvingGroup | undefined {
-  const group = readGroup(raw)
-  return group.group && group.variants.length > 0 ? group : undefined
-}
-
 const keyOf = (id: string, meta: number): string => `${id}/${meta}`
 
 export class CarvingBook {
@@ -57,12 +42,6 @@ export class CarvingBook {
       for (const key of new Set(g.variants.map((v) => keyOf(v.id, v.meta)))) pushTo(this.byItem, key, g)
       if (g.ore !== undefined) pushTo(this.byOre, g.ore, g)
     }
-  }
-
-  /** Reads carving.jsonl. Returns undefined when the file is missing. */
-  static load(dir: string): { book: CarvingBook; bad: number } | undefined {
-    const read = readJsonLines(path.join(dir, 'carving.jsonl'), parseGroup)
-    return read && read.rows.length > 0 ? { book: new CarvingBook(read.rows), bad: read.bad } : undefined
   }
 
   /** How many kinds of blocks in total (one that is in two groups counts twice). */

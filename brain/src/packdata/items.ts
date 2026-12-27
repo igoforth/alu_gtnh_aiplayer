@@ -1,8 +1,7 @@
-// Local item table: items.jsonl, one item per line (format in docs/PACKDATA.md).
+// Local item table (the items of data.sqlite with their names and ore dictionary names).
 // Gives items their display names (things in the quest book, inventory, chests and recipes all rely on it) and finds
 // items by display name, English name, id or ore dictionary name.
 
-import { fields, number, someOf, text, withDefault } from '../fields.ts'
 import { pushTo } from '../util.ts'
 import { closestNamed } from './fluids.ts'
 import { ANY_META } from './recipes.ts'
@@ -62,7 +61,7 @@ export class ItemTable {
     return this.byKey.size
   }
 
-  /** All items (in the order of the file). */
+  /** All items (in the order of the table: as NEI lists them). */
   all(): readonly PackItemInfo[] {
     return this.list
   }
@@ -178,18 +177,3 @@ export class ItemTable {
     return closestNamed(this.list.filter((item) => item.meta !== ANY_META), query, limit, true)
   }
 }
-
-/** One line of items.jsonl. Returns undefined when it can't be recognized (no id or name). */
-export function parseItem(raw: unknown): PackItemInfo | undefined {
-  const item = readItem(raw)
-  return item.id && item.name ? item : undefined
-}
-
-const readItem = fields({
-  id: withDefault(text, ''),
-  meta: withDefault(number, 0),
-  name: withDefault(text, ''),
-  en: text,
-  ores: someOf(text),
-  variants: (v) => (typeof v === 'number' && v > 0 ? v : undefined),
-})

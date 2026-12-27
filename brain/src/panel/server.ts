@@ -123,11 +123,11 @@ export interface PanelDeps {
   /** Atlas of block textures (textures/ in the local packdata). When absent the 3D preview draws in block colors. */
   textures?: TextureAtlas
   /**
-   * How multiblock machines are built (structures.jsonl in the local packdata). When absent the "Multiblock
+   * How multiblock machines are built (from the local packdata). When absent the "Multiblock
    * structures" section says this data is missing.
    */
   structures?: StructureBook
-  /** The in-game guide (guide.jsonl in the local packdata). When absent /api/guide says this data is missing. */
+  /** The in-game guide (from the local packdata). When absent /api/guide says this data is missing. */
   guide?: GuideBook
   /** Base methods (store/methods.ts), and the local packdata used to check an entry. */
   methods?: MethodAccess
@@ -135,7 +135,7 @@ export interface PanelDeps {
   /** The to-do list (store/todo.ts): the one shared by both lines and the owner. When absent /api/todo says so. */
   todo?: TodoPanelAccess
   /**
-   * Item tooltips (tooltips.jsonl in the local packdata). When absent /api/items/tooltips says this data is missing.
+   * Item tooltips (from the local packdata). When absent /api/items/tooltips says this data is missing.
    */
   tooltips?: TooltipTable
   /**
@@ -1818,10 +1818,9 @@ export class PanelServer {
     const textures = this.deps.textures
     let png: Buffer | undefined
     try {
-      if (textures?.readPng) png = textures.readPng()
-      else if (textures?.file) png = fs.readFileSync(textures.file)
+      png = textures?.readPng()
     } catch {
-      /* The file is gone: treat it as absent */
+      /* The pictures cannot be read: treat the atlas as absent */
     }
     this.send(res, 'image/png', found(png, N_('There are no block textures')), FOR_GOOD)
   }

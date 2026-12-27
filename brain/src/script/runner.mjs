@@ -88,8 +88,7 @@ for (const name of ['binding', '_linkedBinding', 'dlopen', 'getBuiltinModule', '
 // failure) ──
 
 const images = new Map(request.images.map((i) => [i.name, i]))
-const dataFiles = new Map(Object.entries(request.data))
-const remoteDataKeys = new Set(Array.isArray(request.remoteDataKeys) ? request.remoteDataKeys.filter((k) => typeof k === 'string' && !dataFiles.has(k)) : [])
+const dataKeys = new Set(Array.isArray(request.data) ? request.data.filter((k) => typeof k === 'string') : [])
 const bufferedLines = []
 const nextLine = () => (bufferedLines.length > 0 ? bufferedLines.shift() : readLine())
 let logged = 0
@@ -163,9 +162,7 @@ function hostCall(op, arg) {
       return 'V'
     }
     if (op === 'data') {
-      const file = dataFiles.get(arg)
-      if (file) return `V${fs.readFileSync(file, 'utf8')}`
-      if (remoteDataKeys.has(arg)) return ask({ t: 'data', key: arg })
+      if (dataKeys.has(arg)) return ask({ t: 'data', key: arg })
       return `Ethe ${arg} data is not loaded on this brain; data.available() says what is`
     }
     if (op === 'store') {
@@ -198,7 +195,7 @@ const collect = boot(
     limits: request.limits,
     palette: request.palette,
     images: request.images,
-    data: [...dataFiles.keys(), ...remoteDataKeys],
+    data: [...dataKeys],
     finishName,
   }),
 )

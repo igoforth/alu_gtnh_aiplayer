@@ -1,5 +1,4 @@
-// SQLite-backed PackData loader for gtnh-almanac's data.sqlite and images.sqlite (Node >=24 node:sqlite).
-// Keeps the existing flat-file loaders untouched as fallback; loadPackData() auto-selects this when data.sqlite exists.
+// Reads packdata from gtnh-almanac's data.sqlite and images.sqlite (Node >=24 node:sqlite).
 //
 // Design notes:
 // - Opens both DBs strictly read-only, validates PRAGMA application_id (1196707400 = "GTNH") and user_version.
@@ -7,10 +6,10 @@
 //   against the `slots_by_subject` index and a small LRU cache.
 // - Optional M8 (recipe_overclocks, ore_veins, ...) and M9 (zh_CN names, search_cjk) tables/rows are tolerated.
 // - Queries base tables directly (not DESIGN §5.5's slot_view) so slots.nbt and stacks.nbt are preserved.
-// - Uses `recipes.id` as numeric `ref` (preserving existing tools/materials.ts where ref < 0 marks chisel steps) and
-//   exposes stable `recipes.key` on Recipe, RecipeBook.getByKey/refOfKey, and planner LocalRecipeBinding.recipeKey.
-// - Composes item icon sheets and block texture atlas PNGs on demand from images.sqlite using node:zlib (png.ts),
-//   so the browser panel and vision renderer need no protocol or frontend changes.
+// - Uses `recipes.id` as numeric `ref` (in tools/materials.ts a ref < 0 marks a chisel step) and exposes stable
+//   `recipes.key` on Recipe, RecipeBook.getByKey/refOfKey, and planner LocalRecipeBinding.recipeKey.
+// - Composes item icon sheets and the block texture atlas as PNGs on demand from images.sqlite using node:zlib
+//   (png.ts): the panel and the vision renderer are handed whole sheets.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -371,7 +370,7 @@ function loadSqliteStructures(db: DatabaseSync, names: NamesMap): { book: Struct
   }
   if (count === 0) return undefined
   for (const m of byKey.values()) m.rows.sort((a, b) => (a.tiers[0] ?? 0) - (b.tiers[0] ?? 0))
-  return { book: StructureBook.fromMachines([...byKey.values()]), rows: count }
+  return { book: new StructureBook([...byKey.values()]), rows: count }
 }
 
 type Triple = [number, number, number]
@@ -663,7 +662,6 @@ class SqliteRecipeBook extends RecipeBook {
   readonly handlers: readonly RecipeHandler[]
   readonly size: number
   readonly fake: number
-  override readonly isSqlite = true
 
   private readonly db: DatabaseSync
   private readonly dbFile: string
@@ -774,7 +772,7 @@ class SqliteRecipeBook extends RecipeBook {
     return this.cachedCounts
   }
 
-  override datasetInfo(): Record<string, string> {
+  datasetInfo(): Record<string, string> {
     return { ...this.dataset }
   }
 
@@ -1129,7 +1127,6 @@ function loadSqliteTextures(dataDb: DatabaseSync, imagesDb: DatabaseSync): Textu
   const rows = Math.ceil(selected.length / columns)
   let cachedPng: Buffer | undefined
   return {
-    file: '',
     tile: BLOCK_TILE_SIZE,
     columns,
     rows,
@@ -1169,11 +1166,10 @@ function createSqliteIcons(dir: string, imagesDb: DatabaseSync, ownsDb: boolean)
   const dbFile = path.join(dir, 'images.sqlite')
   let closed = false
   return {
-    dir,
     cell: ICON_SHEET_CELL,
     columns: ICON_SHEET_COLUMNS,
     rows: ICON_SHEET_ROWS,
-    files: Array.from({ length: sheetCount }, (_, n) => path.join(dir, `images.sqlite#sheet-${n}.png`)),
+    sheets: sheetCount,
     count: hashes.length,
     version: `${imagesVersion(imagesDb, hashes.length)}-s1`,
     loadedMtimeMs: fs.statSync(dbFile, { throwIfNoEntry: false })?.mtimeMs,
@@ -1196,9 +1192,9 @@ function createSqliteIcons(dir: string, imagesDb: DatabaseSync, ownsDb: boolean)
   }
 }
 
-const iconsLoaded = (icons: ItemIcons): string => `Item icons (SQLite): ${counted(icons.count, 'icon')} (${icons.cell} px, ${counted(icons.files.length, 'virtual sheet')}).`
+const iconsLoaded = (icons: ItemIcons): string => `Item icons (SQLite): ${counted(icons.count, 'icon')} (${icons.cell} px, ${counted(icons.sheets, 'virtual sheet')}).`
 
-/** Open images.sqlite directly for callers like PanelLive that invoke loadItemIcons(dir). */
+/** Opens images.sqlite by itself for its item icons (loadItemIcons). */
 export function loadSqliteIconsFromDir(dir: string, log: (message: string) => void = () => {}): ItemIcons | undefined {
   const file = path.join(dir, 'images.sqlite')
   let db: DatabaseSync
@@ -1214,10 +1210,10 @@ export function loadSqliteIconsFromDir(dir: string, log: (message: string) => vo
   return icons
 }
 
-/** Load PackData from gtnh-almanac's data.sqlite (+ optional images.sqlite). Never throws. */
+/** Reads the packdata from data.sqlite, and from images.sqlite when it is there. Never throws. */
 export function loadPackDataSqlite(dir: string, log: (message: string) => void = () => {}): PackData {
   const dataFile = path.join(dir, 'data.sqlite')
-  const data: PackData = { dir, source: 'sqlite' }
+  const data: PackData = { dir }
   const started = performance.now()
   let dataDb: DatabaseSync
   let imagesDb: DatabaseSync | undefined
