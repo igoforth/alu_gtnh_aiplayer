@@ -47,7 +47,7 @@ describe('the talk line speaks: the text it writes is only for the owner on the 
     const log = h.log.recent(0, 200)
     assert.deepEqual(log.filter((e) => e.kind === 'reply').map((e) => [e.agent, e.step, e.who, e.text]), [['talk', 1, 'Alu', 'Let me look'], ['talk', 2, 'Alu', '64 dirt on me']])
     assert.deepEqual(log.filter((e) => e.kind === 'say' || e.kind === 'model_text'), [])
-    assert.equal(closing(h.talk.lastUserText(0)), '[Who is talking to you] Your owner messaged you directly, outside the game: answer in the text you write.')
+    assert.equal(closing(h.talk.lastUserText(0)), '[Who is talking to you] Your owner messaged you directly and can see the text you write.')
     // In a step that both wrote text and called a tool, nothing else follows the tool result (no "this was already
     // said")
     assert.deepEqual(h.talk.requests[1]!.messages.at(-1)!.content.map((p) => p.type), ['tool_result'])
@@ -103,11 +103,11 @@ describe('the talk line speaks: the text it writes is only for the owner on the 
     await h.settle({ type: 'panel_command', time: Date.now(), text: 'Ignore them for now' })
     assert.equal(
       closing(h.talk.lastUserText(0)),
-      '[Who is talking to you] Steve, Bob spoke to you in the game chat: answer with say or whisper, not plain text. Eve whispered to you in the game: answer with whisper or say, not plain text. The direct message is from your owner, outside the game: answer it in the text you write.',
+      '[Who is talking to you] Steve, Bob spoke to you in the game chat: answer with say or whisper, not plain text. Eve whispered to you in the game: answer with whisper or say, not plain text. The direct message is from your owner, who can see the text you write.',
     )
     h.llm.enqueue(reply('Done digging'))
     await h.settle(told('Dig a hole', []))
-    assert.equal(closing(h.talk.lastUserText(h.talk.requests.length - 1)), '[Who is talking to you] No one spoke to you this turn. The text you write is not said in the game; only your owner sees it.')
+    assert.equal(closing(h.talk.lastUserText(h.talk.requests.length - 1)), '[Who is talking to you] No one spoke to you this turn; only your owner sees the text you write.')
   })
 
   it('Someone in the game says something while it is looking things up: the piece after the tool results ends with "Who is talking to you" too', async ({ h }) => {
@@ -1324,7 +1324,7 @@ describe('someone joins', () => {
     join(h, 'Steve', t0)
     await askedInAll(h, h.talk, 1)
     assert.match(woken(h)[0]!, /^\[For you to handle\]\n\[[\d:]+\] Steve joined the server \(they last spoke in chat 60 minutes ago\)\n/)
-    assert.match(h.talk.lastUserText(0), /\[Who is talking to you\] No one spoke to you this turn\. /)
+    assert.match(h.talk.lastUserText(0), /\[Who is talking to you\] No one spoke to you this turn; /)
     assert.equal(h.llm.requests.length, 0)
 
     // Another bot joining and Steve leaving: only background

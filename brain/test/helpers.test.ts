@@ -111,7 +111,7 @@ describe('helpers: the talk line asks', () => {
     assert.match(seen, /\[For you to handle\]\n\[[\d:]+\] Helper h1, which you sent out, finished thinking \(2 steps, \d+ seconds?\)\.\n/)
     assert.ok(seen.includes(`  What you gave it (as you wrote it then): ${TASK}\n`))
     assert.ok(seen.includes(`  What it handed back (verbatim; only you can see it):\n${answer}\n`))
-    assert.match(seen, /\[Who is talking to you\] No one spoke to you this turn\. /)
+    assert.match(seen, /\[Who is talking to you\] No one spoke to you this turn; /)
     await h.agent.whenIdle()
     assert.deepEqual([h.helperStore.get('h1')!.asked, h.helperStore.get('h1')!.status, h.llm.requests.length, h.talk.requests.length], [true, 'done', 0, 4])
   })

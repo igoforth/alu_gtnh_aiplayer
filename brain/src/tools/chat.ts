@@ -149,7 +149,7 @@ function listenNote(ctx: ToolContext, players: readonly string[]): string {
  */
 export const say: Tool = {
   name: 'say',
-  description: `Say something in public chat: everyone on the server sees it, under your name. A chat line holds at most ${SAY_LINE_CHARS} characters: longer text goes out as several lines, about one a second, at most ${SAY_MAX_CHARS} characters at a time. Markdown marks are removed.`,
+  description: `Say something in public chat: everyone on the server sees it. A chat line holds at most ${SAY_LINE_CHARS} characters: longer text goes out as several lines, about one a second, at most ${SAY_MAX_CHARS} characters at a time. Markdown marks are removed.`,
   inputSchema: obj({ text: must(str('What to say.')), listen: arr(SAY_LISTEN, str('Exact player name.'), { max: LISTEN_MAX_PLAYERS }) }),
   async run(ctx, input: { text: string; listen?: string[] }) {
     const own = withoutOwnName(input.text, ctx.botName)
@@ -177,7 +177,7 @@ export const say: Tool = {
 
 export const whisper: Tool = {
   name: 'whisper',
-  description: `Send a private message to one player (only they see it, under your name). At most ${WHISPER_MAX_CHARS} characters.`,
+  description: `Send a private message to one player (only they see it). At most ${WHISPER_MAX_CHARS} characters.`,
   inputSchema: obj({ player: must(str('Exact player name.')), message: must(str('What to tell them.')), listen: bool(WHISPER_LISTEN) }),
   async run(ctx, input: { player: string; message: string; listen?: boolean }) {
     if (!PLAYER_NAME_RE.test(input.player)) return fail(`"${input.player}" is not a valid player name`)

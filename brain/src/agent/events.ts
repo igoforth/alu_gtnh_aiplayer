@@ -400,7 +400,7 @@ export function describeEvent(ev: AgentEvent): string {
     case 'server_stopping':
       return _('The server is shutting down')
     case 'panel_command':
-      return _('Your owner writes to you directly, outside the game: {{text}}', { text: ev.text })
+      return _('Your owner says to you directly: {{text}}', { text: ev.text })
     case 'reminder':
       return _('A reminder you set for yourself is due: {{note}}', { note: ev.note })
     case 'watcher':

@@ -971,7 +971,7 @@ msgid "No exit status was recorded either."
 msgstr ""
 
 #: src/agent/context.ts:118
-msgid "No one spoke to you this turn. The text you write is not said in the game; only your owner sees it."
+msgid "No one spoke to you this turn; only your owner sees the text you write."
 msgstr ""
 
 #: src/agent/prompt.ts:238
@@ -1483,7 +1483,7 @@ msgid "The context went from about {{before}} to about {{after}} tokens"
 msgstr ""
 
 #: src/agent/context.ts:117
-msgid "The direct message is from your owner, outside the game: answer it in the text you write."
+msgid "The direct message is from your owner, who can see the text you write."
 msgstr ""
 
 #: src/agent/agent.ts:2184
@@ -2222,12 +2222,12 @@ msgid "Your job in the squad: {{job}}"
 msgstr ""
 
 #: src/agent/context.ts:117
-msgid "Your owner messaged you directly, outside the game: answer in the text you write."
+msgid "Your owner messaged you directly and can see the text you write."
 msgstr ""
 
 #. Keep the placeholders: {{text}}
 #: src/agent/events.ts:403
-msgid "Your owner writes to you directly, outside the game: {{text}}"
+msgid "Your owner says to you directly: {{text}}"
 msgstr ""
 
 #. Keep the placeholders: {{routine}}
