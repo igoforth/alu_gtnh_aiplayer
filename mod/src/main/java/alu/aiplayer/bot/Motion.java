@@ -1,5 +1,6 @@
 package alu.aiplayer.bot;
 
+import net.minecraft.block.material.Material;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.potion.Potion;
 import net.minecraft.util.AxisAlignedBB;
@@ -21,6 +22,8 @@ public final class Motion {
     private double dirX;
     private double dirZ;
     public boolean jump;
+    /** Stay under: without this the bot keeps itself up in a liquid, as a player does who holds jump there. */
+    public boolean sink;
     public boolean sneak;
     /** Run instead of walk this tick. Only whoever knows the way ahead is clear and straight should ask. */
     public boolean sprint;
@@ -65,6 +68,7 @@ public final class Motion {
     public void clear() {
         moving = false;
         jump = false;
+        sink = false;
         sneak = false;
         sprint = false;
         looking = false;
@@ -103,7 +107,7 @@ public final class Motion {
         }
         p.moveForward = forward;
         p.moveStrafing = strafe;
-        p.setJumping(jump);
+        p.setJumping(jump || !sink && sinking(p));
         // The flight a player may start by itself (creative mode, and whatever grants it in survival) is steered by
         // the client: the game then moves the body by this speed and lets it hover.
         if (p.capabilities.isFlying) {
@@ -121,6 +125,15 @@ public final class Motion {
             && !p.capabilities.isFlying
             && canSprint(p);
         if (p.isSprinting() != run) p.setSprinting(run);
+    }
+
+    /**
+     * In a liquid with nothing to stand on, or standing with the head under: where a body left alone goes down or
+     * runs out of air.
+     */
+    private static boolean sinking(EntityPlayerMP p) {
+        if (p.capabilities.isFlying || !(p.isInWater() || p.handleLavaMovement())) return false;
+        return !p.onGround || p.isInsideOfMaterial(Material.water) || p.isInsideOfMaterial(Material.lava);
     }
 
     /** Snaps the view to a point immediately, for actions whose result depends on where the player looks. */
