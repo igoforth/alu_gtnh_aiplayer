@@ -1792,7 +1792,7 @@ describe('sending server commands (run_command)', () => {
       throw new BridgeError('denied', `command is not on the bot allow list: ${String(p.command)}`)
     }
     assert.equal(await fails(s.run('run_command', { command: 'team leave' })), 'The game server refused "/team leave": it is not on its allow list. Asking again gives the same answer. ' +
-        "The list is in the mod's config (allowedCommands) and cannot be read from here; unless your owner changed it, it holds: home, sethome, delhome, homes, spawn, back, tell, msg, w, tpa, tpaccept, team join, chunks claim, chunks unclaim, chunks load, chunks unload, chunks info. A human can run the command, or your owner can add it to the list.")
+        "The list is in the mod's config (allowedCommands) and cannot be read from here; unless your owner changed it, it holds: home, sethome, delhome, homes, spawn, back, tell, msg, w, tpa, tpaccept, team join, gtnhteam accept, gtnhteam deny, gtnhteam info, chunks claim, chunks unclaim, chunks load, chunks unload, chunks info. A human can run the command, or your owner can add it to the list.")
   })
 
   it("Commands that are empty, contain line breaks or are too long aren't sent", async ({ s }) => {

@@ -35,6 +35,12 @@ import alu.aiplayer.util.Names;
  * whose screen it has open, so that is checked here. The machine works a request off on a later tick and answers the
  * same whether the trade went through or not: what came of it shows in the wallet, in the output slots and in the
  * count of trades made, which {@code lastBuy} reads.
+ * <p>
+ * Two more things only the client does. The machine serves one player at a time and is told that the player is done
+ * by a message the client sends when its screen goes (TradeMainPanel.dispose, NetResetVMUser): without it the machine
+ * answers everyone else "Someone is using the vending machine" until the server restarts. And what the machine gives
+ * out, goods bought and coins ejected alike, lies in its output grid until the player takes it: while the bot has the
+ * screen open each stack is taken as it lands, a shift-click on it, and {@code collect} does the same at once.
  */
 final class VendingMachineClient implements ModClient {
 
@@ -72,6 +78,12 @@ final class VendingMachineClient implements ModClient {
         .getMethod("onServer", NBTTagCompound.class, EntityPlayerMP.class);
     private final Object groupIdField = Enum.valueOf(idKinds(), "TRADEGROUP");
     private final Method writeId = groupIdField.getClass().getMethod("writeId", UUID.class, NBTTagCompound.class);
+    private final Method done = Class.forName(P + "network.handlers.NetResetVMUser")
+        .getMethod("onServer", NBTTagCompound.class, EntityPlayerMP.class);
+    private final Method release = machine.getMethod("resetCurrentUser", EntityPlayer.class);
+    private final Field outputs = machine.getField("outputItems");
+    /** Per bot: the screen it had open at the last tick, and the vending machine that screen is of (null for any other). */
+    private final Map<UUID, Object[]> open = new java.util.HashMap<>();
 
     VendingMachineClient() throws ReflectiveOperationException {}
 
@@ -119,6 +131,70 @@ final class VendingMachineClient implements ModClient {
         } catch (ReflectiveOperationException | RuntimeException e) {
             return null;
         }
+    }
+
+    /**
+     * Tells the machine its player is done once the bot's screen of it is gone, however it went: what the client's
+     * screen sends when it is disposed of.
+     */
+    @Override
+    public void tick(Bot bot, EntityPlayerMP p) throws ReflectiveOperationException {
+        Container c = p.openContainer;
+        Object[] was = open.get(bot.uuid);
+        if (was != null && was[0] == c) {
+            // While its screen is open, what the machine gives out is taken as it lands, as a player standing at it
+            // keeps shift-clicking the grid. What does not fit stays there.
+            if (was[1] != null && bot.ticksOnline() % TAKE_EVERY == 0) take(p, c, was[1]);
+            return;
+        }
+        Object now = c == null || c == p.inventoryContainer ? null : machineOf(c);
+        // Opened again at once: the machine still has its player.
+        if (was != null && was[1] != null && was[1] != now) leave(p, was[1]);
+        if (c == null || c == p.inventoryContainer) open.remove(bot.uuid);
+        else open.put(bot.uuid, new Object[] { c, now });
+    }
+
+    private static final int TAKE_EVERY = 5;
+
+    /** A shift-click on each stack in the output grid. Returns how many stacks were there. */
+    private int take(EntityPlayerMP p, Container c, Object mte) throws ReflectiveOperationException {
+        List<net.minecraft.inventory.Slot> stacks = waiting(c, mte);
+        for (net.minecraft.inventory.Slot s : stacks) c.slotClick(s.slotNumber, 0, 1, p);
+        if (!stacks.isEmpty()) c.detectAndSendChanges();
+        return stacks.size();
+    }
+
+    private void leave(EntityPlayerMP p, Object mte) throws ReflectiveOperationException {
+        Object te = machine.getMethod("getBaseMetaTileEntity").invoke(mte);
+        if (!(te instanceof TileEntity) || ((TileEntity) te).getWorldObj() == null) {
+            release.invoke(mte, p);
+            return;
+        }
+        TileEntity tile = (TileEntity) te;
+        NBTTagCompound tag = new NBTTagCompound();
+        tag.setInteger("dim", tile.getWorldObj().provider.dimensionId);
+        tag.setInteger("x", tile.xCoord);
+        tag.setInteger("y", tile.yCoord);
+        tag.setInteger("z", tile.zCoord);
+        done.invoke(null, tag, p);
+        // The message finds the machine by its place; one that is no longer there is told directly.
+        release.invoke(mte, p);
+    }
+
+    /** The slots of the machine's output grid that hold something. */
+    private List<net.minecraft.inventory.Slot> waiting(Container c, Object mte) throws ReflectiveOperationException {
+        Object grid = outputs.get(mte);
+        List<net.minecraft.inventory.Slot> out = new ArrayList<>();
+        for (Object o : c.inventorySlots) {
+            net.minecraft.inventory.Slot s = (net.minecraft.inventory.Slot) o;
+            if (!s.getHasStack()) continue;
+            try {
+                if (s.getClass().getMethod("getItemHandler").invoke(s) == grid) out.add(s);
+            } catch (NoSuchMethodException e) {
+                // A slot of another kind: not one of the grid's.
+            }
+        }
+        return out;
     }
 
     /** The wallet the screen is set to pay from. */
@@ -208,13 +284,18 @@ final class VendingMachineClient implements ModClient {
         if (matching > SHOWN) list.addProperty("more", matching - SHOWN);
         out.add(list);
         out.add(J.obj("key", "buy", "kind", "button", "label", "ask the machine for the chosen trade once; lastBuy says what came of it"));
+        int stacks = waiting(c, mte).size();
+        out.add(J.obj(
+            "key", "collect", "kind", "button",
+            "label", "take what is in the machine's output grid into your inventory now (" + stacks
+                + " stack(s) there). Goods bought and coins ejected land there a stack every half second and are taken by themselves while this screen is open; what stays did not fit"));
         if (t.boughtLine != null) {
             UUID id = (UUID) playerId.invoke(names, p);
             boolean through = made.getInt(history.invoke(trades, id, t.boughtGroup)) > t.madeBefore;
             out.add(J.obj(
                 "key", "lastBuy", "kind", "text", "readOnly", true,
                 "value", (through ? "went through: " : "not through (the machine works a request off a tick or two later; if it stays so, it was refused): ") + t.boughtLine
-                    + (through ? "; the goods drop into the machine's output slots" : "")));
+                    + (through ? "; the goods land in your inventory by themselves, a stack every half second, while this screen stays open" : "")));
         }
     }
 
@@ -247,10 +328,14 @@ final class VendingMachineClient implements ModClient {
     @Override
     public boolean pressControl(Bot bot, Container c, String key) {
         Object mte = machineOf(c);
-        if (mte == null || !key.equals("buy")) return false;
+        if (mte == null || !(key.equals("buy") || key.equals("collect"))) return false;
         EntityPlayerMP p = bot.player();
         Picked t = picked(c);
         try {
+            if (key.equals("collect")) {
+                take(p, c, mte);
+                return true;
+            }
             if (!(Boolean) active.invoke(mte)) throw new RpcException("invalid", "the vending machine is not running (its structure is incomplete or it is switched off); nothing was asked for");
             if (user.invoke(mte) != p) throw new RpcException("invalid", "another player is using this vending machine; nothing was asked for");
             Object mode = wallet(c);
