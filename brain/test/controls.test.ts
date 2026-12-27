@@ -13,10 +13,13 @@ import { describe, it as base } from 'vitest'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { useLocalNames } from '../src/tools/format.ts'
+import { runTool } from '../src/tools/index.ts'
+import type { Tool } from '../src/tools/index.ts'
+import { obj } from '../src/tools/schema.ts'
 import { lineCalls, makeAgent, modelCalls, reply, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { openPackData, tmpDir, waitFor } from './helpers.ts'
-import { fails, hears, ok, without, writePackdata } from './tool-harness.ts'
+import { fails, hears, ok, toolContext, without, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('h', () => setup())
 
@@ -218,7 +221,7 @@ describe('controls on a screen besides the slots', () => {
     assert.deepEqual(h.state, { autoOutput: false, coverOpen: false, mode: 'NONE', limit: 0, label: '' })
   })
 
-  it('The programmed circuit setting (what happened to the owner: after process with leave went away the assembler kept circuit 1, and nothing could set it back): listed as a circuit control with its current number; setting 0 means no circuit, and the body gets 0', async ({ h }) => {
+  it('The programmed circuit setting (what happened to the owner: after a batch was put in and left the assembler kept circuit 1, and nothing could set it back): listed as a circuit control with its current number; setting 0 means no circuit, and the body gets 0', async ({ h }) => {
     let circuit = 1
     const assembler = () => ({
       open: true,
@@ -521,5 +524,103 @@ describe('processing with a fluid as the product', () => {
     h.llm.enqueue(reply(''))
     await hears(h, taskEnded('t1', 'done', { type: 'process', result: { put: 2, outputs: [{ id: GT, meta: 32322, name: 'Mold (Ring)', count: 1 }], freeSlots: 34 } }))
     assert.match(h.llm.lastUserText(before), /Task t1 \(process\) finished\. Result: put 2 item\(s\) into the machine; net inventory gain: 1× gregtech:gt\.metaitem\.01\/32322 "Mold \(Ring\)"; freeSlots 34$/m)
+  })
+})
+
+describe('a screen opened for one action, and a screen left open', () => {
+  const COAL = { id: 'minecraft:coal', meta: 0, count: 8, name: 'Coal' }
+  const methods = (h: AgentHarness, from: number): string[] => h.game.calls.slice(from).map((c) => c.method).filter((m) => m.startsWith('screen.'))
+
+  it('use_control with "at": one call opens that block\'s screen with the click open_screen makes, works the control, closes the screen and says so; the screen shown is the one after the action', async ({ h }) => {
+    h.game.handlers['screen.close'] = () => ({ open: false })
+    const from = h.game.calls.length
+    const lines = (await ok(modelCalls(h, 'use_control', { at: EXTRACTOR, side: 'west', sneak: true, key: 'fluidAutoOutput', panel: PANEL }))).split('\n')
+    assert.deepEqual(methods(h, from), ['screen.open', 'screen.press', 'screen.close'])
+    assert.deepEqual(h.game.callsOf('screen.open').at(-1), { bot: 'Alu', ...EXTRACTOR, side: 'west', sneak: true })
+    assert.equal(lines[0], 'Screen "Basic Fluid Extractor" is open (38 slots in all).')
+    assert.ok(lines.includes('- fluidAutoOutput:0 [switch]: on'))
+    assert.equal(lines.at(-1), 'The screen was closed again.')
+    assert.equal(h.state.autoOutput, true)
+    // Set with a value, the same way
+    await ok(modelCalls(h, 'use_control', { at: EXTRACTOR, key: 'limit', value: 16 }), /\n- limit:0 \[number\]: 16\n/, /\nThe screen was closed again\.$/)
+    assert.deepEqual(h.game.callsOf('screen.set').at(-1), { bot: 'Alu', key: 'limit', value: 16 })
+    // Without "at" nothing is opened or closed: the action is on the screen that is open
+    const before = h.game.calls.length
+    await ok(modelCalls(h, 'use_control', { key: 'limit', value: 8 }))
+    assert.deepEqual(methods(h, before), ['screen.set'])
+  })
+
+  it('use_control with "at" while another screen is open: the body closes that one for the new one, and the result says which was closed and where the cursor\'s item went', async ({ h }) => {
+    h.game.handlers['screen.open'] = () => ({ ...screen(h.state), closedScreen: { screen: 'ContainerChest', cursor: { ...COAL, dropped: 3 } } })
+    h.game.handlers['screen.close'] = () => ({ open: false })
+    const lines = (await ok(modelCalls(h, 'use_control', { at: EXTRACTOR, key: 'cover_panel_west' }))).split('\n')
+    assert.equal(lines[0], 'The screen you had open (ContainerChest) was closed first; of 8× minecraft:coal "Coal" on your cursor, 3 did not fit in your inventory and were dropped at your feet.')
+    assert.equal(lines[1], 'Screen "Basic Fluid Extractor" is open (47 slots in all).')
+    assert.equal(lines.at(-1), 'The screen was closed again.')
+  })
+
+  it('use_control with "at" that cannot be done: when no screen opens the answer is open_screen\'s and nothing is pressed; when the control refuses, the refusal comes with the screen that opened, and the screen is closed all the same', async ({ h }) => {
+    h.game.handlers['screen.close'] = () => ({ open: false })
+    h.game.refuse('screen.open', 'out_of_reach', 'the block is out of reach; go next to it first')
+    assert.equal(await fails(modelCalls(h, 'use_control', { at: EXTRACTOR, key: 'limit', value: 1 })), 'That block is out of reach (the block is out of reach; go next to it first). Walk next to it first (go_to), then open it.')
+    assert.equal(h.game.callsOf('screen.set').length, 0)
+    h.game.handlers['screen.open'] = () => screen(h.state)
+    const from = h.game.calls.length
+    const refused = (await fails(modelCalls(h, 'use_control', { at: EXTRACTOR, key: 'autoOutput' }))).split('\n')
+    assert.deepEqual(methods(h, from), ['screen.open', 'screen.press', 'screen.close'])
+    assert.equal(refused[0], 'Not done: the screen has no control "autoOutput"; screen.look lists them. open_screen without arguments lists the controls of the open screen with their kinds and values.')
+    assert.deepEqual(refused.slice(1, 3), ['The screen that opened:', 'Screen "Basic Fluid Extractor" is open (38 slots in all).'])
+    assert.ok(refused.includes('- fluidAutoOutput:0 [switch]: off'))
+    assert.equal(refused.at(-1), 'The screen was closed again.')
+    // How to click is said of a block: without "at" there is none
+    assert.equal(await fails(modelCalls(h, 'use_control', { key: 'limit', value: 1, side: 'west' })), '"side", "hit" and "sneak" say how to click a block: give the block as "at".')
+    assert.equal(await fails(modelCalls(h, 'click_slot', { slot: 0, sneak: true })), '"side", "hit" and "sneak" say how to click a block: give the block as "at".')
+  })
+
+  it('click_slot with "at": opens, clicks and closes in one call; what the click left on the cursor goes back into the inventory as the screen closes, and the result says so', async ({ h }) => {
+    h.game.handlers['screen.click'] = () => ({ ...screen(h.state), cursor: COAL })
+    h.game.handlers['screen.close'] = () => ({ open: false, cursor: COAL })
+    const from = h.game.calls.length
+    const lines = (await ok(modelCalls(h, 'click_slot', { at: EXTRACTOR, slot: 0, shift: true }))).split('\n')
+    assert.deepEqual(methods(h, from), ['screen.open', 'screen.click', 'screen.close'])
+    assert.deepEqual(h.game.callsOf('screen.click').at(-1), { bot: 'Alu', slot: 0, shift: true })
+    assert.equal(lines.at(-1), 'The screen was closed again; 8× minecraft:coal "Coal" on your cursor went back into your inventory.')
+  })
+
+  it('A screen left open when a task starts: the body closes it first, and the answer to starting the task says which screen that was and where the cursor\'s item went; a queued task, which closes it when its turn comes, says so with its outcome', async ({ h }) => {
+    const closedScreen = { screen: 'Basic Fluid Extractor', cursor: COAL, atRequest: true }
+    const said = 'The screen you had open (Basic Fluid Extractor) was closed first; 8× minecraft:coal "Coal" on your cursor went back into your inventory.'
+    const start = h.game.handlers['task.start']!
+    h.game.handlers['task.start'] = (p) => {
+      const answer = start(p) as { task: Record<string, unknown> }
+      return { ...answer, task: { ...answer.task, closedScreen } }
+    }
+    const started = await ok(modelCalls(h, 'go_to', { x: 1, y: 64, z: 1 }))
+    assert.equal(started, `${said}\nTask t1 (goto) started. Its outcome comes to you by itself when it ends.`)
+    const before = h.llm.requests.length
+    h.llm.enqueue(reply(''))
+    await hears(h, taskEnded('t1', 'done', { type: 'goto', closedScreen, result: { block: { x: 1, y: 64, z: 1 } } }))
+    assert.equal(h.llm.lastUserText(before).includes('was closed first'), false)
+    const later = h.llm.requests.length
+    h.llm.enqueue(reply(''))
+    await hears(h, taskEnded('t2', 'done', { type: 'goto', closedScreen: { screen: 'Basic Fluid Extractor', cursor: COAL }, result: { block: { x: 1, y: 64, z: 1 } } }))
+    assert.match(h.llm.lastUserText(later), new RegExp(`Task t2 \\(goto\\) finished\\.[^\\n]*\\n${said.replace(/[()]/g, '\\$&')}$`, 'm'))
+  })
+
+  it('Whatever the tool: when an answer of the body says it closed a screen for what the tool did (the quest book pressed), the tool\'s result starts with that', async ({ h }) => {
+    h.game.handlers['quest.claim'] = () => ({ closedScreen: { screen: 'ContainerChest' } })
+    const claims: Tool = { name: 'claims', description: 'Presses claim.', inputSchema: obj({}), run: async (ctx) => { await ctx.bridge.questClaim(ctx.botName, '12'); return 'Claimed.' } }
+    const ctx = toolContext(h.game, tmpDir().dir)
+    assert.deepEqual(await runTool([claims], ctx, 'claims', {}), { content: 'The screen you had open (ContainerChest) was closed first.\nClaimed.' })
+    h.game.handlers['quest.claim'] = () => ({})
+    assert.deepEqual(await runTool([claims], ctx, 'claims', {}), { content: 'Claimed.' })
+  })
+
+  it('open_screen while another screen is open says which one was closed for it; close_screen says where the cursor\'s item went', async ({ h }) => {
+    h.game.handlers['screen.open'] = () => ({ ...screen(h.state), closedScreen: { screen: 'BookEditor', book: { written: true, pages: 2 } } })
+    const opened = (await ok(modelCalls(h, 'open_screen', { at: EXTRACTOR }))).split('\n')
+    assert.deepEqual(opened.slice(0, 2), ['The screen you had open (BookEditor) was closed first; the book now holds 2 page(s).', 'Screen "Basic Fluid Extractor" is open (38 slots in all).'])
+    h.game.handlers['screen.close'] = () => ({ open: false, cursor: { ...COAL, dropped: 8 } })
+    assert.equal(await ok(modelCalls(h, 'close_screen')), 'The screen is closed. 8× minecraft:coal "Coal" on your cursor did not fit in your inventory and was dropped at your feet.')
   })
 })

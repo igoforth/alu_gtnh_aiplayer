@@ -10,6 +10,7 @@ import type {
   BlueprintMaterial,
   BlueprintObstacle,
   BotStatus,
+  ClosedScreen,
   ContainerInfo,
   Cover,
   EntityInfo,
@@ -449,6 +450,32 @@ export function trimTaskResult(result: Record<string, unknown>): Record<string, 
   }
 }
 
+/**
+ * What became of the item that was on the cursor when a screen closed: back in the inventory, and how many of it
+ * were dropped at the feet because they did not fit. '' when the cursor held nothing.
+ */
+export function cursorFateText(cursor: ClosedScreen['cursor']): string {
+  if (!cursor) return ''
+  const what = formatItem({ id: cursor.id, meta: cursor.meta ?? 0, count: cursor.count ?? 1, ...(cursor.name !== undefined ? { name: cursor.name } : {}) })
+  const dropped = count(cursor.dropped)
+  if (dropped <= 0) return `${what} on your cursor went back into your inventory`
+  return dropped >= (cursor.count ?? 1) ? `${what} on your cursor did not fit in your inventory and was dropped at your feet` : `of ${what} on your cursor, ${dropped} did not fit in your inventory and were dropped at your feet`
+}
+
+/**
+ * One sentence for the result of what a screen was closed for (a task, opening another screen): which screen the
+ * body closed first, what that wrote (a sign, a book) and where the cursor's item went. '' when none was closed.
+ */
+export function closedScreenText(closed: ClosedScreen | undefined): string {
+  if (!closed) return ''
+  const written = closed.sign
+    ? `the sign at ${formatPos(closed.sign)} now reads ${signText(closed.sign.text) ?? '(it could not be read back)'}`
+    : closed.book?.written === true
+      ? `the book now holds ${closed.book.pages ?? 0} page(s)`
+      : ''
+  return `${joined('; ', closed.screen !== undefined ? `The screen you had open (${closed.screen}) was closed first` : 'Your cursor was emptied first', written, cursorFateText(closed.cursor))}.`
+}
+
 export function formatTask(task: TaskInfo, opts: { params?: boolean } = {}): string {
   let s = `${task.id} ${task.type} [${task.state}]`
   const p = task.progress
@@ -472,6 +499,7 @@ export function formatTask(task: TaskInfo, opts: { params?: boolean } = {}): str
     const label = task.state === 'done' ? 'result' : 'partial result'
     s += lines.result ? `; ${label}: ${lines.result.join('; ')}` : ` ${label}=${compactJson(withLocalNames(trimTaskResult(task.result)), 600)}`
   }
+  if (task.closedScreen) s += ` ${closedScreenText(task.closedScreen)}`
   return s
 }
 
@@ -588,7 +616,7 @@ const RESULT_LAYOUTS: Record<string, Layout> = {
   blueprint: (r) => (isFilled(r) ? blueprintResultLines(r) : undefined),
   collect: (r) => (isFilled(r) ? collectResultLines(r) : undefined),
   craft: (r) => (isRecord(r.item) ? craftResultLines(r) : undefined),
-  // The result of leaving after loading (leave) has no products; it is "put in, the machine started" and the
+  // The result of a batch left running (no collect) has no products; it is "put in, the machine started" and the
   // machine's state at that moment
   process: (r, params) => (r.left === true ? processLeftLines(r, params) : Array.isArray(r.outputs) ? processResultLines(r, params) : undefined),
   place: layoutPlacing,
@@ -2168,7 +2196,7 @@ function ticksText(ticks: number): string {
 }
 
 /**
- * The result of a process task with leave: the ingredients are in, the machine has started and the task is over,
+ * The result of a process task without collect: the ingredients are in, the machine has started and the task is over,
  * while the products and molds that aren't consumed stay in the machine.
  * How long this round and all rounds will roughly take: worked out from the machine's progress at that moment
  * (progress / maxProgress, in ticks); the number of rounds was attached by process_items when it sent the task
@@ -2257,8 +2285,10 @@ function otherNetGains(outputs: unknown, returns: unknown): Record<string, unkno
   }).filter(o => o.count > 0)
 }
 
-function processFluidFacts(fluids: unknown, changes: unknown, made: unknown): string[] {
+function processFluidFacts(fluids: unknown, changes: unknown, made: unknown, taken?: unknown): string[] {
   const products = recordsIn(made), stockChanges = recordsIn(changes)
+  // What went into carried containers left the tank by the task's own hand: it is accounted for
+  const takenOf = (fluid: unknown): number => recordsIn(taken).filter((t) => t.fluid === fluid).reduce((n, t) => n + count(t.amount), 0)
   const stock = (f: Record<string, unknown>): string => {
     const hatch = typeof f.x === 'number'
     const t = tankText({ fluid: typeof f.fluid === 'string' ? f.fluid : undefined, name: typeof f.fluidName === 'string' ? f.fluidName : typeof f.name === 'string' && !hatch ? f.name : undefined, amount: count(f.amount), capacity: typeof f.capacity === 'number' ? f.capacity : undefined } as Tank)
@@ -2270,7 +2300,29 @@ function processFluidFacts(fluids: unknown, changes: unknown, made: unknown): st
     Array.isArray(fluids) && `tank stock at end: ${recordsIn(fluids).map(stock).join('; ') || 'no tank reading'}`,
     products.length > 0 && !Array.isArray(changes)
       ? 'no comparable before/after tank readings; fluid destination unobserved'
-      : products.some(f => count(f.amount) > count(stockChanges.find(c => c.fluid === f.fluid)?.delta)) && 'not all fluid production appears as a net tank increase; destination unobserved',
+      : products.some(f => count(f.amount) > count(stockChanges.find(c => c.fluid === f.fluid)?.delta) + takenOf(f.fluid)) && 'not all fluid production appears as a net tank increase; destination unobserved',
+  )
+}
+
+/**
+ * What a collecting process task took by the routes besides the output slots, and what it left where: out of the
+ * containers the machine pushed products into, off the ground around it, and fluid into carried containers.
+ */
+function processRouteFacts(r: { takenNearby?: unknown; pickedUp?: unknown; dropsLeft?: unknown; dropsFailure?: unknown; fluidsTaken?: unknown; fluidsLeft?: unknown }): string[] {
+  const at = (p: Record<string, unknown>): string => (typeof p.x === 'number' ? ` at ${formatPos(p as { x: number; y: number; z: number })}` : '')
+  const fluid = (f: Record<string, unknown>): string => tankText({ fluid: String(f.fluid), amount: count(f.amount) })
+  const nearby = recordsIn(r.takenNearby)
+  const lying = kindList(r.dropsLeft)
+  return parts(
+    nearby.length > 0 &&
+      `taken out of where the machine pushed them: ${nearby
+        .map((p) => `${kindsText(p.items) || 'nothing'} from${quoted(p, { block: true }) || ' a container'}${at(p)}${typeof p.failure === 'string' ? ` (stopped: ${p.failure})` : ''}`)
+        .join('; ')}`,
+    isListed(r.pickedUp) && `picked up off the ground around it: ${kindsText(r.pickedUp)}`,
+    lying.length > 0 && `still lying on the ground around it: ${lying.map((d) => `${kindText(d.count, d)}${at(d)}${typeof d.reason === 'string' ? ` (${d.reason})` : ''}`).join('; ')}`,
+    typeof r.dropsFailure === 'string' && `picking up stopped: ${r.dropsFailure}`,
+    isListed(r.fluidsTaken) && `filled into the containers you carry: ${recordsIn(r.fluidsTaken).map((f) => `${fluid(f)} from the tank${at(f)}`).join('; ')}`,
+    isListed(r.fluidsLeft) && `fluid NOT taken: ${recordsIn(r.fluidsLeft).map((f) => `${fluid(f)} still in the tank${at(f)}${typeof f.reason === 'string' ? ` (${f.reason})` : ''}`).join('; ')}`,
   )
 }
 
@@ -2288,7 +2340,7 @@ export function processResultLines(result: Record<string, unknown>, params?: Rec
       ...(result.timedOut === true ? ['wait limit reached; any ongoing recipe remains in the machine'] : []),
     ]
   }
-  const { put, outputs, outputsBasis: _outputsBasis, collected, timedOut, freeSlots, fluids, fluidChanges, madeFluids, making, rounds, made, elsewhere, autoOutput, attached, notPut, inputSlots, returnedInputs, inputsNotReturned, returnFailure, passedTo, ...rest } = result
+  const { put, outputs, outputsBasis: _outputsBasis, collected, timedOut, freeSlots, fluids, fluidChanges, madeFluids, making, rounds, made, elsewhere, autoOutput, attached, notPut, inputSlots, returnedInputs, inputsNotReturned, returnFailure, passedTo, takenNearby, pickedUp, dropsLeft, dropsFailure, fluidsTaken, fluidsLeft, ...rest } = result
   const got = kindList(collected)
   const finished = count(rounds)
   const products = kindList(made)
@@ -2321,7 +2373,8 @@ export function processResultLines(result: Record<string, unknown>, params?: Rec
         : nothingTaken && products.length > 0 && (Array.isArray(collected) || !kindList(outputs).length) && 'no matching gain observed nearby; item destination unknown',
       leaves && [autoOutputText(isRecord(autoOutput) ? (autoOutput as AutoOutput) : undefined, true), attachedText(Array.isArray(attached) ? (attached as AttachedBlock[]) : undefined)],
       isListed(passedTo) && `containers connected to output bus (routing, not delivery): ${compactJson(passedTo)}`,
-      processFluidFacts(fluids, fluidChanges, madeFluids),
+      processRouteFacts({ takenNearby, pickedUp, dropsLeft, dropsFailure, fluidsTaken, fluidsLeft }),
+      processFluidFacts(fluids, fluidChanges, madeFluids, fluidsTaken),
       timedOut === true && 'timedOut: the wait limit was reached; later production and delivery were not observed',
       typeof freeSlots === 'number' && `freeSlots ${freeSlots}`,
       restLines(noteSaid ? without(rest, ['note']) : rest, 200),

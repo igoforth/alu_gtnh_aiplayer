@@ -33,6 +33,7 @@
 // test on the number of characters that keeps the list from growing back.
 
 import { BridgeError } from '../bridge/protocol.ts'
+import type { ClosedScreen } from '../bridge/protocol.ts'
 import { t } from '../i18n/agent.ts'
 import type { ToolSpec } from '../llm/index.ts'
 import { buildBlueprint, checkBlueprint, listBlueprints, readBlueprint } from './blueprint.ts'
@@ -43,7 +44,8 @@ import { productionPlan, productionPlanOldName } from './production.ts'
 import { deleteDraft, listDesigns, listDrafts, listImages, publishDraft, viewDraft } from './design.ts'
 import { routineStatus, runProgramTool, startRoutine, stopRoutine } from './programs.ts'
 import { reportProblem } from './feedback.ts'
-import { clip, dataForPrograms } from './format.ts'
+import { clip, closedScreenText, dataForPrograms } from './format.ts'
+import { joined } from './parts.ts'
 import { ask, helperStatus, startHelper } from './helpers.ts'
 import { computerEdit, computerScreen, computerShell } from './computers.ts'
 import { holdKeys, pressKey } from './keys.ts'
@@ -686,6 +688,13 @@ export function callAsRun(tools: readonly Tool[], name: string, input: unknown):
  * tools are the ones sent to the model; library functions and old names needn't be passed separately and are found by
  * name all the same (see the top of this file).
  */
+/** The screen an answer of the body says it closed: its own, or that of the task it started. */
+function closedScreenIn(answer: unknown): ClosedScreen | undefined {
+  if (answer === null || typeof answer !== 'object') return undefined
+  const { closedScreen, task } = answer as { closedScreen?: ClosedScreen; task?: { closedScreen?: ClosedScreen } }
+  return closedScreen ?? task?.closedScreen
+}
+
 export async function runTool(
   tools: readonly Tool[],
   ctx: ToolContext,
@@ -723,9 +732,17 @@ export async function runTool(
     return { content: `Invalid arguments for ${name}: ${checked.errors.join('; ')}${takes}`, isError: true }
   }
   try {
-    const raw = await tool.run(ctx, checked.value)
+    // A screen the body closed for something this call did (a task started, another screen opened, the quest book
+    // pressed): its answer says so, and so does the result, whatever the tool
+    const closed: ClosedScreen[] = []
+    const bridge = ctx.bridge.watching((_method, answer) => {
+      const told = closedScreenIn(answer)
+      if (told) closed.push(told)
+    })
+    const raw = await tool.run({ ...ctx, bridge }, checked.value)
     const result: ToolResult = typeof raw === 'string' ? { content: raw } : raw
-    const content = result.keepWhole ? result.content : clip(result.content, max)
+    const body = result.keepWhole ? result.content : clip(result.content, max)
+    const content = joined('\n', closed.map(closedScreenText), body)
     const out: ToolResult = result.isError ? { content, isError: true } : { content }
     if (result.images && result.images.length > 0) out.images = result.images
     // Native interchange formats keep their original values; ordinary observations use local display names.

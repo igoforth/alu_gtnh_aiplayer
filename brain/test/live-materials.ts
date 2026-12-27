@@ -120,7 +120,7 @@ check(!r.ok&&r.data.error.code==='inventory_full'&&r.data.result.moved===0&&r.da
     await stage();await rcon.send('setblock 10 100 7 gregtech:gt.blockmachines 0 replace {mID:303s,mFacing:4s,mMainFacing:3,mStoredEnergy:32768L,mItemTransfer:1b}')
     await rcon.send('give Alu minecraft:bedrock 1');await fillBag()
     const running=execute('return-no-capacity',`${pre}
-const r=await call('process_items',{machine:{x:10,y:100,z:7},inputs:[{id:'minecraft:bedrock',count:1}],wait:5});
+const r=await call('process_items',{collect:true,machine:{x:10,y:100,z:7},inputs:[{id:'minecraft:bedrock',count:1}],wait:5});
 check(!r.ok&&r.data.result.put===1,'invalid fixture: '+JSON.stringify(r));check(r.data.result.returnedInputs.length===0&&r.data.result.inputsNotReturned[0].count===1&&r.data.result.returnFailure.includes('inventory_full'),'false return: '+JSON.stringify(r));return 'PASS return-no-capacity';`)
     await until('bedrock loaded',async()=> (await game.worldContainers({x:10,y:100,z:7},{radius:0})).containers?.some(c=>c.items?.some(i=>i.id==='minecraft:bedrock'&&i.count===1)),10000)
     await rcon.send('give Alu minecraft:wooden_sword 1'); await running
@@ -133,7 +133,7 @@ check(!r.ok&&r.data.result.put===1,'invalid fixture: '+JSON.stringify(r));check(
     await sleep(3000)
     await execute('controller-direct-input', `${pre}
 const m=await call('find_machines',{at:{x:10,y:101,z:7},radius:1});
-const r=await call('process_items',{machine:{x:10,y:101,z:7},inputs:[{id:'minecraft:log/0',count:4}],leave:true});
+const r=await call('process_items',{machine:{x:10,y:101,z:7},inputs:[{id:'minecraft:log/0',count:4}]});
 const s=await call('get_status');check(r.ok&&r.data.result.put===4&&r.data.result.left===true,'controller input failed: '+JSON.stringify(r));
 check(s.data.inventory.some(x=>(x.id==='minecraft:log/0'||x.id==='minecraft:log')&&x.count===4),'did not retain four');return 'PASS controller-direct-input';`)
   }
@@ -143,14 +143,14 @@ check(s.data.inventory.some(x=>(x.id==='minecraft:log/0'||x.id==='minecraft:log'
     await rcon.send('give Alu gregtech:gt.metaitem.01 1 17880')
     await execute('fast-auto-output', `${pre}
 const c=await call('list_containers',{at:{x:9,y:100,z:7},radius:0});
-const r=await call('process_items',{machine:{x:10,y:100,z:7},recipe:138668,rounds:1,wait:10});
+const r=await call('process_items',{collect:true,machine:{x:10,y:100,z:7},recipe:138668,rounds:1,wait:10});
 const s=await call('get_status'); const a=await call('list_containers',{at:{x:9,y:100,z:7},radius:0});
 check(r.ok,'fast run called not started: '+JSON.stringify(r));
 check(r.data.result.rounds===1,'fast completion missed: '+JSON.stringify(r));
 check(r.data.result.elsewhere?.some(x=>x.items.some(i=>i.id==='gregtech:gt.metaitem.01/2880'&&i.count===1)),'auto output delta missing');return 'PASS fast-auto-output';`)
     await stage(); await rcon.send('give Alu minecraft:bedrock 1')
     await execute('invalid-input-return', `${pre}
-const r=await call('process_items',{machine:{x:10,y:100,z:7},inputs:[{id:'minecraft:bedrock',count:1}],wait:5}); const s=await call('get_status');
+const r=await call('process_items',{collect:true,machine:{x:10,y:100,z:7},inputs:[{id:'minecraft:bedrock',count:1}],wait:5}); const s=await call('get_status');
 check(!r.ok&&r.data.result.put===1,'invalid-input fixture never loaded: '+JSON.stringify(r));check(s.data.inventory.some(x=>x.id==='minecraft:bedrock'&&x.count===1),'bedrock not returned');
 ${baseline ? '' : "check(r.data.result.returnedInputs?.some(x=>x.id==='minecraft:bedrock'&&x.count===1),'actual return not reported');"}
 return 'PASS invalid-input-return';`)

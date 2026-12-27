@@ -393,7 +393,7 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`)
       return { machines: [{ ...HAMMER, name: 'Steam Forge Hammer', id: 'gregtech:gt.blockmachines', meta: 1, recipes: 'Forge Hammer', active: looks < 4, dist: 0 }], total: 1 }
     }
     const code = `
-const r = await tool('process_items', { machine: ${JSON.stringify(HAMMER)}, inputs: [{ id: 'minecraft:cobblestone', count: 64 }], leave: true })
+const r = await tool('process_items', { machine: ${JSON.stringify(HAMMER)}, inputs: [{ id: 'minecraft:cobblestone', count: 64 }] })
 if (!r.ok) return 'not started: ' + r.text
 let looked = 0
 for (let k = 0; k < 20; k++) {

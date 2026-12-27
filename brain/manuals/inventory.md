@@ -40,7 +40,7 @@
 - 右键能打开一个界面的物品（小背包这类）可以当容器：deposit_items / withdraw_items 不给 container，改给 bag（包这件物品的 id，"mod:name/meta"）。不用走路，在原地打开。
 - 包要在你身上。刚做出来的包已经在身上；在箱子里的先取出来。
 - 往包里放必须用 items 列出放什么、各多少（不列的话不知道该留什么）。包本身不会被放进它自己里面。
-- 看包里的内容：`open_screen {item:"mod:name/meta"}`，格子清单会把包里和自己的背包分开列；用完 close_screen。往外取时数量不够，会在结果的 missing 里说。
+- 看包里的内容：`open_screen {item:"mod:name/meta"}`，格子清单会把包里和自己的背包分开列。往外取时数量不够，会在结果的 missing 里说。
 - no_material 是你身上没有这个包。invalid 表示用“空气右键”没有打开可存取界面，也可能是打开方式不对，不代表它没有物品界面。
 - 有些物品要潜行点方块才开界面。`open_screen {item,at:{x,y,z},sneak:true}` 保留这次点击的上下文，界面保持打开，接着 click_slot 操作；还可带 side/hit。bag 只走空气使用，不包含这套方块点击上下文。寻矿魔杖的样本格是这一类。
 - 用 use_item 去“用”一个包，结果只会说它打开了一个界面（已经关上）；要看和自己点，用 open_screen 按相同物品、方块和潜行方式打开。

@@ -41,6 +41,8 @@ public abstract class Task {
      * did before is in the world, not in what this run counts.
      */
     public boolean resumed;
+    /** The screen the bot had open and closed to start this task, as {@code Screens.putAway} tells it; null when none. */
+    public JsonObject closedScreen;
 
     protected Bot bot;
     protected int progressDone;
@@ -55,6 +57,11 @@ public abstract class Task {
     protected Task(String type, JsonObject params) {
         this.type = type;
         this.params = params;
+    }
+
+    /** Whether a player could do this with a screen open; the open screen is closed before any other task starts. */
+    public boolean keepsScreen() {
+        return false;
     }
 
     /** Called once when the task becomes the active one. */
@@ -202,6 +209,7 @@ public abstract class Task {
             "params", params,
             "state", state.name().toLowerCase(),
             "resumed", resumed ? Boolean.TRUE : null,
+            "closedScreen", closedScreen,
             "progress", Json.of("done", progressDone, "total", progressTotal, "phase", phase, "note", note),
             "createdAt", createdAt,
             "startedAt", startedAt > 0 ? startedAt : null,

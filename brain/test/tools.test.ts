@@ -941,7 +941,7 @@ describe('task tools', () => {
     const lines = (await s.status(
       { id: 't3', type: 'process', state: 'done', finishedAt: 300, params: { type: 'process', machine: M, inputs: plates, circuit: 9, expect: dense }, result: { put: 9, outputs: [densePlate], making: [densePlate], freeSlots: 20 } },
       { id: 't2', type: 'process', state: 'done', finishedAt: 200, params: { type: 'process', machine: M, inputs: plates, circuit: 9, expect: dense }, result: { put: 9, outputs: [foil], making: [foil], freeSlots: 20 } },
-      { id: 't1', type: 'process', state: 'done', finishedAt: 100, params: { type: 'process', machine: M, inputs: plates, circuit: 9, expect: dense, leave: true }, result: { put: 9, left: true, making: [foil], freeSlots: 20 } },
+      { id: 't1', type: 'process', state: 'done', finishedAt: 100, params: { type: 'process', machine: M, inputs: plates, circuit: 9, expect: dense }, result: { put: 9, left: true, making: [foil], freeSlots: 20 } },
     )).split('\n')
     const [t3, t2, t1] = lines.slice(-3)
     assert.match(t3!, /when it started it set out to make 1× IC2:itemDensePlates\/7 "Dense Obsidian Plate"(;|$)/)
@@ -956,7 +956,7 @@ describe('task tools', () => {
     const machine = { x: -538, y: 69, z: 40, name: 'Advanced Bending Machine II', active: true, progress: 10, maxProgress: 112 }
     const [t2, t1] = (await s.status(
       { id: 't2', type: 'process', state: 'failed', finishedAt: 200, params: { type: 'process', machine: { x: -525, y: 69, z: 38 }, inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 2 }, { id: 'gregtech:gt.metaitem.01', meta: 32350, count: 1, stays: true }] }, error: { code: 'invalid', message: 'the machine did not start: it may lack power, a programmed circuit or a fluid, or these inputs are not a recipe it runs. The inputs are back in the inventory.' }, result: { put: 2, outputs: [], notPut: [{ id: 'gregtech:gt.metaitem.01', meta: 32350, name: 'Extruder Shape (Plate)', count: 1, carried: 1 }], inputSlots: [{ id: 'gregtech:gt.metaitem.01', meta: 32351, name: 'Extruder Shape (Rod)', count: 1 }, { id: 'gregtech:gt.metaitem.01', meta: 11305, name: 'Steel Ingot', count: 2 }], freeSlots: 30 } },
-      { id: 't1', type: 'process', state: 'done', finishedAt: 100, params: { type: 'process', machine: M, inputs: plates, circuit: 9, leave: true }, result: { put: 9, left: true, machine, circuit: { now: 9, was: 1, setBack: true }, freeSlots: 20 } },
+      { id: 't1', type: 'process', state: 'done', finishedAt: 100, params: { type: 'process', machine: M, inputs: plates, circuit: 9 }, result: { put: 9, left: true, machine, circuit: { now: 9, was: 1, setBack: true }, freeSlots: 20 } },
     )).split('\n').slice(-2)
     assert.match(t1!, /\. Programmed circuit: now 9, it was 1; it stays 9 for the rounds still to come, and the body sets it back to 1 once this batch is done \(the machine runs no recipe and nothing this batch uses up is left in its input slots\); you are told when it has, or why it could not/)
     assert.match(t2!, /partial result: put 2 item\(s\) into the machine — NOT everything went in: 1× gregtech:gt\.metaitem\.01\/32350 "Extruder Shape \(Plate\)" did not go in \(you carry 1\)\. Its input slots then held 1× gregtech:gt\.metaitem\.01\/32351 "Extruder Shape \(Rod\)", 2× gregtech:gt\.metaitem\.01\/11305 "Steel Ingot"; net inventory gain: none/)
@@ -1590,7 +1590,7 @@ describe('items, recipes, stock, crafting', () => {
     const sent = [{ id: GT, meta: 32600, count: 2 }, { id: GT, meta: 17305, count: 4 }, { id: 'gregtech:gt.integrated_circuit', meta: 2, count: 1 }]
     const [answer] = await sends(
       s,
-      ['process_items', { machine, inputs, wait: 600, queue: true }, { type: 'process', inputs: sent, dig: false }],
+      ['process_items', { machine, inputs, collect: true, wait: 600, queue: true }, { type: 'process', inputs: sent, collect: true, wait: 600, dig: false }],
       ['process_items', { machine, inputs: [{ id: `${GT}/11305`, count: 2 }] }, { type: 'process', inputs: [{ id: GT, meta: 11305, count: 2 }], dig: false }],
     )
     assert.match(answer!, /Task t1 \(process\) added to the end of your queue/)

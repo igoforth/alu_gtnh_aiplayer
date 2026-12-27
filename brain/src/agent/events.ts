@@ -3,7 +3,7 @@
 
 import type { BridgeEvent, Item, PlayerView, TaskInfo } from '../bridge/protocol.ts'
 import { N_, _, t } from '../i18n/agent.ts'
-import { compactJson, dimName, formatItems, formatPos, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
+import { closedScreenText, compactJson, dimName, formatItems, formatPos, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
 import { waypointText } from '../tools/waypoints.ts'
 import { clockText, sameDate, wallTime } from '../time-zone.ts'
 import { firstLine } from '../util.ts'
@@ -21,7 +21,7 @@ export type AgentEvent =
   | { type: 'task_started'; time: number; task: TaskInfo }
   | { type: 'task_ended'; time: number; task: TaskInfo }
   /**
-   * A batch that was dropped off and left (leave), or whose task was canceled, is over, and the body set the programmed circuit it had changed
+   * A batch that was dropped off and left running, or whose task was canceled, is over, and the body set the programmed circuit it had changed
    * back to its original value (restored), or didn't, and why (reason: someone changed it meanwhile, the machine is
    * gone).
    * at is where the circuit is (the machine for a single block, the input bus for a multiblock); set is what the task
@@ -277,6 +277,12 @@ export function fromBridgeEvent(e: BridgeEvent, botName: string, now: number): A
  * second half from the model.
  */
 function describeTaskEnd(task: TaskInfo): string {
+  const text = taskEndText(task)
+  // A screen the body closed when a queued task started: the answer to starting it could not say so
+  return task.closedScreen && task.closedScreen.atRequest !== true ? `${text}\n${closedScreenText(task.closedScreen)}` : text
+}
+
+function taskEndText(task: TaskInfo): string {
   const head = { id: task.id, type: task.type }
   const lines = taskLines(task)
   // Text already laid out: a single line follows directly, several lines each start on their own indented line

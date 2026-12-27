@@ -495,7 +495,12 @@ describe('the list of tools the model gets', () => {
   // find_recipes takes one "query" and looks up uses too, with filters for the product, the tier, what is runnable
   // and what is carried, an order and a page size (+768; the library function find_uses is gone from the index).
   // work 75,380 (ceiling 74,620 → 75,380).
-  for (const [line, ceiling] of [['work', 75_380], ['talk', 26_000]] as const) {
+  // use_control and click_slot open a block's screen for themselves with open_screen's "at", "side" and "sneak"
+  // (+215 each), process_items takes "collect" in place of "leave" and says where a collecting batch looks for the
+  // products, with a fluid named in "expect" (+200), and close_screen says a screen left open closes the same way
+  // by itself (+110).
+  // work 76,123 (ceiling 75,380 → 76,150).
+  for (const [line, ceiling] of [['work', 76_150], ['talk', 26_000]] as const) {
     it(`Against growing back: all the tools ${line === 'work' ? 'the work line' : 'the talk line'} has, those in its list and those it finds (for a model that cannot see pictures), are at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))

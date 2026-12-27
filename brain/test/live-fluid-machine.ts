@@ -100,7 +100,7 @@ await call('close_screen'); return 'PASS f26-${name}';`)
     await stageSolidifier(144)
     await until('one existing plate', async () => (await game.worldContainers(solidifier, { radius: 1 })).containers?.some((c) => c.x === 12 && c.items?.some((i) => i.meta === 17880 && i.count === 1)), 5000)
     await execute('f27-idle-shortfall', `${prelude}
-const p=await tool('process_items',{machine:${JSON.stringify(solidifier)},recipe:208950,rounds:2,moldInside:true,wait:10});
+const p=await tool('process_items',{collect:true,machine:${JSON.stringify(solidifier)},recipe:208950,rounds:2,moldInside:true,wait:10});
 const r=p.data.result;
 check(!p.ok,'idle machine with only one of two requested plates was called done: '+p.text);
 check(r.outputs.some(x=>x.id==='${GT}/17880'&&x.count===1),'lost partial collection');
@@ -109,7 +109,7 @@ check(r.stopReason==='machine_idle'&&r.requestedOutputsCollected===false,'idle s
 return 'PASS f27-idle-shortfall';`)
     await stageSolidifier(9072)
     await execute('f27-timeout-shortfall', `${prelude}
-const p=await tool('process_items',{machine:${JSON.stringify(solidifier)},recipe:208950,rounds:63,moldInside:true,wait:5});
+const p=await tool('process_items',{collect:true,machine:${JSON.stringify(solidifier)},recipe:208950,rounds:63,moldInside:true,wait:5});
 const r=p.data.result;
 check(!p.ok,'timeout with incomplete collection was called done: '+p.text);
 const got=r.outputs.filter(x=>x.id==='${GT}/17880').reduce((n,x)=>n+x.count,0);
@@ -117,18 +117,18 @@ const missing=r.missingOutputs.filter(x=>x.id==='${GT}/17880').reduce((n,x)=>n+x
 check(got>0&&got<63&&got+missing===63,'partial and missing quantities inconsistent');
 check(r.stopReason==='wait_limit'&&r.timedOut===true&&r.requestedOutputsCollected===false,'timeout reason missing');
 return 'PASS f27-timeout-shortfall';`)
-    // No collection goal: idle observation is allowed to finish. leave is a snapshot, not goal completion.
+    // No collection goal: idle observation is allowed to finish. Without collect it is a snapshot, not goal completion.
     await stageSolidifier(0)
     await execute('f27-observe-without-goal', `${prelude}
-const p=await call('process_items',{machine:${JSON.stringify(solidifier)},inputs:[],wait:5});
+const p=await call('process_items',{collect:true,machine:${JSON.stringify(solidifier)},inputs:[],wait:5});
 check(p.data.result.observedExisting===true&&p.data.result.outputs.length===0,'not pure observation');
 return 'PASS f27-observe-without-goal';`)
     await stageSolidifier(9072)
-    await execute('f27-leave-snapshot', `${prelude}
-const p=await call('process_items',{machine:${JSON.stringify(solidifier)},recipe:208950,rounds:63,moldInside:true,leave:true});
-check(p.data.result.startedByTask===false&&p.data.result.outputs.length===0,'leave collected or claimed its own batch');
+    await execute('f27-snapshot', `${prelude}
+const p=await call('process_items',{machine:${JSON.stringify(solidifier)},recipe:208950,rounds:63,moldInside:true});
+check(p.data.result.startedByTask===false&&p.data.result.outputs.length===0,'the snapshot collected or claimed its own batch');
 check(p.data.result.requestedOutputsCollected===false,'snapshot claimed collection complete');
-return 'PASS f27-leave-snapshot';`)
+return 'PASS f27-snapshot';`)
   } else {
   // Solidifier with 63 rounds worth of rubber and a resident plate mould; machine already runs before process_items.
   if (!process.argv.includes('--only-limit') && !process.argv.includes('--only-wrong')) {
@@ -145,7 +145,7 @@ check(r.text.includes('16 ticks (0.8 s), 32 EU/t'),'MV prediction missing: '+r.t
 check(r.text.includes('8 EU/t')&&r.text.includes('1.6 s'),'base recipe was changed');
 return 'PASS f29';`)
   await execute('f27', `${prelude}
-const p=await call('process_items',{machine:${JSON.stringify(solidifier)},recipe:208950,rounds:63,moldInside:true,wait:90});
+const p=await call('process_items',{collect:true,machine:${JSON.stringify(solidifier)},recipe:208950,rounds:63,moldInside:true,wait:90});
 const r=p.data.result;
 check(r.observedExisting===true&&r.startedByTask===false,'claimed own batch');
 check(r.put===0&&r.rounds===undefined&&r.made===undefined,'claimed fabricated rounds/made');
@@ -165,7 +165,7 @@ await call('close_screen');return 'PASS f27';`)
     return b.containers?.some((c) => c.items?.some((i) => i.meta === 17880 && i.count === 5))
   }, 10000)
   await execute('f27-existing-limit', `${prelude}
-const p=await tool('process_items',{machine:${JSON.stringify(solidifier)},recipe:208950,rounds:2,moldInside:true,wait:10});
+const p=await tool('process_items',{collect:true,machine:${JSON.stringify(solidifier)},recipe:208950,rounds:2,moldInside:true,wait:10});
 const r=p.data.result;
 check(!p.ok&&r.pickupLimited?.minimum===3&&r.pickupLimited?.wanted===2,'did not explain native pickup limit: '+p.text);
 check(r.existingOutputs.some(x=>x.id==='${GT}/17880'&&x.count===5),'did not disclose existing stock');
@@ -178,7 +178,7 @@ await call('close_screen');return 'PASS f27-existing-limit';`)
   await stageSolidifier(576)
   await until('four pre-existing plates', async () => (await game.worldContainers(solidifier, { radius: 0 })).containers?.some((c) => c.items?.some((i) => i.meta === 17880 && i.count === 4)), 10000)
   await execute('f27-half-stack', `${prelude}
-const p=await call('process_items',{machine:${JSON.stringify(solidifier)},recipe:208950,rounds:2,moldInside:true,wait:10});
+const p=await call('process_items',{collect:true,machine:${JSON.stringify(solidifier)},recipe:208950,rounds:2,moldInside:true,wait:10});
 check(p.data.result.outputs.some(x=>x.id==='${GT}/17880'&&x.count===2),'native half-stack did not collect two');
 check(p.data.result.observedRounds===0,'old stock counted as new');
 const s=await call('open_screen',{at:${JSON.stringify(solidifier)}});
@@ -190,7 +190,7 @@ await call('close_screen');return 'PASS f27-half-stack';`)
   await stageSolidifier(9072, 32306)
   await until('ingot recipe actually running', async () => (await game.worldMachines(solidifier, { radius: 1 })).machines?.some((m) => m.x === 12 && (m.maxProgress ?? 0) > 0), 5000)
   await execute('f27-wrong-recipe', `${prelude}
-const p=await tool('process_items',{machine:${JSON.stringify(solidifier)},recipe:208950,rounds:63,moldInside:true,wait:10});
+const p=await tool('process_items',{collect:true,machine:${JSON.stringify(solidifier)},recipe:208950,rounds:63,moldInside:true,wait:10});
 check(!p.ok&&p.text.includes('existing machine recipe does not make the expected items'),'wrong recipe counted as success: '+p.text);
 check(p.data.result.startedByTask===false,'claimed to start wrong recipe');
 const s=await call('open_screen',{at:${JSON.stringify(solidifier)}});

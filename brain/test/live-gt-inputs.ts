@@ -110,7 +110,7 @@ try {
   })
   await scenario('partial-load-refund', async () => {
     await reset(421); await give(raw(7)); await manualPlace(raw(7),'special'); await give(raw(5))
-    const t = await task('process_items',{machine,inputs:asked(raw(9),sulfur(1)),wait:5})
+    const t = await task('process_items',{collect:true,machine,inputs:asked(raw(9),sulfur(1)),wait:5})
     await checkState([], [raw(5)], [], [raw(7)]) // the refund is from INPUT, not the identical item in SPECIAL
     assert.equal(t.state,'failed'); assert.equal(t.result?.put,5)
     assert.deepEqual(stock(t.result?.notPut as Item[]),stock([raw(4),sulfur(1)]))
@@ -119,7 +119,7 @@ try {
   await scenario('no-room-refund', async () => {
     const sword = stack(0,1,'minecraft:wooden_sword')
     await reset(421); await give(raw(1), ...Array<Item>(35).fill(sword))
-    const t = await task('process_items',{machine,inputs:asked(raw(1)),wait:5}, async () => {
+    const t = await task('process_items',{collect:true,machine,inputs:asked(raw(1)),wait:5}, async () => {
       await until('raw rubber loaded', async () => (await game.worldContainers(machine,{radius:0})).containers?.[0]?.items?.some(i => i.meta===2896), 8000)
       await give(sword)
     })
@@ -130,7 +130,7 @@ try {
   await scenario('interrupted-open', async () => {
     await reset(213); await give(stack(23032,2))
     let atOpen: unknown
-    const t = await task('process_items',{machine,inputs:asked(stack(23032,1)),circuit:1},async () => {
+    const t = await task('process_items',{collect:true,machine,inputs:asked(stack(23032,1)),circuit:1},async () => {
       const screen = await until('just-opened machine',async () => {
         const s = await game.screenLook(bot)
         return s.open && s.slots?.some(x => x.own && x.item?.meta === 23032) && s
@@ -148,7 +148,7 @@ try {
     await reset(213, ',mStoredEnergy:32768L,mItemTransfer:1b')
     const rod = stack(23032,1)
     await give(rod); await manualPlace(rod,'input') // circuit 1 would use this resident rod to make a fence
-    const t = await task('process_items',{machine,inputs:asked(raw(1)),circuit:1}) // no requested material is carried
+    const t = await task('process_items',{collect:true,machine,inputs:asked(raw(1)),circuit:1}) // no requested material is carried
     assert.equal(t.state,'failed'); assert.equal(t.result?.put,0)
     assert.equal(await readCircuit(),0); await checkState([rod],[])
   })
@@ -157,16 +157,16 @@ try {
     await reset(213, ',mStoredEnergy:32768L,mItemTransfer:1b,mFluid:{FluidName:"molten.plastic",Amount:21852}')
     await give(rod(1))
     const fence = stack(0,1,'gregtech:gt.blockfencemetal')
-    const first = await task('process_items',{machine,circuit:1,inputs:asked(rod(1)),expect:asked(fence)})
+    const first = await task('process_items',{collect:true,machine,circuit:1,inputs:asked(rod(1)),expect:asked(fence)})
     assert.equal(first.state,'done'); await checkState([],[],[fence])
     assert.equal(await readCircuit(),0,'original none restored')
     await open()
     const control = (await game.screenLook(bot)).controls?.find(c => c.kind === 'circuit'); assert.ok(control)
     await game.screenSet(bot,{panel:control.panel,key:control.key,value:1}); await game.screenClose(bot)
     await give(rod(5),ring(4))
-    const leave = await task('process_items',{machine,recipe:109339,rounds:2,leave:true}) // requires circuit none
-    assert.equal(leave.state,'done'); assert.equal(leave.result?.left,true)
-    await until('two wheels delivered and leave circuit restored to 1',async () => {
+    const left = await task('process_items',{machine,recipe:109339,rounds:2}) // requires circuit none
+    assert.equal(left.state,'done'); assert.equal(left.result?.left,true)
+    await until('two wheels delivered and the circuit restored to 1',async () => {
       const output = (await game.worldContainers(chest,{radius:0})).containers?.[0]?.items ?? []
       return output.some(i => i.meta===32100 && i.count===2) && (await game.worldMachines(machine,{radius:0})).machines?.[0]?.circuit===1
     }, 30000)
@@ -176,7 +176,7 @@ try {
     await reset(421, ',mStoredEnergy:2048L')
     await rc.send(`setblock 10 200 7 ${machines} 0 replace {mID:771s,mFacing:3s,mStoredEnergy:40000L}`)
     await give(raw(20),sulfur(4))
-    const t = await task('process_items',{machine,recipe:158915,rounds:1,wait:60})
+    const t = await task('process_items',{collect:true,machine,recipe:158915,rounds:1,wait:60})
     await checkState([],[raw(11),sulfur(3)])
     assert.equal(t.state,'done'); assert.equal(t.result?.put,10)
     const tanks = (await game.worldBlock(machine)).tanks; console.log(JSON.stringify({tanks}))
@@ -186,7 +186,7 @@ try {
     await reset(282, ',mStoredEnergy:8192L,mItemTransfer:1b'); await give(mold(2), stack(11300,8))
     const place = await task('deposit_items',{container:machine,items:asked(mold(1))})
     await checkState([mold(1)], [mold(1),stack(11300,8)]); assert.equal(place.state,'done')
-    const t = await task('process_items',{machine,recipe:214392,rounds:3,moldInside:true,wait:20})
+    const t = await task('process_items',{collect:true,machine,recipe:214392,rounds:3,moldInside:true,wait:20})
     await checkState([mold(1)], [mold(1),stack(11300,5)], [stack(5121,3,machines)])
     assert.equal(t.state,'done'); assert.equal(t.result?.put,3)
   })
@@ -212,7 +212,7 @@ try {
       await rc.send(`setblock ${x} ${y} ${z} ${x===10 && y===201 && z===7 ? 'minecraft:air' : 'gregtech:gt.blockcasings12'}`)
     await rc.send(`setblock 10 201 8 ${machines} 0 replace {mID:236s,mFacing:3s}`)
     await give(stack(0,8,'minecraft:log'))
-    const t = await task('process_items',{machine:{...machine,y:201},inputs:asked(stack(0,4,'minecraft:log')),leave:true})
+    const t = await task('process_items',{machine:{...machine,y:201},inputs:asked(stack(0,4,'minecraft:log'))})
     assert.equal(t.state,'done'); assert.equal(t.result?.put,4); assert.deepEqual(stock((await game.botStatus(bot)).inventory ?? []),stock([stack(0,4,'minecraft:log')]))
   })
 } finally {

@@ -18,7 +18,7 @@ import type { Carried, Namer, RecipeQuery } from './recipe-book.ts'
 import { guideNote, itemOfBlock } from './guide.ts'
 import { thingKeyOfFluid, thingKeyOfSlot } from './material-tree.ts'
 import { methodNoteForMachine, methodNoteForThing } from './methods.ts'
-import { itemFilters, itemKind, stockAsked } from './query.ts'
+import { fluidAsked, itemFilters, itemKind, stockAsked, writtenId } from './query.ts'
 import { answered, refusal, unlessRefused } from './refusals.ts'
 import { arr, bool, int, must, obj, pos, str } from './schema.ts'
 import { NO_DIG_ON_THE_WAY, queue, startTask } from './tasks.ts'
@@ -387,36 +387,59 @@ interface ProcessInput {
   moldInside?: boolean
   circuit?: number
   fluids?: Stack[]
-  expect?: Stack[]
+  expect?: Product[]
   bus?: unknown
   wait?: number
-  leave?: boolean
+  collect?: boolean
   queue?: boolean
 }
+
+/** An expected product: an item and how many, or a fluid by its name. */
+type Product = { id: string; count?: number }
 
 export const processItems: Tool = {
   name: 'process_items',
   description:
-    'Run one batch through a machine (task): walks to it, puts the inputs in, waits for it to finish and takes the products out; the task holds you at the machine meanwhile. With leave: true it ends once the machine has started, and the products stay inside for withdraw_items. Give "recipe" and "rounds", or "inputs" yourself. Everything it consumes, and a mold or shape, must be in your inventory; the programmed circuit is set on the machine, not carried. Details: crafting manual.',
+    'Run one batch through a machine (task): walks to it, puts the inputs in, sees the machine start and ends there; the products stay inside for withdraw_items. With collect: true it waits at the machine and brings the products back: from the machine, from containers it pushed them into, off the ground beside it, and fluid into containers you carry. Give "recipe" and "rounds", or "inputs" yourself. Everything it consumes, and a mold or shape, must be in your inventory; the programmed circuit is set on the machine, not carried. Details: crafting manual.',
   inputSchema: obj({
     machine: must(pos('Position of the machine (a multiblock: its controller).')),
     recipe: int('Recipe # from find_recipes: the inputs, the circuit and the products to expect are taken from it.', { min: 0 }),
     rounds: int('Times to run the recipe (default 1).', { min: 1, max: PROCESS_MAX_ROUNDS }),
-    inputs: stackList('Instead of recipe: {id, count}, id "mod:name/meta"; mold count 1. Empty: observe existing processing, collect only expect counts; no circuit/mold changes.', PROCESS_MAX_INPUTS, 0),
+    inputs: stackList('Instead of recipe: {id, count}, id "mod:name/meta"; mold count 1. Empty: observe existing processing (with collect, take at most the expect counts); no circuit/mold changes.', PROCESS_MAX_INPUTS, 0),
     moldInside: bool('true: the mold or shape the recipe needs already sits in the machine; none is put in.'),
     circuit: int('Programmed circuit number to set (0 clears it). Default: the recipe\'s, 0 when it has none.', { min: 0, max: 24 }),
     fluids: stackList('Multiblock only: full fluid cells you carry, each {id, count}, to pour into its input hatch.', 6),
-    expect: stackList('Products {id, count}; default recipe outputs. With no added inputs, collect at most these counts, not proof of making them.', 9),
+    expect: arr(
+      'Products {id, count}; default the recipe\'s. A fluid to fill into carried containers: {id}, its internal name. With no added inputs, at most these counts are taken, not proof of making them.',
+      obj({ id: must(str()), count: int(undefined, { min: 1 }) }),
+      { min: 1, max: 9 },
+    ),
     bus: pos('Multiblock only: the input bus to use. Default: the emptiest.'),
-    wait: int('Seconds to wait for it to finish, at most (default 180).', { min: PROCESS_WAIT_MIN_SEC, max: PROCESS_WAIT_MAX_SEC }),
-    leave: bool('true: end the task once the machine has started; the circuit then stays as set.'),
+    collect: bool('true: wait for the batch and take the products. Default: end once the machine has started; the circuit then stays as set.'),
+    wait: int('With collect: seconds to wait for it to finish, at most (default 180).', { min: PROCESS_WAIT_MIN_SEC, max: PROCESS_WAIT_MAX_SEC }),
     queue,
   }),
   async run(ctx, i: ProcessInput) {
     // What the caller wrote is exact ids; what the recipe gives below is the body's own {id, meta}
     const written: Record<'inputs' | 'fluids' | 'expect', unknown[] | undefined> = { inputs: undefined, fluids: undefined, expect: undefined }
+    // The fluids to fill carried containers with when collecting, when expect names them (as the body knows them);
+    // without expect the body takes the fluids it sees the machine make, and leaves a tank a pipe draws from alone
+    let expectFluids: string[] | undefined
+    if (i.expect !== undefined) {
+      expectFluids = []
+      for (const [n, product] of i.expect.entries()) {
+        // An item id has a colon; anything else names a fluid
+        if (writtenId(product.id)) {
+          if (product.count === undefined) return fail(`expect[${n}]: an item needs its "count".`)
+          continue
+        }
+        const fluid = fluidAsked(ctx.packdata, product.id, `expect[${n}].id`)
+        if (typeof fluid !== 'string') return fluid
+        expectFluids.push(fluid)
+      }
+    }
     for (const key of ['inputs', 'fluids', 'expect'] as const) {
-      const list = i[key]
+      const list = key === 'expect' ? i.expect?.filter((product): product is Stack => writtenId(product.id) !== undefined) : i[key]
       if (list === undefined) continue
       const stacks = itemFilters(ctx.packdata?.items, list, key)
       if ('content' in stacks) return stacks
@@ -427,8 +450,8 @@ export const processItems: Tool = {
     let expect = written.expect
     let fluidNote = ''
     // How many rounds of which recipe this batch is, and how long a round takes by the recipe book: the body doesn't
-    // know this field and returns it as it is (TaskInfo.params); when leaving after loading, it is used to work out
-    // how long all of it still takes
+    // know this field and returns it as it is (TaskInfo.params); when the task ends once the machine has started, it
+    // is used to work out how long all of it still takes
     let batch: { ref: number; rounds: number; ticks?: number } | undefined
     if (i.recipe !== undefined) {
       const book = ctx.packdata?.recipes
@@ -456,8 +479,10 @@ export const processItems: Tool = {
     }
     if (inputs === undefined) return fail('Give "recipe" (the # number from find_recipes) or "inputs".')
     if (inputs.length > PROCESS_MAX_INPUTS) return fail(`That is ${inputs.length} different inputs; a machine takes at most ${PROCESS_MAX_INPUTS}.`)
-    const leave = i.leave === true
-    const started = await startTask(ctx, { type: 'process', machine: i.machine, inputs, circuit, fluids: written.fluids, expect, bus: i.bus, wait: i.wait, ...NO_DIG_ON_THE_WAY, ...(leave ? { leave: true, ...(batch ? { recipe: batch } : {}) } : {}) }, i.queue)
+    if (i.collect !== true && i.wait !== undefined) return fail('"wait" is how long a batch is waited for, which is done with collect: true; without it the task ends once the machine has started.')
+    // Collecting: what to wait for. Otherwise: what the batch is, for saying how long it still takes
+    const path = i.collect === true ? { collect: true, wait: i.wait, ...(expectFluids ? { expectFluids } : {}) } : batch ? { recipe: batch } : {}
+    const started = await startTask(ctx, { type: 'process', machine: i.machine, inputs, circuit, fluids: written.fluids, expect: expect?.length ? expect : undefined, bus: i.bus, ...NO_DIG_ON_THE_WAY, ...path }, i.queue)
     return typeof started === 'string' ? `${started}${fluidNote}` : started
   },
 }

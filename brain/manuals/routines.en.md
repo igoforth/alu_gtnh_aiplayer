@@ -22,7 +22,7 @@ Read this before writing a routine: a program that repeats the same steps many t
 Example: put it in the machine and walk away, look every 5 seconds, and take the products back once it isn't busy
 ```js
 const machine = { x: -536, y: 69, z: 40 }
-const r = await tool("process_items", { machine, recipe: 109339, rounds: 2, leave: true })
+const r = await tool("process_items", { machine, recipe: 109339, rounds: 2 })
 if (!r.ok) return "Did not start: " + r.text
 let idle = false
 for (let i = 0; i < 60 && !idle; i++) {

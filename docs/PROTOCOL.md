@@ -38,7 +38,7 @@
 
 ```jsonc
 {"id":1,"method":"hello","params":{"token":"…","client":"brain/0.1.0","lastSeq":120,"serverEpoch":"k3j9…"}}
-→ {"protocol":2,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131,"packVersion":"2.9.3","role":"tool","managed":false}
+→ {"protocol":3,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131,"packVersion":"2.9.3","role":"tool","managed":false}
 ```
 
 - `serverEpoch`：服务器每次启动随机生成。`seq` 在一个 epoch 内从 1 递增；响应里的 `seq` 是已经发出的最后一个事件的序号。
@@ -46,7 +46,8 @@
   - 客户端带了 `serverEpoch` 且与当前一致：补发 `seq > lastSeq` 的事件。
   - 带了但不一致（服务器重启过）：补发这次启动以来缓冲里的全部事件。客户端应把 lastSeq 归零。
   - 没带（全新客户端）：不补发。
-- `protocol` 现在是 2。从 2 起，ME 网络的个数只算网络自己的存储：存储总线对着的箱子、抽屉、桶和经接口读到的别的网络各算各的存放点（见 `world.stock`、`world.containers` 的 `own`、`readBy`）。新大脑连旧身体：没有 `own`，终端列的全算网络的，和以前一样可能重复算。旧大脑连新身体：终端的个数变小，存储总线对着的东西单独报出来，加起来就是真实总数。版本不一致时大脑只在日志里警告，照常连接。
+- `protocol` 现在是 3。从 3 起，`process` 任务只有要求时才收货：参数 `leave` 没有了，换成 `collect`（默认 false）。所以两个都不带的任务现在机器一开工就结束，而以前是等做完并取回产物。旧大脑连新身体：`leave` 被忽略；它带着 `leave:true` 发的任务和以前一样，不带的则机器一开工就结束，结果是它认识的 `leave` 那种（`left:true`），产物留在机器里等 `withdraw`。新大脑连旧身体：`collect`、`expectFluids` 被忽略，每个 `process` 都像旧的默认那样等并收货（产物格和输出总线转送到的箱子；不装流体、不捡掉落物），所以慢一些，结果里没有 `left`；两种结果大脑都排得出来。别的含义都没变。
+- 从 2 起，ME 网络的个数只算网络自己的存储：存储总线对着的箱子、抽屉、桶和经接口读到的别的网络各算各的存放点（见 `world.stock`、`world.containers` 的 `own`、`readBy`）。新大脑连旧身体：没有 `own`，终端列的全算网络的，和以前一样可能重复算。旧大脑连新身体：终端的个数变小，存储总线对着的东西单独报出来，加起来就是真实总数。版本不一致时大脑只在日志里警告，照常连接。
 - `packVersion`，可以没有：服务器跑的 GTNH 整合包版本（`"2.9.3"`），取自整合包核心 mod（NewHorizonsCoreMod）的配置；没有这个 mod 或者它没写版本时不带（它的占位值 `2.9.x` 算没有）。新增字段，没有升版本号：旧身体不发，旧客户端忽略。托管的大脑同时从 `AIPLAYER_PACK_VERSION` 得到同一个值。字段名对照核心 mod 2.9.108 的类核对过；尚未进游戏测试。
 - `worldId` 和 `worldName`，可以没有：服务器载入的是哪个世界（存档）。`worldId` 是 mod 存在存档里的一个 UUID，在 `<世界存档>/aiplayer/world-id`：服务器第一次带着这个存档启动时生成，存档的文件夹改名、搬走或从备份恢复时它都跟着存档，另一个存档是另一个 id（文件里不是 UUID 时会重新写一个新的）。`worldName` 是存档文件夹的名字（`level-name`），只和 `worldId` 一起发。id 读不出也写不进时两项都不带。`server.info` 带同样的两项。新增字段，没有升版本号：旧身体都不发，旧客户端忽略。托管的大脑同时从 `AIPLAYER_WORLD_ID` 和 `AIPLAYER_WORLD_NAME` 得到同样的值。大脑把属于一个世界的东西放在以这个 id 命名的文件夹里（`docs/BRAIN_SPEC.md` 的“世界”一节）；没拿到 id 的大脑和以前一样，把所有文件直接放在数据目录里。2026-12-23 加入；尚未进游戏测试。
 - 托管模式（mod 自己启动大脑）用的，都可以没有：`role` 是 mod 按连接带来的口令认定的身份：mod 启动的大脑是 `"leader"` 或 `"member"`，用口令文件连上的（调试脚本、单独运行的大脑）是 `"tool"`；`managed:true` 表示这个客户端是 mod 启动的；`identity` 是它启动时用的那个已存身份。托管模式之前的身体这几项都不发，不认识它们的客户端直接忽略。
@@ -414,7 +415,7 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 | 告示牌编辑界面（`SignEditor`，`drawn`） | `line1`–`line4`（文字，每行最多 15 个字符） | 界面关掉时发带四行字的 `C12PacketUpdateSign`。服务器只在告示牌放下的那一刻、只对放它的玩家打开一次这个界面：`screen.open` 把告示牌作为 `item`、连同要放它的方块一起给，界面就留着；用别的办法放下的告示牌，编辑界面会被空着关掉 |
 | 书与笔（`BookEditor`，`drawn`，对着空中用这本书打开） | `page1`…`pageN` 和最后一页后面的一个空页（文字，每页最多 256 个字符，最多 50 页）、`title`（文字，最多 16 个字符）、`sign`（按钮） | 改过页的话，界面关掉时发带全部页的 `MC\|BEdit`；`sign` 发带各页和标题的 `MC\|BSign`，书变成成书，界面关掉 |
 
-两个 `drawn` 界面在服务器上没有容器：身体像客户端一样把设进去的东西留着，直到界面关掉；任务开始或打开别的界面时身体会把它关掉。文字只收游戏的文字框收的字符（没有格式符号和控制字符）；太长的值是 `bad_request`，什么都不发。
+两个 `drawn` 界面在服务器上没有容器：身体像客户端一样把设进去的东西留着，直到界面关掉；任务开始或打开别的界面时身体会把它关掉，和任何开着没关的界面一样（见下）。文字只收游戏的文字框收的字符（没有格式符号和控制字符）；太长的值是 `bad_request`，什么都不发。
 
 **只在客户端里画的界面**：有的界面服务器上根本没有（不是容器，没有格子），客户端自己画、自己处理点击，点了再给服务器发 mod 自己的消息。身体不替 bot 画这种界面，所以它打不开；它的按钮做的事由专门的方法做。现在有的只有任务书：
 
@@ -573,7 +574,14 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 | `screen.click` | `{bot, slot, button?=0, shift?=false}` | 点一个格子：`button` 0 左键、1 右键，`shift` 是按着 Shift 点。和游戏自己的界面发的点击完全一样。结果是点完之后的 `screen.look` |
 | `screen.press` | `{bot, key, panel?, button?=0, shift?=false}` | 按一下界面上格子以外的东西（见下面“界面上的控件”）：开关翻过来；面板打开（已经开着就关上）；按钮做它的事；流体格照鼠标上拿着的容器装或倒（`button` 0 左键、1 右键）。结果同 `screen.look`。界面没有这个控件、或者它只是显示用的，照实拒绝 |
 | `screen.set` | `{bot, key, panel?, value, typed?}` | 把一个开关、数字、文字或选项设成 `value`。`typed` 是这个值原样写出来的样子（`value` 变成数字后看不出原样时才给），游戏自己的文字框用它而不用 `value`（告示牌上的一行 `007` 不是数字 7）；更早的身体不理会它。只读的控件 `denied`。只画在 mod 客户端里的开关（见“mod 的客户端”）不在 `value` 上时就按一下 |
-| `screen.close` | `{bot}` | 关掉；鼠标上还拿着的东西放回背包（放不下就掉在脚边）。返回 `{open:false}`；关掉的是客户端自己画的界面时，还带关掉它做成了什么：`sign:{x,y,z,text?:[4 行]}`（从告示牌上读回的），或 `book:{written, pages?, notHeld?}` |
+| `screen.close` | `{bot}` | 关掉；鼠标上还拿着的东西放回背包（放不下的掉在脚边）。返回 `{open:false, cursor?}`，`cursor` 是原来在鼠标上的那件东西 `{id,meta,name,count,dropped?}`，`dropped` 是没放下的个数；关掉的是客户端自己画的界面时，还带关掉它做成了什么：`sign:{x,y,z,text?:[4 行]}`（从告示牌上读回的），或 `book:{written, pages?, notHeld?}` |
+
+**开着没关的界面**，在 bot 开始做一件玩家得先关掉界面才能做的事时会自己关上。身体关它的方式和 `screen.close` 完全一样（告示牌的字、书的各页写下去，鼠标上的东西回背包或掉在脚边），关掉了什么跟着引起它的那件事一起说，写成 `closedScreen:{screen, cursor?:{id,meta,name,count,dropped?}, sign?, book?}`：
+- 任务开始时（除了 `wait`：玩家开着界面也能等）：在任务信息的 `closedScreen` 里。任务在 `task.start` 当时就要开始的，界面在这次调用里关掉，`closedScreen` 带 `atRequest:true`，所以 `task.start` 的回答里就有；排队的任务轮到它时才关，写在它的 `task.update` 里。
+- `screen.open`：原来开着的界面为新界面关掉；结果里带 `closedScreen`。
+- `bot.drop`、`bot.look`、`computer.input`、`computer.drop`、`quest.submit`、`quest.check`、`quest.choose`、`quest.claim`：结果里带 `closedScreen`。这几个或 `screen.open` 在关掉界面之后被拒绝时，错误消息末尾带 `; the screen that was open (<screen>) was closed first`。
+- 不会关界面的：所有只读的（`world.*`、`bot.status`、`bot.probe`、`bot.snapshot`、`screen.look`、`recipe.*`、`item.search`、`quest.lines/search/progress/get`、`order.offers/status`、`computer.state/screen/read/list`、`task.list`），界面自己的点击（`screen.click/press/set`），`task.cancel`、`bot.configure`、`bot.attend`、`waypoint.share`、`plan.share`，以及走聊天栏的（`bot.chat`、`bot.tell`、`bot.command`）：说话不受客户端的限制，对话线说话时干活线可能正开着界面。`bot.key` 就是按键本身：开着界面时按键做的是游戏在界面上对它做的事（有的会关掉界面）。
+- 这是不升版本加的：旧身体在任务开始时只关两个 `drawn` 界面，不发 `closedScreen`，容器界面会在任务期间一直开着（下一个打开的界面顶掉它，游戏把鼠标上的东西丢在地上）。
 
 Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?, ghost?, index?, role?}`。界面自己的格子带 `x`、`y`：界面把它画在哪（从界面左上角数的像素），玩家靠位置认格子；自己摆格子的界面（GregTech 的）没有这两项。`class` 是这一格在代码里的种类（类名，如 `SlotPattern`、`SlotOnlyTake`），普通的格子不带。实测（匠魂的部件加工台）：0、1 号 `SlotPattern`（x 40，y 27 / 45），2、3 号材料格（x 58），4–7 号 `SlotOnlyTake`（x 102、120）。GregTech 机器、总线的界面上，机器自己的格子带 `index`（在机器物品栏里是第几格）和 `role`：`input` 原料格、`output` 产物格、`special` 特殊格（有的配方要读的模具、数据棒）、`battery` 电池格、`circuit` 编程电路。实测（测试服进阶组装机）：界面 0 号是特殊格（机器第 3 格）、1 号电池格（第 1 格）、2–10 号原料格（第 5–13 格）、11 号产物格（第 14 格）；编程电路不在格子里，是一个 `circuit` 控件。`slot` 是点击用的编号；`own:true` 是 bot 自己背包里的格子（自己的空格不列）；`takesNothing:true` 是放不进东西的格子，也就是机器出产物的地方；`takes:[{id,meta,name}]` 是只收某些东西的空格子（燃料格、只收装流体的单元和桶的格子、工具格、模具格）收 bot 身上的哪几种（鼠标上拿着的也算；最多 8 种，可能一种都没有）；一种都没有时 `accepts:[{id,meta,name}]` 是游戏的物品表里它收的几样（最多 4 样，各取 meta 0），看得出是哪一类东西；圆石、bot 身上的东西、几样代表（煤、空桶、水桶、铁镐、空单元）和物品表里的每一种都不收的才算 `takesNothing`；`ghost:true` 是只显示、里面没有真东西的格子（编程电路的设置）。
 
@@ -759,6 +767,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
   "state":"queued|running|done|failed|canceled",
   "progress":{"done":120,"total":400,"phase":"clearing","note":"layer y=70"},
   "createdAt":…, "startedAt":…, "finishedAt":…,          // epoch ms
+  "closedScreen":{"screen":"ContainerChest","atRequest":true}, // 只在 bot 开着界面、身体为开始这个任务把它关掉时才有（见“开着没关的界面”）
   "resumed":true,                                         // 只在它按参数重新开始时才有（服务器重启、机器人离线）：result 从那时算起。重启后留下来的任务等 5 秒才开始第一个
   "result":{…},                                           // 已经做成的部分；运行中、失败、取消时也有
   "error":{"code":"no_tool","message":"…","detail":{…}}   // failed 时
@@ -809,7 +818,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 | `give` | `{player, items:[ItemFilter]}` | 走到玩家面前，把物品扔给他 |
 | `blueprint` | `{name, x,y,z, 范围和方块选项, supply?, dropoff?, overflow?}`，一次最多 64×64 列 | 照图纸建：先把挡路又允许挖的方块从上往下挖掉，再由低到高放方块。见“图纸” |
 | `craft` | `{id, meta?=0, count?=1, recipe?=0, table?:{x,y,z}}`，或 `{grid:[9 格], gives?:{id,meta?,count?}, rounds?=1, table?}` | 手工合成：用身上的材料按配方摆好、取成品。第一种写法按服务器自己知道的配方：`count` 是想要的个数，`recipe` 是 `recipe.find` 里的 `index`。第二种写法由调用方把摆法说出来，见下 |
-| `process` | `{machine:{x,y,z}, inputs:[{id,meta?,count}], circuit?, fluids?:[{id,meta?,count}], expect?:[{id,meta?,count}], bus?:{x,y,z}, wait?=180, leave?=false}` | 用一台 GT 机器加工一批：把原料放进去，等它做完，把产物取回来。`machine` 是单方块机器，或多方块机器的主机。`wait` 是最多等多少秒（5–3600）。其余见下 |
+| `process` | `{machine:{x,y,z}, inputs:[{id,meta?,count}], circuit?, fluids?:[{id,meta?,count}], expect?:[{id,meta?,count}], bus?:{x,y,z}, collect?=false, wait?=180, expectFluids?:[fluid]}` | 用一台 GT 机器加工一批：把原料放进去、看到它开工；带 `collect:true` 时再等它做完，把产物取回来。`machine` 是单方块机器，或多方块机器的主机。`wait` 是收货的任务最多等多少秒（5–3600）。其余见下 |
 | `use` | `{item?:{id,meta?}, on?:{x,y,z}, entity?:{uuid,dim}, approach?:"walk"\|"current", side?, hit?:{x,y,z}, times?=1(≤64), every?=4(1–40 tick), sneak?=false, left?=false}` | 右键一下，像玩家那样：手里拿着 `item`（不给就是空手，这时必须给 `on` 或 `entity`），对着空中（不给目标：吃、喝、穿戴、打开它自己的界面）、方块 `on` 或实体 `entity`（会先走过去）。可以指定点哪个面、点面上的哪一点、连点几下。见下 |
 | `hold` | `{ticks(1–1200), jump?, sneak?, sprint?, jumpAtEdge?, fly?, toward?:{x,z}, range?=1, y?, above?}` | 按住几个键一段时间，像玩家那样：`jump` 跳（空格）、`sneak` 潜行（Shift）、`toward` 朝一个点按住前进（边走边转向它）：整数表示那一列方块，取它的中心；其他数就是那个点本身（比这旧的身体只接受整数）。不找路、不挖不放，前面有什么就撞上什么。按了会怎样由世界和身上穿的东西决定（穿着开着的直升机背包，按住跳是往上升、按住潜行是往下降）。给了 `toward` 时，`sprint` 按住疾跑键（和玩家一样的条件下才跑：向前、不饿、不在水里），`jumpAtEdge` 在身体还站得住的最后一 tick 按跳（下一步脚下就什么都没有了，不管边缘朝哪个方向），这样助跑和跳过缺口是一个任务。`fly`（true 或 false）先连按两下跳，像玩家开始或结束创造模式的那种飞行一样：只对可以飞的 bot 生效（`BotStatus` 的 `canFly`），不管是什么给的；不能飞时什么也不做。在地上时第一下是起跳，脚离地后飞行才开始。飞行中按住跳上升、按住潜行下降，每 tick 给速度加减 0.15 格，和客户端的做法一样；都不按就悬停，任务结束后也一样；碰到地面时飞行结束。不认识 `fly` 的旧身体会忽略它，结果里也没有 `flying`。到 `ticks`、脚到 `y`（从下往上升到它，或从上往下降到它）、离地高度到 `above`（同样两个方向；0 是落地）、或者离 `toward` 水平不到 `range` 格（最小 0.05）时松手结束。N tick 的任务，键正好按住 N tick：下一 tick 一开始、还没按任何键时结束，排在它后面的任务就在这同一 tick 开始，所以一个接一个的 hold 之间键不会松开（比这旧的身体要晚一 tick 才开始下一个任务，中间那一 tick 没有键按着）。`jumpAtEdge` 只看脚底下有什么；比这旧的身体把身旁的方块也当成地面，挨着方块时不跳。身体最后顶着身旁一个方块时，结果里有 `pushing:{x,y,z,id}`；头顶正上方有方块时（再升 0.05 就撞上）有 `headAgainst:{x,y,z,id}`；带着 `toward` 在地面上潜行、最后一 tick 因为前面地面到头而没有移动时有 `atEdge:true`（游戏不让潜行的玩家走下去）。见下 |
 | `attack` | `{entities:[{uuid,dim}…](1–16，同一维度)}` | 按“冲着 bot 来的生物”的规则杀掉列出的生物：把身上最好的武器拿到手里，走过去逐个打到死。动手前先掂量这场架（连同其他正冲着 bot 来的生物），打不赢的不打：任务以 `outmatched` 失败，`detail` 里是掂量的结果（`margin`、`secondsToKillThem`、`secondsToBeKilled`、`health`、`hit`、`weapon`、`theirHitsGuessed?`）。玩家会被拒绝（`invalid`）。其他失败：`not_found`（没有一个加载着且活着）、`wrong_dimension`、`out_of_reach`（30 秒内找不到走到任何一个攻击距离内的路）、`denied`（服务器连续三次拒绝对其中一个的攻击）、`stuck`（5 分钟没打完）。反射占用身体期间照常运行 |
@@ -891,32 +900,37 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
   - `machine`可尝试能打开容器并识别输入/输出的方块，不保证任意特殊界面都适用。GT单方块和多方块可读状态；其他机器通过真实槽点击投料、观察内容变化、取产物，未观察到变化时不能断言是哪项条件缺失。
   - 监测与相邻输出容器基线在第一下投料前建立，投料期间逐tick观察GT运行，避免高速配方在关界面前做完而误报没开工。快照显示有电且idle不是“配方必错”的证据。
   - 发生回收时结果追加 `returnedInputs`（实际取回）、`inputsNotReturned`（投进去但未取回，可能消耗、外送或仍在机内）、`returnFailure`（回收未完成的具体原因）。结果不再无条件承诺“原料已退回”。
-  - **零新增输入**：`inputs:[]` 且无 `fluids` 时，只观察既有加工并限量收货，不会新开一批、不改电路、不拿原料格（模具）。`expect` 有数量时只取对应产物格种类、至多指定数量；没给则只观察。读不到运行配方的机器拒绝此模式。正在制作的物品与 expect 不符会失败，不因机器有活动就当作指定配方完成。机器空闲或到 wait 上限时结束：非 leave 且 expect 非空、尚未取齐时，以 invalid 失败，保留实际取回和缺少数量；expect 空的纯观察仍可 done，leave 只观察快照也不当收货任务。
+  - **零新增输入**：`inputs:[]` 且无 `fluids` 时，只观察既有加工并限量收货，不会新开一批、不改电路、不拿原料格（模具）。`expect` 有数量时只取对应产物格种类、至多指定数量；没给则只观察。读不到运行配方的机器拒绝此模式。正在制作的物品与 expect 不符会失败，不因机器有活动就当作指定配方完成。机器空闲或到 wait 上限时结束：带 `collect` 且 expect 非空、尚未取齐时，以 invalid 失败，保留实际取回和缺少数量；expect 空的纯观察仍可 done；不带 `collect` 只观察快照（看见机器在加工或已有产物就结束），什么都不取。
     - 结果 `{put:0,observedExisting:true,startedByTask:false,alreadyWorking,existingOutputs,outputs,observedRounds,observedMade,requestedOutputsCollected?,missingOutputs?,stopReason?,timedOut?,making?,machine?,fluids?,note}`。existingOutputs 是到场时已有产物；observedRounds/observedMade 只是观察期间见到的完成，不是任务所属批次或请求轮数的证明；outputs 是实际取回、可能包括已有的成品。界面仅能整组/半组取，最小一次超过尚需数量时不碰那组，以 invalid 失败，带 `pickupLimited:{minimum,wanted}`（例如 5 个要 2 个，最小一次是 3；4 要 2 可以右键取半组）；不把多余放进机器原料格。所有输出槽取货现都遵守这个原生最小取量边界；普通可回填槽位则用真实鼠标暂存/逐个放置精确取量，不再先多取再把余量退进原料格。此模式不带原 `rounds/made/left` 字段，不倒推出到场之前做了几轮；外送或漏看不补算。`requestedOutputsCollected` 仅表示期望取回数量够了；`missingOutputs` 列未取齐的种类和数量，`stopReason` 为 `machine_idle`（机器已停）、`wait_limit`（等到上限）或 `pickup_limited`（原生最小取量超过尚需数）。换输出总线前保留 pickupLimited 证据；其他总线仍没补齐就失败，不因为换了 trip 丢证据而继续空转。`leave:true` 是见到既有加工/已有产物就结束观察，不收货、不说本任务启动了机器。
   - 原料必须已经在身上。模具、模头这类“放进去但不消耗”的东西列进 `inputs`（数量 1），可以带 `stays:true` 说明它不消耗（放下就走的那一批做完时，原料格里剩着它不算没做完；不带的话要等它被取走）；做完后尝试取回本批未消耗的部分，实际多少看returnedInputs；机器里原来就有的不动。
   - **取回只取自己的**：不管是做完、没开工还是做了别的，身体从原料格里取回的只是它这次放进去的那几种、每种至多放进去的数；原来就在里面的（别人留着的模具、模头）不动。实测：压模机原料格里先有一个别人的模头（杆），放 1 个圆石没开工，取回的只有圆石，模头（杆）留在机器里（以前是一起拿走了，意见簿 f1）。
   - **没放全**：有的原料放不进去（格子被别的东西占着、身上不够）时，结果里多 `notPut:[{id,meta?,name,count,carried}]`（哪样少放了几个、身上现在还有几个）和 `inputSlots:[{id,meta,name,count}]`（放完那一刻原料格里有什么，挡着的多半就是它们）。机器照样拿放进去的开工的，`making` 写着它开工做的是什么。实测：进阶压模机 II 两个原料格一个被别人的模头（杆）占着，2 个钢锭和自己的模头（板）只放进去 2 个钢锭，`notPut` 是那个模头（板）（`carried:1`），`inputSlots` 是模头（杆）和 1 个钢锭（另一个已经被机器拿去开工了：做的是钢杆）。
   - **产物是流体的配方**（流体提取机把钢板化成熔融钢）：没有物品可取，但机器的罐（多方块是输出仓）里的东西变了，就算做成了；结果带 `note` 和 `fluids`（现在罐里有什么）。流体留在原处，怎么送到下一台机器是另一回事（机器界面上的自动输出开关、管道、单元）。
-  - **编程电路**用 `circuit`（1–24，0 是清掉）：像玩家点机器界面上的电路格一样直接设，不需要身上有电路；做完后恢复成原来的设置。任务被取消或中断时（bot 死了、机器没了），放进去的东西可能还在机器里：结果里有 `circuit:{now, was, setBack:true}`，身体等到没有东西再用得着它时设回去，和下面的 `leave` 一样（`machine.circuit`）。单方块机器设在机器上，多方块设在输入总线上。没有电路设置的机器（总线）给 `0` 照常加工（本来就没有电路）；给 1–24 是 `invalid`，什么都不放。走到机器跟前、放原料**之前**先设好（先放再设的话，机器会先拿刚放进去的料按原来的电路开工：实测卷板机原来是电路 1，放 9 块黑曜石板要做致密板（电路 9），先做出了黑曜石箔）。
-  - **做的不是要的东西**：给了 `expect` 时（不只是多方块），GregTech 机器被看见在做的东西（`making`、`made`）一样都不是 `expect` 里的，任务就不是 `done`：一看到它在做别的，身体马上把还在原料格里的、它放进去的东西取回来（只取它放进去的那几种、至多放进去的数；原来就在里面的模具这类不动）；不带 `leave` 的再等手上那一轮做完、把产物格里的取走，带 `leave` 的不等；电路恢复原样；以 `invalid` 失败，`error.message` 写着它做了什么、要的是什么、带着几号电路（是不是这个任务设的），`result` 同下（`outputs` 里是取回来的原料和产物，`made`、`elsewhere` 是做了什么、去了哪）。放料前机器已经在跑配方的（别人的料、管道送来的），看见的头一个配方可能是那个，这时不提前取回，只在结束时比：做出来的里面有 `expect` 的就算数。实测（测试服，照正式服那台进阶组装机 II 的设置：电路 1、物品自动输出朝西接着箱子）：2 铁杆 + 4 铁环要做车轮、不清电路，开工的是“铁杆 + 电路 1 → 铁栅栏”；修之前 `done`、取回 4 个铁环、2 根铁杆做成 2 个铁栅栏进了箱子；现在 `invalid`，第一轮的 1 根铁杆做成铁栅栏，4 铁环 1 铁杆取回；电路给 0 时做出 2 个车轮。压模机里先有别人的模头（杆），放 2 个钢锭 + 自己的模头（板）要做钢板：原料格只有两格，模头（板）没放进去，机器拿钢锭做了钢杆——`invalid`，取回 2 根钢杆和没用上的 1 个钢锭，别人的模头（杆）留在机器里。
-  - 结果里的 `making`（有就带）：机器开工后正在跑的那个配方要出的东西，身体看见它在跑配方时从机器里读的。别的东西进了机器（管道、覆盖板送来的），或者它带着别的电路，这里会和要的对不上。配方短到两次查看之间就做完的，读不到，不带。`leave` 只在看见机器真的在跑配方、或者放进去的原料已经被拿走时才算开工（机器做完一个配方后“工作中”的标记还会亮一会儿，单看它会误以为开工了）。
+  - **编程电路**用 `circuit`（1–24，0 是清掉）：像玩家点机器界面上的电路格一样直接设，不需要身上有电路；做完后恢复成原来的设置。任务被取消或中断时（bot 死了、机器没了），放进去的东西可能还在机器里：结果里有 `circuit:{now, was, setBack:true}`，身体等到没有东西再用得着它时设回去，和下面“放进去就走”的那一批一样（`machine.circuit`）。单方块机器设在机器上，多方块设在输入总线上。没有电路设置的机器（总线）给 `0` 照常加工（本来就没有电路）；给 1–24 是 `invalid`，什么都不放。走到机器跟前、放原料**之前**先设好（先放再设的话，机器会先拿刚放进去的料按原来的电路开工：实测卷板机原来是电路 1，放 9 块黑曜石板要做致密板（电路 9），先做出了黑曜石箔）。
+  - **做的不是要的东西**：给了 `expect` 时（不只是多方块），GregTech 机器被看见在做的东西（`making`、`made`）一样都不是 `expect` 里的，任务就不是 `done`：一看到它在做别的，身体马上把还在原料格里的、它放进去的东西取回来（只取它放进去的那几种、至多放进去的数；原来就在里面的模具这类不动）；带 `collect` 的再等手上那一轮做完、把产物格里的取走，不带的不等；电路恢复原样；以 `invalid` 失败，`error.message` 写着它做了什么、要的是什么、带着几号电路（是不是这个任务设的），`result` 同下（`outputs` 里是取回来的原料和产物，`made`、`elsewhere` 是做了什么、去了哪）。放料前机器已经在跑配方的（别人的料、管道送来的），看见的头一个配方可能是那个，这时不提前取回，只在结束时比：做出来的里面有 `expect` 的就算数。实测（测试服，照正式服那台进阶组装机 II 的设置：电路 1、物品自动输出朝西接着箱子）：2 铁杆 + 4 铁环要做车轮、不清电路，开工的是“铁杆 + 电路 1 → 铁栅栏”；修之前 `done`、取回 4 个铁环、2 根铁杆做成 2 个铁栅栏进了箱子；现在 `invalid`，第一轮的 1 根铁杆做成铁栅栏，4 铁环 1 铁杆取回；电路给 0 时做出 2 个车轮。压模机里先有别人的模头（杆），放 2 个钢锭 + 自己的模头（板）要做钢板：原料格只有两格，模头（板）没放进去，机器拿钢锭做了钢杆——`invalid`，取回 2 根钢杆和没用上的 1 个钢锭，别人的模头（杆）留在机器里。
+  - 结果里的 `making`（有就带）：机器开工后正在跑的那个配方要出的东西，身体看见它在跑配方时从机器里读的。别的东西进了机器（管道、覆盖板送来的），或者它带着别的电路，这里会和要的对不上。配方短到两次查看之间就做完的，读不到，不带。只在看见机器真的在跑配方、或者放进去的原料已经被拿走时才算开工（机器做完一个配方后“工作中”的标记还会亮一会儿，单看它会误以为开工了）。
   - **多方块机器**：优先输入总线（有几个时挑空格最多的，或用bus指定）、输出总线。没有输入总线且未点名bus时，可尝试控制器本身明确的输入/输出GUI（如焦炉）；没有可点击输入/输出的控制器拒绝，不退到直接写IInventory。没有输出总线时读控制器产物槽。
     - `fluids`：身上装着流体的单元，放进第一个输入仓让它倒空，空单元取回；仓装不下的满单元也取回，不算倒了。配方要的流体如果已经由管道接好，就不用给。
     - 输出总线自己不留东西（它会把东西推给旁边的箱子，或被管道抽走）时：给了 `expect` 就去它推往的箱子（`passedTo`）里把 `expect` 列的产物取回来；没给就以 `done` 结束，`outputs` 为空，带 `note` 和 `passedTo` 说明东西去了哪。
-    - 流体产物留在输出仓里，不取。
+    - 流体产物留在输出仓里；带 `collect` 时在输出仓的界面上装进身上带着的容器（见下）。
   - 没观察到开工（单方块3秒、多方块10秒）会尝试回收后以invalid结束，明确是未观察到，而不是保证机器没发生过任何加工。error.detail给机器状态，回收清单给实际结果；电力、电路、流体、配方、炉温、电压与输出空间是需要核实的条件，不从idle快照定根因。
   - 原料一样都放不进去（输入格、输入总线满了）也以 `invalid` 失败。输入总线带 `attached` 时多半是被自动喂料占满的，这要主人决定怎么办。
-  - 结果 `{put, cellsPoured?, outputs:[{id,meta,name,count}], notPut?, inputSlots?, rounds?, made?, elsewhere?, autoOutput?, attached?, timedOut?, note?, passedTo?, freeSlots}`。`outputs` 是取回到身上的（产物，和没被消耗的模具、没用完的原料）。等到 `wait` 还没做完时取走已有的产物和还没开始做的原料并带 `timedOut:true`；机器只把手上那一轮做完，产物留在它里面（实测：54 个钢锭进压缩机、等 5 秒，取回 36 个钢锭，之后机器里多了 2 个钢块）。一个东西都没取到、可看见机器在跑配方的，也是 `done` 带 `timedOut`。
+  - 收货任务的结果 `{put, cellsPoured?, outputs:[{id,meta,name,count}], collected?, notPut?, inputSlots?, rounds?, made?, takenNearby?, pickedUp?, dropsLeft?, dropsFailure?, fluidsTaken?, fluidsLeft?, elsewhere?, autoOutput?, attached?, timedOut?, note?, passedTo?, freeSlots}`。`outputs` 是取回到身上的（产物，和没被消耗的模具、没用完的原料）。等到 `wait` 还没做完时取走已有的产物和还没开始做的原料并带 `timedOut:true`；机器只把手上那一轮做完，产物留在它里面（实测：54 个钢锭进压缩机、等 5 秒，取回 36 个钢锭，之后机器里多了 2 个钢块）。一个东西都没取到、可看见机器在跑配方的，也是 `done` 带 `timedOut`。
   - **机器做了什么**（GregTech 机器，身体看着它转时读的）：`rounds` 是这次看着它做完了几轮配方，`made` 是这几轮一共做出了什么（机器开始每一轮时自己记着的产物）。和 `outputs` 是两件事：做出来的可能没留在机器里。
   - **产物被送走了**：机器自己的自动输出、覆盖板、管道可能边做边把产物送走，产物格里什么都不剩。身体在开始投料前把机器（多方块是各个输出总线）周围的容器——挨着它各面、有物品栏的方块（机器、总线、管道也算）和它的漏斗通往的箱子——记下里面有什么，做完再看一遍：`elsewhere:[{x,y,z,name,side?,bus?,items}]` 是多了它做的那几种东西的容器、多了多少（`side` 是它挨着机器——多方块是 `bus` 那个输出总线——的哪一面，经过漏斗才到的没有 `side`）；身体读不懂的机器不知道它做什么，是多了的不是原料的东西。这时还带 `autoOutput`（同 `world.machines`）和 `attached`（接在机器上的漏斗、管道）。
   - 一个产物都没取到，但看到它做完了配方（`rounds` > 0）或者周围的容器里多了它做的东西：做成了、产物被送走了，任务是 `done`，带 `note`。都没有才以 `invalid` 失败（`the machine ran but nothing could be taken out of it, and it was not seen to finish a recipe`）。实测：LV 压缩机物品自动输出开着、输出面朝下、下面是一个输入总线，54 个钢锭 → `done`，`rounds` 6、`made` 6 个钢块、`outputs` 空、`elsewhere` 是那个总线（`side:"down"`）里的 6 个钢块；奇点压缩机（一轮只要一两 tick）同样 7 轮都数到了；原版熔炉下面接漏斗、漏斗通到箱子，3 个圆石烧成的 3 个石头在那个箱子里。
-  - **`leave:true`：放进去就走。** 不给它时这个任务从放料一直占着身体到取完产物（机器要转几分钟，身体就站几分钟）。给了它：原料放进去、电路设好、看到机器开工，任务就以 `done` 结束，身体可以去做别的；机器自己接着转。结果是 `{put, cellsPoured?, left:true, note, machine?, circuit?:{now, was, setBack?}, notPut?, inputSlots?, freeSlots}`——`machine` 是结束那一刻这台机器的状态（同 `world.machines` 的一项，带 `progress`/`maxProgress`，单位 tick），身体不认识的机器没有这一项。
+  - **`collect:true`：产物去了的每个地方。** 等完之后，身体按玩家拿得到的每条路去取，结果逐条写取了什么、留下了什么：
+    - 产物格（多方块是每个输出总线），以及输出总线转送到的箱子里 `expect` 列出的东西（`collected`；`passedTo`）。
+    - 机器运转时把产物推进去的容器（增加量和 `elsewhere` 一样量出来）：身体走到每一个跟前，把增加的、机器做出的那几种取出来（读不了的机器只取 `expect` 里的种类）。`takenNearby:[{x,y,z,name,items:[{id,meta,name,count}],failure?}]`；没取走的仍列在 `elsewhere` 里。
+    - 掉在机器（各输出总线）3 格以内地上的产物：身体像 `collect` 任务那样走过去捡，最多 30 秒，只捡这几种。`pickedUp:[{id,meta,name,count}]`、`dropsLeft`（同 `collect` 任务的 `remaining`）和 `dropsFailure`。
+    - 流体，装进 bot 身上带着的容器。在单方块机器自己的界面上、以及多方块每个装着所要流体的输出仓的界面上，身体做玩家做的事：把一个装得下这种流体的容器（按 `IFluidContainerItem.fill` 或流体容器注册表，在副本上问）拿到鼠标上，点那个往外给的流体格（ModularUI 2 的 `FluidSlotSyncHandler`，`canDrainSlot`），再把容器放回去；每 3 tick 点一下，一个界面最多点 128 下。所要的流体是 `expectFluids`（流体名），没给就是看着机器做完的那几轮的流体产物；没给 `expectFluids` 时，旁边接着管道或漏斗（`attached`）的罐不动。`fluidsTaken:[{x,y,z,fluid,amount}]` 是这些点击前后每个罐少了多少 mB；`fluidsLeft:[{x,y,z,fluid,amount,reason}]` 是任务去过的罐里还剩的所要流体和原因（`no container carried takes it`、`no container carried takes the rest`、`its screen lists no fluid slot`、`its fluid slot gives nothing to a container`、`two free inventory slots are needed to fill containers off a stack`、`pipes or hoppers stand against this tank and the fluid was not named`，或界面没能打开的原因）。一组容器是点一下装一个，装好的落进背包，所以要两个空格。还没在游戏里测过；界面不是用 ModularUI 2 做的输出仓会得到 `its screen lists no fluid slot`，它的流体不会经输出仓的容器格取走。
+  - **不带 `collect`（默认）：放进去就走。** 收货的任务从放料一直占着身体到取完产物（机器要转几分钟，身体就站几分钟）。不带它：原料放进去、电路设好、看到机器开工，任务就以 `done` 结束，身体可以去做别的；机器自己接着转。结果是 `{put, cellsPoured?, left:true, note, machine?, circuit?:{now, was, setBack?}, notPut?, inputSlots?, freeSlots}`——`machine` 是结束那一刻这台机器的状态（同 `world.machines` 的一项，带 `progress`/`maxProgress`，单位 tick），身体不认识的机器没有这一项。
     - 产物、没消耗掉的模具都留在机器里，之后像从容器里取东西一样取：`withdraw` 的 `container` 给这台机器（产物格；`fromInputs:true` 是原料格，模具在那里）；多方块取输出总线。
-    - 电路在任务结束时不恢复（一次放进去的几轮，每一轮开工都要用它）；结果里 `circuit:{now, was, setBack:true}`：身体在**这一批做完**后把它设回 `was`——机器不在跑配方、原料格里没有这一批放进去的要消耗的东西了（带 `stays` 的不算）。设回去了、或者设不回去（中途有人把它设成了别的，就不动它；机器或总线没了），都发一个 `machine.circuit` 事件。这件事记在 bot 的存档文件里，服务器重启后接着看。身体不走回去：电路是机器自己的一项设置，像玩家点界面那样直接设回去。同一个 bot 在同一处又放了一批、用的是同一个电路的，并进前一批一起等，最后设回最早的原值；这时不带 `leave` 的那一批结束时也不设回，留给前一批的。`was` 和 `now` 一样（没改过）时没有 `setBack`。
+    - 电路在任务结束时不恢复（一次放进去的几轮，每一轮开工都要用它）；结果里 `circuit:{now, was, setBack:true}`：身体在**这一批做完**后把它设回 `was`——机器不在跑配方、原料格里没有这一批放进去的要消耗的东西了（带 `stays` 的不算）。设回去了、或者设不回去（中途有人把它设成了别的，就不动它；机器或总线没了），都发一个 `machine.circuit` 事件。这件事记在 bot 的存档文件里，服务器重启后接着看。身体不走回去：电路是机器自己的一项设置，像玩家点界面那样直接设回去。同一个 bot 在同一处又放了一批、用的是同一个电路的，并进前一批一起等，最后设回最早的原值；这时收货的那一批结束时也不设回，留给前一批的。`was` 和 `now` 一样（没改过）时没有 `setBack`。
     - 未观察到开工时同样尝试回收、恢复电路并以invalid失败，实际退料仍按returnedInputs/inputsNotReturned报告。
   - **调用的人自己带的字段**：任务参数里身体不认识的键原样留在任务的 `params` 里，任务信息和结束事件都带着它。大脑用它记“这一批是哪条配方的几轮”（`recipe:{ref, rounds, ticks?}`），身体不读它。
   - 多方块的总线和仓不按名单找：主机名下登记的所有总线和仓都算（蒸汽多方块的蒸汽总线也在内）。
-  - process不自动代办单方块装液或额外按钮操作；已支持的流体格、按钮可通过screen.*按玩家方式另做，不是整台机器都不能用。
+  - process 不往单方块机器里倒液，也不代按额外的按钮；已支持的流体格、按钮可通过 screen.* 按玩家方式另做，不是整台机器都不能用。
 - **门和电梯**：走路时会开门（原版木门、栅栏门、以及配置 `doorBlocks` 里的门，如木匠方块的卷帘门），走过去以后随手关上；铁门这类只能用红石开的不行。会走楼梯、爬梯子（见上）。
   会坐 OpenBlocks 电梯（站上去，相当于跳一下上楼、蹲一下下楼）。门打不开或电梯不动时换别的路。
 - **走直线**：路线是四个方向上一格接一格的格子，所以穿过空地时是一段阶梯形；bot 并不照着这样走。在平地上，它沿路线往前看最多 12 步，找出能沿直线走到的最远一步：所走的这条线下面有地面、旁边没有岩浆或火，身体宽度碰到的每一格都是空的；然后走过去，离终点两格之外时疾跑（配置 `sprint`）。它不会斜着穿过落差、水、门或墙角，但可以贴着它们的边缘走。搜索本身仍按阶梯形计算，所以选哪条路线不变。
@@ -976,7 +990,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 | `waypoint` | `{kind, player, uuid, isBot, name, x,y,z, dim, dims?, note?, speaker?}` | 有人把一个地图路径点分享给了所有人（`kind:"share"`：Share Where I am 的 Share 按钮或分享键），或者用它的信标键指出了一个位置（`kind:"mark"`，这时名字是玩家自己的名字）。bot 分享的也会来（`isBot:true`）。`x,y,z` 是在 `dim` 这个维度里的位置：客户端说了它是在哪个维度建的就用那个，否则用它显示的维度里最小的那个；有好几个维度时都列在 `dims` 里。`player` 是消息从谁的连接进来的，不是消息里写的名字。真人发的和 `chat` 一样带 `speaker` |
 | `bot.message` | `{bot, text}` | 发给 bot 的其他系统消息（指令回显、死亡信息等） |
 | `task.update` | `{bot, task:TaskInfo}` | 任务开始、完成、失败、取消时各发一次；进度变化不推送 |
-| `machine.circuit` | `{bot, task, machine:{x,y,z}, bus?:{x,y,z}, dim, set, was, now?, restored, reason?}` | 带 `leave` 的、或者被取消、中断的 `process` 设过的编程电路，在那一批做完后设回去了（`restored:true`，`now` 就是 `was`），或者没设回去（`restored:false`，`reason` 说为什么：中途被设成了 `now`、那里没有电路设置了）。`bus` 是电路在的输入总线（多方块）；`set` 是那个任务设的 |
+| `machine.circuit` | `{bot, task, machine:{x,y,z}, bus?:{x,y,z}, dim, set, was, now?, restored, reason?}` | 放进去就走的、或者被取消、中断的 `process` 设过的编程电路，在那一批做完后设回去了（`restored:true`，`now` 就是 `was`），或者没设回去（`restored:false`，`reason` 说为什么：中途被设成了 `now`、那里没有电路设置了）。`bus` 是电路在的输入总线（多方块）；`set` 是那个任务设的 |
 | `bot.spawned` | `{bot, was?}` | 上线，以及死亡后重生。`was`：`bot.profile` 改名之后的那次上线，带上它原来的名字 |
 | `bot.despawned` | `{bot, reason, rejoin?}` | `rejoin:true`：`bot.profile` 重新上线的下线那一半；同一个 tick 里它就又上线了（后面跟着 `bot.spawned`） |
 | `bot.hurt` | `{bot, source, amount, health, taken}` | 每个 bot 最多每 2 秒一次。`amount` 是护甲减免前的伤害，`taken` 是 bot 实际掉的生命值，`health` 是剩下的生命值（2026 年 12 月 26 日之前的身体发的是挨打前的生命值，没有 `taken`） |

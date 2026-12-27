@@ -4,15 +4,18 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.world.World;
 
 import com.google.gson.JsonArray;
@@ -26,17 +29,20 @@ import alu.aiplayer.act.ItemFilter;
 import alu.aiplayer.act.Machines;
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Json;
+import alu.aiplayer.nav.Rules;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.Kinds;
 import alu.aiplayer.util.Names;
 import alu.aiplayer.world.WorldQueries;
 
 /**
- * Runs a batch through a GregTech machine: puts the given items in, waits while it works, and brings back what
- * comes out. If the machine does not start (no power, no such recipe, a missing circuit or fluid) the inputs are
- * taken out again and the task says so. What the machine made is counted as it works (the rounds it finishes, by its
- * own record of each recipe), apart from what is brought back: its auto-output, a cover or a pipe may move the
- * products on while it works, and then the task has still done its job and says where they turned up.
+ * Runs a batch through a GregTech machine: puts the given items in and sees that it starts; with {@code collect} it
+ * then waits while the machine works and brings back what comes out. If the machine does not start (no power, no such
+ * recipe, a missing circuit or fluid) the inputs are taken out again and the task says so. What the machine made is
+ * counted as it works (the rounds it finishes, by its own record of each recipe), apart from what is brought back:
+ * its auto-output, a cover or a pipe may move the products on while it works, and the task follows them where a
+ * player could: the containers they were pushed into, what dropped beside the machine, and fluid into containers the
+ * bot carries.
  * <p>
  * A single-block machine is loaded and emptied at the machine itself. A multiblock is named by its controller and
  * used the way a player uses one by hand: items into an input bus, cells of fluid into an input hatch, the
@@ -110,17 +116,24 @@ public final class ProcessTask extends TripTask {
         wantedBus = J.has(params, "bus") ? Params.pos(params, "bus") : null;
         expect = Inventories.filters(J.array(params, "expect"));
         limitTicks = 20 * Params.clamp(J.i(params, "wait", 180), 5, 3600);
-        leave = J.bool(params, "leave", false);
+        collect = J.bool(params, "collect", false);
+        if (J.has(params, "expectFluids")) {
+            expectFluids = new LinkedHashSet<>();
+            for (JsonElement e : J.array(params, "expectFluids")) expectFluids.add(e.getAsString());
+        } else expectFluids = null;
         observing = inputs.isEmpty() && fluids.isEmpty();
         if (observing) Params.requireCounts(expect, "observing existing work needs a count for each expected item");
     }
 
     /**
-     * Put the inputs in, see that the machine has started, and go: what a player does with a machine that takes
-     * minutes. Nothing is collected and the circuit setting stays as it was set; the products are taken out
-     * later, like out of any container.
+     * Whether the task waits for the machine and takes out what it made. Without it the task puts the inputs in,
+     * sees that the machine has started, and goes: what a player does with a machine that takes minutes. Nothing is
+     * collected then and the circuit setting stays as it was set; the products are taken out later, like out of
+     * any container.
      */
-    private final boolean leave;
+    private final boolean collect;
+    /** Fluids to take into carried containers when collecting; null: the fluids the machine was seen to make. */
+    private final Set<String> expectFluids;
     private boolean left;
     private JsonObject leftState;
 
@@ -238,7 +251,7 @@ public final class ProcessTask extends TripTask {
         oldCircuit = Machines.circuit(where);
         if (oldCircuit < 0) return false;
         if (oldCircuit != circuit && !Controls.selectMachineCircuit(screen, where, circuit)) return false;
-        // An earlier leave batch may own the current setting; keep its original restoration value.
+        // An earlier batch left running may own the current setting; keep its original restoration value.
         CircuitWatch prior = bot.manager().circuitWatchAt(bot.name, bot.player().dimension, loadAt);
         if (prior != null && prior.set == oldCircuit) joined = prior;
         circuitSet = oldCircuit != circuit || joined != null;
@@ -428,6 +441,11 @@ public final class ProcessTask extends TripTask {
             return;
         }
         if (monitoring) observeMachine();
+        if (stage == 21) {
+            if (drops.tick()) return;
+            endDrops();
+            return;
+        }
         boolean walking = stage != 1 && stage != 6 && trip != null;
         ContainerTrip.Status st = walking ? trip.tick() : ContainerTrip.Status.DONE;
         if (st == ContainerTrip.Status.WORKING) return;
@@ -520,7 +538,7 @@ public final class ProcessTask extends TripTask {
                 // Left to run: the active flag lingers a moment after a recipe ends, so it counts only once a recipe
                 // is seen running, or the inputs were taken (a recipe short enough to start and end between two looks).
                 boolean started = plain || sawWorking || (ran && (fingerprint((IInventory) te) != contents || inputsUsedUp()));
-                if (leave && started) {
+                if (!collect && started) {
                     // It runs (a machine this mod cannot read is taken at its word once the things are in).
                     left = true;
                     leftState = plain ? null : Machines.describe(te);
@@ -538,7 +556,10 @@ public final class ProcessTask extends TripTask {
                     timedOut = waited > limitTicks;
                     phase = "collecting the output";
                     unloadIndex = 0;
-                    pickups.add(collect(unloadAt.get(0)).received);
+                    ContainerSession outputs = collect(unloadAt.get(0));
+                    // A single-block machine's tank is on the screen its output slots are on.
+                    if (!multi) outputs.thenOnScreen(takerAt(at)::step);
+                    pickups.add(outputs.received);
                     stage = 2;
                 }
                 break;
@@ -560,22 +581,24 @@ public final class ProcessTask extends TripTask {
                     pickups.add(goTo(passedTo.get(beyond)).withdraw(still).received);
                     return;
                 }
-                if (inputs.isEmpty()) {
-                    finish();
-                    return;
-                }
-                // What the bot put in and the recipe did not use up (a mould, a surplus) comes back out too.
-                // Anything else in there was there before and stays.
-                takeBackOwn(4);
+                nextRoute();
                 break;
             }
+            case 20: // a container the machine pushed products into
+                if (failed) pushed.failure = trip.failCode + ": " + trip.failMessage;
+                nextRoute();
+                break;
+            case 22: // an output hatch's screen
+                if (failed) takers.get(takers.size() - 1).failure = trip.failCode + ": " + trip.failMessage;
+                nextRoute();
+                break;
             case 4:
                 noteReturned(failed);
                 finish();
                 break;
             case 9: // taking back what has not gone into the other recipe; the machine finishes the round it is on
                 noteReturned(failed);
-                if (leave) {
+                if (!collect) {
                     // Not left running on the wrong thing, and not waited on either: the round it is on is its own.
                     restoreCircuit();
                     elsewhere = foundAround();
@@ -672,7 +695,7 @@ public final class ProcessTask extends TripTask {
             if (observationStopped || stillExpected().isEmpty()) { finishObservation(); return; }
             stage = 11;
         }
-        if (leave && (sawWorking || existingOutputs.size() > 0)) {
+        if (!collect && (sawWorking || existingOutputs.size() > 0)) {
             // Observation only: no "left/started" success flag or circuit watch for somebody else's processing.
             leftState = Machines.describe(te);
             done();
@@ -701,7 +724,7 @@ public final class ProcessTask extends TripTask {
 
     /** Completing the observation is not the same thing as completing a requested collection. */
     private void finishObservation() {
-        if (!leave && !expect.isEmpty() && !stillExpected().isEmpty()) {
+        if (collect && !expect.isEmpty() && !stillExpected().isEmpty()) {
             observationStopReason = timedOut ? "wait_limit" : "machine_idle";
             fail("invalid", "observation stopped " + (timedOut ? "at the wait limit" : "because the machine is idle")
                 + " before the requested outputs were collected; still missing: " + kindsText(missingOutputs())
@@ -716,6 +739,236 @@ public final class ProcessTask extends TripTask {
     private void collectObserved() {
         // Output slots only; never resident moulds.
         pickups.add(goTo(unloadAt.get(unloadIndex)).withdraw(stillExpected()).boundedWithdrawal().received);
+    }
+
+    // ---- collecting: where the products went besides the output slots ------------------------------------------
+
+    /** Blocks around the machine in which dropped products are looked for: about what a player standing at it sees. */
+    private static final int DROP_RANGE = 3;
+    private static final int DROP_TICKS = 20 * 30;
+
+    /** A container the machine pushed products into, and what was taken back out of it. */
+    private static final class Pushed {
+
+        final JsonObject place;
+        Kinds received;
+        String failure;
+
+        Pushed(JsonObject place) {
+            this.place = place;
+        }
+    }
+
+    private java.util.ArrayDeque<Pushed> pushedLeft;
+    private final List<Pushed> pushedDone = new ArrayList<>();
+    private Pushed pushed;
+    private boolean dropsLooked;
+    private Collector drops;
+    private Map<String, Integer> beforeDrops;
+    private JsonArray pickedUp = new JsonArray();
+    private JsonArray dropsLeft = new JsonArray();
+    private String dropsFailure;
+    private java.util.ArrayDeque<int[]> hatchesLeft;
+
+    /** One screen's fluid slots worked for the bot's containers, and where that screen is. */
+    private static final class Taker {
+
+        final int[] at;
+        final FluidTaker taker;
+        /** The fluids this place could give that were asked for; null until its screen was looked at. */
+        Set<String> wanted;
+        /** Plumbing stands against it and the fluid was not named: left alone. */
+        boolean unasked;
+        String failure;
+
+        Taker(int[] at, FluidTaker taker) {
+            this.at = at;
+            this.taker = taker;
+        }
+    }
+
+    private final List<Taker> takers = new ArrayList<>();
+
+    /** Fills carried containers from the fluid slots of the screen at this block, once that screen is open. */
+    private FluidTaker takerAt(int[] where) {
+        Taker[] own = new Taker[1];
+        own[0] = new Taker(where, new FluidTaker(bot, () -> fluidsWantedAt(own[0])));
+        takers.add(own[0]);
+        return own[0].taker;
+    }
+
+    /**
+     * The fluids to take at a place: the ones named, or else what the machine was seen to make. A tank that pipes or
+     * hoppers stand against may feed a line: its fluid is taken only when it was named.
+     */
+    private Set<String> fluidsWantedAt(Taker t) {
+        t.wanted = expectFluids != null ? expectFluids : fluidReceipt.madeKinds();
+        TileEntity te = tile(t.at);
+        if (expectFluids != null || t.wanted.isEmpty() || te == null || WorldQueries.attached(te.getWorldObj(), te).size() == 0) return t.wanted;
+        t.unasked = true;
+        return Collections.emptySet();
+    }
+
+    /** mB of a fluid in the tanks at a block (an output hatch, or a machine's own). */
+    private long fluidAt(int[] where, String fluid) {
+        TileEntity te = tile(where);
+        if (te == null) return 0;
+        long total = 0;
+        JsonArray tanks = Machines.tanks(te);
+        if (Machines.portKind(te) != null) {
+            tanks = new JsonArray();
+            tanks.add(Machines.describePort(te));
+        }
+        for (JsonElement e : tanks) {
+            JsonObject tank = e.getAsJsonObject();
+            if (fluid.equals(J.str(tank, "fluid", null))) total += J.i(tank, "amount", 0);
+        }
+        return total;
+    }
+
+    /** Whether a dropped stack is a product: of a kind the machine made, or for a machine that cannot be read, expected. */
+    private boolean isProduct(ItemStack stack) {
+        String key = Kinds.key(stack);
+        if (plain) return isExpected(key);
+        if (made.keys().contains(key)) return true;
+        if (making != null) for (JsonElement e : making) if (Kinds.key(e.getAsJsonObject()).equals(key)) return true;
+        return false;
+    }
+
+    /**
+     * Goes on to the next place the products may be, after the output slots: the containers the machine pushed them
+     * into, what lies dropped around it, a multiblock's output hatches. Then what the bot put in and the recipe did
+     * not use up (a mould, a surplus) comes back out too; anything else in there was there before and stays.
+     */
+    private void nextRoute() {
+        if (pushed != null) {
+            pushedDone.add(pushed);
+            pushed = null;
+        }
+        if (pushedLeft == null) {
+            pushedLeft = new java.util.ArrayDeque<>();
+            for (JsonElement e : foundAround()) {
+                JsonObject place = e.getAsJsonObject();
+                // A machine, bus or pipe beside it is the next step of a line: what went in there is the line's.
+                if (!Machines.isGregTech(tile(new int[] { J.i(place, "x", 0), J.i(place, "y", 0), J.i(place, "z", 0) }))) pushedLeft.add(new Pushed(place));
+            }
+        }
+        while (!pushedLeft.isEmpty()) {
+            Pushed next = pushedLeft.poll();
+            List<ItemFilter> take = new ArrayList<>();
+            for (JsonElement e : next.place.getAsJsonArray("items")) {
+                JsonObject item = e.getAsJsonObject();
+                // What turned up beside a machine that cannot be read is taken only when it was expected.
+                if (plain && !isExpected(Kinds.key(item))) continue;
+                take.add(new ItemFilter(J.str(item, "id", ""), J.i(item, "meta", 0), J.i(item, "count", 0)));
+            }
+            if (take.isEmpty()) continue;
+            phase = "taking the products out of where the machine pushed them";
+            pushed = next;
+            pushed.received = goTo(new int[] { J.i(next.place, "x", 0), J.i(next.place, "y", 0), J.i(next.place, "z", 0) }).withdraw(take).received;
+            stage = 20;
+            return;
+        }
+        if (!dropsLooked) {
+            dropsLooked = true;
+            if (beginDrops()) return;
+        }
+        if (hatchesLeft == null) {
+            hatchesLeft = new java.util.ArrayDeque<>();
+            TileEntity m = machine();
+            if (multi && m != null) for (TileEntity hatch : Machines.ports(m, "output hatch")) {
+                String fluid = J.str(Machines.describePort(hatch), "fluid", null);
+                if (fluid != null && (expectFluids != null ? expectFluids : fluidReceipt.madeKinds()).contains(fluid)) hatchesLeft.add(Params.pos(hatch));
+            }
+        }
+        if (!hatchesLeft.isEmpty()) {
+            int[] hatch = hatchesLeft.poll();
+            phase = "filling carried containers at an output hatch";
+            FluidTaker taker = takerAt(hatch);
+            goTo(hatch).thenOnScreen(taker::step);
+            stage = 22;
+            return;
+        }
+        if (inputs.isEmpty()) finish();
+        else takeBackOwn(4);
+    }
+
+    /** Sets out to pick up the products lying around the machine; false when none lie there. */
+    private boolean beginDrops() {
+        EntityPlayerMP p = bot.player();
+        int[] low = unloadAt.get(0).clone(), high = unloadAt.get(0).clone();
+        for (int[] from : unloadAt) for (int axis = 0; axis < 3; axis++) {
+            low[axis] = Math.min(low[axis], from[axis]);
+            high[axis] = Math.max(high[axis], from[axis]);
+        }
+        AxisAlignedBB box = AxisAlignedBB.getBoundingBox(
+            low[0] - DROP_RANGE, low[1] - DROP_RANGE, low[2] - DROP_RANGE,
+            high[0] + DROP_RANGE + 1, high[1] + DROP_RANGE + 1, high[2] + DROP_RANGE + 1);
+        boolean any = false;
+        for (Object o : p.worldObj.getEntitiesWithinAABB(EntityItem.class, box)) {
+            EntityItem e = (EntityItem) o;
+            if (!e.isDead && e.getEntityItem() != null && isProduct(e.getEntityItem())) any = true;
+        }
+        if (!any) return false;
+        phase = "picking up the products dropped around the machine";
+        beforeDrops = carried();
+        trip = null;
+        drops = new Collector(bot, box, Params.walkDig(params) ? Rules.NATURAL_ONLY : Rules.NO_BREAK, DROP_TICKS, false, this::isProduct);
+        stage = 21;
+        return true;
+    }
+
+    private void endDrops() {
+        dropsFailure = drops.failCode == null ? null : drops.failCode + ": " + drops.failMessage;
+        dropsLeft = drops.remaining();
+        drops = null;
+        Map<String, Integer> now = carried();
+        Set<String> seen = new HashSet<>();
+        for (ItemStack s : bot.player().inventory.mainInventory) {
+            if (s == null || !isProduct(s) || !seen.add(Kinds.key(s))) continue;
+            int more = now.get(Kinds.key(s)) - beforeDrops.getOrDefault(Kinds.key(s), 0);
+            if (more > 0) pickedUp.add(Json.put(Kinds.of(s), "count", more));
+        }
+        nextRoute();
+    }
+
+    /** What was taken where the machine had pushed it: [{x, y, z, name, items, failure?}]. */
+    private JsonArray pushedJson() {
+        JsonArray out = new JsonArray();
+        for (Pushed p : pushedDone) {
+            JsonObject o = Json.copy(p.place, new JsonObject());
+            o.remove("side");
+            o.remove("bus");
+            out.add(Json.put(o, "items", p.received.toJson(), "failure", p.failure));
+        }
+        return out;
+    }
+
+    /** Fluid that went into carried containers: [{fluid, amount, x, y, z}], by the tank it came out of. */
+    private JsonArray fluidsTaken() {
+        JsonArray out = new JsonArray();
+        for (Taker t : takers) for (Map.Entry<String, Long> e : t.taker.taken.entrySet()) {
+            out.add(Json.put(Json.pos(t.at), "fluid", e.getKey(), "amount", e.getValue()));
+        }
+        return out;
+    }
+
+    /** Wanted fluid still in a tank the task went to, and why it stayed: [{fluid, amount, x, y, z, reason}]. */
+    private JsonArray fluidsLeft() {
+        JsonArray out = new JsonArray();
+        for (Taker t : takers) {
+            Set<String> wanted = t.wanted != null ? t.wanted : expectFluids != null ? expectFluids : fluidReceipt.madeKinds();
+            for (String fluid : wanted) {
+                long amount = fluidAt(t.at, fluid);
+                if (amount <= 0) continue;
+                String reason = t.failure != null ? t.failure
+                    : t.unasked ? "pipes or hoppers stand against this tank and the fluid was not named"
+                    : !t.taker.looked ? "the fluid slots of its screen were not reached"
+                    : t.taker.stayed.getOrDefault(fluid, "not taken");
+                out.add(Json.put(Json.pos(t.at), "fluid", fluid, "amount", amount, "reason", reason));
+            }
+        }
+        return out;
     }
 
     private String notStarted;
@@ -869,13 +1122,14 @@ public final class ProcessTask extends TripTask {
 
     /** An earlier batch of this bot's on the same circuit setting, still watched to be set back. */
     private CircuitWatch joined;
-    /** What the circuit goes back to once this batch is done (leave), or -1. */
+    /** What the circuit goes back to once a batch left running is done, or -1. */
     private int setBackTo = -1;
 
     /** A task that was canceled or broken off could not set the circuit back itself: what went in may still need it. */
     @Override
     public void cleanup() {
         super.cleanup();
+        if (drops != null) drops.stop();
         // Not when the bot only goes offline: the task then starts afresh.
         if (finished()) watchCircuit();
     }
@@ -887,7 +1141,7 @@ public final class ProcessTask extends TripTask {
     }
 
     /**
-     * The circuit this task set stays for the rounds still to come (leave), or for what a canceled task left in the
+     * The circuit this task set stays for the rounds still to come (a batch left running), or for what a canceled task left in the
      * machine; the body sets it back to what it was once the batch is done (CircuitWatch), and says so then
      * (machine.circuit).
      */
@@ -1061,7 +1315,7 @@ public final class ProcessTask extends TripTask {
             "stopReason", observationStopReason,
             "machine", leftState,
             "note", "No inputs were added and no circuit or mould was changed. This task observed existing processing, not a batch it started. existingOutputs were present on arrival; observedRounds/observedMade are only completions seen while watching, not ownership or proof of the requested number of rounds. outputs are the expected items actually collected (including any already present), at most the requested counts."
-                + (leave ? " Observation ended without waiting or collecting; production is not complete." : ""));
+                + (collect ? "" : " Observation ended without waiting or collecting; production is not complete."));
     }
 
     private JsonObject leftRunning(JsonObject o) {
@@ -1110,6 +1364,12 @@ public final class ProcessTask extends TripTask {
             "making", makingFact(),
             "rounds", Json.some(rounds),
             "made", Json.some(made.toJson()),
+            "takenNearby", Json.some(pushedJson()),
+            "pickedUp", Json.some(pickedUp),
+            "dropsLeft", Json.some(dropsLeft),
+            "dropsFailure", dropsFailure,
+            "fluidsTaken", Json.some(fluidsTaken()),
+            "fluidsLeft", online() ? Json.some(fluidsLeft()) : null,
             "elsewhere", Json.some(elsewhere));
         TileEntity te = uncollected || elsewhere.size() > 0 ? machine() : null;
         // How things leave this machine by themselves: its own auto-output, and what is plumbed into it.

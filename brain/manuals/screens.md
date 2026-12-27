@@ -20,8 +20,8 @@
    - 按着 Shift 点（shift:true）把整组移到另一边：从你的格子进它“该去的地方”（原料格、燃料格），从它的格子回到你背包。
    - 要把东西放进指定的某一格：先点自己的那格拿起来（左键拿一整组，right:true 拿一半），再点目标格放下（right:true 放一个）。cursor 上的东西关界面之前要放下。
    - 每点一次都会给你点完之后的样子，照着看下一步。
-4. **用完 close_screen。** 开着界面时别的事都干不了；任务在跑的时候也开不了界面（先等任务结束）。
-5. 机器是慢慢做的：点进去以后关掉界面，过一会儿再打开看产物格，或者用 withdraw_items 取（对机器它默认只取产物格；要取原料格里的东西给 fromInputs:true）。
+4. **开着没关的界面会自己关上**：你开始一个任务、或者打开另一个界面时，鼠标上拿着的东西回到背包（放不下的掉在脚边），你开始的那件事的结果里会说界面被关了。你自己调 close_screen 也是这样关：告示牌的字、书的各页就是在关的时候写下去的。任务在跑的时候开不了界面（先等任务结束）。
+5. 机器是慢慢做的：点进去以后接着干别的，过一会儿再打开看产物格，或者用 withdraw_items 取（对机器它默认只取产物格；要取原料格里的东西给 fromInputs:true）。
 6. 界面里的按钮只有列在 controls 里的才按得到；有的界面（不是 GregTech 新式界面那种做法的）一个都列不出来。
 
 # 界面上格子以外的东西
@@ -31,13 +31,14 @@
 - 有的界面整个只在客户端里画，服务器上没有（任务书）：open_screen 会直接说打不开，并说它的按钮用什么工具按。
 - 有的 mod 的按钮只画在它自己的客户端里（探险背包那几样东西界面上的 equip / unequip：背到背上、卸下来；匠魂模具加工台的形状按钮；史蒂夫的矿车（Steve's Carts）矿车装配机上的 assemble）。身体照那个 mod 的客户端按下它时做的事去做，所以它们也列成 `[button]`，后面是鼠标移上去时它写的话。按完界面可能就关了，结果里接着写你现在背上穿着什么。
 - EnderIO 导管：对着导管束挨着机器的那一侧 open_screen。接在那里的每根导管有 `<kind>.mode`（in and out、in、out、off），会往外抽东西的还有 `<kind>.redstone`（always、with a signal、without a signal、never）；用 use_control 带 value 来设。什么都没挨着的那一侧打不开界面。
+- 一台机器上的一项设置只要调一次：`use_control { at: { x, y, z }, key, value }` 打开那个方块的界面、操作这个控件、再把界面关上；`click_slot { at, slot }` 点一格也一样。at、side、sneak 就是 open_screen 的那三个。不给 at，两个工具都作用在已经开着的界面上。
 - use_control 按或者设一个控件，给它的名字（key）：
   - 不给 value 是按一下，和玩家点它是一回事：开关翻过来；面板打开（已经开着就关上）；按钮做它的事；流体格见下一条。right: true 是右键，shift: true 是按着 Shift。
   - 给 value 是设成那个值：开关 true / false，数字，文字，选项里的一个。
   - 名字可以只写冒号前面那一段（fluidAutoOutput:0 写成 fluidAutoOutput）；两个面板上有重名的时，再给 panel。
-- GregTech 机器、输入总线的编程电路设置列成 `[programmed circuit]`，值是现在设的号，none 是没有。`use_control` 给它 value（1–24，或 0 是不要电路）就设成那个号，和玩家在它的小窗口里点那个数一样，不用真的电路物品。有投料的 process_items 带 leave 时会等本批用完再恢复电路；主动用 use_control 改动则是另一次设置，身体不会再覆盖它，见 crafting 手册。
+- GregTech 机器、输入总线的编程电路设置列成 `[programmed circuit]`，值是现在设的号，none 是没有。`use_control` 给它 value（1–24，或 0 是不要电路）就设成那个号，和玩家在它的小窗口里点那个数一样，不用真的电路物品。不带 collect 的 process_items 设好电路后先留着，等本批用完再恢复；主动用 use_control 改动则是另一次设置，身体不会再覆盖它，见 crafting 手册。
 - 界面自己留着的格子（列在控件里，不在格子里）：use_control 用你鼠标上拿着的东西点它。过滤格留下那件物品的一份副本。GregTech 维护仓中间有一个：先用 click_slot 拿起它要的工具，再按这个控件，故障就修好了。
-- 流体格（fluid slot）：玩家是鼠标上拿着装流体的容器（单元、桶）去点它。那一行写着它 gives to（能把里面的流体装进你鼠标上的空容器）、takes from（能收你鼠标上容器里的流体）。先 click_slot 点自己背包里的容器把它拿到鼠标上，再 use_control 点那个流体格，最后 click_slot 把容器放回背包。
+- 流体格（fluid slot）：玩家是鼠标上拿着装流体的容器（单元、桶）去点它。那一行写着它 gives to（能把里面的流体装进你鼠标上的空容器）、takes from（能收你鼠标上容器里的流体）。先 click_slot 点自己背包里的容器把它拿到鼠标上，再 use_control 点那个流体格，最后 click_slot 把容器放回背包。process_items 带 collect: true 时，这一批做出的流体由它替你这样点（见 crafting 手册）。
 - **这改的是机器的设置**：和玩家在界面上点了那一下完全一样，不会自己恢复。改之前是什么值，结果里写着。
 - 例（开一台机器的流体自动输出）：流体提取机把钢板化成了熔融钢，流体留在它自己的罐里。`open_screen { at: { x: -527, y: 70, z: 41 } }`，controls 里有 `fluidAutoOutput:0 [switch]: off`；`use_control { key: "fluidAutoOutput" }` 之后那一行变成 on，几秒内罐里的流体被推到它输出面挨着的那台机器（隔壁固化器的罐里有了）。输出面朝哪边：机器存档数据里的 mFacing（inspect_block 带 detail），或者界面上 sideSelection_… 那几个面板。
 - 例（点开覆盖板的页签）：流体固化器的界面上有 `cover_panel_west [panel]: closed`，`use_control { key: "cover_panel_west" }` 之后它是 open，Its slots 从 4 格变成 13 格：多出来的 9 格就是西面那块覆盖板“基础槽位扩展”里的东西，可以用 click_slot 在机器的格子和它们之间挪（比如把模具从覆盖板挪进机器的模具格）。
@@ -92,4 +93,4 @@
 - 别的 mod 的工作台、要摆格子的机器：一格格点进去。原版和匠魂的 3×3 合成用 craft_item 更省事。
 - 身上的东西的界面（背包）：open_screen 给 item。往包里存取东西用 deposit_items / withdraw_items 的 bag 更省事。
 - 背在背上的东西的界面（直升机背包、探险背包）：press_key 按那个 mod 的键打开，见 wear 手册。
-- 例程里也能调这几个工具（open_screen、click_slot、use_control、close_screen）：同样的点法要重复很多遍时写成例程。程序里 r.data.controls 是全部控件 [{ panel, key, kind, value / open / fluid、amount…, readOnly? }]。
+- 例程里也能调这几个工具（open_screen、click_slot、use_control、close_screen）：同样的点法要重复很多遍时写成例程；带上 at，每项设置只调一次。程序里 r.data.controls 是全部控件 [{ panel, key, kind, value / open / fluid、amount…, readOnly? }]。

@@ -72,7 +72,7 @@ public final class BotManager implements TaskQueue.Listener {
         t.setDaemon(true);
         return t;
     });
-    /** Programmed circuits that process tasks with leave set, to be set back once their batch is done. */
+    /** Programmed circuits that process tasks set and left for a running batch, to be set back once their batch is done. */
     private final List<CircuitWatch> circuitWatches = new ArrayList<>();
     private int ticksSinceWatch;
 

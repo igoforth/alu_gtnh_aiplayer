@@ -10,7 +10,7 @@
 //   2. Once more, but with circuit: 1 (the model set the circuit wrongly): the machine makes iron bars instead of
 //      wheels: the task "failed", it says what was made and where it went,
 //      and the materials not yet used were taken back, so only the iron rod of the round that had started is lost.
-//   3. Feedback entry f20: leaving after loading (leave) in a routine, looking at the machine every second with
+//   3. Feedback entry f20: leaving after loading (no collect) in a routine, looking at the machine every second with
 //      setTimeout and fetching the wheels from the chest once it isn't busy. On leaving the circuit was cleared to 0;
 //      when the batch is done the body changes it back to 1 and tells her (feedback entry f3: return other people's
 //      machines the way they were).
@@ -46,7 +46,7 @@ async function main(): Promise<number> {
   // line pauses between two parts
   let part = 1
   run.script(
-    call('process_items', { machine, recipe: WHEEL_RECIPE, rounds: 2 }),
+    call('process_items', { collect: true, machine, recipe: WHEEL_RECIPE, rounds: 2 }),
     { text: 'The assembling machine is making the wheels.' },
     (seen) => {
       expect(seen, /Task \w+ \(process\) finished\./, 'working by the recipe: finished')
@@ -106,7 +106,7 @@ async function main(): Promise<number> {
     part = 2
     await stage()
     run.script(
-      call('process_items', { machine, recipe: WHEEL_RECIPE, rounds: 2, circuit: 1 }),
+      call('process_items', { collect: true, machine, recipe: WHEEL_RECIPE, rounds: 2, circuit: 1 }),
       { text: 'The assembling machine is making the wheels.' },
       (seen) => {
         expect(seen, /Task \w+ \(process\) failed: invalid — the machine ran another recipe than the one these inputs were for: it made \(or was making\) 1x Iron Fence \[gregtech:gt\.blockfencemetal:0\], none of 2x Iron Minecart Wheels \[gregtech:gt\.metaitem\.01:32100\]/, 'it did not make wheels: failed, saying what it made and what was wanted')
@@ -127,7 +127,7 @@ async function main(): Promise<number> {
     await stage()
     const routine = `
 const machine = ${JSON.stringify(machine)}, chest = ${JSON.stringify(chest)}
-const r = await tool("process_items", { machine, recipe: ${WHEEL_RECIPE}, rounds: 2, leave: true })
+const r = await tool("process_items", { machine, recipe: ${WHEEL_RECIPE}, rounds: 2 })
 if (!r.ok) return "Did not start: " + r.text
 let looks = 0, idle = false
 for (let i = 0; i < 30 && !idle; i++) {

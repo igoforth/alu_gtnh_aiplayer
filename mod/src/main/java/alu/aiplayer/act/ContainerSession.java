@@ -80,6 +80,7 @@ public final class ContainerSession {
     private final int x, y, z;
     private DepositPlan deposit;
     private Predicate<Container> beforeScreenDeposit;
+    private Predicate<Container> onScreen;
     private String preparationRefusal;
     private List<ItemFilter> withdraw;
     private int[] withdrawLeft;
@@ -195,6 +196,15 @@ public final class ContainerSession {
     public void beforeScreenDeposit(Predicate<Container> step, String refusal) {
         beforeScreenDeposit = step;
         preparationRefusal = refusal;
+    }
+
+    /**
+     * Further clicks on the screen once the transfers are done, before it closes: one call each click interval for
+     * as long as it returns true. A session with nothing to deposit or withdraw only does these.
+     */
+    public ContainerSession thenOnScreen(Predicate<Container> step) {
+        onScreen = step;
+        return this;
     }
 
     public ContainerSession withdraw(List<ItemFilter> items) {
@@ -830,6 +840,7 @@ public final class ContainerSession {
     private boolean screenStep(EntityPlayerMP p) {
         TileEntity host = opener == null ? p.worldObj.getTileEntity(x, y, z) : null;
         Container c = p.openContainer;
+        if (deposit == null && withdraw == null) return onScreen != null && onScreen.test(c);
         List<Slot> mine = new ArrayList<>();
         List<Slot> theirs = new ArrayList<>();
         // Only an output declaration (or a filled slot refusing its own contents) identifies products.
@@ -1005,7 +1016,7 @@ public final class ContainerSession {
             }
             withdraw = null;
         }
-        return deposit != null;
+        return deposit != null || (onScreen != null && onScreen.test(c));
     }
 
     private static boolean hasStackSpace(Slot target, ItemStack stack) {
@@ -1228,6 +1239,12 @@ public final class ContainerSession {
      * Never leaves a stack on the cursor when a screen is about to close (it would be thrown on the ground): what a
      * network would not take back goes into the bot's own slots, and on the ground only when those are full too.
      */
+    public static void emptyCursor(EntityPlayerMP p, Container c) {
+        List<Slot> mine = new ArrayList<>();
+        for (Object o : c.inventorySlots) if (isOwnSlot(p, (Slot) o)) mine.add((Slot) o);
+        emptyCursor(p, c, mine);
+    }
+
     private static void emptyCursor(EntityPlayerMP p, Container c, List<Slot> mine) {
         ItemStack hand = p.inventory.getItemStack();
         if (hand == null) return;

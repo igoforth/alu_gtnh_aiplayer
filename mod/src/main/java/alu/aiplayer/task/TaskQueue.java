@@ -10,6 +10,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 
 import alu.aiplayer.AiPlayerMod;
+import alu.aiplayer.act.Screens;
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Json;
 import alu.aiplayer.util.J;
@@ -67,8 +68,23 @@ public final class TaskQueue {
         List<String> replaced = append ? new ArrayList<String>() : cancel(null);
         task.id = nextId();
         queue.addLast(task);
+        // It starts with the next tick: the screen is closed now, so that the answer to this request can say so.
+        if (active == null && queue.size() == 1 && bot.online()) closeScreenFor(task, true);
         listener.onQueueChanged(bot);
         return replaced;
+    }
+
+    /**
+     * A player closes the screen they have open before doing anything else: so does the body, as close_screen does
+     * (a sign's lines and a book's pages are written, what is on the cursor goes back into the inventory), and the
+     * task says so. {@code atRequest}: closed as the task was asked for, so the answer to that request carries it.
+     */
+    private void closeScreenFor(Task task, boolean atRequest) {
+        if (task.keepsScreen()) return;
+        JsonObject closed = Screens.putAway(bot);
+        if (closed == null) return;
+        if (atRequest) closed.addProperty("atRequest", true);
+        task.closedScreen = closed;
     }
 
     /** Cancels one task by id, or everything when id is null. Returns the ids of the tasks it canceled. */
@@ -136,8 +152,7 @@ public final class TaskQueue {
             active.startedAt = System.currentTimeMillis();
             active.startDim = bot.player().dimension;
             bot.beginTerrainLog();
-            // A player closes a screen their client draws (a sign's editor, a book) before doing anything else.
-            bot.closeDrawn(new com.google.gson.JsonObject());
+            closeScreenFor(active, false);
             attempt(() -> active.start(bot), "Task {} failed to start");
             // A task that failed while starting is announced once, as ended, further down.
             if (!active.finished()) listener.onTaskUpdate(bot, active);

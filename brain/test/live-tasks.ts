@@ -52,7 +52,7 @@ async function main(): Promise<number> {
 
   run.script(
     // ── 1. The compressor ──
-    call('process_items', { machine: compressor, inputs: [{ id: `${INGOT.id}/${INGOT.meta}`, count: 54 }] }),
+    call('process_items', { collect: true, machine: compressor, inputs: [{ id: `${INGOT.id}/${INGOT.meta}`, count: 54 }] }),
     { text: 'The compressor is running.' },
     (seen) => {
       expect(seen, /Task \w+ \(process\) finished\./, 'processing counts as finished (not failed)')

@@ -1098,7 +1098,7 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
     [/^Saved as your manual "mold-sources"/, call('withdraw_items', { container: EXTRUDER_AT, items: [asked(P.rodShape, 1)], fromInputs: true })],
     [done, call('withdraw_items', { container: CHEST_AT, items: [asked(P.darkPlate, 4), asked(P.hammer, 1), asked(P.steelIngot, 36), asked(P.steelScrew, 3), asked(P.steelGear, 1), asked(P.screwdriver, 1)] })],
     [done, call('craft_item', { recipe: R.shaftShape })],
-    [done, call('process_items', { machine: EXTRUDER_AT, recipe: R.shaft, rounds: 4, wait: 400 })],
+    [done, call('process_items', { machine: EXTRUDER_AT, recipe: R.shaft, rounds: 4, collect: true, wait: 400 })],
     [done, call('craft_item', { recipe: R.blades })],
     [done, say('The copter blades are done.')],
   ]
@@ -1139,7 +1139,7 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(s.dir, 'manuals', '.self.json'), 'utf8')), ['mold-sources'])
 })
 
-it('end to end: the owner wants 4 refined iron shafts pressed without waiting at the machine → process_items with leave: the materials go in, the extruder starts and the task ends, telling it how long one round and all four take and that products and shape stay in the machine → meanwhile it presses 2 steel plates on the bending machine (put in and leave too, with circuit 1 not set back) → it comes back for the products in both machines, and the shape with fromInputs', async ({ s }) => {
+it('end to end: the owner wants 4 refined iron shafts pressed without waiting at the machine → process_items: the materials go in, the extruder starts and the task ends, telling it how long one round and all four take and that products and shape stay in the machine → meanwhile it presses 2 steel plates on the bending machine (put in and left too, with circuit 1 not set back) → it comes back for the products in both machines, and the shape with fromInputs', async ({ s }) => {
   const { bridge } = s
   bridge.autoFinishMs = 30
   installMockBase(bridge, [stack(P.steelIngot, 40), stack(P.shaftShape, 1)])
@@ -1155,9 +1155,9 @@ it('end to end: the owner wants 4 refined iron shafts pressed without waiting at
   const done = /Task \w+ \(withdraw\) finished/
   const script: [RegExp, MockReply][] = [
     [/Steve whispers to you: Press 4 refined iron shafts/, call('withdraw_items', { container: CHEST_AT, items: [asked(P.steelIngot, 38), asked(P.shaftShape, 1)] })],
-    [done, call('process_items', { machine: at(extruder), recipe: R.shaft, rounds: 4, leave: true })],
+    [done, call('process_items', { machine: at(extruder), recipe: R.shaft, rounds: 4 })],
     // The extruder was left after loading: while it runs, press two steel plates at the bending machine
-    [/Task \w+ \(process\) finished\. Result: put 37 item/, call('process_items', { machine: at(bender), recipe: R.bendSteel, rounds: 2, leave: true })],
+    [/Task \w+ \(process\) finished\. Result: put 37 item/, call('process_items', { machine: at(bender), recipe: R.bendSteel, rounds: 2 })],
     [/Task \w+ \(process\) finished\. Result: put 2 item/, call('withdraw_items', { container: at(bender), items: [asked(P.steelPlate, 2)] })],
     [done, call('withdraw_items', { container: at(extruder), items: [asked(P.shaft, 4)] })],
     [done, call('withdraw_items', { container: at(extruder), items: [asked(P.shaftShape, 1)], fromInputs: true })],
@@ -1168,11 +1168,11 @@ it('end to end: the owner wants 4 refined iron shafts pressed without waiting at
   bridge.whisper('Alu', 'Steve', 'Press 4 refined iron shafts, do not wait at the machine')
   await s.told('All fetched', 30_000)
 
-  // What the body was given: leave, and how many rounds of which recipe this batch is (the body doesn't use it and
+  // What the body was given: no collect, and how many rounds of which recipe this batch is (the body doesn't use it and
   // returns it as it is); this recipe needs no circuit, so the circuit is cleared to 0
   const started = bridge.requestsOf('task.start').map((p) => p.task as Record<string, unknown>)
   assert.deepEqual(started.map((task) => task.type), ['withdraw', 'process', 'process', 'withdraw', 'withdraw', 'withdraw'])
-  assert.deepEqual(started[1], { type: 'process', machine: at(extruder), inputs: [stack(P.steelIngot, 36), { ...stack(P.shaftShape, 1), stays: true }], circuit: 0, expect: [stack(P.shaft, 4)], leave: true, recipe: { ref: R.shaft, rounds: 4, ticks: 1280 }, dig: false })
+  assert.deepEqual(started[1], { type: 'process', machine: at(extruder), inputs: [stack(P.steelIngot, 36), { ...stack(P.shaftShape, 1), stays: true }], circuit: 0, expect: [stack(P.shaft, 4)], recipe: { ref: R.shaft, rounds: 4, ticks: 1280 }, dig: false })
   // A round on the extruder is 1280 ticks (64 seconds), and at the moment of leaving the first had run 1 second: 63
   // seconds left in this round, and 4×64−1 = 255 seconds for all four
   const left = s.sights().find((x) => /Result: put 37 item/.test(x))!
@@ -1262,7 +1262,7 @@ it('end to end: going online and offline automatically is on → with no real pe
   assert.equal(alu().online, false)
 })
 
-it("end to end: the owner has it smelt steel ingots in the furnace nearby (a machine the body doesn't know) → find_machines recognises it by the recipe book → process_items simply tries, and nothing starts without fuel → it opens the furnace's screen, looks at the slots, shift-clicks the charcoal in and closes it → the next try smelts them", async ({ s }) => {
+it("end to end: the owner has it smelt steel ingots in the furnace nearby (a machine the body doesn't know) → find_machines recognises it by the recipe book → process_items simply tries, and nothing starts without fuel → it opens the furnace's screen, looks at the slots, shift-clicks the charcoal in → the next try starts with the screen still open: the body closes it and says so, and the ingots are smelted", async ({ s }) => {
   const { bridge } = s
   bridge.autoFinishMs = 30
   const alu = bridge.bots.get('Alu')!
@@ -1288,17 +1288,17 @@ it("end to end: the owner has it smelt steel ingots in the furnace nearby (a mac
   writePlanFixture(packdata)
   await s.start({ packdata })
 
-  const smelt = { name: 'process_items', input: { machine: FURNACE, recipe: R.furnaceSteel, rounds: 2 } }
+  const smelt = { name: 'process_items', input: { machine: FURNACE, recipe: R.furnaceSteel, rounds: 2, collect: true } }
   s.play(
     { sees: /Steve whispers to you: Use the furnace nearby/, toolCalls: [{ name: 'find_machines', input: {} }] },
     // The furnace was recognized: try it right away by the recipe
     { sees: /other machine\(s\)/, toolCalls: [smelt] },
     // It didn't start: open the GUI and look
     { sees: /Task \w+ \(process\) failed/, toolCalls: [{ name: 'open_screen', input: { at: FURNACE } }] },
-    // The charcoal is still in its own inventory: Shift-click it into the furnace; once it is in, close the GUI
+    // The charcoal is still in its own inventory: Shift-click it into the furnace; once it is in, try again with
+    // the screen left open
     { sees: /^Screen "Furnace" is open[\s\S]*Your own inventory[\s\S]*\n- slot 7: \d+× Charcoal /, toolCalls: [{ name: 'click_slot', input: { slot: 7, shift: true } }] },
-    { sees: /^Screen "Furnace" is open(?![\s\S]*Your own inventory[\s\S]*Charcoal)/, toolCalls: [{ name: 'close_screen', input: {} }] },
-    { sees: /^The screen is closed\.$/, toolCalls: [smelt] },
+    { sees: /^Screen "Furnace" is open(?![\s\S]*Your own inventory[\s\S]*Charcoal)/, toolCalls: [smelt] },
     { sees: /Task \w+ \(process\) finished/, text: 'The steel ingots are done.' },
   )
 
@@ -1312,9 +1312,14 @@ it("end to end: the owner has it smelt steel ingots in the furnace nearby (a mac
   // without a programmed circuit
   const tasks = bridge.requestsOf('task.start').map((p) => p.task)
   assert.deepEqual(tasks, [
-    { type: 'process', machine: FURNACE, inputs: [stack(P.steelDust, 2)], expect: [stack(P.steelIngot, 2)], dig: false },
-    { type: 'process', machine: FURNACE, inputs: [stack(P.steelDust, 2)], expect: [stack(P.steelIngot, 2)], dig: false },
+    { type: 'process', machine: FURNACE, inputs: [stack(P.steelDust, 2)], expect: [stack(P.steelIngot, 2)], dig: false, collect: true },
+    { type: 'process', machine: FURNACE, inputs: [stack(P.steelDust, 2)], expect: [stack(P.steelIngot, 2)], dig: false, collect: true },
   ])
+  // The furnace's screen was still open when the second task started: the body closed it, and the answer to
+  // starting the task says so, once
+  const closed = 'The screen you had open (Furnace) was closed first.'
+  assert.deepEqual(s.sights().find((x) => x.startsWith(closed))!.split('\n').slice(0, 2), [closed, 'Task t2 (process) started. Its outcome comes to you by itself when it ends.'])
+  assert.doesNotMatch(s.sights().find((x) => /Task t2 \(process\) finished/.test(x))!, /finished\.[^\n]*\nThe screen you had open/)
   assert.deepEqual([...alu.recent].reverse().map((task) => [task.type, task.state]), [['process', 'failed'], ['process', 'done']])
   // The reason it was given when the first one failed is the body's wording for "machines it doesn't know": nothing
   // inside changed
@@ -1332,7 +1337,7 @@ it("end to end: the owner has it smelt steel ingots in the furnace nearby (a mac
     'Nothing on your cursor.',
   ])
   assert.deepEqual(bridge.requestsOf('screen.click'), [{ bot: 'Alu', slot: 7, shift: true }])
-  assert.equal(bridge.requestsOf('screen.close').length, 1)
+  assert.equal(bridge.requestsOf('screen.close').length, 0)
   // It worked: the steel ingots are carried, and the steel dust and charcoal are used up
   assert.deepEqual([carried(s, P.steelIngot), carried(s, P.steelDust), carried(s, CHARCOAL)], [2, 0, 0])
 })

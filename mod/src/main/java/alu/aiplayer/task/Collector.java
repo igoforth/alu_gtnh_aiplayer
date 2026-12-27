@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import net.minecraft.block.material.Material;
 import net.minecraft.entity.item.EntityItem;
@@ -49,8 +50,15 @@ public final class Collector {
     String failMessage;
     private boolean stopped;
     private final boolean mayPillar;
+    /** Which drops are picked up; the others in the box are left lying and not counted as remaining. */
+    private final Predicate<ItemStack> wanted;
 
     Collector(Bot bot, AxisAlignedBB box, NavWorld.BreakRule rule, int maxTicks, boolean mayPillar) {
+        this(bot, box, rule, maxTicks, mayPillar, stack -> true);
+    }
+
+    Collector(Bot bot, AxisAlignedBB box, NavWorld.BreakRule rule, int maxTicks, boolean mayPillar, Predicate<ItemStack> wanted) {
+        this.wanted = wanted;
         this.mayPillar = mayPillar;
         this.bot = bot;
         this.box = box;
@@ -165,7 +173,7 @@ public final class Collector {
         for (Object o : p.worldObj.getEntitiesWithinAABB(EntityItem.class, box)) {
             EntityItem e = (EntityItem) o;
             ItemStack s = e.getEntityItem();
-            if (e.isDead || s == null) continue;
+            if (e.isDead || s == null || !wanted.test(s)) continue;
             int capacity = capacity(p, s);
             String reason = capacity == 0 ? "no room in inventory" : givenUp.getOrDefault(e.getEntityId(), "not collected");
             JsonObject item = Json.of(
@@ -202,7 +210,7 @@ public final class Collector {
             EntityItem e = (EntityItem) o;
             if (e.isDead || givenUp.containsKey(e.getEntityId())) continue;
             ItemStack s = e.getEntityItem();
-            if (s == null || !hasRoomFor(p, s)) continue;
+            if (s == null || !wanted.test(s) || !hasRoomFor(p, s)) continue;
             double d = p.getDistanceSqToEntity(e);
             if (d < bestDist) {
                 bestDist = d;

@@ -269,7 +269,7 @@ describe('find_recipes: how to make something', () => {
     // Using it by this recipe: like other machines, with the machine's position and the recipe number (without a
     // programmed circuit)
     await s.run('process_items', { machine: { x: 14, y: 64, z: -4 }, recipe: 24, rounds: 4 })
-    assert.deepEqual(s.lastTask(), { type: 'process', machine: { x: 14, y: 64, z: -4 }, inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 2032, count: 4 }], expect: [{ id: 'minecraft:iron_ingot', meta: 0, count: 4 }], dig: false })
+    assert.deepEqual(s.lastTask(), { type: 'process', machine: { x: 14, y: 64, z: -4 }, inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 2032, count: 4 }], expect: [{ id: 'minecraft:iron_ingot', meta: 0, count: 4 }], dig: false, recipe: { ref: 24, rounds: 4 } })
     s.game.handlers['world.containers'] = () => ({ containers: [], total: 0, offset: 0 })
     // With a crafting table nearby, a recipe that needs tools says so truthfully
     s.game.handlers['world.find'] = () => ({ matches: [{ x: 8, y: 64, z: -4, id: 'minecraft:crafting_table', meta: 0, dist: 3 }], total: 1 })
@@ -475,7 +475,7 @@ describe("machines whose state the body can't read fully: recognized through the
 describe('process_items: processing in a machine from a recipe in the recipe book', () => {
   it('Given the machine and the recipe number: ingredients are multiplied by the rounds, the programmed circuit is taken from the recipe and set separately (not put in as an item), and the expected products are told to the body too', async ({ s }) => {
     const made = { inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 2364, count: 3 }], circuit: 11, expect: [{ id: 'EnderIO:itemAlloy', meta: 6, count: 3 }] }
-    const [furnace] = await sends(s, ['process_items', { machine: { x: -5, y: 64, z: 9 }, recipe: 6, rounds: 3, wait: 600 }, { ...PROCESS, ...made }])
+    const [furnace] = await sends(s, ['process_items', { machine: { x: -5, y: 64, z: 9 }, recipe: 6, rounds: 3, collect: true, wait: 600 }, { ...PROCESS, ...made, collect: true, wait: 600 }])
     // The fluids a recipe needs aren't prepared for it: without cells carried it reminds how much is needed and that
     // it has to be in the machine already
     assert.match(furnace!, /^Task t1 \(process\) started\..* This recipe also takes 3000 mB 氧气 in all, from inside the machine \(its tank, or a multiblock's input hatch\)\. Its input hatches now hold 8000 mB 氧气\.$/)
@@ -499,7 +499,7 @@ describe('process_items: processing in a machine from a recipe in the recipe boo
     assert.deepEqual(s.lastTask().expect, [{ id: 'gregtech:gt.metaitem.01', meta: 2305, count: 1 }])
   })
 
-  it("With leave (drop and go): the word is passed on to the body as it is, with which recipe and how many rounds this batch is and how many ticks a round takes by the recipe book; with inputs written by hand the number of rounds isn't certain and isn't included", async ({ s }) => {
+  it("Without collect (drop and go) the body is told which recipe and how many rounds this batch is and how many ticks a round takes by the recipe book; with inputs written by hand the number of rounds isn't certain and isn't included; with collect the body is told to wait and take the products, and for how long", async ({ s }) => {
     const machine = { x: 16, y: 64, z: -4 }
     const batch = { ...PROCESS, inputs: [{ ...INGOT, count: 5 }], circuit: 1, expect: [{ ...PLATE, count: 5 }] }
     const byHand = [{ ...INGOT, count: 7 }]
@@ -508,13 +508,15 @@ describe('process_items: processing in a machine from a recipe in the recipe boo
     await sends(
       s,
       // Bending machine #0: 56 ticks per round
-      ['process_items', { machine, recipe: 0, rounds: 5, leave: true }, { ...batch, recipe: { ref: 0, rounds: 5, ticks: 56 } }],
+      ['process_items', { machine, recipe: 0, rounds: 5 }, { ...batch, recipe: { ref: 0, rounds: 5, ticks: 56 } }],
       // With a recipe given and what to put in written out as well (7 ingots): the recipe can't say how many rounds
       // that is, so it isn't sent
-      ['process_items', { machine, recipe: 0, inputs: written, leave: true }, { ...batch, inputs: byHand, expect: [{ ...PLATE, count: 1 }] }],
-      // Without leave neither of the two is there
-      ['process_items', { machine, recipe: 0, rounds: 5 }, batch],
+      ['process_items', { machine, recipe: 0, inputs: written }, { ...batch, inputs: byHand, expect: [{ ...PLATE, count: 1 }] }],
+      // Collecting, the batch is waited for, and for how long at most
+      ['process_items', { machine, recipe: 0, rounds: 5, collect: true, wait: 90 }, { ...batch, collect: true, wait: 90 }],
     )
+    // "wait" is the collecting path's: alone it starts nothing
+    assert.match(await fails(s.run('process_items', { machine, recipe: 0, wait: 90 })), /"wait" is how long a batch is waited for, which is done with collect: true/)
   })
 
   it("The id the recipe names isn't carried but another id of the same thing is: the kind that is carried is put in", async () => {

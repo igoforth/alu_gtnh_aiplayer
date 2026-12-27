@@ -69,7 +69,7 @@ class BridgeServerTest extends BridgeFixture {
         JsonObject hello = result(c.hello(fileToken()));
         // What every client has always been told.
         assertEquals(
-            2,
+            3,
             number(hello, "protocol"));
         assertEquals("1.7.10", text(hello, "mcVersion"));
         assertTrue(hello.has("modVersion") && hello.has("serverEpoch") && hello.has("seq"));

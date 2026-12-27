@@ -22,7 +22,7 @@
 例子：放进机器就走，隔 5 秒看一眼，不忙了把产物取回来
 ```js
 const machine = { x: -536, y: 69, z: 40 }
-const r = await tool("process_items", { machine, recipe: 109339, rounds: 2, leave: true })
+const r = await tool("process_items", { machine, recipe: 109339, rounds: 2 })
 if (!r.ok) return "没开工：" + r.text
 let idle = false
 for (let i = 0; i < 60 && !idle; i++) {

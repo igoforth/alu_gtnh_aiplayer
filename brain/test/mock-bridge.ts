@@ -146,11 +146,11 @@ export interface MockMachine extends BlockPos {
    */
   inputs?: MockStack[]
   /**
-   * What is in the output slots now: with leave, process leaves the products here, and withdraw (without fromInputs)
-   * takes from here.
+   * What is in the output slots now: process without collect leaves the products here, and withdraw (without
+   * fromInputs) takes from here.
    */
   outputs?: MockStack[]
-  /** The programmed circuit set in the GUI (0 or absent is none). Set by process with leave, it isn't changed back. */
+  /** The programmed circuit set in the GUI (0 or absent is none). Set by process without collect, it isn't changed back. */
   circuit?: number
   /**
    * Further fields of this machine in world.machines, given out as they are. Controllers of multiblock machines
@@ -1138,7 +1138,7 @@ export class MockBridge {
       if (conn.client.endsWith(' world-probe')) this.probes.push(params)
       else this.hellos.push(params)
       this.reply(conn, msg.id, {
-        protocol: 2,
+        protocol: 3,
         modVersion: 'v0.1.0-mock',
         mcVersion: '1.7.10',
         serverEpoch: this.epoch,
@@ -1722,18 +1722,22 @@ export class MockBridge {
       this.bots.delete(bot.name)
       return {}
     },
-    'screen.open': (p) => this.screenOpen(this.onlineBot(p.bot), p),
+    'screen.open': (p) => {
+      const bot = this.onlineBot(p.bot)
+      if (bot.task) throw new RpcError('busy', 'a task is running; screens can only be used while the bot has no task')
+      // The screen that was open is closed for the new one, and the answer says so
+      const closedScreen = this.putAwayScreen(bot)
+      const state = this.screenOpen(bot, p)
+      return closedScreen ? { ...state, closedScreen } : state
+    },
     'screen.look': (p) => this.screenLook(this.onlineBot(p.bot)),
     'screen.click': (p) => this.screenClick(this.onlineBot(p.bot), p),
     'screen.press': (p) => this.screenPress(this.onlineBot(p.bot), p),
     'screen.set': (p) => this.screenSet(this.onlineBot(p.bot), p),
     'screen.close': (p) => {
-      const bot = this.onlineBot(p.bot)
-      const cursor = this.screens.get(bot.name)?.cursor
       // What is still held on the cursor goes back into the inventory
-      if (cursor) putInInventory(bot, cursor)
-      this.screens.delete(bot.name)
-      return {}
+      const closed = this.putAwayScreen(this.onlineBot(p.bot))
+      return { open: false, ...(closed?.cursor ? { cursor: closed.cursor } : {}) }
     },
     'bot.status': (p) => this.statusOf(this.bot(p.bot)),
     'bot.configure': (p) => ({ settings: Object.assign(this.bot(p.bot).settings, p.settings) }),
@@ -1927,10 +1931,29 @@ export class MockBridge {
     if (bot.task) {
       bot.queue.push(task)
     } else {
+      this.closeScreenFor(bot, task, true)
       bot.task = task
       after.push(() => this.run(bot, task))
     }
     return { task: { ...task }, replaced }
+  }
+
+  /**
+   * Closes the screen the bot has open, as the body does before a task or another screen: what is on the cursor
+   * goes back into the inventory. Says what was closed; undefined when none was open.
+   */
+  private putAwayScreen(bot: MockBot): Json | undefined {
+    const open = this.screens.get(bot.name)
+    if (!open) return undefined
+    if (open.cursor) putInInventory(bot, open.cursor)
+    this.screens.delete(bot.name)
+    return { screen: open.title, ...(open.cursor ? { cursor: { ...open.cursor } } : {}) }
+  }
+
+  /** A task that starts closes the open screen first (waiting is the one a player does with a screen open). */
+  private closeScreenFor(bot: MockBot, task: MockTask, atRequest = false): void {
+    const closed = task.type === 'wait' ? undefined : this.putAwayScreen(bot)
+    if (closed) task.closedScreen = { ...closed, ...(atRequest ? { atRequest: true } : {}) }
   }
 
   private readonly tasks: Record<string, TaskRules> = {
@@ -2123,7 +2146,7 @@ export class MockBridge {
     // Drawers accept only the kinds they already hold, or take the item into a compartment without one assigned
     if (chest) return storeOf(chest.items, chest.kind === 'drawers' ? chest.slots : undefined)
     // GregTech machine: storing puts things into the input slots; retrieving takes only from the output slots by
-    // default (process without leave empties them when done, with leave the products stay there), and from the
+    // default (process with collect empties them when done, without it the products stay there), and from the
     // input slots only with fromInputs
     const machine = findAt(this.machines, at)
     if (machine) return storing || fromInputs ? storeOf((machine.inputs ??= []), machine.inputSlots) : storeOf((machine.outputs ??= []))
@@ -2255,6 +2278,7 @@ export class MockBridge {
     this.finalize(bot, task, state, outcome)
     const next = bot.queue.shift()
     if (next && bot.online) {
+      this.closeScreenFor(bot, next)
       bot.task = next
       this.run(bot, next)
     }
@@ -2606,7 +2630,7 @@ export class MockBridge {
     const rounds = put > 0 ? this.runDevice(trial) : 0
     // Leaving after loading: the body can't tell whether such a machine has started, so putting things in is enough;
     // the products stay in its output slot
-    if (p.leave === true && put > 0) {
+    if (p.collect !== true && put > 0) {
       return { result: { put, left: true, note: 'the things are in and the task ended without waiting; whether this machine started cannot be read. What it makes stays in it until it is taken out', freeSlots: freeSlots(pack) } }
     }
     if (rounds === 0) {
@@ -2629,7 +2653,6 @@ export class MockBridge {
   }
 
   private screenOpen(bot: MockBot, p: Json): Json {
-    if (bot.task) throw new RpcError('busy', 'a task is running; screens can only be used while the bot has no task')
     const show = (screen: Screen): Json => {
       this.screens.set(bot.name, screen)
       return this.screenLook(bot)
@@ -2864,7 +2887,7 @@ export class MockBridge {
       const used = need.notConsumed === true ? 0 : Number(need.count) * rounds
       return { loaded, used, left: recipeItem(need, loaded - used) }
     })
-    if (p.leave === true) return { result: this.processAndLeave(bot, p, plan, put, made, inputs) }
+    if (p.collect !== true) return { result: this.processAndLeave(bot, p, plan, put, made, inputs) }
     for (const item of made) putInInventory(bot, item)
     for (const { left, used } of inputs) spend(bot, sameKind(left), used)
     // What was put in and not used is taken back unchanged when done
@@ -2873,7 +2896,7 @@ export class MockBridge {
   }
 
   /**
-   * process with leave: once the ingredients are in, the circuit is set and the machine has started, the task ends.
+   * process without collect: once the ingredients are in, the circuit is set and the machine has started, the task ends.
    * The products and what isn't consumed (molds, leftover ingredients) stay in the machine, and the circuit isn't
    * changed back.
    * machine in the result is the state at the moment it started (1 second into the first round); no time passes for
