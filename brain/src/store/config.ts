@@ -7,6 +7,7 @@ import { ADAPTERS, isProviderKind } from '../llm/index.ts'
 import type { Adapter, ProviderConfig, ProviderKind } from '../llm/index.ts'
 import { FILE_MODE, readJson, writeJsonAtomic } from './files.ts'
 import { CONTEXT_WINDOW_MAX, CONTEXT_WINDOW_MIN } from './context-window.ts'
+import { SharedProviders, mapped, mergeProviders } from './providers.ts'
 import type { SquadRole } from './squad.ts'
 import { boolean, fields, isTrue, string, text, wholeFrom, withDefault } from '../fields.ts'
 import { defined, errorText, isRecord, stringsOf, trimmedText } from '../util.ts'
@@ -497,10 +498,10 @@ export function resolveModel(provider: StoredProvider, model: ModelConfig): Prov
   return { ...service, model: name, ...settings, ...(shared || options ? { options: { ...shared, ...options } } : {}) }
 }
 
-export function normalizeConfig(raw: unknown): BrainConfig {
-  const from = isRecord(raw) ? raw : {}
+/** What a file holds as providers, each made valid; one that cannot be is left out and said. */
+export function readProviders(raw: unknown): StoredProvider[] {
   const providers: StoredProvider[] = []
-  for (const p of Array.isArray(from.providers) ? from.providers : []) {
+  for (const p of Array.isArray(raw) ? raw : []) {
     try {
       const clean = sanitizeProvider(p, { lenient: true })
       if (!providers.some((x) => x.id === clean.id)) providers.push(clean)
@@ -508,6 +509,12 @@ export function normalizeConfig(raw: unknown): BrainConfig {
       console.error(`[config] ignoring an invalid provider config: ${errorText(e)}`)
     }
   }
+  return providers
+}
+
+export function normalizeConfig(raw: unknown): BrainConfig {
+  const from = isRecord(raw) ? raw : {}
+  const providers = readProviders(from.providers)
   const chosen = (id: unknown) => providers.find((p) => p.id === id)
   const modelOf = (provider: StoredProvider | undefined, id: unknown) => provider?.models.find((m) => m.id === id)
   // If the provider in use is gone, the first one is used; if the model in use is no longer under it, its first model
@@ -550,6 +557,11 @@ export interface ConfigOverrides {
   bridgeTokenFile?: string
   packdataDir?: string
   squad?: SquadConfig
+  /**
+   * The folder a squad's bots share, when this bot is in one: the providers and their models are kept there, once
+   * for all of them (store/providers.ts), and this bot's own file keeps only which of them its lines use.
+   */
+  providersDir?: string
 }
 
 export function overridesFromEnv(env: NodeJS.ProcessEnv): ConfigOverrides {
@@ -590,6 +602,7 @@ export class ConfigStore {
     const raw = readJson(this.file)
     this.config = normalizeConfig(raw)
     let dirty = raw === undefined
+    if (overrides.providersDir) dirty = this.shareProviders(overrides.providersDir, raw) || dirty
     // Old format: convert it and write it back. A copy of the original file is kept first, in case one has to go back
     // to an old version of the brain.
     // 1 (one model per provider) is kept as .v1.bak; 2 (a single line, a single model chosen) as .v2.bak.
@@ -636,6 +649,86 @@ export class ConfigStore {
     if (dirty) this.save()
   }
 
+  private shared: SharedProviders | undefined
+  /** The shared providers this config was last made from. */
+  private sharedSeen: StoredProvider[] | undefined
+
+  /**
+   * Takes the providers from the squad's folder from now on. Providers this bot's own file still holds are brought
+   * in there first, with a copy of the file kept, and what its lines had chosen follows them. Returns whether the
+   * bot's own file has to be written again.
+   */
+  private shareProviders(dir: string, raw: unknown): boolean {
+    fs.mkdirSync(dir, { recursive: true })
+    const shared = new SharedProviders(dir, readProviders)
+    this.shared = shared
+    const own = this.config.providers
+    // What the file said was chosen, before it was held against the providers the file itself has
+    const from = isRecord(raw) ? raw : {}
+    const asked = (key: string) => (typeof from[key] === 'string' ? (from[key] as string) : '')
+    const chosen = {
+      active: { providerId: asked('activeProviderId'), modelId: asked('activeModelId') },
+      talk: { providerId: asked('talkProviderId'), modelId: asked('talkModelId') },
+      helper: { providerId: asked('helperProviderId'), modelId: asked('helperModelId') },
+    }
+    const merged = shared.exclusively(() => {
+      const result = mergeProviders(shared.get(), own)
+      if (result.changed) shared.set(result.providers)
+      return result
+    })
+    if (own.length > 0) {
+      const backup = `${this.file}.own-providers.bak`
+      try {
+        if (!fs.existsSync(backup)) {
+          fs.copyFileSync(this.file, backup)
+          fs.chmodSync(backup, FILE_MODE)
+        }
+        console.log(`[config] the providers are now kept once for the squad in ${dir}; this bot's own were brought in there, and its file as it was is kept at ${backup}`)
+      } catch (e) {
+        console.error(`[config] could not back up the config before its providers moved: ${errorText(e)}`)
+      }
+    }
+    const active = mapped(merged.map, chosen.active.providerId, chosen.active.modelId)
+    const talk = mapped(merged.map, chosen.talk.providerId, chosen.talk.modelId)
+    const helper = mapped(merged.map, chosen.helper.providerId, chosen.helper.modelId)
+    this.sharedSeen = shared.get()
+    this.config = normalizeConfig({
+      ...this.config,
+      providers: this.sharedSeen,
+      activeProviderId: active.providerId,
+      activeModelId: active.modelId,
+      talkProviderId: talk.providerId,
+      talkModelId: talk.modelId,
+      helperProviderId: helper.providerId,
+      helperModelId: helper.modelId,
+    })
+    return own.length > 0
+  }
+
+  /**
+   * Takes up the providers another bot's panel has changed since they were last read. Returns whether they had
+   * changed. main calls this every few seconds; a change tells the listeners, as one made here does.
+   */
+  refreshProviders(): boolean {
+    if (!this.shared) return false
+    const now = this.shared.get()
+    if (now === this.sharedSeen) return false
+    this.sharedSeen = now
+    this.config = normalizeConfig({ ...this.config, providers: now })
+    this.tell()
+    return true
+  }
+
+  private tell(): void {
+    for (const fn of this.listeners) {
+      try {
+        fn(this.config)
+      } catch (e) {
+        console.error('[config] listener failed:', e)
+      }
+    }
+  }
+
   /** The current config. Treat it as read-only; changes go through update. */
   get(): BrainConfig {
     return this.config
@@ -643,6 +736,11 @@ export class ConfigStore {
 
   /** Changes the config and saves it. If mutate throws, nothing changes. */
   update(mutate: (draft: BrainConfig) => void): BrainConfig {
+    // A change made on another bot's panel a moment ago is the state this one is made on
+    if (this.shared && this.shared.get() !== this.sharedSeen) {
+      this.sharedSeen = this.shared.get()
+      this.config = normalizeConfig({ ...this.config, providers: this.sharedSeen })
+    }
     const draft = structuredClone(this.config)
     mutate(draft)
     const next = normalizeConfig(draft)
@@ -651,13 +749,7 @@ export class ConfigStore {
     next.panel.sessionSecret = next.panel.sessionSecret || this.config.panel.sessionSecret
     this.config = next
     this.save()
-    for (const fn of this.listeners) {
-      try {
-        fn(next)
-      } catch (e) {
-        console.error('[config] listener failed:', e)
-      }
-    }
+    this.tell()
     return next
   }
 
@@ -759,7 +851,15 @@ export class ConfigStore {
   }
 
   private save(): void {
-    writeJsonAtomic(this.file, this.config)
+    if (!this.shared) {
+      writeJsonAtomic(this.file, this.config)
+      return
+    }
+    // The providers go to the squad's file, and only when this bot changed them; its own file holds the rest
+    const { providers, ...own } = this.config
+    if (JSON.stringify(providers) !== JSON.stringify(this.shared.get())) this.shared.set(providers)
+    this.sharedSeen = this.shared.get()
+    writeJsonAtomic(this.file, own)
   }
 }
 
