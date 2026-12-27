@@ -63,7 +63,7 @@ Example: extracting 1 Steel Plate gives 144 mB of Molten Steel, and the Fluid So
 - find_in_containers sees only containers in loaded chunks, and what is in machines and buses is counted separately; at looks around another place.
 
 # The same thing under two ids
-- GregTech treats things registered under the same material-part ore dictionary name as one: Dark Steel Ingot has two ids, EnderIO's and GregTech's, both with the ore dictionary name ingotDarkSteel. A machine recipe names one of them, marked (or any ingotDarkSteel) after it, and either one will do; what comes out of the blast furnace is also one of them.
+- GregTech treats things registered under the same material-part ore dictionary name as one: Dark Steel Ingot has two ids, EnderIO's and GregTech's, both with the ore dictionary name ingotDarkSteel. A machine recipe names one of them, marked (or any ingotDarkSteel) after it, and either one will do; what comes out of the blast furnace is also one of them. Circuits are the same: the "Any MV Circuit" a recipe names stands for its tier, and any circuit of that tier (ore dictionary name circuitGood) will do.
 - So look stock up by ore dictionary name (the ore of find_in_containers), not only by the id the recipe names. process_items uses whichever kind you have on you by itself.
 - In hand crafting, a slot that names a particular id (no any xxx written) accepts only that one.
 

@@ -187,7 +187,9 @@ public final class Tools {
                 .getAsInt() < need) verdict = "level " + c.get("level")
                     .getAsInt() + ", too low";
             else if (c.get("strength")
-                .getAsFloat() <= 0.0F) verdict = "makes no progress on it at all";
+                .getAsFloat() <= 0.0F) verdict = named && c.has("level")
+                    ? "is that class, yet the game gives it no progress on it at all (a pack can switch a tool off)"
+                    : "makes no progress on it at all";
             else verdict = "cannot harvest it (its own rule)";
             sb.append(sb.length() == 0 ? "" : "; ")
                 .append(what)

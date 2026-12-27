@@ -534,6 +534,7 @@ const HALT_NOTE = N_("[System] This turn was stopped here: the body's tasks and 
 const LINE_SUBJECT: Record<LineName, string> = { talk: N_('The talk line'), work: N_('The work line') }
 const NOT_RUN_SHUTDOWN = 'Not executed: the brain is shutting down.'
 const NOT_RUN_HALTED = 'Not executed: you were stopped (stop_work) before this call ran.'
+const NOT_RUN_TOLD = 'Not executed: a message from the talk line arrived while an earlier call of this step ran. It follows these results; call this again if it still applies.'
 
 /** How long to wait before the nth try: once the delays are used up, the last one repeats. */
 function backoff(delays: readonly number[], n: number, otherwise: number): number {
@@ -1631,7 +1632,10 @@ export class Agent {
       const results: UserPart[] = []
       for (const made of calls) {
         const call = callMeant(this.deps.tools, made)
-        const refused = signal.aborted ? (this.halting ? NOT_RUN_HALTED : NOT_RUN_SHUTDOWN) : closing && !speaking.includes(call.name) ? closingRefusal(speaking) : undefined
+        // The talk line's word outranks what is left of a step written before it came (work line): the calls not yet
+        // started are not run, and the message is joined after these results.
+        const told = !talk && !closing && results.length > 0 && this.pending.some((ev) => ev.type === 'told')
+        const refused = signal.aborted ? (this.halting ? NOT_RUN_HALTED : NOT_RUN_SHUTDOWN) : closing && !speaking.includes(call.name) ? closingRefusal(speaking) : told ? NOT_RUN_TOLD : undefined
         this.toolRunning = refused === undefined
         const { res, part } = await runToolCall(call, { log: this.log, where: { turn: turnId, step: steps }, tools: this.deps.tools, ctx, cutOff: result.stopReason === 'max_tokens', pictures: this.deps.pictures }, refused).finally(() => {
           this.toolRunning = false

@@ -541,6 +541,18 @@ describe('stopping', () => {
     assert.ok(background.indexOf('Dig 100 cobblestone') >= 0 && background.indexOf('Dig 100 cobblestone') < background.indexOf('You were stopped (your owner pressed stop)'))
   })
 
+  it("The talk line passes a message while a step's first call runs: the calls not yet started aren't run, and the message follows the results", async () => {
+    const h = withRoutines()
+    h.whileCheckingStatus(() => h.agent.handleEvent(told('Switch the machine off first')))
+    h.llm.enqueue(reply('', [{ id: 'a', name: 'get_status' }, { id: 'b', name: 'go_to', input: { x: 9, y: 64, z: 9 } }]), reply('Done'))
+    await h.settle(told('Go to the quarry'))
+    assert.equal(h.game.callsOf('task.start').length, 0)
+    const saved = JSON.stringify(h.history.get().turns.at(-1)!.messages)
+    assert.match(saved, /Not executed: a message from the talk line arrived while an earlier call of this step ran\./)
+    assert.match(h.llm.lastUserText(1), /Switch the machine off first/)
+    assert.equal(h.llm.requests.length, 2)
+  })
+
   it("The full stop on the panel and stop_work are the same thing; when the body isn't connected and tasks can't be canceled, it says truthfully that they weren't", async () => {
     const h = withRoutines()
     h.llm.enqueue(reply('', [{ name: 'go_to', input: { x: 9, y: 64, z: 9 } }]), reply(''))

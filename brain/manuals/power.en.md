@@ -11,7 +11,7 @@ Read this before you lay or power GregTech cables or place a generator, transfor
 
 # What each block gives and takes
 - Single-block machine: takes power on every face except its front. A cover can block a face.
-- Generator: gives 1 A at its tier from all six faces.
+- Generator: gives 1 A at its tier from its front face only (the face a wrench turns); the cable goes on that face.
 - Battery buffer: gives from its front only, 1 A per battery inside; takes on the other five faces, 2 A per battery. Empty, it passes nothing.
 - Energy hatch: takes 2 A at its tier, front only. Dynamo hatch: gives 1 A at its tier from its front.
 - Transformer of a tier, stepping down: its front takes 1 A of the next tier up, and the other five faces give 4 A at its own tier. A ULV transformer takes 32 V and gives 8 V.

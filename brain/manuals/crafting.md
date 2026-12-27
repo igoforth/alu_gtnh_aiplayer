@@ -63,7 +63,7 @@
 - find_in_containers 只看得到已加载区块里的容器，机器和总线里的东西是另算的；at 改成看另一个地方的周围。
 
 # 同一种东西两个 id
-- GregTech 把登记在同一个材料件矿辞名下的东西当成一种：玄钢锭有 EnderIO 的和 GregTech 的两个 id，矿辞名都是 ingotDarkSteel。机器配方里写的是其中一个，后面标着 (or any ingotDarkSteel)，放哪个都行；高炉出来的也是其中一个。
+- GregTech 把登记在同一个材料件矿辞名下的东西当成一种：玄钢锭有 EnderIO 的和 GregTech 的两个 id，矿辞名都是 ingotDarkSteel。机器配方里写的是其中一个，后面标着 (or any ingotDarkSteel)，放哪个都行；高炉出来的也是其中一个。电路也一样：配方写的 "Any MV Circuit" 是这一级的代表，这一级的电路（矿辞名 circuitGood）哪种都行。
 - 所以库存要按矿辞名查（find_in_containers 的 ore），不要只查配方上写的那个 id。process_items 会自己用你身上有的那种。
 - 手工合成里点名某个 id（没有写 any xxx）的格子只认那一个。
 

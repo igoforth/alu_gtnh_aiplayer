@@ -158,8 +158,9 @@ export function namer(items: ItemTable | undefined, fluids?: FluidTable): Namer 
 // GregTech treats items registered under the same "material part" ore dictionary name as the same thing (dark steel
 // ingots have two ids, EnderIO's and GregTech's;
 // machine recipes name one of them and accept either, and the blast furnace makes one of them too). Only ore
-// dictionary names with these prefixes are like that.
-const UNIFIED_ORE = /^(ingot|ingotHot|plate|plateDouble|plateDense|dust|dustSmall|dustTiny|gem|nugget|block|stick|stickLong|bolt|screw|ring|gear|gearGt|gearGtSmall|foil|rotor|spring|springSmall|round|wireFine|lens)[A-Z]/
+// dictionary names with these prefixes are like that. Circuits too: a recipe names the tier's stand-in item ("Any MV
+// Circuit", which nobody holds) and takes any circuit of that tier.
+const UNIFIED_ORE = /^(circuit|ingot|ingotHot|plate|plateDouble|plateDense|dust|dustSmall|dustTiny|gem|nugget|block|stick|stickLong|bolt|screw|ring|gear|gearGt|gearGtSmall|foil|rotor|spring|springSmall|round|wireFine|lens)[A-Z]/
 
 /**
  * The item's "material part" ore dictionary name (if it has one): other items under the same name are interchangeable
