@@ -726,16 +726,16 @@ describe('SQLite PackData loader', () => {
     const design = new DesignWorkspace({ dataDir: tmpDir().dir, packdata: data })
     const read = await design.run(`return {
       available: data.available(),
-      steel: data.item('gregtech:gt.metaitem.01', 11305),
+      steel: data.item('gregtech:gt.metaitem.01/11305'),
       quests: data.quests().map((q) => q.id),
       lines: data.questLines().length,
-      cells: [...data.structure('gregtech:gt.blockmachines', 1000).rows[0].cells],
-      groups: data.chiselGroupsOf('chisel:marble', 1).map((g) => g.group),
+      cells: [...data.structure('gregtech:gt.blockmachines/1000').rows[0].cells],
+      groups: data.chiselGroupsOf('chisel:marble/1').map((g) => g.group),
     }`)
     assert.equal(read.outcome.status, 'ok', JSON.stringify(read.outcome))
     assert.deepEqual(JSON.parse((read.outcome as { value: string }).value), {
       available: ['items', 'quests', 'questLines', 'structures', 'carving'],
-      steel: { id: 'gregtech:gt.metaitem.01', meta: 11305, name: 'Steel Ingot', ores: ['ingotSteel'] },
+      steel: { id: 'gregtech:gt.metaitem.01/11305', name: 'Steel Ingot', ores: ['ingotSteel'] },
       quests: ['a'],
       lines: 1,
       cells: [1, 1, 1, 0],

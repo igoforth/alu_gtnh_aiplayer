@@ -159,7 +159,7 @@ const SOUTH = 'cover on its south face: Basic Item Holder [gregtech:gt.metaitem.
 
 describe('what is inside covers', () => {
   it('Finding a mold that is in a cover on some face of a machine: find_in_containers says which machine, which face and which cover, and how to write the container to take it from; taken that way, the container the body gets has the face and "sneaking"', async ({ h }) => {
-    const found = await modelCalls(h, 'find_in_containers', { items: [{ id: GT, meta: 32322 }], radius: 32 })
+    const found = await modelCalls(h, 'find_in_containers', { items: [`${GT}/32322`], radius: 32 })
     assert.deepEqual(found.content.split('\n'), [
       'Looked into 7 container(s) within 32 blocks of you.',
       '- gregtech:gt.metaitem.01/32322 "Mold (Ring)": 1 in total',
@@ -169,10 +169,10 @@ describe('what is inside covers', () => {
     // Fetch it as written, then put it back: container reaches the body unchanged with side and sneak
     const container = { ...SOLIDIFIER, side: 'west', sneak: true }
     await sends({ game: h.game, run: (tool, input) => modelCalls(h, tool, input) },
-      ['withdraw_items', { container, items: [{ id: GT, meta: 32322, count: 1 }] }, { type: 'withdraw', dig: false }],
-      ['deposit_items', { container, items: [{ id: GT, meta: 32322 }] }, { type: 'deposit', dig: false }])
+      ['withdraw_items', { container, items: [{ id: `${GT}/32322`, count: 1 }] }, { type: 'withdraw', dig: false, items: [{ id: GT, meta: 32322, count: 1 }] }],
+      ['deposit_items', { container, items: [{ id: `${GT}/32322` }] }, { type: 'deposit', dig: false, items: [{ id: GT, meta: 32322 }] }])
     // A wrong side is stopped
-    assert.equal((await modelCalls(h, 'withdraw_items', { container: { ...SOLIDIFIER, side: 'left' }, items: [{ id: GT }] })).content, 'Invalid arguments for withdraw_items: container.side must be one of: down, up, north, south, west, east')
+    assert.equal((await modelCalls(h, 'withdraw_items', { container: { ...SOLIDIFIER, side: 'left' }, items: [{ id: `${GT}/32322` }] })).content, 'Invalid arguments for withdraw_items: container.side must be one of: down, up, north, south, west, east')
   })
 
   it("Without a range (looking over the whole base): a machine's own slots and the covers on its faces are different places, and the same place found in all four overlapping directions counts only once", async ({ h }) => {
@@ -184,7 +184,7 @@ describe('what is inside covers', () => {
         { ...SOLIDIFIER, container: 'Basic Fluid Solidifier', kind: 'machine', count: 1 },
       ] }],
     })
-    const places = await program(h, `const r = await tool('find_in_containers', { items: [{ id: '${GT}', meta: 32322 }] }); return r.data.items[0].places.map((p) => [p.kind, p.side ?? null, p.count, p.cover ?? null])`)
+    const places = await program(h, `const r = await tool('find_in_containers', { items: ['${GT}/32322'] }); return r.data.items[0].places.map((p) => [p.kind, p.side ?? null, p.count, p.cover ?? null])`)
     assert.deepEqual(places, [['cover', 'west', 1, 'Basic Item Holder'], ['cover', 'south', 1, 'Basic Item Holder'], ['machine', null, 1, null]])
   })
 
@@ -254,7 +254,7 @@ describe('fluids', () => {
     assert.deepEqual(data, {
       hatch: { x: -517, y: 69, z: 56, name: 'Input Hatch (HV)', kind: 'input hatch', capacity: 16000, fluid: 'oil', fluidName: '石油', fluidEn: 'Oil', amount: 16000 },
       tank: { fluid: 'molten.steel', name: '熔融钢', en: 'Molten Steel', amount: 144, capacity: 16000 },
-      cover: { id: GT, meta: 32322, count: 1, name: '模具（环）', en: 'Mold (Ring)' },
+      cover: { id: `${GT}/32322`, count: 1, name: '模具（环）', en: 'Mold (Ring)' },
       // A fluid the local packdata doesn't have: the name is unchanged
       block: [{ fluid: 'chlorine', name: 'Chlorine', amount: 67000, capacity: 4000000 }],
     })
@@ -348,7 +348,7 @@ describe('fluids', () => {
       recipes: [{
         recipe: 3,
         way: '蒸馏塔',
-        in: [{ id: 'gregtech:gt.integrated_circuit', meta: 9, name: 'Programmed Circuit', count: 0 }],
+        in: [{ id: 'gregtech:gt.integrated_circuit/9', name: 'Programmed Circuit', count: 0 }],
         out: [],
         fluidsIn: [{ fluid: 'oil', name: 'Oil', mb: 1000 }],
         fluidsOut: [{ fluid: LIGHT, name: 'Sulfuric Light Fuel', mb: 1000 }, { fluid: 'gas_gas', name: 'Refinery Gas', mb: 1200 }],
@@ -379,9 +379,9 @@ describe('fluids', () => {
   it('Counting total materials with a fluid step: 5 steel rings need 180 mB of molten steel, and with the recipe that gives it named, it is multiplied down by mB: a round of the extractor gives 144, so 2 steel plates are melted (108 mB more than needed); a fluid without a named recipe is recorded as to be supplied, with which tank holds how much now; fluids with the same name can be told apart by the registry name', async ({ h }) => {
     // Computed from zero (without looking at stock): the solidifier's recipe is named for the steel ring and the
     // extractor's for the molten steel
-    const sum = await program(h, `const r = await tool('total_materials', { id: '${GT}', meta: 28305, count: 5, stock: false, recipes: [1, 0] }); return { text: r.text.split('\\n'), data: r.data }`)
+    const sum = await program(h, `const r = await tool('total_materials', { query: '${GT}/28305', count: 5, stock: false, recipes: [1, 0] }); return { text: r.text.split('\\n'), data: r.data }`)
     assert.deepEqual(sum.text, [
-      "For 5× Steel Ring [gregtech:gt.metaitem.01/28305]: 3 thing(s) to make in 3 wave(s) (2 named by you, 1 with only one recipe); 0 thing(s) NOT DECIDED. This adds up amounts by the base methods (0 entries); it chooses no recipe.",
+      "For 5× Steel Ring [gregtech:gt.metaitem.01/28305]: 3 thing(s) to make in 3 wave(s) (2 named by you, 1 with only one recipe); 0 thing(s) NOT DECIDED.",
       'Storage was not looked into (stock: false): everything is counted from nothing.',
       'No raw material is needed.',
       'Missing capability:',
@@ -398,25 +398,26 @@ describe('fluids', () => {
       '  - #0 × 2 → 288 mB Molten Steel [fluid molten.steel]; 108 left over [named by you]',
       'Wave 3 — these take things made in wave 2 (or earlier):',
       '- 流体固化器 (1 job(s)) — on Basic Fluid Solidifier at (-525,70,41) LV',
-      '  - #1 × 5 → 5× Steel Ring [gregtech:gt.metaitem.01/28305] [named by you]',
+      // The ring's id is in the first line; the two fluids share a name and each keeps its own
+      '  - #1 × 5 → 5× Steel Ring [named by you]',
     ])
     assert.deepEqual(sum.data.steps, [
-      { recipe: 6, way: '流体固化器', rounds: 2, makes: { id: GT, meta: 17305, name: 'Steel Plate', count: 2 }, needed: 2, rule: 'only', wave: 1, level: 2 },
+      { recipe: 6, way: '流体固化器', rounds: 2, makes: { id: `${GT}/17305`, name: 'Steel Plate', count: 2 }, needed: 2, rule: 'only', wave: 1, level: 2 },
       { recipe: 0, way: '流体提取机', rounds: 2, makes: { fluid: 'molten.steel', name: 'Molten Steel', count: 288 }, needed: 180, rule: 'named', wave: 2, level: 1 },
-      { recipe: 1, way: '流体固化器', rounds: 5, makes: { id: GT, meta: 28305, name: 'Steel Ring', count: 5 }, needed: 5, rule: 'named', wave: 3, level: 0 },
+      { recipe: 1, way: '流体固化器', rounds: 5, makes: { id: `${GT}/28305`, name: 'Steel Ring', count: 5 }, needed: 5, rule: 'named', wave: 3, level: 0 },
     ])
     assert.deepEqual([sum.data.raw, sum.data.fluids], [[], [{ fluid: 'steel.molten', name: 'Molten Steel', mb: 288 }]])
     // Only the solidifier's recipe is named: nobody said where the molten steel comes from, so it is a fluid to
     // supply; the solidifier's tank has 144 mB now, which is stated
-    const only = await program(h, `const r = await tool('total_materials', { id: '${GT}', meta: 28305, count: 5, stock: false, recipes: [1] }); return [r.text.split('\\n').find((line) => line.startsWith('- fluids')), r.data.fluids]`)
+    const only = await program(h, `const r = await tool('total_materials', { query: '${GT}/28305', count: 5, stock: false, recipes: [1] }); return [r.text.split('\\n').find((line) => line.startsWith('- fluids')), r.data.fluids]`)
     assert.deepEqual(only, [
       "- fluids to supply (a fluid is made only by a recipe you name or one the base methods record for it): 180 mB Molten Steel [fluid molten.steel] (tanks here hold 144 mB in Basic Fluid Solidifier at (-525,70,41) LV)",
       [{ fluid: 'molten.steel', name: 'Molten Steel', mb: 180 }],
     ])
     // The target itself is a fluid: the amount is in mB
-    const liquid = await program(h, `const r = await tool('total_materials', { fluid: 'molten.steel', count: 1000, stock: false, recipes: [0] }); return [r.text.split('\\n')[0], r.text.split('\\n').at(-1), r.data.target]`)
+    const liquid = await program(h, `const r = await tool('total_materials', { query: 'molten.steel', count: 1000, stock: false, recipes: [0] }); return [r.text.split('\\n')[0], r.text.split('\\n').at(-1), r.data.target]`)
     assert.deepEqual(liquid, [
-      "For 1000 mB Molten Steel [fluid molten.steel]: 2 thing(s) to make in 2 wave(s) (1 named by you, 1 with only one recipe); 0 thing(s) NOT DECIDED. This adds up amounts by the base methods (0 entries); it chooses no recipe.",
+      "For 1000 mB Molten Steel [fluid molten.steel]: 2 thing(s) to make in 2 wave(s) (1 named by you, 1 with only one recipe); 0 thing(s) NOT DECIDED.",
       '  - #0 × 7 → 1008 mB Molten Steel [fluid molten.steel]; 8 left over [named by you]',
       { fluid: 'molten.steel', name: 'Molten Steel', count: 1000 },
     ])
@@ -494,5 +495,92 @@ describe("all of a block's data (inspect_block's detail)", () => {
     assert.match(lines[4]!, new RegExp(`^  Inventory: \\[\\{"item":"minecraft:cobblestone".*… \\(cut: ${whole} characters\\)$`))
     assert.deepEqual(lines.slice(5), ['… 1 more key(s) not shown.', 'Where an entry says "ask for this path" or "more entr(ies)", that part was left out: give it as "path" (written like gt.covers or Inventory[3].tag).', 'Names in the above, as the game shows them: gas_gas = Refinery Gas'])
     assert.equal(await program(h, `return (await tool('inspect_block', { x: 1, y: 2, z: 3, detail: true })).data.saved.Inventory.length`), 30)
+  })
+})
+
+describe('ordering by query: order_items, list_offers', () => {
+  const terminal = { x: 5, y: 64, z: 9, side: 'north' }
+  /** What an order task has beside the call's parameters: the query is read here and the body gets the thing. */
+  const ORDER = { type: 'order', dig: false, query: undefined }
+  const calls = (h: AgentHarness) => ({ game: h.game, run: (tool: string, input: unknown) => modelCalls(h, tool, input) })
+  /** The order is refused with this answer, and no task starts. */
+  async function refused(h: AgentHarness, query: string, answer: string | RegExp): Promise<void> {
+    const res = await modelCalls(h, 'order_items', { at: terminal, query, count: 2 })
+    assert.equal(res.isError, true, res.content)
+    if (typeof answer === 'string') assert.equal(res.content, answer)
+    else assert.match(res.content, answer)
+    assert.equal(h.game.callsOf('task.start').length, 0)
+  }
+
+  it('order_items by an item id: "mod:name/meta" is that item, "mod:name/*" any meta of the id, and an id alone is meta 0, taken when the item table has it under meta 0 only', async ({ h }) => {
+    await sends(
+      calls(h),
+      ['order_items', { at: terminal, query: `${GT}/28305`, count: 2 }, { ...ORDER, item: { id: GT, meta: 28305 } }],
+      ['order_items', { at: terminal, query: `${GT}/*`, count: 2, quoteOnly: true }, { ...ORDER, item: { id: GT } }],
+      ['order_items', { at: terminal, query: 'minecraft:stick', count: 1 }, { ...ORDER, item: { id: 'minecraft:stick', meta: 0 } }],
+    )
+  })
+
+  it('order_items by an id alone that has items under other metas: it is refused with some of the metas, before any task starts', async ({ h }) => {
+    await refused(
+      h,
+      GT,
+      `"query": "${GT}" needs its meta: that id has 4 item(s), under meta 17305, 28305, 32322, 32380. Write "${GT}/<meta>" (find_item gives the meta), or "${GT}/*" where any of them will do.`,
+    )
+  })
+
+  it("order_items by an item's name: a name only one item has, in either language, is that item with its meta", async ({ h }) => {
+    await sends(
+      calls(h),
+      ['order_items', { at: terminal, query: 'Steel Ring', count: 2 }, { ...ORDER, item: { id: GT, meta: 28305 } }],
+      ['order_items', { at: terminal, query: ' 钢环 ', count: 3 }, { ...ORDER, item: { id: GT, meta: 28305 } }],
+    )
+  })
+
+  it("order_items by a fluid's internal name: the body gets the fluid, and count is its mB", async ({ h }) => {
+    await sends(
+      calls(h),
+      ['order_items', { at: terminal, query: 'molten.steel', count: 1440 }, { ...ORDER, fluid: 'molten.steel' }],
+      ['order_items', { at: terminal, query: ' gas_gas ', count: 1000 }, { ...ORDER, fluid: 'gas_gas' }],
+    )
+  })
+
+  it("order_items by the id of NEI's picture of a fluid: the fluid is what is ordered", async ({ h }) => {
+    await sends(calls(h), ['order_items', { at: terminal, query: `${NEI}/137`, count: 1000 }, { ...ORDER, fluid: LIGHT }])
+  })
+
+  it("order_items by a fluid's name: a name only one fluid has is that fluid, by its internal name", async ({ h }) => {
+    await sends(
+      calls(h),
+      ['order_items', { at: terminal, query: 'Refinery Gas', count: 1000 }, { ...ORDER, fluid: 'gas_gas' }],
+      ['order_items', { at: terminal, query: '炼油气', count: 1000 }, { ...ORDER, fluid: 'gas_gas' }],
+    )
+  })
+
+  it('order_items by a name that fits several things: it is refused with the list of them and how to write each, and no task starts', async ({ h }) => {
+    // Two fluids are called "Molten Steel"
+    await refused(h, 'Molten Steel', /^2 things are named "Molten Steel": Molten Steel \[fluid molten\.steel\] \(1 recipe\(s\) make it, 1 use it\); Molten Steel \[fluid steel\.molten\] \(0 recipe\(s\) make it, 1 use it\)\. Ask again with one of them as "query": the id\/meta, or a fluid's internal name, from the brackets\.$/)
+    // Part of a name several things have; NEI's picture of a fluid is not listed beside the fluid
+    await refused(h, 'steel', /^4 things match "steel": Steel Plate \[gregtech:gt\.metaitem\.01\/17305\]; Steel Ring \[gregtech:gt\.metaitem\.01\/28305\]; Molten Steel \[fluid molten\.steel\] [^;]*; Molten Steel \[fluid steel\.molten\] [^;]*\. Ask again with one of them as "query": /)
+  })
+
+  it('order_items by a name nothing has, or by a recipe number: it is refused and no task starts', async ({ h }) => {
+    await refused(h, 'no such thing', /^Nothing is named "no such thing"\./)
+    await refused(h, '#1', '"#1" is a recipe number; "query" here is a thing: an item id (id/meta), a name, or a fluid.')
+  })
+
+  it('list_offers: "query" reaches the body as its match; "limit" is the page size and "page" counts in pages of that size, 40 by default', async ({ h }) => {
+    h.game.handlers['order.offers'] = () => ({ kind: 'me_terminal', total: 0, arrives: { where: 'network' }, offers: [] })
+    const asked = async (input: object): Promise<unknown> => {
+      await ok(modelCalls(h, 'list_offers', { at: terminal, ...input }))
+      return h.game.callsOf('order.offers').at(-1)
+    }
+    assert.deepEqual(await asked({}), { bot: 'Alu', ...terminal, offset: 0, limit: 40 })
+    assert.deepEqual(await asked({ page: 3 }), { bot: 'Alu', ...terminal, offset: 80, limit: 40 })
+    assert.deepEqual(await asked({ query: ' plate ', page: 2 }), { bot: 'Alu', ...terminal, match: 'plate', offset: 40, limit: 40 })
+    assert.deepEqual(await asked({ query: 'plate', limit: 15, page: 3 }), { bot: 'Alu', ...terminal, match: 'plate', offset: 30, limit: 15 })
+    // A page larger than the most one request gives is not asked of the body
+    await fails(modelCalls(h, 'list_offers', { at: terminal, limit: 101 }), /^Invalid arguments for list_offers: limit /)
+    assert.equal(h.game.callsOf('order.offers').length, 4)
   })
 })

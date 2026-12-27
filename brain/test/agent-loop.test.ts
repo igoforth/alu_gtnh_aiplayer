@@ -501,7 +501,7 @@ describe("a turn of the agent's decisions", () => {
       }),
     )
     assert.match(failed, /Task t11 \(craft\) failed: no_material — the inventory lacks ingredients for 1 round\(s\) of this recipe/)
-    assert.match(failed, /missing \(not in your inventory, per ingredient\): 4× IC2:itemRecipePart\/12 "Shaft \(Refined Iron\)"; 1× any screwSteel \(ore name; e\.g\. gregtech:gt\.metaitem\.01\/27305 "Steel Screw"\); 2× minecraft:wool \(any meta\) "Wool \(any variant\)"; 1× any craftingToolScrewdriver \(ore name, 6 kinds fit; e\.g\. gregtech:gt\.metatool\.01\/22 "Single Use Screwdriver"\) \[tool: /)
+    assert.match(failed, /missing \(not in your inventory, per ingredient\): 4× IC2:itemRecipePart\/12 "Shaft \(Refined Iron\)"; 1× any screwSteel \(ore name; e\.g\. gregtech:gt\.metaitem\.01\/27305 "Steel Screw"\); 2× minecraft:wool\/\* "Wool \(any variant\)"; 1× any craftingToolScrewdriver \(ore name, 6 kinds fit; e\.g\. gregtech:gt\.metatool\.01\/22 "Single Use Screwdriver"\) \[tool: /)
     assert.match(failed, /Done so far: crafted 0× adventurebackpack:backpackComponent\/6 "Copter Blades", freeSlots 20/)
 
     await h.settle(taskEnded('t12', 'done', { type: 'craft', result: { crafted: 1, item, freeSlots: 19 } }))

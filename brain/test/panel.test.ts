@@ -40,7 +40,7 @@ import { fakeAccount } from './fixture-agy-account-client.ts'
 import { fakeClaudeAccount } from './fixture-claude-account-client.ts'
 import { writeImages } from './fixture-dataset.ts'
 import { buildGuidePackdata } from './fixture-guide.ts'
-import { P, R, writePlanFixture } from './fixture-plan.ts'
+import { R, writePlanFixture } from './fixture-plan.ts'
 import { S, writeStructureFixture } from './fixture-structures.ts'
 import { blueprintReadAnswer, encodePng, has, mockBlueprint, openPackData, sleep, testEnd, tmpDir, waitFor } from './helpers.ts'
 import { readBlueprintAnswer, readSchematic } from './mock-bridge.ts'
@@ -1046,7 +1046,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual([plate.json.replaced, plate.json.entry.key, plate.json.entry.by, plate.json.entry.kind], [false, 'part:plate', 'owner', 'part'])
     assert.match(plate.json.entry.line, /^plate ← 卷板机, from ingot — your owner, \d{4}-\d\d-\d\d: one ingot per plate \[key part:plate\]$/)
     await s.call('PUT', '/api/methods', { order: ['有序合成', '压模机'] })
-    await s.call('PUT', '/api/methods', { ...P.pin, recipe: R.furnacePin, why: 'cheapest' })
+    await s.call('PUT', '/api/methods', { query: 'demo:pin', recipe: R.furnacePin, why: 'cheapest' })
     await s.call('PUT', '/api/methods', { machine: { x: 16, y: 64, z: -8 }, does: 'only presses plates', feed: { x: 16, y: 65, z: -8 }, keep: 'leave the circuit alone' })
     // Two more kinds: taken ready-made, and which way to use when the material is the same
     await s.call('PUT', '/api/methods', { ready: 'ingot', why: 'counting from nothing, stop at ingots' })
@@ -1067,7 +1067,7 @@ describe('panel: conversation, AI player, memory', () => {
     const wrong = await s.call('PUT', '/api/methods', { part: 'plate', way: '水力压裂' })
     assert.deepEqual([wrong.status, wrong.json.error.code], [400, 'bad_request'])
     assert.match(wrong.json.error.message, /^no way of making is named "水力压裂"/)
-    assert.equal((await s.call('PUT', '/api/methods', { ...P.pin, recipe: R.bendSteel })).status, 400)
+    assert.equal((await s.call('PUT', '/api/methods', { query: 'demo:pin', recipe: R.bendSteel })).status, 400)
     // Deleting
     assert.deepEqual((await s.call('DELETE', '/api/methods', { key: 'order' })).json, { removed: true })
     assert.deepEqual((await s.call('DELETE', '/api/methods', { key: 'order' })).json, { removed: false })
@@ -1480,7 +1480,7 @@ describe('panel: conversation, AI player, memory', () => {
     // are written as in a draft's preview
     const model = await s.ok('GET', `/api/structures/model?id=${encodeURIComponent(S.centrifuge.id)}&meta=${S.centrifuge.meta}&tier=2`)
     assert.deepEqual([model.json.name, model.json.tier, model.json.tiers, model.json.size, model.json.controller], ['大型蒸汽离心机', 2, [1, 2], { x: 3, y: 2, z: 3 }, [1, 0, 2]])
-    assert.deepEqual(model.json.blocks.map((b: { id: string; meta: number; n: number }) => [b.id, b.meta, b.n]), [['gregtech:gt.blockcasings2', 0, 15], ['gregtech:gt.blockcasings2', 3, 1], [S.centrifuge.id, S.centrifuge.meta, 1]])
+    assert.deepEqual(model.json.blocks, [{ ...S.steel, n: 15 }, { ...S.steelGear, n: 1 }, { ...S.centrifuge, name: '大型蒸汽离心机', n: 1 }])
     assert.deepEqual(model.json.runs, [1, 4, 2, 1, 1, 2, 3, 1, 1, 5, 0, 1, 1, 4])
     assert.deepEqual(model.json.kinds.slice(1).map((k: { key: string; count: number }) => [k.key, k.count]), [['gregtech:gt.blockcasings2', 15], ['gregtech:gt.blockcasings2/3', 1], ['gregtech:gt.blockmachines/31080', 1]])
     assert.equal(model.json.structureInfo[2], '控制器: 底层，正面中央')

@@ -61,8 +61,8 @@ it("Preparing an empty-handed left click fails with 0 clicks: it reports that no
 
 it('open_screen gives the item, block and sneaking context to the body together, and the screen stays open for clicking', async ({ s }) => {
   s.game.handlers['screen.open'] = () => ({ open: true, screen: 'ContainerOreFinder', slots: [{ slot: 0 }], slotCount: 37 })
-  await ok(s.run('open_screen', { item: { id: 'ifu:ifu_buildingKit' }, at: { x: 301, y: 79, z: 300 }, side: 'up', sneak: true }), /ContainerOreFinder.*is open/)
-  assert.deepEqual(s.game.callsOf('screen.open'), [{ bot: 'Alu', item: { id: 'ifu:ifu_buildingKit' }, x: 301, y: 79, z: 300, side: 'up', sneak: true }])
+  await ok(s.run('open_screen', { item: 'ifu:ifu_buildingKit', at: { x: 301, y: 79, z: 300 }, side: 'up', sneak: true }), /ContainerOreFinder.*is open/)
+  assert.deepEqual(s.game.callsOf('screen.open'), [{ bot: 'Alu', item: { id: 'ifu:ifu_buildingKit', meta: 0 }, x: 301, y: 79, z: 300, side: 'up', sneak: true }])
 })
 
 it("Looking up a copper product finds the vending machine's cost and static cooldown condition, without taking other from other NEI pages for a product", async ({ s }) => {

@@ -29,6 +29,8 @@ const it = base.extend('s', () => setup())
 /** 2027-01-15: the "when" written on the entries. */
 const DAY = '2027-01-15'
 const BENDER_AT = { x: BENDER.x, y: BENDER.y, z: BENDER.z }
+/** An item as a tool takes it: "mod:name/meta". */
+const q = (p: { id: string; meta: number }): string => `${p.id}/${p.meta}`
 
 function setup(opts: { dir?: string; recipes?: Record<string, unknown>[] } = {}) {
   const dir = opts.dir ?? tmpDir().dir
@@ -65,7 +67,7 @@ async function teach(s: ReturnType<typeof setup>) {
   await s.run('talk', 'set_base_method', { part: 'plate', way: '卷板机', from: 'ingot', by: 'owner', why: 'one ingot per plate' })
   await s.run('talk', 'set_base_method', { part: 'stick', material: 'Steel', way: '压模机', from: 'ingot', by: 'owner', why: 'two rods per ingot' })
   // Work line: decided after looking it up itself, and said by the owner while pointing at a machine
-  await s.run('work', 'set_base_method', { ...P.pin, recipe: R.furnacePin, by: 'self', why: 'eight per ingot, the cheapest' })
+  await s.run('work', 'set_base_method', { query: q(P.pin), recipe: R.furnacePin, by: 'self', why: 'eight per ingot, the cheapest' })
   await s.run('work', 'set_base_method', { order: ['有序合成', '无序合成', '压模机'], by: 'owner', why: 'by hand uses no power' })
   await s.run('work', 'set_base_method', { machine: BENDER_AT, does: 'only presses plates', feed: { x: 16, y: 65, z: -8 }, collect: { x: 17, y: 64, z: -8 }, keep: 'leave the circuit alone', by: 'owner' })
 }
@@ -127,9 +129,9 @@ describe('base methods', () => {
     assert.equal(await s.refused({ part: 'plate', way: '水力压裂', by: 'owner' }), 'no way of making is named "水力压裂": use a name as find_recipes lists the ways (e.g. "Bending Machine", "Shaped Crafting")')
     assert.equal(await s.refused({ part: 'plate', way: '合成', by: 'owner' }), '"合成" fits several ways: 有序合成, 无序合成, AE 合成. Give the one you mean by its full name')
     assert.equal(await s.refused({ part: 'plate', material: 'Stel', way: '卷板机', by: 'owner' }), 'No item is registered under the ore name plateStel: "material" is the rest of the ore name after the prefix, e.g. "Steel" in plateSteel.')
-    assert.equal(await s.refused({ ...P.pin, recipe: R.bendSteel, by: 'self' }), `Recipe #${R.bendSteel} (卷板机) does not make Steel Pin [demo:pin]: it is 1× Steel Ingot + circuit 1 → 1× Steel Plate.`)
-    assert.equal(await s.refused({ ...P.pin, recipe: 999, by: 'self' }), 'There is no recipe #999. Take the number from find_recipes (numbers change when the recipe book is re-exported).')
-    assert.equal(await s.refused({ ...P.pin, by: 'self' }), 'A particular thing needs "recipe": the # number of the recipe that makes it (from find_recipes).')
+    assert.equal(await s.refused({ query: q(P.pin), recipe: R.bendSteel, by: 'self' }), `Recipe #${R.bendSteel} (卷板机) does not make Steel Pin [demo:pin]: it is 1× Steel Ingot + circuit 1 → 1× Steel Plate.`)
+    assert.equal(await s.refused({ query: q(P.pin), recipe: 999, by: 'self' }), 'There is no recipe #999. Take the number from find_recipes (numbers change when the recipe book is re-exported).')
+    assert.equal(await s.refused({ query: q(P.pin), by: 'self' }), 'A particular thing needs "recipe": the # number of the recipe that makes it (from find_recipes).')
     assert.match(await s.refused({ part: 'plate', way: '卷板机', order: ['有序合成'], by: 'owner' }), /^Give exactly one of: "part"/)
     assert.equal(await s.refused({ part: 'plate', way: '卷板机' }), 'Say who decided it: by "owner" (your owner said so) or "self" (you decided).')
     assert.equal(await s.refused({ machine: { x: 1, y: 2, z: 3 }, by: 'owner' }), 'A machine needs "does": what it is for, in a sentence.')
@@ -162,8 +164,8 @@ describe('base methods', () => {
   })
 
   it('The recipe book is exported again and all numbers change: the recipe recorded is recognized by what it looks like (way, ingredients, products), with its number now; for one whose recipe is gone that is said truthfully, with what it was', async ({ s }) => {
-    await s.run('work', 'set_base_method', { ...P.pin, recipe: R.furnacePin, by: 'self', why: 'eight per ingot, the cheapest' })
-    await s.run('work', 'set_base_method', { ...P.shaftShape, recipe: R.shaftShape, by: 'owner' })
+    await s.run('work', 'set_base_method', { query: q(P.pin), recipe: R.furnacePin, by: 'self', why: 'eight per ingot, the cheapest' })
+    await s.run('work', 'set_base_method', { query: q(P.shaftShape), recipe: R.shaftShape, by: 'owner' })
     // A newly exported book: two other recipes at the very front, the dark steel plate recipe for the die (shaft) is
     // gone, and all numbers after them have changed
     const added = { h: 'gt.recipe.metalbender', in: [{ ...P.titanPlate, n: 9 }], out: [{ ...P.sheet, n: 1 }], eut: 24, ticks: 56 }

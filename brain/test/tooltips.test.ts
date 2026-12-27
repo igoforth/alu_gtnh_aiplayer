@@ -200,7 +200,7 @@ describe('the tooltips of items', () => {
     // Even when it is the beginning of another item's id/meta it is only itself: 221 doesn't bring 2210 along
     assert.deepEqual((await f.find({ query: 'gregtech:gt.blockmachines/221' })).data.items.map((i: any) => i.name), ['Basic Bending Machine'])
     // What isn't any item's id/meta (here the beginning of three metas) is still searched for as a word
-    assert.deepEqual((await f.find({ query: 'gregtech:gt.blockframes/1' })).data.items.map((i: any) => i.meta), [10, 18, 19])
+    assert.deepEqual((await f.find({ query: 'gregtech:gt.blockframes/1' })).data.items.map((i: any) => i.id), ['gregtech:gt.blockframes/10', 'gregtech:gt.blockframes/18', 'gregtech:gt.blockframes/19'])
     // An item with meta 0 is written without "/0" elsewhere; written in full it is recognized too
     assert.deepEqual((await f.find({ query: 'minecraft:apple/0' })).data.items.map((i: any) => i.name), ['Apple'])
   })

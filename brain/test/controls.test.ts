@@ -502,7 +502,7 @@ describe('processing with a fluid as the product', () => {
       { x: -518, y: 70, z: 58, name: 'Output Hatch (HV)', kind: 'output hatch', capacity: 16000, fluid: 'molten.steel', fluidName: 'Molten Steel', amount: 1000 },
       { x: -518, y: 71, z: 58, name: 'Output Hatch (HV)', kind: 'output hatch', capacity: 16000 },
     ]
-    h.llm.enqueue(reply('', [{ name: 'start_routine', input: { code: `const r = await tool('process_items', { machine: { x: -518, y: 69, z: 56 }, inputs: [{ id: '${GT}', meta: 17305, count: 1 }] }); return { ok: r.ok, text: r.text, fluids: r.data.result.fluids }` } }]), reply(''))
+    h.llm.enqueue(reply('', [{ name: 'start_routine', input: { code: `const r = await tool('process_items', { machine: { x: -518, y: 69, z: 56 }, inputs: [{ id: '${GT}/17305', count: 1 }] }); return { ok: r.ok, text: r.text, fluids: r.data.result.fluids }` } }]), reply(''))
     h.agent.handleEvent(told('Start a batch'))
     await waitFor('the routine started its task', () => h.game.callsOf('task.start').length >= 1)
     assert.equal(h.game.callsOf('task.start').length, 1)

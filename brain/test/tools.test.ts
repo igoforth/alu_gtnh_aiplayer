@@ -323,13 +323,13 @@ describe('observing', () => {
     assert.match((await s.run('find_machines')).content, /^No GregTech machine within 32 blocks of you .* give "at"\.$/)
     // Without a range find_in_containers looks at the whole base (160 blocks around it, in parts the body can look at in
     // one go): it sees the chest fifty blocks away
-    assert.match((await s.run('find_in_containers', { items: [{ id: 'minecraft:dirt' }] })).content, /^Looked into 1 container\(s\) within 160 blocks of you \(looked in 18 piece\(s\) of 129×129×129 blocks covering x -183\.\.203, y 0\.\.241, z -197\.\.189\)\.[^\n]*\n- minecraft:dirt \(any meta\): 27 in total\n  - \(61,64,-4\) Chest: 27$/)
+    assert.match((await s.run('find_in_containers', { items: ['minecraft:dirt'] })).content, /^Looked into 1 container\(s\) within 160 blocks of you \(looked in 18 piece\(s\) of 129×129×129 blocks covering x -183\.\.203, y 0\.\.241, z -197\.\.189\)\.[^\n]*\n- minecraft:dirt: 27 in total\n  - \(61,64,-4\) Chest: 27$/)
     // A large radius for list_containers and list_stock works the same: in parts of 32 blocks in each direction (100
     // blocks each way: 201 blocks in x and z make 4 parts, 0–164 vertically makes 3)
     assert.match((await s.run('list_containers', { radius: 100 })).content, /^Within 100 blocks of you \(looked in 48 piece\(s\) of 65×65×65 blocks covering x -119\.\.140, y 0\.\.179, z -133\.\.126\): 1 container\(s\)\.\n- \(61,64,-4\) Chest/)
     assert.match((await s.run('list_stock', { radius: 100 })).content, /^Looked into 1 chest\(s\) and drawer\(s\) within 100 blocks of you \(looked in 48 piece\(s\) of 65×65×65 blocks covering x -119\.\.140, y 0\.\.179, z -133\.\.126\): 1 kind\(s\) of item\./)
     // With a radius only that far around it: nothing, and it says that another center can be given
-    assert.match((await s.run('find_in_containers', { items: [{ id: 'minecraft:dirt' }], radius: 32 })).content, /^There is no container within 32 blocks of you .*give "at" \(the position of a chest or drawer controller there, or where your owner stands\), or go there\.$/)
+    assert.match((await s.run('find_in_containers', { items: ['minecraft:dirt'], radius: 32 })).content, /^There is no container within 32 blocks of you .*give "at" \(the position of a chest or drawer controller there, or where your owner stands\), or go there\.$/)
     assert.match((await s.run('look_around')).content, /\nContainers: none near you \(to look around another place, give "at"\)\n/)
 
     // Around the drawer controller: all of it is visible, and the result states that it is around that place
@@ -338,7 +338,7 @@ describe('observing', () => {
     assert.match((await s.run('list_stock', { at: AT })).content, /^Looked into 1 chest\(s\) and drawer\(s\) within 16 blocks of \(60,64,-4\): 1 kind\(s\) of item\. 1 item\(s\), most first:\n- 27× /)
     assert.equal((await s.run('find_blocks', { ids: ['minecraft:chest'], at: AT })).content, 'Found 1, nearest to (60,64,-4) first:\n(61,64,-4) minecraft:chest/3 — 1 away')
     assert.match((await s.run('find_machines', { at: AT })).content, /^1 GregTech machine\(s\) within 32 blocks of \(60,64,-4\), nearest first\.[^\n]*\n- \(62,64,-4\) "Basic Lathe"/)
-    assert.deepEqual((await s.run('find_in_containers', { items: [{ id: 'minecraft:dirt' }], at: AT })).content.split('\n').map((l) => l.replace(/\. withdraw_items takes things out.*$/, '.')), ['Looked into 1 container(s) within 32 blocks of (60,64,-4).', '- minecraft:dirt: 27 in total', '  - (61,64,-4) Chest: 27'])
+    assert.deepEqual((await s.run('find_in_containers', { items: ['minecraft:dirt'], at: AT })).content.split('\n').map((l) => l.replace(/\. withdraw_items takes things out.*$/, '.')), ['Looked into 1 container(s) within 32 blocks of (60,64,-4).', '- minecraft:dirt: 27 in total', '  - (61,64,-4) Chest: 27'])
     const around = await s.run('look_around', { at: AT })
     assert.match(around.content, /^You are at \(10,64,-4\) in overworld \(dim 0\)\. Within 16 blocks of \(60,64,-4\):\n/)
     assert.match(around.content, /\nContainers \(1\):\n- \(61,64,-4\) Chest /)
@@ -482,7 +482,8 @@ describe('observing', () => {
     assert.match(r.content, /accepts minecraft:shears for shearing/)
     assert.match(r.content, /does not predict the drops/)
     assert.doesNotMatch(r.content, /a fitting tool is only faster/)
-    assert.deepEqual(r.data, block)
+    // A block of the world: its id and meta stay apart in the data, at the position asked
+    assert.deepEqual(r.data, { x: -702, y: 90, z: 174, ...block })
   })
 
   it("probe_block states which tool at which level the block needs, and why each tool in the inventory won't do (while the video was filmed the steel pipe casing only gave harvest:false, and it didn't know that it needed a wrench)", async ({ s }) => {
@@ -538,12 +539,12 @@ describe('observing', () => {
     const editor = (lines: string[]) => ({ open: true, screen: 'SignEditor', drawn: true, controls: lines.map((value, n) => ({ key: `line${n + 1}`, kind: 'text', value })) })
     let opened: Record<string, unknown> = {}
     s.game.handlers['screen.open'] = (p) => { opened = p; return editor(['', '', '', '']) }
-    const open = (await s.run('open_screen', { item: { id: 'minecraft:sign' }, at: { x: 5, y: 64, z: 5 }, side: 'up' })).content
+    const open = (await s.run('open_screen', { item: 'minecraft:sign', at: { x: 5, y: 64, z: 5 }, side: 'up' })).content
     assert.ok(open.includes('Screen "SignEditor" is open. It has no slots: a player\'s game draws it by itself.'), open)
     assert.ok(open.includes('close_screen writes the lines on the sign'), open)
     assert.ok(open.includes('- line1 [text]: ""'), open)
     assert.ok(!open.includes('Your own inventory'), open)
-    assert.deepEqual(opened.item, { id: 'minecraft:sign' })
+    assert.deepEqual(opened.item, { id: 'minecraft:sign', meta: 0 })
     let set: Record<string, unknown> = {}
     s.game.handlers['screen.set'] = (p) => { set = p; return editor(['007', '', '', '']) }
     const typed = (await s.run('use_control', { key: 'line1', value: '007' })).content
@@ -672,7 +673,7 @@ describe('task tools', () => {
     await sends(
       s,
       ['go_to', { x: -60, z: -60 }, { type: 'goto', ...WALK }],
-      ['place_blocks', { blocks: [{ x: 1, y: 65, z: 1, item: 'minecraft:cobblestone', meta: 0 }], supply: [{ x: 5, y: 64, z: 5 }] }, { type: 'place', ...WALK }],
+      ['place_blocks', { blocks: [{ x: 1, y: 65, z: 1, item: 'minecraft:cobblestone/0' }], supply: [{ x: 5, y: 64, z: 5 }] }, { type: 'place', blocks: [{ x: 1, y: 65, z: 1, item: 'minecraft:cobblestone', meta: 0 }], ...WALK }],
     )
   })
 
@@ -730,37 +731,42 @@ describe('task tools', () => {
     assert.match(text, /t2 goto \[failed\] error=unreachable: no way to get there: the nearest a way gets is \(-623,69,131\); a way that stacks 2 blocks to climb on exists \(climb: true allows it\).*partial result: at \(-623,69,131\), feet 4 below the height asked for/)
   })
 
-  it('Placing blocks without a meta means 0 (feedback book: the description said 0 by default while the body got "any kind will do", and steel pipe casings got mixed into the steel machine casings): every cell fill_area and place_blocks hand to the body has a meta, and a given one is used as it is', async ({ s }) => {
+  it('Placing blocks by an id without a meta means meta 0 (feedback book: the description said 0 by default while the body got "any kind will do", and steel pipe casings got mixed into the steel machine casings): every cell fill_area and place_blocks hand to the body has a meta, and one written as "id/meta" is used as it is', async ({ s }) => {
     const casings = { x1: 0, y1: 64, z1: 0, x2: 8, y2: 65, z2: 0, item: 'gregtech:gt.blockcasings2' }
     const cell = { x: 1, y: 65, z: 1, item: 'gregtech:gt.blockcasings2' }
     await sends(
       s,
       ['fill_area', casings, { type: 'fill', meta: 0, ...WALK }],
-      ['fill_area', { ...casings, meta: 13 }, { type: 'fill', ...WALK }],
-      ['place_blocks', { blocks: [cell, { ...cell, x: 2, meta: 13 }] }, { type: 'place', blocks: [{ ...cell, meta: 0 }, { ...cell, x: 2, meta: 13 }], ...WALK }],
+      ['fill_area', { ...casings, item: 'gregtech:gt.blockcasings2/13' }, { type: 'fill', item: 'gregtech:gt.blockcasings2', meta: 13, ...WALK }],
+      ['place_blocks', { blocks: [cell, { ...cell, x: 2, item: 'gregtech:gt.blockcasings2/13' }] }, { type: 'place', blocks: [{ ...cell, meta: 0 }, { ...cell, x: 2, meta: 13 }], ...WALK }],
     )
   })
 
-  it("In place_blocks each cell can say which meta it should have once placed (feedback book f16: the facing of stairs depends on where one stands, so the model couldn't set it): blockMeta is handed to the body as it is; with blockMeta and no meta it isn't filled in with 0 (the body picks the item), and with neither it is 0 as before", async ({ s }) => {
-    const cells = [
-      { x: -623, y: 69, z: 130, item: 'minecraft:spruce_stairs', blockMeta: 2 },
-      { x: -623, y: 70, z: 131, item: 'minecraft:log', meta: 1, blockMeta: 5 },
-      { x: -623, y: 71, z: 132, item: 'minecraft:planks', meta: 1 },
-    ]
+  it("In place_blocks each cell can say which meta it should have once placed (feedback book f16: the facing of stairs depends on where one stands, so the model couldn't set it): blockMeta is handed to the body as it is; with blockMeta and the item written \"id/*\" no meta is sent (the body picks the item); an id alone is meta 0, with blockMeta or without; \"id/*\" without blockMeta starts no task", async ({ s }) => {
+    const stairs = { x: -623, y: 69, z: 130, blockMeta: 2 }
+    const log = { x: -623, y: 70, z: 131, blockMeta: 5 }
+    const planks = { x: -623, y: 71, z: 132 }
     const plain = { x: -623, y: 72, z: 133, item: 'minecraft:planks' }
-    await sends(s, ['place_blocks', { blocks: [...cells, plain] }, { type: 'place', blocks: [...cells, { ...plain, meta: 0 }], ...WALK }])
+    const facing = { x: -623, y: 73, z: 134, item: 'minecraft:oak_stairs', blockMeta: 3 }
+    await sends(s, [
+      'place_blocks',
+      { blocks: [{ ...stairs, item: 'minecraft:spruce_stairs/*' }, { ...log, item: 'minecraft:log/1' }, { ...planks, item: 'minecraft:planks/1' }, plain, facing] },
+      { type: 'place', blocks: [{ ...stairs, item: 'minecraft:spruce_stairs' }, { ...log, item: 'minecraft:log', meta: 1 }, { ...planks, item: 'minecraft:planks', meta: 1 }, { ...plain, meta: 0 }, { ...facing, meta: 0 }], ...WALK },
+    ])
+    assert.equal(await fails(s.run('place_blocks', { blocks: [plain, { ...planks, item: 'minecraft:planks/*' }] })), 'blocks[1].item: "minecraft:planks/*" is any meta of the id, and one kind is needed here: write "minecraft:planks/<meta>".')
+    assert.equal(s.game.callsOf('task.start').length, 1)
     assert.equal(await fails(s.run('place_blocks', { blocks: [{ x: 1, y: 65, z: 1, item: 'minecraft:spruce_stairs', blockMeta: 16 }] })), 'Invalid arguments for place_blocks: blocks[0].blockMeta must be <= 15')
   })
 
   it('place_blocks and fill_area can say which neighbour is clicked and which way the bot faces as it clicks (a machine takes its front from the look, a pipe its first connection from the block clicked): against and look reach the body as given, and the result says what each such block came out as', async ({ s }) => {
-    await s.run('place_blocks', { blocks: [{ x: 5, y: 65, z: 5, item: 'gregtech:gt.blockmachines', meta: 1000, look: 'south' }, { x: 6, y: 65, z: 5, item: 'gregtech:gt.blockmachines', meta: 5122, against: 'west' }] })
-    await s.run('fill_area', { x1: 0, y1: 66, z1: 0, x2: 3, y2: 66, z2: 0, item: 'gregtech:gt.blockmachines', meta: 5122, against: 'below', look: 'east' })
+    await s.run('place_blocks', { blocks: [{ x: 5, y: 65, z: 5, item: 'gregtech:gt.blockmachines/1000', look: 'south' }, { x: 6, y: 65, z: 5, item: 'gregtech:gt.blockmachines/5122', against: 'west' }] })
+    await s.run('fill_area', { x1: 0, y1: 66, z1: 0, x2: 3, y2: 66, z2: 0, item: 'gregtech:gt.blockmachines/5122', against: 'below', look: 'east' })
     const tasks = s.game.callsOf('task.start').map((p) => p.task as Record<string, unknown>)
     assert.deepEqual(tasks[0]!.blocks, [
       { x: 5, y: 65, z: 5, item: 'gregtech:gt.blockmachines', meta: 1000, look: 'south' },
       { x: 6, y: 65, z: 5, item: 'gregtech:gt.blockmachines', meta: 5122, against: 'west' },
     ])
-    assert.deepEqual([tasks[1]!.against, tasks[1]!.look], ['below', 'east'])
+    assert.deepEqual([tasks[1]!.item, tasks[1]!.meta, tasks[1]!.against, tasks[1]!.look], ['gregtech:gt.blockmachines', 5122, 'below', 'east'])
     const bad = await s.run('place_blocks', { blocks: [{ x: 1, y: 65, z: 1, item: 'minecraft:stone', look: 'sideways' }] })
     assert.match(bad.content, /^Invalid arguments for place_blocks: blocks\[0\]\.look /)
 
@@ -775,14 +781,17 @@ describe('task tools', () => {
     assert.ok(text.includes('cameOutAs (what the blocks placed with against/look are now): (5,65,5) gregtech:gt.blockmachines/0, front north; (6,65,5) gregtech:gt.blockmachines/1, connected west; 3 more not listed'), text)
   })
 
-  it("fill_area can say which meta the blocks should have once placed too (a whole row of stairs facing the same way, logs lying down): blockMeta is handed to the body as it is, with it and no meta it isn't filled in with 0; with neither it is 0 as before", async ({ s }) => {
+  it('fill_area can say which meta the blocks should have once placed too (a whole row of stairs facing the same way, logs lying down): blockMeta is handed to the body as it is; with it and the item written "id/*" no meta is sent; an id alone is meta 0, with blockMeta or without; "id/*" without blockMeta starts no task', async ({ s }) => {
     const row = { x1: 0, y1: 64, z1: 4, x2: 4, y2: 64, z2: 4 }
     await sends(
       s,
-      ['fill_area', { ...row, item: 'minecraft:spruce_stairs', blockMeta: 6 }, { type: 'fill', ...WALK }],
-      ['fill_area', { ...row, item: 'minecraft:log', meta: 1, blockMeta: 5 }, { type: 'fill', ...WALK }],
+      ['fill_area', { ...row, item: 'minecraft:spruce_stairs/*', blockMeta: 6 }, { type: 'fill', item: 'minecraft:spruce_stairs', ...WALK }],
+      ['fill_area', { ...row, item: 'minecraft:log/1', blockMeta: 5 }, { type: 'fill', item: 'minecraft:log', meta: 1, ...WALK }],
       ['fill_area', { ...row, item: 'minecraft:planks' }, { type: 'fill', meta: 0, ...WALK }],
+      ['fill_area', { ...row, item: 'minecraft:oak_stairs', blockMeta: 3 }, { type: 'fill', meta: 0, ...WALK }],
     )
+    assert.equal(await fails(s.run('fill_area', { ...row, item: 'minecraft:planks/*' })), 'item: "minecraft:planks/*" is any meta of the id, and one kind is needed here: write "minecraft:planks/<meta>".')
+    assert.equal(s.game.callsOf('task.start').length, 4)
     assert.equal(await fails(s.run('fill_area', { ...row, item: 'minecraft:log', blockMeta: 16 })), 'Invalid arguments for fill_area: blockMeta must be <= 15')
   })
 
@@ -822,19 +831,19 @@ describe('task tools', () => {
       s,
       ['flatten_area', { x1: 0, z1: 0, x2: 15, z2: 15, y: 64, fill: false, maxFillDepth: 2, dropoff: [{ x: 1, y: 65, z: 1 }] }, { type: 'flatten', ...WALK }],
       ['fill_area', { x1: 0, y1: 64, z1: 0, x2: 4, y2: 66, z2: 4, item: 'minecraft:cobblestone', shape: 'walls' }, { type: 'fill', meta: 0, ...WALK }],
-      ['haul_items', { from: { x: 1, y: 64, z: 1 }, to: { x: 9, y: 64, z: 9 }, items: [{ id: 'minecraft:iron_ingot', count: 64 }] }, { type: 'haul', dig: false }],
+      ['haul_items', { from: { x: 1, y: 64, z: 1 }, to: { x: 9, y: 64, z: 9 }, items: [{ id: 'minecraft:iron_ingot', count: 64 }] }, { type: 'haul', items: [{ id: 'minecraft:iron_ingot', meta: 0, count: 64 }], dig: false }],
       ['follow_player', { player: 'Steve', distance: 4 }, { type: 'follow', climb: false, dig: false }],
       ['go_home', { name: 'base' }, { type: 'home' }],
     )
   })
 
   it('A bag carried along as a container: when deposit_items / withdraw_items are given bag, the container handed to the body is "the screen this item opens"; putting into the bag without listing items, or giving both or neither of position and bag, starts no task', async ({ s }) => {
-    const bag = { id: 'Backpack:backpack' }
-    const carried = { container: { item: bag }, bag: undefined, dig: false }
+    const bag = 'Backpack:backpack'
+    const carried = { container: { item: { id: bag, meta: 0 } }, bag: undefined, dig: false }
     await sends(
       s,
-      ['deposit_items', { bag, items: [{ id: 'minecraft:coal', count: 16 }] }, { type: 'deposit', ...carried }],
-      ['withdraw_items', { bag: { ...bag, meta: 3 }, items: [{ id: 'minecraft:coal', count: 4 }], queue: true }, { type: 'withdraw', ...carried, container: { item: { ...bag, meta: 3 } } }],
+      ['deposit_items', { bag, items: [{ id: 'minecraft:coal', count: 16 }] }, { type: 'deposit', ...carried, items: [{ id: 'minecraft:coal', meta: 0, count: 16 }] }],
+      ['withdraw_items', { bag: `${bag}/3`, items: [{ id: 'minecraft:coal/*', count: 4 }], queue: true }, { type: 'withdraw', ...carried, container: { item: { id: bag, meta: 3 } }, items: [{ id: 'minecraft:coal', count: 4 }] }],
     )
     assert.equal(await fails(s.run('deposit_items', { bag })), 'Putting things into a bag needs "items": list what goes in.')
     const items = [{ id: 'minecraft:coal' }]
@@ -845,13 +854,14 @@ describe('task tools', () => {
   })
 
   it("Taking from a machine's input slots (molds and extruder shapes the owner left in there): withdraw_items with fromInputs is handed to the body as it is; without it the field is absent; it means nothing for a carried bag", async ({ s }) => {
-    const taken = { container: { x: -525, y: 69, z: 38 }, items: [{ id: 'gregtech:gt.metaitem.01', meta: 32351, count: 1 }] }
+    const taken = { container: { x: -525, y: 69, z: 38 }, items: [{ id: 'gregtech:gt.metaitem.01/32351', count: 1 }] }
+    const items = [{ id: 'gregtech:gt.metaitem.01', meta: 32351, count: 1 }]
     await sends(
       s,
-      ['withdraw_items', { ...taken, fromInputs: true }, { type: 'withdraw', dig: false }],
-      ['withdraw_items', taken, { type: 'withdraw', dig: false }],
+      ['withdraw_items', { ...taken, fromInputs: true }, { type: 'withdraw', items, dig: false }],
+      ['withdraw_items', taken, { type: 'withdraw', items, dig: false }],
     )
-    assert.equal(await fails(s.run('withdraw_items', { bag: { id: 'Backpack:backpack' }, items: taken.items, fromInputs: true })), '"fromInputs" is for a machine: give its position as "container", not a bag.')
+    assert.equal(await fails(s.run('withdraw_items', { bag: 'Backpack:backpack', items: taken.items, fromInputs: true })), '"fromInputs" is for a machine: give its position as "container", not a bag.')
     assert.equal(s.game.callsOf('task.start').length, 2)
   })
 
@@ -860,7 +870,7 @@ describe('task tools', () => {
     const front = { on: { x: 5, y: 64, z: 5 }, side: 'south', hit: { x: 0.25, y: 0.75, z: 1 }, times: 2, every: 3 }
     await sends(
       s,
-      ['use_item', { id: 'minecraft:dirt', ...front }, { type: 'use', id: undefined, item: { id: 'minecraft:dirt' }, dig: false }],
+      ['use_item', { id: 'minecraft:dirt', ...front }, { type: 'use', id: undefined, item: { id: 'minecraft:dirt', meta: 0 }, dig: false }],
       ['use_item', { on: { x: 7, y: 65, z: 5 }, side: 'west' }, { type: 'use', dig: false }],
     )
     assert.deepEqual(await s.run('use_item', {}), { content: 'Give id (an item to use in air), on (a block), or entity:{uuid,dim}.', isError: true })
@@ -873,8 +883,8 @@ describe('task tools', () => {
     const steel = { id: 'minecraft:flint_and_steel', meta: 0 }
     await sends(
       s,
-      ['use_item', { id: 'minecraft:bread' }, { type: 'use', id: undefined, item: { id: 'minecraft:bread' }, dig: false }],
-      ['use_item', { ...steel, on: { x: 3, y: 64, z: 5 }, sneak: true, queue: true }, { type: 'use', id: undefined, meta: undefined, item: steel, dig: false }],
+      ['use_item', { id: 'minecraft:bread' }, { type: 'use', id: undefined, item: { id: 'minecraft:bread', meta: 0 }, dig: false }],
+      ['use_item', { id: 'minecraft:flint_and_steel/0', on: { x: 3, y: 64, z: 5 }, sneak: true, queue: true }, { type: 'use', id: undefined, item: steel, dig: false }],
     )
     const lines = (await s.status(
       { id: 't3', type: 'use', state: 'done', finishedAt: 300, params: { type: 'use', item: { id: 'Backpack:backpack' } }, result: { used: 'Backpack', gained: [], lost: [], openedScreen: true, health: 20, food: 20, freeSlots: 30 } },
@@ -890,7 +900,7 @@ describe('task tools', () => {
 
   it("use_item with a left click (the owner's case: left-clicking the door frame with a chisel carves the pattern in place): the body gets left; without a block it says so truthfully; the result says what the cell turned from and into, and says so when it didn't change", async ({ s }) => {
     await s.run('use_item', { id: 'chisel:chisel', on: { x: -556, y: 66, z: 123 }, left: true })
-    assert.deepEqual(s.game.tasks, [{ type: 'use', item: { id: 'chisel:chisel' }, on: { x: -556, y: 66, z: 123 }, left: true, dig: false }])
+    assert.deepEqual(s.game.tasks, [{ type: 'use', item: { id: 'chisel:chisel', meta: 0 }, on: { x: -556, y: 66, z: 123 }, left: true, dig: false }])
     assert.deepEqual(await s.run('use_item', { id: 'chisel:chisel', left: true }), { content: 'A left click needs on (a block) or entity (a stable identity from list_entities).', isError: true })
     assert.equal(s.game.callsOf('task.start').length, 1)
     const lines = (await s.status(
@@ -991,7 +1001,7 @@ describe('task tools', () => {
   })
 
   it('give_items hands things to a player; when the task queue is full, the model learns that it has to wait or cancel first', async ({ s }) => {
-    const [answer] = await sends(s, ['give_items', { player: 'Steve', items: [{ id: 'minecraft:cobblestone', count: 64 }, { id: 'minecraft:torch' }] }, { type: 'give', dig: false }])
+    const [answer] = await sends(s, ['give_items', { player: 'Steve', items: [{ id: 'minecraft:cobblestone', count: 64 }, { id: 'minecraft:torch/*' }] }, { type: 'give', items: [{ id: 'minecraft:cobblestone', meta: 0, count: 64 }, { id: 'minecraft:torch' }], dig: false }])
     assert.match(answer!, /Task t1 \(give\) started/)
     assert.equal((await s.run('give_items', { player: 'not a name', items: [{ id: 'minecraft:dirt' }] })).isError, true)
 
@@ -1396,7 +1406,7 @@ describe('items, recipes, stock, crafting', () => {
       text,
       /^  - 1× any craftingToolScrewdriver \(ore name, 6 kinds fit; e\.g\. gregtech:gt\.metatool\.01\/22 "Single Use Screwdriver"\) \[tool: must be carried; may wear out or be consumed\], you carry 0$/m,
     )
-    assert.match(text, /^  - 2× minecraft:wool \(any meta\) "Wool \(any variant\)", you carry 5$/m)
+    assert.match(text, /^  - 2× minecraft:wool\/\* "Wool \(any variant\)", you carry 5$/m)
     // A recipe with unreadable ingredients truthfully says that craft_item can't make it
     assert.match(text, /^- recipe 1: its ingredients cannot be read .* craft_item cannot make it$/m)
     assert.equal(/"ingredients"|"example"|\{"count"/.test(text), false)
@@ -1448,11 +1458,11 @@ describe('items, recipes, stock, crafting', () => {
       ],
       containersLookedInto: 37,
     })
-    const res = await ok(s.run('find_in_containers', { items: [{ id: 'IC2:itemRecipePart', meta: 12 }, { ore: 'screwSteel' }, { id: 'minecraft:wool' }] }))
+    const res = await ok(s.run('find_in_containers', { items: ['IC2:itemRecipePart/12', 'screwSteel', 'minecraft:wool/*'] }))
     // Without where or how far: the whole base is looked at. It stands at (10,64,-4), with 160 blocks in each
     // direction. The body looks at no more than 64 blocks at a time, so it is cut into parts of 129 blocks:
     // 3 each in x and z (321 blocks made up to 387, with 33 more at both ends) and 2 for 0–224 vertically; one
-    // request each. Without a meta, none is sent (any variant counts)
+    // request each. For an id with a star no meta is sent (any variant counts)
     // Each part comes with the whole area they cover together (areas): the container a storage bus faces may be in
     // another part, and the network doesn't count it again
     const wanted = [{ id: 'IC2:itemRecipePart', meta: 12 }, { ore: 'screwSteel' }, { id: 'minecraft:wool' }]
@@ -1468,8 +1478,9 @@ describe('items, recipes, stock, crafting', () => {
       '  - … and 2 more place(s) holding less',
       '- any screwSteel (ore name): 12804 in total',
       '  - (-45,99,-83) Oak Drawers 1x2 [drawers]: 12800 (12800× gregtech:gt.metaitem.01/27305 "Steel Screw")',
-      '  - (-51,99,-87) Chest: 4 (3× gregtech:gt.metaitem.01/27305 "Steel Screw", 1× TConstruct:toughRod/16 "Steel Tough Tool Rod")',
-      '- minecraft:wool (any meta): none in storage here',
+      // A kind named a second time in one result goes by its name alone
+      '  - (-51,99,-87) Chest: 4 (3× "Steel Screw", 1× TConstruct:toughRod/16 "Steel Tough Tool Rod")',
+      '- minecraft:wool/*: none in storage here',
     ])
   })
 
@@ -1488,10 +1499,10 @@ describe('items, recipes, stock, crafting', () => {
       const seen = boxes.filter((b) => Math.max(Math.abs(b.x - Number(p.x)), Math.abs(b.y - Number(p.y)), Math.abs(b.z - Number(p.z))) <= Number(p.radius))
       return { containersLookedInto: seen.length, items: [{ id: 'minecraft:dirt', total: seen.reduce((n, b) => n + b.count, 0), places: seen.slice(0, 1), ...(seen.length > 1 ? { morePlaces: seen.length - 1 } : {}) }] }
     }
-    const res = await s.run('find_in_containers', { items: [{ id: 'minecraft:dirt' }], radius: 100 })
+    const res = await s.run('find_in_containers', { items: ['minecraft:dirt'], radius: 100 })
     assert.deepEqual(res.content.split('\n'), [
       'Looked into 3 container(s) within 100 blocks of you (looked in 8 piece(s) of 129×129×129 blocks covering x -118..139, y 0..211, z -132..125).',
-      '- minecraft:dirt (any meta): 35 in total',
+      '- minecraft:dirt: 35 in total',
       '  - (-60,64,-4) Chest: 27',
       '  - (80,70,0) Iron Chest: 5',
       '  - … and 1 more place(s) holding less',
@@ -1499,18 +1510,22 @@ describe('items, recipes, stock, crafting', () => {
     assert.equal(s.game.callsOf('world.stock').length, 8)
   })
 
-  it('find_in_containers: with no container nearby it suggests going to the storage first; each entry can only be one of an item id or an ore dictionary name', async ({ s }) => {
+  it('find_in_containers: with no container nearby it suggests going to the storage first; each entry is one string, and an empty one, one that is no string, or a name when no item table is loaded starts no search', async ({ s }) => {
     s.game.handlers['world.stock'] = () => ({ items: [{ ore: 'screwSteel', total: 0, places: [] }], containersLookedInto: 0 })
-    await ok(s.run('find_in_containers', { items: [{ ore: 'screwSteel' }], radius: 48 }), /no container within 48 blocks of you.*Look around where the storage is instead: give "at"/)
-    for (const bad of [{}, { id: 'minecraft:wool', ore: 'blockWool' }, { meta: 3 }]) {
-      await fails(s.run('find_in_containers', { items: [{ ore: 'screwSteel' }, bad] }), /items\[1\] needs exactly one of "id" .* or "ore"/)
-    }
+    await ok(s.run('find_in_containers', { items: ['screwSteel'], radius: 48 }), /no container within 48 blocks of you.*Look around where the storage is instead: give "at"/)
+    assert.equal(await fails(s.run('find_in_containers', { items: ['screwSteel', '  '] })), "items[1] is an item id (id/meta), an ore-dictionary name, or an item's name.")
+    assert.equal(await fails(s.run('find_in_containers', { items: ['screwSteel', { id: 'minecraft:wool' }] })), 'Invalid arguments for find_in_containers: items[1] must be a string')
+    assert.equal(await fails(s.run('find_in_containers', { items: ['screwSteel', 'Steel Screw'] })), 'Without the local item table a thing is asked by its id: "query" as "mod:name/meta", not "Steel Screw".')
     assert.equal(s.game.callsOf('world.stock').length, 1)
   })
 
-  it("craft_item starts a craft task: how many, which recipe and which crafting table are passed on; with only an id the body's defaults are used for the rest", async ({ s }) => {
-    const blades = { id: 'adventurebackpack:backpackComponent', meta: 6, count: 2, recipe: 1, table: { x: -49, y: 99, z: -85 } }
-    const [answer] = await sends(s, ['craft_item', { ...blades, queue: true }, { type: 'craft', dig: false }], ['craft_item', { id: 'minecraft:stick' }, { type: 'craft', dig: false }])
+  it("craft_item starts a craft task: the item written \"id/meta\" reaches the body as id and meta, and how many, which recipe and which crafting table are passed on; an id alone is meta 0, and the body's defaults are used for the rest", async ({ s }) => {
+    const blades = { id: 'adventurebackpack:backpackComponent/6', count: 2, recipe: 1, table: { x: -49, y: 99, z: -85 } }
+    const [answer] = await sends(
+      s,
+      ['craft_item', { ...blades, queue: true }, { type: 'craft', id: 'adventurebackpack:backpackComponent', meta: 6, dig: false }],
+      ['craft_item', { id: 'minecraft:stick' }, { type: 'craft', meta: 0, dig: false }],
+    )
     assert.match(answer!, /Task t1 \(craft\) added to the end of your queue/)
     assert.deepEqual(s.started, ['t1', 't2'])
   })
@@ -1546,7 +1561,7 @@ describe('items, recipes, stock, crafting', () => {
     // Around the bot
     assert.deepEqual(s.game.callsOf('world.machines'), [{ bot: 'Alu', radius: 32 }])
     const lines = res.split('\n')
-    assert.match(lines[0]!, /^4 GregTech machine\(s\) within 32 blocks of you \(9 in range, the nearest 4 shown: give "name" or a smaller radius to see the others\), nearest first\./)
+    assert.match(lines[0]!, /^4 GregTech machine\(s\) within 32 blocks of you \(9 in range, the nearest 4 shown: give "query" or a smaller radius to see the others\), nearest first\./)
     assert.deepEqual(lines.slice(1), [
       '- (-40,99,-80) "Advanced Lathe": runs Lathe recipes, tier MV, 1 input slot(s), has power (51200 EU stored), idle, 5 blocks away',
       '- (-38,99,-80) "Basic Assembling Machine": runs Assembler recipes, tier LV, 6 input slot(s), NO POWER (0 EU stored), idle, 7 blocks away',
@@ -1554,28 +1569,32 @@ describe('items, recipes, stock, crafting', () => {
       '- (-34,99,-80) "Basic Wiremill": runs Wiremill recipes, tier LV, 1 input slot(s), has power (300 EU stored), SWITCHED OFF, idle, 11 blocks away',
     ])
 
-    const none = await s.run('find_machines', { name: ' Centrifuge ', radius: 48, limit: 5 })
+    const none = await s.run('find_machines', { query: ' Centrifuge ', radius: 48, limit: 5 })
     assert.deepEqual(s.game.callsOf('world.machines')[1], { bot: 'Alu', radius: 48, name: 'Centrifuge', limit: 5 })
     assert.match(none.content, /^No GregTech machine whose name or recipe type contains "Centrifuge" within 48 blocks of you/)
     // Not listed doesn't mean unusable: any block with a GUI can be used as a machine
     assert.match(none.content, /Any block with a screen can still be used as a machine: give its position to process_items, or open it with open_screen\./)
+    // The filter is "query": a word under "name" filters nothing and does not reach the body
+    await ok(s.run('find_machines', { name: 'Centrifuge' }), /^4 GregTech machine\(s\) within 32 blocks of you/)
+    assert.deepEqual(s.game.callsOf('world.machines')[2], { bot: 'Alu', radius: 32 })
   })
 
   it("process_items starts a process task: which machine, what to put in (with programmed circuits that aren't consumed) and how long to wait at most; inputs without a count aren't sent", async ({ s }) => {
     const machine = { x: -38, y: 99, z: -80 }
     const inputs = [
-      { id: GT, meta: 32600, count: 2 },
-      { id: GT, meta: 17305, count: 4 },
+      { id: `${GT}/32600`, count: 2 },
+      { id: `${GT}/17305`, count: 4 },
       // Programmed circuit: meta is its number; not consumed, count 1
-      { id: 'gregtech:gt.integrated_circuit', meta: 2, count: 1 },
+      { id: 'gregtech:gt.integrated_circuit/2', count: 1 },
     ]
+    const sent = [{ id: GT, meta: 32600, count: 2 }, { id: GT, meta: 17305, count: 4 }, { id: 'gregtech:gt.integrated_circuit', meta: 2, count: 1 }]
     const [answer] = await sends(
       s,
-      ['process_items', { machine, inputs, wait: 600, queue: true }, { type: 'process', dig: false }],
-      ['process_items', { machine, inputs: [{ id: GT, meta: 11305, count: 2 }] }, { type: 'process', dig: false }],
+      ['process_items', { machine, inputs, wait: 600, queue: true }, { type: 'process', inputs: sent, dig: false }],
+      ['process_items', { machine, inputs: [{ id: `${GT}/11305`, count: 2 }] }, { type: 'process', inputs: [{ id: GT, meta: 11305, count: 2 }], dig: false }],
     )
     assert.match(answer!, /Task t1 \(process\) added to the end of your queue/)
-    await fails(s.run('process_items', { machine, inputs: [{ id: GT, meta: 11305 }] }), /inputs\[0\]\.count is required/)
+    await fails(s.run('process_items', { machine, inputs: [{ id: `${GT}/11305` }] }), /inputs\[0\]\.count is required/)
     assert.equal(s.game.callsOf('task.start').length, 2)
   })
 
@@ -1731,7 +1750,7 @@ describe('quest book (no local data, asks the server)', () => {
       "The quest's buttons in Steve's quest book now: Detect/Submit is greyed out, Claim can be pressed.",
       'Tasks (what the quest asks for):',
       '- task 1: crafting, done: 2× gregtech:gt.metaitem.01/32600 "Electric Motor (LV)"',
-      '- task 2: optional_retrieval, not done, the items are kept: 4× minecraft:log (any meta) "Oak Wood" (or any logWood)',
+      '- task 2: optional_retrieval, not done, the items are kept: 4× minecraft:log/* "Oak Wood" (or any logWood)',
       '- task 3: retrieval, not done, so far 3, the items are taken when handed in: 8× minecraft:iron_ingot "Iron Ingot"',
       '- task 4: hunt, not done, so far 4: kill 10× Zombie',
       '- task 5: location, not done: be at (120,70,-340) in overworld (dim 0)',
@@ -1997,14 +2016,14 @@ describe('ordering from a network: list_offers, list_orders, order_items', () =>
         { fluid: 'molten.steel', name: 'Molten Steel', count: 1440, craftable: true },
       ],
     })
-    const offers = await s.run('list_offers', { at: terminal, match: ' plate ', page: 2 })
+    const offers = await s.run('list_offers', { at: terminal, query: ' plate ', page: 2 })
     assert.deepEqual(s.game.callsOf('order.offers').at(-1), { bot: 'Alu', ...terminal, match: 'plate', offset: 40, limit: 40 })
     assert.equal(offers.content, [
       "ME terminal at (5,64,9): 45 kind(s), showing 41–43. What is ordered arrives into the network's own storage (withdraw_items at a terminal takes it).",
       '0× gregtech:gt.metaitem.01/17305 "Steel Plate" (none now; can make it)',
       '640× minecraft:iron_ingot "Iron Ingot"',
       '1440 mB of Molten Steel (fluid molten.steel) (can make more)',
-      '… 43 more: the next page, or "match".',
+      '… 43 more: the next page, or "query".',
     ].join('\n'))
     delete s.game.handlers['order.offers']
     await fails(s.run('list_offers', { at: terminal }), /too old to read or place orders/)
@@ -2030,10 +2049,10 @@ describe('ordering from a network: list_offers, list_orders, order_items', () =>
   })
 
   it('order_items starts an order task, and its result reads as what was ordered, what it uses and what is missing', async ({ s }) => {
-    await s.run('order_items', { at: terminal, item: { id: 'minecraft:piston' }, count: 64, choices: { cpu: ' Main ' } })
-    await s.run('order_items', { at: { x: 1, y: 64, z: 1 }, item: { id: 'minecraft:piston', meta: 0 }, count: 2, quoteOnly: true, queue: true })
+    await s.run('order_items', { at: terminal, query: 'minecraft:piston', count: 64, choices: { cpu: ' Main ' } })
+    await s.run('order_items', { at: { x: 1, y: 64, z: 1 }, query: 'minecraft:piston/0', count: 2, quoteOnly: true, queue: true })
     assert.deepEqual(s.game.callsOf('task.start').slice(-2).map((p) => [p.task, p.mode]), [
-      [{ type: 'order', at: terminal, item: { id: 'minecraft:piston' }, count: 64, choices: { cpu: 'Main' }, dig: false }, 'replace'],
+      [{ type: 'order', at: terminal, item: { id: 'minecraft:piston', meta: 0 }, count: 64, choices: { cpu: 'Main' }, dig: false }, 'replace'],
       [{ type: 'order', at: { x: 1, y: 64, z: 1 }, item: { id: 'minecraft:piston', meta: 0 }, count: 2, quoteOnly: true, dig: false }, 'append'],
     ])
 
@@ -2065,10 +2084,12 @@ describe('ordering from a network: list_offers, list_orders, order_items', () =>
     })
     assert.equal(lacking, 't2 order [failed] error=missing_ingredients: the network lacks what 64 of minecraft:piston needs (quote.missing); nothing was ordered; partial result: NOT ORDERED: 64× minecraft:piston "Piston" (the network has 0 now); MISSING: 64× minecraft:redstone "Redstone"')
 
-    await s.run('order_items', { at: terminal, fluid: ' molten.steel ', count: 1440 })
+    // Without the item table only an id can be told apart: what is not an id goes to the body as a fluid's internal
+    // name (with the table: item-ids.test.ts)
+    await s.run('order_items', { at: terminal, query: ' molten.steel ', count: 1440 })
     assert.deepEqual(s.game.callsOf('task.start').at(-1)!.task, { type: 'order', at: terminal, fluid: 'molten.steel', count: 1440, dig: false })
-    await fails(s.run('order_items', { at: terminal, count: 1 }), /Give "item" or "fluid", one of the two\./)
-    await fails(s.run('order_items', { at: terminal, item: { id: 'minecraft:piston' }, fluid: 'water', count: 1 }), /one of the two/)
+    assert.equal(await fails(s.run('order_items', { at: terminal, count: 1 })), 'Invalid arguments for order_items: query is required')
+    assert.equal(s.game.callsOf('task.start').length, 3)
 
     await s.run('cancel_order', { at: terminal, cpu: ' Main ' })
     assert.deepEqual(s.game.callsOf('task.start').at(-1)!.task, { type: 'cancel_order', at: terminal, cpu: 'Main', dig: false })

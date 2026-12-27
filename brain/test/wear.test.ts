@@ -174,7 +174,7 @@ const RISE = {
 
 describe("what is worn on the body, and the player's keyboard (copter pack, feedback entry f22)", () => {
   it('Opening the copter pack\'s screen from the hand: the two fuel slots say they take the diesel cells carried (not "nothing can be put in"), and the buttons come with their in-game descriptions; Shift-clicking a diesel cell puts it in, the empty cells are taken back, and after pressing equip it says what is worn on the back and how much is in the tank', async ({ h }) => {
-    const opened = await modelCalls(h, 'open_screen', { item: { id: COPTER } })
+    const opened = await modelCalls(h, 'open_screen', { item: COPTER })
     assert.equal(opened.isError, false, opened.content)
     assert.match(opened.content, /- slots 36–37 \(takes only some things; of what you carry: 柴油单元 \[gregtech:gt\.metaitem\.01\/30708\]\): empty \(2\)/)
     assert.doesNotMatch(opened.content, /OUTPUT/)
@@ -302,7 +302,7 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
 
   it('One turn of the work line following the manual: open, fill, put on, start, switch to hover, hold jump; what reaches the body at each step is exactly what a player would do', async ({ h }) => {
     const steps: [string, unknown][] = [
-      ['open_screen', { item: { id: COPTER } }],
+      ['open_screen', { item: COPTER }],
       ['click_slot', { slot: 2, shift: true }],
       ['click_slot', { slot: 37, shift: true }],
       ['use_control', { key: 'equip' }],
@@ -314,7 +314,7 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
     await hears(h, told('Fill the copter pack with diesel, put it on, and fly ten blocks off the ground'))
     const acts = h.game.calls.filter((c) => ['screen.open', 'screen.click', 'screen.press', 'bot.key', 'task.start'].includes(c.method)).map((c) => [c.method, c.params])
     assert.deepEqual(acts, [
-      ['screen.open', { bot: 'Alu', item: { id: COPTER } }],
+      ['screen.open', { bot: 'Alu', item: { id: COPTER, meta: 0 } }],
       ['screen.click', { bot: 'Alu', slot: 2, shift: true }],
       ['screen.click', { bot: 'Alu', slot: 37, shift: true }],
       ['screen.press', { bot: 'Alu', key: 'equip' }],

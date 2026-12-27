@@ -70,7 +70,7 @@ try {
     await stageReactor(tag)
     await execute(`f26-${name}`, `${prelude}
 const s=await call('open_screen',{at:${JSON.stringify(reactor)}});
-const slot=s.data.slots.find(x=>x.own&&x.item?.meta===32408);
+const slot=s.data.slots.find(x=>x.own&&x.item?.id==='${GT}/32408');
 check(slot.item.fluidContainer?.amount===${amount},'cell initial fluid contents missing or incorrect: '+JSON.stringify(slot));
 check(slot.item.fluidContainer?.fluid===${JSON.stringify(fluid) ?? 'undefined'},'wrong cell fluid');
 await call('click_slot',{slot:slot.slot});
@@ -103,8 +103,8 @@ await call('close_screen'); return 'PASS f26-${name}';`)
 const p=await tool('process_items',{machine:${JSON.stringify(solidifier)},recipe:208950,rounds:2,moldInside:true,wait:10});
 const r=p.data.result;
 check(!p.ok,'idle machine with only one of two requested plates was called done: '+p.text);
-check(r.outputs.some(x=>x.meta===17880&&x.count===1),'lost partial collection');
-check(r.missingOutputs.some(x=>x.meta===17880&&x.count===1),'missing count not reported');
+check(r.outputs.some(x=>x.id==='${GT}/17880'&&x.count===1),'lost partial collection');
+check(r.missingOutputs.some(x=>x.id==='${GT}/17880'&&x.count===1),'missing count not reported');
 check(r.stopReason==='machine_idle'&&r.requestedOutputsCollected===false,'idle shortfall reason missing');
 return 'PASS f27-idle-shortfall';`)
     await stageSolidifier(9072)
@@ -112,8 +112,8 @@ return 'PASS f27-idle-shortfall';`)
 const p=await tool('process_items',{machine:${JSON.stringify(solidifier)},recipe:208950,rounds:63,moldInside:true,wait:5});
 const r=p.data.result;
 check(!p.ok,'timeout with incomplete collection was called done: '+p.text);
-const got=r.outputs.filter(x=>x.meta===17880).reduce((n,x)=>n+x.count,0);
-const missing=r.missingOutputs.filter(x=>x.meta===17880).reduce((n,x)=>n+x.count,0);
+const got=r.outputs.filter(x=>x.id==='${GT}/17880').reduce((n,x)=>n+x.count,0);
+const missing=r.missingOutputs.filter(x=>x.id==='${GT}/17880').reduce((n,x)=>n+x.count,0);
 check(got>0&&got<63&&got+missing===63,'partial and missing quantities inconsistent');
 check(r.stopReason==='wait_limit'&&r.timedOut===true&&r.requestedOutputsCollected===false,'timeout reason missing');
 return 'PASS f27-timeout-shortfall';`)
@@ -150,10 +150,10 @@ const r=p.data.result;
 check(r.observedExisting===true&&r.startedByTask===false,'claimed own batch');
 check(r.put===0&&r.rounds===undefined&&r.made===undefined,'claimed fabricated rounds/made');
 check(r.observedRounds<63,'already completed rounds attributed to this watch');
-check(r.outputs.reduce((n,x)=>n+(x.meta===17880?x.count:0),0)===63,'did not collect exactly 63 plates: '+JSON.stringify(r));
+check(r.outputs.reduce((n,x)=>n+(x.id==='${GT}/17880'?x.count:0),0)===63,'did not collect exactly 63 plates: '+JSON.stringify(r));
 check(r.requestedOutputsCollected===true,'count not met');
 const s=await call('open_screen',{at:${JSON.stringify(solidifier)}});
-check(s.data.slots.some(x=>!x.own&&x.item?.meta===32301),'resident mould was taken');
+check(s.data.slots.some(x=>!x.own&&x.item?.id==='${GT}/32301'),'resident mould was taken');
 await call('close_screen');return 'PASS f27';`)
   }
   // A fresh powered fixture: the 63-round run uses almost the entire stored energy buffer.
@@ -168,22 +168,22 @@ await call('close_screen');return 'PASS f27';`)
 const p=await tool('process_items',{machine:${JSON.stringify(solidifier)},recipe:208950,rounds:2,moldInside:true,wait:10});
 const r=p.data.result;
 check(!p.ok&&r.pickupLimited?.minimum===3&&r.pickupLimited?.wanted===2,'did not explain native pickup limit: '+p.text);
-check(r.existingOutputs.some(x=>x.meta===17880&&x.count===5),'did not disclose existing stock');
+check(r.existingOutputs.some(x=>x.id==='${GT}/17880'&&x.count===5),'did not disclose existing stock');
 check(r.observedRounds===0,'claimed old stock as new production');
 check(r.outputs.length===0&&r.requestedOutputsCollected===false,'took extra or falsely claimed collection');
 const s=await call('open_screen',{at:${JSON.stringify(solidifier)}});
-check(s.data.slots.some(x=>!x.own&&x.item?.meta===17880&&x.item.count===5),'took other plates');
-check(s.data.slots.some(x=>!x.own&&x.item?.meta===32301),'took resident mould');
+check(s.data.slots.some(x=>!x.own&&x.item?.id==='${GT}/17880'&&x.item.count===5),'took other plates');
+check(s.data.slots.some(x=>!x.own&&x.item?.id==='${GT}/32301'),'took resident mould');
 await call('close_screen');return 'PASS f27-existing-limit';`)
   await stageSolidifier(576)
   await until('four pre-existing plates', async () => (await game.worldContainers(solidifier, { radius: 0 })).containers?.some((c) => c.items?.some((i) => i.meta === 17880 && i.count === 4)), 10000)
   await execute('f27-half-stack', `${prelude}
 const p=await call('process_items',{machine:${JSON.stringify(solidifier)},recipe:208950,rounds:2,moldInside:true,wait:10});
-check(p.data.result.outputs.some(x=>x.meta===17880&&x.count===2),'native half-stack did not collect two');
+check(p.data.result.outputs.some(x=>x.id==='${GT}/17880'&&x.count===2),'native half-stack did not collect two');
 check(p.data.result.observedRounds===0,'old stock counted as new');
 const s=await call('open_screen',{at:${JSON.stringify(solidifier)}});
-check(s.data.slots.some(x=>!x.own&&x.item?.meta===17880&&x.item.count===2),'two did not remain');
-check(s.data.slots.some(x=>!x.own&&x.item?.meta===32301),'resident mould taken');
+check(s.data.slots.some(x=>!x.own&&x.item?.id==='${GT}/17880'&&x.item.count===2),'two did not remain');
+check(s.data.slots.some(x=>!x.own&&x.item?.id==='${GT}/32301'),'resident mould taken');
 await call('close_screen');return 'PASS f27-half-stack';`)
   }
   // The machine is active, but on an ingot recipe: observation must reject a plate request.
@@ -194,7 +194,7 @@ const p=await tool('process_items',{machine:${JSON.stringify(solidifier)},recipe
 check(!p.ok&&p.text.includes('existing machine recipe does not make the expected items'),'wrong recipe counted as success: '+p.text);
 check(p.data.result.startedByTask===false,'claimed to start wrong recipe');
 const s=await call('open_screen',{at:${JSON.stringify(solidifier)}});
-check(s.data.slots.some(x=>!x.own&&x.item?.meta===32306),'took resident ingot mould');
+check(s.data.slots.some(x=>!x.own&&x.item?.id==='${GT}/32306'),'took resident ingot mould');
 await call('close_screen');return 'PASS f27-wrong-recipe';`)
   // No generic formula is substituted for a multiblock.
   await rcon.send('setblock 13 100 8 gregtech:gt.blockmachines 0 replace {mID:1000s,mFacing:3s}')

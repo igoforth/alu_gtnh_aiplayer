@@ -274,7 +274,7 @@ describe('the buttons of the quest book (with the quest book in the local packda
     s.game.handlers['screen.open'] = () => ({ open: false, clientOnly: { screen: CLIENT_ONLY.screen, instead: CLIENT_ONLY.instead, text: 'the quest book (BetterQuesting) is a screen drawn only by a game client' } })
     s.game.handlers['screen.look'] = () => ({ open: false })
     assert.equal(
-      await ok(s.run('open_screen', { item: { id: BOOK } })),
+      await ok(s.run('open_screen', { item: BOOK })),
       'No screen opened, and none will: the quest book (BetterQuesting) is a screen drawn only by the game client, and the game server has no such screen to open. Instead, quest_book does what its buttons do (submit: Detect/Submit, tick: a checkbox, claim: Claim, with "choice" for a reward to pick); get_quest and find_quests show what is in it and your progress (give your own name as "player").',
     )
     assert.equal(s.game.callsOf('screen.look').length, 0, 'nothing will appear, so it does not wait for one')

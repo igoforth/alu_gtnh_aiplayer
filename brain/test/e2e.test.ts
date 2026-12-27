@@ -37,6 +37,12 @@ function writeRecipeBook(s: Scene, items: object[], recipe: object): string {
   })
 }
 
+/** An item as a tool that acts takes it: the id with its meta, and how many. */
+const asked = ({ id, meta = 0 }: { id: string; meta?: number }, count: number): { id: string; count: number } => ({ id: `${id}/${meta}`, count })
+
+/** An item as a query writes it: "mod:name/meta". */
+const written = ({ id, meta = 0 }: { id: string; meta?: number }): string => `${id}/${meta}`
+
 /** How many of this item the bot carries. */
 const carried = (s: Scene, { id, meta = 0 }: { id: string; meta?: number }): number => s.bridge.bots.get('Alu')!.inventory.filter((i) => i.id === id && i.meta === meta).reduce((n, i) => n + i.count, 0)
 
@@ -306,7 +312,7 @@ it('end to end: the owner gives only the goal (make a Copter Blades) → it look
   s.play(
     { toolCalls: [{ name: 'find_item', input: { query: 'copter blades' } }] },
     { toolCalls: [{ name: 'find_recipes', input: { query: `${blades.id}/${blades.meta}` } }] },
-    { toolCalls: [{ name: 'find_in_containers', input: { items: [{ id: 'IC2:itemRecipePart', meta: 12 }, { ore: 'screwSteel' }, { ore: 'craftingToolScrewdriver' }] } }] },
+    { toolCalls: [{ name: 'find_in_containers', input: { items: ['IC2:itemRecipePart/12', 'screwSteel', 'craftingToolScrewdriver'] } }] },
     {
       toolCalls: [
         {
@@ -314,13 +320,13 @@ it('end to end: the owner gives only the goal (make a Copter Blades) → it look
           input: {
             container: { x, y, z },
             items: [
-              { id: 'IC2:itemRecipePart', meta: 12, count: 4 },
-              { id: 'gregtech:gt.metaitem.01', meta: 27305, count: 3 },
-              { id: 'gregtech:gt.metatool.01', meta: 22, count: 1 },
+              { id: 'IC2:itemRecipePart/12', count: 4 },
+              { id: 'gregtech:gt.metaitem.01/27305', count: 3 },
+              { id: 'gregtech:gt.metatool.01/22', count: 1 },
             ],
           },
         },
-        { name: 'craft_item', input: { ...blades, queue: true } },
+        { name: 'craft_item', input: { id: written(blades), queue: true } },
       ],
     },
     { sees: /Task t1 \(withdraw\) finished\. Result: \{"moved":8\}/, text: '' },
@@ -375,7 +381,7 @@ it('end to end, in Chinese: the brain starts with a local recipe book, and the o
     { toolCalls: [{ name: 'find_recipes', input: { query: 'adventurebackpack:backpackComponent/6' } }] },
     {
       toolCalls: [
-        { name: 'withdraw_items', input: { container: at, items: [{ id: 'IC2:itemRecipePart', meta: 12, count: 4 }, { id: GT, meta: 27305, count: 3 }, { id: 'gregtech:gt.metatool.01', count: 1 }] } },
+        { name: 'withdraw_items', input: { container: at, items: [{ id: 'IC2:itemRecipePart/12', count: 4 }, { id: `${GT}/27305`, count: 3 }, { id: 'gregtech:gt.metatool.01/*', count: 1 }] } },
         { name: 'craft_item', input: { recipe: 0, queue: true } },
       ],
     },
@@ -855,7 +861,7 @@ it('end to end: the owner points at a chest and says "move everything under 128 
   // run_program's description and from list_containers's result
   const offered = llm.requests[0]!.body.tools as { name: string; description: string }[]
   assert.equal(offered.some((tool) => tool.name === 'list_drawers'), false)
-  assert.match(offered.find((tool) => tool.name === 'run_program')!.description, /\n- list_drawers \{x, y, z, below\?, page\?\}: /)
+  assert.match(offered.find((tool) => tool.name === 'run_program')!.description, /\n- list_drawers \{x, y, z, below\?, page\?, limit\?\}: /)
   assert.match(s.saw(2), /\n- \(14,66,-6\) Drawer Controller \[StorageDrawers:controller\] \[drawer controller\] 4\/4 drawer slots used \(manages 2 drawer block\(s\); the library function list_drawers lists what they hold, given this position\)/)
   assert.deepEqual(s.saw(3).split('\n').slice(1), [
     'Returned: The drawer controller at (14,66,-6) manages 2 drawer block(s): 4 of 4 slots hold something. 2 slots holding fewer than 128:',
@@ -955,14 +961,14 @@ it('end to end: the owner says "make a small backpack and put the cobblestone in
   await s.start({ packdata })
   const chest = bridge.containers[0]!
   const at = { x: chest.x, y: chest.y, z: chest.z }
-  const BAG = { id: 'Backpack:backpack' }
+  const BAG = { id: 'Backpack:backpack', meta: 0 }
 
   // 1. Look up how it is made, fetch, craft (the last one queued)
   s.play(
     { toolCalls: [{ name: 'find_recipes', input: { query: 'Backpack:backpack' } }] },
     {
       toolCalls: [
-        { name: 'withdraw_items', input: { container: at, items: [{ id: 'Backpack:tannedLeather', count: 5 }, { id: 'harvestcraft:wovencottonItem', count: 3 }, { ...RING, count: 1 }] } },
+        { name: 'withdraw_items', input: { container: at, items: [{ id: 'Backpack:tannedLeather', count: 5 }, { id: 'harvestcraft:wovencottonItem', count: 3 }, asked(RING, 1)] } },
         { name: 'craft_item', input: { recipe: 0, queue: true } },
       ],
     },
@@ -978,8 +984,8 @@ it('end to end: the owner says "make a small backpack and put the cobblestone in
   //    The mock body does both tasks at once: the results follow that step's tool results, and it goes on within one
   //    turn
   s.play(
-    { sees: /Task t2 \(craft\) finished/, toolCalls: [{ name: 'use_item', input: BAG }] },
-    { sees: /Task t3 \(use\) finished/, toolCalls: [{ name: 'deposit_items', input: { bag: BAG, items: [{ id: 'minecraft:cobblestone', count: 64 }] } }] },
+    { sees: /Task t2 \(craft\) finished/, toolCalls: [{ name: 'use_item', input: { id: 'Backpack:backpack' } }] },
+    { sees: /Task t3 \(use\) finished/, toolCalls: [{ name: 'deposit_items', input: { bag: 'Backpack:backpack', items: [{ id: 'minecraft:cobblestone', count: 64 }] } }] },
     { sees: /Task t4 \(deposit\) finished/, text: 'The backpack is done, and the cobblestone is in it.' },
   )
   bridge.completeTask('Alu')
@@ -994,7 +1000,7 @@ it('end to end: the owner says "make a small backpack and put the cobblestone in
     bridge.requestsOf('task.start').slice(2).map((p) => p.task),
     [
       { type: 'use', item: BAG, dig: false },
-      { type: 'deposit', container: { item: BAG }, items: [{ id: 'minecraft:cobblestone', count: 64 }], dig: false },
+      { type: 'deposit', container: { item: BAG }, items: [{ id: 'minecraft:cobblestone', meta: 0, count: 64 }], dig: false },
     ],
   )
   // In the game: the bag is carried, the 64 cobblestone are in the bag, and none are carried loose any more
@@ -1074,14 +1080,14 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
   const script: [RegExp, MockReply][] = [
     [/Steve whispers to you: Make a copter blade/, call('find_recipes', { query: `${P.blades.id}/${P.blades.meta}` })],
     // The blade: 4 wrought iron shafts + 3 steel screws + a steel gear, with a screwdriver → is there stock of these
-    [/^Copter Blades \[/, call('find_in_containers', { items: [P.shaft, P.steelScrew, P.steelGear, { ore: 'craftingToolScrewdriver' }] })],
+    [/^Copter Blades \[/, call('find_in_containers', { items: [written(P.shaft), written(P.steelScrew), written(P.steelGear), 'craftingToolScrewdriver'] })],
     // No shafts → look up how shafts are made
     [/IC2:itemRecipePart\/12[^\n]*: none in storage here/, call('find_recipes', { query: `${P.shaft.id}/${P.shaft.meta}` })],
     // Extruder, 9 steel ingots each, needs a die (shaft) → check steel ingots and the die (shaft)
-    [/^Shaft \(Refined Iron\) \[/, call('find_in_containers', { items: [P.steelIngot, P.shaftShape] })],
+    [/^Shaft \(Refined Iron\) \[/, call('find_in_containers', { items: [written(P.steelIngot), written(P.shaftShape)] })],
     [/miscutils:MU-metaitem\.01\/32040[^\n]*: none in storage here/, call('find_recipes', { query: `${P.shaftShape.id}/${P.shaftShape.meta}` })],
     // Die (shaft): by hand, 4 dark steel plates + die (rod), needs a hammer → check these three
-    [/^Extruder Shape \(Shaft\) \[/, call('find_in_containers', { items: [P.darkPlate, P.rodShape, { ore: 'craftingToolHardHammer' }] })],
+    [/^Extruder Shape \(Shaft\) \[/, call('find_in_containers', { items: [written(P.darkPlate), written(P.rodShape), 'craftingToolHardHammer'] })],
     // No die (rod) in stock → look up how it is made
     [/gregtech:gt\.metaitem\.01\/32351[^\n]*: none in storage here/, call('find_recipes', { query: `${P.rodShape.id}/${P.rodShape.meta}` })],
     // No recipe. Stuck: it sends the chain it found and where it is stuck to the talk line as a question (and waits
@@ -1089,8 +1095,8 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
     [/Extruder Shape \(Rod\) \[gregtech:gt\.metaitem\.01\/32351\]/, ask('This is what I found: the blades take 4 refined iron shafts, shafts an extruder shape (shaft), and that an extruder shape (rod). The storage has no rod shape and the recipe book no way to make it. Do you have one?')],
     // The owner taught it: it records that as a manual of its own and then fetches as he said
     [/Steve whispers to you: There is one in the extruder/, call('write_manual', { name: 'mold-sources', when: 'When a mold or an extruder shape is missing', text: 'The owner says: when an extruder shape is missing, first look into the input slots of the extruder (withdraw_items with the position of the extruder and fromInputs). He left it in the machine, so ask him before taking it.' })],
-    [/^Saved as your manual "mold-sources"/, call('withdraw_items', { container: EXTRUDER_AT, items: [stack(P.rodShape, 1)], fromInputs: true })],
-    [done, call('withdraw_items', { container: CHEST_AT, items: [stack(P.darkPlate, 4), stack(P.hammer, 1), stack(P.steelIngot, 36), stack(P.steelScrew, 3), stack(P.steelGear, 1), stack(P.screwdriver, 1)] })],
+    [/^Saved as your manual "mold-sources"/, call('withdraw_items', { container: EXTRUDER_AT, items: [asked(P.rodShape, 1)], fromInputs: true })],
+    [done, call('withdraw_items', { container: CHEST_AT, items: [asked(P.darkPlate, 4), asked(P.hammer, 1), asked(P.steelIngot, 36), asked(P.steelScrew, 3), asked(P.steelGear, 1), asked(P.screwdriver, 1)] })],
     [done, call('craft_item', { recipe: R.shaftShape })],
     [done, call('process_items', { machine: EXTRUDER_AT, recipe: R.shaft, rounds: 4, wait: 400 })],
     [done, call('craft_item', { recipe: R.blades })],
@@ -1106,8 +1112,8 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
   await s.told('Do you have one?', 20_000)
   assert.equal(bridge.requestsOf('task.start').length, 0, 'nothing is started before the owner answers')
   // What it asks has the chain it found and the thing it is stuck at, by the display names the tools gave
-  const asked = told()
-  assert.match(asked, /refined iron shafts.*extruder shape \(shaft\).*extruder shape \(rod\)\. The storage has no rod shape and the recipe book no way to make it/)
+  const question = told()
+  assert.match(question, /refined iron shafts.*extruder shape \(shaft\).*extruder shape \(rod\)\. The storage has no rod shape and the recipe book no way to make it/)
   // The work line sent this to the talk line as a question (it doesn't speak to players itself), and the talk line
   // said it to the owner for it
   assert.ok(talk.requests.some((r) => /The work line asks \(it is waiting for an answer; pass one to it with tell_work_line\): This is what I found/.test(JSON.stringify(r.body.messages.at(-1)))))
@@ -1148,13 +1154,13 @@ it('end to end: the owner wants 4 refined iron shafts pressed without waiting at
   const call = (name: string, input: unknown): MockReply => ({ toolCalls: [{ name, input }] })
   const done = /Task \w+ \(withdraw\) finished/
   const script: [RegExp, MockReply][] = [
-    [/Steve whispers to you: Press 4 refined iron shafts/, call('withdraw_items', { container: CHEST_AT, items: [stack(P.steelIngot, 38), stack(P.shaftShape, 1)] })],
+    [/Steve whispers to you: Press 4 refined iron shafts/, call('withdraw_items', { container: CHEST_AT, items: [asked(P.steelIngot, 38), asked(P.shaftShape, 1)] })],
     [done, call('process_items', { machine: at(extruder), recipe: R.shaft, rounds: 4, leave: true })],
     // The extruder was left after loading: while it runs, press two steel plates at the bending machine
     [/Task \w+ \(process\) finished\. Result: put 37 item/, call('process_items', { machine: at(bender), recipe: R.bendSteel, rounds: 2, leave: true })],
-    [/Task \w+ \(process\) finished\. Result: put 2 item/, call('withdraw_items', { container: at(bender), items: [stack(P.steelPlate, 2)] })],
-    [done, call('withdraw_items', { container: at(extruder), items: [stack(P.shaft, 4)] })],
-    [done, call('withdraw_items', { container: at(extruder), items: [stack(P.shaftShape, 1)], fromInputs: true })],
+    [/Task \w+ \(process\) finished\. Result: put 2 item/, call('withdraw_items', { container: at(bender), items: [asked(P.steelPlate, 2)] })],
+    [done, call('withdraw_items', { container: at(extruder), items: [asked(P.shaft, 4)] })],
+    [done, call('withdraw_items', { container: at(extruder), items: [asked(P.shaftShape, 1)], fromInputs: true })],
     [done, { text: 'All fetched: 4 shafts and 2 steel plates.' }],
   ]
   s.play(...script.map(([sees, reply]) => ({ sees, ...reply })))
@@ -1588,9 +1594,9 @@ it('end to end: the owner says that the mold is in a cover of the fluid solidifi
   ]
   await s.start()
   s.play(
-    { toolCalls: [{ name: 'find_in_containers', input: { items: [{ id: GT, meta: 32322 }], radius: 32 } }] },
+    { toolCalls: [{ name: 'find_in_containers', input: { items: [`${GT}/32322`], radius: 32 } }] },
     // The container to fetch from is written as in the line that was found
-    { toolCalls: [{ name: 'withdraw_items', input: { container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: GT, meta: 32322, count: 1 }] } }] },
+    { toolCalls: [{ name: 'withdraw_items', input: { container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: `${GT}/32322`, count: 1 }] } }] },
     { sees: /Task t1 \(withdraw\) finished/, toolCalls: [{ name: 'inspect_block', input: SOLIDIFIER }, { name: 'inspect_block', input: { ...SOLIDIFIER, detail: true } }] },
     { text: 'Got the mold.' },
   )

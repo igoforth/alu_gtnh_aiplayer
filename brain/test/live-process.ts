@@ -137,7 +137,7 @@ for (let i = 0; i < 30 && !idle; i++) {
   idle = m !== undefined && !m.active
 }
 await wait(0.5)
-const took = await tool("withdraw_items", { container: chest, items: [{ id: "${GT}", meta: ${WHEEL.meta}, count: 2 }] })
+const took = await tool("withdraw_items", { container: chest, items: [{ id: "${GT}/${WHEEL.meta}", count: 2 }] })
 return looks + " looks; " + took.text`
     run.script(
       call('start_routine', { code: routine, name: 'wheels in the assembling machine, taken out once done' }),

@@ -19,7 +19,7 @@ import path from 'node:path'
 import { describe, it as base } from 'vitest'
 import type { AgentSettings } from '../src/agent/agent.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
-import { FIND_TOOLS, LIBRARY_INDEX_HEAD, LINE_TOOLS, USE_TOOL, modelToolSpecs } from '../src/tools/index.ts'
+import { ALL_TOOLS, FIND_TOOLS, LIBRARY_INDEX_HEAD, LIBRARY_TOOLS, LINE_TOOLS, USE_TOOL, modelToolSpecs } from '../src/tools/index.ts'
 import type { LineName } from '../src/tools/index.ts'
 import { arr, bool, int, must, obj, pos, str, validate } from '../src/tools/schema.ts'
 import { DEFAULT_MANUALS_DIR, chat, lineCalls, makeAgent, modelCalls, taskEnded, told } from './agent-harness.ts'
@@ -242,22 +242,22 @@ describe('the list of tools the model gets', () => {
   it('An object, array, number or boolean written as a string where the schema takes no string is read as what it stands for, at any depth; the tool runs with that and the log shows it; a string where a string is taken stays one, and one that does not parse gets the ordinary error', async ({ h }) => {
     h.game.handlers['world.stock'] = (p) => ({ containersLookedInto: 1, items: (p.items as { id: string }[]).map((q) => ({ ...q, total: 0, places: [] })) })
     // The two calls seen on the live server
-    const found = await modelCalls(h, 'find_in_containers', { items: '[{"id":"IC2:itemCellEmpty"}]', radius: '32' })
-    const plain = await modelCalls(h, 'find_in_containers', { items: [{ id: 'IC2:itemCellEmpty' }], radius: 32 })
+    const found = await modelCalls(h, 'find_in_containers', { items: '["IC2:itemCellEmpty"]', radius: '32' })
+    const plain = await modelCalls(h, 'find_in_containers', { items: ['IC2:itemCellEmpty'], radius: 32 })
     assert.deepEqual([found.isError, found.content], [false, plain.content])
     const [asString, asArray] = h.game.callsOf('world.stock')
     assert.deepEqual(asString, asArray)
-    assert.deepEqual((asString as { items: unknown }).items, [{ id: 'IC2:itemCellEmpty' }])
+    assert.deepEqual((asString as { items: unknown }).items, [{ id: 'IC2:itemCellEmpty', meta: 0 }])
     const listed = await modelCalls(h, 'list_containers', { at: '{"x":190,"y":58,"z":-619}', radius: '0' })
     assert.doesNotMatch(listed.content, /^Invalid arguments/)
     // What the log and the panel show is the call that ran
     const logged = h.log.recent().filter((e) => e.kind === 'tool_call').map((e) => [e.who, e.text])
-    assert.deepEqual(logged[0], ['find_in_containers', '{"items":[{"id":"IC2:itemCellEmpty"}],"radius":32}'])
+    assert.deepEqual(logged[0], ['find_in_containers', '{"items":["IC2:itemCellEmpty"],"radius":32}'])
     assert.deepEqual(logged[2], ['list_containers', '{"at":{"x":190,"y":58,"z":-619},"radius":0}'])
     // Through use_tool: the inner input as a string, and strings inside it
-    const through = await modelCalls(h, USE_TOOL, { name: 'find_in_containers', input: '{"items":"[{\\"id\\":\\"IC2:itemCellEmpty\\"}]","radius":32}' })
+    const through = await modelCalls(h, USE_TOOL, { name: 'find_in_containers', input: '{"items":"[\\"IC2:itemCellEmpty\\"]","radius":32}' })
     assert.deepEqual([through.isError, through.content], [false, plain.content])
-    assert.deepEqual(h.log.recent().filter((e) => e.kind === 'tool_call').at(-1)!.text, '{"items":[{"id":"IC2:itemCellEmpty"}],"radius":32}')
+    assert.deepEqual(h.log.recent().filter((e) => e.kind === 'tool_call').at(-1)!.text, '{"items":["IC2:itemCellEmpty"],"radius":32}')
     // A string that does not stand for an array: the ordinary error
     const bad = await modelCalls(h, 'find_in_containers', { items: 'IC2:itemCellEmpty' })
     assert.deepEqual([bad.isError, bad.content.split('\n')[0]], [true, 'Invalid arguments for find_in_containers: items must be an array'])
@@ -526,7 +526,7 @@ describe('library functions: not in the list, called in programs', () => {
       const probe = await data('probe_block', { x: 0, y: 60, z: 0 })
       const check = await data('check_blueprint', { name: 'hut', x: 0, y: 64, z: 0 })
       return {
-        stock: (await data('list_stock', {})).items.map((i) => [i.id, i.meta, i.count, i.places.length]),
+        stock: (await data('list_stock', {})).items.map((i) => [i.id, i.count, i.places.length]),
         drawers: (await data('list_drawers', { x: 1, y: 64, z: 1 })).slots.map((s) => [s.x, s.id, s.count]),
         uses: (await data('find_recipes', { query: '${PLATE.id}/${PLATE.meta}', uses: true })).ways.find((w) => w.way === '研磨机'),
         ground: (await data('find_recipes', { query: '${PLATE.id}/${PLATE.meta}', uses: true, way: '研磨机' })).recipes.map((r) => [r.recipe, r.in.map((s) => s.name), r.out.map((o) => o.name)]),
@@ -536,8 +536,8 @@ describe('library functions: not in the list, called in programs', () => {
       }`,
     )
     assert.deepEqual(got, {
-      stock: [['gregtech:gt.metaitem.01', 11305, 64, 1]],
-      drawers: [[2, 'minecraft:coal', 40], [3, 'gregtech:gt.metaitem.01', 7]],
+      stock: [['gregtech:gt.metaitem.01/11305', 64, 1]],
+      drawers: [[2, 'minecraft:coal', 40], [3, 'gregtech:gt.metaitem.01/11305', 7]],
       uses: { way: '研磨机', name: '研磨机', recipes: 1 },
       ground: [[27, ['Steel Plate'], ['Steel Dust', 'Tiny Pile of Steel Dust']]],
       chapters: [{ name: 'Steam', quests: 9, complete: 3, available: 2 }],
@@ -578,7 +578,7 @@ describe('library functions: not in the list, called in programs', () => {
     await modelCalls(h, 'start_routine', { code: `const r = await tool('haul_items', ${JSON.stringify(haul)}); return [r.ok, r.data]`, name: 'Haul coal' })
     await waitFor('the routine started the task', () => h.game.callsOf('task.start').length >= 1)
     assert.equal(h.game.callsOf('task.start').length, 1)
-    assert.deepEqual(h.game.callsOf('task.start')[0], { bot: 'Alu', task: { type: 'haul', ...haul, dig: false }, mode: 'replace' })
+    assert.deepEqual(h.game.callsOf('task.start')[0], { bot: 'Alu', task: { type: 'haul', ...haul, items: [{ id: 'minecraft:coal', meta: 0, count: 64 }], dig: false }, mode: 'replace' })
     h.agent.handleEvent(taskEnded('t1', 'done', { type: 'haul', result: { moved: 64 } }))
     await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done')
     assert.equal(h.agent.status().routine!.value, '[true,{"task":"t1","state":"done","result":{"moved":64}}]')
@@ -665,7 +665,7 @@ describe('the merged tools', () => {
 
   it('find_in_storage, the name find_in_containers had, still runs: called by the work line, by the talk line, through use_tool and in a run_program program; it is in no list and no index', async ({ h }) => {
     h.game.handlers['world.stock'] = (p) => ({ containersLookedInto: 1, items: (p.items as { id: string }[]).map((q) => ({ ...q, total: 0, places: [] })) })
-    const input = { items: [{ id: 'minecraft:dirt' }], radius: 32 }
+    const input = { items: ['minecraft:dirt'], radius: 32 }
     const now = await modelCalls(h, 'find_in_containers', input)
     assert.deepEqual([now.isError, /^Looked into 1 container\(s\) within 32 blocks of you/.test(now.content)], [false, true])
     for (const old of [await modelCalls(h, 'find_in_storage', input), await modelCalls(h, USE_TOOL, { name: 'find_in_storage', input }), await lineCalls(h, 'talk', 'find_in_storage', input, 'Alu where is the dirt')]) {
@@ -735,12 +735,12 @@ describe('what is in a blueprint (read_blueprint)', () => {
       const bp = (await tool('read_blueprint', { name: 'cabin' })).data
       const at = (x, y, z) => bp.palette[bp.cells[(y * bp.sz + z) * bp.sx + x]].id
       return [bp.source, bp.size, bp.materials.map((m) => [m.id, m.count, m.byHand ?? null]), at(1, 1, 1), at(2, 0, 2), at(1, 2, 1)]`)
-    assert.deepEqual(got, ['server', { x: 4, y: 3, z: 4 }, [['minecraft:stonebrick', 40, null], ['minecraft:chest', 1, 'it holds contents or settings']], 'minecraft:chest', 'minecraft:stonebrick', 'minecraft:air'])
+    assert.deepEqual(got, ['server', { x: 4, y: 3, z: 4 }, [['minecraft:stonebrick', 40, null], ['minecraft:chest/3', 1, 'it holds contents or settings']], 'minecraft:chest', 'minecraft:stonebrick', 'minecraft:air'])
 
     // A draft of its own: the same function, the same kind of data
     await modelCalls(h, 'run_program', { code: `blueprint(2, 1, 1).fill(0, 0, 0, 1, 0, 0, 'minecraft:planks').save('step')` })
     const draft = await program(h, `const d = (await tool('read_blueprint', { name: 'step', draft: true })).data; return [d.source, d.size, d.materials, d.palette.map((p) => p.id), d.cells]`)
-    assert.deepEqual(draft, ['draft', { x: 2, y: 1, z: 1 }, [{ id: 'minecraft:planks', meta: 0, count: 2 }], ['minecraft:air', 'minecraft:planks'], [1, 1]])
+    assert.deepEqual(draft, ['draft', { x: 2, y: 1, z: 1 }, [{ id: 'minecraft:planks', count: 2 }], ['minecraft:air', 'minecraft:planks'], [1, 1]])
     assert.equal((await modelCalls(h, 'read_blueprint', { name: 'nope', draft: true })).content, 'There is no draft named "nope". list_designs shows the ones there are.')
   })
 
@@ -810,5 +810,81 @@ describe('the value a program returns can be as long as a tool result', () => {
     // Settings are asked for each time: changed back, it takes effect at once without a restart
     h.settings.toolResultMaxChars = 6000
     assert.match((await modelCalls(h, 'run_program', { code })).content, /\nReturned: x{5000}$/)
+  })
+})
+
+describe('how a thing is written in the parameters', () => {
+  type Schema = { type?: string; properties?: Record<string, Schema>; items?: Schema; required?: string[] }
+  /** The schema at a path of a tool's parameters: "" is the parameters themselves, "items[]" an entry of that list. */
+  function schemaAt(tool: string, where: string): Schema {
+    const found = [...ALL_TOOLS, ...LIBRARY_TOOLS].find((t) => t.name === tool)
+    assert.ok(found, `there is a tool ${tool}`)
+    let at = found.inputSchema as Schema
+    for (const step of where.split('.').filter((part) => part.length > 0)) {
+      const list = step.endsWith('[]')
+      const next = at.properties?.[list ? step.slice(0, -2) : step]
+      assert.ok(next, `${tool} has ${where}`)
+      at = list ? next.items! : next
+    }
+    return at
+  }
+  /** Parameters that named a thing piece by piece: where one of them stood, there is one string. */
+  const PIECES = ['meta', 'fluid', 'ore', 'contains', 'match']
+  /** tool, where in its parameters, what is there (name: type), and what is not there beside PIECES. */
+  const WRITTEN: [tool: string, where: string, has: Record<string, string>, without?: string[]][] = [
+    // One query for the thing asked about
+    ['find_recipes', '', { query: 'string' }, ['id']],
+    ['total_materials', '', { query: 'string' }, ['id']],
+    ['total_materials', 'chisel[]', { id: 'string', from: 'string' }],
+    ['find_structure', '', { query: 'string' }, ['id', 'name']],
+    ['check_structure', '', { at: 'object', tier: 'integer', query: 'string' }, ['id']],
+    ['read_guide', '', { query: 'string', path: 'string', book: 'string' }, ['id']],
+    ['order_items', '', { query: 'string', count: 'integer' }, ['item']],
+    ['set_base_method', '', { query: 'string', recipe: 'integer' }, ['id']],
+    ['watch', 'trigger', { query: 'string' }, ['id']],
+    ['find_machines', '', { query: 'string', limit: 'integer' }, ['name']],
+    // A list of queries
+    ['find_in_containers', '', { items: 'array' }],
+    ['find_in_containers', 'items[]', {}],
+    // A filter, and how many a page holds
+    ['list_stock', '', { query: 'string', limit: 'integer', page: 'integer' }],
+    ['list_offers', '', { query: 'string', limit: 'integer', page: 'integer' }],
+    ['list_drawers', '', { limit: 'integer', page: 'integer' }],
+    ['list_containers', '', { limit: 'integer', page: 'integer' }],
+    ['list_entities', '', { limit: 'integer', page: 'integer' }],
+    // The tools that act: the exact id in one string
+    ['withdraw_items', '', { bag: 'string' }],
+    ['withdraw_items', 'items[]', { id: 'string', count: 'integer' }],
+    ['deposit_items', '', { bag: 'string' }],
+    ['deposit_items', 'items[]', { id: 'string', count: 'integer' }],
+    ['give_items', 'items[]', { id: 'string', count: 'integer' }],
+    ['haul_items', 'items[]', { id: 'string', count: 'integer' }],
+    ['use_item', '', { id: 'string' }],
+    ['open_screen', '', { item: 'string' }],
+    ['craft_item', '', { id: 'string', recipe: 'integer' }],
+    ['process_items', 'inputs[]', { id: 'string', count: 'integer' }],
+    ['process_items', 'fluids[]', { id: 'string', count: 'integer' }],
+    ['process_items', 'expect[]', { id: 'string', count: 'integer' }],
+    // What a placed block is in the world is the block's own number, beside the item that places it
+    ['fill_area', '', { item: 'string', blockMeta: 'integer' }],
+    ['place_blocks', 'blocks[]', { item: 'string', blockMeta: 'integer' }],
+  ]
+
+  it('Every tool that takes a thing takes it in one string: a query where it looks things up, the id with its meta where it acts; none has a separate meta, fluid, ore, contains or match, and find_machines and find_structure have no name', () => {
+    for (const [tool, where, has, without = []] of WRITTEN) {
+      const schema = schemaAt(tool, where)
+      const at = `${tool}${where ? ` ${where}` : ''}`
+      // An entry that is a string itself has no fields at all
+      if (schema.properties === undefined) {
+        assert.deepEqual([schema.type, has], ['string', {}], at)
+        continue
+      }
+      const types = Object.fromEntries(Object.entries(schema.properties).map(([name, value]) => [name, value.type]))
+      for (const [name, type] of Object.entries(has)) assert.equal(types[name], type, `${at}: ${name}`)
+      for (const name of [...PIECES, ...without]) assert.equal(name in types, false, `${at} has no ${name}`)
+    }
+    // What has to be given
+    const required = (tool: string): string[] => schemaAt(tool, '').required ?? []
+    assert.deepEqual([required('find_structure'), required('total_materials'), required('order_items'), required('check_structure')], [['query'], ['query'], ['at', 'query', 'count'], ['at', 'tier']])
   })
 })

@@ -214,7 +214,8 @@ describe('list_drawers: every slot a drawer controller manages', () => {
       '- (-516,69,91) slot 1: 100× Coal [minecraft:coal], room for 1948 more',
     ])
     // Programs get data (which routines rely on for moving things compartment by compartment)
-    assert.deepEqual((low.data as { slots: unknown[] }).slots[0], { x: -515, y: 70, z: 86, slot: 0, ...STEEL, count: 4, room: 2044 })
+    // with the item written the one way, as the tools that move things take it
+    assert.deepEqual((low.data as { slots: unknown[] }).slots[0], { x: -515, y: 70, z: 86, slot: 0, id: 'gregtech:gt.metaitem.01/11305', name: 'Steel Ingot', count: 4, room: 2044 })
     const all = (await s.run('list_drawers', { x: 9, y: 64, z: 0 })).content.split('\n')
     assert.equal(all[0], 'The drawer controller at (9,64,0) manages 120 drawer block(s): 166 of 353 slots hold something. 3 slots:')
     assert.equal(all[2], '- 2 empty slot(s) with no item set: (-516,69,91) slot 0, (-516,69,92) slot 1')
@@ -247,7 +248,7 @@ describe('list_stock: a stretch of storage added up into one table', () => {
       '- 5260× Coal [minecraft:coal]: (200,64,0) drawers 5000, (0,64,0) 2, and 129 more place(s)',
       '- 64× Steel Ingot [gregtech:gt.metaitem.01/11305]: (200,64,0) drawers 40, (201,64,0) AUTOMATED 24 (24 of them in automated containers)',
     ])
-    assert.deepEqual((res.data as { items: { id: string; count: number }[] }).items.map((i) => [i.id, i.count]), [['minecraft:coal', 5260], ['gregtech:gt.metaitem.01', 64]])
+    assert.deepEqual((res.data as { items: { id: string; count: number }[] }).items.map((i) => [i.id, i.count]), [['minecraft:coal', 5260], ['gregtech:gt.metaitem.01/11305', 64]])
   })
 
   it("Nothing in a large chest is left out: a chest of 102 kinds has all 102 in the table, without a sentence that some aren't listed", async ({ s }) => {
@@ -265,13 +266,13 @@ describe('list_stock: a stretch of storage added up into one table', () => {
     assert.match(few[0]!, /: 50 kind\(s\) of item\. The game server did not list everything in 1 container\(s\) \(its mod is too old to list more than 60 kinds of a container\): what it left out is missing from these totals\. find_in_containers still finds a particular item\. 3 item\(s\) with fewer than 4, most first:$/)
     assert.deepEqual(few.slice(1), ['- 3× Thing 2 [demo:thing/2]: (2,64,0) 3', '- 2× Thing 1 [demo:thing/1]: (1,64,0) 2', '- 1× Thing 0 [demo:thing]: (0,64,0) 1'])
     // Filtering works by name and by id
-    assert.match((await s.run('list_stock', { contains: 'thing/49' })).content, /1 item\(s\) containing "thing\/49", most first:\n- 50× Thing 49 \[demo:thing\/49\]: \(49,64,0\) 50$/)
-    assert.match((await s.run('list_stock', { contains: 'THING 7' })).content, /1 item\(s\) containing "THING 7", most first:\n- 8× Thing 7 /)
+    assert.match((await s.run('list_stock', { query: 'thing/49' })).content, /1 item\(s\) containing "thing\/49", most first:\n- 50× Thing 49 \[demo:thing\/49\]: \(49,64,0\) 50$/)
+    assert.match((await s.run('list_stock', { query: 'THING 7' })).content, /1 item\(s\) containing "THING 7", most first:\n- 8× Thing 7 /)
     const page2 = (await s.run('list_stock', { page: 2 })).content.split('\n')
     assert.match(page2[0]!, /Items 41–50 of 50 \(page 2 of 2\), most first:$/)
     assert.equal(page2.length, 11)
     assert.equal((await s.run('list_stock', { page: 3 })).content, 'There is no page 3: 50 item(s), 2 page(s).')
-    assert.match((await s.run('list_stock', { contains: 'nothing-like-this' })).content, /None containing "nothing-like-this"\.$/)
+    assert.match((await s.run('list_stock', { query: 'nothing-like-this' })).content, /None containing "nothing-like-this"\.$/)
 
     // 3100 containers: at most 3000 are read at a time, and it says that it isn't complete
     s.game.handlers['world.containers'] = paged(Array.from({ length: 3100 }, (_, n) => chest(n, [{ ...COAL, count: 1 }])))
@@ -319,7 +320,7 @@ describe('display names: what the server returns is called by its name in the lo
     // translated after counting
     const data = (await s.run('list_containers')).data as { containers: { name: string; en?: string; items: { name: string; en?: string; id: string }[] }[] }
     assert.deepEqual(data.containers.map((c) => [c.name, c.en]), [['压缩箱子', 'Compressed Chest'], ['箱子', 'Chest'], ['Wooden Crate', undefined]])
-    assert.deepEqual(data.containers[0]!.items, [{ ...STEEL, name: '钢锭', en: 'Steel Ingot', count: 64 }])
+    assert.deepEqual(data.containers[0]!.items, [{ id: 'gregtech:gt.metaitem.01/11305', name: '钢锭', en: 'Steel Ingot', count: 64 }])
     const stock = (await s.run('list_stock')).data as { items: { name: string; en?: string }[] }
     assert.deepEqual([stock.items[0]!.name, stock.items[0]!.en], ['钢锭', 'Steel Ingot'])
     const mine2 = (await s.run('get_status')).data as { inventory: { slot: number; name: string; en?: string }[] }
@@ -368,7 +369,7 @@ describe('display names: places with only an English name, or only an id', () =>
       containersLookedInto: 3,
       items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, total: 9, places: [{ x: 5, y: 64, z: 5, container: 'Compressed Chest', count: 8 }, { x: 6, y: 64, z: 5, container: 'Advanced Extruder', count: 1 }] }],
     })
-    assert.deepEqual((await s.run('find_in_containers', { items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305 }] })).content.split('\n').slice(1), [
+    assert.deepEqual((await s.run('find_in_containers', { items: ['gregtech:gt.metaitem.01/11305'] })).content.split('\n').slice(1), [
       '- gregtech:gt.metaitem.01/11305 "Steel Ingot": 9 in total',
       '  - (5,64,5) Compressed Chest: 8',
       '  - (6,64,5) Advanced Extruder: 1',
@@ -524,8 +525,8 @@ describe('general screen actions: open, look at the slots, click, close', () => 
     assert.equal((await s.run('close_screen')).content, 'The screen is closed.')
     assert.deepEqual(s.game.callsOf('screen.close'), [{ bot: 'Alu' }])
     // Something carried (a backpack) can be opened too
-    await s.run('open_screen', { item: { id: 'Backpack:backpack' } })
-    assert.deepEqual(s.game.callsOf('screen.open').at(-1), { bot: 'Alu', item: { id: 'Backpack:backpack' } })
+    await s.run('open_screen', { item: 'Backpack:backpack' })
+    assert.deepEqual(s.game.callsOf('screen.open').at(-1), { bot: 'Alu', item: { id: 'Backpack:backpack', meta: 0 } })
   })
 
   it("When it can't be opened the reason is given; without a target it looks at the screen already open; an item can be opened in the context of clicking a block", async ({ s }) => {
@@ -540,7 +541,7 @@ describe('general screen actions: open, look at the slots, click, close', () => 
     s.game.handlers['screen.open'] = () => late.shift()!
     s.game.handlers['screen.look'] = () => late.shift() ?? { open: true, screen: 'Chisel', slotCount: 0, slots: [] }
     const calls = s.game.calls.length
-    assert.match((await s.run('open_screen', { item: { id: 'chisel:chisel' } })).content, /^Screen "Chisel" is open \(1 slots in all\)\.\nIts slots \(1\):\n- slot 0: 64× /)
+    assert.match((await s.run('open_screen', { item: 'chisel:chisel' })).content, /^Screen "Chisel" is open \(1 slots in all\)\.\nIts slots \(1\):\n- slot 0: 64× /)
     assert.deepEqual(s.game.calls.slice(calls).map((c) => c.method), ['screen.open', 'screen.look', 'screen.look'])
     // It never appeared: says truthfully how long it waited, so that it doesn't look once more for nothing
     vi.useFakeTimers({ toFake: ['setTimeout'] }).setTimerTickMode('nextTimerAsync')
@@ -550,8 +551,8 @@ describe('general screen actions: open, look at the slots, click, close', () => 
     assert.equal((await s.run('open_screen', { at: { x: 1, y: 64, z: 1 } })).content, 'No screen opened: after asking for it, it was looked for 8 more times over 1.6 s and none appeared. That block (or item) opens no screen this way.')
     assert.equal((await s.run('open_screen')).content, 'No screen is open right now.')
     s.game.handlers['screen.open'] = () => ({ open: true, screen: 'ContextualItem', slotCount: 0, slots: [] })
-    assert.match((await s.run('open_screen', { at: { x: 1, y: 64, z: 1 }, item: { id: 'Backpack:backpack' } })).content, /^Screen "ContextualItem" is open/)
-    assert.deepEqual(s.game.callsOf('screen.open').at(-1), { bot: 'Alu', x: 1, y: 64, z: 1, item: { id: 'Backpack:backpack' } })
+    assert.match((await s.run('open_screen', { at: { x: 1, y: 64, z: 1 }, item: 'Backpack:backpack' })).content, /^Screen "ContextualItem" is open/)
+    assert.deepEqual(s.game.callsOf('screen.open').at(-1), { bot: 'Alu', x: 1, y: 64, z: 1, item: { id: 'Backpack:backpack', meta: 0 } })
     assert.equal(s.game.callsOf('screen.open').length, 5)
     // Routines can call these three (when the same clicks have to be repeated many times); run_program, which only
     // computes without acting, can't
@@ -611,10 +612,10 @@ describe('ME terminal (Applied Energistics): treated as a container holding the 
       items: [{ id: 'minecraft:coal', meta: 0, total: 70000, places: [{ x: Number(p.x ?? 10), y: 64, z: Number(p.z ?? -4), container: 'ME Terminal', kind: 'me_terminal', side: 'south', network: NET, count: 70000 }] }],
       containersLookedInto: 1,
     })
-    const near = await s.run('find_in_containers', { items: [{ id: 'minecraft:coal', meta: 0 }], radius: 32 })
+    const near = await s.run('find_in_containers', { items: ['minecraft:coal/0'], radius: 32 })
     assert.match(near.content, /\n- minecraft:coal[^\n]*: 70000 in total\n/)
     assert.match(near.content, /ME Terminal \[ME network, through this terminal\]: 70000/)
-    const wide = await s.run('find_in_containers', { items: [{ id: 'minecraft:coal', meta: 0 }], radius: 100 })
+    const wide = await s.run('find_in_containers', { items: ['minecraft:coal/0'], radius: 100 })
     assert.ok(s.game.callsOf('world.stock').length > 2, 'split into blocks')
     assert.match(wide.content, /: 70000 in total/)
     assert.equal((wide.data as { items: { total: number; places: unknown[] }[] }).items[0]!.total, 70000)
@@ -659,7 +660,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
       containersLookedInto: 1,
       items: [{ ...STEEL, total: 30, places: [{ x: Number(p.x), y: 64, z: Number(p.z), container: 'Ender Chest', shared: 'ender:global/1911', count: 30 }] }],
     })
-    const res = await s.run('find_in_containers', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 128 })
+    const res = await s.run('find_in_containers', { items: [`${STEEL.id}/${STEEL.meta}`], radius: 128 })
     assert.ok(s.game.callsOf('world.stock').length > 1)
     assert.equal((res.data as StockResult).items![0]!.total, 30)
     assert.equal((res.data as StockResult).items![0]!.places!.length, 1)
@@ -667,7 +668,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
 
   it('When find_in_containers looks in blocks, every block tells the body the whole area they cover together: a container a storage bus faces counts only once in other blocks too', async ({ s }) => {
     s.game.handlers['world.stock'] = () => ({ containersLookedInto: 0, items: [{ ...STEEL, total: 0, places: [] }] })
-    await s.run('find_in_containers', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 128, at: { x: 0, y: 64, z: 0 } })
+    await s.run('find_in_containers', { items: [`${STEEL.id}/${STEEL.meta}`], radius: 128, at: { x: 0, y: 64, z: 0 } })
     const calls = s.game.callsOf('world.stock') as { x: number; y: number; z: number; radius: number; areas?: { x1: number; y1: number; z1: number; x2: number; y2: number; z2: number }[] }[]
     assert.ok(calls.length > 1)
     const area = calls[0]!.areas
@@ -733,7 +734,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
           ? { containersLookedInto: 1, items: [{ ...STEEL, total: 100, places: [ender(40)] }] }
           : { containersLookedInto: 0, items: [{ ...STEEL, total: 0, places: [] }] }
     }
-    const res = await s.run('find_in_containers', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 128, at: { x: 0, y: 64, z: 0 } })
+    const res = await s.run('find_in_containers', { items: [`${STEEL.id}/${STEEL.meta}`], radius: 128, at: { x: 0, y: 64, z: 0 } })
     const item = (res.data as StockResult).items![0]!
     assert.equal(item.total, 130)
     assert.deepEqual(item.places!.map((p) => p.count).sort((a, b) => a - b), [30, 100])
@@ -741,7 +742,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
 
   it("find_in_containers: a network read through an interface: it says through which network's terminal it was read", async ({ s }) => {
     s.game.handlers['world.stock'] = () => ({ containersLookedInto: 1, items: [{ ...STEEL, total: 100, places: [{ x: 5, y: 64, z: 0, container: 'ME Terminal', kind: 'me_terminal', network: 'B', through: 'A', count: 100 }] }] })
-    await ok(s.run('find_in_containers', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 16 }), /\(5,64,0\) ME Terminal \[ME network B, through this terminal\]: 100/)
+    await ok(s.run('find_in_containers', { items: [`${STEEL.id}/${STEEL.meta}`], radius: 16 }), /\(5,64,0\) ME Terminal \[ME network B, through this terminal\]: 100/)
   })
 
   it('list_stock: whichever one of a shared inventory has a hopper attached, the whole of it counts as automated, no matter which is listed first', async ({ s }) => {
@@ -850,4 +851,76 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     await ok(s.run('list_containers'), /opens the drawers of the controller at \(5,64,0\)/, without(/manages \? drawer/))
   })
 
+})
+
+describe('limit: how many entries a page of a list holds', () => {
+  const things = (n: number) => Array.from({ length: n }, (_, k) => ({ id: 'demo:thing', meta: k, name: `Thing ${k}`, count: n - k }))
+
+  it('list_stock: 40 items a page without it; with limit 15 a page holds 15, page 2 starts at item 16, and the pages are counted by 15', async ({ s }) => {
+    s.game.handlers['world.containers'] = paged([chest(1, things(50))])
+    const usual = (await s.run('list_stock')).content.split('\n')
+    assert.match(usual[0]!, /Items 1–40 of 50 \(page 1 of 2\), most first:$/)
+    assert.equal(usual.length, 41)
+    const first = (await s.run('list_stock', { limit: 15 })).content.split('\n')
+    assert.match(first[0]!, /Items 1–15 of 50 \(page 1 of 4\), most first:$/)
+    assert.deepEqual([first.length, first[1], first.at(-1)], [16, '- 50× Thing 0 [demo:thing]: (1,64,0) 50', '- 36× Thing 14 [demo:thing/14]: (1,64,0) 36'])
+    const second = (await s.run('list_stock', { limit: 15, page: 2 })).content.split('\n')
+    assert.match(second[0]!, /Items 16–30 of 50 \(page 2 of 4\), most first:$/)
+    assert.equal(second[1], '- 35× Thing 15 [demo:thing/15]: (1,64,0) 35')
+    assert.match((await s.run('list_stock', { limit: 15, page: 4 })).content, /Items 46–50 of 50 \(page 4 of 4\), most first:\n/)
+    assert.equal(await fails(s.run('list_stock', { limit: 15, page: 5 })), 'There is no page 5: 50 item(s), 4 page(s).')
+    assert.equal(await fails(s.run('list_stock', { limit: 201 })), 'Invalid arguments for list_stock: limit must be <= 200')
+    // The data a program gets is the whole table on every page
+    assert.equal(((await s.run('list_stock', { limit: 15 })).data as { items: unknown[] }).items.length, 50)
+  })
+
+  it('list_stock: "query" is the text filter; a word under "contains" or "name" filters nothing', async ({ s }) => {
+    s.game.handlers['world.containers'] = paged([chest(1, things(50))])
+    assert.match((await s.run('list_stock', { query: 'thing 7' })).content, /1 item\(s\) containing "thing 7", most first:\n- 43× Thing 7 \[demo:thing\/7\]: \(1,64,0\) 43$/)
+    for (const other of [{ contains: 'thing 7' }, { name: 'thing 7' }]) assert.match((await s.run('list_stock', other)).content, /Items 1–40 of 50 \(page 1 of 2\), most first:\n/)
+  })
+
+  it('list_drawers: 60 slots a page without it; with limit 25 the body is asked for 25 from where the page starts, and the pages are counted by 25', async ({ s }) => {
+    const slots = Array.from({ length: 130 }, (_, n) => ({ x: n, y: 64, z: 0, slot: 0, ...COAL, count: n + 1, room: 10 }))
+    s.game.handlers['world.drawers'] = (p) => ({ controller: { x: 9, y: 64, z: 0 }, drawers: 130, slotsTotal: 130, slotsUsed: 130, slots: slots.slice(Number(p.offset), Number(p.offset) + Number(p.limit)), total: slots.length, offset: Number(p.offset) })
+    const at = { x: 9, y: 64, z: 0 }
+    const usual = (await s.run('list_drawers', at)).content.split('\n')
+    assert.deepEqual(s.game.callsOf('world.drawers').at(-1), { bot: 'Alu', ...at, offset: 0, limit: 60 })
+    assert.match(usual[0]!, /These are slots 1–60 of 130 \(page 1 of 3\)\.$/)
+    assert.equal(usual.length, 61)
+    const second = (await s.run('list_drawers', { ...at, limit: 25, page: 2 })).content.split('\n')
+    assert.deepEqual(s.game.callsOf('world.drawers').at(-1), { bot: 'Alu', ...at, offset: 25, limit: 25 })
+    assert.match(second[0]!, /These are slots 26–50 of 130 \(page 2 of 6\)\.$/)
+    assert.deepEqual([second.length, second[1]], [26, '- (25,64,0) slot 0: 26× Coal [minecraft:coal], room for 10 more'])
+    assert.equal(await fails(s.run('list_drawers', { ...at, limit: 25, page: 7 })), 'There is no page 7: 130 slots, 6 page(s).')
+    assert.equal(await fails(s.run('list_drawers', { ...at, limit: 201 })), 'Invalid arguments for list_drawers: limit must be <= 200')
+  })
+
+  it('list_containers: 20 containers a page without it; with limit 8 a page holds 8, page 2 starts at the ninth, and the pages are counted by 8', async ({ s }) => {
+    // 30 chests in a row from where it stands, nearest first
+    s.game.handlers['world.containers'] = body(Array.from({ length: 30 }, (_, n) => ({ ...chest(0, [{ ...COAL, count: n + 1 }]), x: 10 + n, y: 64, z: -4 })))
+    const usual = (await s.run('list_containers', { radius: 32 })).content.split('\n')
+    assert.equal(usual[0], 'Within 32 blocks of you: containers 1–20 of 30 (page 1 of 2), nearest first.')
+    assert.equal(usual.length, 21)
+    const second = (await s.run('list_containers', { radius: 32, limit: 8, page: 2 })).content.split('\n')
+    assert.deepEqual(s.game.callsOf('world.containers').at(-1), { bot: 'Alu', radius: 32, offset: 8, limit: 8, kinds: 2000 })
+    assert.equal(second[0], 'Within 32 blocks of you: containers 9–16 of 30 (page 2 of 4), nearest first.')
+    assert.deepEqual([second.length, second[1]], [9, '- (18,64,-4) Chest [minecraft:chest] 1/27 slots used: 9× minecraft:coal "Coal"'])
+    assert.equal(await fails(s.run('list_containers', { radius: 32, limit: 8, page: 5 })), 'There is no page 5: 30 container(s) within 32 blocks, 4 page(s).')
+    assert.equal(await fails(s.run('list_containers', { radius: 32, limit: 101 })), 'Invalid arguments for list_containers: limit must be <= 100')
+  })
+
+  it('list_containers with radius 0: 60 kinds a page without it; with limit 25 the body is asked for 25 kinds from where the page starts, and the pages of kinds are counted by 25', async ({ s }) => {
+    const BIG = { x: 12, y: 64, z: -4 }
+    s.game.handlers['world.containers'] = body([{ ...BIG, id: 'IronChest:BlockIronChest', name: 'Compressed Chest', slots: 243, usedSlots: 102, items: things(102) }])
+    const usual = await s.run('list_containers', { at: BIG, radius: 0 })
+    assert.deepEqual(s.game.callsOf('world.containers').at(-1), { ...BIG, dim: 0, radius: 0, offset: 0, limit: 20, kinds: 60 })
+    assert.match(usual.content, /\nKinds 1 on, 60 a page: "page" 2 goes on/)
+    const second = await s.run('list_containers', { at: BIG, radius: 0, limit: 25, page: 2 })
+    assert.deepEqual(s.game.callsOf('world.containers').at(-1), { ...BIG, dim: 0, radius: 0, offset: 0, limit: 20, kinds: 25, kindsOffset: 25 })
+    assert.match(second.content, /slots used: 77× demo:thing\/25 "Thing 25", /)
+    assert.match(second.content, /\nKinds 26 on, 25 a page: "page" 3 goes on/)
+    assert.equal(((second.data as { containers: { items: unknown[] }[] }).containers[0]!.items).length, 25)
+    assert.equal(await fails(s.run('list_containers', { at: BIG, radius: 0, limit: 25, page: 6 })), 'There is no page 6 of its kinds: 102 kind(s), 5 page(s).')
+  })
 })
