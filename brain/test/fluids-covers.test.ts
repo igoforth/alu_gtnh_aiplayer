@@ -566,7 +566,7 @@ describe('ordering by query: order_items, list_offers', () => {
 
   it('order_items by a name nothing has, or by a recipe number: it is refused and no task starts', async ({ h }) => {
     await refused(h, 'no such thing', /^Nothing is named "no such thing"\./)
-    await refused(h, '#1', '"#1" is a recipe number; "query" here is a thing: an item id (id/meta), a name, or a fluid.')
+    await refused(h, '#1', '"#1" is a number, not a thing: "query" takes an item id (id/meta), a Chinese or English name, or a fluid\'s internal name.')
   })
 
   it('list_offers: "query" reaches the body as its match; "limit" is the page size and "page" counts in pages of that size, 40 by default', async ({ h }) => {

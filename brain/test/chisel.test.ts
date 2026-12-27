@@ -110,7 +110,7 @@ describe('chisel groups', () => {
     const brick = (await modelCalls(h, 'find_recipes', { query: 'chisel:cobblestone/2' })).content.split('\n')
     assert.deepEqual(brick.slice(1, 4), [
       `Chisel — Cracked Cobblestone Bricks [chisel:cobblestone/2] is one of the 3 blocks of chisel group "cobblestone": a chisel turns any block of the group into any other block of the same group (${COST}).`,
-      '   It can be chiselled from any of the other 2: chisel:cobblestone/1 "Cobblestone Bricks"; minecraft:cobblestone/0 "Cobblestone".',
+      '   It can be chiselled from any of the other 2: chisel:cobblestone/1 "Cobblestone Bricks"; minecraft:cobblestone "Cobblestone".',
       '   The group also takes anything under the ore name cobblestone: such a block can be chiselled into Cracked Cobblestone Bricks [chisel:cobblestone/2] too.',
     ])
     // When finding items: things in a group are marked with the group they are in
@@ -131,7 +131,7 @@ describe('chisel groups', () => {
     assert.deepEqual(stone.data.chisel, [{ group: 'cobblestone', ore: 'cobblestone', member: true, variants: [{ id: 'chisel:cobblestone/1', name: 'Cobblestone Bricks' }, { id: 'chisel:cobblestone/2', name: 'Cracked Cobblestone Bricks' }, { id: 'minecraft:cobblestone', name: 'Cobblestone' }] }])
     // Mossy cobblestone isn't in the group; it only has the ore dictionary name cobblestone
     const mossy = await program(h, `const r = await tool('find_recipes', { query: 'demo:mossy', uses: true }); return { text: r.text.split('\\n'), member: r.data.chisel.map((g) => [g.group, g.member, g.variants.length]) }`)
-    assert.equal(mossy.text[4], `- Chisel — Mossy Cobble [demo:mossy] carries the ore name cobblestone, which chisel group "cobblestone" (3 blocks) takes: a chisel turns it into any block of that group (${COST}): chisel:cobblestone/1–2 "Cobblestone Bricks", "Cracked Cobblestone Bricks"; minecraft:cobblestone/0 "Cobblestone".`)
+    assert.equal(mossy.text[4], `- Chisel — Mossy Cobble [demo:mossy] carries the ore name cobblestone, which chisel group "cobblestone" (3 blocks) takes: a chisel turns it into any block of that group (${COST}): chisel:cobblestone/1–2 "Cobblestone Bricks", "Cracked Cobblestone Bricks"; minecraft:cobblestone "Cobblestone".`)
     assert.deepEqual(mossy.member, [['cobblestone', false, 3]])
     // One that no recipe uses: the chisel is all there is
     const only = await program(h, `const r = await tool('find_recipes', { query: 'chisel:nucrete/2', uses: true }); return r.text.split('\\n').slice(0, 2)`)

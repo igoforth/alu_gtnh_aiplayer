@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { describe, it as base } from 'vitest'
 import { MethodStore } from '../src/store/methods.ts'
 import { WatcherStore } from '../src/store/watchers.ts'
-import { useLocalNames, withWrittenIds } from '../src/tools/format.ts'
+import { taskFiltersWritten, useLocalNames, withWrittenIds } from '../src/tools/format.ts'
 import { ALL_TOOLS, programTools, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/index.ts'
 import { itemFilter, itemFilters, itemKind, writtenId } from '../src/tools/query.ts'
@@ -30,8 +30,14 @@ const needsMeta = (where: string, id: string, metas: string, count: number): str
   `${where}: "${id}" needs its meta: that id has ${count} item(s), under meta ${metas}. Write "${id}/<meta>" (find_item gives the meta), or "${id}/*" where any of them will do.`
 const GT_METAS = '2305, 2364, 2365, 2535, 2804, 11305, …'
 const INGOT_METAS = '0, 1, 2, 3, 4, 5, …'
-const TWO_DARK = '2 things are named "玄钢锭": Dark Steel [EnderIO:itemAlloy/6]; Dark Steel Ingot [gregtech:gt.metaitem.01/11364]. Ask again with one of them as "query": the id/meta, or a fluid\'s internal name, from the brackets.'
-const nothingNamed = (text: string): string => `Nothing is named "${text}". "query" takes an item id (id/meta), a Chinese or English name, a fluid's internal name, or a recipe # number; find_item searches by words and tooltip.`
+// A refusal names the parameter the text was written in and the forms that tool reads there
+const THING = 'an item id (id/meta), a Chinese or English name, or a fluid\'s internal name'
+const STOCK = 'an item id (id/meta), an ore-dictionary name, or an item\'s Chinese or English name'
+const FLUID = 'a fluid\'s name or its internal name'
+const twoDark = (where = 'query', fluids = true): string =>
+  `2 things are named "玄钢锭": Dark Steel [EnderIO:itemAlloy/6]; Dark Steel Ingot [gregtech:gt.metaitem.01/11364]. Ask again with one of them as "${where}": the id/meta${fluids ? ', or a fluid\'s internal name' : ''}, from the brackets.`
+const TWO_DARK = twoDark()
+const nothingNamed = (text: string, where = 'query', forms = THING): string => `Nothing is named "${text}". "${where}" takes ${forms}; find_item searches by words and tooltip.`
 
 /**
  * The fake base with the plan fixture's tables: a compressed chest and a chest next to it, a few things carried.
@@ -258,8 +264,8 @@ describe('one "query" for the tools that look a thing up', () => {
     await s.refused('total_materials', { query: '玄钢锭' }, TWO_DARK)
     await s.refused('total_materials', { query: 'unobtainium' }, nothingNamed('unobtainium'))
     await s.refused('total_materials', { query: GT }, 'No item gregtech:gt.metaitem.01/0 is known. Get the exact id and meta with find_item (many GregTech items share one id and differ only in meta).')
-    await s.refused('total_materials', { query: ' ' }, 'Give "query": an item id (id/meta), a name, or a fluid.')
-    await s.refused('total_materials', { query: '#3' }, '"#3" is a recipe number; "query" here is a thing: an item id (id/meta), a name, or a fluid.')
+    await s.refused('total_materials', { query: ' ' }, `Give "query": ${THING}.`)
+    await s.refused('total_materials', { query: '#3' }, `"#3" is a number, not a thing: "query" takes ${THING}.`)
   })
 
   it('find_in_containers: each entry is an item id with its meta, an id alone for meta 0 or with a star for any meta, an ore-dictionary name, or an item\'s name; the body is asked for {id, meta}, {id} or {ore}', async ({ s }) => {
@@ -278,8 +284,9 @@ describe('one "query" for the tools that look a thing up', () => {
   })
 
   it('find_in_containers: a name that fits several things is answered with the list of them; a name of nothing, a fluid, and an id alone that has other metas each say so; nothing is asked of the body', async ({ s }) => {
-    await s.refused('find_in_containers', { items: [STEEL, '玄钢锭'] }, TWO_DARK)
-    await s.refused('find_in_containers', { items: ['unobtainium thing'] }, nothingNamed('unobtainium thing'))
+    await s.refused('find_in_containers', { items: [STEEL, '玄钢锭'] }, twoDark('items[1]', false))
+    await s.refused('find_in_containers', { items: ['unobtainium thing'] }, nothingNamed('unobtainium thing', 'items[0]', STOCK))
+    await s.refused('find_in_containers', { items: [STEEL, '12'] }, `"12" is a number, not a thing: "items[1]" takes ${STOCK}.`)
     await s.refused('find_in_containers', { items: ['熔融钢'] }, 'items[0]: 熔融钢 [fluid molten.steel] is a fluid, and containers are searched for items.')
     await s.refused('find_in_containers', { items: [STEEL, GT] }, needsMeta('items[1]', GT, GT_METAS, 16))
   })
@@ -288,7 +295,7 @@ describe('one "query" for the tools that look a thing up', () => {
     const s = setup({ tables: 'none' })
     await ok(s.run('find_in_containers', { items: [GT, STEEL, `${GT}/*`, 'plateSteel'], radius: 32 }))
     assert.deepEqual(s.game.callsOf('world.stock').at(-1)!.items, [{ id: GT, meta: 0 }, { id: GT, meta: 11305 }, { id: GT }, { ore: 'plateSteel' }])
-    await s.refused('find_in_containers', { items: ['Steel Ingot'] }, 'Without the local item table a thing is asked by its id: "query" as "mod:name/meta", not "Steel Ingot".')
+    await s.refused('find_in_containers', { items: ['Steel Ingot'] }, 'Without the local item table a thing is asked by its id: "items[0]" as "mod:name/meta", not "Steel Ingot".')
   })
 
   it('set_base_method: the particular thing is one query, an item id, an id alone for meta 0, a name, or a fluid; a name of several things or of nothing records nothing', async ({ s }) => {
@@ -323,8 +330,8 @@ describe('one "query" for the tools that look a thing up', () => {
 
   it('watch, item_count: a name that fits several things is answered with the list of them; a name of nothing, a fluid, an id alone that has other metas and no query at all each say so; no watcher is added', async ({ s }) => {
     const add = (query?: string) => ({ action: 'add', note: 'enough', trigger: { kind: 'item_count', at: CHEST, op: 'gte', count: 10, ...(query !== undefined ? { query } : {}) } })
-    await s.refused('watch', add('玄钢锭'), TWO_DARK)
-    await s.refused('watch', add('nothing at all'), nothingNamed('nothing at all'))
+    await s.refused('watch', add('玄钢锭'), twoDark('trigger.query', false))
+    await s.refused('watch', add('nothing at all'), nothingNamed('nothing at all', 'trigger.query', STOCK))
     await s.refused('watch', add('熔融钢'), 'trigger.query: 熔融钢 [fluid molten.steel] is a fluid, and containers are searched for items.')
     await s.refused('watch', add(GT), needsMeta('trigger.query', GT, GT_METAS, 16))
     await s.refused('watch', add(), 'trigger.query (an item id, an ore-dictionary name or an item\'s name) is required for kind "item_count".')
@@ -337,8 +344,8 @@ describe('one "query" for the tools that look a thing up', () => {
     await ok(s.run('watch', add('b', '熔融钢')), 'fluid_level (12,64,-4) molten.steel >= 500mB')
     await ok(s.run('watch', add('c')), 'fluid_level (12,64,-4) any >= 500mB')
     assert.deepEqual(s.watchers.list().map((w) => (w.trigger as { fluid?: string }).fluid), ['molten.steel', 'molten.steel', undefined])
-    await s.refused('watch', add('d', 'Steel Ingot'), 'Steel Ingot [gregtech:gt.metaitem.01/11305] is an item, and a fluid is asked for here: give its name, or its internal name (find_item shows it in brackets).')
-    await s.refused('watch', add('e', 'nothing at all'), nothingNamed('nothing at all'))
+    await s.refused('watch', add('d', 'Steel Ingot'), '"trigger.query": Steel Ingot [gregtech:gt.metaitem.01/11305] is an item, and a fluid is asked for here: give its name, or its internal name (find_item shows it in brackets).')
+    await s.refused('watch', add('e', 'nothing at all'), nothingNamed('nothing at all', 'trigger.query', FLUID))
     assert.equal(s.watchers.list().length, 3)
   })
 
@@ -472,5 +479,43 @@ describe('an item taken from a result goes into a tool as it is', () => {
     assert.deepEqual([s.task().inputs, s.task().expect], [[{ id: GT, meta: 11305, count: 1 }], [{ id: GT, meta: 17305, count: 1 }]])
     await ok(s.run('withdraw_items', { container: CHEST, items: [recipe!.in[0]] }))
     assert.deepEqual(s.task().items, [{ id: GT, meta: 11305, count: 1 }])
+  })
+})
+
+describe('an item filter that names no meta, where the body echoes it', () => {
+  it('a task\'s params, what a chest was short of, what did not go into a machine and the kind that ran out are written "mod:name/*" in data; an item with its meta, and a block at a position, stay as they are', () => {
+    const task = taskFiltersWritten({
+      id: 't1',
+      params: { type: 'withdraw', container: CHEST, items: [{ id: 'demo:ingot', count: 4 }, { id: GT, meta: 11305, count: 1 }], item: { id: 'minecraft:stick' } },
+      result: { moved: 3, missing: [{ id: 'demo:ingot', count: 1 }], notPut: [{ id: 'demo:ingot', name: 'Ingot', count: 2, carried: 0 }], collected: [{ id: 'minecraft:stick', count: 2 }], block: { id: 'minecraft:chest', x: 1, y: 2, z: 3 } },
+      error: { code: 'no_material', message: 'ran out', detail: { item: { id: 'demo:ingot' }, missing: 3 } },
+    })
+    const data = withWrittenIds(task) as { params: { items: unknown[]; item: unknown }; result: Record<string, unknown>; error: { detail: Record<string, unknown> } }
+    assert.deepEqual(data.params.items, [{ id: 'demo:ingot/*', count: 4 }, { id: STEEL, count: 1 }])
+    assert.equal(data.params.item, 'minecraft:stick/*')
+    assert.deepEqual(data.result.missing, [{ id: 'demo:ingot/*', count: 1 }])
+    assert.deepEqual(data.result.notPut, [{ id: 'demo:ingot/*', name: 'Ingot', count: 2, carried: 0 }])
+    // What was really taken is an item, not a filter: listed without a meta it is meta 0, as the body means it
+    assert.deepEqual(data.result.collected, [{ id: 'minecraft:stick', count: 2 }])
+    assert.deepEqual(data.result.block, { id: 'minecraft:chest', x: 1, y: 2, z: 3 })
+    assert.deepEqual(data.error.detail, { item: 'demo:ingot/*', missing: 3 })
+  })
+
+  it('get_status: the running task and the queue say an any-meta filter as "mod:name/*" in data, which withdraw_items takes back as it is', async ({ s }) => {
+    const status = s.game.handlers['bot.status']!
+    const params = { type: 'withdraw', container: CHEST, items: [{ id: 'demo:ingot', count: 4 }] }
+    s.game.handlers['bot.status'] = (p) => ({ ...(status(p) as object), task: { id: 't1', type: 'withdraw', state: 'running', params }, queue: [{ id: 't2', type: 'withdraw', state: 'queued', params }] })
+    const data = (await s.run('get_status')).data as { task: { params: { items: { id: string; count: number }[] } }; queue: { params: { items: unknown[] } }[] }
+    assert.deepEqual([data.task.params.items, data.queue[0]!.params.items], [[{ id: 'demo:ingot/*', count: 4 }], [{ id: 'demo:ingot/*', count: 4 }]])
+    await ok(s.run('withdraw_items', { container: CHEST, items: data.task.params.items }))
+    assert.deepEqual(s.task().items, [{ id: 'demo:ingot', count: 4 }])
+  })
+
+  it('list_entities writes a dropped item the one way in its lines, as its data does', async ({ s }) => {
+    const drop = { uuid: 'u-1', dim: 0, type: 'item', pos: { x: 1.5, y: 64, z: 2.5 }, item: { id: GT, meta: 11305, count: 3, name: 'Steel Ingot' } }
+    s.game.handlers['world.entities'] = () => ({ entities: [drop], total: 1, offset: 0, more: 0 })
+    const res = await s.run('list_entities', { radius: 8 })
+    assert.equal(res.content.split('\n')[1], `{"uuid":"u-1","dim":0,"type":"item","pos":{"x":1.5,"y":64,"z":2.5},"item":{"id":"${STEEL}","count":3,"name":"Steel Ingot"}}`)
+    assert.deepEqual((res.data as { entities: { item: unknown }[] }).entities[0]!.item, { id: STEEL, count: 3, name: 'Steel Ingot' })
   })
 })

@@ -8,7 +8,8 @@
 // whenever the id has items under other metas, and nothing looked up by name.
 
 import type { FluidInfo, ItemTable, PackData } from '../packdata/index.ts'
-import { namer, resolveAsked } from './recipe-book.ts'
+import { formsOf, namer, resolveAsked } from './recipe-book.ts'
+import type { AskedAs } from './recipe-book.ts'
 import { anyMetaKey, itemKey } from './format.ts'
 import { fail } from './types.ts'
 import type { ToolResult } from './types.ts'
@@ -93,19 +94,19 @@ export type Thing = { kind: 'item'; id: string; meta: number; label: string } | 
  * The one item or fluid a query names: an id (with /meta, or alone for meta 0), a name, or a fluid's internal name.
  * A name that fits several things, or nothing, is a refusal that lists what there is.
  */
-export function thingAsked(packdata: PackData | undefined, query: string): Thing | ToolResult {
+export function thingAsked(packdata: PackData | undefined, query: string, as: AskedAs = { where: 'query', fluids: true }): Thing | ToolResult {
   const text = query.trim()
-  if (text.length === 0) return fail('Give "query": an item id (id/meta), a name, or a fluid.')
+  if (text.length === 0) return fail(`Give "${as.where}": ${formsOf(as)}.`)
   if (!packdata?.recipes) {
     // No local tables: only an id can be told apart
     const written = writtenId(text)
-    if (!written || written.any) return fail(`Without the local item table a thing is asked by its id: "query" as "mod:name/meta", not "${text}".`)
+    if (!written || written.any) return fail(`Without the local item table a thing is asked by its id: "${as.where}" as "mod:name/meta", not "${text}".`)
     const meta = written.meta ?? 0
     return { kind: 'item', id: written.id, meta, label: `${written.id}/${meta}` }
   }
-  const named = resolveAsked(packdata, packdata.recipes, text, namer(packdata.items, packdata.fluids))
+  const named = resolveAsked(packdata, packdata.recipes, text, namer(packdata.items, packdata.fluids), { ...as, recipes: false })
   if ('content' in named) return named
-  if (named.kind === 'recipe') return fail(`"${text}" is a recipe number; "query" here is a thing: an item id (id/meta), a name, or a fluid.`)
+  if (named.kind === 'recipe') return fail(`"${as.where}" takes ${formsOf(as)}.`)
   return named.kind === 'item' ? { kind: 'item', id: named.id, meta: named.meta, label: named.label } : { kind: 'fluid', fluid: named.fluid, label: named.label }
 }
 
@@ -119,15 +120,18 @@ export type Stocked = { id: string; meta?: number } | { ore: string }
  */
 export function stockAsked(packdata: PackData | undefined, query: unknown, where: string): Stocked | ToolResult {
   const text = typeof query === 'string' ? query.trim() : ''
-  if (text.length === 0) return fail(`${where} is an item id (id/meta), an ore-dictionary name, or an item's name.`)
+  const as: AskedAs = { where, ores: true }
+  if (text.length === 0) return fail(`Give "${where}": ${formsOf(as)}.`)
   const items = packdata?.items
   if (writtenId(text)) {
     const filter = itemFilter(items, text, where)
     return 'error' in filter ? fail(filter.error) : filter
   }
   if (items ? items.withOre(text).length > 0 : /^[A-Za-z][A-Za-z0-9_.]*$/.test(text)) return { ore: text }
-  const thing = thingAsked(packdata, text)
-  if ('content' in thing) return thing
+  const asItem = thingAsked(packdata, text, as)
+  // What names no item may name a fluid: said for what it is
+  const thing = 'content' in asItem ? thingAsked(packdata, text, { ...as, fluids: true }) : asItem
+  if ('content' in thing) return asItem as ToolResult
   if (thing.kind === 'fluid') return fail(`${where}: ${thing.label} is a fluid, and containers are searched for items.`)
   return { id: thing.id, meta: thing.meta }
 }
@@ -136,10 +140,12 @@ export function stockAsked(packdata: PackData | undefined, query: unknown, where
  * The fluid a query names, as its internal name. Without the local tables the text is taken as the internal name
  * itself, which is how the body knows a fluid.
  */
-export function fluidAsked(packdata: PackData | undefined, query: string): string | ToolResult {
+export function fluidAsked(packdata: PackData | undefined, query: string, where = 'query'): string | ToolResult {
   const text = query.trim()
-  if (!packdata?.recipes) return text.length > 0 ? text : fail('Give "query": a fluid, by its internal name.')
-  const thing = thingAsked(packdata, text)
-  if ('content' in thing) return thing
-  return thing.kind === 'fluid' ? thing.fluid.fluid : fail(`${thing.label} is an item, and a fluid is asked for here: give its name, or its internal name (find_item shows it in brackets).`)
+  if (!packdata?.recipes) return text.length > 0 ? text : fail(`Give "${where}": a fluid, by its internal name.`)
+  const asFluid = thingAsked(packdata, text, { where, items: false, fluids: true })
+  // What names no fluid may name an item: said for what it is
+  const thing = 'content' in asFluid ? thingAsked(packdata, text, { where, fluids: true }) : asFluid
+  if ('content' in thing) return asFluid as ToolResult
+  return thing.kind === 'fluid' ? thing.fluid.fluid : fail(`"${where}": ${thing.label} is an item, and a fluid is asked for here: give its name, or its internal name (find_item shows it in brackets).`)
 }

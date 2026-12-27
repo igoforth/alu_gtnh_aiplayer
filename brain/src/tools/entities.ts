@@ -1,3 +1,4 @@
+import { withWrittenIds } from './format.ts'
 import { bool, int, must, obj, str } from './schema.ts'
 import type { Tool } from './types.ts'
 import { fail } from './types.ts'
@@ -27,7 +28,7 @@ export const listEntities: Tool = {
     if (i.entity) {
       if (i.radius !== undefined || i.at !== undefined || i.page !== undefined || i.limit !== undefined) return fail('Use entity for one target, or radius/at/page/limit for a list, not both.')
       const data = await ctx.bridge.worldEntity({ ...i.entity, detail: i.detail, path: i.path })
-      return { content: JSON.stringify(data), data, keepWhole: true }
+      return { content: JSON.stringify(withWrittenIds(data)), data, keepWhole: true }
     }
     if (i.detail !== undefined || i.path !== undefined) return fail('detail/path needs entity:{uuid,dim} from the list.')
     const from = await lookFrom(ctx, i.at)
@@ -40,7 +41,7 @@ export const listEntities: Tool = {
     const oldBody = entities.some((e) => !e.uuid || e.dim === undefined) || (i.page !== undefined && i.page > 1 && data.offset === undefined)
     const note = oldBody ? ' Body is too old for stable targets/paging; update it before entity actions.' : ''
     return {
-      content: `Entities ${offset + (entities.length ? 1 : 0)}–${offset + entities.length} of ${total}; ${more} more${more ? ` (page ${(i.page ?? 1) + 1} next)` : ''}.${note}\n${entities.map((e) => JSON.stringify(e)).join('\n')}`,
+      content: `Entities ${offset + (entities.length ? 1 : 0)}–${offset + entities.length} of ${total}; ${more} more${more ? ` (page ${(i.page ?? 1) + 1} next)` : ''}.${note}\n${entities.map((e) => JSON.stringify(withWrittenIds(e))).join('\n')}`,
       data,
       keepWhole: true,
     }

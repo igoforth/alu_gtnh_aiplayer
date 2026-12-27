@@ -432,7 +432,7 @@ describe("total_materials: expanding the whole tree by the base methods", () => 
     // Steel ingots smelted from steel dust, and steel dust ground from steel ingots: both are named
     const circle = await s.total({ query: q(P.steelIngot), recipes: [R.smeltSteel, R.grindIngot] })
     assert.deepEqual([circle.ok, circle.text], [false, `These recipes feed each other in a circle (recipe #${R.smeltSteel} ends up needing its own product), so the amounts cannot be added up. Leave out the recipe that turns a product back into its ingredient.`])
-    assert.equal((await s.total({ query: '  ' })).text, 'Give "query": an item id (id/meta), a name, or a fluid.')
+    assert.equal((await s.total({ query: '  ' })).text, 'Give "query": an item id (id/meta), a Chinese or English name, or a fluid\'s internal name.')
     assert.match((await s.total({})).text, /^Invalid arguments for total_materials: query is required/)
     // 2 steel plates: by "plates go by the bending machine", and storage has the 2 steel ingots
     assert.deepEqual((await s.total({ query: q(P.steelPlate), count: 2 })).lines, [

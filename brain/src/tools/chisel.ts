@@ -8,6 +8,7 @@
 import { sum } from 'rambda'
 import { _, N_, t } from '../i18n/agent.ts'
 import type { CarvingBook, CarvingMatch, CarvingVariant } from '../packdata/index.ts'
+import { itemKey } from './format.ts'
 import { parts } from './parts.ts'
 import type { Namer } from './recipe-book.ts'
 
@@ -45,7 +46,8 @@ export function variantLines(variants: readonly CarvingVariant[], nm: Namer, max
     ids.slice(0, max).map(([id, list]) => {
       const names = [...new Set(list.map((v) => nm.own(v.id, v.meta, v.name)))]
       const named = names.length === 1 ? `"${names[0]}"` : `"${names[0]}", "${names[1]}"${names.length > 2 ? ` and ${names.length - 2} more name(s)` : ''}`
-      return `${id}/${metaRanges(list.map((v) => v.meta))} ${named}`
+      // One block of the id is written as any item is; several metas of it as the ranges they cover
+      return `${list.length === 1 ? itemKey(list[0]!) : `${id}/${metaRanges(list.map((v) => v.meta))}`} ${named}`
     }),
     left.length > 0 && `… and ${left.length} more block id(s) with ${sum(left)} block(s)`,
   )
@@ -103,7 +105,7 @@ export function chiselDetail(matches: readonly CarvingMatch[], item: { id: strin
     const g = m.group
     const relation = m.member ? `${label} is one of them` : `${label} is not one of them but carries the ore name ${g.ore}, which the group takes`
     lines.push(`Chisel group "${g.group}": ${g.variants.length} blocks; ${relation}. A chisel turns any block of the group into any other (${CHISEL_COST}).${m.member && g.ore !== undefined ? ` The group also takes anything under the ore name ${g.ore}.` : ''}`)
-    for (const v of g.variants) lines.push(`- ${nm.own(v.id, v.meta, v.name)} [${v.id}/${v.meta}]${isSame(v, item) ? '  ← this one' : ''}`)
+    for (const v of g.variants) lines.push(`- ${nm.own(v.id, v.meta, v.name)} [${itemKey(v)}]${isSame(v, item) ? '  ← this one' : ''}`)
   }
   lines.push(chiselHow())
   return lines.join('\n')

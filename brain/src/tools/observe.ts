@@ -20,6 +20,7 @@ import {
   protectionText,
   signText,
   tanksText,
+  taskFiltersWritten,
 } from './format.ts'
 import { guideNote, itemOfBlock } from './guide.ts'
 import { gameName } from '../packdata/names.ts'
@@ -143,8 +144,9 @@ export const getStatus: Tool = {
   inputSchema: obj({}),
   async run(ctx) {
     const status = await ctx.bridge.botStatus(ctx.botName)
-    // data: the unchanged state for programs (position, every inventory slot, …)
-    return { content: formatStatus(status), data: status }
+    // data: the state for programs (position, every inventory slot, …); the tasks' any-meta filters say so
+    const tasks = { ...(status.task ? { task: taskFiltersWritten(status.task) } : {}), ...(status.queue ? { queue: status.queue.map(taskFiltersWritten) } : {}) }
+    return { content: formatStatus(status), data: { ...status, ...tasks } }
   },
 }
 

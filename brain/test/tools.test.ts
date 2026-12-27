@@ -1513,9 +1513,9 @@ describe('items, recipes, stock, crafting', () => {
   it('find_in_containers: with no container nearby it suggests going to the storage first; each entry is one string, and an empty one, one that is no string, or a name when no item table is loaded starts no search', async ({ s }) => {
     s.game.handlers['world.stock'] = () => ({ items: [{ ore: 'screwSteel', total: 0, places: [] }], containersLookedInto: 0 })
     await ok(s.run('find_in_containers', { items: ['screwSteel'], radius: 48 }), /no container within 48 blocks of you.*Look around where the storage is instead: give "at"/)
-    assert.equal(await fails(s.run('find_in_containers', { items: ['screwSteel', '  '] })), "items[1] is an item id (id/meta), an ore-dictionary name, or an item's name.")
+    assert.equal(await fails(s.run('find_in_containers', { items: ['screwSteel', '  '] })), `Give "items[1]": an item id (id/meta), an ore-dictionary name, or an item's Chinese or English name.`)
     assert.equal(await fails(s.run('find_in_containers', { items: ['screwSteel', { id: 'minecraft:wool' }] })), 'Invalid arguments for find_in_containers: items[1] must be a string')
-    assert.equal(await fails(s.run('find_in_containers', { items: ['screwSteel', 'Steel Screw'] })), 'Without the local item table a thing is asked by its id: "query" as "mod:name/meta", not "Steel Screw".')
+    assert.equal(await fails(s.run('find_in_containers', { items: ['screwSteel', 'Steel Screw'] })), 'Without the local item table a thing is asked by its id: "items[1]" as "mod:name/meta", not "Steel Screw".')
     assert.equal(s.game.callsOf('world.stock').length, 1)
   })
 

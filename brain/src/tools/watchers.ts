@@ -115,7 +115,7 @@ function buildTrigger(raw: NonNullable<WatchInput['trigger']>, now: number, pack
       if (raw.mb === undefined) return 'trigger.mb is required for kind "fluid_level".'
       if (raw.query === undefined) return { kind: 'fluid_level', at: raw.at, op: raw.op, mb: raw.mb }
       {
-        const fluid = fluidAsked(packdata, raw.query)
+        const fluid = fluidAsked(packdata, raw.query, 'trigger.query')
         if (typeof fluid !== 'string') return fluid.content
         return { kind: 'fluid_level', at: raw.at, op: raw.op, mb: raw.mb, fluid }
       }

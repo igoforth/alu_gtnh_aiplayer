@@ -363,6 +363,37 @@ export function withWrittenIds(value: unknown, depth = 0, key = ''): unknown {
   return Object.keys(out).length === 1 ? out.id : out
 }
 
+/**
+ * Lists of a task's result and error detail that echo the item filters the task was given (what a chest was short
+ * of, what did not go in): like the filters in its params, an entry there without a meta stands for any meta.
+ */
+const FILTER_ECHOES = new Set(['missing', 'missingOutputs', 'notPut', 'inputsNotReturned'])
+/** An error's detail also names the one kind that ran out as the filter given ("item"). */
+const ERROR_FILTER_ECHOES = new Set([...FILTER_ECHOES, 'item'])
+
+function anyMetaWritten(value: unknown, any: boolean, echoes: ReadonlySet<string>, depth = 0): unknown {
+  if (depth > 10 || value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) return value.map((v) => anyMetaWritten(v, any, echoes, depth + 1))
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(value)) out[k] = anyMetaWritten(v, any || echoes.has(k), echoes, depth + 1)
+  const thing = value as { id?: unknown; meta?: unknown; x?: unknown }
+  if (any && typeof thing.id === 'string' && thing.id.includes(':') && thing.meta === undefined && typeof thing.x !== 'number' && !WRITTEN_META.test(thing.id)) out.id = anyMetaKey(thing.id)
+  return out
+}
+
+/**
+ * A task as the body tells it, for data: an item filter that names no meta (in its params, and where its result or
+ * error detail echoes them) is written "mod:name/*", any meta of the id. Left bare it would read as meta 0.
+ */
+export function taskFiltersWritten<T extends { params?: unknown; result?: unknown; error?: unknown }>(task: T): T {
+  return {
+    ...task,
+    ...(task.params !== undefined ? { params: anyMetaWritten(task.params, true, FILTER_ECHOES) } : {}),
+    ...(task.result !== undefined ? { result: anyMetaWritten(task.result, false, FILTER_ECHOES) } : {}),
+    ...(task.error !== undefined ? { error: anyMetaWritten(task.error, false, ERROR_FILTER_ECHOES) } : {}),
+  }
+}
+
 /** A tool result's data as programs get it: the game's display names, and items written the one way. */
 export const dataForPrograms = (value: unknown): unknown => withWrittenIds(dataWithLocalNames(value))
 

@@ -1095,20 +1095,55 @@ function fluidChoices(recipes: RecipeBook, fluids: FluidTable, list: readonly Fl
 const CHOICES_SHOWN = 12
 
 /**
+ * The parameter a query was written in and what its tool reads there, so that a refusal names that parameter and
+ * only the forms it takes. where: the parameter as the model wrote it (query, items[2], trigger.query).
+ */
+export interface AskedAs {
+  where: string
+  /** Items are read there (default true). */
+  items?: boolean
+  fluids?: boolean
+  /** A recipe # number is read there. */
+  recipes?: boolean
+  /** An ore-dictionary name is read there (by the caller, before the resolver). */
+  ores?: boolean
+}
+
+/** find_recipes' own "query": every form. */
+const ANY_QUERY: AskedAs = { where: 'query', fluids: true, recipes: true }
+
+/** The forms a parameter takes, as one phrase: "an item id (id/meta), a Chinese or English name, or …". */
+export function formsOf(as: AskedAs): string {
+  const items = as.items !== false
+  const forms = [
+    items && 'an item id (id/meta)',
+    as.ores === true && 'an ore-dictionary name',
+    items && (as.fluids === true ? 'a Chinese or English name' : 'an item\'s Chinese or English name'),
+    as.fluids === true && (items ? 'a fluid\'s internal name' : 'a fluid\'s name or its internal name'),
+    as.recipes === true && 'a recipe # number',
+  ].filter((form): form is string => typeof form === 'string')
+  return forms.length > 1 ? `${forms.slice(0, -1).join(', ')}${forms.length > 2 ? ',' : ''} or ${forms.at(-1)}` : (forms[0] ?? '')
+}
+
+/**
  * Recognizes what a query names, in this order: a recipe number (#123), a fluid's internal name, an item id (with
  * /meta, or alone for meta 0), then a name of an item or fluid.
  * A name is that thing when exactly one item or fluid is called that, or when it is the only match; several are
  * listed to choose from.
  * When an id is NEI's "fluid display" item, the fluid is what is really being asked about.
  */
-export function resolveAsked(packdata: PackData, recipes: RecipeBook, query: string, nm: Namer): Named | ToolResult {
+export function resolveAsked(packdata: PackData, recipes: RecipeBook, query: string, nm: Namer, as: AskedAs = ANY_QUERY): Named | ToolResult {
   const text = query.trim()
-  if (text.length === 0) return fail('Give "query": an item id (id/meta), a name, a fluid, or a recipe # number.')
+  const takes = `"${as.where}" takes ${formsOf(as)}`
+  if (text.length === 0) return fail(`Give "${as.where}": ${formsOf(as)}.`)
   const number = /^#?(\d+)$/.exec(text)
   if (number) {
+    if (as.recipes !== true) return fail(`"${text}" is a number, not a thing: ${takes}.`)
     const recipe = recipes.get(Number(number[1]))
     return recipe ? { kind: 'recipe', recipe } : fail(`There is no recipe #${number[1]}.`)
   }
+  const wantsItems = as.items !== false
+  const wantsFluids = as.fluids === true
   const { fluids, items } = packdata
   const asFluid = (fluid: FluidInfo, note = ''): Asked => ({ kind: 'fluid', fluid, label: fluidLabel(fluid), note })
   const asItem = (item: { id: string; meta: number; info?: PackItemInfo }): Asked => ({ kind: 'item', ...item, label: nm.label(item.id, item.meta), note: '' })
@@ -1123,16 +1158,16 @@ export function resolveAsked(packdata: PackData, recipes: RecipeBook, query: str
     if (fluids && pictured !== undefined && pictured.length > 0) {
       const picture = nm.label(id, meta)
       if (pictured.length === 1) return asFluid(pictured[0]!, ` (${picture} is NEI's picture of this fluid, not an item you can hold: this is about the fluid itself.)`)
-      return fail(`${picture} is NEI's picture of a fluid, not an item you can hold, and ${pictured.length} fluids have that name: ${fluidChoices(recipes, fluids, pictured)}. Ask with the internal name in the brackets as "query".`)
+      return fail(`${picture} is NEI's picture of a fluid, not an item you can hold, and ${pictured.length} fluids have that name: ${fluidChoices(recipes, fluids, pictured)}. ${wantsFluids ? `Ask with the internal name in the brackets as "${as.where}".` : `${takes}.`}`)
     }
     const item = resolveItem(recipes, { id, meta }, nm, packdata.carving)
     return 'content' in item ? item : asItem(item)
   }
   const lower = text.toLowerCase()
-  const liquid = fluids?.search(text) ?? { exact: [], partial: [] }
+  const liquid = (wantsFluids ? fluids?.search(text) : undefined) ?? { exact: [], partial: [] }
   // NEI's picture of a fluid is an item with the fluid's name: the fluid itself is found below, so the picture is
   // not a second thing to choose from
-  const searched = items?.search(text, { limit: CHOICES_SHOWN }) ?? { hits: [], total: 0 }
+  const searched = (wantsItems ? items?.search(text, { limit: CHOICES_SHOWN }) : undefined) ?? { hits: [], total: 0 }
   const hits = searched.hits.filter((i) => !fluids?.ofDisplayItem(i.id, i.meta)?.length)
   const found = { hits, total: searched.total - (searched.hits.length - hits.length) }
   const called = found.hits.filter((i) => i.name.toLowerCase() === lower || (i.en ?? '').toLowerCase() === lower)
@@ -1143,13 +1178,13 @@ export function resolveAsked(packdata: PackData, recipes: RecipeBook, query: str
   const named = called.length + liquid.exact.length > 0
   const [list, flows, total] = named ? [called, liquid.exact, called.length + liquid.exact.length] : [found.hits, liquid.partial, found.total + liquid.partial.length]
   if (total === 0) {
-    const near = [...(items?.closest(text) ?? []).map((i) => nm.label(i.id, i.meta)), ...(fluids?.closest(text) ?? []).map(fluidLabel)]
-    return fail(`Nothing is named "${text}".${near.length > 0 ? ` Names one or two characters away: ${near.join(', ')}.` : ''} "query" takes an item id (id/meta), a Chinese or English name, a fluid's internal name, or a recipe # number; find_item searches by words and tooltip.`)
+    const near = [...((wantsItems ? items?.closest(text) : undefined) ?? []).map((i) => nm.label(i.id, i.meta)), ...((wantsFluids ? fluids?.closest(text) : undefined) ?? []).map(fluidLabel)]
+    return fail(`Nothing is named "${text}".${near.length > 0 ? ` Names one or two characters away: ${near.join(', ')}.` : ''} ${takes}; find_item searches by words and tooltip.`)
   }
   const only = named ? undefined : found.total + liquid.partial.length === 1 ? one(found.hits, liquid.partial) : undefined
   if (only) return only
   const shown = [...list.map((i) => nm.label(i.id, i.meta)), ...flows.map((f) => fluidChoice(recipes, fluids, f))].slice(0, CHOICES_SHOWN)
-  return fail(`${total} things ${named ? 'are named' : 'match'} "${text}": ${shown.join('; ')}${total > shown.length ? `; and ${total - shown.length} more (find_item pages through them)` : ''}. Ask again with one of them as "query": the id/meta, or a fluid's internal name, from the brackets.`)
+  return fail(`${total} things ${named ? 'are named' : 'match'} "${text}": ${shown.join('; ')}${total > shown.length ? `; and ${total - shown.length} more (find_item pages through them)` : ''}. Ask again with one of them as "${as.where}": the ${[wantsItems && 'id/meta', wantsFluids && (wantsItems ? 'a fluid\'s internal name' : 'internal name')].filter(Boolean).join(', or ')}, from the brackets.`)
 }
 
 /**

@@ -94,7 +94,7 @@ describe('find_recipes: what "query" takes', () => {
       await fails(s.run({ query: 'unobtainium' })),
       `Nothing is named "unobtainium". "query" takes an item id (id/meta), a Chinese or English name, a fluid's internal name, or a recipe # number; find_item searches by words and tooltip.`,
     )
-    assert.equal(await fails(s.run({ query: '   ' })), 'Give "query": an item id (id/meta), a name, a fluid, or a recipe # number.')
+    assert.equal(await fails(s.run({ query: '   ' })), 'Give "query": an item id (id/meta), a Chinese or English name, a fluid\'s internal name, or a recipe # number.')
     assert.equal(await fails(s.run({})), 'Invalid arguments for find_recipes: query is required')
   })
 })
