@@ -2,7 +2,7 @@
 // The protocol asks both sides to ignore fields they don't know, and the body is still being developed, so most
 // fields here are treated as possibly missing.
 
-export const PROTOCOL_VERSION = 2
+export const PROTOCOL_VERSION = 3
 export const MAX_LINE_BYTES = 4 * 1024 * 1024
 
 export interface BlockPos {
@@ -110,6 +110,8 @@ export interface TaskInfo {
   finishedAt?: number
   /** The task started again from its arguments (a server restart, the bot offline): its result counts from then. */
   resumed?: boolean
+  /** The screen the bot had open, which the body closed to start this task. Absent when none was open. */
+  closedScreen?: ClosedScreen
   /**
    * What has been accomplished so far; also present while running, on failure and on cancel. Known fields:
    * - area tasks (dig / place / clear / fill / flatten): removed, placed, skipped ({reason: count}), skippedExamples
@@ -131,7 +133,12 @@ export interface TaskInfo {
    *   fluid for the readable stock, not a record of transfers.
    *   Without new input (observedExisting), outputs is what was actually received, and observedMade /
    *   observedMadeFluids count only what was completed while observing.
-   *   leave doesn't wait for completion; timedOut means the wait limit was reached.
+   *   Without collect the task ends once the machine has started (left: true) and takes nothing out; with it,
+   *   timedOut means the wait limit was reached, takenNearby ([{x,y,z,name,items,failure?}]) is what was taken back
+   *   out of the containers the machine pushed products into, pickedUp / dropsLeft are products picked up off the
+   *   ground around it and those still lying there, fluidsTaken ([{fluid,amount,x,y,z}], mB) is what went into
+   *   carried containers at each tank, and fluidsLeft ([{fluid,amount,x,y,z,reason}]) is wanted fluid still in a
+   *   tank and why.
    * - use: used (name of the thing used in hand), gained / lost ([{id,meta,name,count}], what the inventory gained or
    *   lost), left (the requested button, reported even when preparation failed), clicks (actual attempts; 0 means it
    *   never clicked), openedScreen (right-clicking opened a screen, which has been closed), health, food, freeSlots,
@@ -964,6 +971,20 @@ export interface ScreenControl {
  * The result of screen.open / look / click / press / set: how the screen looks afterwards. Some screens appear only a
  * moment after the click, and open is false then.
  */
+/**
+ * A screen the body closed by itself before doing something a player does with no screen open (a task, opening
+ * another screen): which one, what closing wrote (a sign's lines, a book's pages), and where the item on the cursor
+ * went: back into the inventory, with `dropped` of them at the bot's feet when they did not fit.
+ */
+export interface ClosedScreen {
+  screen?: string
+  /** On a task: closed as the task was asked for, so the answer to task.start carried it. Absent: closed when a queued task started. */
+  atRequest?: boolean
+  cursor?: Item & { dropped?: number }
+  sign?: ScreenClosed['sign']
+  book?: ScreenClosed['book']
+}
+
 export interface ScreenState {
   open?: boolean
   screen?: string
@@ -983,11 +1004,15 @@ export interface ScreenState {
    * controls and no slots, and what is set in it reaches the game as it closes.
    */
   drawn?: boolean
+  /** From screen.open: the screen that was open before and was closed for this one. */
+  closedScreen?: ClosedScreen
 }
 
 /** What closing a screen did. */
 export interface ScreenClosed {
   open?: boolean
+  /** The item that was on the cursor: back in the inventory, `dropped` of them on the ground when they did not fit. */
+  cursor?: Item & { dropped?: number }
   /** A sign's editor closed: the sign and its four lines as they now read (absent when it could not be read). */
   sign?: { x: number; y: number; z: number; text?: string[] }
   /** A book and quill closed: whether its pages were written, how many, or that the book was no longer held. */

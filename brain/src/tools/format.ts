@@ -10,6 +10,7 @@ import type {
   BlueprintMaterial,
   BlueprintObstacle,
   BotStatus,
+  ClosedScreen,
   ContainerInfo,
   Cover,
   EntityInfo,
@@ -76,10 +77,17 @@ export function formatPos(p: { x: number; y: number; z: number } | undefined): s
   return `(${Math.floor(p.x)},${Math.floor(p.y)},${Math.floor(p.z)})`
 }
 
-/** How an item is written: id, or id/meta when meta isn't 0. */
-export function itemKey(item: { id: string; meta?: number }): string {
-  return item.meta ? `${item.id}/${item.meta}` : item.id
+/**
+ * How an item is written, in text and in data alike: "mod:name/meta". The meta is left off only for meta 0 of an id
+ * the item table has under no other meta, which is the form the tools that act take back (query.ts).
+ */
+export function itemKey(item: { id: string; meta?: number | undefined }): string {
+  if (item.meta) return `${item.id}/${item.meta}`
+  return (localNames?.metasOf?.(item.id) ?? []).every((m) => m === 0) ? item.id : `${item.id}/0`
 }
+
+/** An item that any meta of its id will do for: "mod:name/*". */
+export const anyMetaKey = (id: string): string => `${id}/*`
 
 export interface MergedItem {
   fluidContainer?: Tank
@@ -155,6 +163,8 @@ export interface LocalNames {
    * whole table whose English name is exactly that.
    */
   byEnglishNameAlone?(english: string): { name: string; en?: string } | undefined
+  /** The metas an id has an item under. */
+  metasOf?(id: string): readonly number[]
 }
 
 /**
@@ -327,6 +337,67 @@ export function dataWithLocalNames(value: unknown, depth = 0, key = ''): unknown
   return out
 }
 
+/** Keys under which a result's data holds blocks of the world by their palette: their meta is a block's, not an item's. */
+const BLOCK_LISTS = new Set(['palette', 'changes', 'legend', 'saved', 'says'])
+const WRITTEN_META = /\/(\d+|\*)$/
+
+/**
+ * The items in a tool result's data, written the one way (itemKey): "id" becomes "mod:name/meta" and the separate
+ * "meta" goes, so that a program can hand an item from any result to a tool that takes one. An item listed without a
+ * meta is meta 0, as the body means it; an item with nothing else said about it is the string alone.
+ * A block of the world (it has coordinates and no count, or sits in a palette) keeps its id and meta apart: that
+ * meta is the block's facing or state.
+ */
+export function withWrittenIds(value: unknown, depth = 0, key = ''): unknown {
+  if (depth > 10 || value === null || typeof value !== 'object' || BLOCK_LISTS.has(key)) return value
+  if (Array.isArray(value)) return typeof value[0] === 'number' ? value : value.map((v) => withWrittenIds(v, depth + 1, key))
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(value)) out[k] = withWrittenIds(v, depth + 1, k)
+  const thing = value as { id?: unknown; meta?: unknown; x?: unknown; count?: unknown }
+  if (typeof thing.id !== 'string' || !thing.id.includes(':')) return out
+  if (typeof thing.x === 'number' && typeof thing.count !== 'number') return out
+  if (typeof thing.meta === 'number') {
+    out.id = itemKey({ id: thing.id, meta: thing.meta })
+    delete out.meta
+  } else if (thing.meta === undefined && !WRITTEN_META.test(thing.id)) out.id = itemKey({ id: thing.id })
+  // An item that is the whole value is the string itself
+  return Object.keys(out).length === 1 ? out.id : out
+}
+
+/**
+ * Lists of a task's result and error detail that echo the item filters the task was given (what a chest was short
+ * of, what did not go in): like the filters in its params, an entry there without a meta stands for any meta.
+ */
+const FILTER_ECHOES = new Set(['missing', 'missingOutputs', 'notPut', 'inputsNotReturned'])
+/** An error's detail also names the one kind that ran out as the filter given ("item"). */
+const ERROR_FILTER_ECHOES = new Set([...FILTER_ECHOES, 'item'])
+
+function anyMetaWritten(value: unknown, any: boolean, echoes: ReadonlySet<string>, depth = 0): unknown {
+  if (depth > 10 || value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) return value.map((v) => anyMetaWritten(v, any, echoes, depth + 1))
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(value)) out[k] = anyMetaWritten(v, any || echoes.has(k), echoes, depth + 1)
+  const thing = value as { id?: unknown; meta?: unknown; x?: unknown }
+  if (any && typeof thing.id === 'string' && thing.id.includes(':') && thing.meta === undefined && typeof thing.x !== 'number' && !WRITTEN_META.test(thing.id)) out.id = anyMetaKey(thing.id)
+  return out
+}
+
+/**
+ * A task as the body tells it, for data: an item filter that names no meta (in its params, and where its result or
+ * error detail echoes them) is written "mod:name/*", any meta of the id. Left bare it would read as meta 0.
+ */
+export function taskFiltersWritten<T extends { params?: unknown; result?: unknown; error?: unknown }>(task: T): T {
+  return {
+    ...task,
+    ...(task.params !== undefined ? { params: anyMetaWritten(task.params, true, FILTER_ECHOES) } : {}),
+    ...(task.result !== undefined ? { result: anyMetaWritten(task.result, false, FILTER_ECHOES) } : {}),
+    ...(task.error !== undefined ? { error: anyMetaWritten(task.error, false, ERROR_FILTER_ECHOES) } : {}),
+  }
+}
+
+/** A tool result's data as programs get it: the game's display names, and items written the one way. */
+export const dataForPrograms = (value: unknown): unknown => withWrittenIds(dataWithLocalNames(value))
+
 /** A remaining fraction as a percentage; one that is not zero is never rounded down to 0%. */
 export function percentLeft(fraction: number): string {
   const percent = Math.round(fraction * 100)
@@ -379,6 +450,32 @@ export function trimTaskResult(result: Record<string, unknown>): Record<string, 
   }
 }
 
+/**
+ * What became of the item that was on the cursor when a screen closed: back in the inventory, and how many of it
+ * were dropped at the feet because they did not fit. '' when the cursor held nothing.
+ */
+export function cursorFateText(cursor: ClosedScreen['cursor']): string {
+  if (!cursor) return ''
+  const what = formatItem({ id: cursor.id, meta: cursor.meta ?? 0, count: cursor.count ?? 1, ...(cursor.name !== undefined ? { name: cursor.name } : {}) })
+  const dropped = count(cursor.dropped)
+  if (dropped <= 0) return `${what} on your cursor went back into your inventory`
+  return dropped >= (cursor.count ?? 1) ? `${what} on your cursor did not fit in your inventory and was dropped at your feet` : `of ${what} on your cursor, ${dropped} did not fit in your inventory and were dropped at your feet`
+}
+
+/**
+ * One sentence for the result of what a screen was closed for (a task, opening another screen): which screen the
+ * body closed first, what that wrote (a sign, a book) and where the cursor's item went. '' when none was closed.
+ */
+export function closedScreenText(closed: ClosedScreen | undefined): string {
+  if (!closed) return ''
+  const written = closed.sign
+    ? `the sign at ${formatPos(closed.sign)} now reads ${signText(closed.sign.text) ?? '(it could not be read back)'}`
+    : closed.book?.written === true
+      ? `the book now holds ${closed.book.pages ?? 0} page(s)`
+      : ''
+  return `${joined('; ', closed.screen !== undefined ? `The screen you had open (${closed.screen}) was closed first` : 'Your cursor was emptied first', written, cursorFateText(closed.cursor))}.`
+}
+
 export function formatTask(task: TaskInfo, opts: { params?: boolean } = {}): string {
   let s = `${task.id} ${task.type} [${task.state}]`
   const p = task.progress
@@ -402,6 +499,7 @@ export function formatTask(task: TaskInfo, opts: { params?: boolean } = {}): str
     const label = task.state === 'done' ? 'result' : 'partial result'
     s += lines.result ? `; ${label}: ${lines.result.join('; ')}` : ` ${label}=${compactJson(withLocalNames(trimTaskResult(task.result)), 600)}`
   }
+  if (task.closedScreen) s += ` ${closedScreenText(task.closedScreen)}`
   return s
 }
 
@@ -518,7 +616,7 @@ const RESULT_LAYOUTS: Record<string, Layout> = {
   blueprint: (r) => (isFilled(r) ? blueprintResultLines(r) : undefined),
   collect: (r) => (isFilled(r) ? collectResultLines(r) : undefined),
   craft: (r) => (isRecord(r.item) ? craftResultLines(r) : undefined),
-  // The result of leaving after loading (leave) has no products; it is "put in, the machine started" and the
+  // The result of a batch left running (no collect) has no products; it is "put in, the machine started" and the
   // machine's state at that moment
   process: (r, params) => (r.left === true ? processLeftLines(r, params) : Array.isArray(r.outputs) ? processResultLines(r, params) : undefined),
   place: layoutPlacing,
@@ -1026,6 +1124,24 @@ function kindText(n: unknown, b: { id?: unknown; meta?: unknown; name?: unknown 
   return formatItem(m)
 }
 
+/**
+ * For one result: a kind as "3× id "name"" the first time it is written and "3× "name"" after that. A kind without a
+ * name, and two kinds of one name, keep their ids every time.
+ */
+function kindsOnce(): (n: unknown, b: { id?: unknown; meta?: unknown; name?: unknown }) => string {
+  const keyOfName = new Map<string, string>()
+  const shared = new Set<string>()
+  return (n, b) => {
+    const item = { id: String(b.id), meta: count(b.meta), ...(typeof b.name === 'string' ? { name: b.name } : {}) }
+    const name = nameOf(item)
+    const key = itemKey(item)
+    const first = name === undefined ? undefined : keyOfName.get(name)
+    if (name !== undefined && first === undefined) keyOfName.set(name, key)
+    else if (name !== undefined && first !== key) shared.add(name)
+    return name !== undefined && first === key && !shared.has(name) ? `${count(n)}× "${name}"` : kindText(n, b)
+  }
+}
+
 /** Lists at most limit entries of a table, and says how many more kinds there are and how many blocks in total. */
 function capKinds<T extends object>(items: readonly T[], limit: number, line: (item: T) => string, amount: string = 'count'): string[] {
   const rest = items.slice(limit)
@@ -1423,7 +1539,7 @@ export function blueprintErrorLines(detail: Record<string, unknown>): string[] {
  * 0.
  */
 function idText(x: { id?: unknown; meta?: unknown }): string {
-  return typeof x.meta === 'number' ? itemKey({ id: String(x.id), meta: x.meta }) : `${String(x.id)} (any meta)`
+  return typeof x.meta === 'number' ? itemKey({ id: String(x.id), meta: x.meta }) : anyMetaKey(String(x.id))
 }
 
 /**
@@ -1549,6 +1665,8 @@ export function formatStock(res: StockResult, radius: number, from: { of: string
   const looked = from.looked ? ` (${from.looked})` : ''
   const containers = count(res.containersLookedInto)
   const items = res.items ?? []
+  // The same kind sits in several places: its id is written at the first
+  const kind = kindsOnce()
   if (containers === 0) {
     return `There is no container within ${radius} blocks of ${from.of}${looked} (only loaded chunks are searched). ${from.of === 'you' ? 'Look around where the storage is instead: give "at" (the position of a chest or drawer controller there, or where your owner stands), or go there.' : 'Check the position with your owner.'}`
   }
@@ -1560,7 +1678,7 @@ export function formatStock(res: StockResult, radius: number, from: { of: string
       // below says exactly which kinds they are)
       const what = typeof it.ore === 'string' ? `any ${it.ore} (ore name)` : `${idText(it)}${typeof it.meta === 'number' ? quoted(it) : ''}`
       if (count(it.total) === 0) return `- ${what}: none in storage here`
-      return parts(`- ${what}: ${it.total} in total`, (it.places ?? []).map(stockPlaceLine), count(it.morePlaces) > 0 && `  - … and ${it.morePlaces} more place(s) holding less`)
+      return parts(`- ${what}: ${it.total} in total`, (it.places ?? []).map((p) => stockPlaceLine(p, kind)), count(it.morePlaces) > 0 && `  - … and ${it.morePlaces} more place(s) holding less`)
     }),
     items.some((it) => count(it.total) !== 0 && (it.places ?? []).some((p) => p.kind === 'cover')) &&
       `A place "in the cover … on its … face" is behind the cover's own screen: withdraw_items / deposit_items take the container written after it.`,
@@ -1568,8 +1686,8 @@ export function formatStock(res: StockResult, radius: number, from: { of: string
 }
 
 /** One place that holds the thing, how much is there, and how to get at it. */
-function stockPlaceLine(p: StockPlace): string {
-  const exact = kindsText(p.items)
+function stockPlaceLine(p: StockPlace, written: (n: unknown, b: Record<string, unknown>) => string): string {
+  const exact = kindList(p.items).map((k) => written(k.count, k)).join(', ')
   const amount = `${p.count}${exact ? ` (${exact})` : ''}`
   if (p.kind === 'cover') {
     // In a cover: not in the block's own slots; it can only be reached by clicking that side while sneaking to
@@ -2019,7 +2137,7 @@ export function formatMachines(
   if (machines.length === 0) {
     const none =
       `No GregTech machine${filter} within ${asked.radius} blocks of ${of} (only loaded chunks are searched). ` +
-      (asked.name ? 'Look again without "name" to see every machine here. ' : '')
+      (asked.name ? 'Look again without "query" to see every machine here. ' : '')
     if (others.length > 0) return `${none.trim()}\n${others.join('\n')}`
     return `${none}Any block with a screen can still be used as a machine: give its position to process_items, or open it with open_screen.${asked.hint ?? ''}`
   }
@@ -2040,10 +2158,10 @@ export function formatMachines(
       tanks && `    ${tanks}`,
       (m.covers ?? []).map((cover) => `    ${coverText(cover)}`),
       page !== undefined && `    ${page}`,
-      way !== undefined && input?.fluid !== undefined && `    the recipe it is on, with all it takes and gives: the library function find_uses {fluid: "${input.fluid}", way: "${way}"${circuit !== undefined ? `, circuit: ${circuit}` : ''}}`,
+      way !== undefined && input?.fluid !== undefined && `    the recipe it is on, with all it takes and gives: find_recipes {query: "${input.fluid}", uses: true, way: "${way}"${circuit !== undefined ? `, circuit: ${circuit}` : ''}}`,
     )
   })
-  const more = total > machines.length ? ` (${total} in range, the nearest ${machines.length} shown: give "name" or a smaller radius to see the others)` : ''
+  const more = total > machines.length ? ` (${total} in range, the nearest ${machines.length} shown: give "query" or a smaller radius to see the others)` : ''
   return joined(
     '\n',
     `${machines.length} GregTech machine(s)${filter} within ${asked.radius} blocks of ${of}${more}, nearest first. ` +
@@ -2078,7 +2196,7 @@ function ticksText(ticks: number): string {
 }
 
 /**
- * The result of a process task with leave: the ingredients are in, the machine has started and the task is over,
+ * The result of a process task without collect: the ingredients are in, the machine has started and the task is over,
  * while the products and molds that aren't consumed stay in the machine.
  * How long this round and all rounds will roughly take: worked out from the machine's progress at that moment
  * (progress / maxProgress, in ticks); the number of rounds was attached by process_items when it sent the task
@@ -2167,8 +2285,10 @@ function otherNetGains(outputs: unknown, returns: unknown): Record<string, unkno
   }).filter(o => o.count > 0)
 }
 
-function processFluidFacts(fluids: unknown, changes: unknown, made: unknown): string[] {
+function processFluidFacts(fluids: unknown, changes: unknown, made: unknown, taken?: unknown): string[] {
   const products = recordsIn(made), stockChanges = recordsIn(changes)
+  // What went into carried containers left the tank by the task's own hand: it is accounted for
+  const takenOf = (fluid: unknown): number => recordsIn(taken).filter((t) => t.fluid === fluid).reduce((n, t) => n + count(t.amount), 0)
   const stock = (f: Record<string, unknown>): string => {
     const hatch = typeof f.x === 'number'
     const t = tankText({ fluid: typeof f.fluid === 'string' ? f.fluid : undefined, name: typeof f.fluidName === 'string' ? f.fluidName : typeof f.name === 'string' && !hatch ? f.name : undefined, amount: count(f.amount), capacity: typeof f.capacity === 'number' ? f.capacity : undefined } as Tank)
@@ -2180,7 +2300,29 @@ function processFluidFacts(fluids: unknown, changes: unknown, made: unknown): st
     Array.isArray(fluids) && `tank stock at end: ${recordsIn(fluids).map(stock).join('; ') || 'no tank reading'}`,
     products.length > 0 && !Array.isArray(changes)
       ? 'no comparable before/after tank readings; fluid destination unobserved'
-      : products.some(f => count(f.amount) > count(stockChanges.find(c => c.fluid === f.fluid)?.delta)) && 'not all fluid production appears as a net tank increase; destination unobserved',
+      : products.some(f => count(f.amount) > count(stockChanges.find(c => c.fluid === f.fluid)?.delta) + takenOf(f.fluid)) && 'not all fluid production appears as a net tank increase; destination unobserved',
+  )
+}
+
+/**
+ * What a collecting process task took by the routes besides the output slots, and what it left where: out of the
+ * containers the machine pushed products into, off the ground around it, and fluid into carried containers.
+ */
+function processRouteFacts(r: { takenNearby?: unknown; pickedUp?: unknown; dropsLeft?: unknown; dropsFailure?: unknown; fluidsTaken?: unknown; fluidsLeft?: unknown }): string[] {
+  const at = (p: Record<string, unknown>): string => (typeof p.x === 'number' ? ` at ${formatPos(p as { x: number; y: number; z: number })}` : '')
+  const fluid = (f: Record<string, unknown>): string => tankText({ fluid: String(f.fluid), amount: count(f.amount) })
+  const nearby = recordsIn(r.takenNearby)
+  const lying = kindList(r.dropsLeft)
+  return parts(
+    nearby.length > 0 &&
+      `taken out of where the machine pushed them: ${nearby
+        .map((p) => `${kindsText(p.items) || 'nothing'} from${quoted(p, { block: true }) || ' a container'}${at(p)}${typeof p.failure === 'string' ? ` (stopped: ${p.failure})` : ''}`)
+        .join('; ')}`,
+    isListed(r.pickedUp) && `picked up off the ground around it: ${kindsText(r.pickedUp)}`,
+    lying.length > 0 && `still lying on the ground around it: ${lying.map((d) => `${kindText(d.count, d)}${at(d)}${typeof d.reason === 'string' ? ` (${d.reason})` : ''}`).join('; ')}`,
+    typeof r.dropsFailure === 'string' && `picking up stopped: ${r.dropsFailure}`,
+    isListed(r.fluidsTaken) && `filled into the containers you carry: ${recordsIn(r.fluidsTaken).map((f) => `${fluid(f)} from the tank${at(f)}`).join('; ')}`,
+    isListed(r.fluidsLeft) && `fluid NOT taken: ${recordsIn(r.fluidsLeft).map((f) => `${fluid(f)} still in the tank${at(f)}${typeof f.reason === 'string' ? ` (${f.reason})` : ''}`).join('; ')}`,
   )
 }
 
@@ -2198,7 +2340,7 @@ export function processResultLines(result: Record<string, unknown>, params?: Rec
       ...(result.timedOut === true ? ['wait limit reached; any ongoing recipe remains in the machine'] : []),
     ]
   }
-  const { put, outputs, outputsBasis: _outputsBasis, collected, timedOut, freeSlots, fluids, fluidChanges, madeFluids, making, rounds, made, elsewhere, autoOutput, attached, notPut, inputSlots, returnedInputs, inputsNotReturned, returnFailure, passedTo, ...rest } = result
+  const { put, outputs, outputsBasis: _outputsBasis, collected, timedOut, freeSlots, fluids, fluidChanges, madeFluids, making, rounds, made, elsewhere, autoOutput, attached, notPut, inputSlots, returnedInputs, inputsNotReturned, returnFailure, passedTo, takenNearby, pickedUp, dropsLeft, dropsFailure, fluidsTaken, fluidsLeft, ...rest } = result
   const got = kindList(collected)
   const finished = count(rounds)
   const products = kindList(made)
@@ -2231,7 +2373,8 @@ export function processResultLines(result: Record<string, unknown>, params?: Rec
         : nothingTaken && products.length > 0 && (Array.isArray(collected) || !kindList(outputs).length) && 'no matching gain observed nearby; item destination unknown',
       leaves && [autoOutputText(isRecord(autoOutput) ? (autoOutput as AutoOutput) : undefined, true), attachedText(Array.isArray(attached) ? (attached as AttachedBlock[]) : undefined)],
       isListed(passedTo) && `containers connected to output bus (routing, not delivery): ${compactJson(passedTo)}`,
-      processFluidFacts(fluids, fluidChanges, madeFluids),
+      processRouteFacts({ takenNearby, pickedUp, dropsLeft, dropsFailure, fluidsTaken, fluidsLeft }),
+      processFluidFacts(fluids, fluidChanges, madeFluids, fluidsTaken),
       timedOut === true && 'timedOut: the wait limit was reached; later production and delivery were not observed',
       typeof freeSlots === 'number' && `freeSlots ${freeSlots}`,
       restLines(noteSaid ? without(rest, ['note']) : rest, 200),

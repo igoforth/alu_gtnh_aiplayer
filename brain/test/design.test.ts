@@ -232,7 +232,7 @@ describe('designing with a program', () => {
       const b = blueprint(2, 1, 1)
       b.set(0, 0, 0, nearestBlock(240, 240, 240)).set(1, 0, 0, nearestBlock(150, 120, 80))
       b.save('swatch')
-      return [palette().length, data.available(), data.item('chisel:marble', 3).en, data.item('minecraft:dirt')]
+      return [palette().length, data.available(), data.item('chisel:marble/3').en, data.item('minecraft:dirt')]
     `)
     assert.match(res, /^Returned: \[2,\["items"\],"Marble Bricks",null\]$/m)
     assert.match(res, /^- 1× chisel:marble\/3 "Marble Bricks"$/m)

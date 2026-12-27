@@ -93,7 +93,7 @@ async function main(): Promise<number> {
   let ground = 0
   run.script(
     call('read_manual', { name: 'wear' }),
-    (seen) => (expect(seen, /# Flying \(copter pack\)/, 'read the wear manual'), call('open_screen', { item: { id: COPTER } })),
+    (seen) => (expect(seen, /# Flying \(copter pack\)/, 'read the wear manual'), call('open_screen', { item: COPTER })),
     (seen) => {
       const slot = expect(seen, new RegExp(`- slot (\\d+): 16× .*\\[${DIESEL}\\]`), 'which slot has the 16 diesel cells it carries')[1]
       expect(seen, /takes only some things; of what you carry: .*\[gregtech:gt\.metaitem\.01\/30708\]/, 'the fuel slot says it takes diesel cells')

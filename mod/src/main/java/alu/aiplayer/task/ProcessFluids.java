@@ -37,6 +37,11 @@ final class ProcessFluids {
         pending.clear();
     }
 
+    /** The fluids of the rounds seen to finish. */
+    Set<String> madeKinds() {
+        return new LinkedHashSet<>(made.keySet());
+    }
+
     private static Map<String, Long> amounts(JsonArray tanks) {
         Map<String, Long> total = new LinkedHashMap<>();
         for (JsonElement e : tanks) {

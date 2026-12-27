@@ -60,7 +60,7 @@
 |---|---|---|---|
 | `items` | `items`；`stacks`（只有带 NBT 才有名字的物品）；`ore_members`（矿辞名）；有的话还有 `search` 和 `search_cjk`，按词查找用 | `find_item`；给服务器回来的每样带 id 的东西起名字 | `find_item` 改问服务器（只有英文名），名字都是服务器给的英文 |
 | `fluids` | `fluids` | 流体的名字；像物品一样查流体 | 流体名字是身体给的，原样不动 |
-| `recipes` | `recipes`、`categories`、`slots`（三张都必须有）；`category_machines`、`choice_members`、`ore_members`、`stacks`；有的话还有 `gt_recipe_categories` | `find_recipes`、`find_uses`、按配方编号合成和加工、算总料、产线计算器 | `find_recipes` 改问服务器（英文，每种机器只有前几条），`find_uses` 用不了，合成用服务器知道的配方 |
+| `recipes` | `recipes`、`categories`、`slots`（三张都必须有）；`category_machines`、`choice_members`、`ore_members`、`stacks`；有的话还有 `gt_recipe_categories` | `find_recipes`、按配方编号合成和加工、算总料、产线计算器 | `find_recipes` 改问服务器（英文，每种机器只有前几条，只能按 id 查物品怎么做），合成用服务器知道的配方 |
 | `quests` | `quest_lines`、`quests`、`quest_line_members`、`quest_prerequisites`、`quest_tasks`、`quest_task_items`、`quest_rewards`、`quest_reward_items`、`quest_text`、`quest_line_text` | `list_quest_lines`、`find_quests`、`get_quest`；只有“谁做完了哪些任务”问服务器 | 这三个工具改问服务器（英文） |
 | `guide` | `guide_pages` | `read_guide`；别的工具说到指南里有页讲的物品时带的那一行 | `read_guide` 照实说数据集里没有指南 |
 | `tooltips` | `tooltips` | `find_item` 给出的提示文字和它的 `tip` 查找；面板的背包 | `find_item` 不带提示文字，也不能按提示文字查 |

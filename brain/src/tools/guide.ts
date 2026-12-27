@@ -11,6 +11,7 @@ import type { GuideBook, GuideEntry } from '../packdata/guide.ts'
 import type { ItemTable } from '../packdata/items.ts'
 import { englishNames } from '../packdata/names.ts'
 import { displayName, itemKey } from './format.ts'
+import { writtenId } from './query.ts'
 import { bool, int, obj, str } from './schema.ts'
 import { DEFAULT_RESULT_MAX_CHARS, fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
@@ -36,7 +37,7 @@ export function guideNote(guide: GuideBook | undefined, id: string | undefined, 
   const pages = guide.about(id, meta)
   const first = pages[0]
   if (!first) return undefined
-  const more = pages.length > 1 ? ` (+${pages.length - 1} more: read_guide {id: "${id}"${meta !== undefined ? `, meta: ${meta}` : ''}})` : ''
+  const more = pages.length > 1 ? ` (+${pages.length - 1} more: read_guide {query: "${meta !== undefined ? `${id}/${meta}` : id}"})` : ''
   return `in the guide: "${title(first)}"${mark(first)} — read_guide {path: "${first.ref}"}${more}`
 }
 
@@ -92,7 +93,6 @@ function listBooks(guide: GuideBook): ToolResult {
     content: [
       `The in-game guide of this pack (the book players open with G): ${books.length} book(s), ${total} pages. A page that exists in ${own} is given in ${own}${allOnly > 0 ? `; ${allOnly} exist in ${other} only` : ''}.`,
       ...lines,
-      'book: a book\'s pages. query: search. id (+meta): the pages about an item. path: read a page.',
     ].join('\n'),
     data: { books },
   }
@@ -170,7 +170,7 @@ function pagesAbout(ctx: ToolContext, guide: GuideBook, id: string, meta: number
   if (pages.length === 0) {
     const known = ctx.packdata?.items?.get(id, meta)
     return {
-      content: `No guide page names ${known ? item : itemKey({ id, ...(meta !== undefined ? { meta } : {}) })} as its subject${meta !== undefined && guide.about(id).length > 0 ? ` (other metas of ${id} have pages: leave out meta to see them)` : ''}. A page can still mention it in its text: query searches the text.`,
+      content: `No guide page names ${known ? item : itemKey({ id, ...(meta !== undefined ? { meta } : {}) })} as its subject${meta !== undefined && guide.about(id).length > 0 ? ` (other metas of ${id} have pages: "query" ${id} alone lists them)` : ''}. A page can still mention it in its text: its name as "query" searches the text.`,
       data,
     }
   }
@@ -274,26 +274,27 @@ export const readGuide: Tool = {
   name: 'read_guide',
   description:
     'The in-game guide of this pack (GuideNH: the book players open with G; your owner reads the same pages): what machines are for, how multiblocks are built and run, power, AE2, Thaumcraft, what a version changed. ' +
-    'No arguments: its books. book: its pages. query: search titles, text and item names. id: the pages about an item. path: read a page.',
+    'No arguments: its books. book: its pages. query: search titles, text and item names; an item id as query: the pages about that item. path: read a page.',
   inputSchema: obj({
     path: str('A page, "book:path" as listed; "#heading" starts at that section.', { maxLength: 300 }),
     offset: int('With path: start at this character (a long page says where its rest starts).', { min: 0 }),
     english: bool(N_('With path: false gives the Chinese version, where a page has both (the English one is given otherwise).')),
-    query: str('Words to search for.', { maxLength: 200 }),
-    id: str('An item id.'),
-    meta: int(undefined, { min: 0 }),
+    query: str('Words to search for, or an item id ("mod:name/meta"; "mod:name": any meta of it).', { maxLength: 200 }),
     book: str('A book of the guide.', { maxLength: 60 }),
     under: str('With book: only below this page (its path).', { maxLength: 300 }),
     page: int('With query: page of the results.', { min: 1 }),
   }),
-  async run(ctx, i: { path?: string; offset?: number; english?: boolean; query?: string; id?: string; meta?: number; book?: string; under?: string; page?: number }): Promise<ToolResult> {
+  async run(ctx, i: { path?: string; offset?: number; english?: boolean; query?: string; book?: string; under?: string; page?: number }): Promise<ToolResult> {
     const guide = ctx.packdata?.guide
     if (!guide) return fail(NO_GUIDE)
     const cap = ctx.maxResultChars?.() ?? DEFAULT_RESULT_MAX_CHARS
     const book = i.book?.trim()
     if (i.path !== undefined && i.path.trim().length > 0) return readPage(guide, { path: i.path.trim(), ...(book !== undefined ? { book } : {}), ...(i.offset !== undefined ? { offset: i.offset } : {}), ...(i.english !== undefined ? { english: i.english } : {}) }, cap)
-    if (i.query !== undefined && i.query.trim().length > 0) return searchPages(guide, i.query.trim(), book, i.page ?? 1)
-    if (i.id !== undefined) return pagesAbout(ctx, guide, i.id.trim(), i.meta)
+    if (i.query !== undefined && i.query.trim().length > 0) {
+      const item = writtenId(i.query)
+      if (item && findPage(guide, i.query.trim(), book)) return fail(`"${i.query.trim()}" is a page of the guide: read it with "path".`)
+      return item ? pagesAbout(ctx, guide, item.id, item.meta) : searchPages(guide, i.query.trim(), book, i.page ?? 1)
+    }
     if (book !== undefined && book.length > 0) return listPages(guide, book, i.under?.trim() || undefined, cap)
     return listBooks(guide)
   },

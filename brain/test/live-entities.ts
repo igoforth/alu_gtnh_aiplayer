@@ -86,7 +86,7 @@ const shear=await tool('use_item',{id:'minecraft:shears',entity});
 log('SHEAR',JSON.stringify(shear.data)); require(shear.ok,shear.text);
 const s=shear.data.result;
 require(s.entityBefore.state.sheared===false && s.entityNow.state.sheared===true,'sheep did not become sheared');
-require(s.entityNow.state.woolColor==='red' && s.newNearbyDrops.some(e=>e.item.id==='minecraft:wool' && e.item.meta===14 && e.item.count>0),'red wool drops missing');
+require(s.entityNow.state.woolColor==='red' && s.newNearbyDrops.some(e=>e.item.id==='minecraft:wool/14' && e.item.count>0),'red wool drops missing');
 const moved=Math.hypot(s.entityBefore.pos.x-sheep.pos.x,s.entityBefore.pos.z-sheep.pos.z);
 require(moved>1,'animal did not move at least one block after observation');
 const again=await tool('use_item',{id:'minecraft:shears',entity});

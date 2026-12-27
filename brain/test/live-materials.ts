@@ -52,10 +52,10 @@ try {
     await rcon.send('give Alu minecraft:log 8 1'); await fillBag()
     await execute('deposit-two-full-bag', `${pre}
 const b=await call('get_status'); check(b.data.freeSlots===0,'fixture not full');
-const r=await call('deposit_items',{container:{x:10,y:100,z:7},items:[{id:'minecraft:log',meta:1,count:2}]});
+const r=await call('deposit_items',{container:{x:10,y:100,z:7},items:[{id:'minecraft:log/1',count:2}]});
 const s=await call('get_status');
 check(r.data.result.moved===2,'requested 2, actual receipt '+JSON.stringify(r));
-check(s.data.inventory.filter(x=>x.id==='minecraft:log').reduce((n,x)=>n+x.count,0)===6,'six logs not retained'); return 'PASS deposit-two-full-bag';`)
+check(s.data.inventory.filter(x=>x.id==='minecraft:log/1').reduce((n,x)=>n+x.count,0)===6,'six logs not retained'); return 'PASS deposit-two-full-bag';`)
     await stage(); await rcon.send('setblock 12 100 8 minecraft:air'); await rcon.send('setblock 12 100 8 minecraft:chest')
     await rcon.send('give Alu minecraft:flint 5'); await game.screenOpen(BOT,{x:12,y:100,z:8})
     const chest = await until('chest screen',async()=>{ const s=await game.screenLook(BOT); return s.slots?.some(x=>x.own&&x.item?.id==='minecraft:flint')?s:undefined },5000)
@@ -73,7 +73,7 @@ check(c.data.containers[0].items.some(x=>x.id==='minecraft:flint'&&x.count===4),
     const sc = await until('pattern screen', async () => { const s = await game.screenLook(BOT); return s.slots?.some(x=>x.own&&x.item?.id==='TConstruct:woodPattern') ? s : undefined }, 5000)
     await game.screenClick(BOT, { slot: sc.slots!.find(x=>x.own&&x.item?.id==='TConstruct:woodPattern')!.slot, shift:true }); await game.screenClose(BOT)
     await execute('withdraw-restricted-storage', `${pre}
-const r=await call('withdraw_items',{container:{x:12,y:100,z:8},items:[{id:'TConstruct:woodPattern',meta:1,count:1}]});
+const r=await call('withdraw_items',{container:{x:12,y:100,z:8},items:[{id:'TConstruct:woodPattern/1',count:1}]});
 check(r.data.result.moved===1,'pattern remained in restricted storage: '+JSON.stringify(r)); return 'PASS withdraw-restricted-storage';`)
   }
   if (!only || only === 'brick') {
@@ -120,7 +120,7 @@ check(!r.ok&&r.data.error.code==='inventory_full'&&r.data.result.moved===0&&r.da
     await stage();await rcon.send('setblock 10 100 7 gregtech:gt.blockmachines 0 replace {mID:303s,mFacing:4s,mMainFacing:3,mStoredEnergy:32768L,mItemTransfer:1b}')
     await rcon.send('give Alu minecraft:bedrock 1');await fillBag()
     const running=execute('return-no-capacity',`${pre}
-const r=await call('process_items',{machine:{x:10,y:100,z:7},inputs:[{id:'minecraft:bedrock',count:1}],wait:5});
+const r=await call('process_items',{collect:true,machine:{x:10,y:100,z:7},inputs:[{id:'minecraft:bedrock',count:1}],wait:5});
 check(!r.ok&&r.data.result.put===1,'invalid fixture: '+JSON.stringify(r));check(r.data.result.returnedInputs.length===0&&r.data.result.inputsNotReturned[0].count===1&&r.data.result.returnFailure.includes('inventory_full'),'false return: '+JSON.stringify(r));return 'PASS return-no-capacity';`)
     await until('bedrock loaded',async()=> (await game.worldContainers({x:10,y:100,z:7},{radius:0})).containers?.some(c=>c.items?.some(i=>i.id==='minecraft:bedrock'&&i.count===1)),10000)
     await rcon.send('give Alu minecraft:wooden_sword 1'); await running
@@ -133,9 +133,9 @@ check(!r.ok&&r.data.result.put===1,'invalid fixture: '+JSON.stringify(r));check(
     await sleep(3000)
     await execute('controller-direct-input', `${pre}
 const m=await call('find_machines',{at:{x:10,y:101,z:7},radius:1});
-const r=await call('process_items',{machine:{x:10,y:101,z:7},inputs:[{id:'minecraft:log',count:4}],leave:true});
+const r=await call('process_items',{machine:{x:10,y:101,z:7},inputs:[{id:'minecraft:log/0',count:4}]});
 const s=await call('get_status');check(r.ok&&r.data.result.put===4&&r.data.result.left===true,'controller input failed: '+JSON.stringify(r));
-check(s.data.inventory.some(x=>x.id==='minecraft:log'&&x.count===4),'did not retain four');return 'PASS controller-direct-input';`)
+check(s.data.inventory.some(x=>(x.id==='minecraft:log/0'||x.id==='minecraft:log')&&x.count===4),'did not retain four');return 'PASS controller-direct-input';`)
   }
   if (!only || only === 'process') {
     await stage(); await rcon.send('setblock 10 100 7 minecraft:air'); await rcon.send('setblock 9 100 7 minecraft:chest')
@@ -143,14 +143,14 @@ check(s.data.inventory.some(x=>x.id==='minecraft:log'&&x.count===4),'did not ret
     await rcon.send('give Alu gregtech:gt.metaitem.01 1 17880')
     await execute('fast-auto-output', `${pre}
 const c=await call('list_containers',{at:{x:9,y:100,z:7},radius:0});
-const r=await call('process_items',{machine:{x:10,y:100,z:7},recipe:138668,rounds:1,wait:10});
+const r=await call('process_items',{collect:true,machine:{x:10,y:100,z:7},recipe:138668,rounds:1,wait:10});
 const s=await call('get_status'); const a=await call('list_containers',{at:{x:9,y:100,z:7},radius:0});
 check(r.ok,'fast run called not started: '+JSON.stringify(r));
 check(r.data.result.rounds===1,'fast completion missed: '+JSON.stringify(r));
-check(r.data.result.elsewhere?.some(x=>x.items.some(i=>i.meta===2880&&i.count===1)),'auto output delta missing');return 'PASS fast-auto-output';`)
+check(r.data.result.elsewhere?.some(x=>x.items.some(i=>i.id==='gregtech:gt.metaitem.01/2880'&&i.count===1)),'auto output delta missing');return 'PASS fast-auto-output';`)
     await stage(); await rcon.send('give Alu minecraft:bedrock 1')
     await execute('invalid-input-return', `${pre}
-const r=await call('process_items',{machine:{x:10,y:100,z:7},inputs:[{id:'minecraft:bedrock',count:1}],wait:5}); const s=await call('get_status');
+const r=await call('process_items',{collect:true,machine:{x:10,y:100,z:7},inputs:[{id:'minecraft:bedrock',count:1}],wait:5}); const s=await call('get_status');
 check(!r.ok&&r.data.result.put===1,'invalid-input fixture never loaded: '+JSON.stringify(r));check(s.data.inventory.some(x=>x.id==='minecraft:bedrock'&&x.count===1),'bedrock not returned');
 ${baseline ? '' : "check(r.data.result.returnedInputs?.some(x=>x.id==='minecraft:bedrock'&&x.count===1),'actual return not reported');"}
 return 'PASS invalid-input-return';`)

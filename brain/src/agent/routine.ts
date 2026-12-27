@@ -20,7 +20,7 @@ import type { DesignWorkspace, ProgramRun } from '../design/index.ts'
 import { _ } from '../i18n/agent.ts'
 import type { ProgramCall, ProgramCallResult } from '../script/sandbox.ts'
 import type { ActivityLog } from '../store/activity-log.ts'
-import { clip, compactJson, dataWithLocalNames, formatTask } from '../tools/format.ts'
+import { clip, compactJson, dataForPrograms, formatTask, taskFiltersWritten } from '../tools/format.ts'
 import type { ActivityRun } from '../store/activity-log.ts'
 import { RunRecorder } from './run-log.ts'
 import type { RunLogStore } from './run-log.ts'
@@ -395,7 +395,7 @@ export class RoutineRunner {
       const final = task.state === 'done' || task.state === 'failed' || task.state === 'canceled' ? task : await this.waitForTask(run, task.id)
       run.owned.delete(task.id)
       if (final) {
-        result = { ok: final.state === 'done', text: formatTask(final), data: dataWithLocalNames({ task: final.id, state: final.state, ...(final.result ? { result: final.result } : {}), ...(final.error ? { error: final.error } : {}) }) }
+        result = { ok: final.state === 'done', text: formatTask(final), data: dataForPrograms(taskFiltersWritten({ task: final.id, state: final.state, ...(final.result ? { result: final.result } : {}), ...(final.error ? { error: final.error } : {}) })) }
         // Someone else canceled the task (the owner on the panel, or the model by starting another): that means the
         // routine should stop
         if (final.state === 'canceled' && !run.ended) this.finish(run, 'stopped', `its task ${final.id} (${final.type}) was canceled by someone else`, _('its task {{id}} ({{type}}) was canceled by someone else', { id: final.id, type: final.type }))

@@ -22,7 +22,7 @@ Read this before writing a routine: a program that repeats the same steps many t
 Example: put it in the machine and walk away, look every 5 seconds, and take the products back once it isn't busy
 ```js
 const machine = { x: -536, y: 69, z: 40 }
-const r = await tool("process_items", { machine, recipe: 109339, rounds: 2, leave: true })
+const r = await tool("process_items", { machine, recipe: 109339, rounds: 2 })
 if (!r.ok) return "Did not start: " + r.text
 let idle = false
 for (let i = 0; i < 60 && !idle; i++) {
@@ -31,7 +31,7 @@ for (let i = 0; i < 60 && !idle; i++) {
   idle = m !== undefined && !m.active
 }
 if (!idle) return "Still running after 5 minutes"
-const took = await tool("withdraw_items", { container: machine, items: [{ id: "gregtech:gt.metaitem.01", meta: 32100, count: 2 }] })
+const took = await tool("withdraw_items", { container: machine, items: [{ id: "gregtech:gt.metaitem.01/32100", count: 2 }] })
 return took.text
 ```
 When the machine has auto-output on, the products aren't in the machine: take them from the container it pushes to (find_machines says where AUTO-OUTPUT pushes).
@@ -54,9 +54,9 @@ for (;;) {
 log("To move:", slots.length, "slots")
 let moved = 0
 for (const s of slots) {
-  const took = await tool("withdraw_items", { container: { x: s.x, y: s.y, z: s.z }, items: [{ id: s.id, meta: s.meta, count: s.count }] })
+  const took = await tool("withdraw_items", { container: { x: s.x, y: s.y, z: s.z }, items: [{ id: s.id, count: s.count }] })
   if (!took.ok) { log("Couldn't take", s.name, took.text); continue }
-  const put = await tool("deposit_items", { container: chest, items: [{ id: s.id, meta: s.meta }] })
+  const put = await tool("deposit_items", { container: chest, items: [{ id: s.id }] })
   if (!put.ok) { log("Couldn't put in", s.name, put.text); return "The chest is full; moved " + moved + " slots so far" }
   moved++
 }

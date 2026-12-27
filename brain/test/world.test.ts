@@ -288,12 +288,12 @@ describe('asking the body which world is loaded', () => {
     let asked = ''
     const withWorld = await serve((line) => {
       asked = line
-      return JSON.stringify({ id: 1, ok: true, result: { protocol: 2, serverEpoch: 'e', seq: 0, worldId: A.id, worldName: A.name } })
+      return JSON.stringify({ id: 1, ok: true, result: { protocol: 3, serverEpoch: 'e', seq: 0, worldId: A.id, worldName: A.name } })
     })
     assert.deepEqual(await ask(withWorld), { worldId: A.id, worldName: A.name })
     // It sends no resume position, so nothing is replayed to it
     assert.deepEqual(JSON.parse(asked), { id: 1, method: 'hello', params: { token: 'secret', client: 'test' } })
-    assert.deepEqual(await ask(await serve(() => JSON.stringify({ id: 1, ok: true, result: { protocol: 2, serverEpoch: 'e', seq: 0 } }))), {})
+    assert.deepEqual(await ask(await serve(() => JSON.stringify({ id: 1, ok: true, result: { protocol: 3, serverEpoch: 'e', seq: 0 } }))), {})
     assert.equal(await ask(await serve(() => JSON.stringify({ id: 1, ok: false, error: { code: 'unauthorized' } }))), undefined)
     assert.equal(await ask(await serve(() => undefined)), undefined)
   })

@@ -47,6 +47,7 @@ function setup(opts: { guide?: boolean } = {}): Fixture {
   return { packdata, log, dir, game, read: (input, o = {}) => call('read_guide', input, o.line ?? 'work', o.cap ?? 20_000), call: (name, input) => call(name, input) }
 }
 
+const VF_ID = `${VF.id}/${VF.meta}`
 const VF_PAGE = 'gregtech:multiblocks/hv/vacuum_freezer.md'
 const EBF_PAGE = 'gregtech:multiblocks/lv/electric_blast_furnace.md'
 
@@ -64,14 +65,13 @@ describe('the in-game guide', () => {
     assert.equal((await f.call('find_item', { query: '真空冷冻机' })).text.includes('guide'), false)
   })
 
-  it('Without parameters: which books there are, how many pages each has and which chapters are at the top, and the four ways to ask', async ({ f }) => {
+  it('Without parameters: which books there are, how many pages each has and which chapters are at the top, and nothing else', async ({ f }) => {
     assert.equal(
       (await f.read({})).text,
       [
         'The in-game guide of this pack (the book players open with G): 2 book(s), 7 pages. A page that exists in English is given in English; 2 exist in Chinese only.',
         '- changelog "What\'s New": 1 page (changelog:index.md)',
         '- gregtech "GT New Horizons": 6 pages, 2 of them in Chinese only. Top: Wires and Cables, Multiblock Machines',
-        "book: a book's pages. query: search. id (+meta): the pages about an item. path: read a page.",
       ].join('\n'),
     )
   })
@@ -164,7 +164,7 @@ describe('the in-game guide', () => {
     // attached to it
     assert.equal(res.data.text, body)
     assert.deepEqual(res.data.sections.map((s: any) => [s.level, s.title]), [[1, '真空冷冻机'], [2, '合成'], [2, '故障排查']])
-    assert.deepEqual([res.data.path, res.data.title, res.data.lang, res.data.parent, res.data.items, res.data.quests, res.data.author, res.data.date], [VF_PAGE, '真空冷冻机', 'zh_cn', 'gregtech:multiblocks/multiblocks_index.md', [VF], ['AAAAAAAAAAAAAAAAAAAFMQ=='], 'Skorched', '2026-05-27'])
+    assert.deepEqual([res.data.path, res.data.title, res.data.lang, res.data.parent, res.data.items, res.data.quests, res.data.author, res.data.date], [VF_PAGE, '真空冷冻机', 'zh_cn', 'gregtech:multiblocks/multiblocks_index.md', [VF_ID], ['AAAAAAAAAAAAAAAAAAAFMQ=='], 'Skorched', '2026-05-27'])
   })
 
   it('Reading a page: what is placed in a scene and the text of its annotations are all there, charts keep their title, axes and curve formulas, tabs keep their titles, floating pictures keep title and annotation, and formulas and keys stay as they are', async () => {
@@ -297,15 +297,38 @@ describe('the in-game guide', () => {
 
   it("Finding the pages about an item: those in the bot's language first, and those only in the other one are listed too; when no page is about it, that is said truthfully", async ({ f }) => {
     assert.equal(
-      (await f.read({ id: VF.id, meta: VF.meta })).text,
+      (await f.read({ query: VF_ID })).text,
       ['2 guide page(s) about Vacuum Freezer [gregtech:gt.blockmachines/1002]. Read one with path.', '- Vacuum Freezer — gregtech:multiblocks/vacuum_freezer.md', '- 真空冷冻机 [zh] — gregtech:multiblocks/hv/vacuum_freezer.md'].join('\n'),
     )
     assert.equal(
-      (await f.read({ id: 'gregtech:gt.metaitem.01', meta: 17305 })).text,
-      'No guide page names Steel Plate [gregtech:gt.metaitem.01/17305] as its subject. A page can still mention it in its text: query searches the text.',
+      (await f.read({ query: 'gregtech:gt.metaitem.01/17305' })).text,
+      'No guide page names Steel Plate [gregtech:gt.metaitem.01/17305] as its subject. A page can still mention it in its text: its name as "query" searches the text.',
     )
     // Another meta of this id has a page
-    assert.match((await f.read({ id: VF.id, meta: 5 })).text, /^No guide page names gregtech:gt\.blockmachines\/5 as its subject \(other metas of gregtech:gt\.blockmachines have pages: leave out meta to see them\)\./)
+    assert.equal(
+      (await f.read({ query: `${VF.id}/5` })).text,
+      'No guide page names gregtech:gt.blockmachines/5 as its subject (other metas of gregtech:gt.blockmachines have pages: "query" gregtech:gt.blockmachines alone lists them). A page can still mention it in its text: its name as "query" searches the text.',
+    )
+  })
+
+  it('query read as an item id or as words: "mod:name/meta" is the pages about that item, "mod:name" alone or with "/*" the pages about any meta of it, and anything else is searched for as words', async ({ f }) => {
+    const about = await f.read({ query: ` ${VF_ID} ` })
+    assert.match(about.text, /^2 guide page\(s\) about Vacuum Freezer \[gregtech:gt\.blockmachines\/1002\]\. Read one with path\.\n/)
+    assert.deepEqual(about.data.pages.map((p: any) => p.path), ['gregtech:multiblocks/vacuum_freezer.md', VF_PAGE])
+    // The id alone: every page about an item of that id, whichever meta (the freezer's two and the furnace's one)
+    const any = await f.read({ query: VF.id })
+    assert.match(any.text, /^3 guide page\(s\) about /)
+    assert.deepEqual(any.data.pages.map((p: any) => p.path).sort(), [EBF_PAGE, VF_PAGE, 'gregtech:multiblocks/vacuum_freezer.md'].sort())
+    assert.deepEqual((await f.read({ query: `${VF.id}/*` })).data, any.data)
+    // An id no page is about, with and without a meta: said as it is, and nothing is searched for
+    const none = await f.read({ query: 'minecraft:stick' })
+    assert.deepEqual([none.isError, none.data], [false, { pages: [] }])
+    assert.match(none.text, /^No guide page names minecraft:stick as its subject\. A page can still mention it in its text: its name as "query" searches the text\.$/)
+    // Words, the item's name among them: a search of titles, text and item names
+    const words = await f.read({ query: 'vacuum freezer' })
+    assert.match(words.text, /^3 guide page\(s\) match "vacuum freezer", title matches first\. Read one with path\.\n/)
+    assert.equal(words.data.matched, 3)
+    assert.equal('pages' in words.data, false)
   })
 
   it('A wrong page: it says truthfully that there is none and lists pages with the same file name', async ({ f }) => {
@@ -318,7 +341,7 @@ describe('the in-game guide', () => {
   })
 
   it('When other tools mention an item they add a line "the guide has a page on this" (the page\'s name and how to read it): find_item, find_structure, inspect_block, find_machines; what the guide doesn\'t have gets none', async ({ f }) => {
-    const note = `in the guide: "Vacuum Freezer" — read_guide {path: "gregtech:multiblocks/vacuum_freezer.md"} (+1 more: read_guide {id: "gregtech:gt.blockmachines", meta: 1002})`
+    const note = `in the guide: "Vacuum Freezer" — read_guide {path: "gregtech:multiblocks/vacuum_freezer.md"} (+1 more: read_guide {query: "gregtech:gt.blockmachines/1002"})`
     // find_item: when more than one page is about it, the first is written, with how many more there are and how to
     // list them
     const items = await f.call('find_item', { query: '真空冷冻机' })
@@ -332,11 +355,11 @@ describe('the in-game guide', () => {
     assert.equal(many.data.total, 18)
     assert.equal(many.text.includes('in the guide:'), false)
     // The structure data brings tooltips, so the line about them follows
-    assert.ok(many.text.endsWith('\n3 of these have a page in the in-game guide: read_guide {id, meta} lists the pages about one.\nTooltips are given when 5 or fewer items are listed: find_item {query: "<id/meta>"} is that one item.'), many.text)
+    assert.ok(many.text.endsWith('\n3 of these have a page in the in-game guide: read_guide {query: "id/meta"} lists the pages about one.\nTooltips are given when 5 or fewer items are listed: find_item {query: "<id/meta>"} is that one item.'), many.text)
     // find_structure
-    const structure = await f.call('find_structure', { name: '工业高炉' })
+    const structure = await f.call('find_structure', { query: '工业高炉' })
     assert.ok(structure.text.includes(`\nIn the guide: "工业高炉" [zh] — read_guide {path: "${EBF_PAGE}"}\n`), structure.text)
-    assert.equal((await f.call('find_structure', { name: '大型蒸汽离心机' })).text.includes('guide'), false)
+    assert.equal((await f.call('find_structure', { query: '大型蒸汽离心机' })).text.includes('guide'), false)
     // inspect_block: a machine's meta in the world isn't the item's meta, and which item it is follows from the
     // English name the body gives
     f.game.handlers['world.block'] = (p) =>
@@ -371,16 +394,16 @@ describe('the in-game guide', () => {
 
 describe('finding machines by name: Chinese and English names both count', () => {
   it("find_structure's name: the Chinese name in the structure data and the English name of the controller in the item table both count, and several words have to be in the same name", async ({ f }) => {
-    const zh = await f.call('find_structure', { name: '工业高炉' })
-    const en = await f.call('find_structure', { name: 'electric blast furnace' })
+    const zh = await f.call('find_structure', { query: '工业高炉' })
+    const en = await f.call('find_structure', { query: 'electric blast furnace' })
     assert.match(zh.text, /^Electric Blast Furnace \[gregtech:gt\.blockmachines\/1000\]: a multiblock machine with 6 tier\(s\)/)
     assert.equal(en.text, zh.text)
     // Part of the name will do too (ignoring case in English)
-    assert.equal((await f.call('find_structure', { name: 'Blast' })).text, zh.text)
+    assert.equal((await f.call('find_structure', { query: 'Blast' })).text, zh.text)
     // In neither kind of name
     assert.equal(
-      (await f.call('find_structure', { name: 'fusion reactor' })).text,
-      'No multiblock machine whose Chinese or English name contains "fusion reactor" is in the structure data. Try a shorter part of the name, or find the controller with find_item and give its id and meta.',
+      (await f.call('find_structure', { query: 'fusion reactor' })).text,
+      'No multiblock machine whose Chinese or English name contains "fusion reactor" is in the structure data. Try a shorter part of the name, or find the controller with find_item and give its id.',
     )
   })
 
@@ -396,22 +419,22 @@ describe('finding machines by name: Chinese and English names both count', () =>
       return { machines: kept, total: kept.length }
     }
     f.game.handlers['world.containers'] = () => ({ containers: [], total: 0, offset: 0 })
-    const zh = await f.call('find_machines', { name: '高炉' })
+    const zh = await f.call('find_machines', { query: '高炉' })
     assert.match(zh.text, /^1 GregTech machine\(s\) whose name or recipe type contains "高炉" within 32 blocks of you, nearest first\./)
     assert.ok(zh.text.includes('- (5,64,5) "Electric Blast Furnace"') && !zh.text.includes('Vacuum Freezer'), zh.text)
     // The Chinese name wasn't given to the body (which doesn't know it): everything in range was asked for
     assert.deepEqual(f.game.callsOf('world.machines').at(-1), { bot: 'Alu', radius: 32, limit: 60 })
     // The Chinese name of the recipe page counts too: the page the freezer runs is called "急冻", which isn't in its
     // own name
-    assert.deepEqual((await f.call('find_machines', { name: '急冻' })).data.machines.map((m: any) => m.name), ['Vacuum Freezer'])
+    assert.deepEqual((await f.call('find_machines', { query: '急冻' })).data.machines.map((m: any) => m.name), ['Vacuum Freezer'])
     // English name: given to the body as before
-    const en = await f.call('find_machines', { name: 'Blast' })
+    const en = await f.call('find_machines', { query: 'Blast' })
     assert.deepEqual(f.game.callsOf('world.machines').at(-1), { bot: 'Alu', radius: 32, name: 'Blast' })
     assert.ok(en.text.includes('- (5,64,5) "Electric Blast Furnace"') && !en.text.includes('真空冷冻机'))
     // There are more machines in range than one request returns: say truthfully that only the nearest so many were
     // looked at
     f.game.handlers['world.machines'] = () => ({ machines, total: 75 })
-    assert.ok((await f.call('find_machines', { name: '高炉' })).text.endsWith('\nOnly the nearest 2 of the 75 machines in range were looked at for that Chinese name: a smaller radius, or the English name, covers the others.'))
+    assert.ok((await f.call('find_machines', { query: '高炉' })).text.endsWith('\nOnly the nearest 2 of the 75 machines in range were looked at for that Chinese name: a smaller radius, or the English name, covers the others.'))
   })
 })
 
@@ -428,20 +451,20 @@ describe('the in-game guide: the work line and helpers', () => {
 
   it("The work line and a helper have read_guide and get the same thing from it; the talk line doesn't have it and asks; it can be called in programs too (it only looks things up), with the full text in data", async () => {
     const h = agents()
-    const work = await modelCalls(h, 'read_guide', { id: VF.id, meta: VF.meta })
-    const helper = await helperCalls(h, 'read_guide', { id: VF.id, meta: VF.meta }, 'Alu how does the freezer work')
+    const work = await modelCalls(h, 'read_guide', { query: VF_ID })
+    const helper = await helperCalls(h, 'read_guide', { query: VF_ID }, 'Alu how does the freezer work')
     assert.deepEqual([work.isError, helper.isError], [false, false])
     assert.equal(work.content, helper.content)
     assert.match(work.content, /^2 guide page\(s\) about Vacuum Freezer /)
     for (const llm of [h.llm, h.helper!]) assert.ok(reachable(llm.requests[0]!.tools).includes('read_guide'))
     assert.equal(reachable(h.talk.requests[0]!.tools).includes('read_guide'), false)
-    const talk = await lineCalls(h, 'talk', 'read_guide', { id: VF.id, meta: VF.meta }, 'Alu how does the freezer work')
+    const talk = await lineCalls(h, 'talk', 'read_guide', { query: VF_ID }, 'Alu how does the freezer work')
     assert.deepEqual([talk.isError, talk.content], [true, `Not done: "read_guide" is a helper's tool, not the talk line's. Put what you want to know to ask: a helper looks it up with read_guide.`])
     // Called in a program written by a helper: it gets the whole page, without the limit for a single result
     await ok(helperCalls(h, 'run_program', { code: `const r = await tool('read_guide', { path: '${VF_PAGE}' }); return [r.ok, r.data.text.length, r.data.text.includes('第 40 条')]` }, 'Alu look again'), /\[true,\d{4},true\]/)
     // data.structure in a program takes machines by name: the Chinese name and the item table's English name
     // (ignoring case) both count
-    await ok(modelCalls(h, 'run_program', { code: `return [data.structure('工业高炉').meta, data.structure('electric blast furnace').name, data.structure('Fusion Reactor')]` }, 'Alu check the structure'), /\[1000,"工业高炉",null\]/)
+    await ok(modelCalls(h, 'run_program', { code: `return [data.structure('工业高炉').id, data.structure('electric blast furnace').name, data.structure('Fusion Reactor')]` }, 'Alu check the structure'), /\["gregtech:gt\.blockmachines\/1000","工业高炉",null\]/)
   })
 
   it("When the guide was read, both lines' prompts have the same statement of facts: the pack has this guide, the owner sees the same one, it was written by people, and for recipes and structures the exported data counts; without the guide there is no such section", async () => {

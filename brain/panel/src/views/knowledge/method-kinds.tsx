@@ -506,7 +506,7 @@ const thing: Kind = {
     ]
   },
   payload: (s) => ({
-    ...(s('what') === 'fluid' ? { fluid: s('fluid') } : { id: s('id'), ...(s('meta') ? { meta: Number(s('meta')) } : {}) }),
+    query: s('what') === 'fluid' ? s('fluid') : `${s('id')}/${s('meta') || 0}`,
     recipe: Number(s('recipe')),
   }),
 }

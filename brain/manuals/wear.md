@@ -3,7 +3,7 @@
 # 背上那一格
 - 探险背包（adventurebackpack）这个 mod 的三样东西穿在背上，不占盔甲格：直升机背包（adventurebackpack:copterPack，烧液体燃料飞）、煤喷气背包（adventurebackpack:coalJetpack，烧煤把水烧成蒸汽往上推）、探险背包（adventurebackpack:adventureBackpack，一个大包加两个液体罐）。背上一次只有一件。
 - get_status 里 `Worn on your back` 那一行就是背上那件：它是什么；它的罐里有多少（玩家屏幕角上画着的那几个罐）；它自己存的数据（`its data`，键是这个 mod 起的名字，值原样）。
-- 穿上：`open_screen { item: { id: "adventurebackpack:copterPack" } }` 打开它的界面（玩家是拿在手里右键），界面上有个按钮 `equip`（"Shoulder Copter Pack"），`use_control { key: "equip" }` 按它，它就到了背上，界面随之关上，结果里写着背上现在是什么。
+- 穿上：`open_screen { item: "adventurebackpack:copterPack" }` 打开它的界面（玩家是拿在手里右键），界面上有个按钮 `equip`（"Shoulder Copter Pack"），`use_control { key: "equip" }` 按它，它就到了背上，界面随之关上，结果里写着背上现在是什么。
 - 脱下：`press_key { key: "keys.adventureBackpack.openInventory" }` 打开背上那件的界面，按钮 `unequip`（"Unshoulder …"），按了以后它回到背包里（这个 mod 自己隔 0.2 秒才放回去；背包满了掉在脚边）。
 - 探险背包拿在身上（没穿）时是一个随身的包：deposit_items / withdraw_items 给 `bag`。穿在背上时用 openInventory 打开它的界面，再 click_slot。
 

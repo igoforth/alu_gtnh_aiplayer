@@ -63,7 +63,7 @@ const found = await tool('list_drawers', { x: 1, y: 64, z: 1, below: 128 })
 log('slots below 128:', found.data.slots.length)
 let moved = 0
 for (const s of found.data.slots) {
-  const took = await tool('withdraw_items', { container: { x: s.x, y: s.y, z: s.z }, items: [{ id: s.id, meta: s.meta, count: s.count }] })
+  const took = await tool('withdraw_items', { container: { x: s.x, y: s.y, z: s.z }, items: [{ id: s.id, count: s.count }] })
   if (!took.ok) { log('could not take', s.id, took.text); continue }
   moved += took.data.result.moved
 }
@@ -164,7 +164,7 @@ describe('routines', () => {
 const put = await tool('use_item', { id: s.id, on: { x: s.x, y: s.y, z: s.z }, side: s.front, hit: s.hit, times: 2 })
 return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`)
     await taskStarted(h, 1)
-    assert.deepEqual(h.game.tasks[0], { type: 'use', item: { id: 'minecraft:dirt' }, on: { x: 2, y: 64, z: 1 }, side: 'south', hit: { x: 0.25, y: 0.75, z: 1 }, times: 2, dig: false })
+    assert.deepEqual(h.game.tasks[0], { type: 'use', item: { id: 'minecraft:dirt', meta: 0 }, on: { x: 2, y: 64, z: 1 }, side: 'south', hit: { x: 0.25, y: 0.75, z: 1 }, times: 2, dig: false })
     // The body has clicked: twice, and all three stacks of 192 dirt went in
     h.agent.handleEvent(taskEnded('t1', 'done', { type: 'use', result: { used: 'Dirt', gained: [], lost: [{ id: 'minecraft:dirt', meta: 0, name: 'Dirt', count: 192 }], clicks: 2, side: 'south', health: 20, food: 20, freeSlots: 33 } }))
     assert.equal((await ended(h)).value, '[true,2,192]')
@@ -393,7 +393,7 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`)
       return { machines: [{ ...HAMMER, name: 'Steam Forge Hammer', id: 'gregtech:gt.blockmachines', meta: 1, recipes: 'Forge Hammer', active: looks < 4, dist: 0 }], total: 1 }
     }
     const code = `
-const r = await tool('process_items', { machine: ${JSON.stringify(HAMMER)}, inputs: [{ id: 'minecraft:cobblestone', count: 64 }], leave: true })
+const r = await tool('process_items', { machine: ${JSON.stringify(HAMMER)}, inputs: [{ id: 'minecraft:cobblestone', count: 64 }] })
 if (!r.ok) return 'not started: ' + r.text
 let looked = 0
 for (let k = 0; k < 20; k++) {
@@ -412,7 +412,7 @@ return looked + ' looks, took ' + w.data.result.moved`
     await waitFor('it is waiting', () => h.agent.status().routine?.current?.tool === 'wait')
     assert.match(await modelCalls(h, 'routine_status', {}, 'Alu how far are you'), /\nNow waiting for: wait 0\.5 s, for \d+ s\./)
     await taskStarted(h, 2)
-    assert.deepEqual(h.game.tasks[1], { type: 'withdraw', container: HAMMER, items: [{ id: 'minecraft:gravel', count: 64 }], dig: false })
+    assert.deepEqual(h.game.tasks[1], { type: 'withdraw', container: HAMMER, items: [{ id: 'minecraft:gravel', meta: 0, count: 64 }], dig: false })
     const turns = h.llm.requests.length
     h.llm.enqueue(reply('Collected.'))
     h.agent.handleEvent(taskEnded('t2', 'done', { type: 'withdraw', result: { moved: 64 } }))

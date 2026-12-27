@@ -36,7 +36,7 @@ const tank = async (pos = machine) => (await bridge.worldBlock(pos)).tanks ?? []
 const processItems = async (name: string, args: object, during?: () => Promise<void>) => {
   const before = await tank()
   started = ''
-  const start = await tool('process_items', { machine, ...args })
+  const start = await tool('process_items', { collect: true, machine, ...args })
   assert.ok(started, start.content)
   await during?.()
   const task = await until(name, async () => (await bridge.taskList(bot)).recent?.find(t => t.id === started), 90000)

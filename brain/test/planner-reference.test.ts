@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { it, onTestFinished } from 'vitest'
+import { BridgeApi } from '../src/bridge/api.ts'
 import { PlannerEngine } from '../src/planner/engine.ts'
 import { PlannerWorkspace } from '../src/planner/workspace.ts'
 import { ALL_TOOLS, runTool } from '../src/tools/index.ts'
@@ -13,7 +14,7 @@ it('helpers can discover and page the full original English contracts, not only 
   const directory = path.join(tmp.dir, 'analyses')
   const planner = new PlannerWorkspace({ directory, engine })
   onTestFinished(async () => { await planner.close();  })
-  const ctx = { helper: 'h1', planner } as ToolContext
+  const ctx = { helper: 'h1', planner, bridge: new BridgeApi({ request: () => Promise.reject(new Error('the planner asks the body nothing')) }) } as ToolContext
   const call = (input: unknown) => runTool(ALL_TOOLS, ctx, 'planner', input)
   const described = await call({ action: 'describe' })
   assert.match(described.content, /action:"reference"/)

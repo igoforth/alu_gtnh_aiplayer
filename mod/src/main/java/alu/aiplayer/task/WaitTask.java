@@ -16,6 +16,11 @@ public final class WaitTask extends Task {
     }
 
     @Override
+    public boolean keepsScreen() {
+        return true;
+    }
+
+    @Override
     public void tick() {
         progressDone++;
         if (--left <= 0) done();

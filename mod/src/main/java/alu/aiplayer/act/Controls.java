@@ -1,8 +1,10 @@
 package alu.aiplayer.act;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import net.minecraft.inventory.Container;
@@ -79,6 +81,42 @@ public final class Controls {
                     for (Map.Entry<String, JsonElement> e : o.entrySet()) j.add(e.getKey(), e.getValue());
                     out.add(j);
                     if (out.size() >= 200) return out;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return out;
+    }
+
+    /** A fluid slot of the open screen that holds real fluid, as it is at this moment. */
+    public static final class FluidSlot {
+
+        public final String panel, key;
+        /** What its tank holds now (a copy); null when empty. */
+        public final FluidStack fluid;
+        /** Whether a click with a container on the cursor can take fluid out of it. */
+        public final boolean drains;
+
+        FluidSlot(String panel, String key, FluidStack fluid, boolean drains) {
+            this.panel = panel;
+            this.key = key;
+            this.fluid = fluid;
+            this.drains = drains;
+        }
+    }
+
+    /** The fluid slots of the open screen that hold real fluid (settings that only show one are left out). */
+    public static List<FluidSlot> fluidSlots(Container c) {
+        List<FluidSlot> out = new ArrayList<>();
+        Map<String, Object> panels = panels(c);
+        if (panels == null) return out;
+        for (Map.Entry<String, Object> p : panels.entrySet()) {
+            try {
+                for (Map.Entry<String, Object> h : handlers(p.getValue()).entrySet()) {
+                    Object handler = h.getValue();
+                    if (!is(handler, "value.sync.FluidSlotSyncHandler") || (Boolean) Reflect.call(handler, "isPhantom")) continue;
+                    FluidStack held = Reflect.<IFluidTank>call(handler, "getFluidTank").getFluid();
+                    boolean filled = held != null && held.getFluid() != null && held.amount > 0;
+                    out.add(new FluidSlot(p.getKey(), h.getKey(), filled ? held.copy() : null, Reflect.<Boolean>call(handler, "canDrainSlot")));
                 }
             } catch (Throwable ignored) {}
         }

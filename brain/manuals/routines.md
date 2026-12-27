@@ -22,7 +22,7 @@
 例子：放进机器就走，隔 5 秒看一眼，不忙了把产物取回来
 ```js
 const machine = { x: -536, y: 69, z: 40 }
-const r = await tool("process_items", { machine, recipe: 109339, rounds: 2, leave: true })
+const r = await tool("process_items", { machine, recipe: 109339, rounds: 2 })
 if (!r.ok) return "没开工：" + r.text
 let idle = false
 for (let i = 0; i < 60 && !idle; i++) {
@@ -31,7 +31,7 @@ for (let i = 0; i < 60 && !idle; i++) {
   idle = m !== undefined && !m.active
 }
 if (!idle) return "等了 5 分钟还在做"
-const took = await tool("withdraw_items", { container: machine, items: [{ id: "gregtech:gt.metaitem.01", meta: 32100, count: 2 }] })
+const took = await tool("withdraw_items", { container: machine, items: [{ id: "gregtech:gt.metaitem.01/32100", count: 2 }] })
 return took.text
 ```
 机器开着自动输出的，产物不在机器里：去它推往的那个容器取（find_machines 写着 AUTO-OUTPUT 推到哪）。
@@ -54,9 +54,9 @@ for (;;) {
 log("要搬", slots.length, "格")
 let moved = 0
 for (const s of slots) {
-  const took = await tool("withdraw_items", { container: { x: s.x, y: s.y, z: s.z }, items: [{ id: s.id, meta: s.meta, count: s.count }] })
+  const took = await tool("withdraw_items", { container: { x: s.x, y: s.y, z: s.z }, items: [{ id: s.id, count: s.count }] })
   if (!took.ok) { log("没取成", s.name, took.text); continue }
-  const put = await tool("deposit_items", { container: chest, items: [{ id: s.id, meta: s.meta }] })
+  const put = await tool("deposit_items", { container: chest, items: [{ id: s.id }] })
   if (!put.ok) { log("没放进去", s.name, put.text); return "箱子放不下了，已搬 " + moved + " 格" }
   moved++
 }

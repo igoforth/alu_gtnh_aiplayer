@@ -79,7 +79,7 @@ async function main(): Promise<number> {
   }
 
   run.script(
-    call('open_screen', { item: { id: 'questbook:ItemQuestBook' } }),
+    call('open_screen', { item: 'questbook:ItemQuestBook' }),
     (seen) => {
       expect(seen, /^No screen opened, and none will: the quest book \(BetterQuesting\) is a screen drawn only by the game client.*Instead, quest_book does what its buttons do/m, 'the quest book screen does not open, and it says so')
       return call('get_quest', { id: '2', player: BOT })

@@ -10,7 +10,6 @@ import type { TaskSpec } from '../bridge/protocol.ts'
 import { COMMANDS, COMMAND_MAX_CHARS, COMMAND_REPLY_WAIT_MS, DEFAULT_ALLOWED_COMMANDS, HOME_NAME_RE, PLAYER_NAME_RE, TEAM_ID_RE, WHISPER_COMMAND_RE, WHISPER_FAILED_RE } from './commands.ts'
 import { formatPos, formatTask } from './format.ts'
 import { botBlock } from './observe.ts'
-import { given } from './given.ts'
 import { defined } from '../util.ts'
 import { answered, refusal } from './refusals.ts'
 import { arr, bool, int, must, num, obj, pos, str } from './schema.ts'
@@ -19,6 +18,7 @@ import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 import { errorText } from '../util.ts'
 import { ENTITY } from './entities.ts'
+import { itemFilter, itemFilters, itemKind, writtenId } from './query.ts'
 
 // Limits in the protocol
 export const BLOCK_LIST_MAX = 256
@@ -57,22 +57,35 @@ const neededBox = mapObject(must)(boxProps)
 export const BOX_WORDS = 'The box: any two opposite corners (x1, y1, z1) and (x2, y2, z2).'
 
 /** An entry of an item list. How to write it is explained by the list parameter's description (EACH_ITEM). */
-const itemFilter = obj({ id: must(str()), meta: int(undefined, { min: 0 }), count: int(undefined, { min: 1 }) })
-export const EACH_ITEM = 'each {id, meta?, count?}; no meta: any meta, no count: all of it'
+const itemEntry = obj({ id: must(str()), count: int(undefined, { min: 1 }) })
+export const EACH_ITEM = 'each {id, count?}; id "mod:name/meta" ("mod:name/*": any meta), no count: all of it'
+
+type ItemEntry = { id: string; count?: number }
+
+/** A list of items as the body takes it; a refusal when an entry is not an exact id. */
+const listed = (ctx: ToolContext, items: ItemEntry[] | undefined): { items?: unknown[] } | ToolResult => {
+  if (items === undefined) return {}
+  const filters = itemFilters(ctx.packdata?.items, items, 'items')
+  return 'content' in filters ? filters : { items: filters }
+}
 
 /**
- * A carried bag as a container (written as {item:{id,meta?}} for container in the protocol's deposit / withdraw): the
+ * A carried bag as a container (sent as {item:{id,meta?}} for container in the protocol's deposit / withdraw): the
  * GUI that opens when right-clicking with this carried item.
  */
-const bag = obj({ id: must(str()), meta: int(undefined, { min: 0 }) }, 'Instead of "container": a bag you carry, as {id, meta?} of the bag item.')
+const bag = str('Instead of "container": a bag you carry, the bag item as "mod:name/meta".')
 
-type Stores = { container?: unknown; bag?: { id: string; meta?: number }; queue?: boolean }
+type Stores = { container?: unknown; bag?: string; queue?: boolean }
 
 /** Only one of container and bag may be given. */
 const badContainer = (i: Stores): ToolResult | undefined =>
   (i.container === undefined) === (i.bag === undefined) ? fail('give exactly one of "container" (a position) or "bag" (a bag you carry)') : undefined
-/** The container for the task's parameters. */
-const containerOf = (i: Stores): unknown => (i.bag ? { item: given(i.bag, 'id', 'meta') } : i.container)
+/** The container for the task's parameters; a refusal when the bag is not an exact id. */
+const containerOf = (ctx: ToolContext, i: Stores): { container: unknown } | ToolResult => {
+  if (i.bag === undefined) return { container: i.container }
+  const item = itemFilter(ctx.packdata?.items, i.bag, 'bag')
+  return 'error' in item ? fail(item.error) : { container: { item } }
+}
 
 /**
  * supply / dropoff: a list of container coordinates. Storage blocks with a GUI, such as chests, and drawers (Storage
@@ -140,7 +153,18 @@ export async function startTask(
  * so leaving it out means 0 and only that kind is placed; when neither the inventory nor supply has any more of it,
  * the task stops with no_material instead of substituting another variant.
  */
-const META_WORDS = 'default 0; only blocks of that meta are placed'
+const BLOCK_ITEM_WORDS = '"mod:name/meta"; only blocks of that meta are placed'
+
+/**
+ * The item a block is placed with, for the body: one kind, {item, meta}. With blockMeta the body can choose which
+ * item comes out that way, and "mod:name/*" leaves it to choose.
+ */
+function blockItem(ctx: ToolContext, b: { item: string; blockMeta?: number }, where: string): { item: string; meta?: number } | ToolResult {
+  const written = writtenId(b.item)
+  if (b.blockMeta !== undefined && written?.any) return { item: written.id }
+  const kind = itemKind(ctx.packdata?.items, b.item, where)
+  return 'error' in kind ? fail(kind.error) : { item: kind.id, meta: kind.meta }
+}
 
 type Rect = TravelOptions & { x1: number; z1: number; x2: number; z2: number; queue?: boolean }
 type Box = Rect & { y1: number; y2: number }
@@ -154,11 +178,23 @@ function tooLarge(b: Box): ToolResult | undefined {
 const badPlayer = ({ player }: { player: string }): ToolResult | undefined => (PLAYER_NAME_RE.test(player) ? undefined : fail(`"${player}" is not a valid player name`))
 const badHomeName = (name: string): ToolResult | undefined => (HOME_NAME_RE.test(name) ? undefined : fail('home names may only contain letters, digits, _ and -'))
 
-/** A tool that only starts a task: refuse says what is wrong with the input, params makes the task's parameters of it. */
+const isRefusal = (v: Record<string, unknown> | ToolResult): v is ToolResult => v.isError === true && typeof v.content === 'string'
+
+/**
+ * A tool that only starts a task: refuse says what is wrong with the input, params makes the task's parameters of it
+ * (or is the refusal, when an item in it is not written as an exact id).
+ */
 const starts =
-  <I extends { queue?: boolean }>(type: string, params: (i: I) => Record<string, unknown>, refuse: (i: I) => ToolResult | undefined = () => undefined): Tool['run'] =>
-  async (ctx, i: I) =>
-    refuse(i) ?? startTask(ctx, { type, ...params(i) }, i.queue)
+  <I extends { queue?: boolean }>(type: string, params: (i: I, ctx: ToolContext) => Record<string, unknown> | ToolResult, refuse: (i: I) => ToolResult | undefined = () => undefined): Tool['run'] =>
+  async (ctx, i: I) => {
+    const refused = refuse(i)
+    if (refused) return refused
+    const made = params(i, ctx)
+    return isRefusal(made) ? made : startTask(ctx, { type, ...made }, i.queue)
+  }
+
+/** Several parts of a task's parameters put together; the first refusal among them is the result. */
+const together = (...parts: (Record<string, unknown> | ToolResult)[]): Record<string, unknown> | ToolResult => parts.find(isRefusal) ?? Object.assign({}, ...parts)
 
 /** The tool's own input as the task's parameters, queue aside, with the ways of travelling written out. */
 const asGiven = ({ queue: _queue, ...params }: TravelOptions & { queue?: boolean }): Record<string, unknown> => ({ ...params, ...safeTravel(params) })
@@ -383,8 +419,7 @@ export const fillArea: Tool = {
   description: `Place a block in every empty spot of a box, bottom up (task, volume at most ${BOX_MAX_VOLUME}). The blocks come from your inventory and "supply". ${BOX_WORDS}`,
   inputSchema: obj({
     ...neededBox,
-    item: must(str('Item id of the block to place.')),
-    meta: int(`Its meta (${META_WORDS}).`, { min: 0 }),
+    item: must(str(`Item id of the block to place: ${BLOCK_ITEM_WORDS}.`)),
     blockMeta: int('The meta every block must end up with, as in place_blocks.', { min: 0, max: 15 }),
     against: str(),
     look: str(),
@@ -395,11 +430,11 @@ export const fillArea: Tool = {
   }),
   run: starts(
     'fill',
-    // Without a meta the body takes it as "any kind will do" and would mix several blocks of the same id; the default
-    // 0 written in the description has to be really passed to it.
-    // With blockMeta but no meta, the body chooses which item to use (one that can come out with that facing), as in
-    // place_blocks
-    (i: Box & { meta?: number; blockMeta?: number }) => ({ ...asGiven(i), ...(i.meta === undefined && i.blockMeta !== undefined ? {} : { meta: i.meta ?? 0 }) }),
+    // Without a meta the body takes it as "any kind will do" and would mix several blocks of the same id, so the
+    // meta is always passed to it.
+    // With blockMeta and "mod:name/*", the body chooses which item to use (one that can come out with that facing),
+    // as in place_blocks
+    (i: Box & { item: string; blockMeta?: number }, ctx) => together(asGiven(i), blockItem(ctx, i, 'item')),
     tooLarge,
   ),
 }
@@ -416,13 +451,12 @@ export const placeBlocks: Tool = {
   description: `Place specific blocks, lowest first (task, at most ${BLOCK_LIST_MAX}). Each needs an existing block next to it to attach to. fill_area does whole boxes.`,
   inputSchema: obj({
     blocks: must(arr(
-      `Each {x, y, z, item, meta?, blockMeta?, against?, look?}: item is the block's item id, meta its meta (${META_WORDS}). blockMeta: the meta it must end up with (how stairs, logs, slabs face). against: the neighbour clicked; look: the way you face (machines, pipes).`,
+      `Each {x, y, z, item, blockMeta?, against?, look?}: item is the block's item id, ${BLOCK_ITEM_WORDS}. blockMeta: the meta it must end up with (how stairs, logs, slabs face); with it, item "mod:name/*" takes whichever item comes out that way. against: the neighbour clicked; look: the way you face (machines, pipes).`,
       obj({
         x: must(int()),
         y: must(int(undefined, { min: 0, max: 255 })),
         z: must(int()),
         item: must(str()),
-        meta: int(undefined, { min: 0 }),
         blockMeta: int(undefined, { min: 0, max: 15 }),
         against: str(undefined, { enum: AGAINST }),
         look: str(undefined, { enum: ['north', 'south', 'west', 'east', 'up', 'down'] }),
@@ -433,13 +467,17 @@ export const placeBlocks: Tool = {
     ...terrainTravel,
     queue,
   }),
-  run: starts('place', (i: TravelOptions & { blocks: { meta?: number; blockMeta?: number }[]; supply?: unknown[]; queue?: boolean }) => ({
-    // With blockMeta but no meta, the body chooses which item to place with (one that can come out with that
-    // facing; a spruce log lying sideways, /5, uses item log:1, for example); otherwise 0 by default
-    blocks: i.blocks.map((b) => (b.meta === undefined && b.blockMeta !== undefined ? b : { ...b, meta: b.meta ?? 0 })),
-    supply: i.supply,
-    ...safeTravel(i),
-  })),
+  run: starts('place', (i: TravelOptions & { blocks: { item: string; blockMeta?: number }[]; supply?: unknown[]; queue?: boolean }, ctx) => {
+    // With blockMeta and "mod:name/*", the body chooses which item to place with (one that can come out with that
+    // facing; a spruce log lying sideways, /5, uses item log:1, for example)
+    const blocks: unknown[] = []
+    for (const [n, b] of i.blocks.entries()) {
+      const item = blockItem(ctx, b, `blocks[${n}].item`)
+      if ('content' in item) return item
+      blocks.push({ ...b, ...item })
+    }
+    return { blocks, supply: i.supply, ...safeTravel(i) }
+  }),
 }
 
 // ── Moving items ──
@@ -451,14 +489,15 @@ export const depositItems: Tool = {
   inputSchema: obj({
     container: containerAt,
     bag,
-    items: arr(`What to put in, ${EACH_ITEM}. A bag needs this list.`, itemFilter, { min: 1, max: 36 }),
+    items: arr(`What to put in, ${EACH_ITEM}. A bag needs this list.`, itemEntry, { min: 1, max: 36 }),
     keep: arr('Item ids to keep in your inventory.', str(), { min: 1, max: 36 }),
     slots: arr('Slot numbers, as open_screen lists them.', int(undefined, { min: 0 }), { min: 1, max: 54 }),
     queue,
   }),
   run: starts(
     'deposit',
-    (i: Stores & { items?: unknown[]; keep?: string[]; slots?: number[] }) => ({ container: i.slots && !i.bag ? { ...(i.container as object), slots: i.slots } : containerOf(i), items: i.items, keep: i.keep, ...NO_DIG_ON_THE_WAY }),
+    (i: Stores & { items?: ItemEntry[]; keep?: string[]; slots?: number[] }, ctx) =>
+      together(i.slots && !i.bag ? { container: { ...(i.container as object), slots: i.slots } } : containerOf(ctx, i), listed(ctx, i.items), { keep: i.keep, ...NO_DIG_ON_THE_WAY }),
     // The body's rule: putting things into a bag requires saying what (otherwise "everything except tools and food"
     // would empty the whole inventory into it)
     (i) => badContainer(i) ?? (i.bag && i.items === undefined ? fail('Putting things into a bag needs "items": list what goes in.') : i.bag && i.slots !== undefined ? fail('"slots" are slots of the screen a block opens: give its position as "container", not a bag.') : undefined),
@@ -472,13 +511,13 @@ export const withdrawItems: Tool = {
   inputSchema: obj({
     container: containerAt,
     bag,
-    items: must(arr(`What to take, ${EACH_ITEM}.`, itemFilter, { min: 1, max: 36 })),
+    items: must(arr(`What to take, ${EACH_ITEM}.`, itemEntry, { min: 1, max: 36 })),
     fromInputs: bool('For a machine: true takes from its other slots (a mold or shape left there, unused inputs, fuel) instead of its products.'),
     queue,
   }),
   run: starts(
     'withdraw',
-    (i: Stores & { items: unknown[]; fromInputs?: boolean }) => ({ container: containerOf(i), items: i.items, ...(i.fromInputs === true ? { fromInputs: true } : {}), ...NO_DIG_ON_THE_WAY }),
+    (i: Stores & { items: ItemEntry[]; fromInputs?: boolean }, ctx) => together(containerOf(ctx, i), listed(ctx, i.items), { ...(i.fromInputs === true ? { fromInputs: true } : {}), ...NO_DIG_ON_THE_WAY }),
     (i) => badContainer(i) ?? (i.fromInputs === true && i.bag ? fail('"fromInputs" is for a machine: give its position as "container", not a bag.') : undefined),
   ),
 }
@@ -491,10 +530,10 @@ export const haulItems: Tool = {
   inputSchema: obj({
     from: must(pos('Source container (chest or drawers).')),
     to: must(pos('Destination container (chest or drawers).')),
-    items: arr(`What to move, ${EACH_ITEM}. Omit for everything.`, itemFilter, { min: 1, max: 36 }),
+    items: arr(`What to move, ${EACH_ITEM}. Omit for everything.`, itemEntry, { min: 1, max: 36 }),
     queue,
   }),
-  run: starts('haul', (i: { from: unknown; to: unknown; items?: unknown[]; queue?: boolean }) => ({ from: i.from, to: i.to, items: i.items, ...NO_DIG_ON_THE_WAY })),
+  run: starts('haul', (i: { from: unknown; to: unknown; items?: ItemEntry[]; queue?: boolean }, ctx) => together({ from: i.from, to: i.to }, listed(ctx, i.items), NO_DIG_ON_THE_WAY)),
 }
 
 export const collectItems: Tool = {
@@ -522,10 +561,10 @@ export const giveItems: Tool = {
     'Walk up to a player and toss items from your inventory to them (task). Fails with "unreachable" if the player is not around and "no_material" if you carry none of the items.',
   inputSchema: obj({
     player: must(str('Player name.')),
-    items: must(arr(`What to give, ${EACH_ITEM}.`, itemFilter, { min: 1, max: 36 })),
+    items: must(arr(`What to give, ${EACH_ITEM}.`, itemEntry, { min: 1, max: 36 })),
     queue,
   }),
-  run: starts('give', (i: { player: string; items: unknown[]; queue?: boolean }) => ({ player: i.player, items: i.items, ...NO_DIG_ON_THE_WAY }), badPlayer),
+  run: starts<{ player: string; items: ItemEntry[]; queue?: boolean }>('give', (i, ctx) => together({ player: i.player }, listed(ctx, i.items), NO_DIG_ON_THE_WAY), badPlayer),
 }
 
 
@@ -540,8 +579,7 @@ export const useItem: Tool = {
   description:
     'Player clicks (task): hold a carried item, or omit id for an empty hand. Right-click in air (eat, drink, wear, open), on a block, or an entity from list_entities (shear, feed, etc.); walk into reach first, following a moving entity. left:true taps a block (e.g. chisel) or attacks the entity. Reports attempts and observed changes, not assumed success. Details: inventory manual.',
   inputSchema: obj({
-    id: str('Item to hold. Omit for an empty hand (on or entity needed).'),
-    meta: int('Its meta. Omit to match any.', { min: 0 }),
+    id: str('Item to hold: "mod:name/meta" ("mod:name/*": any meta). Omit for an empty hand (on or entity needed).'),
     on: pos('Block to click; mutually exclusive with entity. Neither: use in air.'),
     approach: str('For on: walk (default, at most 60s) or current (no movement; needs reach and sight). No automatic flight or landing.', { enum: ['walk', 'current'] }),
     entity: ENTITY,
@@ -553,13 +591,14 @@ export const useItem: Tool = {
     left: bool('true: attack entity, or tap block on (nothing needing sustained digging is dug). times counts attacks too.'),
     queue,
   }),
-  async run(ctx, i: { id?: string; meta?: number; on?: unknown; approach?: 'walk' | 'current'; entity?: { uuid: string; dim: number }; side?: string; hit?: unknown; times?: number; every?: number; sneak?: boolean; left?: boolean; queue?: boolean }) {
+  async run(ctx, i: { id?: string; on?: unknown; approach?: 'walk' | 'current'; entity?: { uuid: string; dim: number }; side?: string; hit?: unknown; times?: number; every?: number; sneak?: boolean; left?: boolean; queue?: boolean }) {
     if (i.approach !== undefined && i.on === undefined) return fail('approach is for a block target: give on.')
     if (i.entity !== undefined && i.on !== undefined) return fail('entity and on are mutually exclusive.')
     if (i.left === true && i.on === undefined && i.entity === undefined) return fail('A left click needs on (a block) or entity (a stable identity from list_entities).')
     if (i.id === undefined && i.on === undefined && i.entity === undefined) return fail('Give id (an item to use in air), on (a block), or entity:{uuid,dim}.')
     if (i.on === undefined && (i.side !== undefined || i.hit !== undefined)) return fail('"side" and "hit" say where on a block to click: give the block as "on".')
-    const item = i.id === undefined ? undefined : i.meta === undefined ? { id: i.id } : { id: i.id, meta: i.meta }
+    const item = i.id === undefined ? undefined : itemFilter(ctx.packdata?.items, i.id, 'id')
+    if (item && 'error' in item) return fail(item.error)
     return startTask(ctx, { type: 'use', item, on: i.on, approach: i.approach, ...(i.entity === undefined ? {} : { entity: i.entity }), side: i.side, hit: i.hit, times: i.times, every: i.every, sneak: i.sneak, ...(i.left === true ? { left: true } : {}), ...NO_DIG_ON_THE_WAY }, i.queue)
   },
 }

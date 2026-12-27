@@ -5,21 +5,24 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it as base } from 'vitest'
+import { describe, it as base, onTestFinished } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
+import type { PackData } from '../src/packdata/index.ts'
 import { PROGRAM_GLOBALS } from '../src/script/api.ts'
+import { programData } from '../src/script/sandbox.ts'
 import { PROGRAM_STORE_MAX_KEYS } from '../src/store/program-store.ts'
+import { itemKey, useLocalNames, withWrittenIds } from '../src/tools/format.ts'
 import { ALL_TOOLS, HELPER_TOOLS, LEGACY_TOOLS, QUERY_TOOLS, noSuchToolInProgram, runTool } from '../src/tools/index.ts'
 import type { ProgramToolResult, ToolResult } from '../src/tools/index.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
-import { tmpDir } from './helpers.ts'
-import { fails, NOW, ok, toolContext } from './tool-harness.ts'
+import { openPackData, tmpDir } from './helpers.ts'
+import { fails, NOW, ok, toolContext, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
-function setup(opts: { dir?: string; limits?: ConstructorParameters<typeof DesignWorkspace>[0]['limits'] } = {}) {
+function setup(opts: { dir?: string; limits?: ConstructorParameters<typeof DesignWorkspace>[0]['limits']; packdata?: PackData } = {}) {
   const dir = opts.dir ?? tmpDir().dir
-  const design = new DesignWorkspace({ dataDir: dir, now: () => NOW, ...(opts.limits ? { limits: opts.limits } : {}) })
+  const design = new DesignWorkspace({ dataDir: dir, now: () => NOW, ...(opts.limits ? { limits: opts.limits } : {}), ...(opts.packdata ? { packdata: opts.packdata } : {}) })
   /** How many slow lookups are running now, and the most there were at once. */
   const peak = { now: 0, most: 0 }
   /** The lookups a program can call here: each answers with what it was asked. */
@@ -57,6 +60,84 @@ describe('what a program can use', () => {
   it('require and fetch say what there is in their place, where a bare "is not defined" would not', async ({ s }) => {
     await fails(s.run("const fs = require('fs')"), /^The program failed at line 1, column \d+: Error: require is not available in programs: they have no files, network or modules\. Look things up with await tool\(name, input\) and data\.\*\n/)
     assert.equal(await s.returned("try { await fetch('http://x/') } catch (e) { return e.message }"), 'fetch is not available in programs: they have no files, network or modules. Look things up with await tool(name, input) and data.*')
+  })
+})
+
+describe('items in the packdata a program reads', () => {
+  /** A rod with one meta, a dust with two, a machine with a structure, and a chisel group of two bricks, one unnamed. */
+  function withPackdata() {
+    const tmp = tmpDir()
+    writePackdata(tmp.dir, {
+      items: [
+        { id: 'demo:rod', meta: 0, name: '演示杆', en: 'Demo Rod', ores: ['stickDemo'] },
+        { id: 'demo:dust', meta: 0, name: '演示粉', en: 'Demo Dust' },
+        { id: 'demo:dust', meta: 3, name: '演示细粉', en: 'Fine Demo Dust' },
+      ],
+      structures: [{ id: 'demo:rig', meta: 0, name: '演示机', tiers: [1], maxTier: 1, size: [2, 1, 1], controller: [0, 0, 0], palette: [{ id: 'minecraft:air', meta: 0 }, { id: 'demo:rig', meta: 0, name: '演示机' }, { id: 'demo:dust', meta: 3 }], runs: [1, 1, 2, 1] }],
+      carving: [{ group: 'bricks', ore: 'stickDemo', variants: [{ id: 'demo:brick', meta: 0, name: '演示砖' }, { id: 'demo:brick', meta: 5 }] }],
+    })
+    const packdata = openPackData(tmp.dir)
+    // As when the brain starts: the item table decides which ids are written with their meta
+    useLocalNames(packdata.items)
+    onTestFinished(() => useLocalNames(undefined))
+    return { packdata, ...setup({ packdata }) }
+  }
+
+  it('Every item is written as in a tool result: the id carries its meta ("mod:name/meta", the id alone only where it has no other meta) and there is no separate meta; a palette holds blocks, whose id and meta stay apart', async () => {
+    const s = withPackdata()
+    const got = JSON.parse(await s.returned(`
+      const m = data.structure('演示机')
+      return { items: data.items(), structures: data.structures(), machine: [m.id, m.name, m.tiers], row: m.rows[0], groups: data.chiselGroups() }`))
+    const item = (id: string): unknown => got.items.find((i: { id: string }) => i.id === id)
+    assert.deepEqual([item('demo:rod'), item('demo:dust/0'), item('demo:dust/3')], [
+      { id: 'demo:rod', name: '演示杆', en: 'Demo Rod', ores: ['stickDemo'] },
+      { id: 'demo:dust/0', name: '演示粉', en: 'Demo Dust' },
+      { id: 'demo:dust/3', name: '演示细粉', en: 'Fine Demo Dust' },
+    ])
+    // The ids are the ones every tool result writes (itemKey), in the item table's order
+    assert.deepEqual(got.items.map((i: { id: string }) => i.id), s.packdata.items!.all().map((i) => itemKey(i)))
+    assert.equal(got.items.some((i: object) => 'meta' in i), false)
+    assert.deepEqual(got.structures, [{ id: 'demo:rig', name: '演示机', tiers: [1] }])
+    assert.deepEqual(got.machine, ['demo:rig', '演示机', [1]])
+    assert.deepEqual(got.row, {
+      tiers: [1],
+      size: [2, 1, 1],
+      controller: [0, 0, 0],
+      blocks: [{ id: 'demo:rig', name: '演示机', n: 1 }, { id: 'demo:dust/3', name: '演示细粉', en: 'Fine Demo Dust', n: 1 }],
+      palette: [{ id: 'minecraft:air', meta: 0 }, { id: 'demo:rig', meta: 0, name: '演示机' }, { id: 'demo:dust', meta: 3, name: '演示细粉', en: 'Fine Demo Dust' }],
+    })
+    // A variant the data only has the id of is still an entry with an id. The bricks are not in the item table, which
+    // is where an id's other metas are known from: their meta 0 is the id alone
+    assert.deepEqual(got.groups, [{ group: 'bricks', ore: 'stickDemo', variants: [{ id: 'demo:brick', name: '演示砖' }, { id: 'demo:brick/5' }] }])
+  })
+
+  it('The helpers take an item as that one string, and an id alone is its meta 0; a meta given beside the id is refused with the form to write', async () => {
+    const s = withPackdata()
+    const got = JSON.parse(await s.returned(`
+      const refused = (ask) => { try { ask() } catch (e) { return e.message } }
+      return {
+        items: ['demo:rod', 'demo:rod/0', 'demo:dust', 'demo:dust/0', 'demo:dust/3', 'demo:dust/9', 'demo:none'].map((id) => data.item(id)?.id ?? null),
+        structures: ['demo:rig', 'demo:rig/0', '演示机', 'demo:rig/1', '没有这台'].map((id) => data.structure(id)?.id ?? null),
+        groups: ['demo:brick/5', 'demo:brick', 'demo:rod', 'demo:dust/3'].map((id) => data.chiselGroupsOf(id).map((g) => [g.group, g.member])),
+        refused: [refused(() => data.item('demo:dust', 3)), refused(() => data.item({ id: 'demo:dust', meta: 3 })), refused(() => data.structure('demo:rig', 0)), refused(() => data.chiselGroupsOf('demo:brick', 5))],
+      }`))
+    assert.deepEqual(got.items, ['demo:rod', 'demo:rod', 'demo:dust/0', 'demo:dust/0', 'demo:dust/3', null, null])
+    assert.deepEqual(got.structures, ['demo:rig', 'demo:rig', 'demo:rig', null, null])
+    // The rod is no brick, and carries the ore-dictionary name the group takes
+    assert.deepEqual(got.groups, [[['bricks', true]], [['bricks', true]], [['bricks', false]], []])
+    assert.deepEqual(got.refused, [
+      'data.item: give one item id, written "mod:name/meta"',
+      'data.item: give one item id, written "mod:name/meta"',
+      'data.structure: give the controller\'s id, written "mod:name/meta", or the machine\'s name',
+      'data.chiselGroupsOf: give one item id, written "mod:name/meta"',
+    ])
+  })
+
+  it('One writer: the packdata handed to a program goes through the function that writes the items of every tool result', () => {
+    const rows = [{ id: 'demo:dust', meta: 3, name: 'x' }, { group: 'g', variants: [{ id: 'demo:brick', meta: 5 }] }, { id: 'demo:rig', meta: 0, blocks: [{ id: 'demo:dust', meta: 3, n: 2 }], palette: [{ id: 'demo:dust', meta: 3 }], runs: [1, 2] }]
+    const lines = rows.map((row) => JSON.stringify(row)).join('\n')
+    assert.deepEqual(programData(lines).split('\n').map((line) => JSON.parse(line)), rows.map((row) => withWrittenIds(row)))
+    assert.equal(programData(''), '')
   })
 })
 

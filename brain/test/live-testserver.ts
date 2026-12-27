@@ -183,14 +183,15 @@ async function main(): Promise<number> {
   const stockChest = startChests.find((c) => (c.usedSlots ?? 0) > 0)
   const posOf = (c: { x: number; y: number; z: number }) => ({ x: c.x, y: c.y, z: c.z })
   /** Has the body do a task directly, without the brain, and waits for it to end. Only for restoring the fixture. */
-  /** Reads a chest's contents from list_containers's tool result (which is how "the model" knows what is in it). */
+  /**
+   * Reads a chest's contents from list_containers's tool result (which is how "the model" knows what is in it): each
+   * kind with its id as the result writes it, which is how the tools take it.
+   */
   const parseChest = (text: string, at: { x: number; y: number; z: number }) => {
     const line = text.split('\n').find((l) => l.includes(`(${at.x},${at.y},${at.z})`))
     assert.ok(line, `the result of list_containers has the chest at (${at.x},${at.y},${at.z}): ${text.slice(0, 300)}`)
-    const items: { id: string; meta?: number; count: number }[] = []
-    for (const m of line.slice(line.indexOf('slots used:')).matchAll(/(\d+)× ([^\s\/,]+)(?:\/(\d+))?/g)) {
-      items.push(m[3] === undefined ? { id: m[2]!, count: Number(m[1]) } : { id: m[2]!, meta: Number(m[3]), count: Number(m[1]) })
-    }
+    const items: { id: string; count: number }[] = []
+    for (const m of line.slice(line.indexOf('slots used:')).matchAll(/(\d+)× ([^\s\/,]+(?:\/\d+)?)/g)) items.push({ id: m[2]!, count: Number(m[1]) })
     return items
   }
   /**
@@ -428,9 +429,9 @@ async function main(): Promise<number> {
           unloaded = inB.reduce((n, i) => n + i.count, 0)
           assert.ok(inB.length > 0, 'after clearing, things were unloaded into the chest')
           const inA = parseChest(text, A)
-          const extraA = inA.map((i) => ({ ...i, count: i.count - (aBefore.get(i.meta ? `${i.id}/${i.meta}` : i.id) ?? 0) })).filter((i) => i.count > 0)
+          const extraA = inA.map((i) => ({ ...i, count: i.count - (aBefore.get(i.id.replace(/\/0$/, '')) ?? 0) })).filter((i) => i.count > 0)
           const fill: Step[] = [
-            { toolCalls: [{ name: 'fill_area', input: { ...box, item: 'minecraft:dirt' } }] },
+            { toolCalls: [{ name: 'fill_area', input: { ...box, item: 'minecraft:dirt/0' } }] },
             { text: '' },
             (t3) => {
               assert.match(t3, /Task t\w+ \(fill\) finished\. Result: \{"removed":0,"placed":4/, `sees the result of fill when woken: ${t3.slice(0, 300)}`)
@@ -535,12 +536,12 @@ async function main(): Promise<number> {
         { toolCalls: [{ name: 'list_containers', input: { radius: 32 } }] },
         (text) => {
           assert.match(text, new RegExp(`\\(${at.x},${at.y},${at.z}\\) Chest \\[minecraft:chest\\]`), 'the result of list_containers has this chest')
-          return { toolCalls: [{ name: 'deposit_items', input: { container: at, items: [{ id: itemId, count: amount }] } }] }
+          return { toolCalls: [{ name: 'deposit_items', input: { container: at, items: [{ id: `${itemId}/0`, count: amount }] } }] }
         },
         { text: '' },
         (text) => {
           assert.match(text, /Task t\w+ \(deposit\) finished\. Result: \{"moved":\d+/, `sees the result of deposit when woken: ${text.slice(0, 300)}`)
-          return { toolCalls: [{ name: 'withdraw_items', input: { container: at, items: [{ id: itemId, count: amount }] } }] }
+          return { toolCalls: [{ name: 'withdraw_items', input: { container: at, items: [{ id: `${itemId}/0`, count: amount }] } }] }
         },
         { text: '' },
         (text) => {
@@ -576,7 +577,7 @@ async function main(): Promise<number> {
       // Choose the kind with the lowest count in the chest with goods (one trip is enough)
       const stock = ((await chestAt(A))?.items ?? []).filter((i) => !i.id.startsWith('questbook:')).sort((x, y) => x.count - y.count)[0]
       assert.ok(stock, 'the stocked chest has something to move')
-      const filter = stock.meta ? { id: stock.id, meta: stock.meta } : { id: stock.id }
+      const filter = { id: `${stock.id}/${stock.meta ?? 0}` }
       const mark = events.length
       script(
         { toolCalls: [{ name: 'haul_items', input: { from: A, to: B, items: [filter] } }] },
@@ -706,13 +707,15 @@ async function main(): Promise<number> {
       }
       const B = posOf(emptyChest)
       const pick = { id: 'TConstruct:pickaxe', count: 1 }
+      // For the tools: the pickaxe whatever its meta
+      const pickAsked = { id: `${pick.id}/*`, count: 1 }
       const hasPick = async () => ((await game.botStatus(BOT)).inventory ?? []).some((i) => i.id === pick.id)
       assert.ok(await hasPick(), "the inventory has the Tinkers' pickaxe at the start")
       const stone = await findSurfaceStone(game, BOT)
       notes.push(`the stone to dig: (${stone.x},${stone.y},${stone.z})`)
       const mark = events.length
       script(
-        { toolCalls: [{ name: 'deposit_items', input: { container: B, items: [pick] } }] },
+        { toolCalls: [{ name: 'deposit_items', input: { container: B, items: [pickAsked] } }] },
         { text: '' },
         (text) => {
           assert.match(text, /Task t\w+ \(deposit\) finished\. Result: \{"moved":1/, `the pickaxe is in the chest: ${text.slice(0, 300)}`)
@@ -730,7 +733,7 @@ async function main(): Promise<number> {
           assert.equal(detail.block, 'minecraft:stone')
           return {
             toolCalls: [
-              { name: 'withdraw_items', input: { container: B, items: [pick] } },
+              { name: 'withdraw_items', input: { container: B, items: [pickAsked] } },
             ],
           }
         },

@@ -36,6 +36,7 @@ import alu.aiplayer.act.Doors;
 import alu.aiplayer.act.Inventories;
 import alu.aiplayer.act.Protection;
 import alu.aiplayer.act.Reach;
+import alu.aiplayer.act.Screens;
 import alu.aiplayer.bridge.RpcException;
 import alu.aiplayer.nav.NavWorld;
 import alu.aiplayer.nav.TerrainLog;
@@ -822,14 +823,13 @@ public final class Bot implements BotConnection.Listener {
         return drawnScreen() != null || player().openContainer != player().inventoryContainer;
     }
 
-    /** Closes the open screen, if there is one, and says whether there was. */
+    /**
+     * Closes the open screen, if there is one, and says whether there was. What is on the cursor goes back into the
+     * inventory, as when a player closes a screen ({@link Screens#putAway}).
+     */
     public boolean closeScreen() {
-        boolean open = closeDrawn(new JsonObject());
-        if (player().openContainer != player().inventoryContainer) {
-            conn().closeWindow();
-            open = true;
-        }
-        return open;
+        JsonObject closed = Screens.putAway(this);
+        return closed != null && closed.has("screen");
     }
 
     /** The cell the feet are in by the rule the planner goes by, {x, y, z}. */

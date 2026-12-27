@@ -29,6 +29,10 @@ import { CONTAINERS_MAX_RADIUS } from './observe.ts'
 export const CONTAINERS_PER_PAGE = 20
 export const DRAWER_SLOTS_PER_PAGE = 60
 export const STOCK_LINES_PER_PAGE = 40
+/** The most entries one page of each list holds: what one result stays readable with (and the body gives at once). */
+const CONTAINERS_MAX_LIMIT = 100
+const DRAWER_SLOTS_MAX_LIMIT = 200
+const STOCK_LINES_MAX_LIMIT = 200
 /** list_stock and list_containers read at most this many containers at a time (the body gives at most 100 per page). */
 export const STOCK_MAX_CONTAINERS = 3000
 /**
@@ -148,19 +152,22 @@ export const listContainers: Tool = {
   description: `Containers around you or around "at", nearest first: position, name, kind (chest, drawers, machine), slots used and contents merged per item (the first ${KINDS_PER_LINE} kinds of each; radius 0: one container, ${KINDS_PER_PAGE} kinds a page). Drawer and ME network counts are what is really stored. "AUTOMATED" marks a container with a hopper or pipe attached: part of your owner's automation.`,
   inputSchema: obj({
     radius: int(`Search radius in blocks (default 16, up to ${BASE_RADIUS}: a whole base). 0: only the container at "at".`, { min: 0, max: BASE_RADIUS }),
-    page: int(`Page (${CONTAINERS_PER_PAGE} containers per page, default 1).`, { min: 1 }),
+    page: int('Page (default 1).', { min: 1 }),
+    limit: int(`Entries per page: containers (default ${CONTAINERS_PER_PAGE}), or with radius 0 the kinds of that one container (default ${KINDS_PER_PAGE}).`, { min: 1, max: CONTAINERS_MAX_LIMIT }),
     query: str('Only kinds with these words in name, id, ore.'),
     at: AT,
   }),
-  async run(ctx, input: { radius?: number; page?: number; query?: string; at?: At }): Promise<ToolResult | string> {
+  async run(ctx, input: { radius?: number; page?: number; limit?: number; query?: string; at?: At }): Promise<ToolResult | string> {
     const radius = input.radius ?? 16
     // radius 0 means "just this one container": it has to be said which one
     if (radius === 0 && !input.at) return fail('radius 0 looks at one container: give its position as "at".')
     const page = input.page ?? 1
     // One container by itself: the page is a page of its kinds
     const one = radius === 0
-    const offset = one ? 0 : (page - 1) * CONTAINERS_PER_PAGE
-    const kindsOffset = one ? (page - 1) * KINDS_PER_PAGE : 0
+    const perPage = one ? CONTAINERS_PER_PAGE : (input.limit ?? CONTAINERS_PER_PAGE)
+    const kindsPerPage = one ? (input.limit ?? KINDS_PER_PAGE) : KINDS_PER_PAGE
+    const offset = one ? 0 : (page - 1) * perPage
+    const kindsOffset = one ? (page - 1) * kindsPerPage : 0
     const words = queryWords(input.query)
     // Farther than the body can see at once: look at each piece once, put them together sorted by distance, and page
     // here
@@ -169,11 +176,11 @@ export const listContainers: Tool = {
       if ('error' in wide) return fail(wide.error)
       const { containers, total, of, looked } = wide
       if (total === 0) return `No containers within ${radius} blocks of ${of} (${looked}).`
-      const read = containers.slice(offset, offset + CONTAINERS_PER_PAGE)
-      if (read.length === 0) return fail(`There is no page ${page}: ${containers.length} container(s) within ${radius} blocks, ${pages(containers.length, CONTAINERS_PER_PAGE)} page(s).`)
+      const read = containers.slice(offset, offset + perPage)
+      if (read.length === 0) return fail(`There is no page ${page}: ${containers.length} container(s) within ${radius} blocks, ${pages(containers.length, perPage)} page(s).`)
       const paged = words.length > 0 ? read.map((c) => kindsHere(c, words, 0, CONTAINER_KINDS_ALL)) : read
       const lines = paged.map((c) => `- ${formatContainer(c, KINDS_PER_LINE)}`)
-      const range = containers.length > paged.length ? `containers ${offset + 1}–${offset + paged.length} of ${containers.length} (page ${page} of ${pages(containers.length, CONTAINERS_PER_PAGE)}), nearest first` : `${containers.length} container(s)`
+      const range = containers.length > paged.length ? `containers ${offset + 1}–${offset + paged.length} of ${containers.length} (page ${page} of ${pages(containers.length, perPage)}), nearest first` : `${containers.length} container(s)`
       const notes: string[] = []
       if (total > containers.length) notes.push(`Only ${containers.length} of the ${total} containers there were read (at most ${STOCK_MAX_CONTAINERS} at a time): give a smaller radius or "at" to see the others.`)
       if (paged.some((c) => mergeItems(c.items ?? []).length > KINDS_PER_LINE || cutByServer(c))) notes.push(MORE_KINDS_NOTE)
@@ -189,8 +196,8 @@ export const listContainers: Tool = {
     let res = await ctx.bridge.worldContainers(from.center, {
       radius,
       offset,
-      limit: CONTAINERS_PER_PAGE,
-      kinds: paging ? KINDS_PER_PAGE : CONTAINER_KINDS_ALL,
+      limit: perPage,
+      kinds: paging ? kindsPerPage : CONTAINER_KINDS_ALL,
       ...(paging && kindsOffset > 0 ? { kindsOffset } : {}),
       ...(words.length > 0 && byBody ? { match: words.join(' ') } : {}),
     })
@@ -198,34 +205,34 @@ export const listContainers: Tool = {
     // for all of them, and page and match here
     const bodyPaged = typeof res.kindsOffset === 'number'
     const bodyMatched = words.length === 0 || (byBody && res.match !== undefined)
-    if (paging && !(bodyPaged && bodyMatched)) res = await ctx.bridge.worldContainers(from.center, { radius, offset, limit: CONTAINERS_PER_PAGE, kinds: CONTAINER_KINDS_ALL })
+    if (paging && !(bodyPaged && bodyMatched)) res = await ctx.bridge.worldContainers(from.center, { radius, offset, limit: perPage, kinds: CONTAINER_KINDS_ALL })
     const here = one ? !(paging && bodyPaged && bodyMatched) : !bodyMatched
     // Older bodies don't know offset / limit and give everything at once: cut a page here
     const all = res.containers ?? []
-    const read = res.offset === undefined && all.length > CONTAINERS_PER_PAGE ? all.slice(offset, offset + CONTAINERS_PER_PAGE) : all
+    const read = res.offset === undefined && all.length > perPage ? all.slice(offset, offset + perPage) : all
     // How many containers there are in all is what the body says (when it doesn't say, it is those that came back)
     const total = res.total ?? (res.offset === undefined ? all.length : offset + all.length)
     if (total === 0) return radius === 0 ? `There is no container at ${from.of}.` : `No containers within ${radius} blocks of ${from.of}.${from.hint}`
-    if (read.length === 0) return fail(`There is no page ${page}: ${total} container(s) within ${radius} blocks, ${pages(total, CONTAINERS_PER_PAGE)} page(s).`)
-    const paged = here ? read.map((c) => kindsHere(c, words, kindsOffset, one ? KINDS_PER_PAGE : CONTAINER_KINDS_ALL)) : read
+    if (read.length === 0) return fail(`There is no page ${page}: ${total} container(s) within ${radius} blocks, ${pages(total, perPage)} page(s).`)
+    const paged = here ? read.map((c) => kindsHere(c, words, kindsOffset, one ? kindsPerPage : CONTAINER_KINDS_ALL)) : read
     if (one && page > 1 && paged.every((c) => (c.items ?? []).length === 0)) {
       const kinds = paged[0]?.matched ?? paged[0]?.kinds
-      return fail(`There is no page ${page} of its kinds${kinds !== undefined ? `: ${kinds} kind(s)${words.length > 0 ? ' match' : ''}, ${pages(kinds, KINDS_PER_PAGE)} page(s)` : ''}.`)
+      return fail(`There is no page ${page} of its kinds${kinds !== undefined ? `: ${kinds} kind(s)${words.length > 0 ? ' match' : ''}, ${pages(kinds, kindsPerPage)} page(s)` : ''}.`)
     }
     // Only one container (radius 0, or it is the only one in range): a full page of its kinds, with the stacks that
     // carry data marked. With several, only the first few kinds of each
     const whole = one || total === 1
-    const lines = paged.map((c) => `- ${formatContainer(c, whole ? KINDS_PER_PAGE : KINDS_PER_LINE, { dataSlots: whole })}`)
-    const range = total > paged.length ? `containers ${offset + 1}–${offset + paged.length} of ${total} (page ${page} of ${pages(total, CONTAINERS_PER_PAGE)}), nearest first` : `${total} container(s)`
+    const lines = paged.map((c) => `- ${formatContainer(c, whole ? kindsPerPage : KINDS_PER_LINE, { dataSlots: whole })}`)
+    const range = total > paged.length ? `containers ${offset + 1}–${offset + paged.length} of ${total} (page ${page} of ${pages(total, perPage)}), nearest first` : `${total} container(s)`
     // Some weren't listed completely: say how to see the rest, so that "N more kinds" doesn't become something it
     // can't see
     const notes: string[] = []
-    const more = paged.some((c) => mergeItems(c.items ?? []).length > (whole ? KINDS_PER_PAGE : KINDS_PER_LINE) || (c.moreKinds ?? 0) > 0)
+    const more = paged.some((c) => mergeItems(c.items ?? []).length > (whole ? kindsPerPage : KINDS_PER_LINE) || (c.moreKinds ?? 0) > 0)
     // An older body that cut its list gave all it can: there is nothing to page on to
     const old = read.filter(cutByServer).length
     const cut = here && old > 0
-    if (one && (more || page > 1) && !cut) notes.push(`Kinds ${kindsOffset + 1} on, ${KINDS_PER_PAGE} a page${paged.some((c) => c.kind === 'me_terminal' || c.kind === 'me_network') ? ', most numerous first' : ''}: "page" ${page + 1} goes on, and "query" lists only the kinds with those words in their name, id or ore name.`)
-    else if (whole && more && !cut) notes.push(`Only its first ${KINDS_PER_PAGE} kinds are shown: list_containers with "at" it and radius 0 goes through all of them a page at a time, and "query" lists only the kinds that match.`)
+    if (one && (more || page > 1) && !cut) notes.push(`Kinds ${kindsOffset + 1} on, ${kindsPerPage} a page${paged.some((c) => c.kind === 'me_terminal' || c.kind === 'me_network') ? ', most numerous first' : ''}: "page" ${page + 1} goes on, and "query" lists only the kinds with those words in their name, id or ore name.`)
+    else if (whole && more && !cut) notes.push(`Only its first ${kindsPerPage} kinds are shown: list_containers with "at" it and radius 0 goes through all of them a page at a time, and "query" lists only the kinds that match.`)
     else if (!whole && more) notes.push(MORE_KINDS_NOTE)
     if (paged.some(holdsCoverItems)) notes.push(COVER_NOTE)
     if (whole && cut) notes.push('The game server did not list all of it (its mod is too old to list more than 60 kinds of a container). find_in_containers still finds a particular item in it.')
@@ -242,7 +249,7 @@ function drawerSlotLine(s: DrawerSlot): string {
 
 export const listDrawers: Tool = {
   name: 'list_drawers',
-  brief: '{x, y, z, below?, page?}: slots of a drawer controller -> slots[{x, y, z, id, meta, count, front, hit}], total',
+  brief: '{x, y, z, below?, page?, limit?}: slots of a drawer controller -> slots[{x, y, z, id, count, front, hit}], total',
   description:
     'Every drawer slot a Storage Drawers controller manages, with the real count in each (or the slots of one drawer block). "below" lists only slots holding fewer than that many. Each line gives the drawer block to withdraw from.',
   inputSchema: obj({
@@ -250,24 +257,26 @@ export const listDrawers: Tool = {
     y: must(int('y', { min: 0, max: 255 })),
     z: must(int('z')),
     below: int('Only slots that hold something but fewer than this many.', { min: 1 }),
-    page: int(`Page (${DRAWER_SLOTS_PER_PAGE} slots per page, default 1).`, { min: 1 }),
+    page: int('Page (default 1).', { min: 1 }),
+    limit: int(`Slots per page (default ${DRAWER_SLOTS_PER_PAGE}).`, { min: 1, max: DRAWER_SLOTS_MAX_LIMIT }),
   }),
-  async run(ctx, i: { x: number; y: number; z: number; below?: number; page?: number }): Promise<ToolResult | string> {
+  async run(ctx, i: { x: number; y: number; z: number; below?: number; page?: number; limit?: number }): Promise<ToolResult | string> {
     const page = i.page ?? 1
-    const offset = (page - 1) * DRAWER_SLOTS_PER_PAGE
-    const res = await ctx.bridge.worldDrawers({ bot: ctx.botName, x: i.x, y: i.y, z: i.z, ...(i.below !== undefined ? { below: i.below } : {}), offset, limit: DRAWER_SLOTS_PER_PAGE })
+    const perPage = i.limit ?? DRAWER_SLOTS_PER_PAGE
+    const offset = (page - 1) * perPage
+    const res = await ctx.bridge.worldDrawers({ bot: ctx.botName, x: i.x, y: i.y, z: i.z, ...(i.below !== undefined ? { below: i.below } : {}), offset, limit: perPage })
     const slots = res.slots ?? []
     const total = res.total ?? offset + slots.length
     const where = res.controller ? `The drawer controller at ${formatPos(res.controller)} manages ${res.drawers ?? '?'} drawer block(s)` : `The drawers at ${formatPos(i)}`
     const head = `${where}: ${res.slotsUsed ?? '?'} of ${res.slotsTotal ?? '?'} slots hold something.`
     const which = i.below !== undefined ? `slots holding fewer than ${i.below}` : 'slots'
     if (total === 0) return { content: `${head} No ${which}.`, data: { ...res, slots: [] } }
-    if (slots.length === 0) return fail(`There is no page ${page}: ${total} ${which}, ${pages(total, DRAWER_SLOTS_PER_PAGE)} page(s).`)
+    if (slots.length === 0) return fail(`There is no page ${page}: ${total} ${which}, ${pages(total, perPage)} page(s).`)
     const filled = slots.filter((s) => s.empty !== true)
     const empty = slots.filter((s) => s.empty === true)
     const lines = filled.map(drawerSlotLine)
     if (empty.length > 0) lines.push(`- ${empty.length} empty slot(s) with no item set: ${empty.slice(0, 8).map((s) => `${formatPos(s)} slot ${s.slot}`).join(', ')}${empty.length > 8 ? ', …' : ''}`)
-    const range = total > slots.length ? `These are ${which} ${offset + 1}–${offset + slots.length} of ${total} (page ${page} of ${pages(total, DRAWER_SLOTS_PER_PAGE)}).` : `${total} ${which}:`
+    const range = total > slots.length ? `These are ${which} ${offset + 1}–${offset + slots.length} of ${total} (page ${page} of ${pages(total, perPage)}).` : `${total} ${which}:`
     return { content: `${head} ${range}\n${lines.join('\n')}`, data: res, keepWhole: true }
   },
 }
@@ -364,16 +373,17 @@ async function containersInPieces(
 
 export const listStock: Tool = {
   name: 'list_stock',
-  brief: '{radius?, contains?, below?, at?}: everything stored around -> items[{id, meta, count, places}]',
-  description: `Everything stored around you, or around a place you give ("at"), as one table: each item with its total and where most of it is, summed over all chests, drawers and ME networks (through a terminal) within the radius, most first. Filter with "contains" (a word of the name or id) and "below" (items you have fewer than that of). Drawer controllers are not counted, and neither are machines unless an ME storage bus reads them; what sits in automated containers is marked.`,
+  brief: '{radius?, query?, below?, page?, limit?, at?}: everything stored around -> items[{id, count, places}]',
+  description: `Everything stored around you, or around a place you give ("at"), as one table: each item with its total and where most of it is, summed over all chests, drawers and ME networks (through a terminal) within the radius, most first. Filter with "query" (a word of the name or id) and "below" (items you have fewer than that of). Drawer controllers are not counted, and neither are machines unless an ME storage bus reads them; what sits in automated containers is marked.`,
   inputSchema: obj({
     radius: int(`Search radius in blocks (default 16, up to ${BASE_RADIUS}: a whole base).`, { min: 1, max: BASE_RADIUS }),
-    contains: str('Only items whose name or id contains this.', { maxLength: 60 }),
+    query: str('Only items whose name or id contains this.', { maxLength: 60 }),
     below: int('Only items whose total is below this.', { min: 1 }),
-    page: int(`Page (${STOCK_LINES_PER_PAGE} items per page, default 1).`, { min: 1 }),
+    page: int('Page (default 1).', { min: 1 }),
+    limit: int(`Items per page (default ${STOCK_LINES_PER_PAGE}).`, { min: 1, max: STOCK_LINES_MAX_LIMIT }),
     at: AT,
   }),
-  async run(ctx, i: { radius?: number; contains?: string; below?: number; page?: number; at?: At }): Promise<ToolResult | string> {
+  async run(ctx, i: { radius?: number; query?: string; below?: number; page?: number; limit?: number; at?: At }): Promise<ToolResult | string> {
     const radius = i.radius ?? 16
     // Farther than the body can see at once: look at each piece once
     let containers: ContainerInfo[]
@@ -438,7 +448,7 @@ export const listStock: Tool = {
     }
     let list = [...merged.values()].sort((a, b) => b.count - a.count || a.id.localeCompare(b.id))
     const kinds = list.length
-    const word = i.contains?.trim().toLowerCase()
+    const word = i.query?.trim().toLowerCase()
     if (word) list = list.filter((l) => `${nameOf(l) ?? ''}\n${nameOf(l, { lang: 'zho' }) ?? ''}\n${l.name ?? ''}\n${itemKey(l)}`.toLowerCase().includes(word))
     if (i.below !== undefined) list = list.filter((l) => l.count < i.below!)
     const skipped = unioned.filter((c) => c.kind === 'drawer_controller' || (c.kind === 'machine' && !countedMachine(c))).length
@@ -459,19 +469,20 @@ export const listStock: Tool = {
       // know kinds and gives at most 60 per container)
       ...(truncated > 0 ? [`The game server did not list everything in ${truncated} container(s) (its mod is too old to list more than 60 kinds of a container): what it left out is missing from these totals. find_in_containers still finds a particular item.`] : []),
     ]
-    const filter = [word ? `containing "${i.contains!.trim()}"` : '', i.below !== undefined ? `with fewer than ${i.below}` : ''].filter(Boolean).join(' and ')
+    const filter = [word ? `containing "${i.query!.trim()}"` : '', i.below !== undefined ? `with fewer than ${i.below}` : ''].filter(Boolean).join(' and ')
     if (list.length === 0) return { content: `${notes.join(' ')} None ${filter || 'at all'}.`, data: { items: [] } }
     const page = i.page ?? 1
-    const offset = (page - 1) * STOCK_LINES_PER_PAGE
-    const shown = list.slice(offset, offset + STOCK_LINES_PER_PAGE)
-    if (shown.length === 0) return fail(`There is no page ${page}: ${list.length} item(s)${filter ? ` ${filter}` : ''}, ${pages(list.length, STOCK_LINES_PER_PAGE)} page(s).`)
+    const perPage = i.limit ?? STOCK_LINES_PER_PAGE
+    const offset = (page - 1) * perPage
+    const shown = list.slice(offset, offset + perPage)
+    if (shown.length === 0) return fail(`There is no page ${page}: ${list.length} item(s)${filter ? ` ${filter}` : ''}, ${pages(list.length, perPage)} page(s).`)
     const lines = shown.map((l) => {
       const places = [...l.places].sort((a, b) => b.count - a.count)
       const where = places.slice(0, 2).map((p) => `${formatPos(p)}${p.dim !== undefined ? ` in dim ${p.dim}` : ''}${p.kind === 'drawers' ? ' drawers' : p.kind === 'deep_storage' ? ' bulk storage' : p.kind === 'cover' ? ` cover ${p.side ?? '?'}` : p.kind === 'me_terminal' || p.kind === 'me_network' ? ' ME network' : ''}${p.automated ? ' AUTOMATED' : ''} ${p.count}`)
       const name = nameOf(l)
       return `- ${l.count}× ${name ? `${name} ` : ''}[${itemKey(l)}]: ${where.join(', ')}${places.length > 2 ? `, and ${places.length - 2} more place(s)` : ''}${l.automated > 0 ? ` (${l.automated} of them in automated containers)` : ''}`
     })
-    const range = list.length > shown.length ? `Items ${offset + 1}–${offset + shown.length} of ${list.length}${filter ? ` ${filter}` : ''} (page ${page} of ${pages(list.length, STOCK_LINES_PER_PAGE)}), most first:` : `${list.length} item(s)${filter ? ` ${filter}` : ''}, most first:`
+    const range = list.length > shown.length ? `Items ${offset + 1}–${offset + shown.length} of ${list.length}${filter ? ` ${filter}` : ''} (page ${page} of ${pages(list.length, perPage)}), most first:` : `${list.length} item(s)${filter ? ` ${filter}` : ''}, most first:`
     return { content: `${notes.join(' ')} ${range}\n${lines.join('\n')}`, data: { items: list }, keepWhole: true }
   },
 }

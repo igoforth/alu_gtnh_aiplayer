@@ -125,12 +125,12 @@ describe('tools in English', () => {
 
   it('find_recipes gives the recipe in English names; a fluid is found and filtered by either name', async ({ s }) => {
     setFallbackLanguage('eng')
-    const made = await s.run('find_recipes', { id: GT, meta: 17305, way: 'gt.recipe.metalbender' })
+    const made = await s.run('find_recipes', { query: `${GT}/17305`, way: 'gt.recipe.metalbender' })
     assert.match(made.text, /^Steel Plate \[gregtech:gt\.metaitem\.01\/17305\]: 1 recipe\(s\)\./)
     // Nitrogen has no English name in packdata: it keeps the recipe book's Chinese one
-    assert.match(made.text, /\n#0: 1× Steel Ingot \[gregtech:gt\.metaitem\.01\/11305\] \(you carry 0\) \+ 100 mB Oxygen \(fluid\) → 1× Steel Plate, 50 mB 氮气 — /)
-    for (const word of ['oxygen', '氧气']) assert.match((await s.run('find_recipes', { id: GT, meta: 17305, contains: word })).text, /^Steel Plate \[gregtech:gt\.metaitem\.01\/17305\] with an ingredient containing "[^"]+": 1 recipe\(s\)\./, word)
-    const uses = await s.run('find_uses', { fluid: '氧气' })
+    assert.match(made.text, /\n#0: 1× Steel Ingot \[gregtech:gt\.metaitem\.01\/11305\] \(you carry 0\) \+ 100 mB Oxygen → 1× Steel Plate, 50 mB 氮气 — /)
+    for (const word of ['oxygen', '氧气']) assert.match((await s.run('find_recipes', { query: `${GT}/17305`, input: word })).text, /^Steel Plate \[gregtech:gt\.metaitem\.01\/17305\] with an ingredient containing "[^"]+": 1 recipe\(s\)\./, word)
+    const uses = await s.run('find_recipes', { query: '氧气', uses: true })
     assert.match(uses.text, /Oxygen \[fluid oxygen\]/)
     assert.equal(uses.data.fluid.name, 'Oxygen')
   })

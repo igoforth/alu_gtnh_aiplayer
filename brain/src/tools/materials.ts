@@ -44,8 +44,7 @@ import {
   availability,
   carried,
   fluidInside,
-  fluidLabel,
-  fluidNamed,
+  idsOnce,
   itemRef,
   lookAround,
   machineParts,
@@ -65,6 +64,7 @@ import {
   whereItStands,
 } from './recipe-book.ts'
 import type { Namer, Surroundings } from './recipe-book.ts'
+import { itemKind, thingAsked } from './query.ts'
 import { cube } from './reach.ts'
 import { arr, bool, int, must, obj, str } from './schema.ts'
 import { DEFAULT_RESULT_MAX_CHARS, fail } from './types.ts'
@@ -339,12 +339,10 @@ async function lookIntoStorage(ctx: ToolContext, things: readonly TreeThing<Note
 // ── The tool ──
 
 interface Input {
-  id?: string
-  meta?: number
-  fluid?: string
+  query: string
   count?: number
   recipes?: number[]
-  chisel?: { id: string; meta?: number; from: { id: string; meta?: number } }[]
+  chisel?: { id: string; from: string }[]
   stock?: boolean
   automated?: boolean
   from?: number
@@ -375,20 +373,18 @@ function ruleText(note: Note | undefined): string {
 
 export const totalMaterials: Tool = {
   name: 'total_materials',
-  brief: "{id | fluid, meta?, count?, recipes?, chisel?, stock?, from?}: what making it takes down the whole tree, by the base methods, storage deducted -> undecided[{ways}], missing[], jobs[{wave, way, recipe, rounds, makes, rule}], raw[], fluids[], kept[]",
+  brief: "{query, count?, recipes?, chisel?, stock?, from?}: what making it takes down the whole tree, by the base methods, storage deducted -> undecided[{ways}], missing[], jobs[{wave, way, recipe, rounds, makes, rule}], raw[], fluids[], kept[]",
   description:
     "What making a thing takes, down its whole tree, and what to do first. For each thing to make the recipe is: one you name in \"recipes\" (or a \"chisel\" step); else the one the base methods record for it; else the way they record for its kind of part; else the first way of their order that makes it; else its only recipe, when it has just one. Otherwise it is NOT DECIDED: the tree stops there and its ways are laid out — nothing is chosen for you; record a choice with set_base_method (or name a recipe) and run it again. " +
     'Storage is looked into first: what is there is used, only what is short is expanded, and where it was taken from is listed; what sits in containers with pipes or hoppers attached is listed apart and not counted (automated: true counts it too); stock: false counts everything from nothing. ' +
     'Amounts are multiplied down the tree, rounds rounded up, molds and tools counted once.',
   inputSchema: obj({
-    id: str('Item id of the target.'),
-    meta: int('Item meta of the target (default 0).', { min: 0 }),
-    fluid: str('Instead of "id": a fluid as the target, by its name or internal name; "count" is then mB.', { maxLength: 80 }),
+    query: must(str('The target: an item id ("mod:name/meta"), a name, or a fluid by its name or internal name ("count" is then mB).', { maxLength: 160 })),
     count: int('How many of the target to make (default 1); for a fluid, mB.', { min: 1, max: 100_000_000 }),
     recipes: arr('Recipe # numbers to use this time: each for the thing it makes, before anything the base methods say.', int('recipe #', { min: 0 }), { max: RECIPES_MAX }),
     chisel: arr(
       'Things to make with a chisel from another block of the same chisel group (find_recipes shows the group): one block gives one block.',
-      obj({ id: must(str('The block wanted.')), meta: int('Its meta (default 0).', { min: 0 }), from: must(obj({ id: must(str('The block it is chiselled from.')), meta: int('Its meta (default 0).', { min: 0 }) })) }),
+      obj({ id: must(str('The block wanted, "mod:name/meta".')), from: must(str('The block it is chiselled from, "mod:name/meta".')) }),
       { max: CHISEL_MAX },
     ),
     stock: bool('false: do not look into storage; count everything from nothing.'),
@@ -405,18 +401,11 @@ export const totalMaterials: Tool = {
     if (!book) return fail('There is no recipe book on this brain, so nothing can be added up.')
     const nm = namer(items, ctx.packdata?.fluids)
     // The target is an item or a fluid (amount in mB)
-    const wantsItem = typeof i.id === 'string' && i.id.trim().length > 0
-    const wantsFluid = typeof i.fluid === 'string' && i.fluid.trim().length > 0
-    if (wantsItem === wantsFluid) return fail('Give exactly one target: "id" (an item) or "fluid" (a fluid; "count" is then mB).')
-    let liquid: FluidInfo | undefined
-    if (wantsFluid) {
-      const text = i.fluid!.trim()
-      const found = fluidNamed(ctx.packdata?.fluids, text)
-      if ('error' in found) return fail(found.error)
-      liquid = found
-    }
-    const target = { id: (i.id ?? '').trim(), meta: i.meta ?? 0 }
-    const targetLabel = liquid ? fluidLabel(liquid) : nm.label(target.id, target.meta)
+    const wanted = thingAsked(ctx.packdata, i.query ?? '')
+    if ('content' in wanted) return wanted
+    const liquid: FluidInfo | undefined = wanted.kind === 'fluid' ? wanted.fluid : undefined
+    const target = wanted.kind === 'item' ? { id: wanted.id, meta: wanted.meta } : { id: '', meta: 0 }
+    const targetLabel = wanted.label
     const count = i.count ?? 1
     const chosen: Recipe[] = []
     for (const ref of [...new Set(asked)]) {
@@ -428,8 +417,10 @@ export const totalMaterials: Tool = {
     // group accepts)
     const groupOfStep = new Map<number, string>()
     for (const [n, c] of carved.entries()) {
-      const to = { id: c.id.trim(), meta: c.meta ?? 0 }
-      const from = { id: c.from.id.trim(), meta: c.from.meta ?? 0 }
+      const to = itemKind(items, c.id, `chisel[${n}].id`)
+      if ('error' in to) return fail(to.error)
+      const from = itemKind(items, c.from, `chisel[${n}].from`)
+      if ('error' in from) return fail(from.error)
       if (!carving) return fail('There is no chisel data on this brain, so a chisel step cannot be checked.')
       const group = carving.between({ ...from, ores: items?.get(from.id, from.meta)?.ores ?? [] }, to)
       if (!group) {
@@ -505,11 +496,19 @@ export const totalMaterials: Tool = {
     }
 
     // ── The text ──
+    // An item's id is written the first time the text names it; the totals can be laid out more than once, each
+    // time from the start
+    const fresh = (): Namer => {
+      const once = idsOnce(nm)
+      if (!liquid) once.label(target.id, target.meta)
+      return once
+    }
+    let names = fresh()
     // Fluids carry their registry name: different fluids can share a name (two kinds of "Molten Steel")
-    const fluidText = (f: { f: string; name: string }): string => `${nm.fluid(f)} [fluid ${f.f}]`
+    const fluidText = (f: { f: string; name: string }): string => `${names.fluid(f)} [fluid ${f.f}]`
     /** The fluids that do, each with how much of it n of this thing is. */
     const fluidAmounts = (t: TreeThing<Note>, n: number): { f: string; name: string; mb: number }[] => (t.fluidAlt ?? [{ ...t.fluid!, mb: 1 }]).map((f) => ({ ...f, mb: f.mb * n }))
-    const amount = (t: TreeThing<Note>, n: number): string => (t.fluid ? `${t.fluidAlt ? 'any one of: ' : ''}${fluidAmounts(t, n).map((f) => `${quantity(f.mb)} mB ${fluidText(f)}`).join(' or ')}` : `${quantity(n)}× ${thingName(t, nm, true)}`)
+    const amount = (t: TreeThing<Note>, n: number): string => (t.fluid ? `${t.fluidAlt ? 'any one of: ' : ''}${fluidAmounts(t, n).map((f) => `${quantity(f.mb)} mB ${fluidText(f)}`).join(' or ')}` : `${quantity(n)}× ${thingName(t, names, true)}`)
     const haveText = (t: TreeThing<Note>): string => {
       if (!held || t.fluid) return ''
       const h = held.get(t)
@@ -524,14 +523,14 @@ export const totalMaterials: Tool = {
       byRule('only') > 0 ? `${byRule('only')} with only one recipe` : '',
     ].filter(Boolean)
     head.push(
-      `${forWhat}: ${jobs.length} thing(s) to make${jobs.length > 0 ? ` in ${waves} wave(s) (${parts.join(', ')})` : ''}; ${undecided.length} thing(s) NOT DECIDED${undecided.length > 0 ? ' — the tree stops at them' : ''}. This adds up amounts by the base methods (${(methods?.list() ?? []).length} entr${(methods?.list() ?? []).length === 1 ? 'y' : 'ies'}); it chooses no recipe.`,
+      `${forWhat}: ${jobs.length} thing(s) to make${jobs.length > 0 ? ` in ${waves} wave(s) (${parts.join(', ')})` : ''}; ${undecided.length} thing(s) NOT DECIDED${undecided.length > 0 ? ' — the tree stops at them' : ''}.`,
     )
     if (!wantStock) head.push('Storage was not looked into (stock: false): everything is counted from nothing.')
     else if (stockError !== undefined) head.push(`Storage could not be looked into (${stockError}): nothing is deducted${around.error ? ', and which machines stand in the base is not known' : ''}.`)
     else if (storage && !('error' in storage)) head.push(`Storage was looked into (${storage.containers} container(s)${storage.cut ? '; there are more, not all were read' : ''}; what you carry counts too): what is there is used first, only what is short is expanded. Things inside machines do not count.`)
     if (!top.recipe) {
       const why = top.loop
-        ? `recipe #${top.loop.recipe.ref} (${top.loop.recipe.handler.name}) for it needs ${top.loop.needs === top ? 'itself' : thingName(top.loop.needs, nm, false)}`
+        ? `recipe #${top.loop.recipe.ref} (${top.loop.recipe.handler.name}) for it needs ${top.loop.needs === top ? 'itself' : thingName(top.loop.needs, names, false)}`
         : top.note?.undecided
           ? 'it has more than one recipe and none is chosen (below)'
           : top.note?.onlyOther
@@ -540,7 +539,7 @@ export const totalMaterials: Tool = {
       head.push(`Nothing is expanded: no recipe is settled for the target itself — ${why}.`)
     }
     if (tree.cut) head.push(`The tree was cut off at ${TREE_MAX_THINGS} things to make: what lies below that is counted as raw.`)
-    if (stale.length > 0) head.push(`Recorded in the base methods but no longer in the recipe book (set_base_method records it anew, or removes it): ${stale.map((t) => `${thingName(t, nm, false)} — it was ${t.note!.stale!.recipe.wayName}: ${t.note!.stale!.recipe.text} [key ${t.note!.stale!.key}]`).join('; ')}`)
+    if (stale.length > 0) head.push(`Recorded in the base methods but no longer in the recipe book (set_base_method records it anew, or removes it): ${stale.map((t) => `${thingName(t, names, false)} — it was ${t.note!.stale!.recipe.wayName}: ${t.note!.stale!.recipe.text} [key ${t.note!.stale!.key}]`).join('; ')}`)
 
     /** An undecided thing: lay out one of each of its methods. */
     const waysOf = (t: TreeThing<Note>): { way: RecipeHandler; recipe: Recipe; more: number; state: string }[] => {
@@ -561,11 +560,11 @@ export const totalMaterials: Tool = {
       const out: string[] = []
       // 2. Those with no method decided
       if (undecided.length > 0) {
-        out.push(`NOT DECIDED, ${undecided.length} (each has more than one recipe and nothing says which); nothing below them is expanded. To decide one: set_base_method, or a recipe # in "recipes" for this once; then run this again.`)
+        out.push(`NOT DECIDED, ${undecided.length} (each has more than one recipe and nothing says which); nothing below them is expanded.`)
         for (const [n, t] of undecided.slice(0, Math.min(UNDECIDED_SHOWN, listMax)).entries()) {
           out.push(`${n + 1}. ${amount(t, short(t))}${haveText(t)}${t.keptOnly ? ' — not used up, one is enough' : ''}${t.note?.partMiss ? ` — the base's method ${t.note.partMiss.key} (${t.note.partMiss.way}${t.note.partMiss.from ? `, from ${t.note.partMiss.from}` : ''}) has no recipe for it` : ''}`)
           const ways = undecidedWays.get(t)!
-          for (const w of ways.slice(0, UNDECIDED_WAYS)) out.push(`   - ${w.way.name} #${w.recipe.ref}: ${recipeText(w.recipe, nm)}${w.more > 0 ? ` (+${w.more} more of this way)` : ''} — ${w.state}`)
+          for (const w of ways.slice(0, UNDECIDED_WAYS)) out.push(`   - ${w.way.name} #${w.recipe.ref}: ${recipeText(w.recipe, names)}${w.more > 0 ? ` (+${w.more} more of this way)` : ''} — ${w.state}`)
           if (ways.length > UNDECIDED_WAYS) out.push(`   - … and ${ways.length - UNDECIDED_WAYS} more way(s): ${ways.slice(UNDECIDED_WAYS).map((w) => w.way.name).join(', ')} (find_recipes shows them)`)
         }
         const rest = undecided.slice(Math.min(UNDECIDED_SHOWN, listMax))
@@ -578,7 +577,7 @@ export const totalMaterials: Tool = {
           ['taken ready-made, by the base methods', (t) => t.note?.ready !== undefined, (t) => ` [${t.note!.ready!.key}]`],
           ['nothing in the recipe book makes it', (t) => !t.loop && !t.unfit && !t.cut && !t.note?.onlyOther && !t.note?.ready, () => ''],
           ['no supported crafting/machine step to expand; other player actions may apply', (t) => t.note?.onlyOther !== undefined, (t) => ` (${t.note!.onlyOther!.join(', ')})`],
-          ['its recipe needs something above it in the tree (loop)', (t) => t.loop !== undefined, (t) => ` (#${t.loop!.recipe.ref} ${t.loop!.recipe.handler.name} needs ${t.loop!.needs === t ? 'itself' : thingName(t.loop!.needs, nm, false)})`],
+          ['its recipe needs something above it in the tree (loop)', (t) => t.loop !== undefined, (t) => ` (#${t.loop!.recipe.ref} ${t.loop!.recipe.handler.name} needs ${t.loop!.needs === t ? 'itself' : thingName(t.loop!.needs, names, false)})`],
           ['the recipe given for it does not make it', (t) => t.unfit !== undefined, (t) => ` (#${t.unfit!.ref})`],
           ['below the cut-off', (t) => t.cut === true, () => ''],
         ]
@@ -600,11 +599,11 @@ export const totalMaterials: Tool = {
         const tank = (t: TreeThing<Note>): string => {
           if (around.error) return ''
           const holding = fluidAmounts(t, 1).flatMap((f) => around.machines.map((m) => ({ m, f, mb: fluidInside(m, f.f) ?? 0 }))).filter((x) => x.mb > 0)
-          return holding.length > 0 ? ` (tanks here hold ${listed(holding, (x) => `${quantity(x.mb)} mB${t.fluidAlt ? ` ${nm.fluid(x.f)}` : ''} in ${machineText(x.m)}`)})` : ' (no machine tank here holds any that can be read)'
+          return holding.length > 0 ? ` (tanks here hold ${listed(holding, (x) => `${quantity(x.mb)} mB${t.fluidAlt ? ` ${names.fluid(x.f)}` : ''} in ${machineText(x.m)}`)})` : ' (no machine tank here holds any that can be read)'
         }
         lacking.push(`- fluids to supply (a fluid is made only by a recipe you name or one the base methods record for it): ${listed(fluids, (t) => `${amount(t, short(t))}${tank(t)}`, '; ')}`)
       }
-      if (keptMissing.length > 0) lacking.push(`- needed at hand but not used up, one of each${held ? ', none in storage' : ''}: ${listed(keptMissing, (t) => thingName(t, nm, true))}`)
+      if (keptMissing.length > 0) lacking.push(`- needed at hand but not used up, one of each${held ? ', none in storage' : ''}: ${listed(keptMissing, (t) => thingName(t, names, true))}`)
       if (usesChisel) lacking.push(_('- for the chisel steps: a chisel (an item; find_item "chisel"), which is not used up as an ingredient — {{cost}}.', { cost: CHISEL_COST }))
       if (lacking.length > 0) out.push('Missing capability:', ...lacking)
       if (around.error && jobs.length > 0) out.push(`Which machines and crafting tables stand in the base could not be checked (${around.error}).`)
@@ -638,12 +637,12 @@ export const totalMaterials: Tool = {
       const stock = t.fromStock > 0 ? `; ${quantity(t.fromStock)} more come from storage` : ''
       // Something it needs has no method decided yet: this one can't start until that is decided and made
       const open = waitsOn(t)
-      const waits = open.length > 0 ? ` — takes NOT DECIDED: ${open.map((x) => thingName(x, nm, false)).join(', ')}` : ''
+      const waits = open.length > 0 ? ` — takes NOT DECIDED: ${open.map((x) => thingName(x, names, false)).join(', ')}` : ''
       if (isChiselStep(r)) {
         const from = r.in[0] as Extract<RecipeSlot, { kind: 'item' }>
-        return `  - chisel (group "${groupOfStep.get(r.ref)}") × ${t.rounds} → ${makes}× ${thingName(t, nm, true)}, from ${t.rounds}× ${nm.label(from.id, from.meta)} [${ruleText(t.note)}]${waits}`
+        return `  - chisel (group "${groupOfStep.get(r.ref)}") × ${t.rounds} → ${makes}× ${thingName(t, names, true)}, from ${t.rounds}× ${names.label(from.id, from.meta)} [${ruleText(t.note)}]${waits}`
       }
-      return `  - #${r.ref} × ${t.rounds} → ${t.fluid ? `${quantity(makes)} mB ${fluidText(t.fluid)}` : `${quantity(makes)}× ${thingName(t, nm, true)}`}${left}${stock} [${ruleText(t.note)}]${waits}`
+      return `  - #${r.ref} × ${t.rounds} → ${t.fluid ? `${quantity(makes)} mB ${fluidText(t.fluid)}` : `${quantity(makes)}× ${thingName(t, names, true)}`}${left}${stock} [${ruleText(t.note)}]${waits}`
     }
     // The jobs in order: by batch first, and within a batch the same method side by side
     const ordered = [...jobs].sort((a, b) => wave.get(a)! - wave.get(b)! || jobs.indexOf(a) - jobs.indexOf(b))
@@ -659,13 +658,16 @@ export const totalMaterials: Tool = {
     let totals = totalsWith(LISTED_MAX)
     for (const listMax of [25, 10, 4]) {
       if (cont || [...head, ...totals].join('\n').length <= cap * TOTALS_SHARE) break
+      names = fresh()
       totals = totalsWith(listMax)
     }
+    // A later part of the jobs has none of the totals before it
+    if (cont) names = fresh()
     const before = cont ? [`${forWhat}, the jobs from ${from} on (what is not decided, what is missing and the rest are in the first part).`] : [...head, ...totals]
     const fixed = before.join('\n').length + 200
     const jobLines: string[] = []
     let usedChars = 0
-    let shown = 0
+    let listedJobs = 0
     let lastWave = 0
     let lastWay: RecipeHandler | undefined
     for (const t of grouped.slice(from - 1)) {
@@ -687,14 +689,14 @@ export const totalMaterials: Tool = {
       }
       lines.push(jobLine(t))
       const size = lines.join('\n').length + 1
-      if (shown > 0 && fixed + usedChars + size > cap) break
+      if (listedJobs > 0 && fixed + usedChars + size > cap) break
       jobLines.push(...lines)
       usedChars += size
-      shown++
+      listedJobs++
       lastWave = w
       lastWay = way
     }
-    const to = from - 1 + shown
+    const to = from - 1 + listedJobs
     const range = cont || to < grouped.length ? ` (jobs ${from}–${to} of ${grouped.length}${to < grouped.length ? `; the rest: the same call with from: ${to + 1}` : ''}; data has all of them)` : ''
     const lines = grouped.length > 0 ? [...before, `Jobs, ${grouped.length}, by when they can start and by way${range}:`, ...jobLines] : before
 

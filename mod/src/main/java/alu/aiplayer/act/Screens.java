@@ -72,8 +72,21 @@ public final class Screens {
      * when the face is sneak-clicked).
      */
     public static JsonObject open(Bot bot, int[] at, ItemFilter item, int side, float[] hit, boolean sneak) {
-        if (at == null || (item == null && side < 0 && hit == null && !sneak)) return openPlain(bot, at, item, sneak);
-        EntityPlayerMP p = begin(bot);
+        JsonObject closedBefore = begin(bot);
+        try {
+            return looked(at == null || (item == null && side < 0 && hit == null && !sneak) ? openPlain(bot, at, item, sneak) : openAt(bot, at, item, side, hit, sneak), closedBefore);
+        } catch (RpcException e) {
+            throw afterClosing(e, closedBefore);
+        }
+    }
+
+    /** A refusal of something the open screen was closed for, saying that it was. */
+    public static RpcException afterClosing(RpcException e, JsonObject closed) {
+        return closed == null || !closed.has("screen") ? e : new RpcException(e.code, e.getMessage() + "; the screen that was open (" + closed.get("screen").getAsString() + ") was closed first");
+    }
+
+    private static JsonObject openAt(Bot bot, int[] at, ItemFilter item, int side, float[] hit, boolean sneak) {
+        EntityPlayerMP p = bot.player();
         reachable(p, at);
         if (side >= 0 && !Drawers.inFront(p, at[0], at[1], at[2], side)) {
             throw new RpcException("out_of_reach", "that face of the block cannot be clicked from where the bot stands; go to that side of it first");
@@ -100,7 +113,16 @@ public final class Screens {
      * hand, from where the bot stands.
      */
     public static JsonObject openOn(Bot bot, java.util.UUID uuid, ItemFilter item, boolean sneak) {
-        EntityPlayerMP p = begin(bot);
+        JsonObject closedBefore = begin(bot);
+        try {
+            return looked(openEntity(bot, uuid, item, sneak), closedBefore);
+        } catch (RpcException e) {
+            throw afterClosing(e, closedBefore);
+        }
+    }
+
+    private static JsonObject openEntity(Bot bot, java.util.UUID uuid, ItemFilter item, boolean sneak) {
+        EntityPlayerMP p = bot.player();
         Entity e = EntityView.find(bot.world(), uuid);
         if (e == null || !e.isEntityAlive()) throw new RpcException("not_found", "no such entity is loaded and alive in the bot's dimension");
         if (e == p || !e.canBeCollidedWith()) throw RpcException.badRequest("a player's crosshair cannot target that entity");
@@ -116,13 +138,16 @@ public final class Screens {
         return look(bot);
     }
 
-    /** Puts away what is open, for a bot that has nothing else to do. */
-    private static EntityPlayerMP begin(Bot bot) {
-        EntityPlayerMP p = bot.player();
+    /** Before a click that opens a screen: the bot is idle, and the screen it had open is closed; what that was, or null. */
+    private static JsonObject begin(Bot bot) {
         if (!bot.tasks.idle()) throw new RpcException("busy", "a task is running; screens are for when the bot is idle");
-        bot.closeDrawn(new JsonObject());
-        if (p.openContainer != p.inventoryContainer) bot.conn().closeWindow();
-        return p;
+        return putAway(bot);
+    }
+
+    /** The screen as it is now, with the screen that was closed to open it. */
+    private static JsonObject looked(JsonObject screen, JsonObject closedBefore) {
+        if (closedBefore != null) screen.add("closedScreen", closedBefore);
+        return screen;
     }
 
     private static void reachable(EntityPlayerMP p, int[] at) {
@@ -165,7 +190,7 @@ public final class Screens {
     }
 
     private static JsonObject openPlain(Bot bot, int[] at, ItemFilter item, boolean sneak) {
-        EntityPlayerMP p = begin(bot);
+        EntityPlayerMP p = bot.player();
         if (item != null) {
             hold(bot, item);
             clicking(p, sneak, () -> bot.conn().useItem());
@@ -445,17 +470,44 @@ public final class Screens {
 
     /** Closes the screen. Whatever is still on the cursor goes back into the inventory, or to the ground. */
     public static JsonObject close(Bot bot) {
-        EntityPlayerMP p = bot.player();
         JsonObject closed = J.obj("open", false);
-        if (bot.closeDrawn(closed)) return closed;
-        ItemStack held = p.inventory.getItemStack();
-        if (held != null) {
-            p.inventory.setItemStack(null);
-            if (!p.inventory.addItemStackToInventory(held)) p.dropPlayerItemWithRandomChoice(held, false);
+        JsonObject was = putAway(bot);
+        if (was != null) for (String fact : new String[] { "sign", "book", "cursor" }) if (was.has(fact)) closed.add(fact, was.get(fact));
+        return closed;
+    }
+
+    /**
+     * Closes the open screen the way a player closes one: a screen only a client draws writes what was set in it (a
+     * sign's lines, a book's pages), and what is on the cursor goes back into the inventory, the part that does not
+     * fit to the ground at the bot's feet. Says what was closed, {screen, cursor?: {id, meta, name, count, dropped?},
+     * sign?, book?}; null when no screen was open and the cursor held nothing.
+     */
+    public static JsonObject putAway(Bot bot) {
+        EntityPlayerMP p = bot.player();
+        JsonObject closed = new JsonObject();
+        DrawnScreen drawn = bot.drawnScreen();
+        if (drawn != null) {
+            closed.addProperty("screen", drawn.name());
+            bot.closeDrawn(closed);
         }
-        if (p.openContainer != p.inventoryContainer) bot.conn().closeWindow();
+        boolean open = p.openContainer != null && p.openContainer != p.inventoryContainer;
+        ItemStack held = p.inventory.getItemStack();
+        if (!open && held == null) return drawn == null ? null : closed;
+        if (open && drawn == null) closed.addProperty("screen", p.openContainer.getClass().getSimpleName());
+        if (held != null) {
+            JsonObject cursor = Names.describe(held);
+            p.inventory.setItemStack(null);
+            p.inventory.addItemStackToInventory(held);
+            // What the inventory took is gone from the stack; the rest of it did not fit.
+            if (held.stackSize > 0) {
+                cursor.addProperty("dropped", held.stackSize);
+                p.dropPlayerItemWithRandomChoice(held, false);
+            }
+            closed.add("cursor", cursor);
+        }
+        if (open) bot.conn().closeWindow();
         changed(bot);
         opened(bot, null);
-        return J.obj("open", false);
+        return closed;
     }
 }

@@ -501,7 +501,7 @@ describe("a turn of the agent's decisions", () => {
       }),
     )
     assert.match(failed, /Task t11 \(craft\) failed: no_material — the inventory lacks ingredients for 1 round\(s\) of this recipe/)
-    assert.match(failed, /missing \(not in your inventory, per ingredient\): 4× IC2:itemRecipePart\/12 "Shaft \(Refined Iron\)"; 1× any screwSteel \(ore name; e\.g\. gregtech:gt\.metaitem\.01\/27305 "Steel Screw"\); 2× minecraft:wool \(any meta\) "Wool \(any variant\)"; 1× any craftingToolScrewdriver \(ore name, 6 kinds fit; e\.g\. gregtech:gt\.metatool\.01\/22 "Single Use Screwdriver"\) \[tool: /)
+    assert.match(failed, /missing \(not in your inventory, per ingredient\): 4× IC2:itemRecipePart\/12 "Shaft \(Refined Iron\)"; 1× any screwSteel \(ore name; e\.g\. gregtech:gt\.metaitem\.01\/27305 "Steel Screw"\); 2× minecraft:wool\/\* "Wool \(any variant\)"; 1× any craftingToolScrewdriver \(ore name, 6 kinds fit; e\.g\. gregtech:gt\.metatool\.01\/22 "Single Use Screwdriver"\) \[tool: /)
     assert.match(failed, /Done so far: crafted 0× adventurebackpack:backpackComponent\/6 "Copter Blades", freeSlots 20/)
 
     await h.settle(taskEnded('t12', 'done', { type: 'craft', result: { crafted: 1, item, freeSlots: 19 } }))
@@ -612,7 +612,7 @@ describe("a turn of the agent's decisions", () => {
     assert.match(piped, /Task t31 \(process\) finished\. Result: put 9 item\(s\) into the machine; it finished 1 round\(s\) of a recipe, making 1× gregtech:gt\.blockmetal6\/13 "Block of Steel" in all; net inventory gain: none; no matching gain observed nearby; item destination unknown; AUTO-OUTPUT of items on: output face down, facing Steel Item Pipe at \(-532,71,58\); AUTOMATED: Steel Item Pipe at \(-532,71,58\) feeds or drains it; freeSlots 36/)
   })
 
-  it('A processing task that leaves after loading (leave): when it ends, the model sees that the materials went in and the machine started, about how long this round and all rounds will take, how to fetch the products and mold left in the machine, and what the circuit is now and was before', async ({ h }) => {
+  it('A processing task that leaves after loading (no collect): when it ends, the model sees that the materials went in and the machine started, about how long this round and all rounds will take, how to fetch the products and mold left in the machine, and what the circuit is now and was before', async ({ h }) => {
     const GT = 'gregtech:gt.metaitem.01'
     const lathe = { x: 16, y: 64, z: -4, name: 'Advanced Lathe', recipes: 'Lathe', tier: 'MV', inputSlots: 2, active: true, storedEU: 51200, inputVoltage: 128 }
     const note = 'the machine has started and the task ended without waiting for it. What it makes stays in it until it is taken out (withdraw with the machine as the container); what was put in and is not used up, such as a mould, stays in it too'
@@ -623,7 +623,7 @@ describe("a turn of the agent's decisions", () => {
     const first = await h.workSees(
       taskEnded('t20', 'done', {
         type: 'process',
-        params: { machine: { x: 16, y: 64, z: -4 }, inputs: [{ id: GT, meta: 11305, count: 8 }], leave: true, recipe: { ref: 198685, rounds: 8, ticks: 160 } },
+        params: { machine: { x: 16, y: 64, z: -4 }, inputs: [{ id: GT, meta: 11305, count: 8 }], recipe: { ref: 198685, rounds: 8, ticks: 160 } },
         result: { put: 8, left: true, note, machine: { ...lathe, progress: 24, maxProgress: 80 }, freeSlots: 30 },
       }),
     )
@@ -637,7 +637,7 @@ describe("a turn of the agent's decisions", () => {
     await h.settle(
       taskEnded('t21', 'done', {
         type: 'process',
-        params: { machine: { x: 16, y: 64, z: -4 }, inputs: [{ id: GT, meta: 11305, count: 36 }], circuit: 2, leave: true },
+        params: { machine: { x: 16, y: 64, z: -4 }, inputs: [{ id: GT, meta: 11305, count: 36 }], circuit: 2 },
         result: { put: 36, left: true, note, machine: { ...lathe, progress: 0, maxProgress: 1280 }, circuit: { now: 2, was: 24 }, freeSlots: 29 },
       }),
     )
@@ -651,7 +651,7 @@ describe("a turn of the agent's decisions", () => {
     await h.settle(
       taskEnded('t22', 'done', {
         type: 'process',
-        params: { machine: { x: 14, y: 64, z: -2 }, inputs: [{ id: GT, meta: 2032, count: 4 }], leave: true, recipe: { ref: 24, rounds: 4, ticks: 200 } },
+        params: { machine: { x: 14, y: 64, z: -2 }, inputs: [{ id: GT, meta: 2032, count: 4 }], recipe: { ref: 24, rounds: 4, ticks: 200 } },
         result: { put: 4, left: true, note: 'the things are in and the task ended without waiting; whether this machine started cannot be read. What it makes stays in it until it is taken out', freeSlots: 31 },
       }),
     )

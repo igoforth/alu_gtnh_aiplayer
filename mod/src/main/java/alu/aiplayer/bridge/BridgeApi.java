@@ -101,6 +101,32 @@ public final class BridgeApi {
         bridge.register(method, p -> handler.handle(online(p), p));
     }
 
+    /**
+     * A method that does what a player's hands do away from any screen. The screen the bot has open is closed first,
+     * as close_screen closes it, and the answer says so in {@code closedScreen}; so does a refusal.
+     */
+    private void acting(String method, BotHandler handler) {
+        bridge.register(method, p -> {
+            Bot b = online(p);
+            JsonObject closed = Screens.putAway(b);
+            if (closed == null) return handler.handle(b, p);
+            try {
+                JsonElement answer = handler.handle(b, p);
+                if (answer == null || answer.isJsonNull()) return J.obj("closedScreen", closed);
+                if (answer.isJsonObject()) answer.getAsJsonObject().add("closedScreen", closed);
+                return answer;
+            } catch (RpcException e) {
+                throw Screens.afterClosing(e, closed);
+            }
+        });
+    }
+
+    /** The quest book's buttons, on a server that has the book. */
+    private static alu.aiplayer.bot.BetterQuestingClient questBook() {
+        if (!Quests.present()) throw RpcException.notFound("this server has no quest book (BetterQuesting)");
+        return ModClients.questBook();
+    }
+
     private void atBlock(String method, BlockHandler handler) {
         bridge.register(method, p -> handler.handle(world(p), J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z"), p));
     }
@@ -262,11 +288,11 @@ public final class BridgeApi {
         quest("quest.progress", p -> Quests.progress(J.reqStr(p, "player")));
         quest("quest.get", p -> Quests.get(J.reqStr(p, "id"), Quests.player(J.str(p, "player", null))));
         // The quest book's buttons, pressed by the bot for itself (its client's half done by the body).
-        quest("quest.submit", p -> ModClients.questBook().submit(online(p), J.reqStr(p, "id")));
-        quest("quest.check", p -> ModClients.questBook().check(online(p), J.reqStr(p, "id"), J.reqInt(p, "task")));
-        quest("quest.choose", p -> ModClients.questBook()
-            .choose(online(p), J.reqStr(p, "id"), J.reqInt(p, "reward"), J.reqInt(p, "choice")));
-        quest("quest.claim", p -> ModClients.questBook().claim(online(p), J.reqStr(p, "id")));
+        // A player opens the quest book for these, which no player does with another screen open.
+        acting("quest.submit", (b, p) -> questBook().submit(b, J.reqStr(p, "id")));
+        acting("quest.check", (b, p) -> questBook().check(b, J.reqStr(p, "id"), J.reqInt(p, "task")));
+        acting("quest.choose", (b, p) -> questBook().choose(b, J.reqStr(p, "id"), J.reqInt(p, "reward"), J.reqInt(p, "choice")));
+        acting("quest.claim", (b, p) -> questBook().claim(b, J.reqStr(p, "id")));
         bridge.register("item.search", p -> {
             String query = J.reqStr(p, "query");
             if (query.trim().length() < 2) throw RpcException.badRequest("query needs at least two characters");
@@ -394,7 +420,7 @@ public final class BridgeApi {
             b.attention.heard(J.reqStr(p, "player"), b.ticksOnline());
             return null;
         });
-        forBot("bot.look", (b, p) -> {
+        acting("bot.look", (b, p) -> {
             b.ownView();
             Motion.face(b.player(), J.reqCoord(p, "x") + 0.5, J.reqHeight(p, "y") + 0.5, J.reqCoord(p, "z") + 0.5);
             return null;
@@ -409,7 +435,7 @@ public final class BridgeApi {
             return o;
         });
         forBot("bot.key", (b, p) -> ModClients.press(b, J.reqStr(p, "key"), J.bool(p, "sneak", false)));
-        forBot("bot.drop", (b, p) -> J.obj(
+        acting("bot.drop", (b, p) -> J.obj(
             "dropped", Inventories.drop(b, J.bool(p, "all", false) ? null : Inventories.filters(J.array(p, "items")))));
     }
 
@@ -485,7 +511,7 @@ public final class BridgeApi {
         bridge.registerLater("computer.wait", (caller, p) -> Computers.await(
             world(p), J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z"), J.reqStr(p, "path"), J.str(p, "fs", null),
             J.l(p, "size", -1), J.i(p, "timeoutMs", 0)));
-        forBot("computer.input", (b, p) -> {
+        acting("computer.input", (b, p) -> {
             List<String> keys = new ArrayList<>();
             JsonArray named = J.array(p, "keys");
             if (named != null) {
@@ -498,7 +524,7 @@ public final class BridgeApi {
             return Computers.input(
                 b, J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z"), J.str(p, "text", null), J.str(p, "paste", null), keys);
         });
-        forBot("computer.drop", (b, p) -> Computers.drop(
+        acting("computer.drop", (b, p) -> Computers.drop(
             b, J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z"), J.reqStr(p, "name"), J.str(p, "content", "")));
     }
 

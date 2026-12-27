@@ -12,7 +12,7 @@ Read this when you need to see what is in storage, put things into or take them 
 - Where each slot of a drawer is on its front is in data.slots of list_drawers: front is which way the front faces, and hit is the point to click for that slot. To click a slot yourself (for example, double-click while holding something to put it all in), pass those two as they are to use_item's side and hit; there is an example in the inventory manual.
 - The container of deposit_items and withdraw_items, and the supply and dropoff of other tasks, can each be a chest or a drawer.
 - Walking to a container, the store, take and haul tasks don't dig and don't stack blocks to climb on. When there is no way there as the terrain is, they fail with unreachable and nothing has been dug: how to open a way is in the travel manual.
-- To move things between two containers in as many trips as it takes, leaving your own inventory alone: the library function haul_items. It starts a task, so it is called in a routine: in the program of start_routine, `await tool("haul_items", { from: { x, y, z }, to: { x, y, z }, items: [{ id, meta, count }] })` (without items, it moves everything).
+- To move things between two containers in as many trips as it takes, leaving your own inventory alone: the library function haul_items. It starts a task, so it is called in a routine: in the program of start_routine, `await tool("haul_items", { from: { x, y, z }, to: { x, y, z }, items: [{ id, count }] })` (without items, it moves everything).
 - Bags you carry, such as backpacks, can also be stored into and taken from (give bag to deposit_items / withdraw_items); how is in the inventory manual.
 - Machines whose screen can be opened and whose slots are recognized work with the store and take tasks: deposit_items puts things into the slots that accept them; withdraw_items takes from the slots recognized as output, and from the other slots only with fromInputs:true. When special slots are not recognized, sorting isn't guaranteed: open_screen shows the actual slots.
 - For screens the store and take tasks can't handle (things that must go into one particular slot, or slots that must be clicked one by one): open it with open_screen and click it yourself; see the screens manual.
@@ -29,8 +29,8 @@ Read this when you need to see what is in storage, put things into or take them 
 
 # Ordering from a network
 - Some networks make or deliver things on request. Orders are taken at an ME terminal, or at a Logistics Pipes Request Logistics Pipe or Request Table.
-- list_offers { at } lists what the network has and what it can make; match narrows it.
-- order_items { at, item, count } walks there, asks the network what the order would use and lack, and starts it. quoteOnly: true stops after the quote.
+- list_offers { at } lists what the network has and what it can make; query narrows it by a word of the name or id, and limit sets how many a page holds.
+- order_items { at, query, count } walks there, asks the network what the order would use and lack, and starts it. query is the item's id ("mod:name/meta") or its name; a name several things share is answered with the list of them to pick from. quoteOnly: true stops after the quote.
 - When the network lacks something, nothing is started and the result lists what is missing.
 - The task ends when the order is started, not when the goods are there. The result says where they arrive:
   - ME network: into the network's storage; withdraw_items at a terminal takes them. list_orders shows each crafting CPU, what it makes and how much is left.
@@ -40,12 +40,12 @@ Read this when you need to see what is in storage, put things into or take them 
 - A Request Table's sorting slot sends what is put into it into the network, one stack at a time, and holds a stack the network has no place for. To send many things in, find the slot's number with open_screen and give it to deposit_items as "slots": the task feeds the slot as it empties, and "leftInSlots" in the result is what stayed there.
 - denied: the network's security does not let you order; the owner adds you.
 - cancel_order { at, cpu } stops the job on one ME crafting CPU; what it already made stays in the network. A Logistics Pipes order stays ordered.
-- An ME network also makes fluids: order_items with fluid (its name in list_offers) in place of item, and count in mB. Logistics Pipes: items only.
+- An ME network also makes fluids: order_items with the fluid's name (as list_offers shows it) or internal name as query, and count in mB. Logistics Pipes: items only.
 
 # Things in covers
 - A cover is a GregTech plate attached to one face of a machine or pipe (conveyor, pump, slot expansion…). The slot expansion cover (槽位扩展) has 9 slots of its own.
 - These things are not in the machine's own slots: list_containers, find_machines and inspect_block list the cover on each face and what it holds separately; find_in_containers finds them, and that place says "in the cover … on its west face", followed by the container to take it from.
-- To take and put: add side (which face) and sneak: true to the container position. `withdraw_items { container: { x: -525, y: 70, z: 41, side: "west", sneak: true }, items: [{ id: "gregtech:gt.metaitem.01", meta: 32322, count: 1 }] }`. The body walks over and clicks that face while sneaking; what opens is the cover's own screen, and it stores into or takes from that screen.
+- To take and put: add side (which face) and sneak: true to the container position. `withdraw_items { container: { x: -525, y: 70, z: 41, side: "west", sneak: true }, items: [{ id: "gregtech:gt.metaitem.01/32322", count: 1 }] }`. The body walks over and clicks that face while sneaking; what opens is the cover's own screen, and it stores into or takes from that screen.
 - For some blocks, clicking a different face, or sneaking or not, opens a different screen. side and sneak tell the body how to click; open_screen takes the same side and sneak (screens manual).
 
 # Fluid tanks
@@ -54,14 +54,14 @@ Read this when you need to see what is in storage, put things into or take them 
 
 # Looking at storage
 - The tools below (and look_around, find_blocks, find_machines) look around you by default; at (a coordinate) looks around that place instead. For "the chests over here by me", the owner's position from inspect_entity is the at.
-- When you only want to know where a few things are: find_in_containers, which can look up several things at once by id or ore dictionary name. It also searches the covers on machines (see "Things in covers" above).
-- To know everything this storage area holds: the library function list_stock, which merges the contents of every chest and drawer in range into one total list, largest first; contains filters by name, and below shows only those under some amount. Library functions aren't in the tool list; call one with a one-line program in run_program: `return (await tool("list_stock", { contains: "steel" })).text`; to compute further, use r.data.items (see "Library functions" in the routines manual).
+- When you only want to know where a few things are: find_in_containers, which looks up several things at once: items is a list of strings, each an item id ("mod:name/meta"; "mod:name/*" for every meta of it), an ore dictionary name as it is ("plateSteel") or an item's name. It also searches the covers on machines (see "Things in covers" above).
+- To know everything this storage area holds: the library function list_stock, which merges the contents of every chest and drawer in range into one total list, largest first; query filters by a word of the name or id, and below shows only those under some amount. Library functions aren't in the tool list; call one with a one-line program in run_program: `return (await tool("list_stock", { query: "steel" })).text`; to compute further, use r.data.items (see "Library functions" in the routines manual).
 - To look at containers one by one: list_containers, 20 per page from nearest to farthest. On a page, each container lists only its first 30 kinds of things; a line ending in "… and N more kinds" has more that weren't listed.
 - To look into one container (a big chest or an ME network with hundreds of kinds of things): give list_containers at (that container's coordinates) and radius: 0. Its kinds come 60 a page (an ME network's most numerous first), and page goes on through them.
 - To see only some kinds: add query with words of a name, id or ore dictionary name (query: "steel plate"); a kind is listed when every word is found in it, and the line says how many of how many match. It works around you too, for every container on the page. A name in your own language is matched only among the first 2000 kinds of a container.
 - In a program, the items of each container in r.data.containers are complete when several containers are listed; with radius 0 they are the page.
 - A drawer controller ([drawer controller]) holds nothing itself; it manages a group of drawers: give its coordinates to the library function list_drawers, which lists what each slot it manages holds, the real amount, and which drawer block it is in; below lists only those under some amount. Call it with run_program the same way: `return (await tool("list_drawers", { x, y, z, below: 128 })).text`. When taking from a drawer, use the drawer block that slot is in as the container's coordinates.
-- These results are paged, and start by saying how many there are in all and which ones this page has.
+- These results are paged, and start by saying how many there are in all and which ones this page has; limit sets how many a page holds.
 - The amounts in drawers are the real stock (one slot can hold tens of thousands).
 
 # Containers hooked up to pipes
@@ -71,14 +71,14 @@ Read this when you need to see what is in storage, put things into or take them 
 - A message carries only where its speaker stood and in which dimension. `inspect_entity { player }` says which way they face, what their crosshair points at, which containers are in front of them, and what they hold and wear, at the moment you look.
 
 # Storing and taking
-- Items are a list, items, each { id, meta, count }: no meta means any meta, no count means all of it. In a tool result written id/meta (gregtech:gt.metaitem.01/11305), the number after the slash is the meta.
+- Items are a list, items, each { id, count }. id is written "mod:name/meta", as tool results show it (gregtech:gt.metaitem.01/11305: the number after the slash is the meta); an id whose only meta is 0 is written alone (minecraft:stick), and "mod:name/*" is any meta of it. No count means all of it.
 - withdraw_items counts as "done" even when the container doesn't have enough: look at missing in the result.
 - Storing into drawers: a kind of item can only go into the slot that already holds it, or an empty slot not yet assigned to an item; with neither, it doesn't fit (container_full).
 
 # Moving a container with its contents (dolly)
 - A chest or drawer that is dug up spills its contents on the ground. The dolly (JABBA's Dolly, id JABBA:mover) moves it with its contents:
-  - Pick up: `use_item { item: { id: "JABBA:mover" }, on: { x, y, z } }`, with on set to that container. The whole container goes into the dolly with its contents; in the result the dolly becomes "Dolly (Full)", and its old spot is empty.
-  - Put down: walk to the place, `use_item { item: { id: "JABBA:mover" }, on: coordinates of the block below, side: "up" }`, and it is put on top of that block.
+  - Pick up: `use_item { id: "JABBA:mover", on: { x, y, z } }`, with on set to that container. The whole container goes into the dolly with its contents; in the result the dolly becomes "Dolly (Full)", and its old spot is empty.
+  - Put down: walk to the place, `use_item { id: "JABBA:mover", on: coordinates of the block below, side: "up" }`, and it is put on top of that block.
   - Walking with a full dolly is slower.
 
 # Handing things over and picking things up

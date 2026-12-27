@@ -29,6 +29,8 @@ const it = base.extend('s', () => setup())
 /** 2027-01-15: the "when" written on the entries. */
 const DAY = '2027-01-15'
 const BENDER_AT = { x: BENDER.x, y: BENDER.y, z: BENDER.z }
+/** An item as a tool takes it: "mod:name/meta". */
+const q = (p: { id: string; meta: number }): string => `${p.id}/${p.meta}`
 
 function setup(opts: { dir?: string; recipes?: Record<string, unknown>[] } = {}) {
   const dir = opts.dir ?? tmpDir().dir
@@ -65,7 +67,7 @@ async function teach(s: ReturnType<typeof setup>) {
   await s.run('talk', 'set_base_method', { part: 'plate', way: '卷板机', from: 'ingot', by: 'owner', why: 'one ingot per plate' })
   await s.run('talk', 'set_base_method', { part: 'stick', material: 'Steel', way: '压模机', from: 'ingot', by: 'owner', why: 'two rods per ingot' })
   // Work line: decided after looking it up itself, and said by the owner while pointing at a machine
-  await s.run('work', 'set_base_method', { ...P.pin, recipe: R.furnacePin, by: 'self', why: 'eight per ingot, the cheapest' })
+  await s.run('work', 'set_base_method', { query: q(P.pin), recipe: R.furnacePin, by: 'self', why: 'eight per ingot, the cheapest' })
   await s.run('work', 'set_base_method', { order: ['有序合成', '无序合成', '压模机'], by: 'owner', why: 'by hand uses no power' })
   await s.run('work', 'set_base_method', { machine: BENDER_AT, does: 'only presses plates', feed: { x: 16, y: 65, z: -8 }, collect: { x: 17, y: 64, z: -8 }, keep: 'leave the circuit alone', by: 'owner' })
 }
@@ -127,9 +129,9 @@ describe('base methods', () => {
     assert.equal(await s.refused({ part: 'plate', way: '水力压裂', by: 'owner' }), 'no way of making is named "水力压裂": use a name as find_recipes lists the ways (e.g. "Bending Machine", "Shaped Crafting")')
     assert.equal(await s.refused({ part: 'plate', way: '合成', by: 'owner' }), '"合成" fits several ways: 有序合成, 无序合成, AE 合成. Give the one you mean by its full name')
     assert.equal(await s.refused({ part: 'plate', material: 'Stel', way: '卷板机', by: 'owner' }), 'No item is registered under the ore name plateStel: "material" is the rest of the ore name after the prefix, e.g. "Steel" in plateSteel.')
-    assert.equal(await s.refused({ ...P.pin, recipe: R.bendSteel, by: 'self' }), `Recipe #${R.bendSteel} (卷板机) does not make Steel Pin [demo:pin]: it is 1× Steel Ingot + circuit 1 → 1× Steel Plate.`)
-    assert.equal(await s.refused({ ...P.pin, recipe: 999, by: 'self' }), 'There is no recipe #999. Take the number from find_recipes (numbers change when the recipe book is re-exported).')
-    assert.equal(await s.refused({ ...P.pin, by: 'self' }), 'A particular thing needs "recipe": the # number of the recipe that makes it (from find_recipes).')
+    assert.equal(await s.refused({ query: q(P.pin), recipe: R.bendSteel, by: 'self' }), `Recipe #${R.bendSteel} (卷板机) does not make Steel Pin [demo:pin]: it is 1× Steel Ingot + circuit 1 → 1× Steel Plate.`)
+    assert.equal(await s.refused({ query: q(P.pin), recipe: 999, by: 'self' }), 'There is no recipe #999. Take the number from find_recipes (numbers change when the recipe book is re-exported).')
+    assert.equal(await s.refused({ query: q(P.pin), by: 'self' }), 'A particular thing needs "recipe": the # number of the recipe that makes it (from find_recipes).')
     assert.match(await s.refused({ part: 'plate', way: '卷板机', order: ['有序合成'], by: 'owner' }), /^Give exactly one of: "part"/)
     assert.equal(await s.refused({ part: 'plate', way: '卷板机' }), 'Say who decided it: by "owner" (your owner said so) or "self" (you decided).')
     assert.equal(await s.refused({ machine: { x: 1, y: 2, z: 3 }, by: 'owner' }), 'A machine needs "does": what it is for, in a sentence.')
@@ -137,19 +139,19 @@ describe('base methods', () => {
   })
 
   it('The places it would look at anyway come with the entry that applies: looking up how to make a thing says what the base decided for it (or its kind of part), and looking at a machine says what it is for, where materials go in and products come out; the ways listed are complete as before', async ({ s }) => {
-    const plain = await s.run('work', 'find_recipes', { ...P.pin })
+    const plain = await s.run('work', 'find_recipes', { query: `${P.pin.id}/${P.pin.meta}` })
     await teach(s)
     // Steel pin: a recipe of its own is recorded
-    const pin = await s.run('work', 'find_recipes', { ...P.pin })
+    const pin = await s.run('work', 'find_recipes', { query: `${P.pin.id}/${P.pin.meta}` })
     assert.equal(pin.lines[1], `The base methods have a recipe for this thing: #${R.furnacePin} (烧制) — you, ${DAY}: eight per ingot, the cheapest.`)
     // Only this line is added
     assert.deepEqual([pin.lines[0], ...pin.lines.slice(2)], plain.lines)
     // Steel plate: nothing recorded for it alone, but for its kind of part (plate)
-    assert.equal((await s.run('work', 'find_recipes', { ...P.steelPlate })).lines[1], `The base methods for plate parts: 卷板机, from ingot — your owner, ${DAY}: one ingot per plate.`)
+    assert.equal((await s.run('work', 'find_recipes', { query: `${P.steelPlate.id}/${P.steelPlate.meta}` })).lines[1], `The base methods for plate parts: 卷板机, from ingot — your owner, ${DAY}: one ingot per plate.`)
     // Steel rod: the entry limited to a material
-    assert.equal((await s.run('work', 'find_recipes', { ...P.steelRod })).lines[1], `The base methods for stick parts of Steel: 压模机, from ingot — your owner, ${DAY}: two rods per ingot.`)
+    assert.equal((await s.run('work', 'find_recipes', { query: `${P.steelRod.id}/${P.steelRod.meta}` })).lines[1], `The base methods for stick parts of Steel: 压模机, from ingot — your owner, ${DAY}: two rods per ingot.`)
     // Something nothing is recorded for: nothing is added
-    assert.equal((await s.run('work', 'find_recipes', { ...P.blades })).lines.some((line) => line.includes("base methods")), false)
+    assert.equal((await s.run('work', 'find_recipes', { query: `${P.blades.id}/${P.blades.meta}` })).lines.some((line) => line.includes("base methods")), false)
     // Looking at machines: the one with an entry has it below
     const machines = await s.run('work', 'find_machines', {})
     const at = machines.lines.findIndex((line) => line.startsWith('- (16,64,-8) "Basic Bending Machine"'))
@@ -162,8 +164,8 @@ describe('base methods', () => {
   })
 
   it('The recipe book is exported again and all numbers change: the recipe recorded is recognized by what it looks like (way, ingredients, products), with its number now; for one whose recipe is gone that is said truthfully, with what it was', async ({ s }) => {
-    await s.run('work', 'set_base_method', { ...P.pin, recipe: R.furnacePin, by: 'self', why: 'eight per ingot, the cheapest' })
-    await s.run('work', 'set_base_method', { ...P.shaftShape, recipe: R.shaftShape, by: 'owner' })
+    await s.run('work', 'set_base_method', { query: q(P.pin), recipe: R.furnacePin, by: 'self', why: 'eight per ingot, the cheapest' })
+    await s.run('work', 'set_base_method', { query: q(P.shaftShape), recipe: R.shaftShape, by: 'owner' })
     // A newly exported book: two other recipes at the very front, the dark steel plate recipe for the die (shaft) is
     // gone, and all numbers after them have changed
     const added = { h: 'gt.recipe.metalbender', in: [{ ...P.titanPlate, n: 9 }], out: [{ ...P.sheet, n: 1 }], eut: 24, ticks: 56 }
@@ -175,7 +177,7 @@ describe('base methods', () => {
       `- Steel Pin ← #${pinNow} 烧制: 1× Steel Ingot → 8× Steel Pin — you, ${DAY}: eight per ingot, the cheapest [key thing:demo:pin/0]`,
       `- Extruder Shape (Shaft) ← NO LONGER IN THE RECIPE BOOK — it was 有序合成: 4× Dark Steel Plate + 1× Extruder Shape (Rod) + any craftingToolHardHammer (e.g. Hammer) (not used up) → 1× Extruder Shape (Shaft) — your owner, ${DAY} [key thing:miscutils:MU-metaitem.01/32040]`,
     ])
-    assert.equal((await again.run('work', 'find_recipes', { ...P.pin })).lines[1], `The base methods have a recipe for this thing: #${pinNow} (烧制) — you, ${DAY}: eight per ingot, the cheapest.`)
+    assert.equal((await again.run('work', 'find_recipes', { query: `${P.pin.id}/${P.pin.meta}` })).lines[1], `The base methods have a recipe for this thing: #${pinNow} (烧制) — you, ${DAY}: eight per ingot, the cheapest.`)
     // The entries the panel gets have the current number (recipeNow) and whether it still matches (stale): null and
     // true when it can't be found again
     const env = { book: again.packdata.recipes, items: again.packdata.items }
@@ -187,7 +189,7 @@ describe('base methods', () => {
     // Without a recipe book there is no judgment, and both fields are absent
     assert.deepEqual(Object.keys((methodsList(again.methods, {}) as { entries: object[] }).entries[0]!).filter((k) => k === 'recipeNow' || k === 'stale'), [])
     assert.equal(
-      (await again.run('work', 'find_recipes', { ...P.shaftShape })).lines[1],
+      (await again.run('work', 'find_recipes', { query: `${P.shaftShape.id}/${P.shaftShape.meta}` })).lines[1],
       `The base methods have a recipe for this thing, but it is no longer in the recipe book (it was 有序合成: 4× Dark Steel Plate + 1× Extruder Shape (Rod) + any craftingToolHardHammer (e.g. Hammer) (not used up) → 1× Extruder Shape (Shaft)) — your owner, ${DAY}. [key thing:miscutils:MU-metaitem.01/32040]`,
     )
   })
@@ -226,7 +228,7 @@ describe('base methods', () => {
     assert.equal(await s.refused({ use: '水力压裂', over: '压模机', by: 'owner' }), 'no way of making is named "水力压裂": use a name as find_recipes lists the ways (e.g. "Bending Machine", "Shaped Crafting")')
     assert.match(await s.refused({ ready: 'ingot', part: 'plate', way: '卷板机', by: 'owner' }), /^Give exactly one of: "part" \(a kind of part and the way that makes it\), "ready"/)
     // Looking up how steel ingots are made: it says that they are taken ready-made (by the entry for that prefix)
-    assert.equal((await s.run('work', 'find_recipes', { ...P.steelIngot })).lines[1], `The base methods take ingot parts ready-made (total_materials does not make them) — your owner, ${DAY}: counting from nothing, stop at ingots.`)
+    assert.equal((await s.run('work', 'find_recipes', { query: `${P.steelIngot.id}/${P.steelIngot.meta}` })).lines[1], `The base methods take ingot parts ready-made (total_materials does not make them) — your owner, ${DAY}: counting from nothing, stop at ingots.`)
     assert.deepEqual((await s.run('work', 'base_methods', { kind: 'ready' })).lines.slice(1), [
       // Entries recorded at the same moment are ordered by key
       'Taken ready-made (not made) (3):',

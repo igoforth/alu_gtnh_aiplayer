@@ -236,7 +236,7 @@ describe('local packdata', () => {
       ])
 
       const first = (await s.run('get_quest', { id: '1' })).content
-      assert.match(first, /^- task 1: retrieval, the items are kept: 4× minecraft:log \(any meta\) \(or any logWood\)$/m)
+      assert.match(first, /^- task 1: retrieval, the items are kept: 4× minecraft:log\/\* \(or any logWood\)$/m)
       assert.match(first, /State for Steve: complete\./)
       const bee = (await s.run('get_quest', { id: '54' })).content
       assert.match(bee, /^- task 1: retrieval, the items are kept: 1× Forestry:beePrincessGE with NBT \{"Genome":\{"Chromosomes":\[\{"UID0":"forestry\.speciesForest"/m)
@@ -284,7 +284,7 @@ describe('local packdata', () => {
       assert.match(motors, /^- task 2: optional_retrieval, optional, the items are kept: 2× gregtech:gt\.metaitem\.01\/23032$/m)
       assert.match(motors, /^- reward 1: item: 15× gregtech:gt\.metaitem\.01\/32000 "Copper Coin"$/m)
       // Where any variant will do, the name is that of the one with meta 0
-      assert.match((await s.run('get_quest', { id: '1' })).content, /4× minecraft:log \(any meta\) "橡木" \(or any logWood\)/)
+      assert.match((await s.run('get_quest', { id: '1' })).content, /4× minecraft:log\/\* "橡木" \(or any logWood\)/)
     })
 
     it("Whose progress: the owner's by default, someone's when named; with no one to look at the server isn't asked and the results have no state", async () => {

@@ -3,7 +3,9 @@
 import { given } from './given.ts'
 import type { AddWatcherInput, CompareOp, MachineWatchState, Watcher, WatcherLine, WatcherMode, WatcherPos, WatcherTrigger } from '../store/watchers.ts'
 import { errorText } from '../util.ts'
+import type { PackData } from '../packdata/index.ts'
 import { joined } from './parts.ts'
+import { fluidAsked, filterWritten, stockAsked } from './query.ts'
 import { bool, int, must, num, obj, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool } from './types.ts'
@@ -14,6 +16,13 @@ export interface WatcherAccess {
   remove(id: string): boolean
   removeByLabel(label: string): boolean
 }
+
+/**
+ * A watcher for programs: an item watched under any meta says so in its id ("mod:name/*"), as the text does; left
+ * without a meta it would be written as meta 0.
+ */
+const forPrograms = (w: Watcher): Watcher =>
+  w.trigger.kind === 'item_count' && w.trigger.id !== undefined && w.trigger.meta === undefined ? { ...w, trigger: { ...w.trigger, id: filterWritten({ id: w.trigger.id }) } } : w
 
 const OP_SYMBOLS: Record<CompareOp, string> = { gte: '>=', lte: '<=', gt: '>', lt: '<' }
 
@@ -28,7 +37,7 @@ function triggerSummary(t: WatcherTrigger, now: number): string {
     case 'machine':
       return t.value !== undefined ? `machine ${posStr(t.at)} ${t.state} ${Math.round(t.value * 100)}%` : `machine ${posStr(t.at)} ${t.state}`
     case 'item_count': {
-      const what = t.ore ? `ore:${t.ore}` : t.meta !== undefined ? `${t.id}/${t.meta}` : t.id!
+      const what = t.ore ? `ore:${t.ore}` : filterWritten({ id: t.id!, meta: t.meta })
       const rad = t.radius ? ` r=${t.radius}` : ''
       return `item_count ${posStr(t.at)}${rad} ${what} ${OP_SYMBOLS[t.op]} ${t.count}`
     }
@@ -67,19 +76,17 @@ interface WatchInput {
     state?: MachineWatchState
     value?: number
     op?: CompareOp
-    id?: string
-    meta?: number
-    ore?: string
+    /** item_count: an item id, an ore-dictionary name or an item's name; fluid_level: a fluid. */
+    query?: string
     count?: number
     radius?: number
-    fluid?: string
     mb?: number
     player?: string
     present?: boolean
   }
 }
 
-function buildTrigger(raw: NonNullable<WatchInput['trigger']>, now: number): WatcherTrigger | string {
+function buildTrigger(raw: NonNullable<WatchInput['trigger']>, now: number, packdata: PackData | undefined): WatcherTrigger | string {
   const progress = raw.state === 'progress_gte' || raw.state === 'progress_lte'
   switch (raw.kind) {
     case 'time':
@@ -96,13 +103,22 @@ function buildTrigger(raw: NonNullable<WatchInput['trigger']>, now: number): Wat
       if (!raw.at) return 'trigger.at is required for kind "item_count".'
       if (!raw.op) return 'trigger.op is required for kind "item_count".'
       if (raw.count === undefined) return 'trigger.count is required for kind "item_count".'
-      if (!raw.id && !raw.ore) return 'trigger.id or trigger.ore is required for kind "item_count".'
-      return { kind: 'item_count', at: raw.at, op: raw.op, count: raw.count, ...given(raw, 'radius', 'id', 'meta', 'ore') }
+      if (!raw.query) return 'trigger.query (an item id, an ore-dictionary name or an item\'s name) is required for kind "item_count".'
+      {
+        const what = stockAsked(packdata, raw.query, 'trigger.query')
+        if ('content' in what) return what.content
+        return { kind: 'item_count', at: raw.at, op: raw.op, count: raw.count, ...given(raw, 'radius'), ...what }
+      }
     case 'fluid_level':
       if (!raw.at) return 'trigger.at is required for kind "fluid_level".'
       if (!raw.op) return 'trigger.op is required for kind "fluid_level".'
       if (raw.mb === undefined) return 'trigger.mb is required for kind "fluid_level".'
-      return { kind: 'fluid_level', at: raw.at, op: raw.op, mb: raw.mb, ...given(raw, 'fluid') }
+      if (raw.query === undefined) return { kind: 'fluid_level', at: raw.at, op: raw.op, mb: raw.mb }
+      {
+        const fluid = fluidAsked(packdata, raw.query, 'trigger.query')
+        if (typeof fluid !== 'string') return fluid.content
+        return { kind: 'fluid_level', at: raw.at, op: raw.op, mb: raw.mb, fluid }
+      }
     case 'player_nearby':
       if (!raw.at) return 'trigger.at is required for kind "player_nearby".'
       if (raw.radius === undefined) return 'trigger.radius is required for kind "player_nearby".'
@@ -113,7 +129,7 @@ function buildTrigger(raw: NonNullable<WatchInput['trigger']>, now: number): Wat
 export const watch: Tool = {
   name: 'watch',
   description:
-    'Read-only background watchers; they persist across restarts and wake this line. add needs note and trigger, remove takes id or label. Trigger fields by kind: time minutes; machine at, state, value (0..1, for progress_*); item_count at, op, count, id+meta? or ore, radius?; fluid_level at, op, mb, fluid?; player_nearby at, radius, player?, present?. mode: once (default) | edge.',
+    'Read-only background watchers; they persist across restarts and wake this line. add needs note and trigger, remove takes id or label. Trigger fields by kind: time minutes; machine at, state, value (0..1, for progress_*); item_count at, op, count, query (item id "mod:name/meta", ore name or item name), radius?; fluid_level at, op, mb, query? (a fluid); player_nearby at, radius, player?, present?. mode: once (default) | edge.',
   inputSchema: obj({
     action: must(str(undefined, { enum: ['add', 'list', 'remove'] })),
     id: str(),
@@ -131,12 +147,9 @@ export const watch: Tool = {
       state: str(undefined, { enum: ['idle', 'busy', 'unformed', 'switched_off', 'progress_gte', 'progress_lte'] }),
       value: num(),
       op: str(undefined, { enum: ['gte', 'lte', 'gt', 'lt'] }),
-      id: str(),
-      meta: int(),
-      ore: str(),
+      query: str(),
       count: int(),
       radius: num(),
-      fluid: str(),
       mb: int(),
       player: str(),
       present: bool(),
@@ -152,7 +165,7 @@ export const watch: Tool = {
       if (items.length === 0) return { content: 'No watchers configured.', data: { watchers: [] } }
       return {
         content: `${items.length} watcher(s):\n${items.map((w) => formatWatcher(w, now)).join('\n')}`,
-        data: { watchers: items },
+        data: { watchers: items.map(forPrograms) },
       }
     }
 
@@ -168,7 +181,7 @@ export const watch: Tool = {
 
     if (!input.note) return fail('note is required when adding a watcher.')
     if (!input.trigger) return fail('trigger is required when adding a watcher.')
-    const built = buildTrigger(input.trigger, now)
+    const built = buildTrigger(input.trigger, now, ctx.packdata)
     if (typeof built === 'string') return fail(built)
     // A place without a dimension is in the one the body is in now; it may be elsewhere when the watcher looks
     if ('at' in built && built.at.dim === undefined) {
@@ -190,7 +203,7 @@ export const watch: Tool = {
       const replaced = replacedId ? ` (replaced ${replacedId})` : ''
       return {
         content: `Watcher ${watcher.id}${replaced} added: ${triggerSummary(watcher.trigger, now)} (${watcher.mode}, ${watcher.line}).`,
-        data: { watcher, ...(replacedId ? { replacedId } : {}) },
+        data: { watcher: forPrograms(watcher), ...(replacedId ? { replacedId } : {}) },
       }
     } catch (e) {
       return fail(errorText(e))

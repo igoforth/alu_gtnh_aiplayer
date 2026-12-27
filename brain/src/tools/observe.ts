@@ -20,6 +20,7 @@ import {
   protectionText,
   signText,
   tanksText,
+  taskFiltersWritten,
 } from './format.ts'
 import { guideNote, itemOfBlock } from './guide.ts'
 import { gameName } from '../packdata/names.ts'
@@ -143,8 +144,9 @@ export const getStatus: Tool = {
   inputSchema: obj({}),
   async run(ctx) {
     const status = await ctx.bridge.botStatus(ctx.botName)
-    // data: the unchanged state for programs (position, every inventory slot, …)
-    return { content: formatStatus(status), data: status }
+    // data: the state for programs (position, every inventory slot, …); the tasks' any-meta filters say so
+    const tasks = { ...(status.task ? { task: taskFiltersWritten(status.task) } : {}), ...(status.queue ? { queue: status.queue.map(taskFiltersWritten) } : {}) }
+    return { content: formatStatus(status), data: { ...status, ...tasks } }
   },
 }
 
@@ -385,7 +387,10 @@ function candidateText(c: ProbeCandidate, needs: ProbeNeeds | undefined): string
   return `${what}${classes} ${why}`
 }
 
-/** A library function (not in the list sent to the model). data is the body's unchanged answer (bot.probe). */
+/**
+ * A library function (not in the list sent to the model). data is the body's answer (bot.probe) with the position
+ * asked: a block of the world, whose id and meta stay apart.
+ */
 export const probeBlock: Tool = {
   name: 'probe_block',
   brief: '{x, y, z}: can you dig it, with what, how long, what tool it needs -> canDig, digTicks, needs, candidates[]',
@@ -395,10 +400,11 @@ export const probeBlock: Tool = {
   async run(ctx, input: BlockPos): Promise<ToolResult | string> {
     const p = await ctx.bridge.botProbe(ctx.botName, input)
     const lines = [describeBlock(input, p)]
-    if (p.loaded === false || typeof p.id !== 'string') return { content: lines[0]!, data: p }
-    if (p.air) return { content: `${lines[0]!}\nNothing to dig there.`, data: p }
+    const data = { x: input.x, y: input.y, z: input.z, ...p }
+    if (p.loaded === false || typeof p.id !== 'string') return { content: lines[0]!, data }
+    if (p.air) return { content: `${lines[0]!}\nNothing to dig there.`, data }
     // That the tool could dig it doesn't help: the server's own protection doesn't let you touch this block
-    if (p.protection) return { content: `${lines[0]!}\nThe server refuses your hand on this block: ${protectionText(p.protection)}. Digging it, clicking it or placing against it ends in denied.`, data: p }
+    if (p.protection) return { content: `${lines[0]!}\nThe server refuses your hand on this block: ${protectionText(p.protection)}. Digging it, clicking it or placing against it ends in denied.`, data }
     const candidates = p.candidates ?? []
     // Which class of tool and level this block needs (as the block says itself); older bodies don't give this
     if (p.needs) lines.push(`It needs ${needsText(p.needs)}.`)
@@ -434,7 +440,7 @@ export const probeBlock: Tool = {
           .join('; ')}${others.length > 6 ? `; and ${others.length - 6} more (data.candidates)` : ''}`,
       )
     }
-    return { content: lines.join('\n'), data: p }
+    return { content: lines.join('\n'), data }
   },
 }
 

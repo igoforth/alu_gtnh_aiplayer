@@ -134,7 +134,7 @@ interface ProviderConfig {
 
 下面各条说的是“一条线”的一轮怎么走，两条线都一样；只对某一条线成立的地方写明了。
 
-- **输入事件**：聊天、私聊、任务结束（`task.update` 的 done/failed/canceled）、bot 受伤/死亡/上线、玩家进出、面板发来的指令、定时提醒；放下就走（`process` 带 `leave`）的那一批做完后身体把编程电路改回原值、或者改不回去（`machine.circuit`，给干活线，只作背景：“任务 t7 放下就走的那一批做完了：(x,y,z) 的编程电路已经改回原来的 1（这一批用的是 9）”）。
+- **输入事件**：聊天、私聊、任务结束（`task.update` 的 done/failed/canceled）、bot 受伤/死亡/上线、玩家进出、面板发来的指令、定时提醒；放下就走（`process` 不带 `collect`）的那一批做完后身体把编程电路改回原值、或者改不回去（`machine.circuit`，给干活线，只作背景：“任务 t7 放下就走的那一批做完了：(x,y,z) 的编程电路已经改回原来的 1（这一批用的是 9）”）。
 - **唤醒策略**（纯函数，单独可测）：哪些事件触发一轮决策。
   - 聊天：提到 bot 的名字或别名时触发；或者对话线正在等该玩家的回话：它用 `say {listen: [名字]}` 或 `whisper {listen: true}` 要求听回话，一直等到被这个玩家的回话叫醒的那一轮结束，或者过了可配置的时间（默认 300 秒；0 是不等；只记在内存里）。某个玩家的话叫醒的那一轮还在跑时，他再补的话不带名字也触发，并进这一轮。其余不带名字的话不触发，只当背景：这是叫醒方式定的，不是故障，活动日志里那句聊天的 `detail` 写着原因（“没有叫醒模型：没提到它的名字，它也没在等 Steve 的回话。”；等回话已经过了时间的，还写着等了多久、多久以前到的时间）。可配置为“所有聊天都触发”。
   - 可配置“主人名单”：非空时只有名单里的玩家能指挥；其他人的话只作为背景。
@@ -508,7 +508,7 @@ interface ProviderConfig {
   - 公共字段：`key`（`part:plate`、`part:stick:Steel`、`ready:ingot`、`ready:minecraft:stone/0`、`same:有序合成>组装机`、`order`、`thing:<东西的键>`、`machine:x,y,z`、`location:<名字>`、`setup:<名字>`（名字转成小写）；写同一个键就是改）、`kind`、`by`（`owner` / `self`）、`at`（epoch ms）、`why`。
   - `part`：`prefix`、`material?`、`way`（配方页的名字）、`from?`。`ready`：`match`（`prefix` 矿辞前缀 / `ore` 一个矿辞名 / `item` 一样物品）、`text`（前缀、矿辞名或物品 id）、`meta?`、`name?`。`same`：`use`、`over`（两种做法的名字：两种都做得出一样东西、用的料一样时用 `use`）、`noTools?`（只在 `use` 那条不用工具时）。`order`：`ways`。`thing`：`thing`（`ore:plateSteel`、`id/meta`、`fluid:注册名`）、`name`、`recipe: { ref, way, wayName, in, out, fin, fout, text }`（`ref` 是记下那时的编号）。`machine`：`x y z`、`name?`、`does`、`feed?`、`collect?`、`keep?`。`location`：`name`、`x y z`、`dim`、`to?`（`{ x, y, z }`，区域的对角）、`what`。`setup`：`name`、`text`。PUT 的写法和工具一样（`location` + `at` + `dim` + `what`（+ `to`），`setup` + `text`）；在面板上写的地点必须带 `dim`。
   - **判断失效**（照现在这份配方册、物品表算的，不存进文件；没有配方册时都不带）：`stale: boolean`——这条记录说的东西现在找不到了：具体东西的配方对不回来；`part`、`same`、`order` 里的做法名不在配方册里了；`ready` 的物品、矿辞名或前缀不在物品表里了；`machine`、`location`、`setup` 总是 `false`。`thing` 另带 `recipeNow: number | null`：现在对回的配方编号，对不回来是 `null`。
-- `PUT /api/methods` body 和工具一样：`{ part, way, from?, material?, why? }`、`{ ready: "ingot" | "ingotSteel" | "mod:name/meta", why? }`、`{ use, over, noTools?, why? }`、`{ id, meta?, recipe, why? }`（流体给 `fluid`）、`{ order: [做法…], why? }`、`{ machine: {x,y,z}, does, feed?, collect?, keep?, why? }`；`by` 不给是 `owner`（面板上写的算主人定的）。→ `{ entry, replaced }`，`entry` 带着 `line`、`recipeNow?`、`stale?`。写错的（做法名认不出、配方做不出那样东西、没有这条配方、前缀没有对上的矿辞名……）400 `bad_request`，`message` 是和工具一样的那句英文。
+- `PUT /api/methods` body 和工具一样：`{ part, way, from?, material?, why? }`、`{ ready: "ingot" | "ingotSteel" | "mod:name/meta", why? }`、`{ use, over, noTools?, why? }`、`{ query, recipe, why? }`（`query`：物品 id `mod:name/meta`、名字，或一种流体）、`{ order: [做法…], why? }`、`{ machine: {x,y,z}, does, feed?, collect?, keep?, why? }`；`by` 不给是 `owner`（面板上写的算主人定的）。→ `{ entry, replaced }`，`entry` 带着 `line`、`recipeNow?`、`stale?`。写错的（做法名认不出、配方做不出那样东西、没有这条配方、前缀没有对上的矿辞名……）400 `bad_request`，`message` 是和工具一样的那句英文。
 - `DELETE /api/methods { key }` → `{ removed }`。
 
 **8d. 工作清单**（交代下来的事还剩哪些；`store/todo.ts`，存在数据目录的 `todo.json`，实现在 `panel/data-api.ts`）。和模型用的工具 `todo` 是同一份、同一套查对。面板上改的 `by` / `changedBy` 是 `owner`。

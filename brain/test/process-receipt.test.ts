@@ -35,7 +35,7 @@ it('A routine waits for the assembler: the same kind of capacity cell is both a 
   const tmp = tmpDir(), h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir }) })
   const task = captured('current').flasks!
   h.game.handlers['task.start'] = () => ({ task: { ...task, state: 'queued', result: undefined } })
-  h.llm.enqueue(reply('', [{ name: 'start_routine', input: { code: `const r = await tool('process_items',{machine:{x:10,y:190,z:7},inputs:[{id:'gregtech:gt.Volumetric_Flask',count:32}],circuit:1,wait:5}); const d=r.data.result; return [d.outputsBasis,d.outputs[0].count,d.collected[0].count,d.returnedInputs[0].count,r.text]` } }]), reply(''))
+  h.llm.enqueue(reply('', [{ name: 'start_routine', input: { code: `const r = await tool('process_items',{machine:{x:10,y:190,z:7},inputs:[{id:'gregtech:gt.Volumetric_Flask',count:32}],circuit:1,collect:true,wait:5}); const d=r.data.result; return [d.outputsBasis,d.outputs[0].count,d.collected[0].count,d.returnedInputs[0].count,r.text]` } }]), reply(''))
   h.agent.handleEvent(told('Process the capacity cells and check the receipt'))
   await waitFor('process requested', () => h.game.callsOf('task.start').length >= 1)
   assert.equal(h.game.callsOf('task.start').length, 1)

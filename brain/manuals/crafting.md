@@ -1,12 +1,12 @@
 做东西之前看：查配方、挑做法、找材料、手工合成或开机器加工、流体、基地的做法。
 
 # 一层层往下查
-1. find_item 确认是哪个物品，拿到 id 和 meta。
-2. find_recipes 看它有哪些做法。结果按加工方式一种种列，不分好坏；每种写着基地里有没有做它的机器、那台机器什么状况。每条配方有一个 # 编号。
+1. find_item 确认是哪个物品，拿到 id 和 meta。find_recipes 也收名字，同名的不止一样时会列出来让你挑。
+2. find_recipes 看它有哪些做法：query 给 id/meta（"gregtech:gt.metaitem.01/17305"）、名字、流体的名字或内部名，或者配方的 # 编号（给出那一条的全部）。结果按加工方式一种种列，每种写着有几条配方、列出其中一两条；附近有机器或工作台能做的那种，写着是哪一台。每条配方有一个 # 编号。
 3. 挑一条，看它要哪些原料。
 4. find_in_containers 一次把这几样原料都查了（“any xxx”的用矿辞名查）。它看的是整个基地。
 5. 库存里没有的原料，回到第 2 步查它怎么做。这样一层层往下，直到每样东西要么库存里有，要么你知道怎么做。
-6. 一口气看整棵树：`total_materials { id, meta, count }`（库函数：直接调这个名字，或者程序里 `await tool('total_materials', …)`）。它把这样东西往下展开到底，库存里有的先扣掉，结果里是：没定过做法的东西（每样摆着它的几种做法）、还缺的原料、缺的能力（基地里没有机器的做法、要供的流体和现在罐里有多少）、活儿清单（按先后分几批，每批按做法分组）。
+6. 一口气看整棵树：`total_materials { query, count }`（query 是这样东西的 id/meta、名字，或者一种流体；库函数：直接调这个名字，或者程序里 `await tool('total_materials', …)`）。它把这样东西往下展开到底，库存里有的先扣掉，结果里是：没定过做法的东西（每样摆着它的几种做法）、还缺的原料、缺的能力（基地里没有机器的做法、要供的流体和现在罐里有多少）、活儿清单（按先后分几批，每批按做法分组）。
    - 每样东西用哪条配方不是它选的：先看你这一次在 recipes 里点名的，再看“基地的做法”里记的（这样东西的 → 当现成的就停 → 它这一类零件的 → 同料时用哪种 → 总的先后），都没有而它只有一条配方就照做；再不是就不展开，列进 NOT DECIDED 等你定。
    - 你定了以后：记进基地的做法（set_base_method）就以后都照用；只想这一次用，就写进 recipes。再算一次，它接着往下走。
    - 接着管道、漏斗的容器里的东西另列一栏、不计入；机器里的不算库存。stock: false 是不看库存、从零算。数量沿树乘下去，一轮出几个按轮数取整，模具和工具只算一个（不保证耐久够用）。用凿子变出来的那一步不是配方、没有编号，写在 chisel 里（见下面“凿子的花纹”）。
@@ -16,12 +16,13 @@
 - **指定机器后的耗时。** find_recipes 可加 machine:{x,y,z}（实际机器），或 tier:"MV"（标准电力单机、1A 模型）。基础 EU/t、秒数不改，另列安装的 GT/NEI 计算器给的预测 tick 和 EU/t；特殊机器、多方块的炉温、并行、倍率、超频模式未知时写明不算。预测不是供电/进料/输出空间保证。find_machines 的 current recipe tick/EU/t 是正在运行机器的真实读数。
 - **每个成品耗多少料。** 每条配方后面括号里的 per xxx 就是每个成品耗多少：钢板卷板机 1 锭 1 板，手工锤 2 锭 1 板。
 - **流体从哪来。** 配方要流体（mB …）时，find_recipes 在那条配方后面写着做它的那台机器里现在有多少：单方块看它自己的罐，多方块看输入仓。流体从一台机器到另一台有三条路：机器界面上的自动输出开关（往它的输出面推）、主人搭的管道和泵、用流体单元装了倒过去；通没通看两头罐里的量（见下面“流体”一节）。
-- **CAN TRY。** 写 CAN TRY 的（别的 mod 的机器、熔炉）身体读不到状态。配方没列的东西（熔炉的燃料）要自己带上。见 screens 手册。
-- 一种方式下配方很多（工具每种材质一条，几百条）时，用 way 加 contains 缩小：find_recipes 给 way "有序合成"、contains "钢"。结果一页 10 条，要看完就翻页。想知道一样东西能拿来做什么：库函数 find_uses（不在工具清单里，run_program 写一行 `return (await tool('find_uses', { id, meta })).text`；再给 way、contains、circuit 看具体的配方）。
+- **在哪能做。** 做法后面的 “on <机器> at (x,y,z)” 是附近能做它的一台机器，已通过供电、电压、炉温的检查；原料没查。别的 mod 的机器、熔炉会写明状态读不到：配方没列的东西（熔炉的燃料）要自己带上。见 screens 手册。
+- **缩小范围。** way（结果里的名字）、input（原料里的一个词）、output（产物里的一个词）、circuit、maxTier（"MV"：这个等级的机器做得了的）、runnable: true（只留附近有机器或工作台现在能做的方式）、have: true（只留物品原料你都带着的配方）。sort 排序："time"、"power" 或 "yield"。一种方式下配方很多（工具每种材质一条，几百条）时：way "有序合成"、input "钢"。配方一页 10 条：page 翻页，limit 定一页几条（最多 50）。
+- **一样东西能拿来做什么。** uses: true 列出拿它当原料的各种方式和每种几条；再给 way、output、input 或 circuit 看具体的配方。
 
 # 机器用途与交易资料
-- `find_uses {id,meta}` 分开列“物品被当原料的用途”和“它作为机器 / NEI catalyst 能做的配方”。后者在 data.performedBy，不混进原料用途的 total/ways；给返回的 way、contains、page 看商品或产物。
-- 自动售货机商品也能从 find_recipes 查，或从机器物品 `gregtech:gt.blockmachines/2741` 的 find_uses 查。Server trade rules 来自运行服的原生交易表：currency 是货币种类/面值，inputs 是消耗物品，nonConsumedItems 是保留的要求，requirements 是解锁规则，cooldownSeconds 是现实时间秒，maxTrades:-1 是没有总次数上限。这是静态规则；当前玩家资格、余额和剩余冷却只在实际界面里看得到。
+- `find_recipes { query, uses: true }` 分开列“物品被当原料的用途”和“它作为机器 / NEI catalyst 能做的配方”。后者在 data.performedBy，不混进原料用途的 total/ways；给返回的 way、output、page 看商品或产物。
+- 自动售货机商品也能从 find_recipes 查，或对机器物品 `gregtech:gt.blockmachines/2741` 给 uses: true 查。Server trade rules 来自运行服的原生交易表：currency 是货币种类/面值，inputs 是消耗物品，nonConsumedItems 是保留的要求，requirements 是解锁规则，cooldownSeconds 是现实时间秒，maxTrades:-1 是没有总次数上限。这是静态规则；当前玩家资格、余额和剩余冷却只在实际界面里看得到。
 - 铜矿石交易不等于直接卖铜锭；用准确 id/meta 查商品。交易 # 编号用于查资料，不交给 process_items；兑换需要售货机自己的交易界面。
 - 在售货机买东西：对它 open_screen。放进它输入格的硬币进钱包（coinAmount_… 是各种硬币的余额；walletMode 选个人还是队伍）。用 use_control 设 search 缩小交易列表；把 trade 设成某一行的编号；按 buy。每行交易末尾写着它现在的限额：总共还剩几次，这一段时间内还剩几次。后一个是你的 GTNH 队伍里每个在线成员一次，次数是全队共用的，不是你一个人的。再看一次：lastBuy 说成没成。机器给出来的东西每半秒来一组：买到的货，还有你从钱包里取回的硬币（ejectCoins 取全部，ejectCoin_… 取一种）。屏幕开着的时候，每一组都会自己进你的背包，所以等东西都到了再关。放不下的留在机器的输出格里；collect 会说那里还有几组，等你腾出位置后把它们拿走。
 
@@ -30,7 +31,7 @@
 - 一类零件走哪种做法：`{ part: "plate", way: "卷板机", from: "ingot", by: "owner", why: "一锭一板" }`。part 是矿辞前缀（find_item 写着一样东西登记在哪些矿辞名下，plateSteel 的前缀是 plate）；from 是从哪种料来，不写就是那种做法里列在最前的一条；material 只管一种材料（"Steel"）。双层板、小撮粉这些是另一种零件，板和粉的记录管不到它们。
 - 当现成的、不往下做：`{ ready: "ingot", by, why }`（矿辞前缀；也可以是一个矿辞名 "ingotSteel"，或者一样物品 "mod:name/meta"）。total_materials 走到它就停，记成要现成的原料。主人问“整条线要多少资源”、从零算时，停在锭、粉、宝石就是这个。目标自己不算。
 - 两种做法用的料一样时用哪一种：`{ use: "有序合成", over: "组装机", noTools: true, by, why }`。一样东西两种做法都做得出、两边消耗的东西和数量一样、出的一样多（工具、编程电路不算料）时用 use 那种；noTools 是只在 use 那条不用工具时才这样。料不一样、或者 use 那条要工具时它不起作用，往下看总的先后。
-- 一样具体的东西用哪条配方：`{ id, meta, recipe: 配方的 # 编号, by, why }`（流体给 fluid）。配方册重新导出后编号会变：记下的是这条配方的样子，用的时候对回现在的编号；配方没了会照实说。
+- 一样具体的东西用哪条配方：`{ query, recipe: 配方的 # 编号, by, why }`（query 是这样东西的 id/meta、名字，或者一种流体）。配方册重新导出后编号会变：记下的是这条配方的样子，用的时候对回现在的编号；配方没了会照实说。
 - 总的先后：`{ order: ["有序合成", "组装机"], by, why }`。没有更具体的记录时，排在前面、做得出那样东西的做法先用。
 - 一台机器是干什么的：`{ machine: { x, y, z }, does: "专门做导线，电路锁在 24", feed: 进料的容器, collect: 收货的容器, keep: "里面的橡胶别动", by }`。find_machines、inspect_block 看到这台机器时带着这一条，total_materials 的活儿清单里也带。
 - 地点，一个起了名字的地方：`{ location: "矿石仓库", at: { x, y, z }, what: "按等级分好的原矿大箱子", by }`。一片区域在 to 里给对角；dim 是维度，不写就是你现在所在的维度。它让全队都知道东西在哪；不设 home，也不设路径点。`base_methods { query: "矿" }` 按名字或内容找，`base_methods { near: { x, y, z } }` 列出一个坐标附近记过的。
@@ -40,31 +41,31 @@
 # 流体
 - mB 是千分之一桶，GT提示中的1 L等于1 mB；详见 gregtech 手册的“流体单位与流量”。
 - 流体和物品一样能查。find_item 按中文名、英文名或内部名都找得到流体，结果里它带着内部名（如 熔融钢 [fluid molten.steel]）。NEI 里那个“流体展示”物品（NotEnoughItems:neiFluidDisplay）只是配方画面上代表流体的图，不是能拿的东西；拿它去查，答的是那种流体。
-- 怎么来：find_recipes 给 fluid（名字或内部名）代替 id，列出产出它的配方，按加工方式分。同名的流体不止一种时（“熔融钢”有两种），结果会把它们列出来让你挑内部名。
-- 能做什么：库函数 find_uses 给 fluid。
+- 怎么来：find_recipes 的 query 给流体的名字或内部名，列出产出它的配方，按加工方式分。同名的流体不止一种时（“熔融钢”有两种），结果会把它们列出来让你挑内部名。
+- 能做什么：同样的查询加 uses: true。
 - 罐里现在有什么：见 containers 手册的“流体罐”。一台机器没写罐，它自己存的全部数据在 inspect_block 的 detail 里（screens 手册）。
-- 一台机器现在在做哪条配方：它的加工方式、输入里的流体或物品、编程电路号，三样一筛就是那一条。`find_uses { fluid: "oil", way: "蒸馏塔", circuit: 9 }` 列出对得上的配方和它全部的输入输出（物品和流体各多少）；从产物那头查是 `find_recipes { fluid: "含硫轻燃油", way: "蒸馏塔", circuit: 9 }`，再加 contains（原料里的一个词）缩小。find_machines 在读得出输入流体的机器下面直接写着这句查询。
+- 一台机器现在在做哪条配方：它的加工方式、输入里的流体或物品、编程电路号，三样一筛就是那一条。`find_recipes { query: "oil", uses: true, way: "蒸馏塔", circuit: 9 }` 列出对得上的配方和它全部的输入输出（物品和流体各多少）；从产物那头查是 `find_recipes { query: "含硫轻燃油", way: "蒸馏塔", circuit: 9 }`，再加 input（原料里的一个词）缩小。find_machines 在读得出输入流体的机器下面直接写着这句查询。
 - 算总料时流体也算：`total_materials` 的 recipes 里放上“出这种流体的那条配方”（或者基地的做法里给这种流体记了配方），它就按 mB 往下乘（一轮出 144 mB、要 180 mB 就是 2 轮）；没有的流体列在 fluids to supply 里，写着现在哪个罐里有多少。any one of：任选一种，量各不同；可点名配方。目标本身也可以是流体（给 fluid，count 是 mB）。
 
 例：1钢板提取144 mB熔融钢，固化器每环耗36 mB，正好做4环。模具若在覆盖板内，withdraw_items的容器带对应side和sneak，用后原位归还。
 - 提取出的流体仍在提取机罐里。输出面挨着固化器时，可开界面中的fluidAutoOutput让它转移；输出面可从mFacing或sideSelection控件核实。这些设置不会自动恢复。
 - 也可鼠标持单元，用两台机器的流体格装、倒（screens手册）。查两头罐和容器的量，区分产出、转移与实际收货。
-- 再用固化器加工。不带leave等加工及收货；带leave只是确认开工后走开，不表示环已做好。
+- 再用固化器加工。process_items 确认机器开工就结束，不表示环已做好；带 collect: true 才等它做完并把环取回来。
 
 # 凿子的花纹（Chisel）
 - 很多建筑方块是“同一种东西的不同花纹”：结构混凝土有 16 种（chisel:nucrete/0 到 /15），圆石、荧石、各种石砖也是。图纸要的常常是其中某一个具体的 meta。
 - 这些花纹之间不是配方：配方册里通常只有其中一种有做法，别的 find_recipes 查不到配方。它们属于凿子的同一个“组”，组里的任何一种都能用凿子变成另一种，一个换一个，不耗别的材料。
-- find_recipes 查到这样的方块时，会把“凿子”当作又一种做法列出来：它在哪一组、同组还有哪些。全部变体：find_recipes 给 way "凿子"；程序里是那个结果的 data.chisel，或者 data.chiselGroupsOf(id, meta)（返回 [{ group, ore?, member, variants: [{ id, meta, name }] }]）。库函数 find_uses 反过来回答“这块东西能凿成什么”。
+- find_recipes 查到这样的方块时，会把“凿子”当作又一种做法列出来：它在哪一组、同组还有哪些。全部变体：find_recipes 给 way "凿子"；程序里是那个结果的 data.chisel，或者 data.chiselGroupsOf("mod:name/meta")（返回 [{ group, ore?, member, variants: [{ id, name }] }]）。加 uses: true 反过来回答“这块东西能凿成什么”。
 - 有的组还认一个矿辞名：带这个矿辞名的东西自己不在组里，也能凿成这一组。
 - 凿子是拿在手里的工具（find_item "凿子" 找得到几种），不是机器。怎么用见 screens 手册的“凿子”。它用一次掉多少耐久，资料里没有。
-- 算总料时带上凿子的一步：`await tool('total_materials', { id: 'chisel:nucrete', meta: 7, count: 4392, recipes: [做 /0 的那条配方的编号], chisel: [{ id: 'chisel:nucrete', meta: 7, from: { id: 'chisel:nucrete', meta: 0 } }] })`。它把这一步当成一个换一个往下乘；两样东西不在同一组时会说明各在哪一组。
+- 算总料时带上凿子的一步：`await tool('total_materials', { query: 'chisel:nucrete/7', count: 4392, recipes: [做 /0 的那条配方的编号], chisel: [{ id: 'chisel:nucrete/7', from: 'chisel:nucrete/0' }] })`。它把这一步当成一个换一个往下乘；两样东西不在同一组时会说明各在哪一组。
 
 # 库存查询看得到什么
 - find_in_containers 只看得到已加载区块里的容器，机器和总线里的东西是另算的；at 改成看另一个地方的周围。
 
 # 同一种东西两个 id
 - GregTech 把登记在同一个材料件矿辞名下的东西当成一种：玄钢锭有 EnderIO 的和 GregTech 的两个 id，矿辞名都是 ingotDarkSteel。机器配方里写的是其中一个，后面标着 (or any ingotDarkSteel)，放哪个都行；高炉出来的也是其中一个。
-- 所以库存要按矿辞名查（find_in_containers 的 ore），不要只查配方上写的那个 id。process_items 会自己用你身上有的那种。
+- 所以库存要按矿辞名查（find_in_containers 里原样写："ingotDarkSteel"），不要只查配方上写的那个 id。process_items 会自己用你身上有的那种。
 - 手工合成里点名某个 id（没有写 any xxx）的格子只认那一个。
 
 # 手工合成（craft_item）
@@ -75,24 +76,30 @@
 - 以 invalid 失败时看消息：附近没有工作台就先走到一个旁边；合成格里有别人摆的东西就换一个；摆好后出来的不是要的东西，是这条配方在这个服务器上不成立，换一条或问人。
 
 # 用机器做（process_items）
-- 给 machine（机器的坐标，find_recipes 的 CAN RUN NOW / CAN TRY 后面和 find_machines 里都有；多方块机器给它的主机）、recipe（# 编号）和 rounds（做几轮）。要放什么、放多少、设几号编程电路、预期出什么，工具照配方算。
-- 原版熔炉和别的 mod 的机器（find_recipes 写 CAN TRY）在身体能打开容器、识别输入输出格时也可以这样尝试：不保证开工成功，配方没列的东西（熔炉的燃料）要自己加进 inputs。需要额外按钮或特殊交互的，见 screens 手册。
+- 给 machine（机器的坐标，find_recipes 里做法后面（“on … at (x,y,z)”）和 find_machines 里都有；多方块机器给它的主机）、recipe（# 编号）和 rounds（做几轮）。要放什么、放多少、设几号编程电路、预期出什么，工具照配方算。
+- 原版熔炉和别的 mod 的机器（find_recipes 写明状态读不到）在身体能打开容器、识别输入输出格时也可以这样尝试：不保证开工成功，配方没列的东西（熔炉的燃料）要自己加进 inputs。需要额外按钮或特殊交互的，见 screens 手册。
 - 消耗原料按轮数备足。模具、模头这类“stays in the machine, not used up”要带一个，做完尝试取回；实际退料看returnedInputs，不把尝试当保证。
 - 模具本来就放在那台机器里（主人留在原料格里的）：给 moldInside: true，就不用带、也不会再放一个进去。那是主人摆好的，用完留在原处。
-- **观察机器里已有的一批**（流体已经倒入、模具已在机内）：给 recipe、rounds、moldInside，或自己写 inputs:[] 和 expect。身体不投料、不改电路也不拿模具；只从产物格取 expect 指定的种类、至多指定数量（rounds 只用来算期望收货量）。
+- **观察机器里已有的一批**（流体已经倒入、模具已在机内）：给 recipe、rounds、moldInside，或自己写 inputs:[] 和 expect。身体不投料、不改电路也不拿模具；带 collect: true 时只从产物格取 expect 指定的种类、至多指定数量（rounds 只用来算期望收货量）。
   - 结果分开列：existingOutputs（到场已有的产物）、observedRounds/observedMade（观察期间看到的完成）、outputs（实际取回的）。requestedOutputsCollected 表示取回数量够了，不表示做了这么多。
-  - 看到机器在做的产物与 expect 不符会失败；非 leave 时，机器已停或等到上限、expect 仍没取齐也失败：missingOutputs 列还差什么，stopReason 写 machine_idle 或 wait_limit。没有 expect 就只观察，可以正常结束。电路不对、机器关着，要你自己用界面处理。
+  - 看到机器在做的产物与 expect 不符会失败；带 collect 时，机器已停或等到上限、expect 仍没取齐也失败：missingOutputs 列还差什么，stopReason 写 machine_idle 或 wait_limit。没有 expect 就只观察，可以正常结束。电路不对、机器关着，要你自己用界面处理。
   - 产物格只能整组或半组取：要的数量点不出来时（有 5 个、只要 2 个），任务以 invalid 结束并带 pickupLimited:{minimum:3,wanted:2}，那组原位不动。
-  - 带 leave 时看见机器在加工或已有产物就结束，不取回。
+  - 不带 collect 时看见机器在加工或已有产物就结束，不取回。
 - 不照配方、自己写 inputs 时：列出要放进去的每一样和数量；不消耗的（模具）写 1 个；配方没列而机器要的（熔炉的燃料）也写进去。
 - **编程电路是设的，不用带**：配方里的 programmed circuit N 由工具直接设在机器上（多方块设在输入总线上），做完恢复原样（任务被取消的话：等机器停了、里面没有这批的原料了再恢复，会告诉你）。GregTech 的配方不要电路的，工具把机器上的电路清成 0 再放料、做完同样恢复：机器上留着的电路会让同一批料凑成另一条配方。
 - GregTech 的机器要满足：跑这类配方、等级不低于配方的、有电（蒸汽机器是有蒸汽，读不出来，只能试）、没在忙、没被关。find_machines 能看到每台的状态（默认看你身边 32 格；机器在别处时给 at，以那个地方为中心看）。
-- 一批要等一会儿，量大时把 wait 调大。结果里有 timedOut 是没等到做完，不代表整批已完成；实际做出、取回和剩余看结果各栏。有投料的任务会尝试取回产物和本批未用原料；已经进入机器当前一轮的材料会继续加工。
+- **一批有两种跑法。** process_items 把料放进去、看到机器开工就结束：你马上能去干别的，产物留在机器里。带 collect: true 则在机器跟前等这一批做完、把产物取回来，这段时间它占着你。
 - 结果里“it finished N round(s) … making …”是机器自己记着的：这次跑完了几轮、做出了什么。took out 是你取回来的，两个数可以不一样：机器开着自动输出（AUTO-OUTPUT，也写在 find_machines 里）、输出面接着管道或覆盖板时，做出来的东西不留在产物格，边做边被送走。这时任务照样是完成，结果写着东西现在在哪个容器、挨着机器哪一面；要的话从那里 withdraw_items。走远了的（进了管道网）只写得出接在机器上的是什么。
-- 等的这段时间你在哪：不带 leave，这个任务从放料占着你到取完产物——机器转多久，你就在它跟前站多久。带 leave: true，料放进去、机器一开工任务就结束。
-  - 这时产物和没消耗的模具留在机器里，之后用 withdraw_items 取：container 给这台机器是取产物，加 fromInputs: true 是取原料格里的（模具在那）；多方块取输出总线。
+- **不带 collect**：料放进去、机器一开工任务就结束。
+  - 产物和没消耗的模具留在机器里，之后用 withdraw_items 取：container 给这台机器是取产物，加 fromInputs: true 是取原料格里的（模具在那）；多方块取输出总线。
   - 任务结束时的结果写着这台机器一轮多久、这几轮大概还要多久。机器转完不会有消息来；find_machines、inspect_block 写着它还忙不忙。
   - 编程电路这时不恢复（后面几轮还要用）：这一批做完以后（机器不跑配方了、原料格里没有这批要消耗的了），身体把它改回原来的，改回去了或者改不回去（中途有人改过）都会告诉你。不用自己去改回来。
+- **带 collect: true**：任务等这一批做完（wait 是最多等几秒，默认 180，量大时调大），然后凡是玩家拿得到的地方都去取，并逐处说明取了什么、留下了什么：
+  - 机器的产物格（多方块是输出总线），连同本批没用完的原料和它放进去的模具；
+  - 机器把产物推进去的容器（自动输出、输出总线后面的箱子）：takenNearby；
+  - 掉在机器周围地上的：pickedUp；dropsLeft 是还躺在那里的和原因；
+  - 流体，装进你带着的容器（空单元、桶、大型单元），在机器的流体格或输出仓的流体格上装：fluidsTaken 写每个罐少了多少 mB，fluidsLeft 写还留在罐里的和原因（没有容器能装、剩下不足一个单元、界面没列出流体格）。装的是配方的流体产物，或 expect 点名的那些（`expect: [{ id: "molten.polyethylene" }]`）。旁边接着管道或漏斗的罐不动，除非 expect 点了它的流体。
+  - 结果里有 timedOut 是没等到整批做完：到那时为止做出的已经取了，其余还在机器里。
 - 机器做的不是这条配方的产物（它带着别的电路、里面原来就有别的东西、管道往里送了别的）：一看到它在做别的，还没进配方的原料就取回来，任务以 invalid 失败，不算完成。消息写着它做了什么、带着几号电路；结果写着做了几轮、产物去了哪（被自动输出推走的写着在哪个容器）、取回了什么。已经用掉的料回不来。
 - 原料没放全（原料格被别的东西占着、身上不够）：结果里写着哪样没放进去几个、你身上还有几个、原料格里当时有什么。机器照样拿放进去的开工的，结果写着它开工做的是什么。
 - 取回原料时只取你这次放进去的那几种、至多放进去的数；原料格里原来就有的（主人留着的模具、模头）不动。
@@ -101,12 +108,12 @@
 ## 多方块机器（工业高炉这类）
 - find_machines 里标着 multiblock 的是它的主机，下面列着它的输入输出总线和仓。STRUCTURE NOT COMPLETE 的用不了，告诉主人。
 - 物品从输入/输出总线进出。没有输入总线且未指定bus时，用控制器自身已识别的输入/输出GUI（如焦炉）；没有这种界面就拒绝。高炉炉温不足的配方会标NOT on the machine(s) here。
-- 配方要流体（配方里写着 mB … (fluid)）：输入仓已经接着这种流体（find_machines 里看得到仓里有什么、有多少）就不用管；没有的话，带上装着这种流体的单元，用 fluids 给。流体产物留在输出仓，process_items 不会自动把它装走；能否用容器取出，要看输出仓是否提供可用的流体格、容器是否接受这种流体，也可通过已有的管道或自动输出转移。
+- 配方要流体（配方里写着 mB … (fluid)）：输入仓已经接着这种流体（find_machines 里看得到仓里有什么、有多少）就不用管；没有的话，带上装着这种流体的单元，用 fluids 给。流体产物留在输出仓；带 collect: true 时，输出仓的界面列出能往容器里装的流体格，就装进你带着的容器（装不了时 fluidsLeft 会写明）。也可通过已有的管道或自动输出转移。
 - 输出总线写着 keeps nothing: pushes into … 的，产物会被推到旁边的箱子里：工具会按配方去那个箱子取。
 - 有好几个输入总线时默认用最空的那个；要指定就给 bus（那个总线的坐标）。自己写 inputs（不给 recipe）而产物会被推到旁边箱子里时，用 expect 列出要从那个箱子取回的产物。
 - 总线、仓上标着 AUTOMATED（接着漏斗、管道）的，是主人自动化的一环：输入总线可能一直是满的，里面的东西是那条线的。
 
 # 加工任务不包办、需要另做的操作
-- process_items 不替单方块搬液，但可以拿单元往里倒、往外装：打开界面后用 use_control 点可操作的流体格。大型单元支持部分装液，先看物品自己的 container 内容和容量，名字不代表空。原生装取实测和限制见 gregtech 手册。
+- process_items 不往单方块机器里倒液，往外装也只在带 collect: true 时做。自己动手的话可以拿单元往里倒、往外装：打开界面后用 use_control 点可操作的流体格。大型单元支持部分装液，先看物品自己的 container 内容和容量，名字不代表空。原生装取实测和限制见 gregtech 手册。
 - 要点按钮或改设置才开工：open_screen 列出的 controls 用 use_control 按或者设，格子用 click_slot 点；这些不由 process_items 自动代办。机器外面的按钮、拉杆用空手 use_item，见 screens 手册。
 - 配方查询写着“不能直接交给 craft_item / process_items”的信息页、世界交互等，只表示不能拿它的编号直接开合成或加工任务；采集、使用物品、实体交互仍可能做得成。

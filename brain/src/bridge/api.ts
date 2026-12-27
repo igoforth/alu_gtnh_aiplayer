@@ -74,6 +74,18 @@ export class BridgeApi {
     return this.requester.request(method, { ...params }) as Promise<T>
   }
 
+  /** The same body, with every answer it gives also shown to `seen` (the method asked, and what came back). */
+  watching(seen: (method: string, answer: unknown) => void): BridgeApi {
+    const { requester } = this
+    return new BridgeApi({
+      request: async (method, params, opts) => {
+        const answer = await requester.request(method, params, opts)
+        seen(method, answer)
+        return answer
+      },
+    })
+  }
+
   // Server and world (read-only)
   serverInfo(): Promise<ServerInfo> {
     return this.call('server.info')

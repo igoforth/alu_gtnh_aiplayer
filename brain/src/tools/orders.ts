@@ -4,6 +4,7 @@
 
 import type { OrderOffers, OrderStatus } from '../bridge/protocol.ts'
 import { arrivalText, formatPos, orderThing as thing } from './format.ts'
+import { fluidAsked, itemFilter, thingAsked, writtenId } from './query.ts'
 import { unlessRefused } from './refusals.ts'
 import { bool, int, must, obj, str } from './schema.ts'
 import { NO_DIG_ON_THE_WAY, USE_SIDES, queue, startTask } from './tasks.ts'
@@ -16,6 +17,10 @@ const deskAt = obj(
 )
 
 type DeskAt = { x: number; y: number; z: number; side?: string }
+
+const OFFERS_PER_PAGE = 40
+/** The most the body gives in one answer. */
+const OFFERS_MAX_LIMIT = 100
 
 const TOO_OLD = "The game server's mod is too old to read or place orders."
 
@@ -30,16 +35,17 @@ const kindName = (kind: string): string => KINDS[kind] ?? kind
 export const listOffers: Tool = {
   name: 'list_offers',
   description:
-    'What a network that takes orders has and can make, read at its ME terminal or Logistics Pipes request pipe or table: 40 a page, what it can make first.',
+    'What a network that takes orders has and can make, read at its ME terminal or Logistics Pipes request pipe or table: a page at a time, what it can make first.',
   inputSchema: obj({
     at: must(deskAt),
-    match: str('Name or id contains this.', { maxLength: 60 }),
+    query: str('Only entries whose name or id contains this.', { maxLength: 60 }),
     page: int('Page, from 1.', { min: 1 }),
+    limit: int(`Entries per page (default ${OFFERS_PER_PAGE}).`, { min: 1, max: OFFERS_MAX_LIMIT }),
   }),
-  async run(ctx, input: { at: DeskAt; match?: string; page?: number }): Promise<ToolResult> {
-    const limit = 40
+  async run(ctx, input: { at: DeskAt; query?: string; page?: number; limit?: number }): Promise<ToolResult> {
+    const limit = input.limit ?? OFFERS_PER_PAGE
     const offset = ((input.page ?? 1) - 1) * limit
-    const match = input.match?.trim()
+    const match = input.query?.trim()
     const offers = await unlessRefused(
       () => ctx.bridge.orderOffers({ bot: ctx.botName, ...input.at, ...(match ? { match } : {}), offset, limit }),
       (e) => e.code === 'unknown_method',
@@ -52,7 +58,7 @@ export const listOffers: Tool = {
 function offersText(o: OrderOffers, at: DeskAt, offset: number): string {
   const head = `${kindName(o.kind)} at ${formatPos(at)}: ${o.total} kind(s)${offset > 0 || o.more ? `, showing ${offset + 1}–${offset + o.offers.length}` : ''}. What is ordered arrives ${arrivalText(o.arrives)}.`
   const lines = o.offers.map((f) => `${thing(f)}${f.craftable ? (f.count > 0 ? ' (can make more)' : ' (none now; can make it)') : ''}`)
-  return [head, ...lines, ...(o.more ? [`… ${o.more} more: the next page, or "match".`] : [])].join('\n')
+  return [head, ...lines, ...(o.more ? [`… ${o.more} more: the next page, or "query".`] : [])].join('\n')
 }
 
 export const listOrders: Tool = {
@@ -87,20 +93,35 @@ export const orderItems: Tool = {
     'Order one thing from a network that makes or delivers on request (task): at its ME terminal or Logistics Pipes request pipe or table, it gets the quote and starts the order. Lacking ingredients start nothing and are listed. It ends once the order is started; the result says where the goods arrive. Details: containers manual.',
   inputSchema: obj({
     at: must(deskAt),
-    item: obj({ id: must(str()), meta: int(undefined, { min: 0 }) }, 'The item to order.'),
-    fluid: str('Instead of "item", on an ME network: a fluid by its name in list_offers; count is then mB.', { maxLength: 80 }),
+    query: must(str('What to order: an item id ("mod:name/meta"), a name, or on an ME network a fluid by its name or internal name (count is then mB).', { maxLength: 160 })),
     count: must(int('How many.', { min: 1 })),
     quoteOnly: bool('true: stop after the quote; nothing is started.'),
     choices: obj({ cpu: str('ME: the crafting CPU to use. Default: the network picks.', { maxLength: 60 }) }),
     queue,
   }),
-  async run(ctx, i: { at: DeskAt; item?: { id: string; meta?: number }; fluid?: string; count: number; quoteOnly?: boolean; choices?: { cpu?: string }; queue?: boolean }) {
+  async run(ctx, i: { at: DeskAt; query: string; count: number; quoteOnly?: boolean; choices?: { cpu?: string }; queue?: boolean }) {
     const cpu = i.choices?.cpu?.trim()
-    const fluid = i.fluid?.trim()
-    if ((i.item === undefined) === !fluid) return fail('Give "item" or "fluid", one of the two.')
+    // An id is exact, as for every tool that acts; a name has to be one thing's name
+    let what: { item: { id: string; meta?: number } } | { fluid: string }
+    if (writtenId(i.query ?? '')) {
+      const item = itemFilter(ctx.packdata?.items, i.query, '"query"')
+      if ('error' in item) return fail(item.error)
+      // NEI's picture of a fluid is not a thing a network holds: the fluid is what is ordered
+      const pictured = item.meta !== undefined ? (ctx.packdata?.fluids?.ofDisplayItem(item.id, item.meta) ?? []) : []
+      what = pictured.length === 1 ? { fluid: pictured[0]!.fluid } : { item }
+    } else if (!ctx.packdata?.recipes) {
+      // No local tables: what is not an id is a fluid by its internal name, as the body knows it
+      const fluid = fluidAsked(ctx.packdata, i.query ?? '')
+      if (typeof fluid !== 'string') return fluid
+      what = { fluid }
+    } else {
+      const asked = thingAsked(ctx.packdata, i.query ?? '')
+      if ('content' in asked) return asked
+      what = asked.kind === 'fluid' ? { fluid: asked.fluid.fluid } : { item: { id: asked.id, meta: asked.meta } }
+    }
     return startTask(
       ctx,
-      { type: 'order', at: i.at, ...(fluid ? { fluid } : { item: i.item }), count: i.count, ...(i.quoteOnly === true ? { quoteOnly: true } : {}), ...(cpu ? { choices: { cpu } } : {}), ...NO_DIG_ON_THE_WAY },
+      { type: 'order', at: i.at, ...what, count: i.count, ...(i.quoteOnly === true ? { quoteOnly: true } : {}), ...(cpu ? { choices: { cpu } } : {}), ...NO_DIG_ON_THE_WAY },
       i.queue,
     )
   },

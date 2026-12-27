@@ -637,7 +637,7 @@ function playTwoLines(): void {
   start('talk', 43, '阿露 says: By the way, how is the blade for the copter pack made?')
   call('talk', 43, 1, 1500, 2, 6900)
   tool('talk', 43, 1, 'find_item', '{"query":"Copter Blades"}', '"Copter Blades" matches 1 item.', '"Copter Blades" matches 1 item.\n- Copter Blades [adventurebackpack:backpackComponent/6]: 1 recipe(s)')
-  tool('talk', 43, 1, 'find_recipes', '{"id":"adventurebackpack:backpackComponent","meta":6}', 'Copter Blades can be made 1 way(s).', 'Copter Blades [adventurebackpack:backpackComponent/6] can be made 1 way(s), 1 recipe(s) in all.\n1. 有序合成 — 4× Wrought Iron Rod, 3× Steel Screw, Screwdriver (not consumed)')
+  tool('talk', 43, 1, 'find_recipes', '{"query":"adventurebackpack:backpackComponent/6"}', 'Copter Blades can be made 1 way(s).', 'Copter Blades [adventurebackpack:backpackComponent/6] can be made 1 way(s), 1 recipe(s) in all.\n1. 有序合成 — 4× Wrought Iron Rod, 3× Steel Screw, Screwdriver (not consumed)')
   call('talk', 43, 2, 1700, 0, 7800, 'end')
   say(43, 2, 'The blade is made at a crafting table: 4 wrought iron rods, 3 steel screws and a screwdriver. I carry all of it. Shall I make one?')
   end('talk', 43, 2)

@@ -6,6 +6,7 @@ import { BridgeError } from '../bridge/protocol.ts'
 import type { Reminder } from '../store/watchers.ts'
 import { MAX_WATCHER_ERRORS } from '../store/watchers.ts'
 import type { AddWatcherInput, CompareOp, Watcher, WatcherLine, WatcherStore, WatcherTrigger } from '../store/watchers.ts'
+import { anyMetaKey, itemKey } from '../tools/format.ts'
 import { defined, errorText } from '../util.ts'
 import type { AgentEvent } from './events.ts'
 
@@ -117,7 +118,7 @@ async function readMachine(bridge: BridgeApi, { at, state, value = 1 }: TriggerO
 async function readItemCount(bridge: BridgeApi, trigger: TriggerOf<'item_count'>): Promise<EvalResult> {
   const { at, ore, id, meta, radius = 0 } = trigger
   const where = `at ${posText(at)}`
-  const what = ore ?? (meta !== undefined ? `${id}/${meta}` : id!)
+  const what = ore ?? (meta !== undefined ? itemKey({ id: id!, meta }) : anyMetaKey(id!))
   const counted = (total: number) => compared(`${what} count`, total, trigger.op, trigger.count)
   if (ore !== undefined || radius > 0) {
     const res = await bridge.worldStock(center(at), { items: [ore !== undefined ? { ore } : { id: id!, ...defined({ meta }) }], radius })

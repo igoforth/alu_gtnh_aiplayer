@@ -100,12 +100,12 @@ async function main(): Promise<number> {
     (seen) => {
       expect(seen, new RegExp(`the cell on that face, ${at({ ...pitFloor, y: pitFloor.y + 1 })}, where a block from the hand goes, was [^;]*\\[minecraft:air/0\\], now [^;]*\\[minecraft:(flowing_)?water/0\\]`), 'the water went into the pit')
       expect(seen, /gained: 1× minecraft:bucket/, 'the water bucket is an empty bucket again')
-      return call('use_item', { id: 'IC2:itemCellEmpty', meta: 0, on: pool2 })
+      return call('use_item', { id: 'IC2:itemCellEmpty/0', on: pool2 })
     },
     { text: 'Filling the empty cell with water.' },
     (seen) => {
       expect(seen, /gained: 1× IC2:itemCellEmpty\/1/, 'it became a water cell')
-      return call('fill_area', { ...logRow, item: 'minecraft:log', blockMeta: 4 })
+      return call('fill_area', { ...logRow, item: 'minecraft:log/*', blockMeta: 4 })
     },
     // ── 5. A row of logs lying sideways ──
     { text: 'Laying a row of logs on their sides.' },

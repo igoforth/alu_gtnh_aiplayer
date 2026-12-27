@@ -6,7 +6,7 @@
 //      that none was taken back, that the 6 are in the bus below, and that auto output faces down; they are fetched
 //      from the bus by that result.
 //   2. First 10 Steel Pipe Casings (13 of gregtech:gt.blockcasings2) are carried, then 8 Solid Steel Machine Casings
-//      (0), and fill_area fills 18 cells without a meta:
+//      (0), and fill_area fills 18 cells with "gregtech:gt.blockcasings2/0":
 //      only the 8 of 0 are placed, it stops with no_material (missing :0), and the result says which item was used;
 //      that row in the world has only meta 0.
 //   3. Part builder: as in the feedback book, the binding pattern goes into slot 2 and planks into slot 3, and the
@@ -52,7 +52,7 @@ async function main(): Promise<number> {
 
   run.script(
     // ── 1. The compressor ──
-    call('process_items', { machine: compressor, inputs: [{ ...INGOT, count: 54 }] }),
+    call('process_items', { collect: true, machine: compressor, inputs: [{ id: `${INGOT.id}/${INGOT.meta}`, count: 54 }] }),
     { text: 'The compressor is running.' },
     (seen) => {
       expect(seen, /Task \w+ \(process\) finished\./, 'processing counts as finished (not failed)')
@@ -60,18 +60,18 @@ async function main(): Promise<number> {
       expect(seen, /took out: nothing/, 'took none out')
       expect(seen, new RegExp(`is now in: 6× gregtech:gt\\.blockmetal6/13 [^;]*at \\(${bus.x},${bus.y},${bus.z}\\), against the down face of the machine`), 'the 6 steel blocks are in the input bus below')
       expect(seen, /AUTO-OUTPUT of items on: what it makes leaves by its down face/, 'auto-output faces down')
-      return call('withdraw_items', { container: bus, items: [{ ...BLOCK, count: 6 }] })
+      return call('withdraw_items', { container: bus, items: [{ id: `${BLOCK.id}/${BLOCK.meta}`, count: 6 }] })
     },
     { text: 'Going to take them from the bus.' },
     (seen) => {
       expect(seen, /Task \w+ \(withdraw\) finished\. Result: \{"moved":6\}/, 'took 6 out of the bus')
-      return call('fill_area', { ...row, item: CASING })
+      return call('fill_area', { ...row, item: `${CASING}/0` })
     },
-    // ── 2. Filling a row of casings without a meta ──
+    // ── 2. Filling a row with the casing of meta 0 ──
     { text: 'Building the row.' },
     (seen) => {
       expect(seen, /Task \w+ \(fill\) failed: no_material — out of gregtech:gt\.blockcasings2:0; 10 more needed/, 'accepts only meta 0 and stops when it runs out')
-      expect(seen, /placed from: 8× gregtech:gt\.blockcasings2 "[^"]+"\n/, 'the result says 8 of meta 0 were placed')
+      expect(seen, /placed from: 8× gregtech:gt\.blockcasings2(?:\/0)? "[^"]+"\n/, 'the result says 8 of meta 0 were placed')
       return call('open_screen', { at: partBuilder })
     },
     // ── 3. The part builder: first as in the feedback book ──

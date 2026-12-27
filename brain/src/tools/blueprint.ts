@@ -278,7 +278,7 @@ export async function blueprintData(src: { bridge: ToolContext['bridge']; design
 
 export const readBlueprint: Tool = {
   name: 'read_blueprint',
-  brief: '{name, draft?, from?, to?}: what a blueprint (or your draft) holds -> size, materials[{id, meta, name, count, byHand}], palette[], cells[]',
+  brief: '{name, draft?, from?, to?}: what a blueprint (or your draft) holds -> size, materials[{id, name, count, byHand}], palette[], cells[]',
   description:
     'What a blueprint holds, whatever the world looks like: its size, every kind of block in it with its count (and which kinds a player has to place by hand), and its cells. "name" is a blueprint on the server, or with "draft": true one of your drafts. In a program: data is { name, source, size, blocks, materials, x, y, z, sx, sy, sz, palette, cells }, where cells[(dy * sz + dz) * sx + dx] is an index into palette (palette[0] is air) for the box that starts at (x, y, z) inside the blueprint. One read gives at most 262144 cells: a bigger blueprint comes without cells unless "from" and "to" pick a part.',
   inputSchema: obj({
