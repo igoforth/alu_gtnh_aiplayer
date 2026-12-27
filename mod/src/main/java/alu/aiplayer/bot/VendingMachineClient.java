@@ -59,6 +59,12 @@ final class VendingMachineClient implements ModClient {
     private final Method openNow = trades.getClass().getMethod("canExecuteTrade", UUID.class, groupType);
     private final Method history = trades.getClass().getMethod("getTradeState", UUID.class, groupType);
     private final Field made = Class.forName(P + "trade.TradeHistory").getField("tradeCount");
+    /** The numbers behind a trade's limit; a version of the mod that lacks one says nothing of that limit. */
+    private final Field madeInWindow = optional(() -> Class.forName(P + "trade.TradeHistory").getField("cooldownTradeCount"));
+    private final Field lastMade = optional(() -> Class.forName(P + "trade.TradeHistory").getField("lastTrade"));
+    private final Field mostEver = optional(() -> groupType.getField("maxTrades"));
+    private final Field window = optional(() -> groupType.getField("cooldown"));
+    private final Method perWindow = optional(() -> trades.getClass().getMethod("getMaxTradesInCooldown", UUID.class));
     private final Method groupId = groupType.getMethod("getId");
     private final Method groupTrades = groupType.getMethod("getTrades");
     private final Field costs = tradeType.getField("fromCurrency");
@@ -87,6 +93,19 @@ final class VendingMachineClient implements ModClient {
 
     VendingMachineClient() throws ReflectiveOperationException {}
 
+    private interface Lookup<T> {
+
+        T find() throws ReflectiveOperationException;
+    }
+
+    private static <T> T optional(Lookup<T> lookup) {
+        try {
+            return lookup.find();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
     @SuppressWarnings({ "unchecked", "rawtypes" })
     private static Class<? extends Enum> idKinds() throws ClassNotFoundException {
         return (Class<? extends Enum>) Class.forName(P + "util.NBTConverter$UuidValueType");
@@ -101,6 +120,32 @@ final class VendingMachineClient implements ModClient {
         /** Its number and what it gives for what: the same whatever the wallet holds. */
         String line;
         boolean open;
+        /** How the trade's limits stand for the player's team now; empty when it has none or the mod does not say. */
+        String limits = "";
+    }
+
+    /**
+     * A trade group's limits as they stand for the player's team: how many of its trades may still be made in all,
+     * and how many in each stretch of time. The second is one for each member of the player's team who is online
+     * (TradeManager.getMaxTradesInCooldown), counted from the team's last trade, and the counts are the team's.
+     */
+    private String limits(UUID id, Object group) throws ReflectiveOperationException {
+        if (mostEver == null || window == null || madeInWindow == null || lastMade == null || perWindow == null) return "";
+        Object state = history.invoke(trades, id, group);
+        List<String> out = new ArrayList<>();
+        int most = mostEver.getInt(group);
+        if (most != -1) out.add(Math.max(0, most - made.getInt(state)) + " of " + most + " left in all");
+        int seconds = window.getInt(group);
+        if (seconds != -1) {
+            int each = (Integer) perWindow.invoke(trades, id);
+            long last = lastMade.getLong(state);
+            long since = last == -1 ? Long.MAX_VALUE : (System.currentTimeMillis() - last) / 1000;
+            int used = since < seconds ? madeInWindow.getInt(state) : 0;
+            out.add(
+                Math.max(0, each - used) + " of " + each + " left for the next " + (since < seconds ? seconds - since : seconds)
+                    + " s (" + each + " every " + seconds + " s: one for each member of your team online)");
+        }
+        return out.isEmpty() ? "" : "; " + String.join("; ", out);
     }
 
     /** What the player has typed and picked on one open screen, and the last buy it sent. */
@@ -225,7 +270,7 @@ final class VendingMachineClient implements ModClient {
 
     /** The trade's line with what stands in the way of buying it now, worked out for the lines that are shown. */
     private String shown(EntityPlayerMP p, Object mte, Object mode, Offer o) throws ReflectiveOperationException {
-        return o.line + (!o.open ? " [not now: its limit is reached or it is cooling down]" : paid(p, mte, mode, o) ? " [can buy]" : " [cannot pay]");
+        return o.line + (!o.open ? " [not now" : paid(p, mte, mode, o) ? " [can buy" : " [cannot pay") + o.limits + "]";
     }
 
     /** Every trade open to the player at this machine, in the order the machine's own lists give them. */
@@ -235,6 +280,7 @@ final class VendingMachineClient implements ModClient {
         for (Object group : (List<?>) openGroups.invoke(trades, id)) {
             if (group == null) continue;
             boolean open = (Boolean) openNow.invoke(trades, id, group);
+            String limits = limits(id, group);
             List<?> list = (List<?>) groupTrades.invoke(group);
             for (int i = 0; i < list.size(); i++) {
                 Object trade = list.get(i);
@@ -243,6 +289,7 @@ final class VendingMachineClient implements ModClient {
                 o.trade = trade;
                 o.order = i;
                 o.open = open;
+                o.limits = limits.isEmpty() && !open ? ": its limit is reached or it is cooling down" : limits;
                 List<String> pay = new ArrayList<>();
                 for (Object c : (List<?>) costs.get(trade)) pay.add(coinValue.getInt(c) + " " + coinId.get(coinType.get(c)) + " coin(s)");
                 String items = things((List<?>) takes.get(trade));
@@ -341,7 +388,7 @@ final class VendingMachineClient implements ModClient {
             Object mode = wallet(c);
             Offer o = chosen(offers(p), t);
             if (o == null) throw RpcException.badRequest("choose a trade first: set the trade control to one of its lines");
-            if (!o.open) throw new RpcException("invalid", "that trade is not open now: its limit is reached or it is cooling down; nothing was asked for");
+            if (!o.open) throw new RpcException("invalid", "that trade is not open now" + o.limits + "; nothing was asked for");
             if (!paid(p, mte, mode, o)) throw new RpcException("no_material", "the wallet and the input slots do not hold what that trade costs; nothing was asked for");
             UUID id = (UUID) playerId.invoke(names, p);
             UUID group = (UUID) groupId.invoke(o.group);
