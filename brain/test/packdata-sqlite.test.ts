@@ -430,7 +430,7 @@ describe('SQLite PackData loader', () => {
       alt: [{ f: 'binnie.growthmedium', name: 'Growth Medium', mb: 72 }, { f: 'water', name: 'Water', mb: 144 }],
     }])
     const nm = namer(data.items, data.fluids)
-    assert.match(recipeLine(solder, nm), /72 mB Growth Medium or 144 mB Water \(fluid\)/)
+    assert.match(recipeLine(solder, nm), /72 mB Growth Medium or 144 mB Water → /)
     assert.equal(nm.fluidHas(solder.fin[0]!, 'water'), true)
     assert.deepEqual((recipeData(solder, nm).fluidsIn as { alt?: unknown }[])[0]?.alt, [
       { fluid: 'binnie.growthmedium', name: 'Growth Medium', mb: 72 },

@@ -11,6 +11,8 @@ const it = base.extend('s', () => setup())
 const vending = 'com.cubefury.vendingmachine.integration.nei.NeiRecipeHandler'
 const copper = { id: 'IC2:blockOreCopper', meta: 0 }
 const machine = { id: 'gregtech:gt.blockmachines', meta: 2741 }
+/** An item as find_recipes is asked about it. */
+const asked = (item: { id: string; meta: number }): string => `${item.id}/${item.meta}`
 
 function setup(dualUse = false) {
   const tmp = tmpDir()
@@ -64,7 +66,7 @@ it('open_screen gives the item, block and sneaking context to the body together,
 })
 
 it("Looking up a copper product finds the vending machine's cost and static cooldown condition, without taking other from other NEI pages for a product", async ({ s }) => {
-  const answer = await ok(s.run('find_recipes', { ...copper, way: '自动售货机' }))
+  const answer = await ok(s.run('find_recipes', { query: asked(copper), way: '自动售货机' }))
   assert.match(answer, /64× Copper Ore/)
   assert.match(answer, /50× 匠师币\$1/)
   assert.match(answer, /"cooldownSeconds":1200/)
@@ -74,32 +76,36 @@ it("Looking up a copper product finds the vending machine's cost and static cool
 })
 
 it('Looking up what a vending machine is used for lists the trades it can do separately, without taking the machine itself for a material, and can filter by product', async ({ s }) => {
-  const summary = await s.run('find_uses', machine)
+  const summary = await s.run('find_recipes', { query: asked(machine), uses: true })
   assert.match(summary.content, /Nothing .*as an ingredient/)
   assert.match(summary.content, /As a machine \/ NEI recipe catalyst/)
   assert.equal((summary.data as any).total, 0)
   assert.equal((summary.data as any).performedBy.total, 1)
-  const detail = await s.run('find_uses', { ...machine, way: '自动售货机', contains: '铜' })
+  const detail = await s.run('find_recipes', { query: asked(machine), uses: true, way: '自动售货机', output: '铜' })
   assert.match(detail.content, /64× Copper Ore/)
   assert.equal((detail.data as any).total, 0)
   assert.equal((detail.data as any).performedBy.recipes[0].out[0].count, 64)
 })
 
-it('When a machine item is also an ingredient, the ingredient and catalyst uses each keep the way/contains/circuit filters and the second page', async () => {
+it('When a machine item is also an ingredient, the ingredient and catalyst uses each keep the way/output/circuit filters and the second page', async () => {
   const s = setup(true)
-  const answer = await s.run('find_uses', { ...machine, way: 'demo.shared', contains: 'keep', circuit: 2, page: 2 })
+  const answer = await s.run('find_recipes', { query: asked(machine), uses: true, way: 'demo.shared', output: 'keep', circuit: 2, page: 2 })
   assert.equal(answer.isError, undefined, answer.content)
   const data = answer.data as any
   assert.deepEqual([data.total, data.page, data.pages], [11, 2, 2])
   assert.deepEqual(data.recipes.map((r: any) => r.out[0].id), ['demo:keep_ingredient_10'])
   assert.deepEqual([data.performedBy.total, data.performedBy.page, data.performedBy.pages], [12, 2, 2])
   assert.deepEqual(data.performedBy.recipes.map((r: any) => r.out[0].id), ['demo:keep_ingredient_10', 'demo:keep_machine_only'])
+  // Both sections count their pages in the size "limit" gives
+  const small = (await s.run('find_recipes', { query: asked(machine), uses: true, way: 'demo.shared', output: 'keep', circuit: 2, limit: 5, page: 3 })).data as any
+  assert.deepEqual([small.page, small.pages, small.recipes.length], [3, 3, 1])
+  assert.deepEqual([small.performedBy.page, small.performedBy.pages, small.performedBy.recipes.length], [3, 3, 2])
   const ingredientText = answer.content.split('As a machine / NEI recipe catalyst')[0]!
   assert.match(ingredientText, /page 2 of 2/)
   assert.doesNotMatch(ingredientText, /keep_machine_only|discard_product|keep_wrong_circuit|keep_other_way/)
 
   // This way is valid for its machine role, but not for any recipe consuming the machine item.
-  const onlyMachine = await s.run('find_uses', { ...machine, way: '自动售货机', contains: '铜' })
+  const onlyMachine = await s.run('find_recipes', { query: asked(machine), uses: true, way: '自动售货机', output: '铜' })
   assert.equal(onlyMachine.isError, undefined, onlyMachine.content)
   assert.match((onlyMachine.data as any).ingredientError, /not used by any way matching/)
   assert.equal((onlyMachine.data as any).performedBy.recipes[0].out[0].count, 64)

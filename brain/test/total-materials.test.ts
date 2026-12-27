@@ -40,7 +40,7 @@ const STORE: Box[] = [
 const UNDECIDED_HEAD =
   'NOT DECIDED, {n} (each has more than one recipe and nothing says which); nothing below them is expanded. To decide one: set_base_method, or a recipe # in "recipes" for this once; then run this again.'
 const LOOKED = 'Storage was looked into (3 container(s); what you carry counts too): what is there is used first, only what is short is expanded. Things inside machines do not count.'
-const TABLE = 'CAN CRAFT NOW (needs a crafting table, the nearest 2 block(s) from here; craft_item walks to the nearest one by itself); uses hand tools (may wear out or be consumed)'
+const TABLE = 'at a crafting table, the nearest 2 block(s) from here; uses hand tools (may wear out or be consumed)'
 const AUTOMATED = "In containers with pipes or hoppers attached (your owner's automation: not counted, not used): 64× Steel Ingot [gregtech:gt.metaitem.01/11305] ((14,64,-4), Hopper)"
 const SCREWDRIVER = 'any craftingToolScrewdriver (e.g. Screwdriver [gregtech:gt.metatool.01/22])'
 
@@ -90,7 +90,7 @@ describe("total_materials: expanding the whole tree by the base methods", () => 
       // 4 shafts take 36 steel ingots, storage has 20, 16 are missing; steel ingots can be made in two ways (the page
       // that recycles gears doesn't count)
       '1. 16× Steel Ingot [gregtech:gt.metaitem.01/11305] (need 36, 20 in storage; 64 more in automated containers, not counted)',
-      `   - 工业高炉 #${R.smeltSteel}: 1× Steel Dust + circuit 1 → 1× Steel Ingot — CAN RUN NOW on Electric Blast Furnace at (-5,64,9) HV`,
+      `   - 工业高炉 #${R.smeltSteel}: 1× Steel Dust + circuit 1 → 1× Steel Ingot — on Electric Blast Furnace at (-5,64,9) HV`,
       `   - 烧制 #${R.furnaceSteel}: 1× Steel Dust → 1× Steel Ingot — no such machine within 112 blocks`,
       // The die just stays in the extruder: 1 is needed; it has two recipes (dark steel plates, titanium plates)
       '2. 1× Extruder Shape (Shaft) [miscutils:MU-metaitem.01/32040] (need 1, none in storage) — not used up, one is enough',
@@ -103,7 +103,7 @@ describe("total_materials: expanding the whole tree by the base methods", () => 
       AUTOMATED,
       'Jobs, 2, by when they can start and by way:',
       'Wave 1 — these take only raw materials and what is in storage:',
-      '- 压模机 (1 job(s)) — CAN RUN NOW on Advanced Extruder at (18,64,-8) MV',
+      '- 压模机 (1 job(s)) — on Advanced Extruder at (18,64,-8) MV',
       `  - #${R.shaft} × 4 → 4× Shaft (Refined Iron) [IC2:itemRecipePart/12] [only recipe] — takes NOT DECIDED: Steel Ingot, Extruder Shape (Shaft)`,
       'Wave 2 — these take things made in wave 1 (or earlier):',
       `- 有序合成 (1 job(s)) — ${TABLE}`,
@@ -162,7 +162,7 @@ describe("total_materials: expanding the whole tree by the base methods", () => 
       // 12 shafts take 108 steel ingots, storage has 20, and the missing 88 go by the blast furnace according to the
       // general order, which takes 88 steel dust; how steel dust is made was never decided
       '1. 88× Steel Dust [gregtech:gt.metaitem.01/2305] (need 88, none in storage)',
-      `   - 研磨机 #${R.grindIngot}: 1× Steel Ingot → 1× Steel Dust (+1 more of this way) — CAN RUN NOW on Basic Macerator at (22,64,-8) LV`,
+      `   - 研磨机 #${R.grindIngot}: 1× Steel Ingot → 1× Steel Dust (+1 more of this way) — on Basic Macerator at (22,64,-8) LV`,
       'Raw materials still missing after storage (5):',
       '- nothing in the recipe book makes it (5): 6× Steel Screw [gregtech:gt.metaitem.01/27305] (need 9, 3 in storage), 3× Steel Gear [gregtech:gt.metaitem.02/31305] (need 3, none in storage), 2× Magnetic Steel Dust [gregtech:gt.metaitem.01/2365] (need 2, none in storage), 2× Coal Dust [gregtech:gt.metaitem.01/2535] (need 2, none in storage), 2× Obsidian Dust [gregtech:gt.metaitem.01/2804] (need 2, none in storage)',
       'Missing capability:',
@@ -172,16 +172,16 @@ describe("total_materials: expanding the whole tree by the base methods", () => 
       AUTOMATED,
       'Jobs, 7, by when they can start and by way:',
       'Wave 1 — these take only raw materials and what is in storage:',
-      '- 工业高炉 (1 job(s)) — CAN RUN NOW on Electric Blast Furnace at (-5,64,9) HV',
+      '- 工业高炉 (1 job(s)) — on Electric Blast Furnace at (-5,64,9) HV',
       `  - #${R.smeltSteel} × 88 → 88× Steel Ingot [gregtech:gt.metaitem.01/11305]; 20 more come from storage [base order: 工业高炉] — takes NOT DECIDED: Steel Dust`,
-      '- 搅拌机 (1 job(s)) — CAN RUN NOW on Basic Mixer at (20,64,-8) LV',
+      '- 搅拌机 (1 job(s)) — on Basic Mixer at (20,64,-8) LV',
       // 4 dark steel dust at 3 per mixer round: 2 rounds, 2 extra
       `  - #${R.mixDark} × 2 → 6× Dark Steel Dust [gregtech:gt.metaitem.01/2364]; 2 left over [base order: 搅拌机]`,
       'Wave 2 — these take things made in wave 1 (or earlier):',
-      '- 工业高炉 (1 job(s)) — CAN RUN NOW on Electric Blast Furnace at (-5,64,9) HV',
+      '- 工业高炉 (1 job(s)) — on Electric Blast Furnace at (-5,64,9) HV',
       `  - #${R.smeltDark} × 4 → 4× Dark Steel [EnderIO:itemAlloy/6] [base order: 工业高炉]`,
       'Wave 3 — these take things made in wave 2 (or earlier):',
-      '- 卷板机 (1 job(s)) — CAN RUN NOW on Basic Bending Machine at (16,64,-8) LV',
+      '- 卷板机 (1 job(s)) — on Basic Bending Machine at (16,64,-8) LV',
       `  Basic Bending Machine at (16,64,-8) LV — base methods: only presses plates; feed: (16,65,-8); collect: (17,64,-8); do not touch: leave the circuit alone (your owner, ${DAY})`,
       `  - #${R.bendDark} × 4 → 4× Dark Steel Plate [gregtech:gt.metaitem.01/17364] [base method part:plate]`,
       'Wave 4 — these take things made in wave 3 (or earlier):',
@@ -189,7 +189,7 @@ describe("total_materials: expanding the whole tree by the base methods", () => 
       // Only 1 die is needed however many shafts are made
       `  - #${R.shaftShape} × 1 → 1× Extruder Shape (Shaft) [miscutils:MU-metaitem.01/32040] [base method for it (you)]`,
       'Wave 5 — these take things made in wave 4 (or earlier):',
-      '- 压模机 (1 job(s)) — CAN RUN NOW on Advanced Extruder at (18,64,-8) MV',
+      '- 压模机 (1 job(s)) — on Advanced Extruder at (18,64,-8) MV',
       `  - #${R.shaft} × 12 → 12× Shaft (Refined Iron) [IC2:itemRecipePart/12] [only recipe]`,
       'Wave 6 — these take things made in wave 5 (or earlier):',
       `- 有序合成 (1 job(s)) — ${TABLE}`,
@@ -233,9 +233,9 @@ describe("total_materials: expanding the whole tree by the base methods", () => 
     // recipes the hammer is undecided
     assert.deepEqual(zero.lines.slice(3, 7), [
       '1. 108× Steel Dust [gregtech:gt.metaitem.01/2305]',
-      `   - 研磨机 #${R.grindIngot}: 1× Steel Ingot → 1× Steel Dust (+1 more of this way) — CAN RUN NOW on Basic Macerator at (22,64,-8) LV`,
+      `   - 研磨机 #${R.grindIngot}: 1× Steel Ingot → 1× Steel Dust (+1 more of this way) — on Basic Macerator at (22,64,-8) LV`,
       '2. 1× any craftingToolHardHammer (e.g. Hammer [gregtech:gt.metatool.01/12]) — not used up, one is enough',
-      `   - 有序合成 #${R.hammer(0)}: 6× Ingot 0 + 1× any stickWood (e.g. Stick) → 1× Hammer (+11 more of this way) — CAN CRAFT NOW (needs a crafting table, the nearest 2 block(s) from here; craft_item walks to the nearest one by itself)`,
+      `   - 有序合成 #${R.hammer(0)}: 6× Ingot 0 + 1× any stickWood (e.g. Stick) → 1× Hammer (+11 more of this way) — at a crafting table, the nearest 2 block(s) from here`,
     ])
     assert.equal(zero.lines[8], '- nothing in the recipe book makes it (6): 9× Steel Screw [gregtech:gt.metaitem.01/27305], 3× Steel Gear [gregtech:gt.metaitem.02/31305], 1× Extruder Shape (Rod) [gregtech:gt.metaitem.01/32351], 2× Magnetic Steel Dust [gregtech:gt.metaitem.01/2365], 2× Coal Dust [gregtech:gt.metaitem.01/2535], 2× Obsidian Dust [gregtech:gt.metaitem.01/2804]')
     assert.equal(zero.text.includes('Used from storage'), false)
@@ -351,9 +351,9 @@ describe("total_materials: expanding the whole tree by the base methods", () => 
 
   it("When one result can't hold all jobs: what isn't decided and what is missing come first, as many jobs as fit are listed, with how many there are and how to get the rest; the data a program gets is complete", async ({ s }) => {
     await s.teach()
-    s.limit(2800)
+    s.limit(2750)
     const first = await s.total({ ...P.blades, count: 3 })
-    assert.ok(first.text.length <= 2800, `${first.text.length} characters`)
+    assert.ok(first.text.length <= 2750, `${first.text.length} characters`)
     assert.equal(first.lines.find((line) => line.startsWith('Jobs, ')), 'Jobs, 7, by when they can start and by way (jobs 1–3 of 7; the rest: the same call with from: 4; data has all of them):')
     assert.equal(first.lines.at(-1), `  - #${R.smeltDark} × 4 → 4× Dark Steel [EnderIO:itemAlloy/6] [base order: 工业高炉]`)
     // What doesn't fit into the list is truthfully counted too
@@ -364,7 +364,7 @@ describe("total_materials: expanding the whole tree by the base methods", () => 
       'For 3× Copter Blades [adventurebackpack:backpackComponent/6], the jobs from 4 on (what is not decided, what is missing and the rest are in the first part).',
       'Jobs, 7, by when they can start and by way (jobs 4–7 of 7; data has all of them):',
       'Wave 3 — these take things made in wave 2 (or earlier):',
-      '- 卷板机 (1 job(s)) — CAN RUN NOW on Basic Bending Machine at (16,64,-8) LV',
+      '- 卷板机 (1 job(s)) — on Basic Bending Machine at (16,64,-8) LV',
       `  Basic Bending Machine at (16,64,-8) LV — base methods: only presses plates; feed: (16,65,-8); collect: (17,64,-8); do not touch: leave the circuit alone (your owner, ${DAY})`,
       `  - #${R.bendDark} × 4 → 4× Dark Steel Plate [gregtech:gt.metaitem.01/17364] [base method part:plate]`,
     ])
@@ -435,7 +435,7 @@ describe("total_materials: expanding the whole tree by the base methods", () => 
       AUTOMATED,
       'Jobs, 1, by when they can start and by way:',
       'Wave 1 — these take only raw materials and what is in storage:',
-      '- 卷板机 (1 job(s)) — CAN RUN NOW on Basic Bending Machine at (16,64,-8) LV',
+      '- 卷板机 (1 job(s)) — on Basic Bending Machine at (16,64,-8) LV',
       `  Basic Bending Machine at (16,64,-8) LV — base methods: only presses plates; feed: (16,65,-8); collect: (17,64,-8); do not touch: leave the circuit alone (your owner, ${DAY})`,
       `  - #${R.bendSteel} × 2 → 2× Steel Plate [gregtech:gt.metaitem.01/17305] [base method part:plate]`,
     ])

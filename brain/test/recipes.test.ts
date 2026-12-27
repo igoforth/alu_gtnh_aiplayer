@@ -17,10 +17,10 @@ import { fails, ok, sends, toolContext } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
-/** The beginning and end of the summary: listed by way of making, stating facts without ranking or recommending. */
-const LISTED = "By way of making, in the recipe book's order (not ranked):"
-const FACTS_ONLY =
-  '"CAN RUN NOW": a machine of that kind stands in the base, has power, is not switched off, and its tier (voltage, coil heat) covers the least demanding of those recipes. "CAN TRY": a machine whose state cannot be read. Neither checks the ingredients (find_in_containers) or ranks the ways; a fluid a recipe needs is stated in brackets after it, from what the tanks or input hatches hold now. Use a # number with craft_item or process_items; other pages may need different player actions.'
+/** How the summary's first line ends: the ways follow, one entry each. */
+const LISTED = 'By way of making:'
+/** How a recipe is used, at the end of every result that lists recipes. */
+const BY_NUMBER = 'By # number: craft_item (hand crafting) or process_items (machine).'
 /** What the mark after recipes the game calls "for display in NEI" means: said once in the result. */
 const NEI_DISPLAY =
   '[NEI display]: shown in NEI for display; the machine finds what to make its own way, not by matching this exact line (a cutting machine shows one line per coolant). process_items can try them like any other.'
@@ -30,6 +30,8 @@ const INGOT = { id: 'gregtech:gt.metaitem.01', meta: 11305 }
 const CRAFT = { type: 'craft', dig: false, recipe: undefined, count: undefined }
 const PROCESS = { type: 'process', dig: false, recipe: undefined, rounds: undefined }
 const HAMMER = { id: 'gregtech:gt.metatool.01', meta: 12 }
+/** An item as find_recipes is asked about it. */
+const q = (item: { id: string; meta?: number }): { query: string } => ({ query: item.meta === undefined ? item.id : `${item.id}/${item.meta}` })
 
 function setup(opts: { inventory?: { id: string; meta?: number; count: number }[] } = {}) {
   const tmp = tmpDir()
@@ -116,30 +118,29 @@ describe('find_item: finding items', () => {
 })
 
 describe('find_recipes: how to make something', () => {
-  it('First a summary by way of making: how many recipes of each, what each product costs in materials, voltage and time, and whether a circuit or mold is needed; in the recipe book\'s order without ranking; duplicates are merged; those the game marks as "for display in NEI" are listed as usual with the mark, whose meaning is explained once at the end', async ({ s }) => {
-    const res = await ok(s.run('find_recipes', PLATE))
+  it('First a summary by way of making: how many recipes of each, what each product costs in materials, voltage and time, and whether a circuit or mold is needed; a way that a machine or crafting table nearby can do comes first and names it; duplicates are merged; those the game marks as "for display in NEI" are listed as usual with the mark, whose meaning is explained once at the end', async ({ s }) => {
+    const res = await ok(s.run('find_recipes', q(PLATE)))
     assert.deepEqual(res.split('\n'), [
       'Steel Plate [gregtech:gt.metaitem.01/17305] can be made 5 way(s), 5 recipe(s) in all (1 exact duplicate(s) in the book are merged). ' + LISTED,
       // Bending machine: 1 ingot for 1 plate, and the one nearby has power
-      '1. 卷板机 — 1 recipe(s); CAN RUN NOW on Basic Bending Machine at (16,64,-4) LV',
+      '1. 卷板机 — 1 recipe(s); on Basic Bending Machine at (16,64,-4) LV',
       '   #0: 1× Steel Ingot [gregtech:gt.metaitem.01/11305] (or any ingotSteel); needs programmed circuit 1 → 1× Steel Plate — LV (24 EU/t), 2.8 s',
-      // Forge hammer: 3 ingots for 2 plates, 1.5 ingots per plate; the one nearby has no power
-      '2. 锻造锤 — 1 recipe(s); machine here but not usable now: Basic Forge Hammer at (18,64,-4) LV: NO POWER',
-      '   #2: 3× Steel Ingot [gregtech:gt.metaitem.01/11305] (or any ingotSteel) → 2× Steel Plate (per Steel Plate: 1.5 Steel Ingot) — LV (16 EU/t), 2.8 s',
       // Hammer by hand: 2 ingots for 1 plate; says truthfully that it needs a tool (whether to use it is up to the
-      // model)
-      // For one that needs a crafting table it only says that there is one nearby and how far, without coordinates
-      // (craft_item finds the one nearest at the time of crafting)
-      '3. 有序合成 — 1 recipe(s); CAN CRAFT NOW (needs a crafting table, the nearest 2 block(s) from here; craft_item walks to the nearest one by itself); uses hand tools (may wear out or be consumed)',
-      '   #3: 2× any ingotSteel (e.g. Steel Ingot [gregtech:gt.metaitem.01/11305]); needs tool any craftingToolHardHammer (e.g. Hammer [gregtech:gt.metatool.01/12]) (may wear out or be consumed) → 1× Steel Plate — needs a crafting table (3x3)',
-      '4. 合金炉 — 1 recipe(s); no such machine within 112 blocks',
-      '   #4: 2× Steel Ingot [gregtech:gt.metaitem.01/11305] (or any ingotSteel); needs Mold (Plate) [gregtech:gt.metaitem.01/32301] (stays in the machine, not used up) → 1× Steel Plate — LV (30 EU/t), 5.6 s',
+      // model). For one that needs a crafting table it only says that there is one nearby and how far, without
+      // coordinates (craft_item finds the one nearest at the time of crafting). The ingot's id was given a line above
+      '2. 有序合成 — 1 recipe(s); at a crafting table, the nearest 2 block(s) from here; uses hand tools (may wear out or be consumed)',
+      '   #3: 2× any ingotSteel (e.g. Steel Ingot); needs tool any craftingToolHardHammer (e.g. Hammer [gregtech:gt.metatool.01/12]) (may wear out or be consumed) → 1× Steel Plate — needs a crafting table (3x3)',
+      // Forge hammer: 3 ingots for 2 plates, 1.5 ingots per plate; the one nearby has no power, so nothing is said of it
+      '3. 锻造锤 — 1 recipe(s)',
+      '   #2: 3× Steel Ingot (or any ingotSteel) → 2× Steel Plate (per Steel Plate: 1.5 Steel Ingot) — LV (16 EU/t), 2.8 s',
+      '4. 合金炉 — 1 recipe(s)',
+      '   #4: 2× Steel Ingot (or any ingotSteel); needs Mold (Plate) [gregtech:gt.metaitem.01/32301] (stays in the machine, not used up) → 1× Steel Plate — LV (30 EU/t), 5.6 s',
       // Cutting machine: the game marks all recipes on this page as "for display in NEI". It is listed as usual with
       // the mark at the end of the line
-      '5. 板材切割机 — 1 recipe(s); no such machine within 112 blocks',
-      '   #5: 1× Block of Steel [gregtech:gt.blockmetal6/13] + 52 mB 水 (fluid) → 9× Steel Plate (per Steel Plate: 0.11 Block of Steel + 5.78 mB 水) — LV (30 EU/t), 56 s [NEI display]',
+      '5. 板材切割机 — 1 recipe(s)',
+      '   #5: 1× Block of Steel [gregtech:gt.blockmetal6/13] + 52 mB 水 → 9× Steel Plate (per Steel Plate: 0.11 Block of Steel + 5.78 mB 水) — LV (30 EU/t), 56 s [NEI display]',
       NEI_DISPLAY,
-      FACTS_ONLY,
+      BY_NUMBER,
     ])
     // It looked at the machines and crafting tables in the base. A base is often larger than what one query of the
     // body covers (storage at one end, blast furnaces at the other):
@@ -151,22 +152,53 @@ describe('find_recipes: how to make something', () => {
     assert.deepEqual(s.game.callsOf('world.find'), around(40).map((at) => ({ ...at, blocks: ['minecraft:crafting_table', 'TConstruct:CraftingStation', 'TConstruct:CraftingSlab', 'Natura:Natura.workbench'], radius: 48, limit: 4 })))
   })
 
+  it('With "runnable" only the ways a machine or crafting table nearby can do now stay; nothing nearby for a way asked for is said plainly, and so is that the surroundings cannot be read', async ({ s }) => {
+    const res = await ok(s.run('find_recipes', { ...q(PLATE), runnable: true }))
+    assert.deepEqual(res.split('\n'), [
+      'Steel Plate [gregtech:gt.metaitem.01/17305] can be made 2 way(s), 2 recipe(s) in all that can be done near you now (5 recipe(s) in 5 way(s) without the filters) (1 exact duplicate(s) in the book are merged). ' + LISTED,
+      '1. 卷板机 — 1 recipe(s); on Basic Bending Machine at (16,64,-4) LV',
+      '   #0: 1× Steel Ingot [gregtech:gt.metaitem.01/11305] (or any ingotSteel); needs programmed circuit 1 → 1× Steel Plate — LV (24 EU/t), 2.8 s',
+      '2. 有序合成 — 1 recipe(s); at a crafting table, the nearest 2 block(s) from here; uses hand tools (may wear out or be consumed)',
+      '   #3: 2× any ingotSteel (e.g. Steel Ingot); needs tool any craftingToolHardHammer (e.g. Hammer [gregtech:gt.metatool.01/12]) (may wear out or be consumed) → 1× Steel Plate — needs a crafting table (3x3)',
+      // The forge hammer nearby has no power, and there is no alloy smelter or cutting machine: those three are left out
+      BY_NUMBER,
+    ])
+    // Narrowed to one way, the recipes themselves come with the same facts
+    assert.deepEqual((await s.run('find_recipes', { ...q(PLATE), runnable: true, way: '卷板机' })).content.split('\n'), [
+      'Steel Plate [gregtech:gt.metaitem.01/17305] by "卷板机" that can be done near you now: 1 recipe(s) (5 recipe(s) in 5 way(s) without the filters) (1 exact duplicate(s) in the book are merged).',
+      '卷板机: on Basic Bending Machine at (16,64,-4) LV',
+      '#0: 1× Steel Ingot [gregtech:gt.metaitem.01/11305] (or any ingotSteel) (you carry 0); needs programmed circuit 1 → 1× Steel Plate — LV (24 EU/t), 2.8 s',
+      BY_NUMBER,
+    ])
+    // A way that nothing nearby can do: it says so, with what there is without the filter
+    assert.equal(
+      (await s.run('find_recipes', { ...q(PLATE), runnable: true, way: '合金炉' })).content,
+      'No recipe for Steel Plate [gregtech:gt.metaitem.01/17305] by "合金炉" that can be done near you now: 5 recipe(s) in 5 way(s) without the filters ("卷板机" (1), "锻造锤" (1), "有序合成" (1), "合金炉" (1), "板材切割机" (1)).',
+    )
+    // The surroundings cannot be read: it refuses, since leaving every way out would say "nothing can be done"
+    s.game.connected = false
+    assert.equal(
+      await fails(s.run('find_recipes', { ...q(PLATE), runnable: true })),
+      '"runnable" needs a look at the machines and crafting tables around you, and that could not be done: disconnected: bridge is not connected to the game server.',
+    )
+  })
+
   it('The owner asks "are there enough materials for diamond plates" and it looks up how to make them: the recipe book has only the cutting machine\'s recipe (which the game marks as "for display in NEI"), and it is given all the same: 1 diamond block + 720 mB of water gives 9; the machine can be started with this number; what a diamond block is good for finds it too', async ({ s }) => {
     const DIAMOND_PLATE = { id: 'gregtech:gt.metaitem.01', meta: 17500 }
-    const res = await ok(s.run('find_recipes', DIAMOND_PLATE))
+    const res = await ok(s.run('find_recipes', q(DIAMOND_PLATE)))
     assert.deepEqual(res.split('\n'), [
       'Diamond Plate [gregtech:gt.metaitem.01/17500] can be made 1 way(s), 1 recipe(s) in all. ' + LISTED,
-      '1. 板材切割机 — 1 recipe(s); no such machine within 112 blocks',
-      '   #30: 1× Block of Diamond [minecraft:diamond_block] + 720 mB 水 (fluid) → 9× Diamond Plate (per Diamond Plate: 0.11 Block of Diamond + 80 mB 水) — LV (30 EU/t), 648 s [NEI display]',
+      '1. 板材切割机 — 1 recipe(s)',
+      '   #30: 1× Block of Diamond [minecraft:diamond_block] + 720 mB 水 → 9× Diamond Plate (per Diamond Plate: 0.11 Block of Diamond + 80 mB 水) — LV (30 EU/t), 648 s [NEI display]',
       NEI_DISPLAY,
-      FACTS_ONLY,
+      BY_NUMBER,
     ])
     // It is also there when looking recipe by recipe, with the same mark and sentence
-    assert.deepEqual((await s.run('find_recipes', { ...DIAMOND_PLATE, way: '板材切割机' })).content.split('\n'), [
+    assert.deepEqual((await s.run('find_recipes', { ...q(DIAMOND_PLATE), way: '板材切割机' })).content.split('\n'), [
       'Diamond Plate [gregtech:gt.metaitem.01/17500]: 1 recipe(s).',
-      '#30: 1× Block of Diamond [minecraft:diamond_block] (you carry 0) + 720 mB 水 (fluid) → 9× Diamond Plate (per Diamond Plate: 0.11 Block of Diamond + 80 mB 水) — LV (30 EU/t), 648 s [NEI display]',
+      '#30: 1× Block of Diamond [minecraft:diamond_block] (you carry 0) + 720 mB 水 → 9× Diamond Plate (per Diamond Plate: 0.11 Block of Diamond + 80 mB 水) — LV (30 EU/t), 648 s [NEI display]',
       NEI_DISPLAY,
-      'By # number: craft_item (hand crafting) or process_items (machine).',
+      BY_NUMBER,
     ])
     // "How many recipes make it" in the item search includes it
     assert.equal((await s.run('find_item', { query: '钻石板' })).content.split('\n')[1], '- Diamond Plate [gregtech:gt.metaitem.01/17500] (钻石板): 1 recipe(s) make it; used in none; ore names: plateDiamond')
@@ -174,159 +206,166 @@ describe('find_recipes: how to make something', () => {
     await ok(s.run('process_items', { machine: { x: 30, y: 64, z: 0 }, recipe: 30, rounds: 2 }), / This recipe also takes 1440 mB 水 in all, from inside the machine/)
     assert.deepEqual([s.lastTask().inputs, s.lastTask().expect], [[{ id: 'minecraft:diamond_block', meta: 0, count: 2 }], [{ id: 'gregtech:gt.metaitem.01', meta: 17500, count: 18 }]])
     // What a diamond block can be used for: this one, with that fact in the data
-    const uses = await s.run('find_uses', { id: 'minecraft:diamond_block', way: '板材切割机' })
+    const uses = await s.run('find_recipes', { query: 'minecraft:diamond_block', uses: true, way: '板材切割机' })
     assert.deepEqual(uses.content.split('\n'), [
       'Recipes that use Block of Diamond [minecraft:diamond_block]: 1 recipe(s).',
-      '#30: 1× Block of Diamond [minecraft:diamond_block] + 720 mB 水 (fluid) → 9× Diamond Plate — LV (30 EU/t), 648 s [NEI display]',
+      '#30: 1× Block of Diamond + 720 mB 水 → 9× Diamond Plate — LV (30 EU/t), 648 s [NEI display]',
       NEI_DISPLAY,
     ])
     assert.equal((uses.data as { recipes: { fake?: boolean }[] }).recipes[0]!.fake, true)
   })
 
-  it("When a hand recipe and a machine recipe can both be done: it doesn't rank them for it, and what each product costs is written for both (mixing the dust by hand gives 2, the mixer gives 3 from the same materials)", async ({ s }) => {
+  it("When a hand recipe and a machine recipe can both be done: each says where, and what each product costs is written for both (mixing the dust by hand gives 2, the mixer gives 3 from the same materials)", async ({ s }) => {
     s.game.handlers['world.machines'] = () => ({
       machines: [...MACHINES, { x: 20, y: 64, z: -4, name: 'Basic Mixer', id: 'gregtech:gt.blockmachines', meta: 581, recipes: 'Mixer', recipeKey: 'gt.recipe.mixer', tier: 'LV', inputSlots: 6, active: false, storedEU: 5000, inputVoltage: 32, dist: 9 }],
       total: MACHINES.length + 1,
     })
-    assert.deepEqual((await s.run('find_recipes', { id: 'gregtech:gt.metaitem.01', meta: 2364 })).content.split('\n').slice(1, 5), [
-      '1. 无序合成 — 1 recipe(s); CAN CRAFT NOW in your own 2x2 grid (no table needed)',
+    assert.deepEqual((await s.run('find_recipes', { query: 'gregtech:gt.metaitem.01/2364' })).content.split('\n').slice(1, 5), [
+      '1. 无序合成 — 1 recipe(s); in your own 2x2 grid',
       '   #28: 1× Magnetic Steel Dust [gregtech:gt.metaitem.01/2365] + 1× any dustCoal (e.g. Coal Dust [gregtech:gt.metaitem.01/2535]) + 1× any dustObsidian (e.g. Obsidian Dust [gregtech:gt.metaitem.01/2804]) → 2× Dark Steel Dust (per Dark Steel Dust: 0.5 Magnetic Steel Dust + 0.5 any dustCoal (e.g. Coal Dust) + 0.5 any dustObsidian (e.g. Obsidian Dust)) — fits your 2x2 grid',
-      '2. 搅拌机 — 1 recipe(s); CAN RUN NOW on Basic Mixer at (20,64,-4) LV',
-      '   #29: 1× Magnetic Steel Dust [gregtech:gt.metaitem.01/2365] + 1× Coal Dust [gregtech:gt.metaitem.01/2535] + 1× Obsidian Dust [gregtech:gt.metaitem.01/2804]; needs programmed circuit 2 → 3× Dark Steel Dust (per Dark Steel Dust: 0.33 Magnetic Steel Dust + 0.33 Coal Dust + 0.33 Obsidian Dust) — ULV (7 EU/t), 5 s',
+      '2. 搅拌机 — 1 recipe(s); on Basic Mixer at (20,64,-4) LV',
+      '   #29: 1× Magnetic Steel Dust + 1× Coal Dust + 1× Obsidian Dust; needs programmed circuit 2 → 3× Dark Steel Dust (per Dark Steel Dust: 0.33 Magnetic Steel Dust + 0.33 Coal Dust + 0.33 Obsidian Dust) — ULV (7 EU/t), 5 s',
     ])
   })
 
-  it("The machines' condition is compared point by point: voltage too low, furnace heat too low, structure not complete, switched off; each says which machine it is and what is missing", async ({ s }) => {
+  it("The machines' condition is compared point by point: with voltage too low, furnace heat too low, a structure not complete or the machine switched off, its way is not runnable; a recipe of a runnable way that this machine cannot do says what is missing", async ({ s }) => {
     // Blast furnace with a heat of 1801 K: the one that needs 1800 K can be made, the one that needs 2200 K can't
-    const ingot = (await s.run('find_recipes', { id: 'EnderIO:itemAlloy', meta: 6 })).content.split('\n')
-    assert.equal(ingot[1], '1. 工业高炉 — 2 recipe(s); CAN RUN NOW on Electric Blast Furnace at (-5,64,9) HV')
-    assert.equal(ingot[2], '   #6: 1× Dark Steel Dust [gregtech:gt.metaitem.01/2364] + 1000 mB 氧气 (fluid); needs programmed circuit 11 → 1× Dark Steel — MV (120 EU/t), 50 s, coil heat 1800 K [the input hatches of the Electric Blast Furnace at (-5,64,9) now hold 8000 mB 氧气 (one round takes 1000)]')
+    const DARK_STEEL = { query: 'EnderIO:itemAlloy/6', runnable: true }
+    const ingot = (await s.run('find_recipes', DARK_STEEL)).content.split('\n')
+    assert.equal(ingot[1], '1. 工业高炉 — 2 recipe(s); on Electric Blast Furnace at (-5,64,9) HV')
+    assert.equal(ingot[2], '   #6: 1× Dark Steel Dust [gregtech:gt.metaitem.01/2364] + 1000 mB 氧气; needs programmed circuit 11 → 1× Dark Steel — MV (120 EU/t), 50 s, coil heat 1800 K [the input hatches of the Electric Blast Furnace at (-5,64,9) now hold 8000 mB 氧气 (one round takes 1000)]')
     assert.match(ingot[3]!, /^ {3}#7: .* coil heat 2200 K \[NOT on the machine\(s\) here: the recipe needs 2200 K, its coils reach 1801 K\]$/)
 
+    // A way no machine here can do now is left out of what is runnable
+    const NONE = 'No recipe for Dark Steel [EnderIO:itemAlloy/6] that can be done near you now: 2 recipe(s) in 1 way(s) without the filters ("工业高炉" (2)).'
     const judge = async (machine: Record<string, unknown>): Promise<string> => {
       s.game.handlers['world.machines'] = () => ({ machines: [{ ...MACHINES[2], ...machine }], total: 1 })
-      return (await s.run('find_recipes', { id: 'EnderIO:itemAlloy', meta: 6 })).content.split('\n')[1]!
+      return (await s.run('find_recipes', DARK_STEEL)).content.split('\n').slice(0, 2).at(-1)!
     }
-    assert.equal(await judge({ inputVoltage: 32, tier: 'LV' }), '1. 工业高炉 — 2 recipe(s); machine here but not usable now: Electric Blast Furnace at (-5,64,9) LV: the recipe needs MV, it is LV')
-    assert.equal(await judge({ formed: false, idleReason: 'Incomplete Structure' }), '1. 工业高炉 — 2 recipe(s); machine here but not usable now: Electric Blast Furnace at (-5,64,9) HV: its structure is not complete (Incomplete Structure)')
-    assert.equal(await judge({ switchedOff: true }), '1. 工业高炉 — 2 recipe(s); machine here but not usable now: Electric Blast Furnace at (-5,64,9) HV: switched off')
-    assert.equal(await judge({ heat: 1500 }), '1. 工业高炉 — 2 recipe(s); machine here but not usable now: Electric Blast Furnace at (-5,64,9) HV: the recipe needs 1800 K, its coils reach 1500 K')
+    for (const machine of [{ inputVoltage: 32, tier: 'LV' }, { formed: false, idleReason: 'Incomplete Structure' }, { switchedOff: true }, { heat: 1500 }]) assert.equal(await judge(machine), NONE)
     // The recipe page's recipeKey alone is enough to recognize that this machine runs such recipes (its id/meta isn't
     // in the page's machine table)
-    assert.equal(await judge({ id: 'gregtech:gt.blockmachines', meta: 9999 }), '1. 工业高炉 — 2 recipe(s); CAN RUN NOW on Electric Blast Furnace at (-5,64,9) HV')
-    assert.equal(await judge({ recipeKey: 'gt.recipe.other', meta: 9999 }), '1. 工业高炉 — 2 recipe(s); no such machine within 112 blocks')
+    assert.equal(await judge({ id: 'gregtech:gt.blockmachines', meta: 9999 }), '1. 工业高炉 — 2 recipe(s); on Electric Blast Furnace at (-5,64,9) HV')
+    assert.equal(await judge({ recipeKey: 'gt.recipe.other', meta: 9999 }), NONE)
   })
 
-  it("Crafting by hand: without a crafting table nearby it says one is needed, unless it fits into 2×2; when a machine the body doesn't know (a furnace) is nearby it says that it can be tried and how; when not connected to the game the recipes are given all the same", async ({ s }) => {
+  it("Crafting by hand, asked for what is runnable: without a crafting table nearby a recipe that needs one is left out, unless it fits into 2×2; when a machine the body doesn't know (a furnace) is nearby it says that it can be tried and how; when not connected to the game the recipes are given all the same", async ({ s }) => {
     s.game.handlers['world.find'] = () => ({ matches: [], total: 0 })
-    assert.equal((await s.run('find_recipes', { id: 'Backpack:backpack' })).content.split('\n')[1], '1. 有序合成 — 1 recipe(s); needs a crafting table: none within 88 blocks')
-    const pocket = (await s.run('find_recipes', { id: 'demo:plateOnAStick' })).content.split('\n')
-    assert.equal(pocket[1], '1. 无序合成 — 1 recipe(s); CAN CRAFT NOW in your own 2x2 grid (no table needed)')
+    const near = async (query: string): Promise<string[]> => (await s.run('find_recipes', { query, runnable: true })).content.split('\n')
+    assert.equal((await near('Backpack:backpack'))[0], 'No recipe for Backpack [Backpack:backpack] that can be done near you now: 1 recipe(s) in 1 way(s) without the filters ("有序合成" (1)).')
+    const pocket = await near('demo:plateOnAStick')
+    assert.equal(pocket[1], '1. 无序合成 — 1 recipe(s); in your own 2x2 grid')
     // 2 at a time: each takes half of the ingredients
     assert.equal(pocket[2], '   #10: 1× Steel Plate [gregtech:gt.metaitem.01/17305] + 1× any stickWood (e.g. Stick [minecraft:stick]) → 2× Plate on a Stick (per Plate on a Stick: 0.5 Steel Plate + 0.5 any stickWood (e.g. Stick)) — fits your 2x2 grid')
     // A furnace isn't a machine the body knows (it isn't in world.machines). No furnace nearby: no such machine
-    assert.equal((await s.run('find_recipes', { id: 'minecraft:iron_ingot' })).content.split('\n')[1], '1. 烧制 — 1 recipe(s); no such machine within 112 blocks')
+    assert.equal((await near('minecraft:iron_ingot'))[0], 'No recipe for Iron Ingot [minecraft:iron_ingot] that can be done near you now: 1 recipe(s) in 1 way(s) without the filters ("烧制" (1)).')
     // There is one nearby (a burning furnace is another block id): the recipe book says that the machine of the
     // smelting page is a furnace, and that container in the world is one, so it can be tried
     s.game.handlers['world.containers'] = () => ({ containers: [{ x: 14, y: 64, z: -4, id: 'minecraft:lit_furnace', name: 'Furnace', slots: 3, usedSlots: 1, items: [{ id: 'minecraft:coal', meta: 1, count: 3, name: 'Charcoal' }] }], total: 1, offset: 0 })
     assert.equal(
-      (await s.run('find_recipes', { id: 'minecraft:iron_ingot' })).content.split('\n')[1],
-      '1. 烧制 — 1 recipe(s); CAN TRY on Furnace at (14,64,-4): its state cannot be read (not a machine the body knows); if it needs fuel or anything else the recipe does not list, add that to "inputs"',
+      (await near('minecraft:iron_ingot'))[1],
+      '1. 烧制 — 1 recipe(s); on Furnace at (14,64,-4): its state cannot be read (not a machine the body knows); if it needs fuel or anything else the recipe does not list, add that to "inputs"',
     )
     // Using it by this recipe: like other machines, with the machine's position and the recipe number (without a
     // programmed circuit)
     await s.run('process_items', { machine: { x: 14, y: 64, z: -4 }, recipe: 24, rounds: 4 })
     assert.deepEqual(s.lastTask(), { type: 'process', machine: { x: 14, y: 64, z: -4 }, inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 2032, count: 4 }], expect: [{ id: 'minecraft:iron_ingot', meta: 0, count: 4 }], dig: false })
     s.game.handlers['world.containers'] = () => ({ containers: [], total: 0, offset: 0 })
-    // A recipe that needs tools says so truthfully
-    assert.equal((await s.run('find_recipes', { id: 'adventurebackpack:backpackComponent', meta: 6 })).content.split('\n')[1], '1. 有序合成 — 1 recipe(s); needs a crafting table: none within 88 blocks; uses hand tools (may wear out or be consumed)')
+    // With a crafting table nearby, a recipe that needs tools says so truthfully
+    s.game.handlers['world.find'] = () => ({ matches: [{ x: 8, y: 64, z: -4, id: 'minecraft:crafting_table', meta: 0, dist: 3 }], total: 1 })
+    assert.equal((await near('adventurebackpack:backpackComponent/6'))[1], '1. 有序合成 — 1 recipe(s); at a crafting table, the nearest 2 block(s) from here; uses hand tools (may wear out or be consumed)')
 
     s.game.connected = false
-    const offline = (await s.run('find_recipes', PLATE)).content.split('\n')
-    assert.equal(offline[1], '(Which machines and crafting tables are around you could not be checked: disconnected: bridge is not connected to the game server.)')
-    assert.equal(offline[2], '1. 卷板机 — 1 recipe(s); machine recipe')
-    // Two lines for each of the five ways (the way and one of its recipes), plus two lines at the beginning, the
+    const offline = (await s.run('find_recipes', q(PLATE))).content.split('\n')
+    assert.equal(offline[1], '1. 卷板机 — 1 recipe(s)')
+    // Two lines for each of the five ways (the way and one of its recipes), plus the line at the beginning, the
     // sentence about "for display in NEI" and one at the end
-    assert.equal(offline.length, 14)
+    assert.equal(offline.length, 13)
   })
 
   it('The same thing with two ids (dark steel ingot): looking up either gives the ways to make it and says that they are interchangeable', async ({ s }) => {
-    const gt = (await s.run('find_recipes', { id: 'gregtech:gt.metaitem.01', meta: 11364 })).content.split('\n')
+    const gt = (await s.run('find_recipes', { query: 'gregtech:gt.metaitem.01/11364' })).content.split('\n')
     assert.equal(
       gt[0],
       'Dark Steel Ingot [gregtech:gt.metaitem.01/11364] can be made 1 way(s), 2 recipe(s) in all. Recipes that make Dark Steel [EnderIO:itemAlloy/6] are included: under the ore name ingotDarkSteel it is the same thing (GregTech machines and "any ingotDarkSteel" recipes take either). ' + LISTED,
     )
     assert.match(gt[2]!, /^ {3}#6: 1× Dark Steel Dust /)
     // A machine recipe names the other id: states that anything under the same ore dictionary name will do
-    assert.match((await s.run('find_recipes', { id: 'gregtech:gt.metaitem.01', meta: 17364 })).content, /#8: 1× Dark Steel \[EnderIO:itemAlloy\/6\] \(or any ingotDarkSteel\); needs programmed circuit 1 → 1× Dark Steel Plate/)
+    assert.match((await s.run('find_recipes', { query: 'gregtech:gt.metaitem.01/17364' })).content, /#8: 1× Dark Steel \[EnderIO:itemAlloy\/6\] \(or any ingotDarkSteel\); needs programmed circuit 1 → 1× Dark Steel Plate/)
   })
 
   it('Many recipes in one way (a hammer for every material): the summary gives only examples and says how many more there are; filtering by way and by "the ingredients contain something", and paging, with the total and which page this is', async () => {
     const s = setup({ inventory: [{ id: 'demo:ingot', meta: 3, count: 9 }, { id: 'minecraft:stick', count: 2 }] })
-    const summary = (await s.run('find_recipes', HAMMER)).content.split('\n')
+    const summary = (await s.run('find_recipes', q(HAMMER))).content.split('\n')
     assert.equal(summary[0], 'Hammer [gregtech:gt.metatool.01/12] can be made 1 way(s), 12 recipe(s) in all. ' + LISTED)
-    assert.equal(summary[1], '1. 有序合成 — 12 recipe(s); CAN CRAFT NOW (needs a crafting table, the nearest 2 block(s) from here; craft_item walks to the nearest one by itself)')
-    assert.match(summary[2]!, /^ {3}#12: 6× Ingot 0 \[demo:ingot\] \+ 1× any stickWood \(e\.g\. Stick \[minecraft:stick\]\) → 1× Hammer — needs a crafting table \(3x3\)$/)
-    assert.equal(summary[4], '   … 10 more recipe(s) of this way are not shown (often one per material). See them with way "有序合成", narrowed with "contains" (a word of an ingredient), page by page.')
+    assert.equal(summary[1], '1. 有序合成 — 12 recipe(s); at a crafting table, the nearest 2 block(s) from here')
+    // The two shown as examples: the one whose ingredients are carried, then the first of the others
+    assert.deepEqual(summary.slice(2, 4), [
+      '   #15: 6× Ingot 3 [demo:ingot/3] + 1× any stickWood (e.g. Stick [minecraft:stick]) → 1× Hammer — needs a crafting table (3x3)',
+      '   #12: 6× Ingot 0 [demo:ingot] + 1× any stickWood (e.g. Stick) → 1× Hammer — needs a crafting table (3x3)',
+    ])
+    assert.equal(summary[4], '   … 10 more recipe(s) of this way are not shown')
 
     // Those containing "钢": two; with how many are carried
-    const steel = (await s.run('find_recipes', { ...HAMMER, contains: '钢' })).content.split('\n')
+    const steel = (await s.run('find_recipes', { ...q(HAMMER), input: '钢' })).content.split('\n')
     assert.deepEqual(steel, [
-      'Hammer [gregtech:gt.metatool.01/12] with an ingredient containing "钢": 2 recipe(s).',
+      'Hammer [gregtech:gt.metatool.01/12] with an ingredient containing "钢": 2 recipe(s) (12 recipe(s) in 1 way(s) without the filters).',
+      '有序合成: at a crafting table, the nearest 2 block(s) from here',
       '#15: 6× Ingot 3 [demo:ingot/3] (you carry 9) + 1× any stickWood (e.g. Stick [minecraft:stick]) (you carry 2) → 1× Hammer — needs a crafting table (3x3)',
-      '#23: 6× Ingot 11 [demo:ingot/11] (you carry 0) + 1× any stickWood (e.g. Stick [minecraft:stick]) (you carry 2) → 1× Hammer — needs a crafting table (3x3)',
-      'By # number: craft_item (hand crafting) or process_items (machine).',
+      '#23: 6× Ingot 11 [demo:ingot/11] (you carry 0) + 1× any stickWood (e.g. Stick) (you carry 2) → 1× Hammer — needs a crafting table (3x3)',
+      BY_NUMBER,
     ])
-    // All of one way: 12 recipes, 10 per page
-    const page1 = (await s.run('find_recipes', { ...HAMMER, way: '有序合成' })).content.split('\n')
+    // All of one way: 12 recipes, 10 per page; the one whose ingredients are carried comes first
+    const page1 = (await s.run('find_recipes', { ...q(HAMMER), way: '有序合成' })).content.split('\n')
     assert.equal(page1[0], 'Hammer [gregtech:gt.metatool.01/12]: recipes 1–10 of 12 (page 1 of 2).')
-    assert.deepEqual(page1.slice(1, 11).map((l) => l.split(':')[0]), ['#12', '#13', '#14', '#15', '#16', '#17', '#18', '#19', '#20', '#21'])
-    const page2 = (await s.run('find_recipes', { ...HAMMER, page: 2 })).content.split('\n')
+    assert.equal(page1[1], '有序合成: at a crafting table, the nearest 2 block(s) from here')
+    assert.deepEqual(page1.slice(2, 12).map((l) => l.split(':')[0]), ['#15', '#12', '#13', '#14', '#16', '#17', '#18', '#19', '#20', '#21'])
+    const page2 = (await s.run('find_recipes', { ...q(HAMMER), page: 2 })).content.split('\n')
     assert.equal(page2[0], 'Hammer [gregtech:gt.metatool.01/12]: recipes 11–12 of 12 (page 2 of 2).')
-    assert.deepEqual(page2.slice(1, 3).map((l) => l.split(':')[0]), ['#22', '#23'])
-    assert.equal(await fails(s.run('find_recipes', { ...HAMMER, page: 3 })), 'There is no page 3: 12 recipe(s), 2 page(s).')
+    assert.deepEqual(page2.slice(2, 4).map((l) => l.split(':')[0]), ['#22', '#23'])
+    assert.equal(await fails(s.run('find_recipes', { ...q(HAMMER), page: 3 })), 'There is no page 3: 12 recipe(s), 2 page(s).')
     // The recipe page's id or part of its name selects the way too
-    assert.match((await s.run('find_recipes', { ...PLATE, way: 'gt.recipe.hammer' })).content, /^Steel Plate \[gregtech:gt\.metaitem\.01\/17305\] by "锻造锤": 1 recipe\(s\)/)
-    assert.match((await s.run('find_recipes', { ...PLATE, way: '卷板' })).content, / by "卷板机": 1 recipe\(s\) \(1 exact duplicate/)
+    assert.match((await s.run('find_recipes', { ...q(PLATE), way: 'gt.recipe.hammer' })).content, /^Steel Plate \[gregtech:gt\.metaitem\.01\/17305\] by "锻造锤": 1 recipe\(s\)/)
+    assert.match((await s.run('find_recipes', { ...q(PLATE), way: '卷板' })).content, / by "卷板机": 1 recipe\(s\) \(5 recipe\(s\) in 5 way\(s\) without the filters\) \(1 exact duplicate/)
   })
 
   it("When the question is wrong it says so clearly: no such way (listing those there are), nothing left after filtering, the item doesn't exist, it has no recipe", async ({ s }) => {
-    assert.equal(await fails(s.run('find_recipes', { ...PLATE, way: '车床' })), 'Steel Plate [gregtech:gt.metaitem.01/17305] is not made by any way matching "车床". Its ways: "卷板机" (1), "锻造锤" (1), "有序合成" (1), "合金炉" (1), "板材切割机" (1).')
-    assert.equal((await s.run('find_recipes', { ...PLATE, contains: '铜' })).content, 'No recipe for Steel Plate [gregtech:gt.metaitem.01/17305] with an ingredient containing "铜" (5 recipe(s) before the "contains" filter; 5 in all). Try another word: part of an ingredient\'s Chinese or English name, id or ore name.')
-    assert.equal(await fails(s.run('find_recipes', { id: 'gregtech:gt.metaitem.01', meta: 99999 })), 'No item gregtech:gt.metaitem.01/99999 is known. Get the exact id and meta with find_item (many GregTech items share one id and differ only in meta).')
+    assert.equal(await fails(s.run('find_recipes', { ...q(PLATE), way: '车床' })), 'Steel Plate [gregtech:gt.metaitem.01/17305] is not made by any way matching "车床". Its ways: "卷板机" (1), "锻造锤" (1), "有序合成" (1), "合金炉" (1), "板材切割机" (1).')
+    assert.equal((await s.run('find_recipes', { ...q(PLATE), input: '铜' })).content, 'No recipe for Steel Plate [gregtech:gt.metaitem.01/17305] with an ingredient containing "铜": 5 recipe(s) in 5 way(s) without the filters ("卷板机" (1), "锻造锤" (1), "有序合成" (1), "合金炉" (1), "板材切割机" (1)).')
+    assert.equal(await fails(s.run('find_recipes', { query: 'gregtech:gt.metaitem.01/99999' })), 'No item gregtech:gt.metaitem.01/99999 is known. Get the exact id and meta with find_item (many GregTech items share one id and differ only in meta).')
     // The recipe book has no recipe for it: only that is stated (the book was exported from this client's NEI),
     // without vouching that "it can't be made"
-    assert.equal((await s.run('find_recipes', { id: 'Backpack:tannedLeather' })).content, "The recipe book has no recipe that makes Tanned Leather [Backpack:tannedLeather]. The library function find_uses shows what it is used for.")
+    assert.equal((await s.run('find_recipes', { query: 'Backpack:tannedLeather' })).content, 'The recipe book has no recipe that makes Tanned Leather [Backpack:tannedLeather]. "uses": true shows what it is used for.')
   })
 })
 
-describe('find_uses: what something is used for', () => {
+describe('find_recipes with "uses": what something is used for', () => {
   it('What this item can be made into: how many recipes by way of making, with a few products as examples; the individual recipes filtered by way and product', async ({ s }) => {
-    assert.deepEqual((await s.run('find_uses', PLATE)).content.split('\n'), [
+    assert.deepEqual((await s.run('find_recipes', { ...q(PLATE), uses: true })).content.split('\n'), [
       'Steel Plate [gregtech:gt.metaitem.01/17305] is an ingredient of 3 recipe(s), in 3 way(s) (the same recipe can be listed more than once in the book):',
       '- 无序合成: 1 recipe(s), e.g. makes Plate on a Stick',
       '- 组装机: 1 recipe(s), e.g. makes Solid Steel Machine Casing',
       '- 研磨机: 1 recipe(s), e.g. makes Steel Dust',
-      'See the recipes with "way" (one of the names above), narrowed with "contains" (a word of the product or of another ingredient) and "circuit" (the programmed circuit number), page by page.',
+      'See the recipes with "way" (one of the names above), narrowed with "output" (a word of a product), "input" (a word of another ingredient) and "circuit" (the programmed circuit number), page by page.',
     ])
     // Steel ingot: machine recipes that name it and hand recipes that take "any ingotSteel" both count
-    const ingot = (await s.run('find_uses', { id: 'gregtech:gt.metaitem.01', meta: 11305 })).content
+    const ingot = (await s.run('find_recipes', { query: 'gregtech:gt.metaitem.01/11305', uses: true })).content
     assert.match(ingot, /^Steel Ingot \[gregtech:gt\.metaitem\.01\/11305\] is an ingredient of 5 recipe\(s\), in 4 way\(s\)/)
     assert.match(ingot, /\n- 有序合成: 1 recipe\(s\), e\.g\. makes Steel Plate\n/)
     // The dark steel ingot with the other id: the bending machine's recipe names EnderIO's, which counts as using it
     // too
-    assert.match((await s.run('find_uses', { id: 'gregtech:gt.metaitem.01', meta: 11364 })).content, /^Dark Steel Ingot \[gregtech:gt\.metaitem\.01\/11364\] is an ingredient of 1 recipe\(s\), in 1 way\(s\)[^\n]*\n- 卷板机: 1 recipe\(s\), e\.g\. makes Dark Steel Plate/)
+    assert.match((await s.run('find_recipes', { query: 'gregtech:gt.metaitem.01/11364', uses: true })).content, /^Dark Steel Ingot \[gregtech:gt\.metaitem\.01\/11364\] is an ingredient of 1 recipe\(s\), in 1 way\(s\)[^\n]*\n- 卷板机: 1 recipe\(s\), e\.g\. makes Dark Steel Plate/)
 
-    const casing = (await s.run('find_uses', { ...PLATE, contains: '外壳' })).content.split('\n')
+    const casing = (await s.run('find_recipes', { ...q(PLATE), uses: true, output: '外壳' })).content.split('\n')
     assert.deepEqual(casing, [
-      'Recipes that use Steel Plate [gregtech:gt.metaitem.01/17305] whose product or other ingredient contains "外壳": 1 recipe(s).',
+      'Recipes that use Steel Plate [gregtech:gt.metaitem.01/17305] with a product containing "外壳": 1 recipe(s).',
       // Without a way given, each has the way it belongs to in front
-      '[组装机] #25: 8× Steel Plate [gregtech:gt.metaitem.01/17305]; needs programmed circuit 1 → 1× Solid Steel Machine Casing — LV (15 EU/t), 2.5 s',
+      '[组装机] #25: 8× Steel Plate; needs programmed circuit 1 → 1× Solid Steel Machine Casing — LV (15 EU/t), 2.5 s',
     ])
     // Byproducts with a chance are written out
-    assert.match((await s.run('find_uses', { ...PLATE, way: '研磨机' })).content, /#27: 1× Steel Plate .* → 1× Steel Dust, 1× Tiny Pile of Steel Dust \(10% chance\) — ULV \(2 EU\/t\), 5 s/)
-    assert.equal((await s.run('find_uses', { id: 'Backpack:backpack' })).content, 'Nothing in the recipe book uses Backpack [Backpack:backpack] as an ingredient.')
-    assert.equal(await fails(s.run('find_uses', { ...PLATE, way: '高炉' })), 'Steel Plate [gregtech:gt.metaitem.01/17305] is not used by any way matching "高炉". Ways that use it: "无序合成" (1), "组装机" (1), "研磨机" (1).')
+    assert.match((await s.run('find_recipes', { ...q(PLATE), uses: true, way: '研磨机' })).content, /#27: 1× Steel Plate → 1× Steel Dust, 1× Tiny Pile of Steel Dust \(10% chance\) — ULV \(2 EU\/t\), 5 s/)
+    assert.equal((await s.run('find_recipes', { query: 'Backpack:backpack', uses: true })).content, 'Nothing in the recipe book uses Backpack [Backpack:backpack] as an ingredient.')
+    assert.equal(await fails(s.run('find_recipes', { ...q(PLATE), uses: true, way: '高炉' })), 'Steel Plate [gregtech:gt.metaitem.01/17305] is not used by any way matching "高炉". Ways that use it: "无序合成" (1), "组装机" (1), "研磨机" (1).')
   })
 })
 
@@ -421,15 +460,15 @@ describe("machines whose state the body can't read fully: recognized through the
   it('Steam machines burn no power: 0 EU stored isn\'t "no power" and there is no voltage to compare; they count as able to do it, saying that the steam can\'t be read and that it has to be tried; the same for a formed multiblock without an energy hatch (a steam multiblock)', async ({ s }) => {
     const steamHammer = { x: 18, y: 64, z: -4, name: 'Steam Forge Hammer', id: 'gregtech:gt.blockmachines', meta: 112, recipes: 'Forge Hammer', recipeKey: 'gt.recipe.hammer', tier: 'ULV', inputSlots: 1, active: false, storedEU: 0, inputVoltage: 0, dist: 8 }
     s.game.handlers['world.machines'] = () => ({ machines: [steamHammer], total: 1 })
-    const way = async (): Promise<string> => (await s.run('find_recipes', PLATE)).content.split('\n').find((l) => / 锻造锤 — /.test(l))!
-    assert.match(await way(), / CAN RUN NOW on Steam Forge Hammer at \(18,64,-4\) ULV \(steam-powered: whether it has steam, and whether this recipe is within its pressure, cannot be read — try it\)$/)
+    const way = async (): Promise<string | undefined> => (await s.run('find_recipes', { ...q(PLATE), runnable: true })).content.split('\n').find((l) => / 锻造锤 — /.test(l))
+    assert.match((await way())!, / on Steam Forge Hammer at \(18,64,-4\) ULV \(steam-powered: whether it has steam, and whether this recipe is within its pressure, cannot be read — try it\)$/)
     assert.match((await s.run('find_machines')).content, /\(18,64,-4\) "Steam Forge Hammer": runs "锻造锤" recipes, tier ULV, 1 input slot\(s\), steam-powered \(whether it has steam cannot be read\), idle/)
-    // If the same hammer were electric (without Steam in its name): 0 EU means no power
+    // If the same hammer were electric (without Steam in its name): 0 EU means no power, and its way is not runnable
     s.game.handlers['world.machines'] = () => ({ machines: [{ ...steamHammer, name: 'Basic Forge Hammer', tier: 'LV' }], total: 1 })
-    assert.match(await way(), / machine here but not usable now: .*NO POWER$/)
+    assert.equal(await way(), undefined)
     // A steam multiblock: formed, without an energy hatch (0 V): voltage isn't held against it
     s.game.handlers['world.machines'] = () => ({ machines: [{ x: 30, y: 64, z: 0, name: 'Steam Presser', id: 'gregtech:gt.blockmachines', meta: 31083, kind: 'multiblock', formed: true, recipes: 'Forge Hammer', recipeKey: 'gt.recipe.hammer', inputVoltage: 0, tier: 'ULV', active: false, inputBuses: [{ x: 31, y: 64, z: 0, name: 'Input Bus (Steam)', kind: 'input bus', slots: 4, usedSlots: 0 }], dist: 20 }], total: 1 })
-    assert.match(await way(), / CAN RUN NOW on Steam Presser at \(30,64,0\) ULV \(steam-powered: /)
+    assert.match((await way())!, / on Steam Presser at \(30,64,0\) ULV \(steam-powered: /)
   })
 })
 
@@ -512,13 +551,14 @@ describe('without a local recipe book', () => {
     const tmp = tmpDir()
     const game = new FakeGame()
     game.handlers['item.search'] = () => ({ items: [{ id: 'minecraft:stick', meta: 0, name: 'Stick', recipes: { crafting: 1 } }] })
-    game.refuse('recipe.find', 'not_found', 'no such item is known: x/0; item.search finds ids')
+    game.refuse('recipe.find', 'not_found', 'no such item is known: mod:x/0; item.search finds ids')
     const ctx: ToolContext = toolContext(game, tmp.dir)
     const run = (name: string, input: unknown): Promise<ToolResult> => runTool(ALL_TOOLS, ctx, name, input)
     assert.match((await run('find_item', { query: 'stick' })).content, /minecraft:stick "Stick"/)
     assert.deepEqual(game.callsOf('item.search'), [{ query: 'stick' }])
-    assert.match((await run('find_recipes', { id: 'x' })).content, /^No item x is known on this server\. Use find_item/)
-    assert.match((await run('find_uses', { id: 'x' })).content, /^There is no recipe book on this brain/)
+    assert.match((await run('find_recipes', { query: 'mod:x' })).content, /^No item mod:x is known on this server\. Use find_item/)
+    for (const input of [{ query: 'mod:x', uses: true }, { query: 'steel plate' }]) assert.equal(await fails(run('find_recipes', input)), 'There is no recipe book on this brain: only how an item is made can be asked, by its id ("query": id/meta), from the game server.')
+    assert.deepEqual(game.callsOf('recipe.find'), [{ id: 'mod:x', bot: 'Alu' }])
     await run('craft_item', { id: 'minecraft:stick', count: 4, recipe: 0 })
     assert.deepEqual(game.tasks.at(-1), { type: 'craft', id: 'minecraft:stick', count: 4, recipe: 0, dig: false })
     assert.equal((await run('craft_item', { recipe: 3 })).isError, true)

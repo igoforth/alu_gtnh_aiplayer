@@ -117,7 +117,7 @@ const ACTING = [
 const WORK_TOOLS_WITH_VISION = ['report', ...LOOKUPS, 'run_program', 'start_helper', 'helper_status', ...ACTING, ...NOTES]
 // The talk line's list is the same whether or not its model can see images: none of its tools gives a picture.
 const TALK_TOOLS_LISTED = ['say', 'whisper', 'share_waypoint', 'tell_work_line', 'work_line_status', 'stop_work', 'ask', 'helper_status', ...TALK_LOOKUPS, ...NOTES]
-const LIBRARY = ['recent_chat', 'read_log', 'list_stock', 'list_drawers', 'list_entities', 'find_uses', 'list_quest_lines', 'probe_block', 'check_blueprint', 'read_blueprint', 'haul_items', 'read_blocks', 'find_structure', 'check_structure', 'total_materials', 'planner']
+const LIBRARY = ['recent_chat', 'read_log', 'list_stock', 'list_drawers', 'list_entities', 'list_quest_lines', 'probe_block', 'check_blueprint', 'read_blueprint', 'haul_items', 'read_blocks', 'find_structure', 'check_structure', 'total_materials', 'planner']
 const OLD_NAMES = ['get_player_position', 'list_blueprints', 'list_drafts', 'list_images', 'set_home', 'list_homes', 'join_team']
 
 describe('the list of tools the model gets', () => {
@@ -147,7 +147,7 @@ describe('the list of tools the model gets', () => {
 
   it("The talk line directly calls a lookup it does not have, a program or start_helper (tool, library function, old name): it isn't run, and it is told truthfully that this is a helper's and to put the question to ask; the lookups in its own list run as usual", async ({ h }) => {
     const tried: [string, unknown][] = [
-      ['find_recipes', { item: PLATE.id, meta: PLATE.meta }],
+      ['find_recipes', { query: `${PLATE.id}/${PLATE.meta}` }],
       ['get_quest', { id: 'q1' }],
       ['read_guide', { query: 'steam' }],
       ['scan_area', { x1: 0, y1: 64, z1: 0, x2: 2, y2: 64, z2: 2 }],
@@ -492,7 +492,10 @@ describe('the list of tools the model gets', () => {
   // work 73,906 (ceiling 73,700 → 73,910).
   // attack, which names creatures for the body's reflex to kill (+706: the tool, found by searching).
   // work 74,612 (ceiling 73,910 → 74,620).
-  for (const [line, ceiling] of [['work', 74_620], ['talk', 26_000]] as const) {
+  // find_recipes takes one "query" and looks up uses too, with filters for the product, the tier, what is runnable
+  // and what is carried, an order and a page size (+768; the library function find_uses is gone from the index).
+  // work 75,380 (ceiling 74,620 → 75,380).
+  for (const [line, ceiling] of [['work', 75_380], ['talk', 26_000]] as const) {
     it(`Against growing back: all the tools ${line === 'work' ? 'the work line' : 'the talk line'} has, those in its list and those it finds (for a model that cannot see pictures), are at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))
@@ -525,8 +528,8 @@ describe('library functions: not in the list, called in programs', () => {
       return {
         stock: (await data('list_stock', {})).items.map((i) => [i.id, i.meta, i.count, i.places.length]),
         drawers: (await data('list_drawers', { x: 1, y: 64, z: 1 })).slots.map((s) => [s.x, s.id, s.count]),
-        uses: (await data('find_uses', ${JSON.stringify(PLATE)})).ways.find((w) => w.way === '研磨机'),
-        ground: (await data('find_uses', { ...${JSON.stringify(PLATE)}, way: '研磨机' })).recipes.map((r) => [r.recipe, r.in.map((s) => s.name), r.out.map((o) => o.name)]),
+        uses: (await data('find_recipes', { query: '${PLATE.id}/${PLATE.meta}', uses: true })).ways.find((w) => w.way === '研磨机'),
+        ground: (await data('find_recipes', { query: '${PLATE.id}/${PLATE.meta}', uses: true, way: '研磨机' })).recipes.map((r) => [r.recipe, r.in.map((s) => s.name), r.out.map((o) => o.name)]),
         chapters: (await data('list_quest_lines', {})).lines,
         probe: [probe.canDig, probe.digTicks, probe.candidates[0].item],
         check: [check.done, check.toPlace, check.materials[0].need, check.materials[0].have],
@@ -547,7 +550,6 @@ describe('library functions: not in the list, called in programs', () => {
     const calls: [string, unknown][] = [
       ['list_stock', {}],
       ['list_drawers', { x: 1, y: 64, z: 1 }],
-      ['find_uses', PLATE],
       ['list_quest_lines', {}],
       ['probe_block', { x: 0, y: 60, z: 0 }],
       ['check_blueprint', { name: 'hut', x: 0, y: 64, z: 0 }],
@@ -589,7 +591,7 @@ describe('library functions: not in the list, called in programs', () => {
 
   it("Calling a name that doesn't exist: the work line's error lists what can be called in two groups, its tools and the library functions, with the two for pictures grouped by whether it can see pictures; the talk line's lists its tools alone", async () => {
     const blind = (await modelCalls(setup({ vision: false }), 'fly_to_the_moon')).content
-    assert.match(blind, /^There is no tool named "fly_to_the_moon"\. Your tools: report, inspect_block, .*, find_tools, use_tool\. By find_tools and use_tool: get_status, .*, report_problem\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, list_drawers, list_entities, find_uses, list_quest_lines, probe_block, check_blueprint, read_blueprint, haul_items, read_blocks, find_structure, check_structure, total_materials, planner, view_area, view_image\.$/)
+    assert.match(blind, /^There is no tool named "fly_to_the_moon"\. Your tools: report, inspect_block, .*, find_tools, use_tool\. By find_tools and use_tool: get_status, .*, report_problem\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, list_drawers, list_entities, list_quest_lines, probe_block, check_blueprint, read_blueprint, haul_items, read_blocks, find_structure, check_structure, total_materials, planner, view_area, view_image\.$/)
     assert.doesNotMatch(/Your tools: (.*)\. Library functions/.exec(blind)![1]!, /view_area|view_image|\bsay\b|whisper/)
     // The names it finds by searching are a group of their own: +58 characters
     // Include the new calculator's name in this one-off diagnostic; per-turn tool/index budgets are unchanged.

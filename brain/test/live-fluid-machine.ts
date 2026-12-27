@@ -140,7 +140,7 @@ return 'PASS f27-leave-snapshot';`)
   assert.deepEqual([oc.ticks, oc.eut], [16, 32])
   fs.appendFileSync(transcript, `\nACTUAL vs NEI: ${JSON.stringify({ working, oc })}\n`)
   await execute('f29', `${prelude}
-const r=await call('find_recipes',{id:'${GT}',meta:17880,way:'gt.recipe.fluidsolidifier',machine:${JSON.stringify(solidifier)}});
+const r=await call('find_recipes',{query:'${GT}/17880',way:'gt.recipe.fluidsolidifier',machine:${JSON.stringify(solidifier)}});
 check(r.text.includes('16 ticks (0.8 s), 32 EU/t'),'MV prediction missing: '+r.text);
 check(r.text.includes('8 EU/t')&&r.text.includes('1.6 s'),'base recipe was changed');
 return 'PASS f29';`)

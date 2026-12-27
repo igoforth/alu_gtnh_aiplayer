@@ -65,10 +65,10 @@ it('an observation shortfall retains collected items and says how many are missi
 
 it('querying MV adds the game-calculated NEI prediction without rewriting the base recipe', async ({ s }) => {
   s.game.handlers['recipe.overclock'] = () => ({ ticks: 16, eut: 32, scope: 'standard electric 1 A', source: 'installed GregTech calculator' })
-  await ok(s.run('find_recipes', { id: GT, meta: 17880, tier: 'MV' }), /8 EU\/t.*1.6 s/, /NEI prediction: 16 ticks \(0.8 s\), 32 EU\/t/)
+  await ok(s.run('find_recipes', { query: `${GT}/17880`, tier: 'MV' }), /8 EU\/t.*1.6 s/, /NEI prediction: 16 ticks \(0.8 s\), 32 EU\/t/)
   assert.deepEqual(s.game.callsOf('recipe.overclock')[0], { bot: 'Alu', recipeKey: 'gt.recipe.fluidsolidifier', eut: 8, ticks: 32, tier: 'MV' })
   s.game.handlers['recipe.overclock'] = () => ({ unavailable: 'parallel, heat and machine-specific modifiers unknown' })
-  const custom = await s.run('find_recipes', { id: GT, meta: 17880, machine })
+  const custom = await s.run('find_recipes', { query: `${GT}/17880`, machine })
   assert.match(custom.content, /overclock unavailable: parallel, heat and machine-specific modifiers unknown/)
   assert.doesNotMatch(custom.content, /NEI prediction:/)
 })

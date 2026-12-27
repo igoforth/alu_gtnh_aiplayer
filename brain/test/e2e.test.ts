@@ -305,7 +305,7 @@ it('end to end: the owner gives only the goal (make a Copter Blades) → it look
   //    right after the fetch (a 3x3 recipe, with a crafting table next to it), and the end of the fetch is news to it
   s.play(
     { toolCalls: [{ name: 'find_item', input: { query: 'copter blades' } }] },
-    { toolCalls: [{ name: 'find_recipes', input: blades }] },
+    { toolCalls: [{ name: 'find_recipes', input: { query: `${blades.id}/${blades.meta}` } }] },
     { toolCalls: [{ name: 'find_in_containers', input: { items: [{ id: 'IC2:itemRecipePart', meta: 12 }, { ore: 'screwSteel' }, { ore: 'craftingToolScrewdriver' }] } }] },
     {
       toolCalls: [
@@ -372,7 +372,7 @@ it('end to end, in Chinese: the brain starts with a local recipe book, and the o
   s.play(
     { toolCalls: [{ name: 'inspect_entity', input: { player: 'Steve' } }] },
     { toolCalls: [{ name: 'find_item', input: { query: '直升机桨叶' } }] },
-    { toolCalls: [{ name: 'find_recipes', input: { id: 'adventurebackpack:backpackComponent', meta: 6 } }] },
+    { toolCalls: [{ name: 'find_recipes', input: { query: 'adventurebackpack:backpackComponent/6' } }] },
     {
       toolCalls: [
         { name: 'withdraw_items', input: { container: at, items: [{ id: 'IC2:itemRecipePart', meta: 12, count: 4 }, { id: GT, meta: 27305, count: 3 }, { id: 'gregtech:gt.metatool.01', count: 1 }] } },
@@ -399,8 +399,8 @@ it('end to end, in Chinese: the brain starts with a local recipe book, and the o
   assert.equal(bridge.requestsOf('item.search').length + bridge.requestsOf('recipe.find').length, 0)
   // How it is made: the recipe in the recipe book, with a crafting table nearby
   assert.deepEqual(s.saw(3).split('\n').slice(0, 3), [
-    "直升机桨叶 [adventurebackpack:backpackComponent/6] can be made 1 way(s), 1 recipe(s) in all. By way of making, in the recipe book's order (not ranked):",
-    '1. 有序合成 — 1 recipe(s); CAN CRAFT NOW (needs a crafting table, the nearest 2 block(s) from here; craft_item walks to the nearest one by itself); uses hand tools (may wear out or be consumed)',
+    "直升机桨叶 [adventurebackpack:backpackComponent/6] can be made 1 way(s), 1 recipe(s) in all. By way of making:",
+    '1. 有序合成 — 1 recipe(s); at a crafting table, the nearest 2 block(s) from here; uses hand tools (may wear out or be consumed)',
     '   #0: 4× 精炼铁柄 [IC2:itemRecipePart/12] + 3× any screwSteel (e.g. 钢螺丝 [gregtech:gt.metaitem.01/27305]); needs tool any craftingToolScrewdriver (e.g. 螺丝刀 [gregtech:gt.metatool.01/22]) (may wear out or be consumed) → 1× 直升机桨叶 — needs a crafting table (3x3)',
   ])
   // The crafting task: the layout is given by the brain from the recipe book, and the server isn't left to find a
@@ -959,7 +959,7 @@ it('end to end: the owner says "make a small backpack and put the cobblestone in
 
   // 1. Look up how it is made, fetch, craft (the last one queued)
   s.play(
-    { toolCalls: [{ name: 'find_recipes', input: { id: 'Backpack:backpack' } }] },
+    { toolCalls: [{ name: 'find_recipes', input: { query: 'Backpack:backpack' } }] },
     {
       toolCalls: [
         { name: 'withdraw_items', input: { container: at, items: [{ id: 'Backpack:tannedLeather', count: 5 }, { id: 'harvestcraft:wovencottonItem', count: 3 }, { ...RING, count: 1 }] } },
@@ -1072,18 +1072,18 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
   const ask = (message: string) => call('report', { text: message, question: true })
   const done = /Task \w+ \(\w+\) finished/
   const script: [RegExp, MockReply][] = [
-    [/Steve whispers to you: Make a copter blade/, call('find_recipes', P.blades)],
+    [/Steve whispers to you: Make a copter blade/, call('find_recipes', { query: `${P.blades.id}/${P.blades.meta}` })],
     // The blade: 4 wrought iron shafts + 3 steel screws + a steel gear, with a screwdriver → is there stock of these
     [/^Copter Blades \[/, call('find_in_containers', { items: [P.shaft, P.steelScrew, P.steelGear, { ore: 'craftingToolScrewdriver' }] })],
     // No shafts → look up how shafts are made
-    [/IC2:itemRecipePart\/12[^\n]*: none in storage here/, call('find_recipes', P.shaft)],
+    [/IC2:itemRecipePart\/12[^\n]*: none in storage here/, call('find_recipes', { query: `${P.shaft.id}/${P.shaft.meta}` })],
     // Extruder, 9 steel ingots each, needs a die (shaft) → check steel ingots and the die (shaft)
     [/^Shaft \(Refined Iron\) \[/, call('find_in_containers', { items: [P.steelIngot, P.shaftShape] })],
-    [/miscutils:MU-metaitem\.01\/32040[^\n]*: none in storage here/, call('find_recipes', P.shaftShape)],
+    [/miscutils:MU-metaitem\.01\/32040[^\n]*: none in storage here/, call('find_recipes', { query: `${P.shaftShape.id}/${P.shaftShape.meta}` })],
     // Die (shaft): by hand, 4 dark steel plates + die (rod), needs a hammer → check these three
     [/^Extruder Shape \(Shaft\) \[/, call('find_in_containers', { items: [P.darkPlate, P.rodShape, { ore: 'craftingToolHardHammer' }] })],
     // No die (rod) in stock → look up how it is made
-    [/gregtech:gt\.metaitem\.01\/32351[^\n]*: none in storage here/, call('find_recipes', P.rodShape)],
+    [/gregtech:gt\.metaitem\.01\/32351[^\n]*: none in storage here/, call('find_recipes', { query: `${P.rodShape.id}/${P.rodShape.meta}` })],
     // No recipe. Stuck: it sends the chain it found and where it is stuck to the talk line as a question (and waits
     // for the answer), and the talk line asks the owner
     [/Extruder Shape \(Rod\) \[gregtech:gt\.metaitem\.01\/32351\]/, ask('This is what I found: the blades take 4 refined iron shafts, shafts an extruder shape (shaft), and that an extruder shape (rod). The storage has no rod shape and the recipe book no way to make it. Do you have one?')],
@@ -1114,7 +1114,7 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
   assert.ok(s.sights().some((x) => x.startsWith('Sent to the talk line as a question;')))
   // The tools told it facts and chose nothing for it: at the shafts it says where the extruder is and what state it
   // is in
-  assert.match(s.sights().find((x) => x.startsWith('Shaft (Refined Iron) ['))!, /\n1\. 压模机 — 1 recipe\(s\); CAN RUN NOW on Advanced Extruder at \(18,64,-8\) MV\n/)
+  assert.match(s.sights().find((x) => x.startsWith('Shaft (Refined Iron) ['))!, /\n1\. 压模机 — 1 recipe\(s\); on Advanced Extruder at \(18,64,-8\) MV\n/)
 
   // 2. The owner taught it with one sentence: it records it as a manual of its own, fetches accordingly and then
   //    finishes the rest

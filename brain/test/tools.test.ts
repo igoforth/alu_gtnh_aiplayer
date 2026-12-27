@@ -1384,7 +1384,7 @@ describe('items, recipes, stock, crafting', () => {
 
   it('find_recipes: for crafting recipes each ingredient states how many are needed, whether it is a certain item or "any xxx", that tools may wear out, and how many are carried', async ({ s }) => {
     s.game.handlers['recipe.find'] = () => BLADES_RECIPES
-    const res = await ok(s.run('find_recipes', { id: 'adventurebackpack:backpackComponent', meta: 6 }))
+    const res = await ok(s.run('find_recipes', { query: 'adventurebackpack:backpackComponent/6' }))
     // With bot, so that the body gives how many it carries
     assert.deepEqual(s.game.callsOf('recipe.find'), [{ id: 'adventurebackpack:backpackComponent', meta: 6, bot: 'Alu' }])
     const text = res
@@ -1405,7 +1405,7 @@ describe('items, recipes, stock, crafting', () => {
   it('find_recipes: machine recipes state the machine, tier, voltage, time, inputs (marking those not consumed), fluids and outputs; the count per machine fits on one line', async ({ s }) => {
     s.game.handlers['recipe.find'] = () => SCREW_RECIPES
     await ok(
-      s.run('find_recipes', { id: GT, meta: 27305 }),
+      s.run('find_recipes', { query: `${GT}/27305` }),
       /^Crafting by hand: no recipe\. craft_item cannot make it\.$/m,
       // It can run machine recipes itself: says which tool to use and what machine to choose
       /^Machine recipes \(process_items uses a compatible machine with the required tier; fluids must already be available or supplied through supported containers\/controls, or its multiblock fluids input/m,
@@ -1417,16 +1417,16 @@ describe('items, recipes, stock, crafting', () => {
     )
 
     // Only those of one machine
-    await s.run('find_recipes', { id: GT, meta: 27305, way: 'Fluid Solidifier' })
+    await s.run('find_recipes', { query: `${GT}/27305`, way: 'Fluid Solidifier' })
     assert.deepEqual(s.game.callsOf('recipe.find')[1], { id: GT, meta: 27305, machine: 'Fluid Solidifier', bot: 'Alu' })
   })
 
   it("find_recipes: an item with no way of making it and an id the server doesn't know both say what to do next", async ({ s }) => {
     s.game.handlers['recipe.find'] = () => ({ item: { id: 'IC2:itemRecipePart', meta: 12, name: 'Shaft (Refined Iron)' }, crafting: [], machines: [], total: { crafting: 0, machines: 0, smelting: 0 } })
-    await ok(s.run('find_recipes', { id: 'IC2:itemRecipePart', meta: 12 }), /^No recipe is known for IC2:itemRecipePart\/12 "Shaft \(Refined Iron\)" in this index:.*this is not a check of whether you can obtain it\.$/)
+    await ok(s.run('find_recipes', { query: 'IC2:itemRecipePart/12' }), /^No recipe is known for IC2:itemRecipePart\/12 "Shaft \(Refined Iron\)" in this index:.*this is not a check of whether you can obtain it\.$/)
     // The real mod's words mention item.search, the protocol method; the model only knows tool names
     s.game.refuse('recipe.find', 'not_found', 'no such item is known: gregtech:gt.metaitem.01/0; item.search finds ids')
-    await fails(s.run('find_recipes', { id: GT }), /No item gregtech:gt\.metaitem\.01 is known on this server\. Use find_item to get the exact id and meta/)
+    await fails(s.run('find_recipes', { query: GT }), /No item gregtech:gt\.metaitem\.01 is known on this server\. Use find_item to get the exact id and meta/)
   })
 
   it('find_in_containers: how many of each item in all and in which places (coordinates, container, whether it is a drawer, count, which item exactly); missing ones are stated too', async ({ s }) => {
@@ -1522,7 +1522,7 @@ describe('items, recipes, stock, crafting', () => {
     }
     s.game.handlers['item.search'] = busy
     s.game.handlers['recipe.find'] = busy
-    for (const res of [await s.run('find_item', { query: 'copter' }), await s.run('find_recipes', { id: GT, meta: 27305 })]) {
+    for (const res of [await s.run('find_item', { query: 'copter' }), await s.run('find_recipes', { query: `${GT}/27305` })]) {
       assert.equal(res.isError, true)
       assert.match(res.content, /^busy: the recipe index is still being built; try again in a few seconds \(Nothing is wrong: .*again in a few seconds\.\)$/)
     }
