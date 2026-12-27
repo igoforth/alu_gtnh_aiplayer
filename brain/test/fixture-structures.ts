@@ -1,9 +1,8 @@
-// Made-up multiblock structure data (in the shape of structures.jsonl): a small machine with two tiers, one with many
-// tiers, and two that share a name.
+// Made-up multiblock structure data (rows for writePackdata): a small machine with two tiers, one with many tiers, and
+// two that share a name.
 // Coordinates and amounts were counted by hand, and the tests' expectations follow the drawings here.
 
-import fs from 'node:fs'
-import path from 'node:path'
+import { writePackdata } from './fixture-dataset.ts'
 
 const M = 'gregtech:gt.blockmachines'
 export const S = {
@@ -33,8 +32,6 @@ const centrifuge = (tier: number, casing: { id: string; meta: number; name: stri
   maxTier: 2,
   size: [3, 2, 3],
   controller: [1, 0, 2],
-  facing: 'south',
-  blocks: [{ ...casing, n: 15 }, { ...gear, n: 1 }, { ...S.centrifuge, name: '大型蒸汽离心机', n: 1 }],
   palette: [{ id: 'minecraft:air', meta: 0 }, casing, gear, { ...S.centrifuge, name: '大型蒸汽离心机' }],
   runs: [1, 4, 2, 1, 1, 2, 3, 1, 1, 5, 0, 1, 1, 4],
   ...(first
@@ -56,18 +53,16 @@ const furnace = (tier: number) => ({
   maxTier: 6,
   size: [1, 3, 1],
   controller: [0, 0, 0],
-  facing: 'south',
-  blocks: [{ ...S.furnace, name: '工业高炉', n: 1 }, { ...S.coil(tier - 1), n: 1 }, { ...S.heatproof, n: 1 }],
   palette: [{ id: 'minecraft:air', meta: 0 }, { ...S.furnace, name: '工业高炉' }, S.coil(tier - 1), S.heatproof],
   runs: [1, 1, 2, 1, 3, 1],
   ...(tier === 1 ? { info: ['机器类型: 高炉'], structureInfo: ['线圈决定炉温'] } : {}),
 })
 
-const lonely = (meta: number) => ({ id: M, meta, name: '工业离心机', tiers: [1], maxTier: 1, size: [1, 1, 1], controller: [0, 0, 0], facing: 'south', blocks: [{ id: M, meta, name: '工业离心机', n: 1 }], palette: [{ id: 'minecraft:air', meta: 0 }, { id: M, meta, name: '工业离心机' }], runs: [1, 1] })
+const lonely = (meta: number) => ({ id: M, meta, name: '工业离心机', tiers: [1], maxTier: 1, size: [1, 1, 1], controller: [0, 0, 0], palette: [{ id: 'minecraft:air', meta: 0 }, { id: M, meta, name: '工业离心机' }], runs: [1, 1] })
 
 export const STRUCTURE_ROWS: unknown[] = [centrifuge(1, S.copper, S.bronzeGear, true), centrifuge(2, S.steel, S.steelGear, false), ...[1, 2, 3, 4, 5, 6].map(furnace), lonely(790), lonely(31027)]
 
-export function writeStructureFixture(dir: string, extraLines: string[] = []): void {
-  fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, 'structures.jsonl'), `${[...STRUCTURE_ROWS.map((r) => JSON.stringify(r)), ...extraLines].join('\n')}\n`)
+/** Writes the structures into dir's data.sqlite. */
+export function writeStructureFixture(dir: string): void {
+  writePackdata(dir, { structures: STRUCTURE_ROWS })
 }

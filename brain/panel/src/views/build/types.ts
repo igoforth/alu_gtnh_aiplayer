@@ -133,7 +133,7 @@ export interface Machine {
 }
 
 export interface StructureList {
-  /** false: the brain has no packdata/structures.jsonl. */
+  /** false: the brain's packdata has no structures. */
   available: boolean
   total: number
   machines: Machine[]

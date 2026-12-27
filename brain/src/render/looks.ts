@@ -1,6 +1,6 @@
 // How a kind of block looks on rough pictures: the colors of its side and top, whether it is see-through, how much
 // space it takes.
-// Colors come first from the block color table (blocks.jsonl, which only has full blocks), then from the built-in
+// Colors come first from the block color table (the dataset's, which only has full blocks), then from the built-in
 // supplement below (common blocks missing from the table, such as grass, water, leaves and glass), then from a guess
 // by name (leaves, glass, water, … of other mods); failing all that a fixed color is computed from the name: enough
 // to see they are different blocks, but not their real color.

@@ -5,7 +5,6 @@
 // sent to the body (schematic.ts + blueprint.put) → from then on they are ordinary blueprints, built in the usual
 // way.
 
-import fs from 'node:fs'
 import path from 'node:path'
 import { blockColors } from '../packdata/index.ts'
 import { blockColorName } from '../packdata/blocks.ts'
@@ -100,59 +99,46 @@ export class DesignWorkspace {
     return blockColors(this.packdata)
   }
 
-  /**
-   * Local packdata programs can query: real paths in flat-file mode; in SQLite mode (or when flat files are missing)
-   * the host serializes it on demand.
-   */
-  private dataSources(): { files: Record<string, string>; remoteData: Record<string, () => string | undefined> } {
+  /** The local packdata programs can query, each written out as text when a program asks for it. */
+  private dataSources(): Record<string, () => string | undefined> {
     const pack = this.packdata
-    const dir = pack?.dir
-    if (!pack || dir === undefined) return { files: {}, remoteData: {} }
-    const files: Record<string, string> = {}
-    const remoteData: Record<string, () => string | undefined> = {}
-    const useFlat = (name: string): boolean => pack.source !== 'sqlite' && fs.existsSync(path.join(dir, name))
-    const bind = (key: string, fileName: string, serialize: () => string): void => {
-      if (useFlat(fileName)) files[key] = path.join(dir, fileName)
-      else remoteData[key] = serialize
-    }
-    if (pack.items) {
+    const data: Record<string, () => string | undefined> = {}
+    const lines = (rows: readonly unknown[]): string => rows.map((row) => JSON.stringify(row)).join('\n')
+    if (pack?.items) {
       const items = pack.items
-      bind('items', 'items.jsonl', () => items.all().map((i) => JSON.stringify(i)).join('\n'))
+      data.items = () => lines(items.all())
     }
-    if (pack.quests) {
+    if (pack?.quests) {
       const quests = pack.quests
-      bind('quests', 'quests.jsonl', () => quests.all().map((q) => JSON.stringify(q)).join('\n'))
-      bind('questLines', 'questlines.json', () => JSON.stringify({ lines: quests.lines }))
+      data.quests = () => lines(quests.all())
+      data.questLines = () => JSON.stringify({ lines: quests.lines })
     }
-    if (pack.structures) {
+    if (pack?.structures) {
       const structures = pack.structures
-      bind('structures', 'structures.jsonl', () =>
-        structures.machines
-          .flatMap((m) =>
-            m.rows.map((r) =>
-              JSON.stringify({
-                id: m.id,
-                meta: m.meta,
-                name: m.name,
-                info: m.info,
-                structureInfo: m.structureInfo,
-                tiers: r.tiers,
-                size: r.size,
-                controller: r.controller,
-                blocks: r.blocks,
-                palette: r.palette,
-                runs: Array.from(r.runs),
-              }),
-            ),
-          )
-          .join('\n'),
-      )
+      data.structures = () =>
+        lines(
+          structures.machines.flatMap((m) =>
+            m.rows.map((r) => ({
+              id: m.id,
+              meta: m.meta,
+              name: m.name,
+              info: m.info,
+              structureInfo: m.structureInfo,
+              tiers: r.tiers,
+              size: r.size,
+              controller: r.controller,
+              blocks: r.blocks,
+              palette: r.palette,
+              runs: Array.from(r.runs),
+            })),
+          ),
+        )
     }
-    if (pack.carving) {
+    if (pack?.carving) {
       const carving = pack.carving
-      bind('carving', 'carving.jsonl', () => carving.groups.map((g) => JSON.stringify(g)).join('\n'))
+      data.carving = () => lines(carving.groups)
     }
-    return { files, remoteData }
+    return data
   }
 
   /** One store operation from a program: the text it gets back, or why it can't be done. */
@@ -199,8 +185,7 @@ export class DesignWorkspace {
           }),
           images: this.images.list().map((i) => ({ name: i.name, width: i.width, height: i.height })),
           imagesDir: this.images.dir,
-          data: data.files,
-          remoteData: data.remoteData,
+          data,
           program: {
             maxSide: DRAFT_MAX_SIDE,
             maxCells: DRAFT_MAX_CELLS,

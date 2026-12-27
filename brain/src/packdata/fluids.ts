@@ -1,9 +1,8 @@
 // Fluid table: a fluid's registry name (molten.steel, used by the body for what is in a tank and by fin / fout in the
 // recipe book) ↔ its display name in the pack's language and its English name.
 //
-// No fluid table is exported separately; it is put together here from two existing sources:
-//   - every fluid that appears in the recipe book carries its display name in the pack's language (name in fin /
-//     fout);
+// It is put together from two sources:
+//   - the fluids of the dataset, each with its display name in the pack's language;
 //   - for every fluid, NEI creates a "fluid display" item in the item table (NotEnoughItems:neiFluidDisplay, with the
 //     fluid's runtime number as meta), which has the name in the pack's language and the English one. It isn't
 //     something that can be held, just the picture standing for the fluid on recipe screens.
@@ -20,7 +19,7 @@ export const FLUID_DISPLAY_ID = 'NotEnoughItems:neiFluidDisplay'
 export interface FluidInfo {
   /** Registry name. */
   fluid: string
-  /** Display name in the pack's language (from the recipe book). */
+  /** Display name in the pack's language. */
   name: string
   en?: string
 }
@@ -74,8 +73,8 @@ export class FluidTable {
   private readonly displayMetas = new Map<string, number[]>()
 
   /**
-   * fluids: fluids that appear in the recipe book (registry name, display name). items: the item table (for the
-   * English names of the fluid display items); optional.
+   * fluids: the dataset's fluids (registry name, display name). items: the item table (for the English names of the
+   * fluid display items); optional.
    */
   constructor(fluids: Iterable<readonly [string, string]>, items?: ItemTable) {
     const english = new Map<string, string>()

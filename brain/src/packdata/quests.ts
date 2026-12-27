@@ -1,11 +1,9 @@
-// Local quest book: quests.jsonl + questlines.json (format in the "Quest book" section of docs/PACKDATA.md).
+// Local quest book (the quest tables of data.sqlite).
 // There is only static content and pure computation here: getting a quest by id, finding quests by
 // words/chapter/state, and working out from "the ids of completed quests" whether each quest is done, available or
 // still locked.
 // Who completed what has to be asked of the server (quest.progress), which isn't this layer's business.
 
-import { boolean, fields, flag, isTrue, listOf, number, someOf, string, text, withDefault } from '../fields.ts'
-import { isRecord } from '../util.ts'
 
 /**
  * An item a quest asks for or rewards. Without meta any variant works; ore means any item registered under that ore
@@ -65,8 +63,8 @@ export interface PackQuest {
   /**
    * ids of the chapters it is in, in the order of the book's chapters; empty when it is in no chapter (players can't
    * see it in the book).
-   * For quests in QuestBook this field is always refilled from questlines.json, so it can't disagree with the chapter
-   * table.
+   * For quests in QuestBook this field is always refilled from the chapters' own lists, so it can't disagree with
+   * them.
    */
   lines: string[]
   main: boolean
@@ -322,72 +320,4 @@ export class QuestBook {
     if (lines) result.lines = lines
     return result
   }
-}
-
-// ── Reading the files ──
-
-const positive = (raw: unknown): number | undefined => (typeof raw === 'number' && raw > 0 ? raw : undefined)
-const ids = listOf(text)
-
-const readItems = listOf((raw) => (isRecord(raw) ? readItem(raw) : undefined))
-const readItem = fields({ id: text, meta: number, count: withDefault(positive, 1), ore: text, nbt: (raw) => raw ?? undefined })
-const someItems = (raw: unknown): PackItem[] | undefined => {
-  const items = readItems(raw)
-  return items.length > 0 ? items : undefined
-}
-
-const readTask = fields({
-  type: withDefault(text, 'unknown'),
-  items: someItems,
-  anyOne: flag,
-  ignoreNBT: flag,
-  consume: boolean,
-  fluids: someOf((f) => (isRecord(f) && typeof f.fluid === 'string' && typeof f.mb === 'number' ? { fluid: f.fluid, mb: f.mb } : undefined)),
-  allow: (raw) => (Array.isArray(raw) ? ids(raw) : undefined),
-  target: text,
-  count: number,
-  range: number,
-  location: (raw) => (isRecord(raw) ? readLocation(raw) : undefined),
-})
-const readLocation = fields({ name: text, dim: number, x: number, y: number, z: number, range: number, biome: number, structure: text, invert: flag })
-
-function parseReward(raw: unknown): PackQuestReward | undefined {
-  if (!isRecord(raw)) return undefined
-  const { levels, ...reward } = readReward(raw)
-  return { ...reward, ...(reward.amount !== undefined ? { levels } : {}) }
-}
-const readReward = fields({ type: withDefault(text, 'unknown'), items: someItems, quest: text, amount: number, levels: isTrue })
-
-const readQuest = fields({
-  id: withDefault(text, ''),
-  name: withDefault(string, ''),
-  en: text,
-  desc: withDefault(string, ''),
-  descEn: text,
-  lines: ids,
-  main: isTrue,
-  visibility: text,
-  pre: ids,
-  logic: withDefault(text, 'AND'),
-  taskLogic: withDefault(text, 'AND'),
-  repeat: (raw) => (typeof raw === 'number' && raw >= 0 ? raw : undefined),
-  autoClaim: flag,
-  tasks: listOf((raw): PackQuestTask | undefined => (isRecord(raw) ? readTask(raw) : undefined)),
-  rewards: listOf(parseReward),
-})
-const readQuestLine = fields({ id: withDefault(text, ''), name: withDefault(string, ''), en: text, desc: withDefault(string, ''), descEn: text, quests: ids })
-
-/** What a quest and a chapter have to have: an id, and a name (which may be empty). */
-const isNamed = (raw: unknown): boolean => isRecord(raw) && text(raw.id) !== undefined && typeof raw.name === 'string'
-
-/**
- * One line of quests.jsonl. Returns undefined when it can't be recognized (no id or name); fields of the wrong type
- * are treated as absent.
- */
-export function parseQuest(raw: unknown): PackQuest | undefined {
-  return isNamed(raw) ? readQuest(raw) : undefined
-}
-
-export function parseQuestLine(raw: unknown): PackQuestLine | undefined {
-  return isNamed(raw) ? readQuestLine(raw) : undefined
 }

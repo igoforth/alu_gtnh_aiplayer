@@ -271,8 +271,6 @@ export function preparePackData(opts: PreparePackDataOptions): { ready: Promise<
   const nothing = { ready: Promise.resolve(), settled: Promise.resolve() }
   const { dir, log } = opts
   const has = (name: string) => fs.existsSync(path.join(dir, name))
-  // Someone's own data.sqlite, or an export in files (docs/PACKDATA.md), is what this brain reads
-  if (!has('data.sqlite') && (has('meta.json') || has('quests.jsonl') || has('items.jsonl') || has('recipes.jsonl'))) return nothing
   let manifest: AlmanacManifest
   try {
     manifest = readAlmanacManifest(opts.manifestFile)

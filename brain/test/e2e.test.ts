@@ -13,8 +13,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { it as base } from 'vitest'
 import { BRAIN_ROOT, Scene } from './brain-process.ts'
-import { buildFixturePackdata, pythonMissing } from './fixture-pack.ts'
+import { writePackdata } from './fixture-dataset.ts'
 import { P, R, installMockBase, stack, writePlanFixture } from './fixture-plan.ts'
+import { writeQuestFixture } from './fixture-quests.ts'
 import { encodePng, makeSchematic, reachable, sleep, tmpDir } from './helpers.ts'
 import { imagesInRequest, isTalkLine } from './mock-llm.ts'
 import type { MockReply } from './mock-llm.ts'
@@ -29,12 +30,11 @@ const it = base.extend('s', ({}, { onCleanup }) => {
 const SHAPED = 'codechicken.nei.recipe.ShapedRecipeHandler'
 /** A small local recipe book of one crafting recipe; returns its directory. */
 function writeRecipeBook(s: Scene, items: object[], recipe: object): string {
-  const packdata = path.join(s.dir, 'packdata')
-  fs.mkdirSync(packdata)
-  fs.writeFileSync(path.join(packdata, 'items.jsonl'), items.map((i) => JSON.stringify(i)).join('\n'))
-  fs.writeFileSync(path.join(packdata, 'handlers.json'), JSON.stringify([{ key: SHAPED, name: '有序合成', grid: true, machines: [], recipes: 1, read: 'all' }]))
-  fs.writeFileSync(path.join(packdata, 'recipes.jsonl'), `${JSON.stringify({ h: SHAPED, ...recipe })}\n`)
-  return packdata
+  return writePackdata(path.join(s.dir, 'packdata'), {
+    items,
+    handlers: [{ key: SHAPED, name: '有序合成', grid: true, machines: [] }],
+    recipes: [{ h: SHAPED, ...recipe }],
+  })
 }
 
 /** How many of this item the bot carries. */
@@ -363,7 +363,7 @@ it('end to end, in Chinese: the brain starts with a local recipe book, and the o
     { id: 'minecraft:chest', meta: 0, name: '箱子', en: 'Chest' },
   ], { in: [shaft(0), screw(1), shaft(2), screw(3), screw(5), shaft(6), { ore: 'craftingToolScrewdriver', n: 1, g: 7, any: [['gregtech:gt.metatool.01', 22]], more: 0 }, shaft(8)], out: [{ id: 'adventurebackpack:backpackComponent', meta: 6, n: 1 }] })
   await s.start({ language: 'zho', packdata })
-  assert.match(s.brain.output(), /\[packdata\] Recipe book: 1 recipe, 1 recipe page,/)
+  assert.match(s.brain.output(), /\[packdata\] Recipe book: 1 recipe, 1 recipe page \(indexed in /)
   const chest = bridge.containers[0]!
   const at = { x: chest.x, y: chest.y, z: chest.z }
 
@@ -463,7 +463,7 @@ it('end to end: the owner writes a manual on the panel and then asks "what comes
   assert.match(JSON.stringify(s.saw(1)), /Manual \\"quests\\": /)
   assert.match(JSON.stringify(s.saw(1)), /You have a local copy of the quest book's content/)
   // This brain started without local packdata (the log says so), so the quest book is asked from the server
-  assert.match(s.brain.output(), /\[packdata\] No packdata \([^)]*no-packdata does not exist\): the quest book is asked of the server/)
+  assert.match(s.brain.output(), /\[packdata\] No packdata \([^)]*no-packdata has no data\.sqlite\): the quest book and recipes are asked of the server/)
   // No owner list is set: the progress looked at is that of whoever just spoke with it
   assert.deepEqual(bridge.requestsOf('quest.search'), [{ state: 'available', player: 'Steve' }])
   assert.match(JSON.stringify(s.saw(2)), /3 quest\(s\) match \(state available\) for Steve:/)
@@ -477,13 +477,12 @@ it('end to end: the owner writes a manual on the panel and then asks "what comes
   assert.deepEqual(bridge.commandLog[0], { bot: 'Alu', command: 'tell Steve 3 can be done, the nearest is making a copter pack and handing it in.' })
 })
 
-it.skipIf(pythonMissing())('end to end, in Chinese: the brain starts with local quest book data, and the owner asks "what comes next in the quest book" in Chinese → it looks in the local Chinese quest book and only asks the server who has completed what', async ({ s }) => {
+it('end to end, in Chinese: the brain starts with local quest book data, and the owner asks "what comes next in the quest book" in Chinese → it looks in the local Chinese quest book and only asks the server who has completed what', async ({ s }) => {
   const { bridge } = s
-  // The data is made by the generator from a small client pack and is the same book as the one the mock bridge has
-  // (Steve completed 1 and 2)
-  const { packdata } = buildFixturePackdata(tmpDir().dir)
+  // The data is the same book as the one the mock bridge has (Steve completed 1 and 2)
+  const packdata = writeQuestFixture(tmpDir().dir)
   await s.start({ language: 'zho', packdata })
-  assert.match(s.brain.output(), /\[packdata\] Quest book: 12 quests, 3 chapters \(from Fixture-client\.zip/, s.diag())
+  assert.match(s.brain.output(), /\[packdata\] Quest book: 12 quests, 3 chapters\./, s.diag())
 
   s.play(
     { toolCalls: [{ name: 'find_quests', input: { state: 'available' } }] },

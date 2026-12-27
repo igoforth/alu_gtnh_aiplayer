@@ -103,7 +103,7 @@ test('a missing browser or atlas is unavailable on use, not on construction', as
   const f = await fixture(t)
   const noChrome = new FirstPersonRenderer(f.packdata, { executable: '/missing/browser' })
   const noAtlas = new FirstPersonRenderer({ dir: '/unused' })
-  const badAtlas = new FirstPersonRenderer({ ...f.packdata, textures: { ...f.packdata.textures!, file: '/missing/atlas.png' } }, { executable: f.executable })
+  const badAtlas = new FirstPersonRenderer({ ...f.packdata, textures: { ...f.packdata.textures!, readPng: () => { throw new Error('the pictures are gone') } } }, { executable: f.executable })
   try {
     await assert.rejects(noChrome.render(observation), /unavailable: Chrome executable not found/)
     await assert.rejects(noAtlas.render(observation), /unavailable: pack texture atlas is missing/)

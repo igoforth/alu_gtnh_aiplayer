@@ -3,7 +3,6 @@
 // languages, and tool descriptions are translated for each request, so a language change shows at once.
 
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import path from 'node:path'
 import { beforeEach, describe, it as base } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
@@ -18,6 +17,7 @@ import { ALL_TOOLS, modelToolSpecs, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/index.ts'
 import { blockNames } from '../src/tools/pictures.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
+import { writePackdata } from './fixture-dataset.ts'
 import { openPackData, tmpDir } from './helpers.ts'
 
 const it = base.extend('s', () => setup())
@@ -41,19 +41,13 @@ function writePack(dir: string): void {
     { id: '47', name: '基础合成：马达', en: 'Basic Crafting: Motors', desc: '马达是小装置。', descEn: 'Motors are little devices.', lines: ['1'], pre: [], tasks: [], rewards: [] },
     { id: '48', name: 'Untranslated', desc: 'Only English here.', lines: ['1'], pre: ['47'], tasks: [], rewards: [] },
   ]
-  const lines = { lines: [{ id: '1', name: '第一章', en: 'Chapter One', desc: '', quests: ['47', '48'] }] }
+  const questLines = [{ id: '1', name: '第一章', en: 'Chapter One', desc: '', quests: ['47', '48'] }]
   const guide = [
     { book: 'gregtech', lang: 'zh_cn', path: 'plates.md', title: '板子', items: [{ id: GT, meta: 17305 }], quests: [], categories: [], text: '# 板子\n\n用 <ItemLink id="gregtech:gt.metaitem.01:11305"/> 做板。' },
     { book: 'gregtech', lang: 'en_us', path: 'plates.md', title: 'Plates', items: [{ id: GT, meta: 17305 }], quests: [], categories: [], text: '# Plates\n\nMake them from <ItemLink id="gregtech:gt.metaitem.01:11305"/>.' },
     { book: 'gregtech', lang: 'zh_cn', path: 'only-zh.md', title: '只有中文', items: [], quests: [], categories: [], text: '中文页。' },
   ]
-  const jsonl = (rows: unknown[]): string => `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`
-  fs.writeFileSync(path.join(dir, 'items.jsonl'), jsonl(items))
-  fs.writeFileSync(path.join(dir, 'handlers.json'), JSON.stringify(handlers))
-  fs.writeFileSync(path.join(dir, 'recipes.jsonl'), jsonl(recipes))
-  fs.writeFileSync(path.join(dir, 'quests.jsonl'), jsonl(quests))
-  fs.writeFileSync(path.join(dir, 'questlines.json'), JSON.stringify(lines))
-  fs.writeFileSync(path.join(dir, 'guide.jsonl'), jsonl(guide))
+  writePackdata(dir, { items, handlers, recipes, quests, questLines, guide })
 }
 
 function setup() {

@@ -275,8 +275,8 @@ async function main(): Promise<void> {
   // start waits for that download, up to three minutes, because everything below is built on what is read here
   await preparePackData({ dir: packdataDir, log: (message) => info(`[packdata] ${message}`) }).ready
   const packdata = loadPackData(packdataDir, (message) => info(`[packdata] ${message}`))
-  // The atlas of item icons (for the panel's inventory): in SQLite mode it was opened along with the packdata;
-  // otherwise check once at startup whether it comes from the same export as the item table
+  // The item icons (for the panel's inventory): opened along with the packdata; when that gave none, images.sqlite is
+  // tried by itself, which says in the log why there are none
   const ownedIcons = packdata.icons === undefined ? loadItemIcons(packdata.dir, (message) => info(`[packdata] ${message}`)) : undefined
   const itemIcons = packdata.icons ?? ownedIcons
   // When things from the server (inventory, chests, task results, events) are shown to the model, their names are the

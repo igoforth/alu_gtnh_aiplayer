@@ -1,11 +1,8 @@
-// Block color table: blocks.jsonl, one line per kind of block with the average color of its texture (format in
-// docs/PACKDATA.md).
+// Block color table (the blocks of data.sqlite): one entry per kind of block with the average color of its texture.
 // It has two uses: pixel art replaces a color in the image with the block closest in color, and rough maps (render/)
 // color blocks by it.
-// When the file is missing, the small built-in table below is used.
+// When the dataset has none, the small built-in table below is used.
 
-import { fields, text } from '../fields.ts'
-import { isRecord, isWhole } from '../util.ts'
 import { englishNames } from './names.ts'
 
 export interface BlockColor {
@@ -75,8 +72,8 @@ const STAINED_CLAY: [number, number, number][] = [
 ]
 
 /**
- * The small built-in table: 16 colors of wool and 16 of stained clay. With it pixel art works even without
- * blocks.jsonl.
+ * The small built-in table: 16 colors of wool and 16 of stained clay. With it pixel art works even without a
+ * dataset.
  */
 export const BUILTIN_BLOCK_COLORS: readonly BlockColor[] = [
   ...WOOL.map((color, meta): BlockColor => ({ id: 'minecraft:wool', meta, name: `${COLOR_NAMES[meta]}羊毛`, en: `${COLOR_NAMES_EN[meta]} Wool`, color })),
@@ -86,23 +83,4 @@ export const BUILTIN_BLOCK_COLORS: readonly BlockColor[] = [
 /** A row's name in the bot's language: the English one in English when the row has it, else the Chinese one; undefined when it has neither. */
 export function blockColorName(row: BlockColor): string | undefined {
   return (englishNames() ? row.en : undefined) ?? row.name
-}
-
-const color = (raw: unknown): [number, number, number] | undefined =>
-  Array.isArray(raw) && raw.length === 3 && raw.every((v) => typeof v === 'number' && v >= 0 && v <= 255) ? (raw.map(Math.round) as [number, number, number]) : undefined
-
-// A malformed top color doesn't spoil the line: treat it as absent
-const readBlock = fields({ name: text, en: text, top: color, tex: text, texTop: text })
-
-/**
- * One line of blocks.jsonl. Returns undefined when it can't be recognized (no id, or the color isn't three numbers
- * 0–255).
- */
-export function parseBlockColor(raw: unknown): BlockColor | undefined {
-  if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id.includes(':')) return undefined
-  // The meta of a block in the world is only 0–15; other values (those are item metas) don't fit in a blueprint
-  const { id, meta = 0 } = raw
-  const main = color(raw.color)
-  if (!main || !isWhole(meta) || meta < 0 || meta > 15) return undefined
-  return { id, meta, color: main, ...readBlock(raw) }
 }

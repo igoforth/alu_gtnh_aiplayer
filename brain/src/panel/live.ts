@@ -16,7 +16,6 @@
 //   4. none of these: { color: a fixed color computed from the id, known: false } (the panel draws a color swatch
 //      with the first letter of the name)
 
-import fs from 'node:fs'
 import path from 'node:path'
 import type { BridgeApi } from '../bridge/api.ts'
 import type { BridgeStatus } from '../bridge/client.ts'
@@ -140,7 +139,7 @@ function controlView(raw: unknown, icons: ItemIcons | undefined): ControlView | 
   const view: ControlView = { ...control, name: control.key.split(':')[0] || control.key }
   if (view.kind !== 'fluid') return view
   const { fluid: id, name } = readFluid(raw)
-  const icon = id === undefined ? undefined : icons?.indexOfFluid?.(id)
+  const icon = id === undefined ? undefined : icons?.indexOfFluid(id)
   view.fluid = { ...readTank(raw), ...(id === undefined ? {} : { id, name: fluidName(id, name) }), ...(icon === undefined ? {} : { look: { icon } }) }
   return view
 }
@@ -163,9 +162,9 @@ export class PanelLive {
   }
 
   /**
-   * The item icon atlas: read once on first use, and the outcome is remembered. After that the description file is
-   * only checked every so often for having been replaced (the data was exported again while the brain was running):
-   * if so there are no icons until the brain restarts, since the line numbers in memory no longer match the images on
+   * The item icons: opened once on first use, and the outcome is remembered. After that images.sqlite is only
+   * checked every so often for having been replaced (another dataset was put there while the brain was running): if
+   * so there are no icons until the brain restarts, since the indices in memory no longer match the pictures on
    * disk.
    */
   private itemIcons(): ItemIcons | undefined {
@@ -178,7 +177,7 @@ export class PanelLive {
       this.iconsCheckedAt = this.deps.now()
       if (!itemIconsStillValid(this.icons)) {
         this.icons = undefined
-        log('the item icons were exported again while the brain was running and no longer match the item table in memory: the panel draws stand-ins until the brain restarts and picks up the new icons')
+        log('the item icons were replaced while the brain was running and no longer match the item table in memory: the panel draws stand-ins until the brain restarts and picks up the new icons')
       }
     }
     return this.icons
@@ -202,7 +201,7 @@ export class PanelLive {
             cell: icons.cell,
             columns: icons.columns,
             rows: icons.rows,
-            sheets: icons.files.map((_, n) => `/api/icons/sheet?n=${n}&v=${encodeURIComponent(icons.version)}`),
+            sheets: Array.from({ length: icons.sheets }, (_, n) => `/api/icons/sheet?n=${n}&v=${encodeURIComponent(icons.version)}`),
           }
         : null,
       textures: textures ? { url: `/api/textures/atlas.png?v=${encodeURIComponent(textures.version)}`, tile: textures.tile, columns: textures.columns, rows: textures.rows } : null,
@@ -211,16 +210,7 @@ export class PanelLive {
 
   /** Image n of the item icon atlas, unchanged. Returns undefined when there is no such image. */
   iconSheet(n: number): Buffer | undefined {
-    const icons = this.itemIcons()
-    if (!icons) return undefined
-    if (icons.readSheet) return icons.readSheet(n)
-    const file = icons.files[n]
-    if (file === undefined) return undefined
-    try {
-      return fs.readFileSync(file)
-    } catch {
-      return undefined
-    }
+    return this.itemIcons()?.readSheet(n)
   }
 
   /** How to draw an item's icon. */

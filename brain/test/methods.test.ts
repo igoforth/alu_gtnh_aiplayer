@@ -19,9 +19,10 @@ import type { Method } from '../src/store/methods.ts'
 import type { LineName } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
 import { FakeGame, chat, makeAgent, told } from './agent-harness.ts'
-import { BENDER, P, R, RECIPES, chest, installBase, stack, writePlanFixture } from './fixture-plan.ts'
+import { BENDER, HANDLERS, ITEMS, P, R, RECIPES, chest, installBase, stack, writePlanFixture } from './fixture-plan.ts'
+import { writeRecipeBook } from './fixture-recipes.ts'
 import { openPackData, tmpDir } from './helpers.ts'
-import { hears, NOW, toolContext, writePackdata } from './tool-harness.ts'
+import { hears, NOW, toolContext } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -31,9 +32,13 @@ const BENDER_AT = { x: BENDER.x, y: BENDER.y, z: BENDER.z }
 
 function setup(opts: { dir?: string; recipes?: Record<string, unknown>[] } = {}) {
   const dir = opts.dir ?? tmpDir().dir
-  if (!fs.existsSync(path.join(dir, 'items.jsonl'))) writePlanFixture(dir)
-  // Another recipe book (exported again: other numbers, a few recipes gone)
-  if (opts.recipes) writePackdata(dir, { recipes: opts.recipes })
+  const dataset = path.join(dir, 'data.sqlite')
+  if (!fs.existsSync(dataset)) writePlanFixture(dir)
+  // Another dataset (exported again: other numbers, a few recipes gone)
+  if (opts.recipes) {
+    fs.rmSync(dataset)
+    writeRecipeBook(dir, ITEMS, HANDLERS, opts.recipes)
+  }
   const packdata = openPackData(dir)
   useLocalNames(packdata.items)
   const game = new FakeGame()

@@ -1,11 +1,10 @@
 import { test as base, vi, onTestFinished } from 'vitest'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
-import { RecipeBook } from '../src/packdata/index.ts'
+import { DatabaseSync } from 'node:sqlite'
 import type { PackData } from '../src/packdata/index.ts'
 import { NATIVE_PROJECT_EXAMPLE } from '../src/planner/model.ts'
 import { PlannerEngine } from '../src/planner/engine.ts'
@@ -27,9 +26,7 @@ const test = base.extend('s', () => setup())
 function setup(local: boolean | string = true) {
   const { dir } = tmpDir('production-tools-')
   if (local === true) writeRecipeFixture(dir)
-  const packdata: PackData | undefined = typeof local === 'string'
-    ? { dir: local, recipes: RecipeBook.load(local)!.book }
-    : local ? openPackData(dir, () => {}) : undefined
+  const packdata: PackData | undefined = local ? openPackData(local === true ? dir : local, () => {}) : undefined
   const engine = new PlannerEngine()
   onTestFinished(() => engine.close())
   const directory = path.join(dir, 'production')
@@ -170,14 +167,11 @@ test('timeout, rejection and cancellation are saved as failed analyses; the next
 test('changed local data requires an explicit old-snapshot assumption rather than silently replacing a recipe', async ({ s }) => {
   const project = oneRecipeProject(await s.describes(0))
   const initial = await s.succeeds({ action: 'solve', project })
-  const file = path.join(s.dir, 'recipes.jsonl')
-  const lines = (await readFile(file, 'utf8')).split('\n')
-  const row = JSON.parse(lines[0])
-  row.ticks = 112
-  lines[0] = JSON.stringify(row)
-  await writeFile(file, lines.join('\n'))
-  s.packdata!.recipes!.close()
-  s.packdata!.recipes = RecipeBook.load(s.dir)!.book
+  const db = new DatabaseSync(path.join(s.dir, 'data.sqlite'))
+  db.prepare('UPDATE recipes SET ticks = 112 WHERE id = 0').run()
+  db.close()
+  assert.equal(s.packdata!.recipes!.isSourceCurrent(), false)
+  s.packdata!.recipes = openPackData(s.dir).recipes
   const stale = await s.run({ action: 'solve', project })
   assert.equal(stale.isError, true, stale.content)
   assert.equal(record(stale.data).outcome, 'rejected')
@@ -189,7 +183,7 @@ test('changed local data requires an explicit old-snapshot assumption rather tha
 })
 
 const realPackDir = path.resolve(import.meta.dirname, '../packdata')
-test.skipIf(!existsSync(path.join(realPackDir, 'recipes.jsonl')))('real packdata recipes travel through the registered tool into a native plan and retain mold and water assumptions',
+test.skipIf(!existsSync(path.join(realPackDir, 'data.sqlite')))('real packdata recipes travel through the registered tool into a native plan and retain mold and water assumptions',
   async () => {
     const s = setup(realPackDir)
     const book = s.packdata!.recipes!
@@ -287,9 +281,9 @@ test('oversized, deeply nested and already-cancelled projects are refused before
   const d = s.planner.describe([0]).recipes[0]
   const project = oneRecipeProject(d)
   const book = s.packdata!.recipes!
-  const get = book.get.bind(book)
+  const byKey = book.planningRecipeByKey.bind(book)
   let lookups = 0
-  vi.spyOn(book, 'get').mockImplementation((ref: number) => { lookups++; return get(ref) })
+  vi.spyOn(book, 'planningRecipeByKey').mockImplementation((key: string) => { lookups++; return byKey(key) })
   const oversized = { ...project, notes: 'x'.repeat(9 * 1024 * 1024) }
   const large = await s.run({ action: 'solve', project: oversized })
   assert.equal(large.isError, true, large.content)
@@ -316,10 +310,10 @@ test('oversized, deeply nested and already-cancelled projects are refused before
 test('local preparation spends the same deadline as the real engine, including exhaustion before dispatch', async ({ s }) => {
   const project = oneRecipeProject(s.planner.describe([0]).recipes[0])
   const book = s.packdata!.recipes!
-  const get = book.get.bind(book)
+  const byKey = book.planningRecipeByKey.bind(book)
   const sleeper = new Int32Array(new SharedArrayBuffer(4))
   // Delay only the local data boundary; preparation and the numerical engine remain real.
-  vi.spyOn(book, 'get').mockImplementation((ref: number) => { Atomics.wait(sleeper, 0, 0, 80); return get(ref) })
+  vi.spyOn(book, 'planningRecipeByKey').mockImplementation((key: string) => { Atomics.wait(sleeper, 0, 0, 80); return byKey(key) })
   const calculate = s.engine.calculateDetailed.bind(s.engine)
   const forwarded: number[] = []
   vi.spyOn(s.engine, 'calculateDetailed').mockImplementation((input: unknown, options: PlannerCalculateOptions = {}) => {

@@ -1,4 +1,4 @@
-// A small made-up recipe book (in the format of docs/PACKDATA.md), covering the cases that matter in the real data:
+// A small made-up recipe book (rows for writePackdata), covering the cases that matter in the real data:
 // several ways to make one item with different amounts of material, hand tool recipes, programmed circuits and molds,
 // exact duplicates, recipes the game marks as "for display in NEI" (fake:true, found as usual),
 // a blast furnace's heat, the same thing with two ids (dark steel ingot), tool recipes with one per material,
@@ -6,8 +6,7 @@
 // and a hand recipe without tools beside a machine recipe (mixing dust gives 2 by hand and 3 in a mixer).
 // A recipe's number is its index in RECIPE_LINES.
 
-import fs from 'node:fs'
-import path from 'node:path'
+import { writePackdata } from './fixture-dataset.ts'
 
 export const ITEMS = [
   { id: 'gregtech:gt.metaitem.01', meta: 11305, name: '钢锭', en: 'Steel Ingot', ores: ['ingotSteel'] },
@@ -65,7 +64,7 @@ export const HANDLERS = [
   { key: 'gt.recipe.assembler', name: '组装机', mod: 'GregTech', machines: [], recipes: 1, read: 'gregtech' },
   { key: 'gt.recipe.macerator', name: '研磨机', mod: 'GregTech', machines: [], recipes: 1, read: 'gregtech' },
   { key: 'codechicken.nei.recipe.ShapedRecipeHandler', name: '有序合成', mod: 'Minecraft', grid: true, machines: [{ id: 'minecraft:crafting_table', meta: 0 }], recipes: 15, read: 'all' },
-  { key: 'codechicken.nei.recipe.ShapelessRecipeHandler', name: '无序合成', mod: 'Minecraft', grid: true, machines: [], recipes: 1, read: 'all' },
+  { key: 'minecraft:crafting', name: '无序合成', mod: 'Minecraft', grid: true, machines: [], recipes: 1, read: 'all' },
   { key: 'codechicken.nei.recipe.FurnaceRecipeHandler', name: '烧制', mod: 'Minecraft', machines: [{ id: 'minecraft:furnace', meta: 0 }], recipes: 1, read: 'all' },
   { key: 'gt.recipe.mixer', name: '搅拌机', mod: 'GregTech', machines: [{ id: 'gregtech:gt.blockmachines', meta: 581 }], recipes: 1, read: 'gregtech' },
 ]
@@ -77,7 +76,7 @@ const SHAPED = 'codechicken.nei.recipe.ShapedRecipeHandler'
 const INGOT_STEEL: [string, number][] = [['IC2:itemIngot', 3], ['gregtech:gt.metaitem.01', 11305]]
 const HAMMER: [string, number][] = [['gregtech:gt.metatool.01', 12]]
 
-/** One per line; the index is the recipe's number. */
+/** One per entry; the index is the recipe's number. */
 export const RECIPE_LINES: (Record<string, unknown> | string)[] = [
   // 0, 1: bending machine, two that are exactly the same
   { h: 'gt.recipe.metalbender', in: [gt(11305, 1), circuit(1)], out: [gt(17305, 1)], eut: 24, ticks: 56 },
@@ -108,7 +107,7 @@ export const RECIPE_LINES: (Record<string, unknown> | string)[] = [
     out: [{ id: 'adventurebackpack:backpackComponent', meta: 6, n: 1 }],
   },
   // 10: shapeless, two things, 2 per craft
-  { h: 'codechicken.nei.recipe.ShapelessRecipeHandler', in: [gt(17305, 1), { ore: 'stickWood', n: 1, any: [['minecraft:stick', 0]], more: 0 }], out: [{ id: 'demo:plateOnAStick', meta: 0, n: 2 }] },
+  { h: 'minecraft:crafting', in: [gt(17305, 1), { ore: 'stickWood', n: 1, any: [['minecraft:stick', 0]], more: 0 }], out: [{ id: 'demo:plateOnAStick', meta: 0, n: 2 }] },
   // 11: small backpack
   {
     h: SHAPED,
@@ -129,14 +128,14 @@ export const RECIPE_LINES: (Record<string, unknown> | string)[] = [
   { h: 'codechicken.nei.recipe.FurnaceRecipeHandler', in: [gt(2032, 1)], out: [{ id: 'minecraft:iron_ingot', meta: 0, n: 1 }] },
   // 25: the assembler uses steel plates
   { h: 'gt.recipe.assembler', in: [gt(17305, 8), circuit(1)], out: [{ id: 'gregtech:gt.blockcasings2', meta: 0, n: 1 }], eut: 15, ticks: 50 },
-  // 26: a broken line
-  '{not json',
+  // 26: no recipe; the number stays unused
+  'no recipe',
   // 27: macerator, the byproduct comes with a chance
   { h: 'gt.recipe.macerator', in: [gt(17305, 1)], out: [gt(2305, 1), { id: 'gregtech:gt.metaitem.01', meta: 1305, n: 1, chance: 0.1 }], eut: 2, ticks: 100 },
   // 28, 29: dark steel dust. Mixing three dusts by hand gives 2 (without tools, fits into 2×2); the mixer gives 3
   // from the same materials
   {
-    h: 'codechicken.nei.recipe.ShapelessRecipeHandler',
+    h: 'minecraft:crafting',
     in: [gt(2365, 1), { ore: 'dustCoal', n: 1, any: [['gregtech:gt.metaitem.01', 2535]], more: 0 }, { ore: 'dustObsidian', n: 1, any: [['gregtech:gt.metaitem.01', 2804]], more: 0 }],
     out: [gt(2364, 2)],
   },
@@ -146,13 +145,9 @@ export const RECIPE_LINES: (Record<string, unknown> | string)[] = [
   { h: 'gt.recipe.fakecuttingsaw', in: [{ id: 'minecraft:diamond_block', meta: 0, n: 1 }], out: [gt(17500, 9)], fin: [{ f: 'water', name: '水', mb: 720 }], eut: 30, ticks: 12960, fake: true },
 ]
 
-/** Writes a recipe book into dir (items.jsonl, handlers.json, recipes.jsonl). */
-export function writeRecipeBook(dir: string, items: unknown[], handlers: unknown[], recipes: unknown[]): void {
-  const lines = (rows: unknown[]): string => rows.map((r) => `${typeof r === 'string' ? r : JSON.stringify(r)}\n`).join('')
-  fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, 'items.jsonl'), lines(items))
-  fs.writeFileSync(path.join(dir, 'handlers.json'), JSON.stringify(handlers))
-  fs.writeFileSync(path.join(dir, 'recipes.jsonl'), lines(recipes))
+/** Writes a recipe book into dir's data.sqlite. */
+export function writeRecipeBook(dir: string, items: readonly unknown[], handlers: readonly unknown[], recipes: readonly unknown[]): void {
+  writePackdata(dir, { items, handlers, recipes })
 }
 export const writeRecipeFixture = (dir: string): void => writeRecipeBook(dir, ITEMS, HANDLERS, RECIPE_LINES)
 

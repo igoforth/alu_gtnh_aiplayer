@@ -23,7 +23,7 @@ import { ALL_TOOLS, QuestProgressCache, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { questSettle } from '../src/tools/quest-actions.ts'
 import { FakeGame } from './agent-harness.ts'
-import { buildFixturePackdata, pythonMissing } from './fixture-pack.ts'
+import { writeQuestFixture } from './fixture-quests.ts'
 import { sharedTmpDir, tmpDir } from './helpers.ts'
 import { fails, NOW, ok, toolContext } from './tool-harness.ts'
 
@@ -36,12 +36,12 @@ const CLIENT_ONLY = {
   instead: ['quest.submit', 'quest.check', 'quest.choose', 'quest.claim'],
 }
 
-describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest book in the local packdata)', () => {
+describe('the buttons of the quest book (with the quest book in the local packdata)', () => {
   let packdata: PackData
   const shared = sharedTmpDir('aiplayer-questbook-')
   afterAll(shared.cleanup)
   beforeAll(() => {
-    packdata = loadPackData(buildFixturePackdata(shared.dir).packdata)
+    packdata = loadPackData(writeQuestFixture(shared.dir))
   })
   const settle = { ...questSettle }
   afterAll(() => Object.assign(questSettle, settle))

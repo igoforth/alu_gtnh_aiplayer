@@ -62,7 +62,7 @@ Download the files on another machine and put them where the program looks. They
 
 A server that can reach a mirror of nodejs.org instead can name it: `"nodeMirror": "https://mirror.example/node/dist"` in `aiplayer.json`.
 
-Pack data you placed yourself is never replaced by the program. To use an export of your own instead of the download, see [PACKDATA.en.md](PACKDATA.en.md).
+Pack data you placed yourself is never replaced by the program. To use a dataset of your own instead of the download, see [PACKDATA.en.md](PACKDATA.en.md).
 
 ## Install
 
@@ -279,7 +279,7 @@ Start with `aiplayer brain status` at the console, then the brain's own log, `<s
 | `… is not the official Node … binary` or `the brain in … is not what this jar carries` | Something under `aiplayer/runtime/` was changed. Delete the file or directory the message names (or all of `aiplayer/runtime/node` and `aiplayer/runtime/brain`) and run `aiplayer brain start`; it is installed again |
 | `this build carries no brain` | The jar was built from source without the brain. Use a release jar, or build as described below |
 | `leader.log`: `Cannot download the GTNH … dataset`, or `sha256 mismatch` | github.com cannot be reached, or the file is not the pinned one. The brain runs without pack data meanwhile (names in English, few recipes) and tries again at its next start. Or place the two files by hand, as the message says |
-| `leader.log`: `No dataset is downloaded: … pins none for pack version …` | The server runs a GTNH version this release has no pack data for. Export your own: [PACKDATA.en.md](PACKDATA.en.md) |
+| `leader.log`: `No dataset is downloaded: … pins none for pack version …` | The server runs a GTNH version this release has no pack data for. Build your own with gtnh-almanac: [PACKDATA.en.md](PACKDATA.en.md) |
 | The brain keeps restarting: `… ended by itself after N s (exit code 1) …; starting it again in N s` | The reason is at the end of `aiplayer/logs/leader.log`. The usual one is the next row |
 | `leader.log`: `EADDRINUSE` | The panel's port is taken, by another program or by a second server on the same machine. Set another `panelPort` in `config/aiplayer/aiplayer.json` and restart the server |
 | A squad member is `failed` | Its brain ended five times in a row within a minute each. Read `aiplayer/logs/<id>.log`, then start it again from the Squad page or with `aiplayer brain start <id>` |

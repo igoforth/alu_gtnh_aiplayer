@@ -1,7 +1,6 @@
-// A tiny "in-game guide" in the shape of the real GuideNH guide pack (assets/<book>/guidenh/_<language>/<page>.md,
-// each page starting with a few lines of YAML).
-// The tests pack it into a guide pack, make guide.jsonl with tools/make-packdata.py guide, and have the brain read
-// it: the file agreement between generator and brain is really exercised.
+// A tiny "in-game guide" (rows for writePackdata), with the pages of the real GuideNH guide in miniature: Markdown
+// with GuideNH tags, and what the pack's front matter says of each page (title, parent, position, items, quests,
+// categories, author, date) in the row's fields.
 // A few small pieces of other data are written alongside (item table, a recipe with a fluid, a quest), from which the
 // guide gets the names of items, fluids and quests.
 //
@@ -15,12 +14,9 @@
 //                  └ multiblocks/vacuum_freezer.md (English only, also about 1002)
 //   changelog  index.md (Chinese and English, its only page)
 
-import { spawnSync } from 'node:child_process'
-import fs from 'node:fs'
 import path from 'node:path'
-import { makeZip } from './helpers.ts'
+import { writePackdata } from './fixture-dataset.ts'
 
-const GENERATOR = path.resolve(import.meta.dirname, '../../tools/make-packdata.py')
 const M = 'gregtech:gt.blockmachines'
 const NEI = 'NotEnoughItems:neiFluidDisplay'
 
@@ -49,62 +45,46 @@ export const GUIDE_ITEMS = [
  */
 const TROUBLE = Array.from({ length: 40 }, (_, n) => `- 第 ${n + 1} 条：检查能源仓、维护仓和输入输出总线有没有装反，再数一数防冻机械方块够不够 16 个。`).join('\n')
 
-const page = (head: string, body: string): string => `---\n${head.trim()}\n---\n\n${body.trim()}\n`
+/** The pages, one per language. */
+export const GUIDE_PAGES: Record<string, unknown>[] = [
+  { "book": "changelog", "lang": "en_us", "path": "index.md", "title": "What's New",
+    text: `# What's New
 
-const PAGES: Record<string, string> = {
-  'gregtech/_zh_cn/index.md': page(
-    `navigation:\n  title: GT 新视野\n  icon: ${M}:1000`,
-    `# GT 新视野
+The wait is over, <PlayerName />.` },
+  { "book": "changelog", "lang": "zh_cn", "path": "index.md", "title": "2.9 新内容",
+    text: `# 2.9 新内容
+
+久等了，<PlayerName />。` },
+  { "book": "gregtech", "lang": "en_us", "path": "index.md", "title": "GT New Horizons",
+    text: `# GT New Horizons
+
+Welcome, <PlayerName />.` },
+  { "book": "gregtech", "lang": "en_us", "path": "multiblocks/multiblocks_index.md", "title": "Multiblock Machines", "position": 20, "parent": "index.md",
+    text: `# Multiblock Machines
+
+<Category name="machines" rows="4" />` },
+  { "book": "gregtech", "lang": "en_us", "path": "multiblocks/vacuum_freezer.md", "title": "Vacuum Freezer", "items": [{"id": "gregtech:gt.blockmachines", "meta": 1002}], "categories": ["machines"], "parent": "multiblocks/multiblocks_index.md",
+    text: `# Vacuum Freezer
+
+The <ItemLink id="gregtech:gt.blockmachines:1002" /> cools hot ingots. Hello, <PlayerName />.` },
+  { "book": "gregtech", "lang": "en_us", "path": "power/cable.md", "title": "Wires and Cables", "position": 10, "parent": "index.md",
+    text: `# Wires and Cables
+
+Cables lose power over distance.` },
+  { "book": "gregtech", "lang": "zh_cn", "path": "index.md", "title": "GT 新视野", "icon": {"id": "gregtech:gt.blockmachines", "meta": 1000},
+    text: `# GT 新视野
 
 这本书讲 GregTech 的机器。<PlayerName />，从这里开始：
 
-<SubPages />`,
-  ),
-  'gregtech/_en_us/index.md': page(`navigation:\n  title: GT New Horizons`, `# GT New Horizons\n\nWelcome, <PlayerName />.`),
-
-  'gregtech/_zh_cn/power/cable.md': page(
-    `navigation:\n  title: 导线与线缆\n  parent: index.md\n  position: 10`,
-    `# 导线与线缆
-
-电流越大，线损越大：<Latex formula="P = U \\times I" />。按 <KeyBind id="key.gt.wire" /> 看导线的参数。
-
-## 线损
-
-每一格导线都会损耗电压。`,
-  ),
-  'gregtech/_en_us/power/cable.md': page(`navigation:\n  title: Wires and Cables\n  parent: index.md\n  position: 10`, `# Wires and Cables\n\nCables lose power over distance.`),
-
-  'gregtech/_zh_cn/multiblocks/multiblocks_index.md': page(
-    `navigation:\n  title: 多方块机器\n  parent: index.md\n  position: 20`,
-    `# 多方块机器
-
-## 机器一览
-
-<Category name="machines" rows="4" />`,
-  ),
-  'gregtech/_en_us/multiblocks/multiblocks_index.md': page(`navigation:\n  title: Multiblock Machines\n  parent: index.md\n  position: 20`, `# Multiblock Machines\n\n<Category name="machines" rows="4" />`),
-
-  'gregtech/_zh_cn/multiblocks/hv/vacuum_freezer.md': page(
-    `navigation:
-  title: 真空冷冻机
-  parent: multiblocks/multiblocks_index.md
-  position: 10
-  icon: ${M}:1002
-item_ids:
-  - ${M}:1002
-quest_ids:
-  - ${QUEST_531}
-categories:
-  - machines
-author: Skorched
-date: 2026-05-27`,
-    `# 真空冷冻机
+<SubPages />` },
+  { "book": "gregtech", "lang": "zh_cn", "path": "multiblocks/hv/vacuum_freezer.md", "title": "真空冷冻机", "position": 10, "icon": {"id": "gregtech:gt.blockmachines", "meta": 1002}, "items": [{"id": "gregtech:gt.blockmachines", "meta": 1002}], "quests": ["AAAAAAAAAAAAAAAAAAAFMQ=="], "categories": ["machines"], "author": "Skorched", "date": "2026-05-27", "parent": "multiblocks/multiblocks_index.md",
+    text: `# 真空冷冻机
 
 <GameScene interactive={true} wrap="square" align="right" width ="320" height="280">
-  <ImportStructureLib controller="${M}:1002" tier={2} />
+  <ImportStructureLib controller="gregtech:gt.blockmachines:1002" tier={2} />
 </GameScene>
 
-<ItemImage id="${M}:1002" /><ItemLink id="${M}:1002" showIcon="left" />（俗称“冰箱”）把[工业高炉](../lv/electric_blast_furnace.md)出的热锭冷却成普通锭，冷却液用<ItemLink id="${NEI}:7" />，也有人用<ItemLink id="gregtech:gt.metaitem.99:5" />。电怎么接见[导线](/power/cable.md#线损)，官网在[这里](https://example.org/vf.md)。任务：<QuestLink id="${QUEST_531}" />。
+<ItemImage id="gregtech:gt.blockmachines:1002" /><ItemLink id="gregtech:gt.blockmachines:1002" showIcon="left" />（俗称“冰箱”）把[工业高炉](../lv/electric_blast_furnace.md)出的热锭冷却成普通锭，冷却液用<ItemLink id="NotEnoughItems:neiFluidDisplay:7" />，也有人用<ItemLink id="gregtech:gt.metaitem.99:5" />。电怎么接见[导线](/power/cable.md#线损)，官网在[这里](https://example.org/vf.md)。任务：<QuestLink id="AAAAAAAAAAAAAAAAAAAFMQ==" />。
 
 | 部件 | 数量 |
 | --- | --- |
@@ -113,7 +93,7 @@ date: 2026-05-27`,
 
 ## 合成
 
-<RecipesFor id="${M}:1002" />
+<RecipesFor id="gregtech:gt.blockmachines:1002" />
 
 <RecipeFor id="gregtech:gt.blockcasings2:1" handlerId="gt.recipe.assembler" input="gregtech:gt.metaitem.01:17305" />
 
@@ -123,12 +103,9 @@ date: 2026-05-27`,
 
 ## 故障排查
 
-${TROUBLE}`,
-  ),
-
-  'gregtech/_zh_cn/multiblocks/lv/electric_blast_furnace.md': page(
-    `navigation:\n  title: 工业高炉\n  parent: multiblocks/multiblocks_index.md\n  position: 5\nitem_ids:\n  - ${M}:1000\n  - gregtech:gt.blockcasings5:0\ncategories:\n  - machines`,
-    `# 工业高炉
+${TROUBLE}` },
+  { "book": "gregtech", "lang": "zh_cn", "path": "multiblocks/lv/electric_blast_furnace.md", "title": "工业高炉", "position": 5, "items": [{"id": "gregtech:gt.blockmachines", "meta": 1000}, {"id": "gregtech:gt.blockcasings5", "meta": 0}], "categories": ["machines"], "parent": "multiblocks/multiblocks_index.md",
+    text: `# 工业高炉
 
 <GameScene zoom="2">
   <ImportStructure src="../../assets/ebf_built.snbt" />
@@ -167,47 +144,35 @@ ${TROUBLE}`,
   <ImageAnnotation>右上角是炉温</ImageAnnotation>
 </FloatingImage>
 
-<RecipesUsage id="gregtech:gt.blockcasings5:0" />`,
-  ),
+<RecipesUsage id="gregtech:gt.blockcasings5:0" />` },
+  { "book": "gregtech", "lang": "zh_cn", "path": "multiblocks/multiblocks_index.md", "title": "多方块机器", "position": 20, "parent": "index.md",
+    text: `# 多方块机器
 
-  'gregtech/_en_us/multiblocks/vacuum_freezer.md': page(
-    `navigation:\n  title: Vacuum Freezer\n  parent: multiblocks/multiblocks_index.md\nitem_ids:\n  - ${M}:1002\ncategories:\n  - machines`,
-    `# Vacuum Freezer\n\nThe <ItemLink id="${M}:1002" /> cools hot ingots. Hello, <PlayerName />.`,
-  ),
+## 机器一览
 
-  'changelog/_zh_cn/index.md': page(`navigation:\n  title: 2.9 新内容`, `# 2.9 新内容\n\n久等了，<PlayerName />。`),
-  'changelog/_en_us/index.md': page(`navigation:\n  title: What's New`, `# What's New\n\nThe wait is over, <PlayerName />.`),
-}
+<Category name="machines" rows="4" />` },
+  { "book": "gregtech", "lang": "zh_cn", "path": "power/cable.md", "title": "导线与线缆", "position": 10, "parent": "index.md",
+    text: `# 导线与线缆
 
-/**
- * Whether this machine has python3 (the generator is written in Python; without it the tests that need it are
- * skipped).
- */
-export function pythonMissing(): string | false {
-  const probe = spawnSync('python3', ['--version'], { encoding: 'utf8' })
-  return probe.error || probe.status !== 0 ? 'python3 is not available, so tools/make-packdata.py cannot run' : false
-}
+电流越大，线损越大：<Latex formula="P = U \\times I" />。按 <KeyBind id="key.gt.wire" /> 看导线的参数。
+
+## 线损
+
+每一格导线都会损耗电压。` },
+]
 
 /**
- * Makes local packdata with a guide in dir: packs the pages above into a guide pack and makes guide.jsonl with
- * tools/make-packdata.py guide;
- * then writes an item table, a recipe that uses liquid oxygen (the fluid table comes from the recipe book) and a
- * quest. With opts.guide false no guide is made (for looking at "this data isn't there").
+ * Writes packdata with a guide into dir/packdata and returns that directory: the pages above, an item table, a recipe
+ * that uses liquid oxygen and a quest, from which the guide gets the names of items, fluids and quests. With
+ * opts.guide false no guide is written (for looking at "this data isn't there").
  */
 export function buildGuidePackdata(dir: string, opts: { guide?: boolean } = {}): string {
-  const packdata = path.join(dir, 'packdata')
-  fs.mkdirSync(packdata, { recursive: true })
-  if (opts.guide !== false) {
-    const zip = path.join(dir, 'FixtureGuide.zip')
-    fs.writeFileSync(zip, makeZip([{ name: 'pack.mcmeta', data: '{"pack":{"pack_format":1,"description":"fixture guide"}}' }, ...Object.entries(PAGES).map(([name, data]) => ({ name: `assets/${name.replace('/', '/guidenh/')}`, data }))]))
-    const run = spawnSync('python3', [GENERATOR, 'guide', '--pack', zip, '--out', packdata], { encoding: 'utf8' })
-    if (run.error) throw run.error
-    if (run.status !== 0) throw new Error(`make-packdata.py guide failed (${run.status}): ${run.stderr || run.stdout}`)
-  }
-  fs.writeFileSync(path.join(packdata, 'items.jsonl'), GUIDE_ITEMS.map((i) => JSON.stringify(i)).join('\n'))
-  fs.writeFileSync(path.join(packdata, 'handlers.json'), JSON.stringify([{ key: 'gt.recipe.vacuumfreezer', name: '急冻', mod: 'GregTech', machines: [VF], read: 'gregtech' }]))
-  fs.writeFileSync(path.join(packdata, 'recipes.jsonl'), JSON.stringify({ h: 'gt.recipe.vacuumfreezer', in: [{ id: 'gregtech:gt.metaitem.01', meta: 17305, n: 1 }], out: [{ id: 'gregtech:gt.metaitem.01', meta: 17305, n: 1 }], fin: [{ f: 'liquidoxygen', name: '液氧', mb: 1000 }], eut: 480, ticks: 100 }))
-  fs.writeFileSync(path.join(packdata, 'quests.jsonl'), JSON.stringify({ id: '531', name: '冰箱造好了', desc: '', lines: ['hv'], pre: [], tasks: [], rewards: [] }))
-  fs.writeFileSync(path.join(packdata, 'questlines.json'), JSON.stringify({ lines: [{ id: 'hv', name: 'HV', desc: '', quests: ['531'] }] }))
-  return packdata
+  return writePackdata(path.join(dir, 'packdata'), {
+    ...(opts.guide !== false ? { guide: GUIDE_PAGES } : {}),
+    items: GUIDE_ITEMS,
+    handlers: [{ key: 'gt.recipe.vacuumfreezer', name: '急冻', mod: 'GregTech', machines: [VF], read: 'gregtech' }],
+    recipes: [{ h: 'gt.recipe.vacuumfreezer', in: [{ id: 'gregtech:gt.metaitem.01', meta: 17305, n: 1 }], out: [{ id: 'gregtech:gt.metaitem.01', meta: 17305, n: 1 }], fin: [{ f: 'liquidoxygen', name: '液氧', mb: 1000 }], eut: 480, ticks: 100 }],
+    quests: [{ id: '531', name: '冰箱造好了', desc: '', lines: ['hv'], pre: [], tasks: [], rewards: [] }],
+    questLines: [{ id: 'hv', name: 'HV', desc: '', quests: ['531'] }],
+  })
 }

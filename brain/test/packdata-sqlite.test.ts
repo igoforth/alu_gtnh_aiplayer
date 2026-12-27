@@ -18,131 +18,8 @@ import { VENDING_HANDLER } from '../src/packdata/recipes.ts'
 import { describeRecipes, portHandle, prepareProject } from '../src/planner/adapter.ts'
 import type { DescribedRecipe, FactoryProject } from '../src/planner/model.ts'
 import { craftGrid, namer, processPlan, recipeData, recipeLine } from '../src/tools/recipe-book.ts'
+import { DATA_DDL, IMAGES_DDL, insert } from './fixture-dataset.ts'
 import { has, tmpDir } from './helpers.ts'
-
-const DATA_DDL = `
-PRAGMA application_id = ${ALMANAC_APP_ID};
-PRAGMA user_version = 1;
-CREATE TABLE dataset (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT, WITHOUT ROWID;
-CREATE TABLE collectors (
-  side TEXT NOT NULL, collector TEXT NOT NULL, status TEXT NOT NULL,
-  rows INTEGER NOT NULL, ms INTEGER NOT NULL, notes TEXT NOT NULL DEFAULT '[]',
-  PRIMARY KEY (side, collector)
-) STRICT, WITHOUT ROWID;
-CREATE TABLE subjects (
-  id INTEGER PRIMARY KEY,
-  kind TEXT NOT NULL CHECK (kind IN ('item', 'stack', 'fluid', 'ore', 'choice', 'category')),
-  key TEXT NOT NULL,
-  UNIQUE (kind, key)
-) STRICT;
-CREATE TABLE items (
-  subject INTEGER PRIMARY KEY REFERENCES subjects (id),
-  registry TEXT NOT NULL, meta INTEGER NOT NULL, mod_id TEXT,
-  in_nei INTEGER NOT NULL, nei_index INTEGER, max_stack INTEGER, block INTEGER, unlocalized TEXT
-) STRICT;
-CREATE TABLE stacks (
-  subject INTEGER PRIMARY KEY REFERENCES subjects (id),
-  item INTEGER NOT NULL REFERENCES subjects (id),
-  nbt TEXT NOT NULL CHECK (json_valid(nbt))
-) STRICT;
-CREATE TABLE fluids (
-  subject INTEGER PRIMARY KEY REFERENCES subjects (id),
-  mod_id TEXT, temperature INTEGER, density INTEGER, viscosity INTEGER,
-  luminosity INTEGER, gaseous INTEGER NOT NULL, color INTEGER, unlocalized TEXT
-) STRICT;
-CREATE TABLE ore_members (
-  ore INTEGER NOT NULL REFERENCES subjects (id),
-  registry TEXT NOT NULL, meta INTEGER NOT NULL,
-  PRIMARY KEY (ore, registry, meta)
-) STRICT, WITHOUT ROWID;
-CREATE TABLE choice_members (
-  choice INTEGER NOT NULL REFERENCES subjects (id),
-  ordinal INTEGER NOT NULL, member INTEGER NOT NULL REFERENCES subjects (id), amount INTEGER,
-  PRIMARY KEY (choice, ordinal)
-) STRICT, WITHOUT ROWID;
-CREATE TABLE names (
-  subject INTEGER NOT NULL REFERENCES subjects (id),
-  lang TEXT NOT NULL, name TEXT NOT NULL, source TEXT NOT NULL,
-  PRIMARY KEY (subject, lang)
-) STRICT, WITHOUT ROWID;
-CREATE TABLE categories (
-  subject INTEGER PRIMARY KEY REFERENCES subjects (id),
-  native TEXT NOT NULL, source TEXT NOT NULL, family TEXT NOT NULL,
-  mod_id TEXT, handler_class TEXT, grid INTEGER NOT NULL DEFAULT 0,
-  read_mode TEXT NOT NULL, truncated INTEGER NOT NULL DEFAULT 0, recipes INTEGER NOT NULL
-) STRICT;
-CREATE TABLE category_machines (
-  category INTEGER NOT NULL REFERENCES categories (subject),
-  machine INTEGER NOT NULL REFERENCES subjects (id),
-  ordinal INTEGER NOT NULL, multiblock INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (category, machine)
-) STRICT, WITHOUT ROWID;
-CREATE TABLE recipes (
-  id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE,
-  category INTEGER NOT NULL REFERENCES categories (subject),
-  natural TEXT, eut INTEGER, ticks INTEGER, special INTEGER,
-  width INTEGER, height INTEGER, copies INTEGER NOT NULL DEFAULT 1,
-  display_only INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0,
-  extra TEXT CHECK (extra IS NULL OR json_valid(extra))
-) STRICT;
-CREATE TABLE slots (
-  recipe INTEGER NOT NULL REFERENCES recipes (id),
-  side TEXT NOT NULL, slot INTEGER NOT NULL,
-  subject INTEGER NOT NULL REFERENCES subjects (id),
-  amount INTEGER NOT NULL, consumed INTEGER NOT NULL DEFAULT 1,
-  chance INTEGER, nbt TEXT CHECK (nbt IS NULL OR json_valid(nbt)),
-  PRIMARY KEY (recipe, side, slot)
-) STRICT, WITHOUT ROWID;
-CREATE INDEX slots_by_subject ON slots (subject, side);
-CREATE VIRTUAL TABLE search USING fts5 (name, kind UNINDEXED, key UNINDEXED, lang UNINDEXED, tokenize = 'trigram');
-CREATE TABLE blocks (
-  subject INTEGER PRIMARY KEY REFERENCES subjects (id),
-  color INTEGER NOT NULL, color_top INTEGER, light INTEGER NOT NULL, falls INTEGER NOT NULL,
-  texture TEXT NOT NULL, texture_top TEXT
-) STRICT;
-CREATE TABLE structures (
-  controller INTEGER NOT NULL REFERENCES subjects (id),
-  tiers TEXT NOT NULL, max_tier INTEGER NOT NULL, size TEXT NOT NULL,
-  origin TEXT NOT NULL, facing TEXT NOT NULL, palette TEXT NOT NULL, runs TEXT NOT NULL,
-  PRIMARY KEY (controller, tiers)
-) STRICT, WITHOUT ROWID;
-CREATE TABLE carving_groups (grp TEXT PRIMARY KEY, ore TEXT) STRICT, WITHOUT ROWID;
-CREATE TABLE carving_members (grp TEXT NOT NULL, subject INTEGER NOT NULL, PRIMARY KEY (grp, subject)) STRICT, WITHOUT ROWID;
-CREATE TABLE tooltips (
-  subject INTEGER NOT NULL, lang TEXT NOT NULL, mode TEXT NOT NULL, lines TEXT NOT NULL,
-  PRIMARY KEY (subject, lang, mode)
-) STRICT, WITHOUT ROWID;
-CREATE TABLE quest_lines (line TEXT PRIMARY KEY, ordinal INTEGER NOT NULL UNIQUE, visibility TEXT, icon INTEGER) STRICT, WITHOUT ROWID;
-CREATE TABLE quest_line_text (line TEXT NOT NULL, lang TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY (line, lang)) STRICT, WITHOUT ROWID;
-CREATE TABLE quests (quest TEXT PRIMARY KEY, main INTEGER NOT NULL, visibility TEXT, logic TEXT NOT NULL, task_logic TEXT NOT NULL, repeat INTEGER, auto_claim INTEGER NOT NULL, icon INTEGER) STRICT, WITHOUT ROWID;
-CREATE TABLE quest_text (quest TEXT NOT NULL, lang TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY (quest, lang)) STRICT, WITHOUT ROWID;
-CREATE TABLE quest_line_members (line TEXT NOT NULL, quest TEXT NOT NULL, ordinal INTEGER NOT NULL, x INTEGER NOT NULL, y INTEGER NOT NULL, PRIMARY KEY (line, quest)) STRICT, WITHOUT ROWID;
-CREATE TABLE quest_prerequisites (quest TEXT NOT NULL, ordinal INTEGER NOT NULL, prerequisite TEXT NOT NULL, PRIMARY KEY (quest, ordinal)) STRICT, WITHOUT ROWID;
-CREATE TABLE quest_tasks (quest TEXT NOT NULL, task INTEGER NOT NULL, type TEXT NOT NULL, consume INTEGER, any_one INTEGER NOT NULL DEFAULT 0, ignore_nbt INTEGER NOT NULL DEFAULT 0, allow TEXT, target TEXT, count INTEGER, range INTEGER, location TEXT, PRIMARY KEY (quest, task)) STRICT, WITHOUT ROWID;
-CREATE TABLE quest_task_items (quest TEXT NOT NULL, task INTEGER NOT NULL, slot INTEGER NOT NULL, subject INTEGER NOT NULL, amount INTEGER NOT NULL, ore TEXT, nbt TEXT, PRIMARY KEY (quest, task, slot)) STRICT, WITHOUT ROWID;
-CREATE TABLE quest_rewards (quest TEXT NOT NULL, reward INTEGER NOT NULL, type TEXT NOT NULL, completes TEXT, amount INTEGER, levels INTEGER, PRIMARY KEY (quest, reward)) STRICT, WITHOUT ROWID;
-CREATE TABLE quest_reward_items (quest TEXT NOT NULL, reward INTEGER NOT NULL, slot INTEGER NOT NULL, subject INTEGER NOT NULL, amount INTEGER NOT NULL, ore TEXT, nbt TEXT, PRIMARY KEY (quest, reward, slot)) STRICT, WITHOUT ROWID;
-CREATE TABLE guide_pages (
-  book TEXT NOT NULL, path TEXT NOT NULL, lang TEXT NOT NULL, title TEXT, parent TEXT, position INTEGER,
-  icon TEXT, items TEXT NOT NULL, quests TEXT NOT NULL, categories TEXT NOT NULL, author TEXT, date TEXT,
-  markdown TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY (book, path, lang)
-) STRICT, WITHOUT ROWID;
-`
-
-const IMAGES_DDL = `
-PRAGMA application_id = ${ALMANAC_APP_ID};
-PRAGMA user_version = 1;
-CREATE TABLE dataset (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT, WITHOUT ROWID;
-CREATE TABLE images (sha256 TEXT PRIMARY KEY, png BLOB NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL) STRICT, WITHOUT ROWID;
-CREATE TABLE icons (kind TEXT NOT NULL, key TEXT NOT NULL, image TEXT NOT NULL REFERENCES images (sha256), PRIMARY KEY (kind, key)) STRICT, WITHOUT ROWID;
-CREATE TABLE icon_gaps (kind TEXT NOT NULL, key TEXT NOT NULL, reason TEXT NOT NULL, PRIMARY KEY (kind, key)) STRICT, WITHOUT ROWID;
-CREATE TABLE block_textures (texture TEXT PRIMARY KEY, image TEXT NOT NULL REFERENCES images (sha256), frames INTEGER NOT NULL DEFAULT 1) STRICT, WITHOUT ROWID;
-`
-
-/** One row, also for a table with some of its columns named. Returns its rowid. */
-function insert(db: DatabaseSync, table: string, ...row: (string | number | Buffer | null)[]): number {
-  return Number(db.prepare(`INSERT INTO ${table} VALUES (${row.map(() => '?').join(', ')})`).run(...row).lastInsertRowid)
-}
 
 /** Changes a database file in one transaction. */
 function change(file: string, act: (db: DatabaseSync) => void): void {
@@ -187,6 +64,7 @@ function sha256(buf: Buffer): string {
 function buildSyntheticDb(dir: string, opts: Synthetic = {}): void {
   const db = new DatabaseSync(path.join(dir, 'data.sqlite'))
   db.exec(DATA_DDL)
+  db.exec("CREATE VIRTUAL TABLE search USING fts5 (name, kind UNINDEXED, key UNINDEXED, lang UNINDEXED, tokenize = 'trigram');")
   db.exec('BEGIN')
   if (opts.withCjkFts) {
     db.exec("CREATE VIRTUAL TABLE search_cjk USING fts5 (grams, kind UNINDEXED, key UNINDEXED, lang UNINDEXED, tokenize = 'unicode61');")
@@ -471,7 +349,6 @@ describe('SQLite PackData loader', () => {
 
     const logs: string[] = []
     const data = load(tmp.dir, (m) => logs.push(m))
-    assert.equal(data.source, 'sqlite')
     assert.equal(data.datasetInfo?.release, '2.9.3')
     assert.match(logs.join('\n'), /release 2\.9\.3/)
     assert.match(logs.join('\n'), /client\/tooltips=partial/)
@@ -520,7 +397,7 @@ describe('SQLite PackData loader', () => {
 
     // Recipes: choice, non-consumed, chance, slot NBT, display_only, hidden, vending, ore
     const recipes = data.recipes!
-    has(recipes, { isSqlite: true, size: 10, fake: 1 })
+    has(recipes, { size: 10, fake: 1 })
     assert.equal(recipes.isSourceCurrent(), true)
     assert.equal(recipes.refOfKey('key-macerator-001'), 1)
 
@@ -589,7 +466,7 @@ describe('SQLite PackData loader', () => {
     assert.ok(data.textures.tiles.has('minecraft:stone'))
     assert.ok(data.textures.tiles.has('stone'))
     assert.ok(data.textures.tiles.has('minecraft:cobblestone'))
-    const atlasPng = data.textures.readPng!()
+    const atlasPng = data.textures.readPng()
     assert.equal(atlasPng.readUInt32BE(0), 0x89504e47)
     // Verify frame 0 of cobblestone (red) was extracted into the atlas
     const cobbleIdx = data.textures.tiles.get('minecraft:cobblestone')!
@@ -606,7 +483,7 @@ describe('SQLite PackData loader', () => {
     assert.equal(itemIconsStillValid(data.icons), true)
     assert.equal(data.icons.indexOf('minecraft:stone', 37), data.icons.indexOf('minecraft:stone', 0))
     assert.equal(data.icons.indexOf('mod:tool', 5), data.icons.indexOf('mod:tool', 32767))
-    const sheet0 = data.icons.readSheet!(0)
+    const sheet0 = data.icons.readSheet(0)
     assert.ok(sheet0 && sheet0.readUInt32BE(0) === 0x89504e47)
 
     // Standalone loadItemIcons(dir) also supports images.sqlite
@@ -904,8 +781,8 @@ describe('SQLite PackData loader', () => {
     // An item with a name of its own keeps it, whatever its stacks are called
     assert.equal(data.items?.get('bartworks:BioLabParts', 0)?.name, 'Culture')
     const icons = data.icons!
-    assert.equal(icons.indexOfFluid!('water'), icons.count - 1)
-    assert.equal(icons.indexOfFluid!('lava'), undefined)
+    assert.equal(icons.indexOfFluid('water'), icons.count - 1)
+    assert.equal(icons.indexOfFluid('lava'), undefined)
     assert.equal(icons.indexOf('water', 0), undefined)
   })
 

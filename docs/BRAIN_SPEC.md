@@ -491,16 +491,16 @@ interface ProviderConfig {
 ```
 
 - `name` 是本地物品表的中文名，查不到是身体给的英文名，再没有是 id；`en` 是身体给的名字（和 `name` 不同时才有）。只靠附加数据区分的物品（匠魂、GregTech 的工具）名字以身体给的为准。
-- `look` 是这样东西的图标怎么画，按这个顺序找：`{ "icon": n }` 物品图标图集里的第 n 个（见 `docs/PACKDATA.md` 的“物品图标”）；`{ "tex": n, "tint"? }` 它是方块，方块贴图图集里的第 n 格；`{ "color": [r,g,b], "known": true }` 颜色表里的方块；`{ "color", "known": false }` 都不是，颜色由 id 算出来，只为了区分（面板画成色块加名字的头一个字）。
+- `look` 是这样东西的图标怎么画，按这个顺序找：`{ "icon": n }` 物品图标图集里的第 n 个（见 `docs/PACKDATA.md` 的“图片”）；`{ "tex": n, "tint"? }` 它是方块，方块贴图图集里的第 n 格；`{ "color": [r,g,b], "known": true }` 颜色表里的方块；`{ "color", "known": false }` 都不是，颜色由 id 算出来，只为了区分（面板画成色块加名字的头一个字）。
 - `screen.controls` 是界面上格子以外的东西（`docs/PROTOCOL.md` 的“界面上的控件”，只有 ModularUI 2 的界面有，别的是空数组）。`kind`：`switch`（`value` 是开没开）、`panel`（能再打开的一块面板、页签，`open` 是它现在开没开）、`fluid`（流体格，`fluid` 里是什么、多少 mB、能装多少、能不能倒进取出；空的没有 `id`）、`choice`（`value` 是选的哪个，`options` 是能选的）、`number` / `text` / `value`（`value` 是它现在的内容）、`button`、`other`。`name` 是 `key` 冒号前面那一段；`readOnly` 是只显示、玩家改不了的。最多给 80 个，再多时带 `controlsTotal`。面板只照着画，不操作。
 - 没连上游戏、它不在线时也是 200：`{ "connected", "online": false, "reason"? }`。有任务在跑时身体不让看界面，`screen` 是 `null`。
-- 物品图标图集的图：`GET /api/icons/sheet?n=<第几张>`（地址里带着版本，可以让浏览器一直留着）。大脑头一次用到时读 `icons/icons.json` 并核对 `count` 和 `itemsSha1`（对不上就当没有图标）；运行期间说明文件被换过（重新导出了）也当没有，直到重启——行号对不上了，宁可没图也不能错位。
+- 物品图标图集的图：`GET /api/icons/sheet?n=<第几张>`（地址里带着版本，可以让浏览器一直留着）。图是大脑头一次被要到时从 `images.sqlite` 拼出来的；运行期间这个文件被换过就当没有图标，直到重启——编号和图对不上了，宁可没图也不能错位。
 
 **7. 脚下的俯视图** `GET /api/minimap?radius=<4–31，默认 24>` → `{ available, x1, z1, width, depth, palette: [{ id, name, color, known, liquid? }], tops, heights, unloaded, self: { x, y, z, yaw }, players: [{ name, x, z, isBot }] }`。`tops` / `heights` 一行行排（下标 = z * width + x）：那一列地表是调色板里的第几种、多高（没有是 -1）。看不到时 `{ available: false, reason }`。
 
 **8. 物品的中文名** `GET /api/items/names?q=<逗号隔开的 id/meta，最多 200 个>` → `{ names: { "minecraft:dirt/0": "泥土" } }`，只回查得到的。
 
-**8b. 物品的提示文字** `GET /api/items/tooltips?q=<逗号隔开的 id/meta，最多 200 个；meta 不写当 0>` → `{ available, tooltips: { "gregtech:gt.blockmachines/31080": { tip: ["机器类型: 离心机", …], shift?: […], ctrl?: […] } } }`，只回有提示的那些；没有这份资料（`packdata` 的 `tooltips.jsonl`）时是 `{ available: false, tooltips: {} }`。面板在“现在”页点一个格子时问。`tip` 是玩家把鼠标放到物品上、什么键都不按时名字下面的那几行；`shift`、`ctrl` 是按住那个键时**换成**的另一版，不是接在后面，没有另一版的没有这个键。行是原样的（行首的空格是缩进，`""` 是一段空白，`"---"` 是一条横线），已经去掉了只是界面提示的那几行（“长按 [G] 打开指南”等，见 `docs/PACKDATA.md` 的“物品的提示文字 · 大脑怎么用”）。这些字是一个新号对着一个刚拿出来的样品看到的：电量、存量、绑定这类行说的是样品，不是玩家手里那一个。
+**8b. 物品的提示文字** `GET /api/items/tooltips?q=<逗号隔开的 id/meta，最多 200 个；meta 不写当 0>` → `{ available, tooltips: { "gregtech:gt.blockmachines/31080": { tip: ["机器类型: 离心机", …], shift?: […], ctrl?: […] } } }`，只回有提示的那些；没有这份资料（数据集的 `tooltips` 表）时是 `{ available: false, tooltips: {} }`。面板在“现在”页点一个格子时问。`tip` 是玩家把鼠标放到物品上、什么键都不按时名字下面的那几行；`shift`、`ctrl` 是按住那个键时**换成**的另一版，不是接在后面，没有另一版的没有这个键。行是原样的（行首的空格是缩进，`""` 是一段空白，`"---"` 是一条横线），已经去掉了只是界面提示的那几行（“长按 [G] 打开指南”等，见 `brain/src/packdata/tooltips.ts`）。这些字是一个新号对着一个刚拿出来的样品看到的：电量、存量、绑定这类行说的是样品，不是玩家手里那一个。
 
 **8c. 基地的做法**（小队对载入的这个世界里的基地的记录：怎么做东西，主人教的、它自己定过的，2026-12-23 起还有地点和布局；`store/methods.ts`，存在小队文件夹的 `methods.json`，有世界 id 时在其中这个世界的文件夹里，见“世界”一节；实现在 `panel/data-api.ts`）。和模型用的 `set_base_method` 是同一套查对。
 
@@ -523,7 +523,7 @@ interface ProviderConfig {
 - `GET /api/helpers/view?id=h3` → 摘要加上 `transcript: [{ n, at, ms?, inputTokens?, outputTokens?, cacheReadTokens?, text?, calls: [{ name, input, result?, isError?, ms?, pictures? }], error?, final? }]`：每一步（一次模型调用）写的字和调的工具（参数 JSON 留 2,000 字符、结果留 8,000 字符，长的截掉并写明）；`final: true` 是到了上限以后不能调工具的那一步。在想的给的是到现在为止的。`id` 写错 400，没有这个（结束了的只留最近 60 个）404。
 - `POST /api/helpers/stop { id }` → `{ stopped }`：停掉一个在想的；它到现在想到的照样交回派它的那条线，写明是主人在面板上停的。不在想的是 `false`。
 
-**9. 游戏内指南**（只读；整合包带的那本、玩家按 G 看到的，`packdata` 的 `guide.jsonl`，实现在 `panel/data-api.ts`；页面在“知识 → 指南”）。一页写成 `book:path`。给出来的正文是**读成字以后的**，和模型用 `read_guide` 读到的是同一份（物品是“中文名 [id/meta]”，配方框、立体图、图片各是一句“游戏里这里显示的是什么”，页间链接是 `book:path`；规则见 `docs/PACKDATA.md` 的“游戏内指南 · 大脑怎么用”）。同一路径两种语言都有的算一页、给中文的。
+**9. 游戏内指南**（只读；整合包带的那本、玩家按 G 看到的，数据集的 `guide_pages` 表，实现在 `panel/data-api.ts`；页面在“知识 → 指南”）。一页写成 `book:path`。给出来的正文是**读成字以后的**，和模型用 `read_guide` 读到的是同一份（物品是“中文名 [id/meta]”，配方框、立体图、图片各是一句“游戏里这里显示的是什么”，页间链接是 `book:path`；规则见 `brain/src/packdata/guide.ts`）。同一路径两种语言都有的算一页、给中文的。
 
 - `GET /api/guide` → `{ available, pages, books: [{ book, title, pages, englishOnly }] }`；没有这份资料时是 `{ available: false, books: [] }`。带 `book=<书>` 时多两项：`book`，和 `list`——这本书的全部页，按目录的顺序（上一级在前，同级里有中文的在前、再按书里的次序），每项 `{ path, book, title, lang, english?, parent? }`：`lang` 是给出来的这一版的语言（`zh_cn` / `en_us`），`english: true` 表示同一路径另有英文版，`parent` 是上一级的 `path`（顶上的页没有）。前端拿 `parent` 搭成树。没有这本书是 404。
 - `GET /api/guide/search?q=<词，空格隔开，都要有>&book=<可选>&limit=<默认 30，最多 100>` → `{ q, book?, matched, hits: [{ path, book, title, lang, english?, parent?, score, snippet? }] }`。在标题、读成字的正文、这一页讲的物品的名字（中英文）里找；`score` 3 是标题里就有、2 是讲的物品对上了、1 只在正文里；`snippet` 是正文里对上的那一处前后的一小段。

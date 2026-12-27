@@ -10,16 +10,19 @@
 // material-tree.test.ts; the steps for chisel and fluids are in the chisel and fluids-covers suites.
 
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, it as base } from 'vitest'
 import { MethodStore } from '../src/store/methods.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { LINE_TOOLS, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
 import { FakeGame } from './agent-harness.ts'
-import { BENDER, MACERATOR, MIXER, P, R, RECIPES, chest, furnace, inside, installBase, stack, writePlanFixture } from './fixture-plan.ts'
+import { BENDER, HANDLERS, ITEMS, MACERATOR, MIXER, P, R, RECIPES, chest, furnace, inside, installBase, stack, writePlanFixture } from './fixture-plan.ts'
 import type { Box } from './fixture-plan.ts'
+import { writeRecipeBook } from './fixture-recipes.ts'
 import { openPackData, tmpDir } from './helpers.ts'
-import { toolContext, writePackdata } from './tool-harness.ts'
+import { toolContext } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -67,10 +70,11 @@ function setup(init: Parameters<typeof installBase>[1] = {}) {
     await run('set_base_method', { order: ['工业高炉', '搅拌机'], by: 'owner' })
     await run('set_base_method', { machine: { x: BENDER.x, y: BENDER.y, z: BENDER.z }, does: 'only presses plates', feed: { x: 16, y: 65, z: -8 }, collect: { x: 17, y: 64, z: -8 }, keep: 'leave the circuit alone', by: 'owner' })
   }
-  /** Changes to a recipe book that was exported again. */
+  /** Changes to a dataset that was exported again: the same items and pages, with these recipes. */
   const reexport = (recipes: Record<string, unknown>[]) => {
-    writePackdata(tmp.dir, { recipes })
     packdata.recipes?.close()
+    fs.rmSync(path.join(tmp.dir, 'data.sqlite'))
+    writeRecipeBook(tmp.dir, ITEMS, HANDLERS, recipes)
     packdata = openPackData(tmp.dir)
   }
   return { game, world, run, total, teach, reexport, limit: (chars: number) => (cap = chars) }
@@ -322,7 +326,7 @@ describe("total_materials: expanding the whole tree by the base methods", () => 
 
   it('"Which way when two use the same ingredients": dark steel dust by hand and in the mixer use the same ingredients (one each of three dusts, giving 3), so with "shapeless crafting over the mixer, only when the hand recipe needs no tools" recorded it goes by hand and says that this entry decided it; when the hand recipe needs a tool or the ingredients differ the entry has no effect, and the general order comes next', async ({ s }) => {
     const dusts = [{ ...P.magneticDust, n: 1 }, { ore: 'dustCoal', n: 1, any: [[P.coalDust.id, P.coalDust.meta]], more: 0 }, { ore: 'dustObsidian', n: 1, any: [[P.obsidianDust.id, P.obsidianDust.meta]], more: 0 }]
-    const SHAPELESS = 'codechicken.nei.recipe.ShapelessRecipeHandler'
+    const SHAPELESS = HANDLERS.find((h) => h.name === '无序合成')!.key
     const SHAPED = 'codechicken.nei.recipe.ShapedRecipeHandler'
     const hammer = { ore: 'craftingToolHardHammer', n: 1, any: [[P.hammer.id, P.hammer.meta]], more: 0 }
     // A newly exported book: one more by hand, with the same materials as the mixer's (#6: three dusts + programmed

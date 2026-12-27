@@ -21,72 +21,23 @@ export function fingerprint(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex')
 }
 
-const datasetCache = new Map<string, { stamp: string; digest: string; offsets: Uint32Array; lengths: Uint32Array }>()
-/** Hash the actual files (or SQLite dataset metadata), not the directory name, line ref or translated labels. Recheck stat on every solve. */
+const datasetCache = new Map<string, { stamp: string; digest: string }>()
+/** Hashes what the dataset says of itself, not the directory name, recipe numbers or translated labels. Rechecks the file's stat on every solve. */
 function datasetFingerprint(packdata: PackData): string {
-  if (packdata.recipes?.isSqlite) {
-    const file = path.join(packdata.dir, 'data.sqlite')
-    let stamp = 'missing'
-    try { const s = fs.statSync(file); stamp = `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}` } catch { /* missing */ }
-    const cached = datasetCache.get(packdata.dir)
-    if (cached?.stamp === stamp) return cached.digest
-    const info = packdata.recipes.datasetInfo?.() ?? packdata.datasetInfo ?? {}
-    const digest = fingerprint({ source: 'sqlite', release: info.release, build_key: info.build_key, content_hash: info.content_hash })
-    datasetCache.set(packdata.dir, { stamp, digest, offsets: new Uint32Array(0), lengths: new Uint32Array(0) })
-    return digest
-  }
-  const files = ['meta.json', 'handlers.json', 'recipes.jsonl'].map(name => path.join(packdata.dir, name))
-  const stamp = files.map(file => {
-    try { const s = fs.statSync(file); return `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}` }
-    catch { return 'missing' }
-  }).join('|')
+  const file = path.join(packdata.dir, 'data.sqlite')
+  let stamp = 'missing'
+  try { const s = fs.statSync(file); stamp = `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}` } catch { /* missing */ }
   const cached = datasetCache.get(packdata.dir)
   if (cached?.stamp === stamp) return cached.digest
-  const hash = createHash('sha256')
-  const buffer = Buffer.alloc(1024 * 1024)
-  const offsets: number[] = []; const lengths: number[] = []
-  files.forEach((file, index) => {
-    hash.update(`${index}:`)
-    let fd: number
-    try { fd = fs.openSync(file, 'r') } catch { hash.update('missing'); return }
-    try {
-      let n: number; let position = 0; let start = 0
-      while ((n = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) {
-        hash.update(buffer.subarray(0, n))
-        if (index === 2) {
-          let at = 0
-          for (;;) {
-            const end = buffer.indexOf(10, at)
-            if (end < 0 || end >= n) break
-            const length = position + end - start
-            if (length > 0) { offsets.push(start); lengths.push(length) }
-            start = position + end + 1; at = end + 1
-          }
-        }
-        position += n
-      }
-      if (index === 2 && start < position) { offsets.push(start); lengths.push(position - start) }
-    } finally { fs.closeSync(fd) }
-  })
-  const digest = hash.digest('hex')
-  datasetCache.set(packdata.dir, { stamp, digest, offsets: Uint32Array.from(offsets), lengths: Uint32Array.from(lengths) })
+  const info = packdata.recipes?.datasetInfo() ?? packdata.datasetInfo ?? {}
+  const digest = fingerprint({ source: 'sqlite', release: info.release, build_key: info.build_key, content_hash: info.content_hash })
+  datasetCache.set(packdata.dir, { stamp, digest })
   return digest
 }
 
 function localSnapshot(packdata: PackData, local: LocalRecipe): LocalRecipeBinding['snapshot'] {
-  if (packdata.recipes?.isSqlite) {
-    const raw = packdata.recipes.rawSnapshot(local.ref)
-    if (!raw) throw new Error(`Local SQLite recipe ref ${local.ref} could not be read.`)
-    const { ref: _ref, ...snapshot } = local
-    return { ...snapshot, raw }
-  }
-  datasetFingerprint(packdata)
-  const index = datasetCache.get(packdata.dir)!
-  const bytes = Buffer.alloc(index.lengths[local.ref] ?? 0)
-  const fd = fs.openSync(path.join(packdata.dir, 'recipes.jsonl'), 'r')
-  try { fs.readSync(fd, bytes, 0, bytes.length, index.offsets[local.ref]) } finally { fs.closeSync(fd) }
-  const raw: unknown = JSON.parse(bytes.toString('utf8'))
-  if (!isRecord(raw)) throw new Error(`Local recipe ref ${local.ref} is not an exported JSON object.`)
+  const raw = packdata.recipes?.rawSnapshot(local.ref)
+  if (!raw) throw new Error(`Local SQLite recipe ref ${local.ref} could not be read.`)
   const { ref: _ref, ...snapshot } = local
   return { ...snapshot, raw }
 }
@@ -152,14 +103,6 @@ function describeOne(packdata: PackData, local: LocalRecipe, options: DescribeOp
     add('error', 'MISSING_RECIPE_MATH', 'The local export has no complete positive durationTicks and EU/t baseline for this recipe. No generic speed is assumed.')
   }
   if (!map && !passive) add('error', 'MISSING_MACHINE_MAP', `No authoritative machine map for local handler ${local.handler.key}.`)
-  // The NEI export writes a stack's name only for a tagged stack whose name differs from the
-  // canonical item table. Handler/fluid/item-table names are ordinary labels, not this signal.
-  const instanced = [...local.in.filter((s): s is Extract<RecipeSlot, { kind: 'item' }> => s.kind === 'item'), ...local.out].filter(s => {
-    if (!s.name || s.stackKey !== undefined || s.nbt !== undefined) return false
-    const known = packdata.items?.get(s.id, s.meta)
-    return s.name !== known?.name && s.name !== known?.en
-  })
-  if (instanced.length) add('error', 'MISSING_ITEM_INSTANCE_DATA', `Exported per-stack names identify NBT-distinct instances but the NBT identity/matching data is absent: ${instanced.map(s => `${itemResourceId(s.id, s.meta)} (${s.name})`).join(', ')}. They cannot be verified as one registry/meta resource. Keep the snapshot; removing metadata.localBinding explicitly declares an unverified assumption instead.`)
   const rawOutputs = Array.isArray(snapshot.raw.out) ? snapshot.raw.out : []
   if (local.out.some(o => o.alt !== undefined) || local.out.length < rawOutputs.length) add('error', 'UNSUPPORTED_OUTPUT_VARIANTS', 'Some exported outputs are choice groups rather than concrete stacks. Their full raw data is retained; a native output cannot be guessed.')
   const extra = local.extra
@@ -344,9 +287,7 @@ export function prepareProject(packdata: PackData | undefined, value: unknown, o
       continue
     }
     if (nativeFingerprint(recipe) !== binding.nativeFingerprint || fingerprint(binding.snapshot) !== binding.fingerprint) error('BINDING_CHANGED', `Bound recipe ${recipe.id} was edited. Refresh describe, or remove localBinding to declare an unverified recipe.`)
-    const current = binding.recipeKey && packdata?.recipes?.isSqlite
-      ? packdata.recipes.planningRecipeByKey(binding.recipeKey)
-      : packdata?.recipes?.get(binding.ref)
+    const current = binding.recipeKey ? packdata?.recipes?.planningRecipeByKey(binding.recipeKey) : packdata?.recipes?.get(binding.ref)
     let currentFingerprint: string | undefined
     try { currentFingerprint = current && packdata ? fingerprint(localSnapshot(packdata, current)) : undefined }
     catch { currentFingerprint = undefined }

@@ -2,7 +2,7 @@
 // built and which blocks it takes, what differs between two tiers;
 // and comparing with the one that stands in the world: which positions hold what now and what they have to become,
 // and which materials are still missing.
-// The data is the local structures.jsonl (packdata/structures.ts); blocks in the world are read with world.blocks.
+// The data is the local packdata's structures (packdata/structures.ts); blocks in the world are read with world.blocks.
 //
 // The three here are all **library functions** (see LIBRARY_TOOLS in tools/index.ts): not in the tool list sent to
 // the model every turn but called in the programs it writes

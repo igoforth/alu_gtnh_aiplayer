@@ -16,6 +16,7 @@ const machine = { x: -525, y: 70, z: 41 }
 function setup() {
   const tmp = tmpDir()
   writePackdata(tmp.dir, {
+    items: [{ id: GT, meta: 32301, name: 'Mold (Plate)' }, { id: GT, meta: 17880, name: 'Rubber Plate' }],
     handlers: [{ key: 'gt.recipe.fluidsolidifier', name: 'Fluid Solidifier', read: 'gregtech', mod: 'GregTech', machines: [] }],
     recipes: [{ h: 'gt.recipe.fluidsolidifier', in: [{ id: GT, meta: 32301, n: 0 }], fin: [{ f: 'molten.rubber', name: 'Molten Rubber', mb: 144 }], out: [{ id: GT, meta: 17880, n: 1 }], eut: 8, ticks: 32 }],
   })

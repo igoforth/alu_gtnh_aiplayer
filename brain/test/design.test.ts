@@ -16,13 +16,18 @@ import { sandboxSpawn } from '../src/script/sandbox.ts'
 import { ALL_TOOLS, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
-import { pythonMissing } from './fixture-pack.ts'
 import { encodePng, tmpDir } from './helpers.ts'
 import { readSchematic } from './mock-bridge.ts'
 import type { MockBlueprint } from './mock-bridge.ts'
 import { fails, NOW, ok, toolContext, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
+
+/** Whether this machine lacks python3, which tools/make-test-schematic.py needs. */
+function pythonMissing(): boolean {
+  const probe = spawnSync('python3', ['--version'], { encoding: 'utf8' })
+  return probe.error !== undefined || probe.status !== 0
+}
 
 function setup(opts: { packdata?: PackData; limits?: ConstructorParameters<typeof DesignWorkspace>[0]['limits'] } = {}) {
   const tmp = tmpDir()
@@ -211,7 +216,7 @@ describe('designing with a program', () => {
     assert.match(res, /^Returned: \[2,1,\[150,20,0,255\],\[0,0,255,64\]\]$/m)
   })
 
-  it('With local packdata: colors come from the table in blocks.jsonl, the materials have display names from the item table, and programs can look up items', async () => {
+  it('With local packdata: colors come from the table of block colors in the dataset, the materials have display names from the item table, and programs can look up items', async () => {
     const tmp = tmpDir()
     writePackdata(tmp.dir, {
       blocks: [

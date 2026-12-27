@@ -59,7 +59,7 @@ export interface PromptInput {
    */
   manuals?: readonly ManualListing[]
   /**
-   * When the in-game guide was read (guide.jsonl in the packdata): how many pages it has. Without it there is no
+   * When the in-game guide was read (from the packdata): how many pages it has. Without it there is no
    * "in-game guide" section.
    */
   guide?: { pages: number }

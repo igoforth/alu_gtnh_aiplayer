@@ -111,7 +111,7 @@ One PR does one thing. Describe the symptom, the cause, what you changed, how yo
 | [docs/TALK_WORK.en.md](docs/TALK_WORK.en.md) | How the talk line and the work line divide the work |
 | [docs/SQUAD.en.md](docs/SQUAD.en.md) | Several bots with a leader: identities, what starts and stops a member's brain, what they share |
 | [brain/README.en.md](brain/README.en.md) | How the brain runs (started by the mod, or by hand for development), env vars, data directory, code layout, known limitations |
-| [docs/PACKDATA.en.md](docs/PACKDATA.en.md) | Packdata format and how to export it |
+| [docs/PACKDATA.en.md](docs/PACKDATA.en.md) | Packdata: where the dataset comes from and the tables the brain reads |
 | [docs/SCRIPTS.en.md](docs/SCRIPTS.en.md) | The sandbox that programs written by the model run in |
 | [docs/INSTALL.en.md](docs/INSTALL.en.md) | The one-jar install for server admins: downloads and offline drop-ins, `aiplayer.json`, data layout, troubleshooting |
 | [docs/DEPLOY.en.md](docs/DEPLOY.en.md) | How a release is made, how we update our production server, the test instance |

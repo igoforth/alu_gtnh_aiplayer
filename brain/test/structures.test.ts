@@ -6,24 +6,27 @@
 import assert from 'node:assert/strict'
 import { describe, it as base } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
-import { loadPackData } from '../src/packdata/index.ts'
+import { useLocalNames } from '../src/tools/format.ts'
 import { ALL_TOOLS, QUERY_TOOLS, modelToolSpecs, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { FakeGame } from './agent-harness.ts'
 import { S, writeStructureFixture } from './fixture-structures.ts'
-import { tmpDir } from './helpers.ts'
-import { ok, toolContext } from './tool-harness.ts'
+import { openPackData, tmpDir } from './helpers.ts'
+import { ok, toolContext, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
 type Block = { id: string; meta: number }
 const HATCH: Block = { id: 'gregtech:gt.blockmachines', meta: 5 }
 
-function setup(opts: { structures?: boolean; badLine?: boolean } = {}) {
+function setup(opts: { structures?: boolean } = {}) {
   const tmp = tmpDir()
-  if (opts.structures !== false) writeStructureFixture(tmp.dir, opts.badLine ? ['{"id":"x","size":"not a size"}'] : [])
+  if (opts.structures === false) writePackdata(tmp.dir, {})
+  else writeStructureFixture(tmp.dir)
   const said: string[] = []
-  const packdata = loadPackData(tmp.dir, (m) => said.push(m))
+  const packdata = openPackData(tmp.dir, (m) => said.push(m))
+  // Parts are named from the item table, as when the brain starts
+  useLocalNames(packdata.items)
   const game = new FakeGame()
   /**
    * The blocks in the world: what isn't written is air. world.blocks answers by the protocol (palette + run lengths,
@@ -103,13 +106,13 @@ function upgradeWaiting({ game, put }: ReturnType<typeof setup>): void {
 }
 
 describe('multiblock structures: local packdata', () => {
-  it("structures.jsonl is loaded when it is there (lines that aren't recognized are skipped, which is said), and counts as absent when it isn't; the three library functions aren't in the tool list sent to the model, and can be called in programs (also in the query-only run_program)", () => {
-    const s = setup({ badLine: true })
-    assert.ok(s.said.includes('Multiblock structures: 4 machines, 10 tier structures (skipped 1 unreadable line).'), s.said.join('\n'))
+  it("The structures are loaded when the dataset has them, and count as absent when it doesn't; the three library functions aren't in the tool list sent to the model, and can be called in programs (also in the query-only run_program)", () => {
+    const s = setup()
+    assert.ok(s.said.includes('Multiblock structures: 4 machines, 10 tier structures.'), s.said.join('\n'))
     assert.deepEqual(s.packdata.structures!.get(S.centrifuge.id, S.centrifuge.meta)!.rows.map((r) => [r.tiers, r.size, r.blocks.map((b) => b.n)]), [[[1], [3, 2, 3], [15, 1, 1]], [[2], [3, 2, 3], [15, 1, 1]]])
     const none = setup({ structures: false })
     assert.equal(none.packdata.structures, undefined)
-    assert.equal(none.said.some((m) => m.includes('多方块')), false)
+    assert.equal(none.said.some((m) => /multiblock/i.test(m)), false)
     // They aren't in the model's tool list (whether or not it can see images); run_program may call them
     for (const canSee of [true, false]) {
       const offered = modelToolSpecs(ALL_TOOLS, { canSee }).map((x) => x.name)
@@ -126,18 +129,20 @@ describe('multiblock structures: local packdata', () => {
         const at = (row, x, y, z) => row.palette[row.cells[(y * row.size[2] + z) * row.size[0] + x]]
         let twins
         try { data.structure('工业离心机') } catch (e) { twins = e.message }
-        return [data.available(), data.structures().length, m.tiers, t2.size, t2.blocks.map((b) => b.n + ' ' + b.name),
-          at(t2, ...t2.controller).name, at(t2, 1, 0, 1).name, at(t2, 1, 1, 1).id, m.structureInfo[2],
+        return [data.available(), data.structures().length, m.tiers, t2.size, t2.blocks.map((b) => b.n + ' ' + b.id + '/' + b.meta),
+          at(t2, ...t2.controller).meta, at(t2, 1, 0, 1).meta, at(t2, 1, 1, 1).id, m.structureInfo[2],
           data.structure('${S.furnace.id}', ${S.furnace.meta}).tiers, data.structure('没有这台'), twins]`,
     }))
     assert.deepEqual(JSON.parse(/^Returned: (.*)$/m.exec(res)![1]!), [
-      ['structures'],
+      // The controllers and the parts are items too
+      ['items', 'structures'],
       4,
       [1, 2],
       [3, 2, 3],
-      ['15 脱氧钢机械方块', '1 钢齿轮箱机械方块', '1 大型蒸汽离心机'],
-      '大型蒸汽离心机',
-      '钢齿轮箱机械方块',
+      // A part carries its id and meta; its name is the item table's
+      ['15 gregtech:gt.blockcasings2/0', '1 gregtech:gt.blockcasings2/3', `1 ${S.centrifuge.id}/${S.centrifuge.meta}`],
+      S.centrifuge.meta,
+      3,
       'minecraft:air',
       '控制器: 底层，正面中央',
       [1, 2, 3, 4, 5, 6],
@@ -191,18 +196,19 @@ describe('multiblock structures: library functions (called in a program with awa
       'Against tier 2: 2 of 17 positions are already right, 15 have to change.',
       '(1 position(s) hold a machine part — a bus, a hatch — where the projection shows a casing: they count as right and stay.)',
       'To change:',
-      '- 13× 镀铜砖块 [gregtech:gt.blockcasings/10] → 脱氧钢机械方块 [gregtech:gt.blockcasings2], at (102,64,199) (102,64,200) (101,64,199) (101,64,201) (100,64,199) … (8 more)',
+      // A block standing in the world comes without a name, and the structure data has none for it either
+      '- 13× gregtech:gt.blockcasings/10 [gregtech:gt.blockcasings/10] → 脱氧钢机械方块 [gregtech:gt.blockcasings2], at (102,64,199) (102,64,200) (101,64,199) (101,64,201) (100,64,199) … (8 more)',
       '- 1× nothing (empty) → 脱氧钢机械方块 [gregtech:gt.blockcasings2], at (102,64,201)',
-      '- 1× 青铜齿轮箱机械方块 [gregtech:gt.blockcasings2/2] → 钢齿轮箱机械方块 [gregtech:gt.blockcasings2/3], at (101,64,200)',
+      '- 1× gregtech:gt.blockcasings2/2 [gregtech:gt.blockcasings2/2] → 钢齿轮箱机械方块 [gregtech:gt.blockcasings2/3], at (101,64,200)',
       'Blocks that takes:',
       '- 14× 脱氧钢机械方块 [gregtech:gt.blockcasings2]: you carry 3, storage has 5 — 6 SHORT',
       '- 1× 钢齿轮箱机械方块 [gregtech:gt.blockcasings2/3]: you carry 0, storage has 0 — 1 SHORT',
-      'Taken out in exchange: 13× 镀铜砖块, 1× 青铜齿轮箱机械方块.',
+      'Taken out in exchange: 13× gregtech:gt.blockcasings/10, 1× gregtech:gt.blockcasings2/2.',
       'Every position is in the result data (data.changes: x, y, z, from, to; data.need: the blocks). How to get a missing block made: crafting manual; how to put them in place: multiblocks manual.',
     ])
     const data = res.data as { facing: string; looksLike: number[]; changes: { x: number; y: number; z: number; from: Block | null; to: Block }[]; need: { id: string; meta: number; count: number; short: number }[] }
     assert.deepEqual([data.facing, data.looksLike, data.changes.length], ['west', [1], 15])
-    assert.deepEqual(data.changes.find((c) => c.from === null), { x: 102, y: 64, z: 201, from: null, to: S.steel })
+    assert.deepEqual(data.changes.find((c) => c.from === null), { x: 102, y: 64, z: 201, from: null, to: { id: S.steel.id, meta: S.steel.meta } })
     assert.deepEqual(data.need.map((n) => [n.id, n.meta, n.count, n.short]), [[S.steel.id, 0, 14, 6], [S.steelGear.id, 3, 1, 1]])
     // It is this tier already: nothing to change
     assert.match((await s.lib('check_structure', { at: AT, tier: 1 })).content, /\nAgainst tier 1: 16 of 17 positions are already right, 1 have to change\.\n/)

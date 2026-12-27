@@ -81,7 +81,7 @@ export interface Namer {
   /** Display name; id/meta when the item table doesn't have it. */
   name(id: string, meta: number): string
   /** "Steel Plate [gregtech:gt.metaitem.01/17305]" */
-  label(id: string, meta: number, special?: string): string
+  label(id: string, meta: number): string
   /** A thing whose own record names it in Chinese (a chisel variant): in English its item's English name, else that name. */
   own(id: string, meta: number, own: string | undefined): string
   /** A fluid of a recipe (its registry name and the recipe book's Chinese name), by its name in the bot's language. */
@@ -129,11 +129,11 @@ export function productName(o: RecipeStack, nm: Namer): string {
     const more = names.length - PRODUCT_CHOICES_SHOWN
     return `one of ${o.alt.length} items: ${names.slice(0, PRODUCT_CHOICES_SHOWN).join(' / ')}${more > 0 ? ` / ${more} more` : ''} (the book does not say which)`
   }
-  return `${o.name ?? nm.name(o.id, o.meta)}${o.sameAsInput ? ' (the same kind as the one put in)' : ''}`
+  return `${nm.name(o.id, o.meta)}${o.sameAsInput ? ' (the same kind as the one put in)' : ''}`
 }
 
 /** A product slot as an ingredient-style slot, so that a search sees every item it can give. */
-const productSlot = (o: RecipeStack): RecipeSlot => (o.alt ? { kind: 'any', n: o.n, any: o.alt, more: 0 } : { kind: 'item', id: o.id, meta: o.meta, n: o.n, ...(o.name ? { name: o.name } : {}) })
+const productSlot = (o: RecipeStack): RecipeSlot => (o.alt ? { kind: 'any', n: o.n, any: o.alt, more: 0 } : { kind: 'item', id: o.id, meta: o.meta, n: o.n })
 
 export function namer(items: ItemTable | undefined, fluids?: FluidTable): Namer {
   const known = (id: string, meta: number): string | undefined => {
@@ -143,8 +143,8 @@ export function namer(items: ItemTable | undefined, fluids?: FluidTable): Namer 
   const name = (id: string, meta: number): string => known(id, meta) ?? idText(id, meta)
   return {
     name,
-    label: (id, meta, special) => {
-      const shown = special ?? known(id, meta)
+    label: (id, meta) => {
+      const shown = known(id, meta)
       return shown ? `${shown} [${idText(id, meta)}]` : idText(id, meta)
     },
     own: (id, meta, own) => (own !== undefined ? ownName(own, () => items?.get(id, meta)?.en) : name(id, meta)),
@@ -186,7 +186,7 @@ export const circuitOf = (slot: RecipeSlot): number | undefined => (slot.kind ==
 
 /** What an ingredient slot is called. ids: whether to include the id (needed for finding and fetching it). */
 export function slotName(slot: RecipeSlot, nm: Namer, ids: boolean): string {
-  if (slot.kind === 'item') return ids ? nm.label(slot.id, slot.meta, slot.name) : (slot.name ?? nm.name(slot.id, slot.meta))
+  if (slot.kind === 'item') return ids ? nm.label(slot.id, slot.meta) : nm.name(slot.id, slot.meta)
   // Which one to use as the example: GregTech's own is the most common (the first listed is often something from
   // another mod registered under the same ore dictionary name)
   const first = slot.any.find(([id]) => id.startsWith('gregtech:')) ?? slot.any[0]
@@ -197,7 +197,7 @@ export function slotName(slot: RecipeSlot, nm: Namer, ids: boolean): string {
 }
 
 function slotKey(slot: RecipeSlot): string {
-  return slot.kind === 'item' ? `${slot.id}/${slot.meta}/${slot.name ?? ''}` : slot.kind === 'ore' ? `ore:${slot.ore}` : `any:${slot.any.map((a) => a.join('/')).join(',')}`
+  return slot.kind === 'item' ? `${slot.id}/${slot.meta}` : slot.kind === 'ore' ? `ore:${slot.ore}` : `any:${slot.any.map((a) => a.join('/')).join(',')}`
 }
 
 /** Merges slots with the same ingredient into one entry (4 slots of the same thing in a crafting table recipe). */
@@ -289,7 +289,7 @@ export interface OtherMachine {
   name?: string
   /** Which item of the recipe book it is (the pair in a recipe page's machines). */
   item: { id: string; meta: number }
-  /** Which recipe pages it can do (keys in handlers.json). */
+  /** Which recipe pages it can do (recipe page keys). */
   ways: string[]
   attached?: AttachedBlock[]
   dist?: number
@@ -1092,7 +1092,7 @@ function slotMatches(slot: RecipeSlot, text: string, nm: Namer): boolean {
     const item = nm.item(id, meta)
     return `${id}/${meta}`.toLowerCase().includes(text) || (item !== undefined && (item.name.toLowerCase().includes(text) || (item.en ?? '').toLowerCase().includes(text)))
   }
-  if (slot.kind === 'item') return hit(slot.id, slot.meta) || (slot.name ?? '').toLowerCase().includes(text)
+  if (slot.kind === 'item') return hit(slot.id, slot.meta)
   if (slot.kind === 'ore' && slot.ore.toLowerCase().includes(text)) return true
   return slot.any.some(([id, meta]) => hit(id, meta))
 }
@@ -1493,7 +1493,7 @@ function findIngredientUses(input: RecipeQuery, q: Lookup): ToolResult {
       const r = recipes.get(ref)
       const first = r?.out[0]
       // A recipe that makes only fluids (distillation): use the first fluid it makes as the example
-      const name = first ? (first.name ?? nm.name(first.id, first.meta)) : r?.fout[0] !== undefined ? nm.fluid(r.fout[0]) : undefined
+      const name = first ? nm.name(first.id, first.meta) : r?.fout[0] !== undefined ? nm.fluid(r.fout[0]) : undefined
       if (name && !examples.includes(name)) examples.push(name)
       if (examples.length >= 3) break
     }

@@ -49,14 +49,14 @@ AI 玩家可以写一段 JavaScript 让大脑在沙箱里跑。两个用处：
 | `images()` | 主人传的图片：`[{ name, width, height }]` |
 | `image(名字)` | 一张图：`img.width`、`img.height`、`img.pixel(x, y)` → `[r, g, b, a]`（0–255，左上角是 (0, 0)） |
 | `img.resize(宽, 高?)` | 缩放成一张新图。缩小时每格是它盖住的那一块的平均色（按不透明度加权）；不给高就按比例 |
-| `palette()` | 方块颜色表：`[{ id, meta, name?, color: [r, g, b] }]`。来自 `brain/packdata/blocks.jsonl`，没有这个文件时是内置的 16 色羊毛加 16 色染色粘土 |
+| `palette()` | 方块颜色表：`[{ id, meta, name?, color: [r, g, b] }]`。来自本地资料（`data.sqlite` 的 `blocks` 表），没有时是内置的 16 色羊毛加 16 色染色粘土 |
 | `nearestBlock(r, g, b, among?)` 或 `nearestBlock([r, g, b], among?)` | 颜色最接近的方块（返回颜色表里的一项，可以直接交给 `b.set`）。`among` 是一个方块列表，只在里面挑；`"minecraft:wool"` 指它的所有 meta |
 | `data.available()` | 现在有哪几样本地资料：`items`、`quests`、`questLines`、`structures`、`carving` 里的几个 |
-| `data.chiselGroups()` | 凿子的全部组（`carving.jsonl`）：`[{ group, ore?, variants: [{ id, meta, name }] }]`。同组里的方块能用凿子互相变，一换一 |
+| `data.chiselGroups()` | 凿子的全部组：`[{ group, ore?, variants: [{ id, meta, name }] }]`。同组里的方块能用凿子互相变，一换一 |
 | `data.chiselGroupsOf(id, meta?)` | 一样东西在凿子的哪几个组里：`[{ group, ore?, variants, member }]`，都不在是 `[]`。`member` 为 `false` 是它自己不在组里、只带着那个组认的矿辞名（能凿成那一组） |
-| `data.items()` / `data.item(id, meta?)` | 物品表（`items.jsonl`，或 `data.sqlite` 里同样的内容） |
-| `data.quests()` / `data.questLines()` | 任务书（字段见 `docs/PACKDATA.md`） |
-| `data.structures()` | 全部多方块机器：`[{ id, meta, name, tiers }]`（`structures.jsonl`） |
+| `data.items()` / `data.item(id, meta?)` | 物品表 |
+| `data.quests()` / `data.questLines()` | 任务书（字段见 `brain/src/packdata/quests.ts` 的 `PackQuest` 和 `PackQuestLine`） |
+| `data.structures()` | 全部多方块机器：`[{ id, meta, name, tiers }]` |
 | `data.structure(名字)` 或 `data.structure(id, meta)`（名字是中文名，或者物品表里这台主机的英文名） | 一台多方块机器：`{ id, meta, name, tiers, info, structureInfo, rows, tier(n) }`。`rows` 的每一项是一种搭法 `{ tiers, size: [x, y, z], controller: [x, y, z], blocks: [{ id, meta, name, n }], palette, cells }`，`palette[cells[(y * size[2] + z) * size[0] + x]]` 是那一格的方块，主机正面朝南；`tier(n)` 是第 n 级的搭法。没有是 `null`，重名的抛错并列出各自的 id/meta |
 | `log(…)`，`console.log(…)` | 打日志。一共留 4000 字符，多的丢掉并说明丢了几条。日志和 `return` 的值都按 JSON 显示，JSON 会丢的写出来：`Map` 成对象（键不是文字时成一对对）、`Set` 和类型化数组成列表、`Error` 成“名字: 消息”、大整数带 `n`、套着自己的值写 `[circular]` |
 | `shape(值, 深度?)` | 一个值由什么组成，不带内容：每个字段和它的类型或短值，列表写长度和每一项里有什么（看前 5 项，只有部分项才有的字段带 `?`），默认看 4 层。用来在写程序之前弄清一个工具的 `data` 长什么样 |
@@ -169,9 +169,9 @@ AI 玩家可以写一段 JavaScript 让大脑在沙箱里跑。两个用处：
 
 **覆盖板**在同一批 `data` 里是 `covers: [{ side, id, meta, name, screen, slots?, usedSlots?, items?, moreKinds? }]`；`find_in_containers` 的存放点带 `kind: "cover"`、`cover`、`side`。
 
-**物品的提示文字**：`find_item`（在工具清单里）的 `data` 是 `{ total, page, pages, items: [{ id, meta, name, en?, ores?, tooltip?: { tip, shift?, ctrl? } }] }`。`tooltip` 是玩家把鼠标放到这件物品上看到的那几行：`tip` 是不按键时的，`shift`、`ctrl` 是按住那个键时换成的另一版；不管这一页有几个物品，程序里拿到的都是全的（文字结果里只在物品不超过 5 个时带）。`find_item` 的 `tip` 参数按提示里的字找物品。见 `docs/PACKDATA.md` 的“物品的提示文字 · 大脑怎么用”。
+**物品的提示文字**：`find_item`（在工具清单里）的 `data` 是 `{ total, page, pages, items: [{ id, meta, name, en?, ores?, tooltip?: { tip, shift?, ctrl? } }] }`。`tooltip` 是玩家把鼠标放到这件物品上看到的那几行：`tip` 是不按键时的，`shift`、`ctrl` 是按住那个键时换成的另一版；不管这一页有几个物品，程序里拿到的都是全的（文字结果里只在物品不超过 5 个时带）。`find_item` 的 `tip` 参数按提示里的字找物品。去掉了哪几行见 `brain/src/packdata/tooltips.ts`。
 
-**游戏内指南**：`read_guide`（在工具清单里，两条线都有）在程序里一样调。读一页（`{ path }`）的 `data` 是 `{ path, book, title, lang, english?, parent?, author?, date?, items?, quests?, children, sections: [{ level, title, offset }], text }`，`text` 是整页读成字以后的正文，不受单个结果上限的限制；目录（`{ book }`）是 `{ book, pages: [{ path, book, title, lang, english?, parent?, items? }] }`；搜索（`{ query }`）是 `{ matched, hits: [{ path, title, …, score, snippet? }] }`；按物品（`{ id, meta? }`）是 `{ pages: […] }`。怎么读成字的见 `docs/PACKDATA.md` 的“游戏内指南 · 大脑怎么用”。
+**游戏内指南**：`read_guide`（在工具清单里，两条线都有）在程序里一样调。读一页（`{ path }`）的 `data` 是 `{ path, book, title, lang, english?, parent?, author?, date?, items?, quests?, children, sections: [{ level, title, offset }], text }`，`text` 是整页读成字以后的正文，不受单个结果上限的限制；目录（`{ book }`）是 `{ book, pages: [{ path, book, title, lang, english?, parent?, items? }] }`；搜索（`{ query }`）是 `{ matched, hits: [{ path, title, …, score, snippet? }] }`；按物品（`{ id, meta? }`）是 `{ pages: […] }`。怎么读成字的见 `brain/src/packdata/guide.ts`。
 
 **一个方块自己存的全部数据**：`inspect_block { x, y, z, detail: true }`（在工具清单里）的 `data` 多 `class`、`says`（它对扫描器自报的那几行话）、`saved`（它存档里的全部数据，键是内部名字，值原样；`path` 只看其中一部分）。这两项在 `data` 里一个字不改（不换中文名），所以程序可以写个循环把一片机器的某个设置扫一遍：`(await tool("inspect_block", { x, y, z, detail: true })).data.saved.lockedFluidName`。
 

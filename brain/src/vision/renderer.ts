@@ -96,8 +96,7 @@ export class FirstPersonRenderer {
     const read = async (file: URL | string) => readFile(file, { signal })
     let atlas: Buffer
     try {
-      const textures = this.packdata.textures!
-      atlas = textures.readPng ? textures.readPng() : await read(textures.file)
+      atlas = this.packdata.textures!.readPng()
     }
     catch (cause) {
       signal.throwIfAborted()
