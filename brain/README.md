@@ -163,7 +163,8 @@ bot 的皮肤在面板上设：“设置 → 玩家”的“皮肤”一栏填�
 
 - **`antigravity.ts`**：适配器。每个会话一个无界面模式的 `agy` 进程，在系统临时目录下它自己的目录里运行，目录里放着它的自定义 agent（系统提示词）和 MCP 配置，会话结束时删除。大脑的工具由一个 MCP 服务器列出，走 `127.0.0.1` 上的 HTTP，端口由系统挑选，要带上为这个进程生成的令牌；工具调用在那里等到大脑把结果带来。Antigravity 自己的命令、文件访问和网络访问在会话的设置里被拒绝。API key 和云项目的环境变量不会传给子进程。
 - **`antigravity-account.ts`**：登录，给面板用。它运行 `agy login --status`、`agy login --no-browser`（主人在面板上粘贴 Google 给的授权码）、`agy logout` 和 `agy usage --json`。登录状态由 CLI 保存在系统用户的主目录里；大脑从不读取。
-- **没有验证过**：Windows 和 macOS，真实的额度用尽或登录失败时的措辞（错误按 CLI 打印的字样分类），以及 Antigravity 怎样处理工具结果里的图片。
+- **`cli-account.ts`** 和 **`claude-code-account.ts`**：Claude Code 的同一种登录（`claude auth status --json`、`claude auth login --claudeai`、`claude auth logout`），用会话运行的那个可执行文件；两个账号共用的部分在前一个文件里。
+- **没有验证过**：两个程序用真实授权码走完整个登录，Windows 和 macOS，真实的额度用尽或登录失败时的措辞（错误按 CLI 打印的字样分类），以及 Antigravity 怎样处理工具结果里的图片。
 
 ### 不连游戏、不用真模型，先看看面板
 

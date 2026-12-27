@@ -431,6 +431,12 @@ Beyond the original ones there are two more `kind`s, and **these two are updated
 - `POST /api/antigravity/login` starts `agy login --no-browser` and returns the page to open in `login.url`. `POST /api/antigravity/login/complete { code }` gives the CLI the code Google's page showed. `POST /api/antigravity/login/cancel` ends the attempt.
 - `POST /api/antigravity/logout` runs `agy logout`; the answer adds `signedOut: boolean`.
 
+**Claude Code's sign-in** (`/api/claude-code…`, for providers of the `claude-code` kind; the same routes, run with the Claude Code executable the sessions use, and shared by the squad in the same way).
+
+- `GET /api/claude-code` → `{ installed, signedIn, method, onPlan, email, plan, login: { state, url?, error? } | null }`, from `claude auth status --json` (kept for 15 seconds). `installed` is false in a packaged brain that has not fetched Claude Code yet; asking does not fetch it. `onPlan` is true for the methods `claude.ai` and `oauth_token`.
+- `POST /api/claude-code/login` fetches Claude Code if needed, starts `claude auth login --claudeai` with a browser that does nothing, and returns the page to open in `login.url`. `POST /api/claude-code/login/complete { code }` gives it the code the page showed. `POST /api/claude-code/login/cancel` ends the attempt.
+- `POST /api/claude-code/logout` runs `claude auth logout`; the answer adds `signedOut: boolean`.
+
 **Each line chooses its own model.**
 
 - `POST /api/models/use { providerId, modelId, line?: "talk" | "work" }`: without `line`, both lines switch together. `POST /api/providers/:id/activate` also switches both. Takes effect from that line's next turn.

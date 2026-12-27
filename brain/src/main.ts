@@ -24,7 +24,7 @@ import { probeWorld } from './bridge/probe.ts'
 import { readBridgeToken } from './bridge/token.ts'
 import type { ResumeState } from './bridge/client.ts'
 import { DesignWorkspace } from './design/index.ts'
-import { AntigravityAccount, ChatGptAccount, createClient, listRemoteModels, testConnection, useChatGptAccount } from './llm/index.ts'
+import { AntigravityAccount, ChatGptAccount, ClaudeCodeAccount, createClient, listRemoteModels, testConnection, useChatGptAccount } from './llm/index.ts'
 import type { LlmClient } from './llm/index.ts'
 import { loadItemIcons } from './packdata/icons.ts'
 import { preparePackData } from './packdata/fetch.ts'
@@ -199,6 +199,7 @@ async function main(): Promise<void> {
   useChatGptAccount(chatgpt)
   // The Antigravity CLI keeps its own sign-in for the system user, so every bot of the server shares it too.
   const antigravity = new AntigravityAccount({ log: info })
+  const claudeCode = new ClaudeCodeAccount({ log: info })
   // The full record of every run of the programs it writes (routines, run_program): logs/runs/
   const runLogs = new RunLogStore(dataDir)
   // What the owner set for the whole server, shared by the squad: the time zone of the clock the bots read
@@ -605,6 +606,7 @@ async function main(): Promise<void> {
     listModels: (provider) => listRemoteModels(provider),
     chatgpt,
     antigravity,
+    claudeCode,
     skinPictures: new SkinPictures({ dir: path.join(dataDir, 'skins') }),
   })
   const want = config.panelAddress()
@@ -655,6 +657,7 @@ async function main(): Promise<void> {
       await panel.close()
       chatgpt.close()
       antigravity.close()
+      claudeCode.close()
       squad?.close()
       resumeFile.flush()
       chatLog.flush()

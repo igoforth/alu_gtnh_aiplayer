@@ -381,7 +381,7 @@ msgstr ""
 msgid "A manual name can only have letters, digits, Chinese characters, underscores and hyphens (no spaces, dots or slashes), at most {{max}} characters"
 msgstr ""
 
-#: src/main.ts:365
+#: src/main.ts:366
 msgid "A reminder it set is due"
 msgstr ""
 
@@ -398,7 +398,7 @@ msgstr ""
 msgid "A trial write is already running on this line; wait for it to come back"
 msgstr ""
 
-#: src/main.ts:365
+#: src/main.ts:366
 msgid "A watcher it set triggered"
 msgstr ""
 
@@ -463,7 +463,7 @@ msgstr ""
 msgid "Below is the last thing it wrote before the error."
 msgstr ""
 
-#: src/main.ts:262
+#: src/main.ts:263
 msgid "Brain upgrade: from this start on, the brain has a talk line and a work line. The old conversation history and unfinished events go to the work line (the queued \"someone spoke\" events go to the talk line), and the talk line starts with an empty history; memory and manuals are shared by both lines and are still there."
 msgstr ""
 
@@ -509,7 +509,7 @@ msgid "Compacting history"
 msgstr ""
 
 #. Keep the placeholders: {{version}}
-#: src/main.ts:532
+#: src/main.ts:533
 msgid "Connected to the game server (mod {{version}})."
 msgstr ""
 
@@ -907,11 +907,11 @@ msgid "Listening for a reply from: {{who}}."
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/main.ts:553
+#: src/main.ts:554
 msgid "Lost the connection to the game server ({{error}}); reconnecting."
 msgstr ""
 
-#: src/main.ts:554
+#: src/main.ts:555
 msgid "Lost the connection to the game server; reconnecting."
 msgstr ""
 
@@ -1409,7 +1409,7 @@ msgstr ""
 msgid "The brain stopped or restarted before it finished."
 msgstr ""
 
-#: src/main.ts:567
+#: src/main.ts:568
 msgid "The bridge connection settings changed; reconnecting with the new settings."
 msgstr ""
 
@@ -1491,7 +1491,7 @@ msgid "The file was dropped onto the screen, but {{path}} on the disk is not wha
 msgstr ""
 
 #. Keep the placeholders: {{from}} {{world}}
-#: src/main.ts:434
+#: src/main.ts:435
 msgid "The game server has loaded a different world: \"{{world}}\" (the last session was in \"{{from}}\"). What belongs to one world (memory, to-do list, reminders, conversations, base methods, the world's name and rules) is this world's now; the other world's is kept for when it is loaded again."
 msgstr ""
 
@@ -1885,7 +1885,7 @@ msgid "Tried to bring {{bot}} online by itself ({{reason}}), but it failed: {{er
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{name}}
-#: src/main.ts:474
+#: src/main.ts:475
 msgid "Tried to bring {{name}} online, but it failed: {{error}}"
 msgstr ""
 
@@ -3165,17 +3165,17 @@ msgid "{{name}} spoke to you in the game chat: answer with say or whisper, not p
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/main.ts:472
+#: src/main.ts:473
 msgid "{{name}} was not online after connecting to the game, so it was brought online."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/main.ts:509
+#: src/main.ts:510
 msgid "{{name}} was taken offline (reason unknown). It stays offline until someone clicks \"Go online\" on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{reason}}
-#: src/main.ts:508
+#: src/main.ts:509
 msgid "{{name}} was taken offline ({{reason}}). It stays offline until someone clicks \"Go online\" on the panel."
 msgstr ""
 

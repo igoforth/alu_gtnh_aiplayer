@@ -167,7 +167,8 @@ The "Antigravity" model kind (a Google AI plan, no API key) runs Google's Antigr
 
 - **`antigravity.ts`**: the adapter. One `agy` process for each session, in headless mode, in a directory under the system's temporary folder that holds its custom agent (the system prompt) and its MCP config, removed when the session ends. The brain's tools are listed by an MCP server over HTTP on `127.0.0.1`, on a port the system picks, behind a token made for the process; a tool call waits there until the brain brings its result. Antigravity's own commands, file access and web access are denied in the session's settings. API-key and cloud project variables are removed from the child's environment.
 - **`antigravity-account.ts`**: the sign-in, for the panel. It runs `agy login --status`, `agy login --no-browser` (the owner pastes Google's code on the panel), `agy logout` and `agy usage --json`. The CLI keeps the login in the system user's home; the brain never reads it.
-- **Not verified**: Windows and macOS, a real quota or sign-in failure's wording (errors are sorted by the words the CLI prints), and what Antigravity does with a picture in a tool's result.
+- **`cli-account.ts`** and **`claude-code-account.ts`**: the same sign-in for Claude Code (`claude auth status --json`, `claude auth login --claudeai`, `claude auth logout`), with the executable the sessions run; what the two accounts share is in the first file.
+- **Not verified**: a whole sign-in with a real code for either program, Windows and macOS, a real quota or sign-in failure's wording (errors are sorted by the words the CLI prints), and what Antigravity does with a picture in a tool's result.
 
 ### Look at the panel first, without a game or a real model
 

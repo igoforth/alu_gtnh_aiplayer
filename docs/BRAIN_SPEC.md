@@ -429,6 +429,12 @@ interface ProviderConfig {
 - `POST /api/antigravity/login`：启动 `agy login --no-browser`，要打开的页面在 `login.url` 里。`POST /api/antigravity/login/complete { code }`：把 Google 页面显示的授权码交给 CLI。`POST /api/antigravity/login/cancel`：结束这次尝试。
 - `POST /api/antigravity/logout`：运行 `agy logout`；回答里多一个 `signedOut: boolean`。
 
+**Claude Code 的登录**（`/api/claude-code…`，给 `claude-code` 这种接口的服务商用；同样的几条路由，用会话所用的那个 Claude Code 可执行文件运行，也同样由整个小队共用）。
+
+- `GET /api/claude-code` → `{ installed, signedIn, method, onPlan, email, plan, login: { state, url?, error? } | null }`，来自 `claude auth status --json`（保留 15 秒）。打包的大脑还没取来 Claude Code 时 `installed` 为 false；查询不会去取。登录方式是 `claude.ai` 或 `oauth_token` 时 `onPlan` 为 true。
+- `POST /api/claude-code/login`：需要时先取来 Claude Code，再启动 `claude auth login --claudeai`，给它一个什么都不做的浏览器，要打开的页面在 `login.url` 里。`POST /api/claude-code/login/complete { code }`：把页面显示的授权码交给它。`POST /api/claude-code/login/cancel`：结束这次尝试。
+- `POST /api/claude-code/logout`：运行 `claude auth logout`；回答里多一个 `signedOut: boolean`。
+
 **两条线各选一个模型。**
 
 - `POST /api/models/use { providerId, modelId, line?: "talk" | "work" }`：不带 `line` 是两条线一起换。`POST /api/providers/:id/activate` 也是两条一起。那条线的下一轮起生效。

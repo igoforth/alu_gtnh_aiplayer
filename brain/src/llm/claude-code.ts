@@ -756,8 +756,9 @@ export const claudeCode: Adapter = {
     name: 'Claude Code',
     signIn: N_('The Claude subscription of Claude Code on this machine'),
     hint: N_(
-      'No URL or key needed: the brain calls the model through Claude Code on this machine, using the Claude subscription that the system user running the brain is signed in with (run claude auth login as that user first).',
+      'No URL or key needed: the brain calls the model through Claude Code on this machine, using the Claude subscription that the system user running the brain is signed in with (you can sign in below, or run claude auth login as that user).',
     ),
+    account: CLAUDE_CODE_KIND,
   },
   ignoresExtraBody: true,
   options: [choice('effort', N_("Thinking effort. default is Claude Code's own default"), ['default', ...EFFORTS])],

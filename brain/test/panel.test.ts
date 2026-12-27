@@ -37,6 +37,7 @@ import { DEFAULT_MANUALS_DIR, FakeGame, chat, held, makeAgent, relays, reply, to
 import type { AgentHarness } from './agent-harness.ts'
 import { FakeOpenAi, ISSUED_CLIENT, credentials } from './fixture-chatgpt.ts'
 import { fakeAccount } from './fixture-agy-account-client.ts'
+import { fakeClaudeAccount } from './fixture-claude-account-client.ts'
 import { buildGuidePackdata, pythonMissing } from './fixture-guide.ts'
 import { P, R, writePlanFixture } from './fixture-plan.ts'
 import { S, writeStructureFixture } from './fixture-structures.ts'
@@ -57,7 +58,7 @@ const skinValue = (hash: string, timestamp = 1) =>
 /** The pages: a stand-in for the static export (brain/panel/out), so these tests need no build. */
 const PANEL_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'panel-export')
 
-interface SetupOptions extends Partial<Pick<PanelDeps, 'textures' | 'structures' | 'guide' | 'tooltips' | 'log' | 'icons' | 'planner' | 'skinPictures' | 'chatgpt' | 'antigravity'>> {
+interface SetupOptions extends Partial<Pick<PanelDeps, 'textures' | 'structures' | 'guide' | 'tooltips' | 'log' | 'icons' | 'planner' | 'skinPictures' | 'chatgpt' | 'antigravity' | 'claudeCode'>> {
   env?: NodeJS.ProcessEnv
   dir?: { dir: string }
   packdata?: PackData
@@ -428,6 +429,24 @@ describe('panel: the Antigravity sign-in', () => {
     const out = await s.call('POST', '/api/antigravity/logout', {})
     assert.deepEqual({ signedIn: out.json.signedIn, signedOut: out.json.signedOut }, { signedIn: false, signedOut: true })
     assert.deepEqual(s.log.recent(0, 50).filter((e) => e.text.includes('Antigravity')).map((e) => e.text), ['Signed out of Antigravity on the panel; models of the Antigravity kind cannot be called until someone signs in again.'])
+  })
+})
+
+describe('panel: the Claude Code sign-in', () => {
+  it('Needs a login like everything else; the owner starts the sign-in, pastes the code the page gave, and signing out is logged', async () => {
+    const closed = await setup({ claudeCode: fakeClaudeAccount().account, login: false })
+    assert.equal((await closed.call('GET', '/api/claude-code')).status, 401)
+    assert.equal((await (await setup()).call('GET', '/api/claude-code')).status, 404)
+
+    const s = await setup({ claudeCode: fakeClaudeAccount().account })
+    assert.deepEqual((await s.call('GET', '/api/claude-code')).json, { installed: true, signedIn: false, method: 'none', onPlan: false, email: '', plan: '', login: null })
+    const started = await s.call('POST', '/api/claude-code/login', {})
+    assert.deepEqual(started.json.login, { state: 'pending', url: 'https://claude.ai/oauth/authorize?abc' })
+    const done = await s.call('POST', '/api/claude-code/login/complete', { code: 'good-code' })
+    assert.deepEqual(done.json, { installed: true, signedIn: true, method: 'claude.ai', onPlan: true, email: 'steve@example.com', plan: 'max', login: null })
+    const out = await s.call('POST', '/api/claude-code/logout', {})
+    assert.deepEqual({ signedIn: out.json.signedIn, signedOut: out.json.signedOut }, { signedIn: false, signedOut: true })
+    assert.deepEqual(s.log.recent(0, 50).filter((e) => e.text.includes('Claude Code')).map((e) => e.text), ['Signed out of Claude Code on the panel; models of the Claude Code kind cannot be called until someone signs in again.'])
   })
 })
 

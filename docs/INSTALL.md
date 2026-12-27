@@ -29,7 +29,7 @@ AI 玩家会出现在出生点。别的什么都不用装：Node.js 和整合包
 - **受支持的机器。** mod 用官方的 Node.js 构建来跑大脑，官方构建有 Linux x64 和 arm64（glibc）、Windows x64 和 arm64、macOS x64 和 arm64。别的系统，包括 Alpine Linux（musl），mod 能加载，但会在日志里写 `unsupported platform`，不启动大脑。
 - **内存**：每个大脑大约 350 MB，不算游戏服务器自己用的。AI 玩家有一个大脑，以后叫来的每个队员各有一个（最多 6 个）。
 - **磁盘**：`<服务器目录>/aiplayer/` 下不到 1 GB，放 Node.js、整合包资料（约 260 MB），用 Claude 订阅时还有 Claude Code（约 320 MB）。
-- **一个模型**：OpenAI 兼容接口（Chat Completions）、Anthropic 兼容接口（Messages），通过 Claude Code 用 Claude 订阅，通过 OpenAI 的 Sign in with ChatGPT 用你自己的 ChatGPT 套餐，或者通过 Google 的 Antigravity CLI 用 Google AI 套餐。要支持工具调用，上下文越大越好。用 Claude 订阅时，运行服务器的那个系统账号要先登录好 Claude Code。用 ChatGPT 套餐时在面板上登录；先读下面的“使用 ChatGPT 订阅”，因为 OpenAI 的条款限制了 bot 可以回应谁。用 Google AI 套餐时先读下面的“使用 Google AI 订阅”。
+- **一个模型**：OpenAI 兼容接口（Chat Completions）、Anthropic 兼容接口（Messages），通过 Claude Code 用 Claude 订阅，通过 OpenAI 的 Sign in with ChatGPT 用你自己的 ChatGPT 套餐，或者通过 Google 的 Antigravity CLI 用 Google AI 套餐。要支持工具调用，上下文越大越好。用 Claude 订阅时，Claude Code 要为运行服务器的那个系统账号登录好：可以在面板上登录，也可以用那个账号运行 `claude auth login`。用 ChatGPT 套餐时在面板上登录；先读下面的“使用 ChatGPT 订阅”，因为 OpenAI 的条款限制了 bot 可以回应谁。用 Google AI 套餐时先读下面的“使用 Google AI 订阅”。
 - **服务器机器能通过 HTTPS 访问外网**，或者手动把文件放好（见下一节）：
 
   | 访问 | 用来 | 什么时候 |
@@ -107,7 +107,7 @@ aiplayer list | spawn <名字> | despawn <名字> | stop <名字>
 
 打开面板，登录，进 **设置**：
 
-1. **模型**：添加服务商，填接口类型、服务地址、API key 和模型名，点“测试连接”。再给对话线（和人说话）、干活线（操作身体）各选一个模型。用 Claude 订阅的话，接口类型选 Claude Code；第一次使用时要下载 Agent SDK，需要几分钟，这期间的调用会等它。用 ChatGPT 套餐的话，接口类型选 ChatGPT，然后在服务商的卡片上登录（见下面的“使用 ChatGPT 订阅”）。
+1. **模型**：添加服务商，填接口类型、服务地址、API key 和模型名，点“测试连接”。再给对话线（和人说话）、干活线（操作身体）各选一个模型。用 Claude 订阅的话，接口类型选 Claude Code；第一次使用时要下载 Agent SDK，需要几分钟，这期间的调用会等它。服务商的卡片上会显示 Claude Code 以谁的身份登录；点那里的“用 Claude 登录”会打开 Claude 的页面，再把页面显示的授权码粘贴回来。用 ChatGPT 套餐的话，接口类型选 ChatGPT，然后在服务商的卡片上登录（见下面的“使用 ChatGPT 订阅”）。
 2. **玩家**：在“身份和听谁的”里给它起名字，填主人名单（你们的游戏名）。填了以后，只有主人能指挥它。
 3. **游戏连接** 会显示它由游戏服务器管理，没有要填的东西。
 

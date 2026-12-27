@@ -1,0 +1,41 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Claude Code did not sign out."
+msgstr "Claude Code 没有退出登录。"
+
+msgid "Claude Code is not on the machine the brain runs on yet. Signing in downloads it first (about 160 MB), which takes a few minutes."
+msgstr "大脑所在的机器上还没有 Claude Code。登录时会先下载它（约 160 MB），需要几分钟。"
+
+msgid "Claude Code is signed in in another way ({{method}}), which does not draw on a Claude subscription. This kind uses only a subscription: sign in with it."
+msgstr "Claude Code 是用另一种方式登录的（{{method}}），用的不是 Claude 订阅。这种接口只用订阅：请用订阅登录。"
+
+msgid "Open the Claude sign-in page"
+msgstr "打开 Claude 登录页面"
+
+msgid "Plan"
+msgstr "套餐"
+
+msgid "Requests count against the limits of your own Claude subscription. What the bot thinks with is sent to Anthropic: its instructions, memory and manuals, what players say in chat, and what it sees and does in the game."
+msgstr "请求计入你自己的 Claude 订阅的额度。机器人用来思考的内容会发送给 Anthropic：它的指令、记忆和手册，玩家在聊天里说的话，以及它在游戏里看到和做的事。"
+
+msgid "Sign in with Claude"
+msgstr "用 Claude 登录"
+
+msgid "Sign out of Claude Code? This signs it out on the machine the brain runs on, and every bot of this server stops being able to call models of this kind until you sign in again."
+msgstr "退出 Claude Code 登录？这会让大脑所在机器上的 Claude Code 退出登录，在你重新登录之前，这台服务器上的每个机器人都无法调用这类模型。"
+
+msgid "Signed in with a token set for the server (CLAUDE_CODE_OAUTH_TOKEN)"
+msgstr "已用为服务器设置的令牌登录（CLAUDE_CODE_OAUTH_TOKEN）"
+
+msgid "The code is only good for this attempt. It goes to Claude Code on the machine the brain runs on, which keeps the login."
+msgstr "这个授权码只对这一次登录有效。它会交给大脑所在机器上的 Claude Code，登录状态由 Claude Code 保存。"
+
+msgid "The page then shows an authorization code. Copy it and paste it here:"
+msgstr "随后页面会显示一个授权码。复制它并粘贴到这里："
+
+msgid "{{link}} in your browser, sign in with the account that has the Claude subscription, and approve."
+msgstr "在浏览器里{{link}}，用有 Claude 订阅的账号登录并同意。"

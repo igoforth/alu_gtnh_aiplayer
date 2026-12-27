@@ -12,6 +12,7 @@ import { actions, usePanel } from '@/lib/data'
 import { dotted, num } from '@/lib/format'
 import { AntigravityAccountBox } from './antigravity'
 import { ChatGptAccountBox, PlanLine, chatgptStore } from './chatgpt'
+import { ClaudeCodeAccountBox } from './claude-code'
 import { ModelForm, ProviderForm, TestResultBox } from './model-forms'
 import {
   type LineChoice,
@@ -275,6 +276,8 @@ function ProviderCard({ p, lines, state, busy }: { p: Provider; lines: LineChoic
         <ChatGptAccountBox />
       ) : adapter?.account === 'antigravity' ? (
         <AntigravityAccountBox />
+      ) : adapter?.account === 'claude-code' ? (
+        <ClaudeCodeAccountBox />
       ) : adapter?.local === true ? (
         <Kv pairs={[[_('Sign-in'), <span key="v">{adapter.signIn}</span>]]} />
       ) : (

@@ -10,8 +10,9 @@ import { useTranslation } from '@/i18n'
 import { api } from '@/lib/api'
 import { createStore } from '@/lib/store'
 import { toast } from '@/lib/toast'
+import { CodeSignIn, External } from './code-sign-in'
 import { useBusy } from './forms'
-import type { AntigravityLimit, AntigravityLogin, AntigravityStatus } from './types'
+import type { AntigravityLimit, AntigravityStatus } from './types'
 
 const TERMS_URL = 'https://antigravity.google/terms'
 const INSTALL_URL = 'https://antigravity.google/docs/getting-started?tab=cli'
@@ -25,14 +26,6 @@ export async function loadAntigravity(): Promise<void> {
   } catch {
     /* shown as still loading; the next visit asks again */
   }
-}
-
-function External({ href, children }: { href: string; children: string }) {
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer">
-      {children}
-    </a>
-  )
 }
 
 /** What the owner should know before signing in. */
@@ -60,54 +53,6 @@ function Notice() {
           )}
         </li>
       </ul>
-    </div>
-  )
-}
-
-/** The steps of a sign-in under way. */
-function LoginSteps({ login }: { login: AntigravityLogin }) {
-  const { _ } = useTranslation()
-  const [pasted, setPasted] = useState('')
-  const [busy, run] = useBusy()
-  if (login.state === 'finishing') return <p className="muted">{_('Finishing the sign-in…')}</p>
-  const finish = async () => {
-    const next = await run(() => api<AntigravityStatus>('POST', '/antigravity/login/complete', { code: pasted }))
-    if (next) {
-      setPasted('')
-      antigravityStore.set(next)
-    }
-  }
-  return (
-    <div className="stack">
-      <ol>
-        <li>
-          {withLink(_('{{link}} in your browser, choose the Google account that has the plan, and approve.', { link: LINK }), <External href={login.url ?? ''}>{_('Open the Google sign-in page')}</External>)}
-        </li>
-        <li>
-          {_('Google’s page then shows an authorization code. Copy it and paste it here:')}
-          <div className="row">
-            <input
-              id="antigravity-code"
-              className="fill mono"
-              type="text"
-              autoComplete="off"
-              spellCheck={false}
-              aria-label={_('The authorization code')}
-              value={pasted}
-              onChange={(ev) => setPasted(ev.currentTarget.value)}
-            />
-            <button type="button" className="primary" disabled={busy || pasted.trim() === ''} onClick={() => void finish()}>
-              {_('Finish sign-in')}
-            </button>
-          </div>
-        </li>
-      </ol>
-      <p className="hint">{_('The code is only good for this attempt. It goes to the Antigravity CLI on the machine the brain runs on, which keeps the login.')}</p>
-      <div className="row">
-        <ActButton run={() => api<AntigravityStatus>('POST', '/antigravity/login/cancel', {})} after={(next) => next && antigravityStore.set(next)}>
-          {_('Cancel')}
-        </ActButton>
-      </div>
     </div>
   )
 }
@@ -191,7 +136,19 @@ export function AntigravityAccountBox({ shown = true }: { shown?: boolean }) {
       </div>
     )
   }
-  if (status.login && status.login.state !== 'failed') return <LoginSteps login={status.login} />
+  if (status.login && status.login.state !== 'failed') {
+    return (
+      <CodeSignIn
+        login={status.login}
+        route="/antigravity"
+        take={take}
+        open={_('{{link}} in your browser, choose the Google account that has the plan, and approve.', { link: LINK })}
+        page={_('Open the Google sign-in page')}
+        paste={_('Google’s page then shows an authorization code. Copy it and paste it here:')}
+        hint={_('The code is only good for this attempt. It goes to the Antigravity CLI on the machine the brain runs on, which keeps the login.')}
+      />
+    )
+  }
   return (
     <div className="stack">
       {status.login?.state === 'failed' ? (
