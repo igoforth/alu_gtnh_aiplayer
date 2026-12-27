@@ -13,8 +13,7 @@ import { createHash } from 'node:crypto'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeClient } from '../src/bridge/client.ts'
 import type { FirstPersonSnapshot } from '../src/bridge/protocol.ts'
-import { parseAtlas } from '../src/packdata/textures.ts'
-import { parseBlockColor } from '../src/packdata/blocks.ts'
+import { loadPackData } from '../src/packdata/index.ts'
 import type { PackData } from '../src/packdata/index.ts'
 import { FirstPersonRenderer, snapshotScene } from '../src/vision/renderer.ts'
 import type { SnapshotPicture } from '../src/vision/renderer.ts'
@@ -34,11 +33,8 @@ type Position = { x: number; y: number; z: number }
 type Shot = { name: string; purpose: string; yaw: number; pitch: number; radius?: number }
 type Site = { name: string; feet: Position; shots: Shot[] }
 
-async function loadPack(): Promise<PackData> {
-  const dir = path.join(ROOT, 'brain/packdata')
-  const blocks = (await fs.readFile(path.join(dir, 'blocks.jsonl'), 'utf8')).trim().split('\n').map(line => parseBlockColor(JSON.parse(line))).filter(b => b !== undefined)
-  const textures = parseAtlas(JSON.parse(await fs.readFile(path.join(dir, 'textures/atlas.json'), 'utf8')), path.join(dir, 'textures/atlas.png'))
-  return { dir, blocks, textures }
+function loadPack(): PackData {
+  return loadPackData(path.join(ROOT, 'brain/packdata'))
 }
 
 await fs.mkdir(OUT, { recursive: true })

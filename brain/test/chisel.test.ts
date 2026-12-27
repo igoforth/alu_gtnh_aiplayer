@@ -1,4 +1,4 @@
-// Chisel groups (carving.jsonl in the packdata): blueprints often ask for one particular pattern (chisel:nucrete/7),
+// Chisel groups (in the packdata): blueprints often ask for one particular pattern (chisel:nucrete/7),
 // and chisel variants aren't recipes, so the recipe book doesn't have them.
 // The entry points are the tools the model uses (find_recipes, find_item) and the programs it writes (the library
 // functions find_uses and total_materials, and data in programs);
@@ -37,11 +37,10 @@ const RECIPES = [
   // #1: 8 cobblestone make 1 furnace
   { h: SHAPED, in: [0, 1, 2, 3, 5, 6, 7, 8].map((g) => ({ ore: 'cobblestone', n: 1, g, any: [['minecraft:cobblestone', 0]], more: 0 })), out: [{ id: 'minecraft:furnace', meta: 0, n: 1 }] },
 ]
+// In the dataset's order: groups by name, the blocks of a group by id and meta as text
 const CARVING = [
+  { group: 'cobblestone', ore: 'cobblestone', variants: [{ id: 'chisel:cobblestone', meta: 1, name: 'Cobblestone Bricks' }, { id: 'chisel:cobblestone', meta: 2, name: 'Cracked Cobblestone Bricks' }, { id: 'minecraft:cobblestone', meta: 0, name: 'Cobblestone' }] },
   { group: 'nucrete', variants: [0, 1, 2, 3].map(NUCRETE) },
-  { group: 'cobblestone', ore: 'cobblestone', variants: [{ id: 'minecraft:cobblestone', meta: 0, name: 'Cobblestone' }, { id: 'chisel:cobblestone', meta: 1, name: 'Cobblestone Bricks' }, { id: 'chisel:cobblestone', meta: 2, name: 'Cracked Cobblestone Bricks' }] },
-  // An unrecognizable line: skipped
-  { group: 'broken' },
 ]
 
 const HOW =
@@ -70,7 +69,7 @@ async function program(h: AgentHarness, code: string): Promise<any> {
 
 describe('chisel groups', () => {
   it('Looking up how a pattern is made: when the recipe book has no recipe for it, it says truthfully in which chisel group it is, what else is in the group and how a chisel is used; all variants are in way "chisel" and in data', async ({ h }) => {
-    assert.ok(h.loaded.includes('Chisel groups: 2 groups, 7 blocks (skipped 1 unreadable line).'), h.loaded.join('\n'))
+    assert.ok(h.loaded.includes('Chisel groups: 2 groups, 7 blocks.'), h.loaded.join('\n'))
     const res = await ok(modelCalls(h, 'find_recipes', { id: 'chisel:nucrete', meta: 3 }))
     assert.deepEqual(res.split('\n'), [
       'No recipe in the recipe book makes Nucrete [chisel:nucrete/3]. It is made another way:',
@@ -109,7 +108,7 @@ describe('chisel groups', () => {
     const brick = (await modelCalls(h, 'find_recipes', { id: 'chisel:cobblestone', meta: 2 })).content.split('\n')
     assert.deepEqual(brick.slice(1, 4), [
       `Chisel — Cracked Cobblestone Bricks [chisel:cobblestone/2] is one of the 3 blocks of chisel group "cobblestone": a chisel turns any block of the group into any other block of the same group (${COST}).`,
-      '   It can be chiselled from any of the other 2: minecraft:cobblestone/0 "Cobblestone"; chisel:cobblestone/1 "Cobblestone Bricks".',
+      '   It can be chiselled from any of the other 2: chisel:cobblestone/1 "Cobblestone Bricks"; minecraft:cobblestone/0 "Cobblestone".',
       '   The group also takes anything under the ore name cobblestone: such a block can be chiselled into Cracked Cobblestone Bricks [chisel:cobblestone/2] too.',
     ])
     // When finding items: things in a group are marked with the group they are in
@@ -126,10 +125,10 @@ describe('chisel groups', () => {
       `- Chisel — Cobblestone [minecraft:cobblestone] is one of the 3 blocks of chisel group "cobblestone": a chisel turns it into any of the other 2 (${COST}): chisel:cobblestone/1–2 "Cobblestone Bricks", "Cracked Cobblestone Bricks".`,
       POINTER,
     ])
-    assert.deepEqual(stone.data.chisel, [{ group: 'cobblestone', ore: 'cobblestone', member: true, variants: CARVING[1]!.variants }])
+    assert.deepEqual(stone.data.chisel, [{ group: 'cobblestone', ore: 'cobblestone', member: true, variants: CARVING[0]!.variants }])
     // Mossy cobblestone isn't in the group; it only has the ore dictionary name cobblestone
     const mossy = await program(h, `const r = await tool('find_uses', { id: 'demo:mossy' }); return { text: r.text.split('\\n'), member: r.data.chisel.map((g) => [g.group, g.member, g.variants.length]) }`)
-    assert.equal(mossy.text[4], `- Chisel — Mossy Cobble [demo:mossy] carries the ore name cobblestone, which chisel group "cobblestone" (3 blocks) takes: a chisel turns it into any block of that group (${COST}): minecraft:cobblestone/0 "Cobblestone"; chisel:cobblestone/1–2 "Cobblestone Bricks", "Cracked Cobblestone Bricks".`)
+    assert.equal(mossy.text[4], `- Chisel — Mossy Cobble [demo:mossy] carries the ore name cobblestone, which chisel group "cobblestone" (3 blocks) takes: a chisel turns it into any block of that group (${COST}): chisel:cobblestone/1–2 "Cobblestone Bricks", "Cracked Cobblestone Bricks"; minecraft:cobblestone/0 "Cobblestone".`)
     assert.deepEqual(mossy.member, [['cobblestone', false, 3]])
     // One that no recipe uses: the chisel is all there is
     const only = await program(h, `const r = await tool('find_uses', { id: 'chisel:nucrete', meta: 2 }); return r.text.split('\\n').slice(0, 2)`)
@@ -154,7 +153,7 @@ describe('chisel groups', () => {
     )
     assert.deepEqual(got, {
       available: ['items', 'carving'],
-      groups: [['nucrete', null, 4], ['cobblestone', 'cobblestone', 3]],
+      groups: [['cobblestone', 'cobblestone', 3], ['nucrete', null, 4]],
       nucrete: [['nucrete', true, ['chisel:nucrete/0', 'chisel:nucrete/1', 'chisel:nucrete/2', 'chisel:nucrete/3']]],
       mossy: [['cobblestone', false]],
       stick: [],
@@ -205,7 +204,7 @@ describe('chisel groups', () => {
     assert.deepEqual(nothing, ['Nothing is expanded: no recipe is settled for the target itself — nothing in the recipe book makes it.', 'Raw materials needed (1):', '- nothing in the recipe book makes it (1): 1× Nucrete [chisel:nucrete/3]'])
   })
 
-  it("Without these data (carving.jsonl isn't there): everything is as before, looking up how to make something doesn't mention the chisel, and in a program there are no groups", async () => {
+  it("Without these data (the dataset has no chisel groups): everything is as before, looking up how to make something doesn't mention the chisel, and in a program there are no groups", async () => {
     const h = setup({ carving: false })
     assert.equal(h.loaded.some((line) => /chisel/i.test(line)), false)
     assert.equal((await modelCalls(h, 'find_recipes', { id: 'chisel:nucrete', meta: 3 })).content, "The recipe book has no recipe that makes Nucrete [chisel:nucrete/3]. The library function find_uses shows what it is used for.")

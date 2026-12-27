@@ -12,9 +12,9 @@ import type { ProviderConfig, RemoteModelsResult, TestConnectionResult } from '.
 import { ChatGptAccount } from '../src/llm/index.ts'
 import { TOKEN_URL } from '../src/llm/chatgpt-auth.ts'
 import { DesignWorkspace, decodePng } from '../src/design/index.ts'
-import { itemLines, parseItemIcons } from '../src/packdata/icons.ts'
+import { loadItemIcons } from '../src/packdata/icons.ts'
 import type { ItemIcons } from '../src/packdata/icons.ts'
-import { ItemTable, StructureBook, TooltipTable } from '../src/packdata/index.ts'
+import { ItemTable, TooltipTable } from '../src/packdata/index.ts'
 import type { PackData } from '../src/packdata/index.ts'
 import { PanelLive } from '../src/panel/live.ts'
 import { SkinPictures } from '../src/panel/skin.ts'
@@ -38,7 +38,8 @@ import type { AgentHarness } from './agent-harness.ts'
 import { FakeOpenAi, ISSUED_CLIENT, credentials } from './fixture-chatgpt.ts'
 import { fakeAccount } from './fixture-agy-account-client.ts'
 import { fakeClaudeAccount } from './fixture-claude-account-client.ts'
-import { buildGuidePackdata, pythonMissing } from './fixture-guide.ts'
+import { writeImages } from './fixture-dataset.ts'
+import { buildGuidePackdata } from './fixture-guide.ts'
 import { P, R, writePlanFixture } from './fixture-plan.ts'
 import { S, writeStructureFixture } from './fixture-structures.ts'
 import { blueprintReadAnswer, encodePng, has, mockBlueprint, openPackData, sleep, testEnd, tmpDir, waitFor } from './helpers.ts'
@@ -1470,15 +1471,16 @@ describe('panel: conversation, AI player, memory', () => {
 
   it('Multiblock structures: machines are found by name, and the materials, description and data for the 3D preview of a tier are all given; without this data it says so truthfully', async ({ dir }) => {
     writeStructureFixture(dir.dir)
-    const s = await setup({ structures: StructureBook.load(dir.dir)!.book })
+    const s = await setup({ structures: openPackData(dir.dir).structures! })
     const all = await s.call('GET', '/api/structures')
-    assert.deepEqual([all.json.available, all.json.total, all.json.machines[0]], [true, 4, { ...S.centrifuge, name: '大型蒸汽离心机', tiers: [1, 2] }])
+    // Machines come in the order of their controllers' id and meta
+    assert.deepEqual([all.json.available, all.json.total, all.json.machines.at(-1)], [true, 4, { ...S.centrifuge, name: '大型蒸汽离心机', tiers: [1, 2] }])
     assert.deepEqual((await s.call('GET', `/api/structures?q=${encodeURIComponent('高炉')}`)).json.machines.map((m: { name: string; tiers: number[] }) => [m.name, m.tiers.length]), [['工业高炉', 6]])
     // Tier 2 of the small centrifuge: 3×2×3, 15 Solid Steel Machine Casings, 1 steel gearbox, 1 controller; the cells
     // are written as in a draft's preview
     const model = await s.ok('GET', `/api/structures/model?id=${encodeURIComponent(S.centrifuge.id)}&meta=${S.centrifuge.meta}&tier=2`)
     assert.deepEqual([model.json.name, model.json.tier, model.json.tiers, model.json.size, model.json.controller], ['大型蒸汽离心机', 2, [1, 2], { x: 3, y: 2, z: 3 }, [1, 0, 2]])
-    assert.deepEqual(model.json.blocks.map((b: { name: string; n: number }) => [b.name, b.n]), [['脱氧钢机械方块', 15], ['钢齿轮箱机械方块', 1], ['大型蒸汽离心机', 1]])
+    assert.deepEqual(model.json.blocks.map((b: { id: string; meta: number; n: number }) => [b.id, b.meta, b.n]), [['gregtech:gt.blockcasings2', 0, 15], ['gregtech:gt.blockcasings2', 3, 1], [S.centrifuge.id, S.centrifuge.meta, 1]])
     assert.deepEqual(model.json.runs, [1, 4, 2, 1, 1, 2, 3, 1, 1, 5, 0, 1, 1, 4])
     assert.deepEqual(model.json.kinds.slice(1).map((k: { key: string; count: number }) => [k.key, k.count]), [['gregtech:gt.blockcasings2', 15], ['gregtech:gt.blockcasings2/3', 1], ['gregtech:gt.blockmachines/31080', 1]])
     assert.equal(model.json.structureInfo[2], '控制器: 底层，正面中央')
@@ -1516,7 +1518,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual((await bare.call('GET', '/api/items/tooltips?q=minecraft:stone/0')).json, { available: false, tooltips: {} })
   })
 
-  it.skipIf(pythonMissing())('The in-game guide in Chinese (read-only): which books there are, the pages of a book (with the parent, so the front end builds a tree), finding by words and reading a page, given as text; without this data it says so truthfully', async () => {
+  it('The in-game guide in Chinese (read-only): which books there are, the pages of a book (with the parent, so the front end builds a tree), finding by words and reading a page, given as text; without this data it says so truthfully', async () => {
     setFallbackLanguage('zho')
     const dir = tmpDir()
     const packdata = openPackData(buildGuidePackdata(dir.dir))
@@ -1576,12 +1578,10 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual([(await bare.call('GET', '/api/guide/search?q=x')).status, (await bare.call('GET', '/api/guide/page?path=gregtech:index.md')).status], [404, 404])
   })
 
-  it('Data for the 3D preview: drafts and sketches in the conversation log both give "what each cell is and how each block is drawn"; with a texture atlas it points to the cell in it, and the atlas picture can be fetched too', async ({ dir }) => {
+  it('Data for the 3D preview: drafts and sketches in the conversation log both give "what each cell is and how each block is drawn"; with a texture atlas it points to the cell in it, and the atlas picture can be fetched too', async () => {
     // An atlas with only two cells: cell 0 is the texture of red wool
-    const atlasFile = path.join(dir.dir, 'atlas.png')
     const atlasPng = encodePng({ width: 2, height: 1, rgba: Buffer.from([200, 0, 0, 255, 0, 0, 200, 255]) })
-    fs.writeFileSync(atlasFile, atlasPng)
-    const s = await setup({ textures: { file: atlasFile, tile: 1, columns: 2, rows: 1, tiles: new Map([['wool_colored_red', 0]]), version: '2026-01-01T00:00:00Z' } })
+    const s = await setup({ textures: { readPng: () => atlasPng, tile: 1, columns: 2, rows: 1, tiles: new Map([['wool_colored_red', 0]]), version: '2026-01-01T00:00:00Z' } })
     const made = await s.design.run("const b = blueprint(2, 1, 2)\nb.set(0, 0, 0, 'minecraft:wool/14').set(1, 0, 1, 'chisel:marble/3')\nb.save('sample')")
     assert.equal(made.outcome.status, 'ok')
 
@@ -1848,13 +1848,13 @@ describe('panel: conversation, AI player, memory', () => {
 })
 
 describe('panel: data of the "now" page (it in the game)', () => {
-  /** An item table with two items and an icon atlas: dirt is icon number 1; steel ingots aren't in the atlas. */
+  /** Icons of two items: dirt is icon number 1; steel ingots have none. */
   function fixtureIcons(): { icons: ItemIcons; dir: string } {
     const dir = tmpDir()
-    const items = '{"id":"minecraft:stone","meta":0,"name":"石头"}\n{"id":"minecraft:dirt","meta":0,"name":"泥土"}\n'
-    fs.mkdirSync(path.join(dir.dir, 'icons'))
-    fs.writeFileSync(path.join(dir.dir, 'icons', 'icons-000.png'), 'not really a png')
-    const icons = parseItemIcons({ format: 1, generatedAt: 'v1', cell: 32, columns: 64, rows: 64, count: 2, files: ['icons-000.png'] }, path.join(dir.dir, 'icons'), itemLines(items))
+    const icon = (shade: number): Buffer => encodePng({ width: 1, height: 1, rgba: Buffer.from([shade, shade, shade, 255]) })
+    writeImages(dir.dir, { icons: { 'minecraft:cobblestone@0': icon(1), 'minecraft:dirt@0': icon(2) }, dataset: { content_hash: 'v1' } })
+    const icons = loadItemIcons(dir.dir)!
+    onTestFinished(() => icons.close?.())
     return { icons, dir: dir.dir }
   }
 
@@ -1886,8 +1886,7 @@ describe('panel: data of the "now" page (it in the game)', () => {
 
   it('How icons are drawn: what the atlas has points to its number; without an atlas, blocks use their texture or color and other things a color set by the id (marked as not the real one)', async () => {
     const { icons } = fixtureIcons()
-    const atlas = tmpDir()
-    const s = await setup({ icons, textures: { file: path.join(atlas.dir, 'atlas.png'), tile: 16, columns: 4, rows: 1, tiles: new Map([['grass_top', 2]]), version: 't1' } })
+    const s = await setup({ icons, textures: { readPng: () => Buffer.alloc(0), tile: 16, columns: 4, rows: 1, tiles: new Map([['grass_top', 2]]), version: 't1' } })
     s.game.handlers['bot.status'] = () => ({
       name: 'Alu', online: true, dim: 0, pos: { x: 0.5, y: 64, z: 0.5 }, block: { x: 0, y: 64, z: 0 },
       inventory: [
@@ -1909,11 +1908,11 @@ describe('panel: data of the "now" page (it in the game)', () => {
     assert.equal(look[3].known, false)
     assert.equal(look[3].color.length, 3)
     // Where the panel gets the two atlases and how to cut them
-    assert.deepEqual(live.looks.icons, { cell: 32, columns: 64, rows: 64, sheets: ['/api/icons/sheet?n=0&v=v1'] })
+    assert.deepEqual(live.looks.icons, { cell: 32, columns: 64, rows: 64, sheets: ['/api/icons/sheet?n=0&v=v1-s1'] })
     assert.deepEqual(live.looks.textures, { url: '/api/textures/atlas.png?v=t1', tile: 16, columns: 4, rows: 1 })
 
-    const sheet = await s.call('GET', '/api/icons/sheet?n=0&v=v1')
-    assert.deepEqual([sheet.status, sheet.headers.get('content-type'), sheet.text], [200, 'image/png', 'not really a png'])
+    const sheet = await s.call('GET', '/api/icons/sheet?n=0&v=v1-s1')
+    assert.deepEqual([sheet.status, sheet.headers.get('content-type'), sheet.text], [200, 'image/png', icons.readSheet(0)!.toString()])
     assert.equal((await s.call('GET', '/api/icons/sheet?n=5')).status, 404)
 
     // A brain without atlases: dirt falls back to a color, and the image's address is 404
@@ -1937,17 +1936,15 @@ describe('panel: data of the "now" page (it in the game)', () => {
     assert.deepEqual(live.screen.controls.map((c: { fluid: { look?: unknown } }) => c.fluid.look ?? null), [{ icon: 1 }, null, null])
   })
 
-  it('The atlas was exported again while the brain runs: old line numbers no longer point into the new picture (better no picture than a wrong one)', async () => {
+  it('images.sqlite was replaced while the brain runs: old icon numbers no longer point into the new pictures (better no picture than a wrong one)', async () => {
     const { icons, dir } = fixtureIcons()
-    const file = path.join(dir, 'icons', 'icons.json')
-    fs.writeFileSync(file, '{}')
-    icons.loadedMtimeMs = fs.statSync(file).mtimeMs
+    const file = path.join(dir, 'images.sqlite')
     const tmp = tmpDir()
     const game = new FakeGame()
     const clock = { now: 1_000_000 }
     const live = new PanelLive({ config: new ConfigStore(tmp.dir, {}), bridge: new BridgeApi(game), bridgeStatus: () => ({ state: 'connected', address: 'x' }), design: new DesignWorkspace({ dataDir: tmp.dir }), icons, now: () => clock.now })
     assert.deepEqual(live.lookOf('minecraft:dirt', 0), { icon: 1 })
-    // Exported again: the manifest changed
+    // Replaced: the file changed
     fs.utimesSync(file, new Date(), new Date(Date.now() + 60_000))
     clock.now += 10_000
     assert.equal('icon' in live.lookOf('minecraft:dirt', 0), false)

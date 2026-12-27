@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { afterAll, onTestFinished, test } from 'vitest'
-import { RecipeBook } from '../src/packdata/recipes.ts'
-import { ItemTable } from '../src/packdata/items.ts'
-import type { PackData } from '../src/packdata/index.ts'
+import { afterAll, test } from 'vitest'
 import { describeRecipes, prepareProject, portHandle } from '../src/planner/adapter.ts'
 import { summarizeReport } from '../src/planner/report.ts'
 import { PlannerEngine } from '../src/planner/engine.ts'
 import { NATIVE_PROJECT_EXAMPLE } from '../src/planner/model.ts'
 import type { DescribedRecipe, FactoryProject, ThroughputResult } from '../src/planner/model.ts'
-import { has, tmpDir } from './helpers.ts'
+import { writePackdata } from './fixture-dataset.ts'
+import { has, openPackData, tmpDir } from './helpers.ts'
 import { node, project, recipe, storage, wire } from './planner-engine-fixtures.ts'
 
 /** One engine for all of them: a test only calculates with it. */
@@ -21,12 +19,13 @@ const calculate = async (p: FactoryProject) => await engine.calculate(p) as Thro
 const handlers = [{ key: 'gt.recipe.macerator', name: '研磨机', machines: [{ id: 'gregtech:gt.blockmachines', meta: 301 }], read: 'gregtech' }]
 function fixture(rows: object[], handlerRows: object[] = handlers) {
   const { dir } = tmpDir('planner-adapter-')
-  fs.writeFileSync(path.join(dir, 'handlers.json'), JSON.stringify(handlerRows))
-  fs.writeFileSync(path.join(dir, 'recipes.jsonl'), rows.map(r => JSON.stringify(r)).join('\n') + '\n')
-  const recipes = RecipeBook.load(dir)!.book
-  onTestFinished(() => recipes.close())
-  const packdata: PackData = { dir, recipes }
-  return { packdata }
+  writePackdata(dir, { handlers: handlerRows, recipes: rows })
+  return { packdata: openPackData(dir) }
+}
+/** Puts another dataset where dir's is, as an update of the data does while the brain runs. */
+function replaceDataset(dir: string, rows: object[], handlerRows: object[] = handlers, dataset: Record<string, string> = {}): void {
+  const next = writePackdata(tmpDir('planner-adapter-next-').dir, { handlers: handlerRows, recipes: rows, dataset })
+  fs.renameSync(path.join(next, 'data.sqlite'), path.join(dir, 'data.sqlite'))
 }
 const row = { h: 'gt.recipe.macerator', in: [{ id: 'minecraft:stone', meta: 1, n: 2 }], out: [{ id: 'minecraft:sand', meta: 1, n: 3, chance: .25 }], eut: 2, ticks: 100 }
 function projectFrom(d: DescribedRecipe, target = 1): FactoryProject {
@@ -38,10 +37,10 @@ function noErrors(result: { issues: { severity: string; message: string }[] }): 
 
 test('describe keeps damage, candidates, grids, count-zero tools, chance, fluids and special/fake data in a full binding', () => {
   const f = fixture([{ ...row, in: [
-    ...row.in, { ore: 'dustIron', n: 2, g: 4, any: [['test:iron', 2], ['test:iron', 3]], more: 7 },
-    { any: [['test:dust', 1], ['test:dust', 2]], more: 0, n: 1 },
-    { id: 'gregtech:gt.integrated_circuit', meta: 12, n: 0 },
-  ], fin: [{ f: 'water', name: '水', mb: 1000 }], fout: [{ f: 'steam', name: '蒸汽', mb: 1600 }], special: 17, fake: true }])
+    { ...row.in[0], g: 0 }, { ore: 'dustIron', n: 2, g: 4, any: [['test:iron', 2], ['test:iron', 3]] },
+    { any: [['test:dust', 1], ['test:dust', 2]], n: 1, g: 5 },
+    { id: 'gregtech:gt.integrated_circuit', meta: 12, n: 0, g: 6 },
+  ], fin: [{ f: 'water', name: '水', mb: 1000 }], fout: [{ f: 'steam', name: '蒸汽', mb: 1600 }], special: 17, fake: true }], [{ ...handlers[0], grid: true }])
   const d = describeRecipes(f.packdata, [0]).recipes[0]
   assert.equal(d.recipe.inputs[0].id, 'minecraft:stone@1')
   assert.equal(d.recipe.inputs[1].id, 'oredict:dustIron')
@@ -56,68 +55,45 @@ test('describe keeps damage, candidates, grids, count-zero tools, chance, fluids
   assert.equal(d.recipe.specialValue, 17)
   assert.deepEqual(d.recipe.nei?.additionalInfo, ['Special value: 17'])
   assert.equal(d.provenance.binding?.snapshot.fake, true)
-  has(d.provenance.binding?.snapshot.raw, { fake: true, fin: [{ f: 'water', name: '水', mb: 1000 }] })
+  has(d.provenance.binding?.snapshot.raw, { display_only: 1 })
+  has((d.provenance.binding?.snapshot.raw.slots as Record<string, unknown>[]).find(slot => slot.kind === 'fluid' && slot.side === 'in'), { key: 'water', amount: 1000 })
   assert.equal(d.provenance.binding?.snapshot.in[1].g, 4)
   assert.match(d.ports[0].handle, /minecraft%3Astone%401$/)
   assert.equal(d.nodeTemplate.machineHandlerId, 'macerator')
   noErrors(prepareProject(f.packdata, projectFrom(d)))
 })
 
-test('different named cultures cannot be merged by item/meta, but ordinary Chinese/English labels remain usable', () => {
-  const f = fixture([
-    { ...row, out: [{ id: 'test:culture', meta: 0, n: 1, name: 'Culture A' }] },
-    { ...row, in: [{ id: 'test:culture', meta: 0, n: 1, name: 'Culture B' }] },
-    { ...row, in: [{ id: 'minecraft:stone', meta: 1, n: 2, name: '石头' }] },
-    { ...row, in: [{ id: 'minecraft:stone', meta: 1, n: 2, name: 'Stone' }] },
-  ])
-  f.packdata.items = new ItemTable([{ id: 'test:culture', meta: 0, name: '培养物', en: 'Culture' }, { id: 'minecraft:stone', meta: 1, name: '石头', en: 'Stone' }])
-  const descriptions = describeRecipes(f.packdata, [0, 1, 2, 3]).recipes
-  assert(descriptions[0].issues.some(i => i.code === 'MISSING_ITEM_INSTANCE_DATA'))
-  assert(descriptions[1].issues.some(i => i.code === 'MISSING_ITEM_INSTANCE_DATA'))
-  const p = projectFrom(descriptions[1])
-  p.recipes.push(descriptions[0].recipe); p.nodes.push(descriptions[0].nodeTemplate)
-  p.edges.push({ id: 'culture', source: p.nodes[1].id, target: p.nodes[0].id, resourceKind: 'item', resourceId: 'test:culture' })
-  assert(prepareProject(f.packdata, p).issues.some(i => i.code === 'MISSING_ITEM_INSTANCE_DATA'))
-  for (const recipe of p.recipes) delete recipe.metadata!.localBinding
-  noErrors(prepareProject(f.packdata, p))
-  noErrors(prepareProject(f.packdata, projectFrom(descriptions[2])))
-  noErrors(prepareProject(f.packdata, projectFrom(descriptions[3])))
-  assert.equal(descriptions[0].provenance.binding?.snapshot.out[0].name, 'Culture A')
-})
-
 test('same local recipe moved to another ref keeps identity, while stale bindings require refresh or explicit old assumptions', () => {
-  const f = fixture([row, { ...row, ticks: 200 }])
+  const [first, second] = [{ ...row, key: 'crush-stone' }, { ...row, ticks: 200, key: 'crush-stone-slowly' }]
+  const f = fixture([first, second])
   const d = describeRecipes(f.packdata, [0]).recipes[0]
   const plan = projectFrom(d)
-  fs.writeFileSync(path.join(f.packdata.dir, 'recipes.jsonl'), JSON.stringify({ ...row, ticks: 200 }) + '\n' + JSON.stringify(row) + '\n')
-  f.packdata.recipes!.close()
-  f.packdata.recipes = RecipeBook.load(f.packdata.dir)!.book
+  replaceDataset(f.packdata.dir, [second, first], handlers, { content_hash: 'reordered-content' })
+  f.packdata = openPackData(f.packdata.dir)
   const moved = describeRecipes(f.packdata, [1]).recipes[0]
   assert.equal(moved.recipe.id, d.recipe.id)
   assert(prepareProject(f.packdata, plan).issues.some(i => i.code === 'STALE_LOCAL_RECIPE' && i.severity === 'error'))
   noErrors(prepareProject(f.packdata, plan, { allowStale: true }))
   assert.equal(prepareProject(f.packdata, plan, { allowStale: true }).provenance[0].status, 'local-stale')
-  f.packdata.recipes.close()
 })
 
-test('replacing export files cannot sign an old loaded recipe with a new dataset fingerprint', () => {
+test('replacing the dataset file cannot sign an old loaded recipe with a new dataset fingerprint', () => {
   const f = fixture([row])
+  const dir = f.packdata.dir
   const original = describeRecipes(f.packdata, [0]).recipes[0]
   const p = projectFrom(original)
-  const replacement = path.join(f.packdata.dir, 'next.jsonl')
-  fs.writeFileSync(replacement, JSON.stringify({ ...row, ticks: 200 }) + '\n')
-  fs.renameSync(replacement, path.join(f.packdata.dir, 'recipes.jsonl'))
+  replaceDataset(dir, [{ ...row, ticks: 200 }], handlers, { content_hash: 'slower-content' })
   assert.equal(f.packdata.recipes!.isSourceCurrent(), false)
   assert(describeRecipes(f.packdata, [0]).issues.some(i => i.code === 'PACKDATA_RELOAD_REQUIRED'))
   assert(prepareProject(f.packdata, p).issues.some(i => i.code === 'PACKDATA_RELOAD_REQUIRED'))
-  f.packdata.recipes!.close(); f.packdata.recipes = RecipeBook.load(f.packdata.dir)!.book
+  f.packdata = openPackData(dir)
   const fresh = describeRecipes(f.packdata, [0]).recipes[0]
   assert.equal(fresh.recipe.durationTicks, 200)
   assert.notEqual(fresh.recipe.id, original.recipe.id)
+  assert.notEqual(fresh.provenance.binding?.datasetFingerprint, original.provenance.binding?.datasetFingerprint)
   noErrors(prepareProject(f.packdata, projectFrom(fresh)))
-  fs.writeFileSync(path.join(f.packdata.dir, 'handlers.json'), JSON.stringify([{ ...handlers[0], name: 'Changed export handler' }]))
-  assert.equal(f.packdata.recipes.isSourceCurrent(), false)
-  f.packdata.recipes.close()
+  replaceDataset(dir, [{ ...row, ticks: 200 }], [{ ...handlers[0], name: 'Changed export handler' }])
+  assert.equal(f.packdata.recipes!.isSourceCurrent(), false)
 })
 
 test('bound native formula edits are rejected, while explicitly declared native recipes remain usable assumptions', () => {
@@ -132,7 +108,7 @@ test('bound native formula edits are rejected, while explicitly declared native 
 })
 
 test('ore selection uses native decimal input overrides and refuses an ambiguous resource row rather than silently choosing the first', () => {
-  const f = fixture([{ ...row, in: [{ ore: 'a', n: 1, any: [['minecraft:stone', 0]], more: 0 }, { ore: 'b', n: 1, any: [['minecraft:stone', 0]], more: 0 }] }])
+  const f = fixture([{ ...row, in: [{ ore: 'a', n: 1, any: [['minecraft:stone', 0]] }, { ore: 'b', n: 1, any: [['minecraft:stone', 0]] }] }])
   const p = projectFrom(describeRecipes(f.packdata, [0]).recipes[0])
   p.storages!.push({ id: 'source', kind: 'item', resourceId: 'minecraft:stone', position: { x: -100, y: 0 } })
   p.edges.push({ id: 'feed', source: 'source', target: p.nodes[0].id, resourceKind: 'item', resourceId: 'minecraft:stone' })
@@ -347,7 +323,7 @@ test('GT omitted special means zero heat requirement, while steam defaults still
   const d = describeRecipes(f.packdata, [0]).recipes[0]
   assert.equal(d.recipe.specialValue, 0)
   assert.equal(d.provenance.binding?.snapshot.special, undefined)
-  assert.equal(d.provenance.binding?.snapshot.raw.special, undefined)
+  assert.equal(d.provenance.binding?.snapshot.raw.special, null)
   assert.deepEqual(d.recipe.nei?.additionalInfo, ['Special value: 0'])
   const p = projectFrom(d, 1)
   p.nodes[0].overclockTier = 'EV'; p.nodes[0].coilTier = 'nichrome'
@@ -408,11 +384,10 @@ test('non-finite input, wrong resource edges and missing machine metadata stop b
 })
 
 const realDir = path.resolve(import.meta.dirname, '../packdata')
-test.skipIf(!fs.existsSync(path.join(realDir, 'recipes.jsonl')))('real local packdata describes and solves tool, fluid, probability and heat recipes through the original engine', async () => {
-  const recipes = RecipeBook.load(realDir)!.book
-  onTestFinished(() => recipes.close())
-  const packdata: PackData = { dir: realDir, recipes }
-  // Find by full local identity, not export-dependent line refs.
+test.skipIf(!fs.existsSync(path.join(realDir, 'data.sqlite')))('real local packdata describes and solves tool, fluid, probability and heat recipes through the original engine', async () => {
+  const packdata = openPackData(realDir)
+  const recipes = packdata.recipes!
+  // Find by full local identity, not by recipe numbers, which depend on the export.
   const find = (handler: string, input: string, output: string) => recipes.makesOf(output, 0).find(ref => {
     const r = recipes.get(ref)!
     return r.handler.key === handler && r.in.some(s => s.kind === 'item' && s.id === input)

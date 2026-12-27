@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Item, TaskInfo } from '../src/bridge/protocol.ts'
-import { RecipeBook } from '../src/packdata/recipes.ts'
+import { loadPackData } from '../src/packdata/index.ts'
 import { ALL_TOOLS, runTool, type ToolContext } from '../src/tools/index.ts'
 import { observe } from './live-script.ts'
 import { BRAIN_ROOT, REPO_ROOT, TESTSERVER_BRIDGE_PORT, openRcon, until } from './live-brain.ts'
@@ -23,8 +23,8 @@ const bot = 'SlotsQA', machine = { x: 10, y: 200, z: 8 }, chest = { ...machine, 
 const gt = 'gregtech:gt.metaitem.01', machines = 'gregtech:gt.blockmachines'
 const stack = (meta: number, count: number, id = gt): Item => ({ id, meta, count })
 const raw = (n: number) => stack(2896,n), sulfur = (n: number) => stack(2022,n), mold = (n: number) => stack(32359,n)
-const dir = path.join(BRAIN_ROOT, 'packdata'), recipes = RecipeBook.load(dir)?.book
-assert.ok(recipes, 'needs this pack’s exported recipe book')
+const dir = path.join(BRAIN_ROOT, 'packdata'), recipes = loadPackData(dir).recipes
+assert.ok(recipes, 'needs this pack’s recipe book (data.sqlite)')
 const { observer: client, game } = observe('live-gt-inputs')
 const rc = await openRcon()
 let started: TaskInfo | undefined

@@ -41,7 +41,7 @@ const snapshot: FirstPersonSnapshot = {
     { id: 'minecraft:air', meta: 0 }, { id: 'minecraft:leaves', meta: 4 }, { id: 'minecraft:stone', meta: 0 },
   ], runs: [1, 2, 2, 1], unloaded: 0 },
 }
-const packdata = { dir: '/unused', textures: { file: '/unused', tile: 16, columns: 2, rows: 1, tiles: new Map([['leaves_oak', 0], ['stone', 1]]), version: 'test' } }
+const packdata = { dir: '/unused', textures: { readPng: () => Buffer.alloc(0), tile: 16, columns: 2, rows: 1, tiles: new Map([['leaves_oak', 0], ['stone', 1]]), version: 'test' } }
 
 test('see through leaf holes: the adjacent leaves and wall still have visible faces', () => {
   const { scene } = snapshotScene(snapshot, packdata)

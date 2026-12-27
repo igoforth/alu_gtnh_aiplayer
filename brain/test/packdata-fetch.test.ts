@@ -145,7 +145,7 @@ describe('the dataset by download', () => {
     assert.match(lines.at(-1)!, /^Cannot download the GTNH 2\.9\.3 dataset: http\S+: fetch failed: ECONNREFUSED/)
   })
 
-  it('files someone placed are used as they are: a data.sqlite is never replaced, nor are images fetched beside it, and an export in files is left alone', async ({ s: { server, dir, lines, prepare, read } }) => {
+  it('files someone placed are used as they are: a data.sqlite is never replaced, nor are images fetched beside it', async ({ s: { server, dir, lines, prepare, read } }) => {
     fs.mkdirSync(dir)
     fs.writeFileSync(path.join(dir, 'data.sqlite'), 'placed by hand')
     await prepare('2.9.3', server.pin('2.9.3'))
@@ -154,13 +154,6 @@ describe('the dataset by download', () => {
     // Nor does a missing or unknown version get a line when there is a dataset
     await prepare(undefined, server.pin('2.9.3'))
     await prepare('3.0.0', server.pin('2.9.3'))
-    assert.deepEqual(lines, [])
-    assert.equal(server.requests.length, 0)
-
-    fs.rmSync(path.join(dir, 'data.sqlite'))
-    fs.writeFileSync(path.join(dir, 'meta.json'), '{}')
-    await prepare('2.9.3', server.pin('2.9.3'))
-    assert.deepEqual(fs.readdirSync(dir), ['meta.json'])
     assert.deepEqual(lines, [])
     assert.equal(server.requests.length, 0)
   })

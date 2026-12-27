@@ -1,20 +1,18 @@
 // Item tooltips (the lines a player sees when pointing at an item): find_item includes them when there are few items
 // and can find items by words in them; the panel's read-only endpoints.
-// The data is a small set made up here (a dozen items with their tooltips, in the format under "Item tooltips" in
-// docs/PACKDATA.en.md); the entry points are the tools the model uses and the panel's HTTP API.
+// The data is a small set made up here (a dozen items with their tooltips, as rows for writePackdata); the entry points
+// are the tools the model uses and the panel's HTTP API.
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { describe, it as base } from 'vitest'
-import { itemLines } from '../src/packdata/icons.ts'
-import { loadPackData } from '../src/packdata/index.ts'
 import type { PackData } from '../src/packdata/index.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { LINE_TOOLS, runTool } from '../src/tools/index.ts'
 import type { LineName } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
 import { FakeGame } from './agent-harness.ts'
-import { tmpDir } from './helpers.ts'
+import { openPackData, tmpDir } from './helpers.ts'
 import { toolContext, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('f', () => setup())
@@ -95,20 +93,12 @@ interface Fixture {
   find(input: unknown, line?: LineName): Promise<{ text: string; data: any; isError: boolean }>
 }
 
-/**
- * tooltips: false writes no tooltips.jsonl; sha: "taken by which item table" in meta.json, where same is the current
- * one, other another one, and none not recorded.
- */
-function setup(opts: { tooltips?: boolean; sha?: 'same' | 'other' | 'none' } = {}): Fixture {
+/** tooltips: false gives a dataset without tooltips. */
+function setup(opts: { tooltips?: boolean } = {}): Fixture {
   const tmp = tmpDir()
-  const dir = writePackdata(path.join(tmp.dir, 'packdata'), { items: ITEMS })
-  const lines = (rows: unknown[]) => `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`
-  if (opts.tooltips !== false) {
-    const sha = opts.sha === 'other' ? '0000000000000000000000000000000000000000' : opts.sha === 'none' ? undefined : itemLines(lines(ITEMS)).sha1
-    writePackdata(dir, { tooltips: TOOLTIPS, meta: { tooltips: { format: 1, items: TOOLTIPS.length, ...(sha !== undefined ? { itemsSha1: sha } : {}) } } })
-  }
+  const dir = writePackdata(path.join(tmp.dir, 'packdata'), { items: ITEMS, ...(opts.tooltips === false ? {} : { tooltips: TOOLTIPS }) })
   const log: string[] = []
-  const packdata = loadPackData(dir, (m) => log.push(m))
+  const packdata = openPackData(dir, (m) => log.push(m))
   useLocalNames(packdata.items, packdata.fluids)
   const ctx = (line: LineName): ToolContext => toolContext(new FakeGame(), tmp.dir, { line, packdata, now: () => 0 })
   const find = async (input: unknown, line: LineName = 'work') => {
@@ -120,14 +110,7 @@ function setup(opts: { tooltips?: boolean; sha?: 'same' | 'other' | 'none' } = {
 
 describe('the tooltips of items', () => {
   it("Read at startup with one line in the log: how many items have a tooltip (those with nothing left but interface hints don't count), and how many have a Shift and a Ctrl version", ({ f }) => {
-    assert.deepEqual(f.log.filter((line) => line.includes('tooltip')), ['Item tooltips: 14 items have them (2 with another version while Shift is held, 1 while Ctrl is held; that is what is left of the 15 lines of the file after dropping the lines that are only interface hints).'])
-  })
-
-  it("It wasn't taken from the item table of now: the log mentions it and it is used by id/meta as usual; when it doesn't record which one it was taken from, nothing is said", async () => {
-    const other = setup({ sha: 'other' })
-    assert.match(other.log.find((line) => line.includes('tooltip'))!, /^Item tooltips: 14 items have them \([^)]*\); they were not taken against the current item table \(itemsSha1 differs\), so they are matched by id\/meta anyway\.$/)
-    assert.ok((await other.find({ query: '基础槽位扩展' })).text.includes('      | 作为覆盖板在机器GUI中使用，可容纳9个物品'))
-    assert.equal(setup({ sha: 'none' }).log.find((line) => line.includes('tooltip'))!.includes('itemsSha1 differs'), false)
+    assert.deepEqual(f.log.filter((line) => line.includes('tooltip')), ['Item tooltips: 14 items have them (2 shift, 1 ctrl; 18 rows in SQLite).'])
   })
 
   it("These data weren't exported: find_item finds items as usual without tooltips; searching by words in tooltips says truthfully that the data isn't there", async () => {

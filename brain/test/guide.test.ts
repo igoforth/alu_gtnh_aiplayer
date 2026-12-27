@@ -1,7 +1,7 @@
 // The in-game guide: read_guide (contents, search by words, search by item, read a page), the line "the guide has a
 // page on this" in other tools, the fact stated in the prompt, and the panel's read-only endpoints.
-// The data is fixture-guide.ts's small guide, made with tools/make-packdata.py guide; the entry points are the tools
-// the model uses (both lines) and the panel's HTTP API.
+// The data is fixture-guide.ts's small guide; the entry points are the tools the model uses (both lines) and the
+// panel's HTTP API.
 
 import assert from 'node:assert/strict'
 import { describe, it as base } from 'vitest'
@@ -13,14 +13,12 @@ import { LINE_TOOLS, runTool } from '../src/tools/index.ts'
 import type { LineName } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
 import { FakeGame, chat, helperCalls, lineCalls, makeAgent, modelCalls, reply, told } from './agent-harness.ts'
-import { EBF, VF, buildGuidePackdata, pythonMissing } from './fixture-guide.ts'
+import { EBF, VF, buildGuidePackdata } from './fixture-guide.ts'
 import { writeStructureFixture } from './fixture-structures.ts'
 import { openPackData, reachable, tmpDir } from './helpers.ts'
 import { hears, ok, toolContext } from './tool-harness.ts'
 
 const it = base.extend('f', () => setup())
-
-const skip = pythonMissing()
 
 interface Fixture {
   packdata: PackData
@@ -52,9 +50,9 @@ function setup(opts: { guide?: boolean } = {}): Fixture {
 const VF_PAGE = 'gregtech:multiblocks/hv/vacuum_freezer.md'
 const EBF_PAGE = 'gregtech:multiblocks/lv/electric_blast_furnace.md'
 
-describe.skipIf(skip)('the in-game guide', () => {
-  it('Read in at startup with one line in the log: how many books, how many pages (two languages of the same path count as one), and how many pages are only in English', ({ f }) => {
-    assert.deepEqual(f.log.filter((line) => line.includes('guide')), ['In-game guide: 2 books, 7 pages (1 of them in English only; 11 lines in the file for both languages).'])
+describe('the in-game guide', () => {
+  it('Read in at startup with one line in the log: how many books, how many pages (two languages of the same path count as one)', ({ f }) => {
+    assert.deepEqual(f.log.filter((line) => line.includes('guide')), ['In-game guide: 2 books, 7 pages.'])
   })
 
   it("These data weren't exported: the tool says truthfully that there are none, other tools work as usual without mentioning the guide, and the log doesn't mention it", async () => {
@@ -328,10 +326,13 @@ describe.skipIf(skip)('the in-game guide', () => {
     assert.equal((await f.call('find_item', { query: '钢板' })).text.includes('guide'), false)
     // When find_item finds many items (more than five) it doesn't add the line to each, and the end says how many of
     // them have a page in the guide and how to see it for one
+    // The seven gregtech items of the item table, and what only the structure data has: three controllers and eight
+    // blocks they are built of
     const many = await f.call('find_item', { query: 'gregtech' })
-    assert.equal(many.data.total, 7)
+    assert.equal(many.data.total, 18)
     assert.equal(many.text.includes('in the guide:'), false)
-    assert.ok(many.text.endsWith('\n3 of these have a page in the in-game guide: read_guide {id, meta} lists the pages about one.'), many.text)
+    // The structure data brings tooltips, so the line about them follows
+    assert.ok(many.text.endsWith('\n3 of these have a page in the in-game guide: read_guide {id, meta} lists the pages about one.\nTooltips are given when 5 or fewer items are listed: find_item {query: "<id/meta>"} is that one item.'), many.text)
     // find_structure
     const structure = await f.call('find_structure', { name: '工业高炉' })
     assert.ok(structure.text.includes(`\nIn the guide: "工业高炉" [zh] — read_guide {path: "${EBF_PAGE}"}\n`), structure.text)
@@ -368,7 +369,7 @@ describe.skipIf(skip)('the in-game guide', () => {
   })
 })
 
-describe.skipIf(skip)('finding machines by name: Chinese and English names both count', () => {
+describe('finding machines by name: Chinese and English names both count', () => {
   it("find_structure's name: the Chinese name in the structure data and the English name of the controller in the item table both count, and several words have to be in the same name", async ({ f }) => {
     const zh = await f.call('find_structure', { name: '工业高炉' })
     const en = await f.call('find_structure', { name: 'electric blast furnace' })
@@ -414,7 +415,7 @@ describe.skipIf(skip)('finding machines by name: Chinese and English names both 
   })
 })
 
-describe.skipIf(skip)('the in-game guide: the work line and helpers', () => {
+describe('the in-game guide: the work line and helpers', () => {
   function agents(opts: { guide?: boolean } = {}) {
     const tmp = tmpDir()
     const dir = buildGuidePackdata(tmp.dir, opts)

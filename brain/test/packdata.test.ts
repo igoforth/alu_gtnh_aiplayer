@@ -1,8 +1,7 @@
-// Local packdata: generator (tools/make-packdata.py) → data files → loaded by the brain → quest book tools.
-// The client pack used is fixture-pack.ts's small sample; the real modpack isn't touched.
+// Local packdata: a quest book in data.sqlite → loaded by the brain → quest book tools.
+// The quest book is fixture-quests.ts's small sample; the real modpack isn't touched.
 
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
@@ -15,107 +14,18 @@ import { MemoryStore } from '../src/store/memory.ts'
 import { ALL_TOOLS, QuestProgressCache, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
-import { NIGHT_WATCH, TRAVEL_LINE, buildFixturePackdata, pythonMissing, runGenerator } from './fixture-pack.ts'
+import { writePackdata } from './fixture-dataset.ts'
+import { NIGHT_WATCH, QUESTS, QUEST_LINES, writeQuestFixture } from './fixture-quests.ts'
 import { has, sharedTmpDir, tmpDir } from './helpers.ts'
 
-type Json = Record<string, any>
-
-function readJsonLines(file: string): Json[] {
-  return fs
-    .readFileSync(file, 'utf8')
-    .split('\n')
-    .filter((l) => l.length > 0)
-    .map((l) => JSON.parse(l) as Json)
-}
-
-describe.skipIf(pythonMissing())('local packdata', () => {
-  /** Generated once; the tests only read it. */
-  let made: { zip: string; packdata: string }
-  let quests: Map<string, Json>
-  let lines: Json[]
+describe('local packdata', () => {
+  /** Written once; the tests only read it. */
+  let dir: string
   const shared = sharedTmpDir('aiplayer-packdata-')
   afterAll(shared.cleanup)
   beforeAll(() => {
-    made = buildFixturePackdata(shared.dir)
-    quests = new Map(readJsonLines(path.join(made.packdata, 'quests.jsonl')).map((q) => [q.id as string, q]))
-    lines = (JSON.parse(fs.readFileSync(path.join(made.packdata, 'questlines.json'), 'utf8')) as Json).lines
+    dir = writeQuestFixture(path.join(shared.dir, 'packdata'))
   })
-
-  describe('the generator: make-packdata.py quests', () => {
-    it('One line per quest, with the id the server uses: a hexadecimal number without leading zeros for old quests, a full lowercase UUID for new ones', () => {
-      assert.deepEqual([...quests.keys()].sort(), ['1', '2', '43', '47', '4a', '50', '51', '52', '53', '54', '60', NIGHT_WATCH].sort())
-    })
-
-    it("Names and descriptions are in Chinese, with the English originals kept separately; quests the modpack hasn't translated use the English from the quest file", () => {
-      const motors = quests.get('47')!
-      has(motors, { name: '基础制作：马达', en: 'Basic Crafting: Motors', descEn: 'Motors are little devices that turn electricity into motion. You will need a lot of them.' })
-      const untranslated = quests.get('52')!
-      has(untranslated, { name: 'Tools of the Trade 4 - Rubber Boots', desc: 'Some crops do not enjoy being stepped on.\n\nWear rubber boots.' })
-      const steam = lines.find((l) => l.id === '2')!
-      assert.deepEqual([steam.name, steam.en, steam.desc], ['第0.5阶 - 蒸汽时代', 'Tier 0.5 - Steam', '蒸汽动力。'])
-    })
-
-    it("Formatting marks in descriptions become plain text: color codes and [note] [warn] [url] are removed, %n is a line break, %% a percent sign, and [questlink] becomes that quest's name and id", () => {
-      assert.equal(quests.get('1')!.desc, '欢迎来到格雷科技：新视野！\n\n先撸树，弄点木头。木头有 100% 的用处。')
-      assert.equal(quests.get('47')!.desc, '电动马达把电变成转动，以后要用很多。\n\n磁化铁杆要用红石。\n详见 https://wiki.gtnewhorizons.com')
-      assert.equal(quests.get('53')!.desc, '交面包或者曲奇，或者直接打个勾。做马达见“基础制作：马达”（任务 47）。')
-    })
-
-    it('Prerequisites and how they combine follow the quest file; chapters are in the order of QuestLinesOrder.txt, with prerequisite quests first within a chapter', () => {
-      assert.deepEqual(quests.get('47')!.pre, ['43'])
-      assert.deepEqual([quests.get('50')!.pre, quests.get('50')!.logic], [['2', '47'], 'OR'])
-      assert.deepEqual([quests.get('51')!.pre, quests.get('51')!.logic], [['1', '2'], 'XOR'])
-      assert.deepEqual([quests.get('1')!.pre, quests.get('1')!.logic], [[], 'AND'])
-      // In the archive the directories are ordered alphabetically, GettingAround, Tier05Steam, Tier0StoneAge; the
-      // order in the book is another matter
-      assert.deepEqual(lines.map((l) => l.id), ['1', TRAVEL_LINE, '2'])
-      const stone = lines[0]!.quests as string[]
-      assert.deepEqual([...stone].sort(), ['1', '2', '54', NIGHT_WATCH].sort())
-      assert.ok(stone.indexOf('1') < stone.indexOf('2'), 'quest 2 needs quest 1, so it comes after it')
-      const steam = lines[2]!.quests as string[]
-      assert.ok(steam.indexOf('43') < steam.indexOf('47'))
-      // A quest can be in two chapters; an internal quest in no chapter is there too, just with empty lines
-      assert.deepEqual(quests.get('4a')!.lines, [TRAVEL_LINE, '2'])
-      assert.deepEqual([quests.get('60')!.lines, quests.get('60')!.visibility], [[], 'HIDDEN'])
-    })
-
-    it('Tasks and rewards: item id, meta and count, ore names, whether it is handed over, and hunting, locations, fluids, choose one, experience and quests completed along with it', () => {
-      // One for which any variant will do (Damage 32767) has no meta
-      assert.deepEqual(quests.get('1')!.tasks, [{ type: 'retrieval', items: [{ id: 'minecraft:log', count: 4, ore: 'logWood' }], consume: false }])
-      assert.deepEqual(quests.get('43')!.tasks, [{ type: 'retrieval', items: [{ id: 'gregtech:gt.blockmachines', meta: 1246, count: 4 }], consume: true }])
-      assert.deepEqual(quests.get('47')!.tasks, [
-        { type: 'crafting', items: [{ id: 'gregtech:gt.metaitem.01', meta: 32600, count: 2 }], ignoreNBT: true, allow: ['craft', 'smelt'] },
-        { type: 'optional_retrieval', items: [{ id: 'gregtech:gt.metaitem.01', meta: 23032, count: 2 }], consume: false },
-      ])
-      assert.deepEqual(quests.get(NIGHT_WATCH)!.tasks, [
-        { type: 'hunt', target: 'Zombie', count: 10 },
-        { type: 'location', location: { name: 'THE NETHER', dim: -1 } },
-        { type: 'fluid', consume: false, fluids: [{ fluid: 'water', mb: 1000 }] },
-      ])
-      assert.deepEqual(quests.get('54')!.tasks[0].items, [
-        { id: 'Forestry:beePrincessGE', meta: 0, count: 1, nbt: { Genome: { Chromosomes: [{ UID0: 'forestry.speciesForest', UID1: 'forestry.speciesForest' }] } } },
-      ])
-      assert.deepEqual(quests.get('2')!.rewards, [{ type: 'choice', items: [{ id: 'minecraft:bread', meta: 0, count: 8 }, { id: 'minecraft:torch', meta: 0, count: 16 }] }])
-      const daily = quests.get('53')!
-      assert.deepEqual([daily.repeat, daily.taskLogic], [72000, 'OR'])
-      assert.deepEqual(daily.tasks[0], { type: 'retrieval', items: [{ id: 'minecraft:bread', meta: 0, count: 1 }, { id: 'minecraft:cookie', meta: 0, count: 1 }], anyOne: true, consume: true })
-      assert.deepEqual(daily.rewards, [{ type: 'xp', amount: 3, levels: true }, { type: 'questcompletion', quest: '60' }])
-    })
-
-    it("meta.json records the source pack's name, the time of generation and the counts; what other subcommands recorded stays as it is", () => {
-      const tmp = tmpDir()
-      fs.writeFileSync(path.join(tmp.dir, 'meta.json'), JSON.stringify({ items: { source: 'nei-export', items: 12345 }, quests: { quests: 1 } }))
-      const run = runGenerator(made.zip, tmp.dir)
-      assert.equal(run.status, 0, run.stderr)
-      const meta = JSON.parse(fs.readFileSync(path.join(tmp.dir, 'meta.json'), 'utf8')) as Json
-      assert.deepEqual(meta.items, { source: 'nei-export', items: 12345 })
-      assert.equal(meta.quests.source, 'Fixture-client.zip')
-      assert.deepEqual([meta.quests.quests, meta.quests.lines], [12, 3])
-      assert.ok(Math.abs(Date.parse(meta.quests.generatedAt) - Date.now()) < 60_000, `generatedAt is now: ${meta.quests.generatedAt}`)
-    })
-  })
-
-  // ── The brain's side ──
 
   const NOW = 1_800_000_000_000
 
@@ -158,9 +68,9 @@ describe.skipIf(pythonMissing())('local packdata', () => {
   describe('loading', () => {
     it("The packdata directory doesn't exist: there is nothing, the log says that the quest book asks the server instead, and the tools go through the server's three methods as before", async () => {
       const said: string[] = []
-      const packdata = loadPackData(path.join(made.packdata, 'no-such-dir'), (m) => said.push(m))
+      const packdata = loadPackData(path.join(dir, 'no-such-dir'), (m) => said.push(m))
       has(packdata, { quests: undefined, items: undefined })
-      assert.match(said.join('\n'), /No packdata.*the quest book is asked of the server/)
+      assert.match(said.join('\n'), /No packdata \(.*no-such-dir has no data\.sqlite\): the quest book and recipes are asked of the server/)
 
       const s = setup(packdata)
       s.game.handlers['quest.lines'] = () => ({ lines: [{ name: 'Tier 0 - Stone Age', quests: 52, complete: 45, available: 3 }], quests: 3814 })
@@ -169,20 +79,20 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       assert.match(res.content, /^- Tier 0 - Stone Age: 45 \/ 3 \/ 52$/m)
     })
 
-    it('With a quest book and without items.jsonl: the quest book loads as usual, and the log says that items show only id and meta', () => {
+    it('With a quest book and without an item table: the quest book loads as usual, and there are no items', () => {
       const said: string[] = []
-      const packdata = loadPackData(made.packdata, (m) => said.push(m))
+      const packdata = loadPackData(dir, (m) => said.push(m))
       assert.equal(packdata.quests?.size, 12)
       assert.equal(packdata.items, undefined)
-      assert.match(said.join('\n'), /Quest book: 12 quests, 3 chapters \(from Fixture-client\.zip/)
-      assert.match(said.join('\n'), /No item table \(items\.jsonl\)/)
+      assert.match(said.join('\n'), /^Quest book: 12 quests, 3 chapters\.$/m)
+      assert.doesNotMatch(said.join('\n'), /Item table/)
     })
   })
 
   describe('the quest book tools read the local packdata', () => {
     let packdata: PackData
     beforeAll(() => {
-      packdata = loadPackData(made.packdata)
+      packdata = loadPackData(dir)
     })
 
     it('list_quest_lines: chapters in the book\'s order with their names; for progress the server is only asked "which are complete", and what can be done is worked out here', async () => {
@@ -354,19 +264,17 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       assert.match(missing.content, /There is no quest with id 7777 in the quest book/)
     })
 
-    it("With an item table (items.jsonl) the items a quest wants and rewards have their display names; items the table doesn't have show only the id", async () => {
+    it("With an item table the items a quest wants and rewards have their display names; items the table doesn't have show only the id", async () => {
       const tmp = tmpDir()
-      fs.cpSync(made.packdata, tmp.dir, { recursive: true })
-      fs.writeFileSync(
-        path.join(tmp.dir, 'items.jsonl'),
-        [
+      writePackdata(tmp.dir, {
+        quests: QUESTS,
+        questLines: QUEST_LINES,
+        items: [
           { id: 'gregtech:gt.metaitem.01', meta: 32600, name: '电动马达（LV）', en: 'Electric Motor (LV)' },
           { id: 'gregtech:gt.metaitem.01', meta: 32000, name: '铜币', en: 'Copper Coin', ores: ['coinCopper'] },
           { id: 'minecraft:log', meta: 0, name: '橡木' },
-        ]
-          .map((i) => `${JSON.stringify(i)}\n`)
-          .join(''),
-      )
+        ],
+      })
       const said: string[] = []
       const withItems = loadPackData(tmp.dir, (m) => said.push(m))
       assert.match(said.join('\n'), /Item table: 3 items/)

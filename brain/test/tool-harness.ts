@@ -2,7 +2,6 @@
 // directory), and checks of what a call answered, which show the whole answer when they fail.
 
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import path from 'node:path'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { ManualStore } from '../src/store/manuals.ts'
@@ -78,12 +77,4 @@ export async function hears(h: Pick<AgentHarness, 'agent'>, ...events: Parameter
   await h.agent.whenIdle()
 }
 
-/** Writes packdata files into dir and returns it: handlers.json and meta.json as they are, the others a row per line. */
-export function writePackdata(dir: string, files: { handlers?: unknown; meta?: unknown } & Partial<Record<'items' | 'recipes' | 'carving' | 'tooltips' | 'blocks', readonly unknown[]>>): string {
-  fs.mkdirSync(dir, { recursive: true })
-  for (const [name, what] of Object.entries(files)) {
-    const [ext, text] = name === 'handlers' || name === 'meta' ? ['json', JSON.stringify(what)] : ['jsonl', (what as unknown[]).map((row) => `${JSON.stringify(row)}\n`).join('')]
-    fs.writeFileSync(path.join(dir, `${name}.${ext}`), text)
-  }
-  return dir
-}
+export { writePackdata } from './fixture-dataset.ts'

@@ -55,9 +55,8 @@ test('the configured eye-observation deadline includes waiting for the server sn
 
 test.skipIf(!executable)('the work line and a real helper the talk line asks send the rendered JPEG to their model and retain the same image for the panel; the talk line has no view_area', { timeout: 90_000 }, async () => {
   const tmp = tmpDir('eyes-integration-')
-  const atlas = path.join(tmp.dir, 'atlas.png')
-  fs.writeFileSync(atlas, encodePng({ width: 16, height: 16, rgba: Buffer.from(Array.from({ length: 16 * 16 }, () => [110, 120, 130, 255]).flat()) }))
-  const renderer = new FirstPersonRenderer({ dir: tmp.dir, textures: { file: atlas, tile: 16, columns: 1, rows: 1, tiles: new Map([['stone', 0]]), version: 'fixture' } }, { executable })
+  const atlas = encodePng({ width: 16, height: 16, rgba: Buffer.from(Array.from({ length: 16 * 16 }, () => [110, 120, 130, 255]).flat()) })
+  const renderer = new FirstPersonRenderer({ dir: tmp.dir, textures: { readPng: () => atlas, tile: 16, columns: 1, rows: 1, tiles: new Map([['stone', 0]]), version: 'fixture' } }, { executable })
   const pictures = new PictureStore(tmp.dir)
   const h = makeAgent({ dir: tmp.dir, firstPerson: renderer, pictures, vision: true, helper: true })
   onTestFinished(async () => { await Promise.all([h.agent.stop(), renderer.close()]);  })

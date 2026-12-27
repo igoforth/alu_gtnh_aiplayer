@@ -33,10 +33,9 @@ export async function fixture(t: Cleanup, mode = 'hang', pack?: PackData) {
   const executable = path.join(dir, 'chrome.mjs')
   const control = path.join(dir, 'control')
   const log = path.join(dir, 'launches.jsonl')
-  const atlas = path.join(dir, 'atlas.png')
   await writeFile(log, '')
   await writeFile(control, mode)
-  await writeFile(atlas, encodePng(new Raster(16, 16, [100, 100, 100])))
+  const atlas = encodePng(new Raster(16, 16, [100, 100, 100]))
   // This fixture replaces only the external CDP subprocess. Responses stop before
   // frame rendering; it never implements scene/renderer business logic or returns an image.
   await writeFile(executable, `#!${process.execPath}
@@ -75,7 +74,7 @@ if (mode === 'protocol') {
 setInterval(() => {}, 1000)
 `)
   await chmod(executable, 0o700)
-  const packdata = pack ?? { dir, textures: { file: atlas, tile: 16, columns: 1, rows: 1, tiles: new Map([['stone', 0]]), version: 'test' } }
+  const packdata = pack ?? { dir, textures: { readPng: () => atlas, tile: 16, columns: 1, rows: 1, tiles: new Map([['stone', 0]]), version: 'test' } }
   const renderer = new FirstPersonRenderer(packdata, { executable })
   const release = async () => { await renderer.close(); await rm(dir, { recursive: true, force: true }) }
   if ('onTestFinished' in t) t.onTestFinished(release)

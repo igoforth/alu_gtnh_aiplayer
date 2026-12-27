@@ -51,12 +51,14 @@ function setup(opts: { inventory?: { id: string; meta?: number; count: number }[
 }
 
 describe('the recipe book: reading it in', () => {
-  it('Read once at startup to build the index: recipes the game marks as "for display in NEI" are indexed and readable as usual (with that mark), and the log says how many there are; bad lines are skipped, which is said, and the number is the line number', ({ s }) => {
-    assert.ok(s.lines.includes('Item table: 52 items.'), s.lines.join('\n'))
+  it('Read once at startup to build the index: recipes the game marks as "for display in NEI" are indexed and readable as usual (with that mark), and the log says how many there are; a recipe is numbered by its id', ({ s }) => {
+    // The 52 of the fixture and the crafting table, which a recipe page names as its machine
+    assert.ok(s.lines.includes('Item table: 53 items.'), s.lines.join('\n'))
     const loaded = s.lines.find((l) => l.startsWith('Recipe book: '))!
-    assert.match(loaded, /^Recipe book: 30 recipes, 11 recipe pages, 13 items made \(read in \d+ ms; 2 of the recipes the game marks as "shown in NEI for display", looked up as usual; skipped 1 unreadable line\)\.$/)
+    assert.match(loaded, /^Recipe book: 30 recipes, 11 recipe pages \(2 NEI display\) \(indexed in \d+ ms\)\.$/)
     const book = s.packdata.recipes!
-    assert.equal(book.size, RECIPE_LINES.length)
+    // Entry 26 of the fixture is no recipe: it takes a number and leaves none
+    assert.equal(book.size, RECIPE_LINES.length - 1)
     // Steel plate: the six recipes 0–5 make it; number 5 (cutting machine) is marked fake by the game and is included
     // all the same
     assert.deepEqual([...book.makesOf(PLATE.id, PLATE.meta)], [0, 1, 2, 3, 4, 5])
@@ -73,11 +75,11 @@ describe('the recipe book: reading it in', () => {
     assert.deepEqual(book.usesOf(PLATE.id, 11305), [0, 1, 2, 4])
   })
 
-  it("Without a recipe book, or with one that can't be read, it starts as usual and says why", () => {
+  it('Without a dataset it starts as usual and says why', () => {
     const tmp = tmpDir()
     const lines: string[] = []
     assert.equal(openPackData(tmp.dir, (l) => lines.push(l)).recipes, undefined)
-    assert.ok(lines.includes('No recipe book (recipes.jsonl); how things are made and used is asked of the server instead (English only, and incomplete).'), lines.join('\n'))
+    assert.deepEqual(lines, [`No packdata (${tmp.dir} has no data.sqlite): the quest book and recipes are asked of the server, in English. docs/PACKDATA.md says where the dataset comes from.`])
   })
 })
 
