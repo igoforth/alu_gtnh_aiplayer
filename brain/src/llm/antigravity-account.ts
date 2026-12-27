@@ -4,7 +4,7 @@
 
 import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { childEnv, executable } from './antigravity.ts'
+import { antigravityExecutable, childEnv } from './antigravity.ts'
 import type { SpawnFn } from './antigravity.ts'
 import { CodeLogin, runCli } from './cli-account.ts'
 import type { CliLogin, Ran } from './cli-account.ts'
@@ -24,7 +24,7 @@ export interface AntigravityLimit {
 }
 
 export interface AntigravityStatus {
-  /** The CLI was found on this machine. */
+  /** The CLI is on this machine. Where it is not, the brain fetches it when a sign-in starts or a model is first used. */
   installed: boolean
   signedIn: boolean
   /** Who is signed in, as the CLI says it. */
@@ -59,25 +59,29 @@ export function parseLimits(json: string): AntigravityLimit[] {
 
 export class AntigravityAccount {
   private run: SpawnFn
+  private executable: (install: boolean) => Promise<string | undefined>
   private login: CodeLogin
   private known: { at: number; installed: boolean; signedIn: boolean; account: string; limits: AntigravityLimit[] } | undefined
 
-  constructor(opts: { spawn?: SpawnFn; log?: (line: string) => void } = {}) {
+  constructor(opts: { spawn?: SpawnFn; executable?: (install: boolean) => Promise<string | undefined>; log?: (line: string) => void } = {}) {
     this.run = opts.spawn ?? ((command, args, options) => spawn(command, args, { ...options, stdio: 'pipe' }))
+    this.executable = opts.executable ?? ((install) => antigravityExecutable({ install, ...(opts.log ? { log: opts.log } : {}) }))
     this.login = new CodeLogin({ name: 'agy', page: SIGN_IN_URL, log: opts.log ?? (() => {}), signedIn: () => void (this.known = undefined) })
   }
 
-  private command(args: string[]): Promise<Ran> {
-    return runCli(this.run, executable(), args, { cwd: tmpdir(), env: childEnv() })
+  /** Runs a command of the CLI's when the machine has the CLI. */
+  private async command(args: string[]): Promise<Ran | undefined> {
+    const executable = await this.executable(false).catch(() => undefined)
+    return executable ? runCli(this.run, executable, args, { cwd: tmpdir(), env: childEnv() }) : undefined
   }
 
   /** Who is signed in, what is left of the limits, and how a sign-in under way stands. */
   async status(): Promise<AntigravityStatus> {
     if (!this.known || Date.now() - this.known.at > FRESH_MS) {
       const asked = await this.command(['login', '--status'])
-      const signedIn = asked.code === 0
+      const signedIn = asked?.code === 0
       const usage = signedIn ? await this.command(['usage', '--json']) : undefined
-      this.known = { at: Date.now(), installed: !asked.missing, signedIn, account: signedIn ? (signedInAs(asked.out) ?? '') : '', limits: usage?.code === 0 ? parseLimits(usage.out) : [] }
+      this.known = { at: Date.now(), installed: asked !== undefined && !asked.missing, signedIn, account: signedIn ? (signedInAs(asked!.out) ?? '') : '', limits: usage?.code === 0 ? parseLimits(usage.out) : [] }
     }
     const { installed, signedIn, account, limits } = this.known
     return { installed, signedIn, account, limits, login: this.login.view }
@@ -85,7 +89,11 @@ export class AntigravityAccount {
 
   /** Starts the CLI's sign-in that takes a pasted code, and waits for the address of the page to open. */
   startLogin(): Promise<void> {
-    return this.login.start(() => this.run(executable(), ['login', '--no-browser'], { cwd: tmpdir(), env: childEnv() }))
+    return this.login.start(async () => {
+      const executable = await this.executable(true)
+      if (!executable) throw new Error('the Antigravity CLI is not on the machine the brain runs on')
+      return this.run(executable, ['login', '--no-browser'], { cwd: tmpdir(), env: childEnv() })
+    })
   }
 
   /** Gives the CLI the code, or the whole address, that Google's page ended on, and waits for it to finish. */
@@ -102,7 +110,7 @@ export class AntigravityAccount {
     this.login.cancel()
     const ran = await this.command(['logout'])
     this.known = undefined
-    return ran.code === 0
+    return ran?.code === 0
   }
 
   close(): void {

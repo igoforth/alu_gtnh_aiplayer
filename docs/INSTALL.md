@@ -38,6 +38,7 @@ AI 玩家会出现在出生点。别的什么都不用装：Node.js 和整合包
   | `github.com`，会跳转到 `*.githubusercontent.com` | 整合包资料（gtnh-almanac） | 大脑第一次启动，以及整合包升级后 |
   | `registry.npmjs.org` | Claude Agent SDK 和 Claude Code，约 160 MB | 只在配置了 Claude 订阅的模型时 |
   | `auth.openai.com`、`api.openai.com` | ChatGPT 登录和它的模型 | 只在配置了 ChatGPT 套餐的模型时 |
+  | `antigravity-cli-auto-updater-974169037036.us-central1.run.app`、`storage.googleapis.com` | Antigravity CLI，约 130 MB | 只在配置了 Google AI 套餐的模型、而机器上没有 CLI 时 |
   | 你的模型服务商 | 模型 | 一直 |
   | `api.mojang.com`、`sessionserver.mojang.com`、`textures.minecraft.net` | 皮肤，如果你给 AI 玩家设了的话 | 设置皮肤时 |
 
@@ -171,7 +172,7 @@ aiplayer list | spawn <名字> | despawn <名字> | stop <名字>
 
 **怎么配置**
 
-1. 为运行游戏服务器的系统用户安装 Antigravity CLI。大脑先找 `~/.local/bin/agy`，再找 PATH 里的 `agy`；`AIPLAYER_ANTIGRAVITY_PATH` 可以另外指定一个。
+1. 不用安装什么：运行游戏服务器的系统用户没有 Antigravity CLI 时，大脑会在你登录或第一次使用这类模型时，从 Google 下载当前版本（约 130 MB，解开后 360 MB）到 `aiplayer/runtime/` 里。大脑先找 `~/.local/bin/agy`，再找 PATH 里的 `agy`；`AIPLAYER_ANTIGRAVITY_PATH` 可以另外指定一个。
 2. 在面板上添加一个 Antigravity 类型的服务商。它的卡片会显示有没有找到 CLI、谁登录了。要在那里登录，点“使用 Google 继续”，打开它给出的页面，把 Google 页面显示的授权码粘贴回来。自己以该用户运行 `agy login` 效果相同。
 3. “从接口拉取”会列出套餐提供的模型；模型名里带着思考强度，比如 `gemini-4-neon-high`。
 
@@ -218,7 +219,7 @@ AI 玩家的所有东西都在 `<服务器目录>/aiplayer/` 里，不在 `confi
 | `aiplayer/shared/` | 小队共用的：基地的做法、你写的手册、反馈簿、保存的产线方案，以及 `chatgpt/` 里的 ChatGPT 登录（**含令牌**） | **要**；恢复出来的 `chatgpt/` 里的登录可能已经失效，重新登录即可 |
 | `aiplayer/squad-state.json` | 哪些大脑当时在运行，好让它们随服务器再启动 | 和其他的一起 |
 | `aiplayer/packdata/` | 整合包资料 | 不用：会重新下载。是你自己放的就要 |
-| `aiplayer/runtime/` | 解包出来的大脑、Node.js、Claude Code | 不用：会从 jar 和下载重新生成 |
+| `aiplayer/runtime/` | 解包出来的大脑、Node.js、Claude Code、Antigravity CLI | 不用：会从 jar 和下载重新生成 |
 | `aiplayer/logs/<id>.log` | 每个大脑打印的内容；超过 10 MB 的文件在大脑下次启动时另存，保留 5 个旧文件 | 不用 |
 | `config/aiplayer/aiplayer.json` | mod 的设置 | **要**，升级整合包时记得带过去 |
 | `config/aiplayer/schematics/` | bot 可以照着建的图纸 | 放了东西就要 |

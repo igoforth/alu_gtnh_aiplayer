@@ -117,7 +117,7 @@ msgstr ""
 #: panel/src/views/knowledge/method-kinds.tsx:227
 #: panel/src/views/now/game.tsx:75
 #: panel/src/views/now/game.tsx:350
-#: panel/src/views/settings/antigravity.tsx:78
+#: panel/src/views/settings/antigravity.tsx:77
 #: panel/src/views/settings/chatgpt.tsx:113
 #: panel/src/views/settings/game.tsx:83
 #: panel/src/views/settings/models.tsx:47
@@ -326,7 +326,7 @@ msgstr ""
 msgid "3D scene"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:69
+#: panel/src/views/settings/antigravity.tsx:68
 msgid ": "
 msgstr ""
 
@@ -541,7 +541,7 @@ msgstr ""
 msgid "Answer it"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:52
+#: panel/src/views/settings/antigravity.tsx:51
 msgid "Antigravity Additional Terms of Service"
 msgstr ""
 
@@ -680,7 +680,7 @@ msgstr ""
 msgid "Before you use your ChatGPT plan here"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:37
+#: panel/src/views/settings/antigravity.tsx:36
 msgid "Before you use your Google AI plan here"
 msgstr ""
 
@@ -1133,7 +1133,7 @@ msgstr ""
 msgid "Continue with ChatGPT"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:166
+#: panel/src/views/settings/antigravity.tsx:154
 msgid "Continue with Google"
 msgstr ""
 
@@ -2140,12 +2140,12 @@ msgstr ""
 msgid "Go online"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:147
+#: panel/src/views/settings/antigravity.tsx:134
 msgid "Google’s page then shows an authorization code. Copy it and paste it here:"
 msgstr ""
 
 #. Keep the placeholders: {{terms}}
-#: panel/src/views/settings/antigravity.tsx:48
+#: panel/src/views/settings/antigravity.tsx:47
 msgid "Google’s {{terms}} apply to you. They allow running the unmodified Antigravity CLI from another program, and forbid “repurposing the Antigravity harness to act as a raw model proxy for an external agent loop or inference backend”. This bot runs the CLI as its model, with the bot’s own instructions and tools; whether Google counts that as allowed is not settled. The terms say a violation may suspend your Antigravity access, with an appeal, and does not affect the rest of your Google account."
 msgstr ""
 
@@ -2397,7 +2397,7 @@ msgstr ""
 msgid "I have read this. I agree to use my own ChatGPT plan for this bot, including while I am away."
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:162
+#: panel/src/views/settings/antigravity.tsx:149
 msgid "I have read this. I want to use my own Google AI plan for this bot, including while I am away."
 msgstr ""
 
@@ -2508,10 +2508,6 @@ msgstr ""
 
 #: panel/src/views/settings/records.tsx:132
 msgid "Input tokens"
-msgstr ""
-
-#: panel/src/views/settings/antigravity.tsx:105
-msgid "Install it"
 msgstr ""
 
 #: panel/src/views/knowledge/method-kinds.tsx:344
@@ -2926,7 +2922,7 @@ msgstr ""
 #: panel/src/views/chat/tools.tsx:319
 #: panel/src/views/knowledge/common.tsx:12
 #: panel/src/views/now/helpers.tsx:146
-#: panel/src/views/settings/antigravity.tsx:94
+#: panel/src/views/settings/antigravity.tsx:93
 #: panel/src/views/settings/chatgpt.tsx:208
 #: panel/src/views/settings/claude-code.tsx:37
 #: panel/src/views/settings/game.tsx:201
@@ -3804,7 +3800,7 @@ msgstr ""
 msgid "Open the Claude sign-in page"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:146
+#: panel/src/views/settings/antigravity.tsx:133
 msgid "Open the Google sign-in page"
 msgstr ""
 
@@ -3999,7 +3995,7 @@ msgstr ""
 msgid "Plan"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:117
+#: panel/src/views/settings/antigravity.tsx:104
 msgid "Plan limits"
 msgstr ""
 
@@ -4295,7 +4291,7 @@ msgstr ""
 msgid "Requests count against the limits of your own Claude subscription. What the bot thinks with is sent to Anthropic: its instructions, memory and manuals, what players say in chat, and what it sees and does in the game."
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:45
+#: panel/src/views/settings/antigravity.tsx:44
 msgid "Requests count against the limits of your own Google AI plan, the same ones Antigravity itself draws on. This program charges nothing for it."
 msgstr ""
 
@@ -4735,14 +4731,14 @@ msgstr ""
 msgid "Sign in with Claude"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:133
+#: panel/src/views/settings/antigravity.tsx:120
 #: panel/src/views/settings/chatgpt.tsx:276
 #: panel/src/views/settings/chatgpt.tsx:316
 #: panel/src/views/settings/claude-code.tsx:56
 msgid "Sign out"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:124
+#: panel/src/views/settings/antigravity.tsx:111
 msgid "Sign out of Antigravity? This signs the CLI out on the machine the brain runs on, and every bot of this server stops being able to call models of this kind until you sign in again."
 msgstr ""
 
@@ -4754,21 +4750,21 @@ msgstr ""
 msgid "Sign out of Claude Code? This signs it out on the machine the brain runs on, and every bot of this server stops being able to call models of this kind until you sign in again."
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:116
+#: panel/src/views/settings/antigravity.tsx:103
 #: panel/src/views/settings/chatgpt.tsx:252
 #: panel/src/views/settings/claude-code.tsx:76
 #: panel/src/views/settings/models.tsx:282
 msgid "Sign-in"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:116
+#: panel/src/views/settings/antigravity.tsx:103
 #: panel/src/views/settings/chatgpt.tsx:252
 #: panel/src/views/settings/claude-code.tsx:73
 msgid "Signed in"
 msgstr ""
 
 #. Keep the placeholders: {{email}}
-#: panel/src/views/settings/antigravity.tsx:116
+#: panel/src/views/settings/antigravity.tsx:103
 #: panel/src/views/settings/chatgpt.tsx:252
 #: panel/src/views/settings/claude-code.tsx:73
 msgid "Signed in as {{email}}"
@@ -5196,13 +5192,12 @@ msgstr ""
 msgid "The API returned an empty list; type the name in by hand."
 msgstr ""
 
-#. Keep the placeholders: {{link}}
-#: panel/src/views/settings/antigravity.tsx:104
-msgid "The Antigravity CLI (agy) was not found on the machine the brain runs on. {{link}} for the system user that runs the game server, then load this page again."
+#: panel/src/views/settings/antigravity.tsx:117
+msgid "The Antigravity CLI did not sign out."
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:130
-msgid "The Antigravity CLI did not sign out."
+#: panel/src/views/settings/antigravity.tsx:151
+msgid "The Antigravity CLI is not on the machine the brain runs on yet. Signing in downloads it first (about 130 MB), which takes a few minutes."
 msgstr ""
 
 #: panel/src/lib/game.ts:11
@@ -5291,7 +5286,7 @@ msgstr ""
 msgid "The code is only good for this attempt. It goes to Claude Code on the machine the brain runs on, which keeps the login."
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:148
+#: panel/src/views/settings/antigravity.tsx:135
 msgid "The code is only good for this attempt. It goes to the Antigravity CLI on the machine the brain runs on, which keeps the login."
 msgstr ""
 
@@ -5514,7 +5509,7 @@ msgid "The server already has a schematic called \"{{name}}\". Overwrite it with
 msgstr ""
 
 #. Keep the placeholders: {{detail}}
-#: panel/src/views/settings/antigravity.tsx:156
+#: panel/src/views/settings/antigravity.tsx:143
 #: panel/src/views/settings/chatgpt.tsx:60
 #: panel/src/views/settings/claude-code.tsx:85
 msgid "The sign-in failed: {{detail}}"
@@ -6264,7 +6259,7 @@ msgstr ""
 msgid "What has been handed down and is still left. Both lines share this list with you: the talk line and the work line both add, change and check off items, and so can you. When there are open items and the work line is idle, it is woken up to do them. Changes made here count as yours."
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:41
+#: panel/src/views/settings/antigravity.tsx:40
 msgid "What is sent to Google: everything the bot thinks with. Its instructions, its memory and manuals, what players say in chat (with their names), and what it sees and does in the game. Google may use it to improve its products unless you turn that off in Antigravity’s settings."
 msgstr ""
 
@@ -7030,11 +7025,11 @@ msgstr ""
 msgid "the title"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:75
+#: panel/src/views/settings/antigravity.tsx:74
 msgid "these five hours"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:75
+#: panel/src/views/settings/antigravity.tsx:74
 msgid "this week"
 msgstr ""
 
@@ -7334,12 +7329,12 @@ msgid "{{left}} earlier steps; show {{more}} more"
 msgstr ""
 
 #. Keep the placeholders: {{left}} {{window}}
-#: panel/src/views/settings/antigravity.tsx:76
+#: panel/src/views/settings/antigravity.tsx:75
 msgid "{{left}}% left {{window}}"
 msgstr ""
 
 #. Keep the placeholders: {{left}} {{resets}} {{window}}
-#: panel/src/views/settings/antigravity.tsx:76
+#: panel/src/views/settings/antigravity.tsx:75
 msgid "{{left}}% left {{window}} (resets {{resets}})"
 msgstr ""
 
@@ -7416,7 +7411,7 @@ msgid "{{line}}: {{state}}"
 msgstr ""
 
 #. Keep the placeholders: {{link}}
-#: panel/src/views/settings/antigravity.tsx:145
+#: panel/src/views/settings/antigravity.tsx:132
 msgid "{{link}} in your browser, choose the Google account that has the plan, and approve."
 msgstr ""
 

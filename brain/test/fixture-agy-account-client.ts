@@ -15,7 +15,7 @@ export function fakeAccount(signedIn?: string): AntigravityAccount {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'aiplayer-agy-account-')), 'login')
   if (signedIn) writeFileSync(file, signedIn)
   const run: SpawnFn = (_command, args, options) => spawn(process.execPath, [FIXTURE, ...args], { cwd: options.cwd, env: { ...options.env, FAKE_AGY_LOGIN: file }, stdio: 'pipe' })
-  const account = new AntigravityAccount({ spawn: run })
+  const account = new AntigravityAccount({ spawn: run, executable: () => Promise.resolve('agy') })
   onTestFinished(() => account.close())
   return account
 }

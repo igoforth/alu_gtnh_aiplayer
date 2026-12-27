@@ -41,10 +41,21 @@ describe('Antigravity sign-in', () => {
   })
 
   it('says the CLI is not installed when it cannot be started', async () => {
-    const account = new AntigravityAccount({ spawn: (_command, args, options) => spawn('/nonexistent/agy', args, { ...options, stdio: 'pipe' }) })
+    const account = new AntigravityAccount({ spawn: (_command, args, options) => spawn('/nonexistent/agy', args, { ...options, stdio: 'pipe' }), executable: () => Promise.resolve('/nonexistent/agy') })
     has(await account.status(), { installed: false, signedIn: false })
     await account.startLogin()
     has((await account.status()).login, { state: 'failed', error: 'the agy executable was not found on the machine the brain runs on' })
+  })
+
+  it('does not fetch the CLI to say who is signed in; starting a sign-in does, and says why when it cannot', async () => {
+    let asked: boolean[] = []
+    const none = new AntigravityAccount({ executable: (install) => (asked.push(install), install ? Promise.reject(new Error('cannot ask the release server')) : Promise.resolve(undefined)) })
+    has(await none.status(), { installed: false, signedIn: false })
+    assert.deepEqual(asked, [false])
+    asked = []
+    await none.startLogin()
+    assert.deepEqual(asked, [true])
+    has((await none.status()).login, { state: 'failed', error: 'cannot ask the release server' })
   })
 
   it('reads the CLI\'s own answers', () => {
