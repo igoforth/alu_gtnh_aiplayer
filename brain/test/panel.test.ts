@@ -1539,6 +1539,12 @@ describe('panel: conversation, AI player, memory', () => {
       { path: 'gregtech:power/cable.md', book: 'gregtech', title: '导线与线缆', lang: 'zh_cn', english: true, parent: 'gregtech:index.md' },
     ])
     assert.deepEqual(list.list.at(-1), { path: 'gregtech:multiblocks/vacuum_freezer.md', book: 'gregtech', title: 'Vacuum Freezer', lang: 'en_us', parent: 'gregtech:multiblocks/multiblocks_index.md' })
+    // An English panel asks for English titles: books, pages and search hits give them where a page has an English version
+    assert.deepEqual((await s.call('GET', '/api/guide?english=1')).json.books.map((b: { book: string }) => b.book), ['changelog', 'gregtech'])
+    const inEnglish = (await s.call('GET', '/api/guide?book=gregtech&english=1')).json
+    assert.deepEqual(inEnglish.list[1], { path: 'gregtech:power/cable.md', book: 'gregtech', title: 'Wires and Cables', lang: 'en_us', english: true, parent: 'gregtech:index.md' })
+    const hit = (await s.call('GET', `/api/guide/search?q=${encodeURIComponent('导线')}&english=1`)).json.hits.find((h: { path: string }) => h.path === 'gregtech:power/cable.md')
+    assert.equal(hit?.title, 'Wires and Cables')
     assert.equal((await s.call('GET', '/api/guide?book=nope')).status, 404)
 
     const found = (await s.call('GET', `/api/guide/search?q=${encodeURIComponent('防冻')}`)).json
