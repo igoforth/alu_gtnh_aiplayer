@@ -133,6 +133,27 @@ public final class Digger {
         if (DigFooting.unsafe(p, x, y, z, maxDrop)) return unsafeFooting(); // start can break it instantly
         Tools.Choice choice = Tools.best(p, w, x, y, z);
         if (choice == null) return fail("unbreakable", "the block cannot be broken");
+        if (choice.strength() <= 0.0F) {
+            // Nothing carried makes any progress on it. A player's first hit lands all the same, and some blocks
+            // answer the hit itself (a grave gives its owner back what it holds): hit once, then look again.
+            int side = Reach.facingSide(p, x, y, z);
+            Motion.face(p, x + 0.5, y + 0.5, z + 0.5);
+            bot.conn()
+                .startDigging(x, y, z, side);
+            if (bot.serverRefusal(x, y, z) != null) return fail("denied", bot.refused("digging it"));
+            bot.conn()
+                .swingArm();
+            bot.conn()
+                .abortDigging(x, y, z, side);
+            if (w.getBlock(x, y, z)
+                .isAir(w, x, y, z)) {
+                phase = 0;
+                return Status.DONE;
+            }
+            block = w.getBlock(x, y, z);
+            choice = Tools.best(p, w, x, y, z);
+            if (choice == null) return fail("unbreakable", "the block cannot be broken");
+        }
         if (!choice.worthwhile()) {
             int meta = w.getBlockMetadata(x, y, z);
             failNeeds = Tools.needs(block, meta);
