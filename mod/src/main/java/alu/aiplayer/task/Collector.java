@@ -107,6 +107,8 @@ public final class Collector {
             // Items fall, flow and merge. Never keep walking to a stale rounded position.
             plan(p);
         }
+        // On the way to an item under water the bot stays down while the next route is worked out.
+        if (target.isInsideOfMaterial(Material.water)) bot.motion.sink = true;
         Navigator.Status st = nav.tick();
         if (st == Navigator.Status.FAILED) {
             givenUp.put(target.getEntityId(), nav.failCode + ": " + nav.failMessage);

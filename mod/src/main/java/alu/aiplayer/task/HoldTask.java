@@ -149,6 +149,8 @@ public final class HoldTask extends Task {
             return;
         }
         bot.motion.jump = jump;
+        // The keys held are the ones asked for: in water, a body without jump goes down.
+        bot.motion.sink = true;
         bot.motion.sneak = sneak;
         if (tapping) {
             if (fly && p.onGround) {

@@ -277,7 +277,10 @@ public final class PathFollower {
             centering(p, from.x, from.z, 0.15);
             return Status.MOVING;
         }
-        if (p.isInWater()) bot.motion.jump = !swim || p.posY < s.y + 0.1;
+        if (p.isInWater()) {
+            bot.motion.jump = !swim || p.posY < s.y + 0.1;
+            bot.motion.sink = !bot.motion.jump;
+        }
         switch (s.move) {
             case PathSearch.SWIM -> centering(p, s.x, s.z, 0.2);
             case PathSearch.CLIMB_UP -> climbUp(p, s, from);
