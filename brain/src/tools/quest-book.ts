@@ -28,6 +28,8 @@ interface Progress {
   done?: ReadonlySet<string>
   /** Completed, with rewards not claimed yet. */
   unclaimed?: ReadonlySet<string>
+  /** Done before, and to be done over now. */
+  again?: ReadonlySet<string>
   /** Why it couldn't be shown although there was someone to look at. */
   why?: string
   /** A note added after the result (when no progress could be shown). */
@@ -46,7 +48,7 @@ async function progressFor(ctx: ToolContext, given: string | undefined): Promise
   const source = ctx.questProgress ?? new QuestProgressCache(ctx.bridge, () => ctx.now(), 0)
   try {
     const progress = await source.get(who)
-    if (progress.known) return { player: who, done: progress.done, unclaimed: progress.unclaimed, note: '' }
+    if (progress.known) return { player: who, done: progress.done, unclaimed: progress.unclaimed, again: progress.again, note: '' }
     const why = `the game server has never seen a player named ${who}`
     return { why, note: `\nNote: ${why}, so no progress is shown. Give "player" to see someone's progress.` }
   } catch (e) {
@@ -90,13 +92,13 @@ export async function listQuestLinesLocal(ctx: ToolContext, book: QuestBook, giv
     const entry: QuestLinesData['lines'][number] = { name: gameName(line), ...(line.en ? { en: line.en } : {}), quests: line.quests.length }
     data.lines.push(entry)
     if (!done) return `- ${name}: ${line.quests.length}`
-    const { complete, available } = book.progressOf(line, done)
+    const { complete, available } = book.progressOf(line, done, progress.again)
     entry.complete = complete
     entry.available = available
     return `- ${name}: ${complete} / ${available} / ${line.quests.length}`
   })
   // Rewards not claimed: remind the owner to claim them
-  const waiting = done ? book.find({ state: 'unclaimed', done, ...(progress.unclaimed ? { unclaimed: progress.unclaimed } : {}) }).matches.length : 0
+  const waiting = done ? book.find({ state: 'unclaimed', done, ...(progress.unclaimed ? { unclaimed: progress.unclaimed } : {}), ...(progress.again ? { again: progress.again } : {}) }).matches.length : 0
   const rewards = waiting > 0 ? `\n${waiting} finished quest(s) still have a reward ${progress.player} has not collected: find_quests with state "unclaimed" lists them.` : ''
   if (done) data.unclaimed = waiting
   return { content: `${head}\n${rows.join('\n')}${rewards}${progress.note}`, data }
@@ -124,7 +126,7 @@ export async function findQuestsLocal(ctx: ToolContext, book: QuestBook, i: Find
   }
   const found = book.find({
     ...given({ query, line, state }, 'query', 'line', 'state'),
-    ...given(progress, 'done', 'unclaimed'),
+    ...given(progress, 'done', 'unclaimed', 'again'),
   })
   if (found.lines && found.lines.length === 0) {
     return fail(`No chapter of the quest book has "${line}" in its name (Chinese or English). The library function list_quest_lines shows the chapters.`)
@@ -150,7 +152,7 @@ export async function findQuestsLocal(ctx: ToolContext, book: QuestBook, i: Find
         }.`
   const rows = shown.map((m) => {
     const marks = bookMarks(m.quest, m.state, m.unclaimed === true)
-    return `- ${m.quest.id} "${gameName(m.quest)}" [${gameName(m.line)}]${m.quest.main ? ' (main)' : ''}${m.state ? `: ${m.state}${m.unclaimed ? UNCLAIMED : ''}` : ''}${marks.length > 0 ? ` {${marks.join(', ')}}` : ''}`
+    return `- ${m.quest.id} "${gameName(m.quest)}" [${gameName(m.line)}]${m.quest.main ? ' (main)' : ''}${m.state ? `: ${m.state}${m.unclaimed ? UNCLAIMED : ''}${m.again ? AGAIN : ''}` : ''}${marks.length > 0 ? ` {${marks.join(', ')}}` : ''}`
   })
   const marked = rows.some((r) => r.endsWith('}'))
   const legend = marked ? `; {…}: what is done by hand in the quest book: "hand in" (Detect/Submit takes items), "tick" (a checkbox), "pick one" (a reward to choose)` : ''
@@ -274,6 +276,7 @@ function ticksText(ticks: number): string {
 
 /** Written the same way as on the path that asks the server: complete, reward unclaimed. */
 const UNCLAIMED = ', reward unclaimed'
+const AGAIN = ', repeatable (done before, can be done again)'
 
 const STATE_NOTES: Record<QuestState, string> = {
   complete: '',
@@ -310,9 +313,9 @@ function formatLocalQuest(ctx: ToolContext, book: QuestBook, quest: PackQuest, p
   if (quest.visibility === 'SECRET') head += ' Secret: the book hides it until it is unlocked.'
   if (quest.repeat !== undefined) head += quest.repeat > 0 ? ` Repeatable: can be done again ${ticksText(quest.repeat)} after it was completed.` : ' Repeatable.'
   if (progress.done) {
-    const state = book.state(quest, progress.done)
+    const state = book.state(quest, progress.done, progress.again)
     const unclaimed = state === 'complete' && progress.unclaimed?.has(quest.id) === true
-    head += ` State for ${progress.player}: ${state}${unclaimed ? `${UNCLAIMED} (done; the reward has not been collected)` : STATE_NOTES[state]}.`
+    head += ` State for ${progress.player}: ${state}${unclaimed ? `${UNCLAIMED} (done; the reward has not been collected)` : progress.again?.has(quest.id) ? AGAIN : STATE_NOTES[state]}.`
   }
   out.push(head)
   if (detail?.buttons && progress.player !== undefined) {

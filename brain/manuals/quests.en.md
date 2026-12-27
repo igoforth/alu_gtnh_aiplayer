@@ -26,6 +26,7 @@ Read this when the owner asks about the quest book or "what should I do next", a
 - While a task is running, the buttons can't be pressed; wait for it to end first.
 
 # Unclaimed rewards
+- A state saying repeatable (done before, can be done again): a quest that can be done over and whose time has come round. It counts as available; there is nothing to claim until its tasks are done again.
 - A state saying reward unclaimed: finished, with the reward not claimed yet. The end of list_quest_lines's result says how many are unclaimed in all; find_quests with state: "unclaimed" lists which ones.
 
 # The owner's quests

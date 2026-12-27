@@ -88,11 +88,32 @@ public final class Quests {
         return known;
     }
 
-    /** "complete", "complete, reward unclaimed", "available" or "locked"; null without a player. */
+    /**
+     * "complete", "complete, reward unclaimed", "available", "available, repeatable (done before)" or "locked"; null
+     * without a player.
+     */
     public static String state(IQuest q, UUID who) {
         if (who == null) return null;
+        if (again(q, who)) return "available, repeatable (done before)";
         if (q.isComplete(who)) return q.hasClaimed(who) ? "complete" : "complete, reward unclaimed";
         return q.isUnlocked(who) ? "available" : "locked";
+    }
+
+    /**
+     * Whether a quest that can be done over is waiting to be done again. When its time is up the quest book keeps it
+     * as completed, takes its claim away and resets its tasks: it then reads as "complete, not claimed" although
+     * there is nothing to claim until its tasks are done once more (QuestInstance.getState: REPEATABLE).
+     */
+    static boolean again(IQuest q, UUID who) {
+        if (!q.isComplete(who) || q.hasClaimed(who) || q.getProperty(NativeProps.REPEAT_TIME) < 0) return false;
+        List<DBEntry<ITask>> tasks = q.getTasks()
+            .getEntries();
+        if (tasks.isEmpty()) return true;
+        int done = 0;
+        for (DBEntry<ITask> t : tasks) if (t.getValue()
+            .isComplete(who)) done++;
+        return !q.getProperty(NativeProps.LOGIC_TASK)
+            .getResult(done, tasks.size());
     }
 
     /**
@@ -103,7 +124,8 @@ public final class Quests {
         JsonObject out = J.obj("player", name);
         JsonArray completed = new JsonArray();
         JsonArray unclaimed = new JsonArray();
-        J.put(out, "completed", completed, "unclaimed", unclaimed);
+        JsonArray repeatable = new JsonArray();
+        J.put(out, "completed", completed, "unclaimed", unclaimed, "repeatable", repeatable);
         UUID who;
         try {
             who = player(name);
@@ -116,7 +138,8 @@ public final class Quests {
             if (!q.isComplete(who)) continue;
             String id = shortId(e.getKey());
             completed.add(new JsonPrimitive(id));
-            if (!q.hasClaimed(who) && q.getRewards()
+            if (again(q, who)) repeatable.add(new JsonPrimitive(id));
+            else if (!q.hasClaimed(who) && q.getRewards()
                 .size() > 0) unclaimed.add(new JsonPrimitive(id));
         }
         return out;
@@ -148,7 +171,8 @@ public final class Quests {
                 if (q == null) continue;
                 total++;
                 if (who == null) continue;
-                if (q.isComplete(who)) complete++;
+                if (again(q, who)) available++;
+                else if (q.isComplete(who)) complete++;
                 else if (q.isUnlocked(who)) available++;
             }
             o.addProperty("quests", total);

@@ -427,6 +427,14 @@ describe.skipIf(pythonMissing())('local packdata', () => {
       assert.match(done, /^- 2 "Tools of the Trade" \[Tier 0 - Stone Age\]: complete, reward unclaimed \{pick one\}$/m)
       assert.deepEqual(idsIn((await s.run('find_quests', { state: 'unclaimed' })).content), ['2'])
       assert.match((await s.run('list_quest_lines')).content, /^1 finished quest\(s\) still have a reward Steve has not collected: find_quests with state "unclaimed" lists them\.$/m)
+      // A quest that can be done over and is waiting to be: the quest book keeps it as completed with its claim taken
+      // away, and there is nothing to claim. It is available, not unclaimed, and still counts as done for what follows it
+      s.game.handlers['quest.progress'] = (p) => ({ player: p.player, completed: ['1', '2'], unclaimed: [], repeatable: ['2'] })
+      s.clock.now += 60_000
+      assert.match((await s.run('get_quest', { id: '2' })).content, /State for Steve: available, repeatable \(done before, can be done again\)\./)
+      assert.deepEqual(idsIn((await s.run('find_quests', { state: 'unclaimed' })).content), [])
+      assert.match((await s.run('find_quests', { state: 'available' })).content, /^- 2 "Tools of the Trade" \[Tier 0 - Stone Age\]: available, repeatable \(done before, can be done again\)/m)
+      assert.doesNotMatch((await s.run('list_quest_lines')).content, /still have a reward/)
     })
 
     it("The server has never seen this player (known:false): the quests' content is given as usual without progress, which is explained; filtering by state isn't possible", async () => {
