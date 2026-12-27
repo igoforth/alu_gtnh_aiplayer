@@ -7,14 +7,14 @@
 // How to choose a recipe is in the crafting manual; the descriptions here only say what each tool gives and what it
 // needs.
 
-import type { BlockPos, StockQuery, StockResult } from '../bridge/protocol.ts'
+import type { StockQuery, StockResult } from '../bridge/protocol.ts'
 import { N_ } from '../i18n/agent.ts'
 import { formatItemSearch, formatMachines, formatRecipes, formatStock, itemKey, mergeStockPlaces, nameOf, tankText } from './format.ts'
 import type { OtherMachineLine } from './format.ts'
 import { ANY_META } from '../packdata/index.ts'
 import type { RecipeFluid } from '../packdata/index.ts'
-import { carried, craftGrid, findItemLocal, findRecipesLocal, findTables, findUsesLocal, fitsPocketGrid, fluidOptions, fluidInside, fluidText, fluidsNamed, isHandCraft, isMachineWay, namer, otherMachines, processPlan, quantity, whereItStands } from './recipe-book.ts'
-import type { Carried, Namer } from './recipe-book.ts'
+import { carried, craftGrid, findItemLocal, RECIPE_ORDERS, findRecipesLocal, findTables, fitsPocketGrid, fluidOptions, fluidInside, fluidText, isHandCraft, isMachineWay, namer, otherMachines, processPlan, quantity, thingNamed, whereItStands } from './recipe-book.ts'
+import type { Carried, Namer, RecipeQuery } from './recipe-book.ts'
 import { guideNote, itemOfBlock } from './guide.ts'
 import { thingKeyOfFluid, thingKeyOfSlot } from './material-tree.ts'
 import { methodNoteForMachine, methodNoteForThing } from './methods.ts'
@@ -79,34 +79,19 @@ export const findItem: Tool = {
   },
 }
 
-const recipeQuery = {
-  id: str('Item id, e.g. "gregtech:gt.metaitem.01".'),
-  meta: int('Item meta (default 0).', { min: 0 }),
-  fluid: str(N_('Instead of "id": a fluid, by name or internal name, e.g. "molten steel", "molten.steel".'), { maxLength: 80 }),
-  way: str(N_('Only this way: a name from the summary, e.g. "Bending Machine".'), { maxLength: 120 }),
-  contains: str(N_('Only recipes with an ingredient whose name, id or ore name contains this, e.g. "steel".'), { maxLength: 60 }),
-  circuit: int('Only recipes with this programmed circuit.', { min: 0, max: 24 }),
-  page: int('Page of the recipes (10 per page).', { min: 1 }),
-}
-
 /**
  * When looking up how to make something: if the base methods settle it (for this thing, or for the kind of part it
  * is), say so in a sentence after the first line of the result.
  * It only states what the record says; the recipes listed are still complete and in the recipe book's order.
  */
-function withMethodNote(ctx: ToolContext, i: { id?: string; meta?: number; fluid?: string }, res: ToolResult | string): ToolResult | string {
+function withMethodNote(ctx: ToolContext, query: string, res: ToolResult | string): ToolResult | string {
   const methods = ctx.methods
-  if (!methods || (typeof res !== 'string' && res.isError)) return res
-  const env = { book: ctx.packdata?.recipes, items: ctx.packdata?.items }
-  let thing: { key: string; members: { id: string; meta: number }[] } | undefined
-  if (typeof i.id === 'string' && i.id.trim().length > 0) {
-    const item = { id: i.id.trim(), meta: i.meta ?? 0 }
-    thing = { key: thingKeyOfSlot({ kind: 'item', ...item, n: 1 }, env.items), members: [item] }
-  } else if (typeof i.fluid === 'string') {
-    const found = fluidsNamed(ctx.packdata?.fluids, i.fluid.trim())
-    if (found.length === 1) thing = { key: thingKeyOfFluid(found[0]!.fluid), members: [] }
-  }
-  const note = thing ? methodNoteForThing(methods, env, thing) : undefined
+  if (!methods || !ctx.packdata || (typeof res !== 'string' && res.isError)) return res
+  const env = { book: ctx.packdata.recipes, items: ctx.packdata.items }
+  const named = thingNamed(ctx.packdata, query)
+  if (!named) return res
+  const thing = 'fluid' in named ? { key: thingKeyOfFluid(named.fluid), members: [] } : { key: thingKeyOfSlot({ kind: 'item', ...named, n: 1 }, env.items), members: [named] }
+  const note = methodNoteForThing(methods, env, thing)
   if (note === undefined) return res
   const content = typeof res === 'string' ? res : res.content
   const cut = content.indexOf('\n')
@@ -117,40 +102,40 @@ function withMethodNote(ctx: ToolContext, i: { id?: string; meta?: number; fluid
 export const findRecipes: Tool = {
   name: 'find_recipes',
   description:
-    'How an item or a fluid is made (NEI\'s "R"). With only id/meta or "fluid": every way to make it (a way is one kind of machine, or hand crafting), what each costs, the power tier, and whether a machine or crafting table near you can do it now. With "way", "contains", "circuit" or "page": the exact recipes with everything they take and give, and how many of each ingredient you carry. Every recipe has a # number for craft_item / process_items. Details: crafting manual.',
-  inputSchema: obj({ ...recipeQuery, machine: pos('Optional machine position for its NEI overclock prediction.'), tier: str('Instead of machine: standard electric 1A model, e.g. MV; not multiblock/custom rules.') }),
-  async run(ctx, i: { id?: string; meta?: number; fluid?: string; way?: string; contains?: string; circuit?: number; page?: number; machine?: BlockPos; tier?: string }) {
+    'How an item or a fluid is made (NEI\'s "R"), or with "uses" what it is made into (NEI\'s "U"). "query" alone: every way (a way is one kind of machine, or hand crafting) with how many recipes it has and a couple of them. A recipe # as "query": that recipe in full. With a filter, "sort" or "page": the exact recipes, 10 to a page, with everything they take and give and how many of each ingredient you carry. Every recipe has a # number for craft_item / process_items. Details: crafting manual.',
+  inputSchema: obj({
+    query: must(str(N_('What to look up: an item id ("gregtech:gt.metaitem.01/17305"), a name ("steel plate"), a fluid ("molten polyethylene", "molten.plastic"), or a recipe number ("#67486").'), { maxLength: 160 })),
+    uses: bool('true: the recipes that take it as an ingredient, in place of those that make it.'),
+    way: str(N_('Only this way: a name from the summary, e.g. "Bending Machine".'), { maxLength: 120 }),
+    input: str(N_('Only recipes with an ingredient whose name, id or ore name contains this, e.g. "steel".'), { maxLength: 60 }),
+    output: str(N_('Only recipes with a product whose name or id contains this, e.g. "hydrogen".'), { maxLength: 60 }),
+    circuit: int('Only recipes with this programmed circuit.', { min: 0, max: 24 }),
+    maxTier: str('Only recipes a machine of this voltage tier can run, e.g. "MV"; hand crafting always passes.', { maxLength: 4 }),
+    runnable: bool('true: only the ways a machine or crafting table near you can do now, each with the machine it found.'),
+    have: bool('true: only recipes whose item ingredients you carry now.'),
+    sort: str('Order: "time" (shortest first), "power" (least EU/t first) or "yield" (most made per run first). Left out: the recipe book\'s order.', { enum: [...RECIPE_ORDERS] }),
+    page: int('Page of the recipes (10 per page).', { min: 1 }),
+    machine: pos('A machine\'s position: also give its NEI overclock prediction for each recipe.'),
+    tier: str('Instead of machine: the prediction for a standard electric 1A machine of this tier, e.g. MV; not multiblock/custom rules.'),
+  }),
+  async run(ctx, i: RecipeQuery) {
     if (i.machine && i.tier) return fail('Give machine or tier, not both.')
     if ((i.machine || i.tier) && !ctx.packdata?.recipes) return fail('Overclock prediction needs the local recipe book for base ticks and recipe map.')
-    if (ctx.packdata?.recipes) return withMethodNote(ctx, i, await findRecipesLocal(ctx, i))
-    // No local recipe book: ask the server (English, only the first few recipes per machine; can only be asked by
-    // item)
-    if (i.id === undefined) return fail('There is no recipe book on this brain: only an item ("id") can be asked about, from the game server.')
-    const id = i.id
+    if (ctx.packdata?.recipes) return withMethodNote(ctx, i.query, await findRecipesLocal(ctx, i))
+    // No local recipe book: ask the server (English, only the first few recipes per machine; only how an item is
+    // made, by its id)
+    const named = /^([^\s:]+:\S+?)(?:\/(\d+))?$/.exec(i.query.trim())
+    if (!named || i.uses === true) return fail('There is no recipe book on this brain: only how an item is made can be asked, by its id ("query": id/meta), from the game server.')
+    const id = named[1]!
+    const meta = named[2] !== undefined ? Number(named[2]) : undefined
     const machine = i.way?.trim()
     return answered(async () => {
-      const res = await ctx.bridge.recipeFind({ id, ...(i.meta !== undefined ? { meta: i.meta } : {}), ...(machine ? { machine } : {}), bot: ctx.botName })
+      const res = await ctx.bridge.recipeFind({ id, ...(meta !== undefined ? { meta } : {}), ...(machine ? { machine } : {}), bot: ctx.botName })
       return formatRecipes(res, machine ? { machineFilter: machine } : {})
     }, refusal({
       // The body's own words use the protocol's method name (item.search), while the model only knows tool names
-      not_found: (why) => (/no such item/i.test(why) ? `No item ${itemKey({ id, meta: i.meta ?? 0 })} is known on this server. Use find_item to get the exact id and meta (many GregTech items share one id and differ only in meta).` : undefined),
+      not_found: (why) => (/no such item/i.test(why) ? `No item ${itemKey({ id, meta: meta ?? 0 })} is known on this server. Use find_item to get the exact id and meta (many GregTech items share one id and differ only in meta).` : undefined),
     }))
-  },
-}
-
-/**
- * A library function (not in the list sent to the model: called from programs, and it also runs when the model calls
- * it directly).
- */
-export const findUses: Tool = {
-  name: 'find_uses',
-  brief: '{id | fluid, meta?, way?, contains?, circuit?, page?}: recipes that use an item or fluid -> ways[{way, recipes}]; with way/contains/circuit/page: recipes[{recipe, in, out, fluidsIn, fluidsOut}]',
-  description:
-    'What an item or a fluid is used for (NEI\'s "U"): the ways that take it as an ingredient and how many recipes each has. With "way", "contains", "circuit" or "page": the exact recipes, with everything they take and give.',
-  inputSchema: obj({ ...recipeQuery, contains: str(N_('Only recipes with a product or another ingredient whose name, id or ore name contains this, e.g. "steel".'), { maxLength: 60 }) }),
-  async run(ctx, i: { id?: string; meta?: number; fluid?: string; way?: string; contains?: string; circuit?: number; page?: number }) {
-    if (!ctx.packdata?.recipes) return fail('There is no recipe book on this brain, so uses cannot be looked up. find_recipes still works (it asks the game server).')
-    return findUsesLocal(ctx, i)
   },
 }
 

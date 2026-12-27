@@ -37,7 +37,7 @@ import { t } from '../i18n/agent.ts'
 import type { ToolSpec } from '../llm/index.ts'
 import { buildBlueprint, checkBlueprint, listBlueprints, readBlueprint } from './blueprint.ts'
 import { say, whisper } from './chat.ts'
-import { craftItem, findInContainers, findInContainersOldName, findItem, findMachines, findRecipes, findUses, processItems } from './crafting.ts'
+import { craftItem, findInContainers, findInContainersOldName, findItem, findMachines, findRecipes, processItems } from './crafting.ts'
 import { totalMaterials } from './materials.ts'
 import { productionPlan, productionPlanOldName } from './production.ts'
 import { deleteDraft, listDesigns, listDrafts, listImages, publishDraft, viewDraft } from './design.ts'
@@ -323,7 +323,6 @@ export const LIBRARY_TOOLS: readonly Tool[] = [
   listStock,
   listDrawers,
   listEntities,
-  findUses,
   listQuestLines,
   probeBlock,
   checkBlueprint,

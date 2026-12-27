@@ -2040,7 +2040,7 @@ export function formatMachines(
       tanks && `    ${tanks}`,
       (m.covers ?? []).map((cover) => `    ${coverText(cover)}`),
       page !== undefined && `    ${page}`,
-      way !== undefined && input?.fluid !== undefined && `    the recipe it is on, with all it takes and gives: the library function find_uses {fluid: "${input.fluid}", way: "${way}"${circuit !== undefined ? `, circuit: ${circuit}` : ''}}`,
+      way !== undefined && input?.fluid !== undefined && `    the recipe it is on, with all it takes and gives: find_recipes {query: "${input.fluid}", uses: true, way: "${way}"${circuit !== undefined ? `, circuit: ${circuit}` : ''}}`,
     )
   })
   const more = total > machines.length ? ` (${total} in range, the nearest ${machines.length} shown: give "name" or a smaller radius to see the others)` : ''

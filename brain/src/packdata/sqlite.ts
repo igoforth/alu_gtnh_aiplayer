@@ -528,6 +528,27 @@ function loadSqliteQuests(db: DatabaseSync): QuestBook | undefined {
   return new QuestBook(quests, lines)
 }
 
+/** A machine's tier written after its name ("Advanced Bending Machine II"). */
+const TIER_NUMERAL = /\s+[IVX]+$/
+
+/**
+ * What a kind of recipe is called when the dataset has no name for it, from its machines' names: with three or more,
+ * the ending most of them share ("Basic Bending Machine", "Advanced Bending Machine II" → "Bending Machine");
+ * otherwise, or when no ending is shared by most, the first machine's name. undefined when no machine has a name.
+ */
+export function machinesName(machines: readonly string[]): string | undefined {
+  const named = machines.map((name) => name.replace(TIER_NUMERAL, '').trim()).filter((name) => name.length > 0)
+  if (named.length === 0) return undefined
+  const words = named.map((name) => name.split(/\s+/))
+  for (let length = Math.max(...words.map((w) => w.length)); named.length >= 3 && length > 0; length--) {
+    const endings = new Map<string, number>()
+    for (const w of words) if (w.length >= length) endings.set(w.slice(-length).join(' '), (endings.get(w.slice(-length).join(' ')) ?? 0) + 1)
+    const [ending, count] = [...endings].sort((x, y) => y[1] - x[1])[0] ?? ['', 0]
+    if (count * 2 > named.length) return ending
+  }
+  return named[0]
+}
+
 function loadSqliteGuide(db: DatabaseSync): GuideBook | undefined {
   const rows = rowsOf<{
     book: string; path: string; lang: string; title: string | null; parent: string | null; position: number | null
@@ -716,12 +737,13 @@ class SqliteRecipeBook extends RecipeBook {
     const leftOut = allCategories.filter((c) => REGISTRY_TWIN_FAMILIES.has(c.family)).map((c) => c.subject)
     this.listed = leftOut.length > 0 ? `r.hidden = 0 AND r.category NOT IN (${leftOut.join(',')})` : 'r.hidden = 0'
 
-    const machines = rowsOf<{ category: number; registry: string; meta: number }>(
+    const machines = rowsOf<{ category: number; machine: number; registry: string; meta: number }>(
       db,
       ['category_machines'],
-      'SELECT cm.category, i.registry, i.meta FROM category_machines cm JOIN items i ON i.subject = cm.machine ORDER BY cm.category, cm.ordinal',
+      'SELECT cm.category, cm.machine, i.registry, i.meta FROM category_machines cm JOIN items i ON i.subject = cm.machine ORDER BY cm.category, cm.ordinal',
     )
     const machinesByCat = gathered(machines, (m) => [m.category, { id: m.registry, meta: m.meta }])
+    const machineNamesByCat = gathered(machines, (m) => [m.category, names.get(m.machine)?.name ?? ''])
 
     this.handlers = catRows.map((c) => {
       const base = c.family === 'gregtech' ? c.native : c.family === 'nei' ? c.handler_class || c.native || c.key : c.key
@@ -731,7 +753,7 @@ class SqliteRecipeBook extends RecipeBook {
       if (c.handler_class === VENDING_HANDLER || key === VENDING_HANDLER) this.vendingCategories.push(c.subject)
       const handler: RecipeHandler = {
         key,
-        name: names.get(c.subject)?.name ?? c.native ?? key,
+        name: names.get(c.subject)?.name ?? machinesName(machineNamesByCat.get(c.subject) ?? []) ?? c.native ?? key,
         ...(c.mod_id ? { mod: c.mod_id } : {}),
         machines: machinesByCat.get(c.subject) ?? [],
         grid: c.grid === 1,
