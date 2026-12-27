@@ -16,6 +16,12 @@ import net.minecraft.entity.EntityCreature;
 import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.IRangedAttackMob;
+import net.minecraft.entity.monster.EntityBlaze;
+import net.minecraft.entity.monster.EntityEnderman;
+import net.minecraft.entity.monster.EntitySpider;
+import net.minecraft.pathfinding.PathEntity;
+import net.minecraft.pathfinding.PathPoint;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.ai.attributes.AttributeModifier;
 import net.minecraft.entity.ai.attributes.IAttributeInstance;
@@ -47,8 +53,9 @@ import alu.aiplayer.util.Names;
  * While it does, it has the body, and the bot's tasks wait. It also carries out the fights the bot was told to pick
  * ({@link #designate}), by the same rules.
  * <p>
- * A creature is after the bot when the game says the bot is its target, when it hurt the bot a moment ago, or when
- * it is a creeper about to go off beside it. Being near is not being after it, and players never count.
+ * A creature is after the bot when the game says the bot is its target and it can get at the bot (see
+ * {@link #canGetAt}), when it hurt the bot a moment ago, or when it is a creeper about to go off beside it. Being
+ * near is not being after it, and players never count.
  */
 public final class Reflex {
 
@@ -270,6 +277,7 @@ public final class Reflex {
         for (Iterator<Long> it = unreachable.values()
             .iterator(); it.hasNext();) if (it.next() <= now) it.remove();
         boolean automatic = bot.defends;
+        if (ways.size() > 256) ways.clear();
         Set<EntityLivingBase> after = new LinkedHashSet<>();
         if (automatic) {
             for (Object o : p.worldObj.getEntitiesWithinAABB(EntityLivingBase.class, p.boundingBox.expand(RANGE, RANGE / 2, RANGE))) {
@@ -290,11 +298,53 @@ public final class Reflex {
     }
 
     private boolean after(EntityLivingBase e, EntityPlayerMP p, long now) {
-        if (e instanceof EntityLiving && ((EntityLiving) e).getAttackTarget() == p) return true;
-        if (e instanceof EntityCreature && ((EntityCreature) e).getEntityToAttack() == p) return true;
+        // One that hurt the bot a moment ago can, from where it is; so can a creeper going off beside it.
         Long at = struck.get(e.getUniqueID());
         if (at != null && now - at < GRUDGE_TICKS) return true;
-        return e instanceof EntityCreeper && ((EntityCreeper) e).getCreeperState() > 0 && e.getDistanceSqToEntity(p) < 49.0;
+        if (e instanceof EntityCreeper && ((EntityCreeper) e).getCreeperState() > 0 && e.getDistanceSqToEntity(p) < 49.0) return true;
+        boolean target = e instanceof EntityLiving && ((EntityLiving) e).getAttackTarget() == p
+            || e instanceof EntityCreature && ((EntityCreature) e).getEntityToAttack() == p;
+        return target && canGetAt(e, p, now);
+    }
+
+    /** How often a creature's way to the bot is looked for again. */
+    private static final int WAY_EVERY = 20;
+    /** How far from the bot's feet the end of a creature's way may be and still be at the bot. */
+    private static final double WAY_ENDS_WITHIN = 1.75;
+    private final Map<UUID, long[]> ways = new HashMap<>();
+
+    /**
+     * Whether a creature that has the bot as its target can do anything about it from where it is. One that only
+     * walks up and hits can when the game's own search, the one the creature walks by, finds it a way that ends at
+     * the bot: a zombie in a pit, or behind a wall with no way round, is no threat. Everything else counts as able
+     * to: what shoots or throws, what climbs or teleports or flies, and whatever is already beside the bot.
+     */
+    private boolean canGetAt(EntityLivingBase e, EntityPlayerMP p, long now) {
+        if (!walksUp(e) || e.getDistanceSqToEntity(p) <= 6.25) return true;
+        UUID id = e.getUniqueID();
+        long[] known = ways.get(id);
+        if (known != null && now - known[0] < WAY_EVERY) return known[1] != 0;
+        boolean way;
+        try {
+            double range = Math.max(16.0, Math.sqrt(e.getDistanceSqToEntity(p)) + 8.0);
+            PathEntity path = e.worldObj.getPathEntityToEntity(e, p, (float) range, true, false, false, true);
+            PathPoint end = path == null ? null : path.getFinalPathPoint();
+            double dx = end == null ? 0 : end.xCoord + 0.5 - p.posX, dy = end == null ? 0 : end.yCoord - p.boundingBox.minY, dz = end == null ? 0 : end.zCoord + 0.5 - p.posZ;
+            way = end != null && dx * dx + dy * dy + dz * dz <= WAY_ENDS_WITHIN * WAY_ENDS_WITHIN;
+        } catch (Throwable t) {
+            // A creature of another mod the game's search cannot answer for: then it counts as able to.
+            way = true;
+        }
+        ways.put(id, new long[] { now, way ? 1 : 0 });
+        return way;
+    }
+
+    /** Whether a creature gets at its target only by walking up to it on the ground. */
+    private static boolean walksUp(EntityLivingBase e) {
+        if (!(e instanceof EntityCreature) || e instanceof IRangedAttackMob) return false;
+        if (e instanceof EntitySpider || e instanceof EntityEnderman || e instanceof EntityBlaze) return false;
+        ItemStack inHand = e.getHeldItem();
+        return (inHand == null || !(inHand.getItem() instanceof ItemBow)) && e.ridingEntity == null;
     }
 
     // ---- weighing ---------------------------------------------------------------------------------------------
@@ -550,6 +600,7 @@ public final class Reflex {
         struck.clear();
         taken.clear();
         refusals.clear();
+        ways.clear();
         stance = Stance.CALM;
         held = 0;
         wasLow = false;
