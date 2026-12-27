@@ -19,7 +19,6 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.IRangedAttackMob;
 import net.minecraft.entity.monster.EntityBlaze;
 import net.minecraft.entity.monster.EntityEnderman;
-import net.minecraft.entity.monster.EntitySpider;
 import net.minecraft.pathfinding.PathEntity;
 import net.minecraft.pathfinding.PathPoint;
 import net.minecraft.entity.SharedMonsterAttributes;
@@ -238,9 +237,34 @@ public final class Reflex {
             return false;
         }
         quiet = 0;
+        if (stance != Stance.CALM && !aggro.isEmpty() && idle(p, now)) {
+            // Ten seconds with the body and nothing to show for it, neither a hit nor ground covered: whatever
+            // holds the bot here, its work is the better use of it.
+            for (EntityLivingBase e : aggro) leftAlone.put(e.getUniqueID(), now + LEFT_ALONE_TICKS);
+            nextScan = 0;
+            return true;
+        }
         if (stance == Stance.FIGHT || stance == Stance.CORNERED) fight(p, now);
         else if (stance == Stance.EVADE) evade(p, now);
         return stance != Stance.CALM;
+    }
+
+    private static final int IDLE_TICKS = 200;
+    private long idleSince = -1;
+    private double ix, iy, iz;
+    private long lastHit;
+
+    /** Whether the reflex has had the body for ten seconds without landing a hit or moving it two blocks. */
+    private boolean idle(EntityPlayerMP p, long now) {
+        double dx = p.posX - ix, dy = p.posY - iy, dz = p.posZ - iz;
+        if (idleSince < 0 || lastHit >= idleSince || dx * dx + dy * dy + dz * dz >= 4.0) {
+            idleSince = now;
+            ix = p.posX;
+            iy = p.posY;
+            iz = p.posZ;
+            return false;
+        }
+        return now - idleSince >= IDLE_TICKS;
     }
 
     private void learn(EntityPlayerMP p) {
@@ -278,6 +302,9 @@ public final class Reflex {
             .iterator(); it.hasNext();) if (it.next() <= now) it.remove();
         boolean automatic = bot.defends;
         if (ways.size() > 256) ways.clear();
+        if (seen.size() > 256) seen.clear();
+        for (Iterator<Long> it = leftAlone.values()
+            .iterator(); it.hasNext();) if (it.next() <= now) it.remove();
         Set<EntityLivingBase> after = new LinkedHashSet<>();
         if (automatic) {
             for (Object o : p.worldObj.getEntitiesWithinAABB(EntityLivingBase.class, p.boundingBox.expand(RANGE, RANGE / 2, RANGE))) {
@@ -297,14 +324,67 @@ public final class Reflex {
         }
     }
 
+    /** A creature this near is looked at whether or not it is coming. */
+    private static final double NEAR = 8.0;
+    /** How far off a creature that shoots or throws counts, when it sees the bot. */
+    private static final double SHOT = 16.0;
+    /** A creature counts as coming for this long after it last moved toward the bot. */
+    private static final int COMING_TICKS = 60;
+    private static final int COMING_EVERY = 20;
+    /** A creature the bot can neither get at nor get away from is left alone for this long, unless it comes beside it. */
+    private static final int LEFT_ALONE_TICKS = 200;
+    private static final double BESIDE_SQ = 6.25;
+    /** Per creature: when it was last sampled, where it was then, and when it last moved toward the bot. */
+    private final Map<UUID, double[]> seen = new HashMap<>();
+    private final Map<UUID, Long> leftAlone = new HashMap<>();
+
+    /**
+     * Whether a creature is after the bot in a way that calls for doing something. Having the bot as its target is
+     * not enough: a creature that stands far off and does not come is no reason to stop working, whatever it has in
+     * mind.
+     */
     private boolean after(EntityLivingBase e, EntityPlayerMP p, long now) {
+        UUID id = e.getUniqueID();
+        double d2 = e.getDistanceSqToEntity(p);
+        if (d2 > RANGE * RANGE) return false;
+        Long alone = leftAlone.get(id);
+        if (alone != null && now < alone && d2 > BESIDE_SQ) return false;
         // One that hurt the bot a moment ago can, from where it is; so can a creeper going off beside it.
-        Long at = struck.get(e.getUniqueID());
+        Long at = struck.get(id);
         if (at != null && now - at < GRUDGE_TICKS) return true;
-        if (e instanceof EntityCreeper && ((EntityCreeper) e).getCreeperState() > 0 && e.getDistanceSqToEntity(p) < 49.0) return true;
+        if (e instanceof EntityCreeper && ((EntityCreeper) e).getCreeperState() > 0 && d2 < 49.0) return true;
         boolean target = e instanceof EntityLiving && ((EntityLiving) e).getAttackTarget() == p
             || e instanceof EntityCreature && ((EntityCreature) e).getEntityToAttack() == p;
-        return target && canGetAt(e, p, now);
+        if (!target) return false;
+        if (shoots(e)) return d2 <= SHOT * SHOT && e.canEntityBeSeen(p);
+        boolean coming = coming(e, p, now);
+        return (d2 <= NEAR * NEAR || coming) && canGetAt(e, p, now);
+    }
+
+    /** Whether a creature moved toward the bot a moment ago. */
+    private boolean coming(EntityLivingBase e, EntityPlayerMP p, long now) {
+        UUID id = e.getUniqueID();
+        double[] was = seen.get(id);
+        if (was == null) {
+            seen.put(id, new double[] { now, e.posX, e.posY, e.posZ, -COMING_TICKS });
+            return false;
+        }
+        if (now - was[0] >= COMING_EVERY) {
+            double mx = e.posX - was[1], my = e.posY - was[2], mz = e.posZ - was[3];
+            double toward = mx * (p.posX - was[1]) + my * (p.posY - was[2]) + mz * (p.posZ - was[3]);
+            if (mx * mx + my * my + mz * mz >= 0.25 && toward > 0) was[4] = now;
+            was[0] = now;
+            was[1] = e.posX;
+            was[2] = e.posY;
+            was[3] = e.posZ;
+        }
+        return now - was[4] < COMING_TICKS;
+    }
+
+    /** Whether a creature hurts from where it stands: it shoots or throws. */
+    private static boolean shoots(EntityLivingBase e) {
+        ItemStack inHand = e.getHeldItem();
+        return e instanceof IRangedAttackMob || e instanceof EntityBlaze || inHand != null && inHand.getItem() instanceof ItemBow;
     }
 
     /** How often a creature's way to the bot is looked for again. */
@@ -317,10 +397,10 @@ public final class Reflex {
      * Whether a creature that has the bot as its target can do anything about it from where it is. One that only
      * walks up and hits can when the game's own search, the one the creature walks by, finds it a way that ends at
      * the bot: a zombie in a pit, or behind a wall with no way round, is no threat. Everything else counts as able
-     * to: what shoots or throws, what climbs or teleports or flies, and whatever is already beside the bot.
+     * to: what teleports or does not walk as a creature does, and whatever is already beside the bot.
      */
     private boolean canGetAt(EntityLivingBase e, EntityPlayerMP p, long now) {
-        if (!walksUp(e) || e.getDistanceSqToEntity(p) <= 6.25) return true;
+        if (!walksUp(e) || e.getDistanceSqToEntity(p) <= BESIDE_SQ) return true;
         UUID id = e.getUniqueID();
         long[] known = ways.get(id);
         if (known != null && now - known[0] < WAY_EVERY) return known[1] != 0;
@@ -341,10 +421,8 @@ public final class Reflex {
 
     /** Whether a creature gets at its target only by walking up to it on the ground. */
     private static boolean walksUp(EntityLivingBase e) {
-        if (!(e instanceof EntityCreature) || e instanceof IRangedAttackMob) return false;
-        if (e instanceof EntitySpider || e instanceof EntityEnderman || e instanceof EntityBlaze) return false;
-        ItemStack inHand = e.getHeldItem();
-        return (inHand == null || !(inHand.getItem() instanceof ItemBow)) && e.ridingEntity == null;
+        // A spider walks by the same search as the rest and climbs only what it runs into; an enderman does not walk.
+        return e instanceof EntityCreature && !(e instanceof EntityEnderman) && e.ridingEntity == null;
     }
 
     // ---- weighing ---------------------------------------------------------------------------------------------
@@ -495,7 +573,13 @@ public final class Reflex {
                 point = at;
             }
         }
-        if (t == null) return;
+        if (t == null) {
+            // Nothing the bot can get at, and (cornered) nothing it can get away from: standing here helps nothing.
+            // They are left alone for a while, and the bot goes back to its work.
+            for (EntityLivingBase e : aggro) leftAlone.put(e.getUniqueID(), now + LEFT_ALONE_TICKS);
+            nextScan = 0;
+            return;
+        }
         if (weaponSlot >= 0 && p.inventory.currentItem != weaponSlot) Inventories.hold(bot, weaponSlot);
         if (point != null) {
             nav.stop();
@@ -514,7 +598,10 @@ public final class Reflex {
                     spared.add(id);
                     nextScan = 0;
                 }
-            } else refusals.remove(id);
+            } else {
+                refusals.remove(id);
+                lastHit = now;
+            }
             return;
         }
         double dx = t.posX - p.posX, dz = t.posZ - p.posZ, flat = Math.sqrt(dx * dx + dz * dz);
@@ -601,6 +688,7 @@ public final class Reflex {
         taken.clear();
         refusals.clear();
         ways.clear();
+        idleSince = -1;
         stance = Stance.CALM;
         held = 0;
         wasLow = false;

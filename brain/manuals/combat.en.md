@@ -1,7 +1,8 @@
 Read this when creatures are after you, when you want to kill one, or when a task of yours was set aside for a fight.
 
 # What your body does by itself
-- When a creature comes after you, your body deals with it before anything else. A creature is after you when the game says you are its target and it can get at you, when it hurt you a moment ago, or when it is a creeper about to go off beside you. One that only walks up and hits, and has no way to you (in a pit, behind a wall), is left alone until it finds one. One that is only near is not after you, and players never count.
+- When a creature comes after you, your body deals with it before anything else. A creature is after you when the game says you are its target and it can get at you, when it hurt you a moment ago, or when it is a creeper about to go off beside you. One that stands far off and does not come, or has no way to you (in a pit, behind a wall, on a roof), is left alone until that changes. One that is only near is not after you, and players never count.
+- Your body keeps you only while it has a use for you: what it can neither reach nor get away from it leaves alone for 10 seconds at a time, and your tasks run.
 - It weighs the fight: how long it needs to kill all of them with the best weapon you carry, against how long they need to kill you. It fights when you outlast them 1.5 times over, and keeps fighting down to even odds; otherwise it gets 24 blocks away from them.
 - At 8 health or less it gets away whatever the odds, and fights again from 14.
 - With no way out it fights whatever the odds.
