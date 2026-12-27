@@ -52,11 +52,11 @@ const mine = (await tool("get_status")).data.inventory
 const lines = []
 for (let i = 0; i < bp.materials.length; i += 24) {  // find_in_containers 一次最多查 24 样
   const part = bp.materials.slice(i, i + 24)
-  const items = part.map((m) => m.item ?? { id: m.id, meta: m.meta })   // 放它用的物品和方块不同名时在 m.item 里
+  const items = part.map((m) => m.item ?? m.id)   // 放它用的物品和方块不同名时在 m.item 里
   const stock = (await tool("find_in_containers", { items })).data.items
   part.forEach((m, n) => {
     if (m.byHand) return lines.push(`${m.count}× ${m.name}：得主人自己放（${m.byHand}）`)
-    const carried = mine.filter((it) => it.id === items[n].id && (it.meta ?? 0) === (items[n].meta ?? 0)).reduce((sum, it) => sum + it.count, 0)
+    const carried = mine.filter((it) => it.id === items[n]).reduce((sum, it) => sum + it.count, 0)
     const short = Math.max(0, m.count - carried - stock[n].total)
     lines.push(`${m.count}× ${m.name}：身上 ${carried}，仓库 ${stock[n].total}，${short > 0 ? "还差 " + short : "够了"}`)
   })

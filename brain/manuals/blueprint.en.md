@@ -52,11 +52,11 @@ const mine = (await tool("get_status")).data.inventory
 const lines = []
 for (let i = 0; i < bp.materials.length; i += 24) {  // find_in_containers looks up at most 24 things at a time
   const part = bp.materials.slice(i, i + 24)
-  const items = part.map((m) => m.item ?? { id: m.id, meta: m.meta })   // the item that places it is in m.item when it has a different name from the block
+  const items = part.map((m) => m.item ?? m.id)   // the item that places it is in m.item when it has a different name from the block
   const stock = (await tool("find_in_containers", { items })).data.items
   part.forEach((m, n) => {
     if (m.byHand) return lines.push(`${m.count}× ${m.name}: the owner has to place these (${m.byHand})`)
-    const carried = mine.filter((it) => it.id === items[n].id && (it.meta ?? 0) === (items[n].meta ?? 0)).reduce((sum, it) => sum + it.count, 0)
+    const carried = mine.filter((it) => it.id === items[n]).reduce((sum, it) => sum + it.count, 0)
     const short = Math.max(0, m.count - carried - stock[n].total)
     lines.push(`${m.count}× ${m.name}: carried ${carried}, in storage ${stock[n].total}, ${short > 0 ? "short " + short : "enough"}`)
   })

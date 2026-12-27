@@ -23,6 +23,11 @@
 - run_program 的程序能调：get_status, look_around, scan_area, view_area, inspect_block, trace_network, inspect_item, find_blocks, list_containers, list_offers, list_orders, inspect_entity, list_designs, view_image, view_draft, find_item, find_recipes, find_in_containers, find_machines, find_quests, get_quest, read_guide, task_status, base_methods, list_manuals, read_manual, recent_chat, read_log, list_stock, list_drawers, list_entities, list_quest_lines, probe_block, check_blueprint, read_blueprint, read_blocks, find_structure, check_structure, total_materials, planner。例程能调这些，还能调会动手的工具。
 - 手册也能在程序里读（read_manual、list_manuals）。
 
+# data 里的物品
+- 物品到处只有一种写法，工具收的参数、每个 r.data 和 data.* 都一样：一个字符串 `"mod:name/meta"`。只写 id 的，是这个 id 除了 0 没有别的 meta。所以任何结果里的 id 可以原样交给工具：`tool("find_in_containers", { items: [it.id] })`。
+- 要 meta 这个数：`Number(/\/(\d+)$/.exec(id)?.[1] ?? 0)`。
+- 世界里的方块是另一回事：它的 meta 是方块状态，和 id 分开各占一个字段（palette 里的每一项、read_blocks、probe_block、check_structure 的 changes）。
+
 # 弄清一个结果里有什么
 - 这份手册里的字段表写的是结果里可能有什么；不适用的字段不会出现。shape 给的是这一次的结果里有什么。
 - shape(值) 给出一个值是由什么组成的，不带内容：每个字段和它的类型或者短值，列表写长度和每一项里有什么，只有部分项才有的字段带 ?。
@@ -46,34 +51,34 @@
 - run_program：程序自己的计算最多 10 秒（timeout 最多给 30），整个过程连等工具结果和 wait 在内最多 90 秒。内存有限。同一时间只能跑一个。例程的上限见 routines 手册。
 
 # 本地资料
-- data.available() 看现在有哪几样。data.items()、data.item(id, meta) 是物品表；data.quests()、data.questLines() 是任务书。
-- data.chiselGroups() 是凿子的全部组 [{ group, ore?, variants: [{ id, meta, name }] }]：同组里的方块能用凿子互相变。data.chiselGroupsOf(id, meta) 是一样东西所在的组（多一项 member：它就是组里的一种，还是只带着那个组认的矿辞名），不在任何组里是 []。
+- data.available() 看现在有哪几样。data.items() 是物品表 [{ id, name, en?, ores? }]，data.item("mod:name/meta") 是其中一种（没有就是 null）；data.quests()、data.questLines() 是任务书。
+- data.chiselGroups() 是凿子的全部组 [{ group, ore?, variants: [{ id, name? }] }]：同组里的方块能用凿子互相变。data.chiselGroupsOf("mod:name/meta") 是一样东西所在的组（多一项 member：它就是组里的一种，还是只带着那个组认的矿辞名），不在任何组里是 []。
 - 多方块结构：data.structures() 和 data.structure(名字)，见 multiblocks 手册。
 
 # 库函数
 - 有些“查一查、算一算”的函数不在你的工具清单里，叫库函数。run_program 的说明后面有一份索引（每个一行：名字、参数、data 里有什么）。在程序里和工具一样调：`await tool("名字", { 参数 })`，一样返回 r.ok、r.text、r.data。
-- 只想看一眼结果：run_program 写一行 `return (await tool("list_stock", { contains: "钢" })).text`。要拿它的数据接着算，用 r.data。
+- 只想看一眼结果：run_program 写一行 `return (await tool("list_stock", { query: "钢" })).text`。要拿它的数据接着算，用 r.data。
 - 只查不动的在 run_program 和例程里都能调。haul_items 会开任务，只能在例程里调。
 - 各自的参数和 data：
-  - list_stock { radius?, contains?, below?, at?, page? }：周围所有箱子和抽屉合成一张存货表。r.data.items 是 [{ id, meta, name, count, automated, places: [{ x, y, z, count, kind, automated }] }]（全部，不分页；r.text 一页 40 行）。at 是 { x, y, z }：以那个地方为中心看。
-  - list_entities { radius?, at?, page? }：r.data 是 { entities, total, offset, more }，每页20只；合并各页时按uuid去重。entity:{uuid,dim} 只看一只。详细见 inventory 手册。
-  - list_drawers { x, y, z, below?, page? }：抽屉管理器（或一个抽屉方块）的每一格。r.data.slots 是 [{ x, y, z, slot, id, meta, name, count, room, front, hit }]（空格是 { empty: true }；front / hit 是这一格的正面朝哪、点它时点的位置，可以原样交给 use_item 的 side / hit），r.data.total 是符合条件的总格数（一页 60 格，多了翻 page）。
-  - find_recipes { query, uses: true, way?, output?, input?, circuit?, page?, limit? }：一样东西能拿来做什么。只给 query：r.data.ways 是 [{ way, name, recipes }]（每种方式几条）。给了筛选、sort、page 或 limit：r.data.recipes 是这一页的配方 [{ recipe, way, in: [{ id, meta, name, count } 或 { ore, name, count }], out: [{ id, meta, name, count, chance? }], fluidsIn?: [{ fluid, name, mb, alt? }], eut?, ticks? }]（alt：这一格放 [{ fluid, name, mb }] 里的任何一种都行，各有各的用量；fluid 写的是第一种；out 里用 any: ["id/meta"] 代替 id 的是出其中一种，配方册没写是哪种），r.data.page、r.data.pages 是第几页、共几页。
+  - list_stock { radius?, query?, below?, at?, page?, limit? }：周围所有箱子和抽屉合成一张存货表。r.data.items 是 [{ id, name, count, automated, places: [{ x, y, z, count, kind, automated }] }]（全部，不分页；r.text 一页 40 行，或按 limit）。at 是 { x, y, z }：以那个地方为中心看。
+  - list_entities { radius?, at?, page?, limit? }：r.data 是 { entities, total, offset, more }，每页20只，或按 limit；合并各页时按uuid去重。entity:{uuid,dim} 只看一只。详细见 inventory 手册。
+  - list_drawers { x, y, z, below?, page?, limit? }：抽屉管理器（或一个抽屉方块）的每一格。r.data.slots 是 [{ x, y, z, slot, id, name, count, room, front, hit }]（空格是 { empty: true }；front / hit 是这一格的正面朝哪、点它时点的位置，可以原样交给 use_item 的 side / hit），r.data.total 是符合条件的总格数（一页 60 格，或按 limit，多了翻 page）。
+  - find_recipes { query, uses: true, way?, output?, input?, circuit?, page?, limit? }：一样东西能拿来做什么。只给 query：r.data.ways 是 [{ way, name, recipes }]（每种方式几条）。给了筛选、sort、page 或 limit：r.data.recipes 是这一页的配方 [{ recipe, way, in: [{ id, name, count } 或 { ore, name, count }], out: [{ id, name, count, chance? }], fluidsIn?: [{ fluid, name, mb, alt? }], eut?, ticks? }]（alt：这一格放 [{ fluid, name, mb }] 里的任何一种都行，各有各的用量；fluid 写的是第一种；out 里用 any: ["mod:name/meta"] 代替 id 的是出其中一种，配方册没写是哪种），r.data.page、r.data.pages 是第几页、共几页。
   - list_quest_lines { player? }：任务书各章。r.data.lines 是 [{ name, en, quests, complete, available }]（后两项要有玩家的进度才有），r.data.unclaimed 是做完没领奖励的个数。
   - probe_block { x, y, z }：现在能不能挖这一格。r.data 是 { id, meta, canDig, digTicks, toolSlot, inReach, needs: { tool?, level?, toolRequired }, candidates: [{ slot, item, harvest, strength, ticks, level?, classes?, excluded? }] }。needs 是这一格要哪一类工具、几级（方块自己说的）；candidates 里 level 是那件工具在这一类里自报的等级（-1 不是这一类）。
-  - check_blueprint { name, x, y, z, x1?…z2?, only?, skip?, clear? }（参数和 build_blueprint 一样）：世界和图纸对比，什么都不动。r.data 是 { cells, done, toPlace, byHand, blocked, extra, willRemove, unloaded?, materials: [{ id, meta, name, need, have }], byHandBlocks, blockedBy, extraBlocks, layers }。
+  - check_blueprint { name, x, y, z, x1?…z2?, only?, skip?, clear? }（参数和 build_blueprint 一样）：世界和图纸对比，什么都不动。r.data 是 { cells, done, toPlace, byHand, blocked, extra, willRemove, unloaded?, materials: [{ id, name, need, have }], byHandBlocks, blockedBy, extraBlocks, layers }。
   - haul_items { from, to, items? }：在两个容器之间来回搬，搬完为止（任务；只能在例程里调）。r.data 是 { task, state, result, error }。
-  - read_blueprint { name, draft?, from?, to? }：一张图纸里有什么，不用知道它放在哪（draft: true 读你自己的草稿）。r.data 是 { name, source, size: { x, y, z }, blocks, materials: [{ id, meta, name, count, item?, byHand? }], x, y, z, sx, sy, sz, palette, cells }，`palette[cells[(dy * sz + dz) * sx + dx]]` 是那一格；整张超过 262144 格时没有 cells，用 from、to 分块读。例子在 blueprint 手册。
+  - read_blueprint { name, draft?, from?, to? }：一张图纸里有什么，不用知道它放在哪（draft: true 读你自己的草稿）。r.data 是 { name, source, size: { x, y, z }, blocks, materials: [{ id, name, count, item?, byHand? }], x, y, z, sx, sy, sz, palette: [{ id, meta, name? }], cells }，`palette[cells[(dy * sz + dz) * sx + dx]]` 是那一格；整张超过 262144 格时没有 cells，用 from、to 分块读。例子在 blueprint 手册。
   - recent_chat { minutes?, limit?, player? }：r.data.lines 是 [{ time, kind, who, text, to?, speaker? }]，speaker 是说话的人当时的 { block, facing, lookingAt, ahead }。交来的事只附着当时那一轮的原话，更早的几句用它查。
   - read_log：条件列在它自己的说明里（find_tools）。r.data.entries 是这一页的 [{ id, time, kind, turn?, step?, agent?, who?, text, detail?, isError? }]（detail 是全的；日志落盘时超过 8000 字符的被截过），r.data.matched 是符合条件的总数，r.data.earlier / later 是这一页前后各还有多少。
   - read_blocks、find_structure、check_structure：见 multiblocks 手册。total_materials：见 crafting 手册（r.data 里有 summary、undecided、missing、jobs、steps、raw、kept、fluids、stocked）。
 - data 里的名字：name 是游戏里看到的中文名（和主人说的、和文字结果里的一样），身体给的英文原名在 en 里。统计、汇报直接用 name。
-  - 你的模型不能看图时还有 view_area { x1…z2 或 radius }（世界里一个盒子的文字说明，r.data.kinds 是 [{ id, meta, name, count }]）和 view_image { name }（一张图片的尺寸和主要颜色，r.data 是 { width, height, transparent, colors }）。
+  - 你的模型不能看图时还有 view_area { x1…z2 或 radius }（世界里一个盒子的文字说明，r.data.kinds 是 [{ id, name, count }]）和 view_image { name }（一张图片的尺寸和主要颜色，r.data 是 { width, height, transparent, colors }）。
 
 # 常用的 data
-- list_containers：r.data.containers 是 [{ x, y, z, id, name, kind?, slots, usedSlots, items: [{ id, meta, count, name, en? }], attached? }]（带 ? 的字段适用时才有：attached 只有容器旁边接着漏斗或管道时才有），r.data.total 是总数。每个容器的 items 是全的（文字里一个容器只列前 30 种）。
+- list_containers：r.data.containers 是 [{ x, y, z, id, name, kind?, slots, usedSlots, items: [{ id, count, name, en? }], attached? }]（带 ? 的字段适用时才有：attached 只有容器旁边接着漏斗或管道时才有），r.data.total 是总数。每个容器的 items 是全的（文字里一个容器只列前 30 种）。
 - inspect_entity 带 player：r.data 里有 block、facing、lookingAt、ahead、held、armor。
-- get_status：r.data 是你的原样状态（block、inventory: [{ slot, id, meta, count, name }]、freeSlots……）。
+- get_status：r.data 是你的原样状态（block、inventory: [{ slot, id, count, name }]、freeSlots……）。
 - find_in_containers：r.data.items 和你问的一一对应，每项有 total 和 places: [{ x, y, z, count }]。
 - list_designs：r.data 里有 blueprints: [{ name, size, blocks }]、drafts: [{ name, size, blocks, kinds }]、images: [{ name, width, height }]（问了哪几样就有哪几样）。
 - run_command：r.data 是 { command, output: [服务器回显的每一行] }。发指令不算只查不动，只能在例程里调。

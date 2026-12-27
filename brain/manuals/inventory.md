@@ -1,18 +1,18 @@
 用 use_item 之前看：吃东西、穿装备、拿着东西或空手点方块或生物（按钮、拉杆、抽屉的某一格），或者用随身的包。
 
 # 看与点实体（动物、怪物、玩家等）
-- look_around 只是摘要。库函数 `list_entities {radius?,at?,page?}` 逐只列出稳定身份 uuid、维度 dim、注册种类 kind、名字 name、精确小数位置 pos、motion 和 state。state 有存活/燃烧/生命/幼年等观察；羊有毛色 woolColor、对应掉落方块 meta 的 woolMeta、是否已剪 sheared；动物有爱心状态 inLove。每页20只，data 是 `{entities,total,offset,more}`，more>0 继续翻页。动物会动，分页不是冻结快照；合并按 uuid 去重。
+- look_around 只是摘要。库函数 `list_entities {radius?,at?,page?,limit?}` 逐只列出稳定身份 uuid、维度 dim、注册种类 kind、名字 name、精确小数位置 pos、motion 和 state。state 有存活/燃烧/生命/幼年等观察；羊有毛色 woolColor、对应掉落方块 meta 的 woolMeta、是否已剪 sheared；动物有爱心状态 inLove。每页20只（limit 可改），data 是 `{entities,total,offset,more}`，more>0 继续翻页。动物会动，分页不是冻结快照；合并按 uuid 去重。
 - 只看一只：`inspect_entity {entity:{uuid,dim}}` 给出它是什么、在哪、状态，以及它手里拿着什么、身上穿着什么护甲（`inspect_entity {player}` 对玩家也一样，还有他面朝哪、指着什么；`inspect_item {player}` 读他手里那一组的数据）。在程序里 `list_entities {entity:{uuid,dim}}` 给同样的数据；`detail:true` 给非玩家实体自己的存档状态，`path` 精查其中一部分（语法和 inspect_block 一样，省略处会写明；玩家私人存档不提供）。查询不到时如实失败，不会换成另一只。
 - 动作：`use_item {id:"minecraft:shears",entity:{uuid,dim}}` 是拿剪刀右键选中的那只；拿小麦喂动物换成 `id:"minecraft:wheat"`。`entity` 和 `on/side/hit` 不能同时用；不传 id 是空手。`left:true` 攻击该实体，伤害/保护/PvP由游戏判断。`times` 对两种按钮都是点击次数，攻击 times:2 就是打两下，默认只一下。要杀掉什么，用 attack（见 combat 手册）。
 - 身体会正常走近，跟着目标的新位置重新找路；每次点之前复查同维度、存活、3格实体触及距离和视线，不隔墙或隔着别的实体点。消失/换维度、走不到、追60秒没追上、被保护拒绝，都照实失败，已经点了几下也保留。
 - 结果里 clicks/entityEvents 是尝试次数/到达正常游戏事件的次数，不等于做成了目的。比较 entityBefore/entityNow 的 state、gained/lost、newNearbyDrops（点前后新出现的掉落物）。例如红羊剪成了应看到 sheared false→true、毛色仍红、新掉落 minecraft:wool meta14；已剪的羊再点没变化就没再剪出东西。掉落留在地上，需要时另用 collect_items，身体不直接发物品或任务奖励。
 
 # 用一件东西（use_item）
-- use_item 是玩家点击的通用办法：把身上的一件东西拿到手里，对着空中右键，或者对着某个方块（on）、实体（entity）右键；不给 id 就是空手点目标。left:true 是左键，点实体就是攻击。吃东西、喝东西、穿戴装备、打开一件物品自己的界面、试一件没见过的物品、按按钮、扳拉杆、开门，都是它。
+- use_item 是玩家点击的通用办法：把身上的一件东西（id，"mod:name/meta"）拿到手里，对着空中右键，或者对着某个方块（on）、实体（entity）右键；不给 id 就是空手点目标。left:true 是左键，点实体就是攻击。吃东西、喝东西、穿戴装备、打开一件物品自己的界面、试一件没见过的物品、按按钮、扳拉杆、开门，都是它。
 - 点方块的哪里由你定。side 是点哪个面（down / up / north / south / west / east）：给了水平的面，身体先走到那个面的正前方；不给就点朝着你的那个面。hit 是点在方块里的哪一点（x、y、z 各 0–1，从方块最低的那个角算起）：不给是那个面的正中间。只认正面、按点的位置分格子的方块（抽屉的每一格、一块面板上的几个按钮）靠这两个。
 - 空手左键会先选空快捷栏格；快捷栏满但背包有空格时，用正常换格把手中一组移进背包。两边都没有空格才会以 inventory_full 停下。clicks:0 表示一次也没点，不是把左键改成了右键。
 - times 是连着右键几下（1–64），every 是两下之间隔几 tick（默认 4）：就是玩家连点、按住右键。中途打开了界面就不再点；手里的东西用光了，后面几下是空手点的。结果里 clicks 是实际点了几下。
-- 例（抽屉的“双击全放”）：手里拿着一种东西对抽屉那一格的正面点一下，放进去的是手里那一组；连点两下，第二下是双击，身上所有这种东西都进去。`use_item { id: "minecraft:dirt", on: { x, y, z }, side: "south", hit: { x: 0.25, y: 0.75, z: 1 }, times: 2 }`，身上 3 组 192 个泥土一次全进去，不到一秒。每一格的正面朝哪、该点哪一点：库函数 list_drawers 的 data.slots 里每格的 front 和 hit，原样填进 side 和 hit。
+- 例（抽屉的“双击全放”）：手里拿着一种东西对抽屉那一格的正面点一下，放进去的是手里那一组；连点两下，第二下是双击，身上所有这种东西都进去。`use_item { id: "minecraft:dirt/0", on: { x, y, z }, side: "south", hit: { x: 0.25, y: 0.75, z: 1 }, times: 2 }`，身上 3 组 192 个泥土一次全进去，不到一秒。每一格的正面朝哪、该点哪一点：库函数 list_drawers 的 data.slots 里每格的 front 和 hit，原样填进 side 和 hit。
 - 例（空手）：`use_item { on: { x: 7, y: 65, z: 5 } }` 空手右键那个方块一下：按钮被按下，拉杆被扳过去。对一个带界面的方块（箱子、机器）空手右键会打开它的界面，身体马上把它关掉，结果里写着 it opened a screen；要留着界面自己点，用 open_screen。
 - 告示牌：用 use_item 放下的告示牌是空的，因为告示牌只有放下的那一刻能写字。要写字，用 open_screen 来放（界面手册“要输入或选择的界面”）。读告示牌：inspect_block 会给出它的各行。
 - 结果里：gained / lost 是背包里多了、少了什么（吃掉的食物、穿到身上去的装备在 lost 里），health 是血量，food 是饱食度，还有是不是打开了界面。
@@ -37,10 +37,10 @@
 - 主人打开了饥饿、饱食度低了：use_item 吃身上的食物。
 
 # 随身的包（背包这类）
-- 右键能打开一个界面的物品（小背包这类）可以当容器：deposit_items / withdraw_items 不给 container，改给 bag（包这件物品的 id，要分颜色、型号时带 meta）。不用走路，在原地打开。
+- 右键能打开一个界面的物品（小背包这类）可以当容器：deposit_items / withdraw_items 不给 container，改给 bag（包这件物品的 id，"mod:name/meta"）。不用走路，在原地打开。
 - 包要在你身上。刚做出来的包已经在身上；在箱子里的先取出来。
 - 往包里放必须用 items 列出放什么、各多少（不列的话不知道该留什么）。包本身不会被放进它自己里面。
-- 看包里的内容：`open_screen {item:{id,meta?}}`，格子清单会把包里和自己的背包分开列；用完 close_screen。往外取时数量不够，会在结果的 missing 里说。
+- 看包里的内容：`open_screen {item:"mod:name/meta"}`，格子清单会把包里和自己的背包分开列；用完 close_screen。往外取时数量不够，会在结果的 missing 里说。
 - no_material 是你身上没有这个包。invalid 表示用“空气右键”没有打开可存取界面，也可能是打开方式不对，不代表它没有物品界面。
-- 有些物品要潜行点方块才开界面。`open_screen {item:{id},at:{x,y,z},sneak:true}` 保留这次点击的上下文，界面保持打开，接着 click_slot 操作；还可带 side/hit。bag 只走空气使用，不包含这套方块点击上下文。寻矿魔杖的样本格是这一类。
+- 有些物品要潜行点方块才开界面。`open_screen {item,at:{x,y,z},sneak:true}` 保留这次点击的上下文，界面保持打开，接着 click_slot 操作；还可带 side/hit。bag 只走空气使用，不包含这套方块点击上下文。寻矿魔杖的样本格是这一类。
 - 用 use_item 去“用”一个包，结果只会说它打开了一个界面（已经关上）；要看和自己点，用 open_screen 按相同物品、方块和潜行方式打开。

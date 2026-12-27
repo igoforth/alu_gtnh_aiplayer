@@ -73,6 +73,9 @@ msgstr "Only this way: a name from the summary, e.g. \"卷板机\"."
 msgid "The machine's name or part of it, English or Chinese, e.g. \"Electric Blast Furnace\"."
 msgstr "The machine's name or part of it, Chinese or English, e.g. \"大型蒸汽离心机\"."
 
+msgid "The machine: its name or part of it, English or Chinese (\"Electric Blast Furnace\"), or the id of its controller (\"mod:name/meta\")."
+msgstr "The machine: its name or part of it, Chinese or English (\"大型蒸汽离心机\"), or the id of its controller (\"mod:name/meta\")."
+
 msgid "The other way, e.g. \"Assembler\"."
 msgstr "The other way, e.g. \"组装机\"."
 

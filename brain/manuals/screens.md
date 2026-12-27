@@ -44,8 +44,8 @@
 
 # 要输入或选择的界面
 - 这些是游戏自己的界面。要输入或选择的东西列在 open_screen 给出的控件里，用 use_control 操作；格子和别的界面一样点。
-- **告示牌**：`open_screen { item: { id: "minecraft:sign" }, at: { x, y, z }, side: "up" }` 把告示牌放在那个方块上，并留着它的编辑界面，里面有 line1 到 line4。`use_control { key: "line1", value: "铁矿" }` 设一行（最多 15 个字符）；close_screen 把这几行写上去，并说出告示牌现在的字。编辑界面只开一次：要改字，把告示牌挖掉重新放。点方块的顶面，它立在上面、正面朝着你；点侧面，它挂在那一面上；被点的方块得是实心的。
-- **书与笔**：`open_screen { item: { id: "minecraft:writable_book" } }`。page1、page2……是各页（每页最多 256 个字符；设最后一页后面的那个空页就是加一页），title 是标题。close_screen 存下各页，书以后还能接着写；按 sign（先设好标题）就永久成为成书。
+- **告示牌**：`open_screen { item: "minecraft:sign", at: { x, y, z }, side: "up" }` 把告示牌放在那个方块上，并留着它的编辑界面，里面有 line1 到 line4。`use_control { key: "line1", value: "铁矿" }` 设一行（最多 15 个字符）；close_screen 把这几行写上去，并说出告示牌现在的字。编辑界面只开一次：要改字，把告示牌挖掉重新放。点方块的顶面，它立在上面、正面朝着你；点侧面，它挂在那一面上；被点的方块得是实心的。
+- **书与笔**：`open_screen { item: "minecraft:writable_book" }`。page1、page2……是各页（每页最多 256 个字符；设最后一页后面的那个空页就是加一页），title 是标题。close_screen 存下各页，书以后还能接着写；按 sign（先设好标题）就永久成为成书。
 - **铁砧**：把物品放进第一格（要合并的东西放第二格）；name 是名字框（最多 30 个字符），cost 是结果要的等级，yourLevels 是你有的等级。等级够时可以从结果格拿走。
 - **附魔台**：格子里放了物品后，enchant1 到 enchant3 是三项可选的附魔，各标着要多少级；按一个就给物品附魔。
 - **信标**：往它的格子里放一个绿宝石、钻石、金锭或铁锭，把 primary（四层的金字塔还有 secondary）设成列出的选项之一，再按 confirm。它拿走那个物品并关掉界面。
@@ -55,7 +55,7 @@
 - 有的方块点不同的面、蹲不蹲，打开的界面不一样。open_screen 的 side 是点哪个面（down / up / north / south / west / east），sneak: true 是蹲着点，hit 是点在那个面的哪一点（各 0–1）。给了 side 时你得已经站在那个面的前方（先 go_to 过去）。
 - 例：机器某个面上贴着覆盖板“基础槽位扩展”，蹲着右键那个面，打开的是覆盖板自己的 9 格：`open_screen { at: { x: -525, y: 70, z: 41 }, side: "west", sneak: true }`。只是存取里面的东西，用 deposit_items / withdraw_items 带同样的 side、sneak 更省事（containers 手册）。
 
-- 物品也可能要点方块、潜行才开界面：`open_screen {item:{id:"ifu:ifu_buildingKit"},at:{x,y,z},sneak:true}` 是手持寻矿魔杖潜行点那格，打开后留着供 click_slot 操作。只有 item 是空气右键；item 与 at 可以一起给。use_item 仍会自动关闭打开的界面。
+- 物品也可能要点方块、潜行才开界面：`open_screen {item:"ifu:ifu_buildingKit",at:{x,y,z},sneak:true}` 是手持寻矿魔杖潜行点那格，打开后留着供 click_slot 操作。只有 item 是空气右键；item 与 at 可以一起给。use_item 仍会自动关闭打开的界面。
 
 # 一个方块自己存的全部数据
 - 任何方块都能这样看：inspect_block 带 detail: true。结果里是它对扫描器自报的那几行话（GregTech 的机器有），和它存档里的全部数据，原样给出。别的结果里没写到的状态都在这里：机器的各种开关、仓锁定了什么、覆盖板怎么设的、格子里的东西带着什么附加数据。
@@ -66,10 +66,10 @@
 - 这是看，不是动。看懂了“是什么状态”，要改它还是靠界面和右键（open_screen、click_slot、use_control、use_item）。
 
 # 凿子（Chisel）
-- 凿子是一件拿在手里的工具，不是方块：`open_screen { item: { id: "chisel:chisel" } }` 打开它自己的界面，不用走到哪里。凿子有好几种（find_item "凿子"），它的 meta 是磨损，不用写。
+- 凿子是一件拿在手里的工具，不是方块：`open_screen { item: "chisel:chisel" }` 打开它自己的界面，不用走到哪里。凿子有好几种（find_item "凿子"），它的 meta 是磨损，id 单写就行。
 - 玩家的用法：把要变的方块放进界面里放原料的那一格，界面里会出现它那一组的各种花纹，点想要的那个，放进去的那一叠整叠变成那种花纹；再把它拿回背包。一个换一个，不耗别的东西。
 - 界面里哪一格是放原料的、花纹各在哪一格，以 open_screen 给你的格子清单为准（每格写着里面是什么）：点之前先看一眼，点完再看结果对不对。
-- 哪些方块是一组、要的那个花纹在不在这一组：find_recipes 查那个方块，或者程序里 data.chiselGroupsOf(id, meta)，见 crafting 手册的“凿子的花纹”。
+- 哪些方块是一组、要的那个花纹在不在这一组：find_recipes 查那个方块，或者程序里 data.chiselGroupsOf("mod:name/meta")，见 crafting 手册的“凿子的花纹”。
 
 # 匠魂的部件加工台（Part Builder）
 - 它自己 8 格，两行。上一行 0（SlotPattern，只收模具和铸模）、2（材料）、4–5（产物）；下一行 1、3、6–7 一样。模具和材料放在同一行才出东西：绑定结模具放 0、橡木木板放 2 → 4 出木绑定结、5 出一根木棍；圆石放 2 → 石绑定结和石碎片。模具放进 2（材料格什么都收）、圆石放 3，哪一行都凑不成，产物格就一直空着。

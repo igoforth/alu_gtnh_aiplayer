@@ -6,7 +6,7 @@
 3. 挑一条，看它要哪些原料。
 4. find_in_containers 一次把这几样原料都查了（“any xxx”的用矿辞名查）。它看的是整个基地。
 5. 库存里没有的原料，回到第 2 步查它怎么做。这样一层层往下，直到每样东西要么库存里有，要么你知道怎么做。
-6. 一口气看整棵树：`total_materials { id, meta, count }`（库函数：直接调这个名字，或者程序里 `await tool('total_materials', …)`）。它把这样东西往下展开到底，库存里有的先扣掉，结果里是：没定过做法的东西（每样摆着它的几种做法）、还缺的原料、缺的能力（基地里没有机器的做法、要供的流体和现在罐里有多少）、活儿清单（按先后分几批，每批按做法分组）。
+6. 一口气看整棵树：`total_materials { query, count }`（query 是这样东西的 id/meta、名字，或者一种流体；库函数：直接调这个名字，或者程序里 `await tool('total_materials', …)`）。它把这样东西往下展开到底，库存里有的先扣掉，结果里是：没定过做法的东西（每样摆着它的几种做法）、还缺的原料、缺的能力（基地里没有机器的做法、要供的流体和现在罐里有多少）、活儿清单（按先后分几批，每批按做法分组）。
    - 每样东西用哪条配方不是它选的：先看你这一次在 recipes 里点名的，再看“基地的做法”里记的（这样东西的 → 当现成的就停 → 它这一类零件的 → 同料时用哪种 → 总的先后），都没有而它只有一条配方就照做；再不是就不展开，列进 NOT DECIDED 等你定。
    - 你定了以后：记进基地的做法（set_base_method）就以后都照用；只想这一次用，就写进 recipes。再算一次，它接着往下走。
    - 接着管道、漏斗的容器里的东西另列一栏、不计入；机器里的不算库存。stock: false 是不看库存、从零算。数量沿树乘下去，一轮出几个按轮数取整，模具和工具只算一个（不保证耐久够用）。用凿子变出来的那一步不是配方、没有编号，写在 chisel 里（见下面“凿子的花纹”）。
@@ -31,7 +31,7 @@
 - 一类零件走哪种做法：`{ part: "plate", way: "卷板机", from: "ingot", by: "owner", why: "一锭一板" }`。part 是矿辞前缀（find_item 写着一样东西登记在哪些矿辞名下，plateSteel 的前缀是 plate）；from 是从哪种料来，不写就是那种做法里列在最前的一条；material 只管一种材料（"Steel"）。双层板、小撮粉这些是另一种零件，板和粉的记录管不到它们。
 - 当现成的、不往下做：`{ ready: "ingot", by, why }`（矿辞前缀；也可以是一个矿辞名 "ingotSteel"，或者一样物品 "mod:name/meta"）。total_materials 走到它就停，记成要现成的原料。主人问“整条线要多少资源”、从零算时，停在锭、粉、宝石就是这个。目标自己不算。
 - 两种做法用的料一样时用哪一种：`{ use: "有序合成", over: "组装机", noTools: true, by, why }`。一样东西两种做法都做得出、两边消耗的东西和数量一样、出的一样多（工具、编程电路不算料）时用 use 那种；noTools 是只在 use 那条不用工具时才这样。料不一样、或者 use 那条要工具时它不起作用，往下看总的先后。
-- 一样具体的东西用哪条配方：`{ id, meta, recipe: 配方的 # 编号, by, why }`（流体给 fluid）。配方册重新导出后编号会变：记下的是这条配方的样子，用的时候对回现在的编号；配方没了会照实说。
+- 一样具体的东西用哪条配方：`{ query, recipe: 配方的 # 编号, by, why }`（query 是这样东西的 id/meta、名字，或者一种流体）。配方册重新导出后编号会变：记下的是这条配方的样子，用的时候对回现在的编号；配方没了会照实说。
 - 总的先后：`{ order: ["有序合成", "组装机"], by, why }`。没有更具体的记录时，排在前面、做得出那样东西的做法先用。
 - 一台机器是干什么的：`{ machine: { x, y, z }, does: "专门做导线，电路锁在 24", feed: 进料的容器, collect: 收货的容器, keep: "里面的橡胶别动", by }`。find_machines、inspect_block 看到这台机器时带着这一条，total_materials 的活儿清单里也带。
 - 地点，一个起了名字的地方：`{ location: "矿石仓库", at: { x, y, z }, what: "按等级分好的原矿大箱子", by }`。一片区域在 to 里给对角；dim 是维度，不写就是你现在所在的维度。它让全队都知道东西在哪；不设 home，也不设路径点。`base_methods { query: "矿" }` 按名字或内容找，`base_methods { near: { x, y, z } }` 列出一个坐标附近记过的。
@@ -55,17 +55,17 @@
 # 凿子的花纹（Chisel）
 - 很多建筑方块是“同一种东西的不同花纹”：结构混凝土有 16 种（chisel:nucrete/0 到 /15），圆石、荧石、各种石砖也是。图纸要的常常是其中某一个具体的 meta。
 - 这些花纹之间不是配方：配方册里通常只有其中一种有做法，别的 find_recipes 查不到配方。它们属于凿子的同一个“组”，组里的任何一种都能用凿子变成另一种，一个换一个，不耗别的材料。
-- find_recipes 查到这样的方块时，会把“凿子”当作又一种做法列出来：它在哪一组、同组还有哪些。全部变体：find_recipes 给 way "凿子"；程序里是那个结果的 data.chisel，或者 data.chiselGroupsOf(id, meta)（返回 [{ group, ore?, member, variants: [{ id, meta, name }] }]）。加 uses: true 反过来回答“这块东西能凿成什么”。
+- find_recipes 查到这样的方块时，会把“凿子”当作又一种做法列出来：它在哪一组、同组还有哪些。全部变体：find_recipes 给 way "凿子"；程序里是那个结果的 data.chisel，或者 data.chiselGroupsOf("mod:name/meta")（返回 [{ group, ore?, member, variants: [{ id, name }] }]）。加 uses: true 反过来回答“这块东西能凿成什么”。
 - 有的组还认一个矿辞名：带这个矿辞名的东西自己不在组里，也能凿成这一组。
 - 凿子是拿在手里的工具（find_item "凿子" 找得到几种），不是机器。怎么用见 screens 手册的“凿子”。它用一次掉多少耐久，资料里没有。
-- 算总料时带上凿子的一步：`await tool('total_materials', { id: 'chisel:nucrete', meta: 7, count: 4392, recipes: [做 /0 的那条配方的编号], chisel: [{ id: 'chisel:nucrete', meta: 7, from: { id: 'chisel:nucrete', meta: 0 } }] })`。它把这一步当成一个换一个往下乘；两样东西不在同一组时会说明各在哪一组。
+- 算总料时带上凿子的一步：`await tool('total_materials', { query: 'chisel:nucrete/7', count: 4392, recipes: [做 /0 的那条配方的编号], chisel: [{ id: 'chisel:nucrete/7', from: 'chisel:nucrete/0' }] })`。它把这一步当成一个换一个往下乘；两样东西不在同一组时会说明各在哪一组。
 
 # 库存查询看得到什么
 - find_in_containers 只看得到已加载区块里的容器，机器和总线里的东西是另算的；at 改成看另一个地方的周围。
 
 # 同一种东西两个 id
 - GregTech 把登记在同一个材料件矿辞名下的东西当成一种：玄钢锭有 EnderIO 的和 GregTech 的两个 id，矿辞名都是 ingotDarkSteel。机器配方里写的是其中一个，后面标着 (or any ingotDarkSteel)，放哪个都行；高炉出来的也是其中一个。
-- 所以库存要按矿辞名查（find_in_containers 的 ore），不要只查配方上写的那个 id。process_items 会自己用你身上有的那种。
+- 所以库存要按矿辞名查（find_in_containers 里原样写："ingotDarkSteel"），不要只查配方上写的那个 id。process_items 会自己用你身上有的那种。
 - 手工合成里点名某个 id（没有写 any xxx）的格子只认那一个。
 
 # 手工合成（craft_item）
