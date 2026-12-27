@@ -625,7 +625,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 | `quest.lines` | `{player?}` | `{lines:[{name, quests, complete?, available?}], quests}`，按任务书里章节的顺序 |
 | `quest.search` | `{query?, line?, state?, player?, limit?=20(≤60)}` | `{quests:[{id, name, line?, state?}], total}`。`query` 的每个词都要出现在标题或说明里（标题里出现的排前面）；`line` 是章节名的一部分；`state` 是 `available`（已解锁未完成）、`complete`、`locked` 之一，需要 `player` |
 | `quest.get` | `{id, player?}` | 见下 |
-| `quest.progress` | `{player}` | `{player, completed:[id…], unclaimed:[id…], known?}`。`completed` 是这个玩家已完成的全部任务；`unclaimed` 是其中有奖励还没领的。任务书没见过这个玩家时两个都是空数组，并带 `known:false` |
+| `quest.progress` | `{player}` | `{player, completed:[id…], unclaimed:[id…], repeatable:[id…], known?}`。`completed` 是这个玩家已完成的全部任务；`unclaimed` 是其中有奖励还没领的；`repeatable`（2026 年 12 月 27 日加）是其中可以重复做、正等着再做一次的：这种任务到了时间，任务书仍把它记作已完成，但把“已领取”去掉并重置它的子任务，所以在子任务重新做完之前没有东西可领。这之前的身体把它们列在 `unclaimed` 里。对排在它们后面的任务，它们仍算已完成。其他任务方法给这种任务的 `state` 是 `available, repeatable (done before)`，章节的计数把它算在 `available` 里。任务书没见过这个玩家时这几个都是空数组，并带 `known:false` |
 
 ```jsonc
 {

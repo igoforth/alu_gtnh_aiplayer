@@ -26,6 +26,7 @@
 - 有任务在跑时按不了，先等它结束。
 
 # 没领的奖励
+- 状态写着 repeatable (done before, can be done again) 的：可以重复做的任务，又到了能做的时候。它算作可做；在子任务重新做完之前没有东西可领。
 - 状态写着 reward unclaimed 的：做完了，奖励还没领。list_quest_lines 的结果末尾会说一共有几个没领；find_quests 加 state: "unclaimed" 列出是哪些。
 
 # 主人的任务

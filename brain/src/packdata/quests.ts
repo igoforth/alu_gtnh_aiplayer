@@ -155,6 +155,8 @@ export interface QuestFilter {
   done?: ReadonlySet<string>
   /** Those among them with rewards not claimed yet. */
   unclaimed?: ReadonlySet<string>
+  /** Those among them that can be done over and are waiting to be: they count as available, not as complete. */
+  again?: ReadonlySet<string>
 }
 
 export interface QuestMatch {
@@ -164,6 +166,8 @@ export interface QuestMatch {
   state?: QuestState
   /** Completed, reward not claimed yet. */
   unclaimed?: boolean
+  /** Done before, and to be done over now. */
+  again?: boolean
 }
 
 export interface QuestSearchResult {
@@ -250,7 +254,9 @@ export class QuestBook {
    * prerequisites are completed and let their logic decide.
    * A prerequisite pointing to a quest that doesn't exist counts toward the total but is never completed.
    */
-  state(quest: PackQuest, done: ReadonlySet<string>): QuestState {
+  state(quest: PackQuest, done: ReadonlySet<string>, again?: ReadonlySet<string>): QuestState {
+    // Done before and to be done over: it still counts as done for the quests after it
+    if (again?.has(quest.id)) return 'available'
     if (done.has(quest.id)) return 'complete'
     if (quest.pre.length === 0) return 'available'
     const met = quest.pre.filter((id) => this.byId.has(id) && done.has(id)).length
@@ -258,11 +264,11 @@ export class QuestBook {
   }
 
   /** Progress of a chapter: completed, and available now. */
-  progressOf(line: PackQuestLine, done: ReadonlySet<string>): { complete: number; available: number } {
+  progressOf(line: PackQuestLine, done: ReadonlySet<string>, again?: ReadonlySet<string>): { complete: number; available: number } {
     let complete = 0
     let available = 0
     for (const quest of this.questsOf(line)) {
-      const state = this.state(quest, done)
+      const state = this.state(quest, done, again)
       if (state === 'complete') complete++
       else if (state === 'available') available++
     }
@@ -280,7 +286,7 @@ export class QuestBook {
      * undefined when it doesn't match.
      */
     const fits = (entry: Indexed): { misses: number; state: QuestState | undefined; unclaimed: boolean } | undefined => {
-      const state = filter.done ? this.state(entry.quest, filter.done) : undefined
+      const state = filter.done ? this.state(entry.quest, filter.done, filter.again) : undefined
       const unclaimed = state === 'complete' && filter.unclaimed?.has(entry.quest.id) === true
       if (filter.state === 'unclaimed' ? !unclaimed : filter.state !== undefined && state !== filter.state) return undefined
       let misses = 0
@@ -301,6 +307,7 @@ export class QuestBook {
       const match: QuestMatch = { quest: entry.quest, line: this.lineById.get(lineId)! }
       if (fit.state !== undefined) match.state = fit.state
       if (fit.unclaimed) match.unclaimed = true
+      if (filter.again?.has(entry.quest.id)) match.again = true
       found.push({ match, misses: fit.misses, entry })
     }
     if (words.length > 0) {

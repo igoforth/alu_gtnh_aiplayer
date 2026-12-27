@@ -1296,6 +1296,8 @@ export interface QuestProgress {
   completed?: string[]
   /** Completed quests with rewards that haven't been claimed (a subset of completed). */
   unclaimed?: string[]
+  /** Those of completed that can be done over and are waiting to be done again; they are not in unclaimed. */
+  repeatable?: string[]
   known?: boolean
 }
 

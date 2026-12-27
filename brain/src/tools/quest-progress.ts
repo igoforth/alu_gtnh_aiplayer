@@ -17,6 +17,8 @@ export interface PlayerQuestProgress {
   done: ReadonlySet<string>
   /** ids of quests that are completed with rewards not claimed yet. */
   unclaimed: ReadonlySet<string>
+  /** ids of quests done before that can be done over and are waiting to be (a body too old to say gives none). */
+  again: ReadonlySet<string>
 }
 
 export class QuestProgressCache {
@@ -48,7 +50,7 @@ export class QuestProgressCache {
     if (hit) return hit.value
     const res = await this.bridge.questProgress(player)
     const idSet = (v: unknown): Set<string> => new Set(Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string').map(normalizeQuestId) : [])
-    const value: PlayerQuestProgress = { known: res.known !== false, done: idSet(res.completed), unclaimed: idSet(res.unclaimed) }
+    const value: PlayerQuestProgress = { known: res.known !== false, done: idSet(res.completed), unclaimed: idSet(res.unclaimed), again: idSet(res.repeatable) }
     if (this.ttlMs > 0) this.kept.set(key, { at: now, value })
     return value
   }
