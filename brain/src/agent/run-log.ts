@@ -57,7 +57,7 @@ const RECORD_TEXT_MAX = 20_000
  */
 export const RUN_FULL_TEXT_BYTES = 20 * 1024 * 1024
 const RECORD_TEXT_AFTER = 400
-const FILE_RE = /^(routine|program)-\d{8}-\d{6}-[a-z]\d+\.jsonl$/
+export const RUN_FILE_RE = /^(routine|program)-\d{8}-\d{6}-[a-z]\d+\.jsonl$/
 
 function stamp(time: number): string {
   return `${localDateKey(time).replaceAll('-', '')}-${new Date(time).toTimeString().slice(0, 8).replaceAll(':', '')}`
@@ -92,7 +92,7 @@ export class RunLogStore {
 
   /** Appends a line and returns how many characters were written (0 if that failed). */
   append(file: string, record: RunRecord): number {
-    if (!FILE_RE.test(file)) return 0
+    if (!RUN_FILE_RE.test(file)) return 0
     try {
       const line = JSON.stringify(record)
       appendLine(path.join(this.dir, file), line)
@@ -108,7 +108,7 @@ export class RunLogStore {
    * file name is invalid or the file doesn't exist.
    */
   read(file: string, after = 0, limit = 500): { records: RunRecord[]; total: number } {
-    if (!FILE_RE.test(file)) return { records: [], total: 0 }
+    if (!RUN_FILE_RE.test(file)) return { records: [], total: 0 }
     let lines: string[]
     try {
       lines = fs.readFileSync(path.join(this.dir, file), 'utf8').split('\n').filter((line) => line.length > 0)
@@ -125,7 +125,7 @@ export class RunLogStore {
     try {
       return fs
         .readdirSync(this.dir)
-        .filter((f) => FILE_RE.test(f))
+        .filter((f) => RUN_FILE_RE.test(f))
         .sort((a, b) => a.slice(a.indexOf('-')).localeCompare(b.slice(b.indexOf('-'))))
     } catch {
       return []

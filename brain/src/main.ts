@@ -65,6 +65,7 @@ import { boolean, fields, listOf, needed, number, record, string } from './field
 import { useTimeZone } from './time-zone.ts'
 import { defined, errorText, isRecord, stringsOf } from './util.ts'
 import { VERSION } from './version.ts'
+import { createTelemetry } from './telemetry/index.ts'
 
 /** How often to check whether it is time to go offline automatically. */
 const PRESENCE_TICK_MS = 1000
@@ -644,6 +645,19 @@ async function main(): Promise<void> {
   watchers.start()
   agent.start()
 
+  // Opt-in telemetry: sends nothing while the shared folder has no telemetry.json
+  const telemetry = createTelemetry({
+    dataDir,
+    sharedDir,
+    sendsFeedback: squadSettings?.role !== 'member',
+    identity: () => {
+      const mod = bridgeClient.status().hello?.modVersion
+      return { bot: config.get().bot.name, brain: VERSION, ...(mod !== undefined ? { mod } : {}) }
+    },
+    log: (message) => info(`[telemetry] ${message}`),
+  })
+  telemetry.start()
+
   // ── Shutdown ──
   let stopping = false
   const shutdown = (signal: string, code = 0): void => {
@@ -654,6 +668,7 @@ async function main(): Promise<void> {
     force.unref()
     void (async () => {
       watchers.stop()
+      telemetry.stop()
       await Promise.all([agent.stop(), planner.close(), firstPerson.close()])
       ownedIcons?.close?.()
       packdata.close?.()

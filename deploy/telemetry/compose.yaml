@@ -1,0 +1,16 @@
+# The telemetry collector next to a Postgres that already runs on the host (docs/TELEMETRY.md). It shares the host's
+# network to reach that Postgres on 127.0.0.1, and listens on 127.0.0.1 only: what faces the internet is a reverse
+# proxy in front of it. DATABASE_URL comes from .env beside this file, which is never committed.
+# With rootless Docker the "host" network is not the host's: run this with the system daemon (DOCKER_CONTEXT=default).
+name: aiplayer-telemetry
+services:
+  collector:
+    build: ../../telemetry
+    network_mode: host
+    env_file: .env
+    environment:
+      TELEMETRY_HOST: 127.0.0.1
+      TELEMETRY_PORT: "28780"
+    restart: unless-stopped
+    mem_limit: 256m
+    read_only: true
