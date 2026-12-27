@@ -491,7 +491,7 @@ msgstr ""
 msgid "All"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:630
+#: panel/src/views/knowledge/guide.tsx:634
 msgid "All books"
 msgstr ""
 
@@ -988,11 +988,11 @@ msgstr ""
 msgid "Cleared"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:736
+#: panel/src/views/knowledge/guide.tsx:740
 msgid "Click a page in the contents on the left"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:729
+#: panel/src/views/knowledge/guide.tsx:733
 msgid "Click a page in the contents on the left."
 msgstr ""
 
@@ -1020,7 +1020,7 @@ msgstr ""
 msgid "Close 3D preview"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:537
+#: panel/src/views/knowledge/guide.tsx:541
 msgid "Collapse"
 msgstr ""
 
@@ -1107,12 +1107,12 @@ msgstr ""
 msgid "Content"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:525
+#: panel/src/views/knowledge/guide.tsx:529
 msgid "Contents"
 msgstr ""
 
 #. Keep the placeholders: {{book}}
-#: panel/src/views/knowledge/guide.tsx:565
+#: panel/src/views/knowledge/guide.tsx:569
 msgid "Contents of {{book}}"
 msgstr ""
 
@@ -1234,7 +1234,7 @@ msgid "Could not load the base methods: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
-#: panel/src/views/knowledge/guide.tsx:208
+#: panel/src/views/knowledge/guide.tsx:211
 msgid "Could not load the contents of this book: {{message}}"
 msgstr ""
 
@@ -1244,7 +1244,7 @@ msgid "Could not load the feedback book: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
-#: panel/src/views/knowledge/guide.tsx:186
+#: panel/src/views/knowledge/guide.tsx:189
 msgid "Could not load the guide: {{message}}"
 msgstr ""
 
@@ -1269,7 +1269,7 @@ msgid "Could not load this machine's structure: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
-#: panel/src/views/knowledge/guide.tsx:238
+#: panel/src/views/knowledge/guide.tsx:241
 msgid "Could not load this page: {{message}}"
 msgstr ""
 
@@ -1574,8 +1574,8 @@ msgstr ""
 msgid "Dust"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:551
-#: panel/src/views/knowledge/guide.tsx:714
+#: panel/src/views/knowledge/guide.tsx:555
+#: panel/src/views/knowledge/guide.tsx:718
 msgid "EN"
 msgstr ""
 
@@ -1665,15 +1665,15 @@ msgstr ""
 msgid "End"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:495
+#: panel/src/views/knowledge/guide.tsx:499
 msgid "English"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:665
+#: panel/src/views/knowledge/guide.tsx:669
 msgid "English only"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:665
+#: panel/src/views/knowledge/guide.tsx:669
 msgid "English original"
 msgstr ""
 
@@ -1706,8 +1706,8 @@ msgstr ""
 msgid "Everything"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:464
-#: panel/src/views/knowledge/guide.tsx:537
+#: panel/src/views/knowledge/guide.tsx:468
+#: panel/src/views/knowledge/guide.tsx:541
 msgid "Expand"
 msgstr ""
 
@@ -1981,17 +1981,17 @@ msgstr ""
 msgid "Forced supply / discharge outside the graph"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:486
+#: panel/src/views/knowledge/guide.tsx:490
 msgid "Found 1 page."
 msgstr ""
 
 #. Keep the placeholders: {{matched}}
-#: panel/src/views/knowledge/guide.tsx:487
+#: panel/src/views/knowledge/guide.tsx:491
 msgid "Found {{matched}} pages."
 msgstr ""
 
 #. Keep the placeholders: {{matched}} {{shown}}
-#: panel/src/views/knowledge/guide.tsx:484
+#: panel/src/views/knowledge/guide.tsx:488
 msgid "Found {{matched}} pages; showing the first {{shown}}."
 msgstr ""
 
@@ -2458,7 +2458,7 @@ msgstr ""
 msgid "In the game"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:337
+#: panel/src/views/knowledge/guide.tsx:341
 msgid "In the game here"
 msgstr ""
 
@@ -2704,7 +2704,7 @@ msgid "Item id"
 msgstr ""
 
 #. Keep the placeholders: {{id}}
-#: panel/src/views/knowledge/guide.tsx:327
+#: panel/src/views/knowledge/guide.tsx:331
 msgid "Item id: {{id}}"
 msgstr ""
 
@@ -3059,7 +3059,7 @@ msgid "Matched"
 msgstr ""
 
 #. Keep the placeholders: {{where}}
-#: panel/src/views/knowledge/guide.tsx:496
+#: panel/src/views/knowledge/guide.tsx:500
 msgid "Matched in {{where}}"
 msgstr ""
 
@@ -3600,7 +3600,7 @@ msgstr ""
 msgid "Nothing done yet."
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:478
+#: panel/src/views/knowledge/guide.tsx:482
 msgid "Nothing found"
 msgstr ""
 
@@ -3930,7 +3930,7 @@ msgstr ""
 msgid "Pages"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:489
+#: panel/src/views/knowledge/guide.tsx:493
 msgid "Pages found"
 msgstr ""
 
@@ -4028,7 +4028,7 @@ msgstr ""
 msgid "Position (x y z)"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:654
+#: panel/src/views/knowledge/guide.tsx:658
 msgid "Position in the contents"
 msgstr ""
 
@@ -4115,7 +4115,7 @@ msgstr ""
 msgid "Read again"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:675
+#: panel/src/views/knowledge/guide.tsx:679
 msgid "Read in Chinese"
 msgstr ""
 
@@ -4123,7 +4123,7 @@ msgstr ""
 msgid "Read it again when the schematic has changed in the game"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:675
+#: panel/src/views/knowledge/guide.tsx:679
 msgid "Read the English original"
 msgstr ""
 
@@ -4564,7 +4564,7 @@ msgstr ""
 msgid "Search the base methods"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:583
+#: panel/src/views/knowledge/guide.tsx:587
 msgid "Search the guide"
 msgstr ""
 
@@ -4572,11 +4572,11 @@ msgstr ""
 msgid "Search: methods, parts, things, coordinates, reasons…"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:582
+#: panel/src/views/knowledge/guide.tsx:586
 msgid "Search: separate words with spaces"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:697
+#: panel/src/views/knowledge/guide.tsx:701
 msgid "Sections of this page"
 msgstr ""
 
@@ -5009,7 +5009,7 @@ msgstr ""
 msgid "Store items"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:709
+#: panel/src/views/knowledge/guide.tsx:713
 msgid "Subpages"
 msgstr ""
 
@@ -5337,7 +5337,7 @@ msgid "The game's mod is too old to take a skin off: it keeps the one it has unt
 msgstr ""
 
 #. Keep the placeholders: {{path}}
-#: panel/src/views/knowledge/guide.tsx:237
+#: panel/src/views/knowledge/guide.tsx:240
 msgid "The guide has no such page ({{path}})"
 msgstr ""
 
@@ -5357,7 +5357,7 @@ msgid "The host's zone ({{host}})"
 msgstr ""
 
 #. Keep the placeholders: {{books}} {{pages}}
-#: panel/src/views/knowledge/guide.tsx:770
+#: panel/src/views/knowledge/guide.tsx:774
 msgid "The in-game guide bundled with the modpack (the book a player opens with G in the game): {{books}}, {{pages}}. This is the text the brain renders it into, the same as what it reads with read_guide: items are written as \"name [id]\", and pictures, recipe boxes and 3D scenes are one sentence of description each."
 msgstr ""
 
@@ -5378,7 +5378,7 @@ msgstr ""
 msgid "The line that operates the body: tasks and routines belong to it"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:764
+#: panel/src/views/knowledge/guide.tsx:768
 msgid "The local packdata has no guide pages (see \"In-game guide\" in docs/PACKDATA.md)."
 msgstr ""
 
@@ -5643,11 +5643,11 @@ msgstr ""
 msgid "This block is not in the color table; the color only tells it apart"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:629
+#: panel/src/views/knowledge/guide.tsx:633
 msgid "This book"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:512
+#: panel/src/views/knowledge/guide.tsx:516
 msgid "This book is empty"
 msgstr ""
 
@@ -5655,7 +5655,7 @@ msgstr ""
 msgid "This brain has no base methods"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:764
+#: panel/src/views/knowledge/guide.tsx:768
 msgid "This brain has no in-game guide data"
 msgstr ""
 
@@ -5721,11 +5721,11 @@ msgstr ""
 msgid "This model can see pictures"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:682
+#: panel/src/views/knowledge/guide.tsx:686
 msgid "This page covers: "
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:550
+#: panel/src/views/knowledge/guide.tsx:554
 msgid "This page is only in English"
 msgstr ""
 
@@ -5924,7 +5924,7 @@ msgstr ""
 msgid "Try another filter."
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:478
+#: panel/src/views/knowledge/guide.tsx:482
 msgid "Try other words, or search \"All books\"."
 msgstr ""
 
@@ -6405,7 +6405,7 @@ msgstr ""
 msgid "Where the machine is (x y z)"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:622
+#: panel/src/views/knowledge/guide.tsx:626
 msgid "Where to search"
 msgstr ""
 
@@ -6413,7 +6413,7 @@ msgstr ""
 msgid "Which"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:602
+#: panel/src/views/knowledge/guide.tsx:606
 msgid "Which book"
 msgstr ""
 
@@ -6709,7 +6709,7 @@ msgid "after"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/views/knowledge/guide.tsx:693
+#: panel/src/views/knowledge/guide.tsx:697
 msgid "and more, {{n}} in all"
 msgstr ""
 
@@ -6731,7 +6731,7 @@ msgid "brain {{brain}}, mod {{mod}}"
 msgstr ""
 
 #. Keep the placeholders: {{author}}
-#: panel/src/views/knowledge/guide.tsx:679
+#: panel/src/views/knowledge/guide.tsx:683
 msgid "by {{author}}"
 msgstr ""
 
@@ -7005,7 +7005,7 @@ msgstr ""
 msgid "the game side gave no size"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:479
+#: panel/src/views/knowledge/guide.tsx:483
 msgid "the items it covers"
 msgstr ""
 
@@ -7017,11 +7017,11 @@ msgstr ""
 msgid "the same model as the talk line"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:479
+#: panel/src/views/knowledge/guide.tsx:483
 msgid "the text"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:479
+#: panel/src/views/knowledge/guide.tsx:483
 msgid "the title"
 msgstr ""
 
@@ -7284,7 +7284,7 @@ msgid "{{kind}} ({{name}})"
 msgstr ""
 
 #. Keep the placeholders: {{kind}}
-#: panel/src/views/knowledge/guide.tsx:337
+#: panel/src/views/knowledge/guide.tsx:341
 msgid "{{kind}} in the game"
 msgstr ""
 
@@ -7923,12 +7923,12 @@ msgid "{{time}}, {{type}}: {{text}}"
 msgstr ""
 
 #. Keep the placeholders: {{pages}} {{title}}
-#: panel/src/views/knowledge/guide.tsx:615
+#: panel/src/views/knowledge/guide.tsx:619
 msgid "{{title}} ({{pages}})"
 msgstr ""
 
 #. Keep the placeholders: {{englishOnly}} {{pages}} {{title}}
-#: panel/src/views/knowledge/guide.tsx:614
+#: panel/src/views/knowledge/guide.tsx:618
 msgid "{{title}} ({{pages}}, {{englishOnly}} only in English)"
 msgstr ""
 
@@ -7963,7 +7963,7 @@ msgid "{{turns}} turns, about {{tokens}} tokens"
 msgstr ""
 
 #. Keep the placeholders: {{url}}
-#: panel/src/views/knowledge/guide.tsx:354
+#: panel/src/views/knowledge/guide.tsx:358
 msgid "{{url}} (opens in a new tab; an external site)"
 msgstr ""
 

@@ -418,10 +418,10 @@ export class GuideBook {
     return this.byRef.size
   }
 
-  books(): GuideBookInfo[] {
+  books(english: boolean = englishNames()): GuideBookInfo[] {
     return [...this.byBook].map(([book, list]) => ({
       book,
-      title: list[0] ? shownPage(list[0]).title : book,
+      title: list[0] ? shownPage(list[0], english).title : book,
       pages: list.length,
       englishOnly: list.filter((e) => !isChinese(e.page)).length,
     }))

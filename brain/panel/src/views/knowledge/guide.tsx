@@ -175,9 +175,12 @@ async function showGuide(arg: string | undefined): Promise<void> {
   else render()
 }
 
+/** Added to a request for titles: an English panel asks for the English ones. */
+const titlesIn = (): string => (currentLanguage() === 'eng' ? 'english=1' : '')
+
 async function loadBooks(): Promise<void> {
   try {
-    const data = await api<BooksAnswer>('GET', '/guide')
+    const data = await api<BooksAnswer>('GET', `/guide?${titlesIn()}`)
     hold({ books: data })
     const v = view()
     if (data.available && !v.book) await chooseBook(v.page?.book ?? data.books.find((b) => b.book === 'gregtech')?.book ?? data.books[0]?.book)
@@ -190,7 +193,7 @@ async function loadBooks(): Promise<void> {
 async function chooseBook(book: string | undefined): Promise<void> {
   if (!book) return render()
   try {
-    const data = await api<{ list?: GuideEntry[] }>('GET', `/guide?book=${encodeURIComponent(book)}`)
+    const data = await api<{ list?: GuideEntry[] }>('GET', `/guide?book=${encodeURIComponent(book)}&${titlesIn()}`)
     const list = data.list ?? []
     // The top pages start expanded
     hold({ book, list, open: openTops(list, view().open) })
@@ -218,7 +221,7 @@ async function openPage(path: string, english = currentLanguage() === 'eng'): Pr
     // The contents go to this page's book, opened down to it
     if (view().book !== page.book) {
       hold({ book: page.book })
-      const data = await api<{ list?: GuideEntry[] }>('GET', `/guide?book=${encodeURIComponent(page.book)}`)
+      const data = await api<{ list?: GuideEntry[] }>('GET', `/guide?book=${encodeURIComponent(page.book)}&${titlesIn()}`)
       const list = data.list ?? []
       hold({ list, open: openTops(list, view().open) })
       // Another book: what was searched in "this book" follows it
@@ -282,6 +285,7 @@ async function search(q: string): Promise<void> {
     const params = new URLSearchParams({ q, limit: '60' })
     const v = view()
     if (v.scope === 'book' && v.book) params.set('book', v.book)
+    if (currentLanguage() === 'eng') params.set('english', '1')
     hold({ hits: await api<SearchAnswer>('GET', `/guide/search?${params}`) })
   } catch (e) {
     if (!sessionLost(e)) hold({ hits: { q, matched: 0, hits: [], error: errorText(e) } })
