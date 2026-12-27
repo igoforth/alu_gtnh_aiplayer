@@ -72,8 +72,8 @@ export interface LinkState {
    */
   haltedAt?: number
   /**
-   * The talk line asked, with tell_worker, to be woken by every report of the job in hand ('all'). Absent: only
-   * questions wake it. It lasts until the work line has stopped or is halted, or until a tell_worker says otherwise.
+   * The talk line asked, with tell_work_line, to be woken by every report of the job in hand ('all'). Absent: only
+   * questions wake it. It lasts until the work line has stopped or is halted, or until a tell_work_line says otherwise.
    * Saved, since the job carries on after a restart.
    */
   reports?: 'all'
@@ -264,7 +264,12 @@ function agoEn(now: number, then: number): string {
 
 /** When a text is too long, give only its beginning and state the full length. */
 function shown(text: string, max: number): string {
-  return text.length > max ? _('{{start}}… ({{length}} characters in all; this is only the start)', { start: text.slice(0, max), length: text.length }) : text
+  if (text.length <= max) return text
+  // End on a whole line or word where one ends in the last fifth
+  const cut = text.slice(0, max)
+  const end = Math.max(cut.lastIndexOf('\n'), cut.lastIndexOf(' '))
+  const start = end >= max * 0.8 ? cut.slice(0, end).trimEnd() : cut
+  return _('{{start}}… ({{length}} characters in all; this is only the start)', { start, length: text.length })
 }
 
 /** Who stopped the work line: the talk line, or the owner on the panel. */
@@ -383,7 +388,7 @@ export class Lines {
     })
     this.work = new Agent(
       line('work', {
-        toTalk: (kind, text, at, waiting) => this.toTalk(kind, text, at, waiting),
+        toTalk: (kind, text, at, waiting, routine) => this.toTalk(kind, text, at, waiting, routine),
         outside: () => this.outside(),
         ended: (turn) => this.workEnded(turn.triggers),
         todoCurrent: (ev) => ev === this.todoWake && !this.closed && !this.todoHalted && !this.links.waiting && this.talk.idle(),
@@ -801,7 +806,7 @@ export class Lines {
   // ── Talk line → work line ──
 
   /**
-   * tell_worker: hands the work line a job, or passes it a message. What people said at the time is attached
+   * tell_work_line: hands the work line a job, or passes it a message. What people said at the time is attached
    * verbatim.
    */
   private tell(text: string, said: SaidEvent[], saidBefore: boolean, at: TurnAt, reports?: ReportsHeard): string {
@@ -829,7 +834,7 @@ export class Lines {
     this.work.handleEvent(ev, spinning ? { background: true } : {})
     const listening =
       heard === 'all'
-        ? `Every report on this job wakes you${reports === undefined ? ' (as chosen earlier)' : ''}, until the work line has stopped or a tell_worker says reports: "questions".`
+        ? `Every report on this job wakes you${reports === undefined ? ' (as chosen earlier)' : ''}, until the work line has stopped or a tell_work_line says reports: "questions".`
         : 'Only its questions and what it leaves when it has stopped wake you; plain reports are background.'
     if (spinning) return `Delivered, but it does not wake the work line. ${SPINNING} ${listening}`
     const when = before.model.outage
@@ -843,7 +848,7 @@ export class Lines {
       said.length > 0
         ? `Attached verbatim: ${said.length} line(s) said to you this turn, with where the speakers stood.`
         : saidBefore
-          ? 'What was said to you this turn went with your earlier tell_worker; it was not attached again.'
+          ? 'What was said to you this turn went with your earlier tell_work_line; it was not attached again.'
           : 'Nothing was attached: no one spoke to you this turn.'
     return `Handed to the work line. ${when} ${quotes}${waiting ? ' It was waiting for an answer from you; this is what it gets.' : ''} ${SELF_WAKE} ${listening}`
   }
@@ -940,7 +945,7 @@ export class Lines {
           ? `${res.tasks.length} task(s) of the body were canceled (${res.tasks.join(', ')}); what they had already done stays done.`
           : 'The body had no running or queued task.',
       ...(res.dropped > 0 ? [`${res.dropped} event(s) the work line had not handled yet were set aside (it can still see them as background).`] : []),
-      'The work line has been told it was stopped, with your reason and what was said to you this turn. It does nothing more until something new reaches it, such as a tell_worker.',
+      'The work line has been told it was stopped, with your reason and what was said to you this turn. It does nothing more until something new reaches it, such as a tell_work_line.',
     ]
     return `${res.error !== undefined ? 'Stopped in part.' : 'Stopped.'} ${parts.join(' ')}`
   }
@@ -955,7 +960,7 @@ export class Lines {
    * line for it would only make it think the work line had stopped halfway and come back to urge it. waiting is what
    * it is still waiting for.
    */
-  private toTalk(kind: WorkerNote, text: string, at: TurnAt, waiting?: string): string {
+  private toTalk(kind: WorkerNote, text: string, at: TurnAt, waiting?: string, routine?: string): string {
     const now = this.now()
     const line = firstLine(text, 120)
     const progress = kind === 'progress'
@@ -977,7 +982,7 @@ export class Lines {
       ...(kind === 'trouble' ? { isError: true } : {}),
     })
     this.saveLinks({ ...this.links, ...(kind === 'question' ? { waiting: { text, since: now } } : {}), lastReport: { type: kind, text, time: now } })
-    this.talk.handleEvent({ type: 'worker', time: now, kind, text, ...(progress && waiting !== undefined ? { waiting } : {}), ...(heard ? { heard: true } : {}) }, spinning ? { background: true } : {})
+    this.talk.handleEvent({ type: 'worker', time: now, kind, text, ...(progress && waiting !== undefined ? { waiting } : {}), ...(heard ? { heard: true } : {}), ...defined({ routine }) }, spinning ? { background: true } : {})
     if (spinning) return `Sent, but it does not wake the talk line. ${SPINNING}`
     if (heard) return 'Sent, and it wakes the talk line now (it is listening to every report on this job).'
     if (kind === 'report') return 'Sent as background: the talk line is listening for questions only on this job and reads this when it is next woken.'
@@ -1116,7 +1121,7 @@ export class Lines {
   }
 
   /**
-   * worker_status: what the work line is doing right now, down to the last few steps, the body's tasks and the
+   * work_line_status: what the work line is doing right now, down to the last few steps, the body's tasks and the
    * routine.
    */
   private async workerStatus(detail: boolean): Promise<string> {

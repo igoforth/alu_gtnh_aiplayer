@@ -878,7 +878,7 @@ describe("the agent's limits and how it deals with failures", () => {
 
   it('Only the work line has no model: jobs given to it can\'t be handled, the talk line is told that "the body will not move", and it tells the owner', async () => {
     const h = makeAgent({ noModel: 'work' })
-    h.talk.enqueue(says('OK', [{ name: 'tell_worker', input: { text: 'Go to the storage' } }]), reply(''), says('The half of me that works has no model yet; choose one for it on the panel.'), reply(''))
+    h.talk.enqueue(says('OK', [{ name: 'tell_work_line', input: { text: 'Go to the storage' } }]), reply(''), says('The half of me that works has no model yet; choose one for it on the panel.'), reply(''))
     await h.settle(chat('Steve', 'Alu go to the storage'))
     assert.equal(h.llm.requests.length, 0)
     assert.match(h.talk.lastUserText(2), /Something went wrong with the work line \(the program reports this for it\): The work line has no model available yet \(none is selected for it in the settings\), so what was handed to it has not been handled and the body will not move\./)
@@ -1057,6 +1057,6 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 2)
     assert.match(turnEnd(h, 'work'), /^Turn \d+ ended \(2 model calls\): reached the 2-step limit per turn; no wrap-up$/)
-    assert.deepEqual(sentToTalk(h), ["The work line reached the 2-step limit per turn this turn and was cut short. It was given no wrap-up step (today's model usage reached its limit); the last thing it wrote this turn: Checked the state twice, all normal\nIt has stopped; to have it carry on, pass it a message (tell_worker)."])
+    assert.deepEqual(sentToTalk(h), ["The work line reached the 2-step limit per turn this turn and was cut short. It was given no wrap-up step (today's model usage reached its limit); the last thing it wrote this turn: Checked the state twice, all normal\nIt has stopped; to have it carry on, pass it a message (tell_work_line)."])
   })
 })

@@ -105,6 +105,19 @@ export function spokenTrouble(s: Spoken): string | undefined {
   return notes.length > 0 ? _('Not all of this was said: {{notes}}. What was not said can be said later.', { notes: notes.join(_('; ')) }) : undefined
 }
 
+/**
+ * A message without the speaker's own name at its start ("Beta: on my way"): the game shows the name before every
+ * line, so the label would be read twice. dropped is the label as it was written, for the result to name.
+ */
+export function withoutOwnName(text: string, botName: string): { text: string; dropped?: string } {
+  const name = botName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const label = new RegExp(`^\\s*[*_\\[<(]*${name}[*_\\]>)]*\\s*[:：]\\s*[*_]*\\s*`, 'i').exec(text)?.[0]
+  if (label === undefined || label.length >= text.trimEnd().length) return { text }
+  return { text: text.slice(label.length), dropped: label.trim() }
+}
+
+const ownNameNote = (dropped: string | undefined): string => (dropped === undefined ? '' : ` The "${dropped}" it began with was left out: the game shows your name before each line.`)
+
 /** How many players one say can listen for. */
 export const LISTEN_MAX_PLAYERS = 5
 
@@ -136,10 +149,11 @@ function listenNote(ctx: ToolContext, players: readonly string[]): string {
  */
 export const say: Tool = {
   name: 'say',
-  description: `Say something in public chat: everyone on the server sees it. A chat line holds at most ${SAY_LINE_CHARS} characters: longer text goes out as several lines, about one a second, at most ${SAY_MAX_CHARS} characters at a time. Markdown marks are removed.`,
+  description: `Say something in public chat: everyone on the server sees it, under your name. A chat line holds at most ${SAY_LINE_CHARS} characters: longer text goes out as several lines, about one a second, at most ${SAY_MAX_CHARS} characters at a time. Markdown marks are removed.`,
   inputSchema: obj({ text: must(str('What to say.')), listen: arr(SAY_LISTEN, str('Exact player name.'), { max: LISTEN_MAX_PLAYERS }) }),
   async run(ctx, input: { text: string; listen?: string[] }) {
-    const spoken = await speakInChat(ctx.bridge, ctx.botName, input.text)
+    const own = withoutOwnName(input.text, ctx.botName)
+    const spoken = await speakInChat(ctx.bridge, ctx.botName, own.text)
     if (spoken.outcome === 'empty') return fail('Nothing was said: the text is empty once markdown marks are removed.')
     if (spoken.outcome === 'unsent') {
       return fail(`Nothing was said: its ${spoken.droppedLines} line(s) could not be queued, because too many chat lines of yours are still waiting to go out. Say it again in a few seconds.`)
@@ -157,17 +171,18 @@ export const say: Tool = {
       spoken.lines !== undefined && spoken.lines > 1 ? `Said in public chat, as ${spoken.lines} lines of at most ${SAY_LINE_CHARS} characters, going out about one a second.` : 'Said in public chat.',
       ...(spoken.cutChars > 0 ? [`The last ${spoken.cutChars} characters were cut off: one say holds at most ${SAY_MAX_CHARS}. Say the rest in another say.`] : []),
       ...(spoken.droppedLines > 0 ? [`The last ${spoken.droppedLines} line(s) were not sent: too many chat lines of yours were still waiting to go out.`] : []),
-    ].join(' ') + listenNote(ctx, input.listen ?? [])
+    ].join(' ') + ownNameNote(own.dropped) + listenNote(ctx, input.listen ?? [])
   },
 }
 
 export const whisper: Tool = {
   name: 'whisper',
-  description: `Send a private message to one player (only they see it). At most ${WHISPER_MAX_CHARS} characters.`,
+  description: `Send a private message to one player (only they see it, under your name). At most ${WHISPER_MAX_CHARS} characters.`,
   inputSchema: obj({ player: must(str('Exact player name.')), message: must(str('What to tell them.')), listen: bool(WHISPER_LISTEN) }),
   async run(ctx, input: { player: string; message: string; listen?: boolean }) {
     if (!PLAYER_NAME_RE.test(input.player)) return fail(`"${input.player}" is not a valid player name`)
-    const whole = cleanChatText(input.message, Number.POSITIVE_INFINITY)
+    const own = withoutOwnName(input.message, ctx.botName)
+    const whole = cleanChatText(own.text, Number.POSITIVE_INFINITY)
     if (whole.length === 0) return fail('message is empty')
     // When too long, send only the beginning and say so in the result (no silent cutting)
     const text = whole.slice(0, WHISPER_MAX_CHARS)
@@ -189,6 +204,6 @@ export const whisper: Tool = {
     ctx.hooks.spoke?.({ kind: 'whisper', to: input.player, text })
     const unusual = output.filter((line) => !WHISPER_ECHO_RE.test(line))
     const cut = whole.length > text.length ? ` Only the first ${text.length} of ${whole.length} characters were sent: a whisper holds at most ${WHISPER_MAX_CHARS}. Send the rest in another whisper.` : ''
-    return `${unusual.length > 0 ? `Whisper sent. The server replied: ${unusual.join(' | ')}` : 'Whisper sent.'}${cut}${input.listen === true ? listenNote(ctx, [input.player]) : ''}`
+    return `${unusual.length > 0 ? `Whisper sent. The server replied: ${unusual.join(' | ')}` : 'Whisper sent.'}${cut}${ownNameNote(own.dropped)}${input.listen === true ? listenNote(ctx, [input.player]) : ''}`
   },
 }

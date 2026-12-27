@@ -116,12 +116,12 @@ const ACTING = [
 // All tools a model that can see images gets. One that can't has two fewer: view_area and view_image.
 const WORK_TOOLS_WITH_VISION = ['report', ...LOOKUPS, 'run_program', 'start_helper', 'helper_status', ...ACTING, ...NOTES]
 // The talk line's list is the same whether or not its model can see images: none of its tools gives a picture.
-const TALK_TOOLS_LISTED = ['say', 'whisper', 'share_waypoint', 'tell_worker', 'worker_status', 'stop_work', 'ask', 'helper_status', ...TALK_LOOKUPS, ...NOTES]
+const TALK_TOOLS_LISTED = ['say', 'whisper', 'share_waypoint', 'tell_work_line', 'work_line_status', 'stop_work', 'ask', 'helper_status', ...TALK_LOOKUPS, ...NOTES]
 const LIBRARY = ['recent_chat', 'read_log', 'list_stock', 'list_drawers', 'list_entities', 'find_uses', 'list_quest_lines', 'probe_block', 'check_blueprint', 'read_blueprint', 'haul_items', 'read_blocks', 'find_structure', 'check_structure', 'total_materials', 'planner']
 const OLD_NAMES = ['get_player_position', 'list_blueprints', 'list_drafts', 'list_images', 'set_home', 'list_homes', 'join_team']
 
 describe('the list of tools the model gets', () => {
-  it("The talk line directly calls a name that moves the body (tool, library function, old name): it isn't run, and it is told truthfully that this belongs to the work line and to pass it on with tell_worker", async ({ h }) => {
+  it("The talk line directly calls a name that moves the body (tool, library function, old name): it isn't run, and it is told truthfully that this belongs to the work line and to pass it on with tell_work_line", async ({ h }) => {
     const haul = { from: CHEST, to: BARREL, items: [{ id: 'minecraft:coal', count: 64 }] }
     const tried: [string, unknown][] = [
       ['go_to', { x: 1, y: 64, z: 1 }],
@@ -137,12 +137,12 @@ describe('the list of tools the model gets', () => {
     ]
     for (const [name, input] of tried) {
       const res = await lineCalls(h, 'talk', name, input)
-      assert.deepEqual([res.isError, res.content], [true, `Not done: "${name}" acts with the body, and only the work line does that: hand it over with tell_worker (the work line has ${name}).`], name)
+      assert.deepEqual([res.isError, res.content], [true, `Not done: "${name}" acts with the body, and only the work line does that: hand it over with tell_work_line (the work line has ${name}).`], name)
     }
     // The body did nothing at all: no task, no command, no GUI action
     for (const method of ['task.start', 'task.cancel', 'bot.command', 'screen.click', 'blueprint.put']) assert.deepEqual(h.game.callsOf(method), [], method)
     // The work line calling those of the talk line is told in the same way that they aren't its own
-    assert.equal(await fails(lineCalls(h, 'work', 'tell_worker', { text: 'Dig some dirt' })), `Not done: "tell_worker" is the talk line's tool; to tell the talk line something, use report.`)
+    assert.equal(await fails(lineCalls(h, 'work', 'tell_work_line', { text: 'Dig some dirt' })), `Not done: "tell_work_line" is the talk line's tool; to tell the talk line something, use report.`)
   })
 
   it("The talk line directly calls a lookup it does not have, a program or start_helper (tool, library function, old name): it isn't run, and it is told truthfully that this is a helper's and to put the question to ask; the lookups in its own list run as usual", async ({ h }) => {
@@ -470,7 +470,7 @@ describe('the list of tools the model gets', () => {
   // (query by name, text or near a position), set_base_method (seven more parameters), write_manual and remember grew
   // by 2,366 characters together, the same on both lines. work 71,562 (ceiling 69,200 → 71,600), talk 25,019 (ceiling
   // 22,750 → 25,050).
-  // The talk line chooses what it listens to: reports on tell_worker, listen on say and whisper (+934 on the talk
+  // The talk line chooses what it listens to: reports on tell_work_line, listen on say and whisper (+934 on the talk
   // line), and report's description of what a plain note does under either choice (+196 on the work line).
   // work 71,758 (ceiling 71,600 → 71,800), talk 25,953 (ceiling 25,050 → 26,000).
   // The neighbour clicked and the way faced, per block, on place_blocks and fill_area (against, look): what a
@@ -603,7 +603,7 @@ describe('library functions: not in the list, called in programs', () => {
     await fails(modelCalls(setup({ vision: true }), 'fly_to_the_moon'), /Your tools: .*\bview_area\b.*\bview_image\b.*\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, .*, total_materials, planner\.$/)
 
     // Talk line: what is listed are its own tools; it runs no programs, so no library functions follow
-    const inList = ['say', 'whisper', 'tell_worker', 'worker_status', 'stop_work', 'ask', 'find_item', 'remember', 'set_reminder', 'base_methods', 'todo', 'read_manual', 'find_tools', 'use_tool']
+    const inList = ['say', 'whisper', 'tell_work_line', 'work_line_status', 'stop_work', 'ask', 'find_item', 'remember', 'set_reminder', 'base_methods', 'todo', 'read_manual', 'find_tools', 'use_tool']
     assert.equal(await fails(lineCalls(setup({ vision: false }), 'talk', 'fly_to_the_moon')), `There is no tool named "fly_to_the_moon". Your tools: ${inList.join(', ')}. By find_tools and use_tool: ${TALK_TOOLS_LISTED.filter((name) => !inList.includes(name)).join(', ')}.`)
   })
 

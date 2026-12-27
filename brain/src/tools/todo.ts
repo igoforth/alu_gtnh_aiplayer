@@ -3,7 +3,7 @@
 // It only states what is on the list and what was changed; whether to do something and in which order is the model's
 // decision.
 
-import { TodoRefused } from '../store/todo.ts'
+import { TODO_DONE_KEPT, TodoRefused } from '../store/todo.ts'
 import type { TodoApplied, TodoBy, TodoEdit, TodoItem } from '../store/todo.ts'
 import { joined } from './parts.ts'
 import { arr, bool, int, must, obj, str } from './schema.ts'
@@ -38,8 +38,11 @@ export function todoLine(i: TodoItem, now: number): string {
 
 const countsText = (items: readonly TodoItem[]): string => {
   const how = (state: TodoItem['state']): number => items.filter((i) => i.state === state).length
-  return `${how('open')} not done, ${how('waiting')} waiting, ${how('done')} done`
+  return `${how('open')} not done, ${how('waiting')} waiting, ${how('done')} done${doneKept(how('done'))}`
 }
+
+/** Said after the done count once it reaches what the list keeps: the number is then a limit, not a tally. */
+const doneKept = (done: number): string => (done >= TODO_DONE_KEPT ? ` (only the latest ${TODO_DONE_KEPT} are kept)` : '')
 
 /** Done items by when they were done (most recent first). */
 const doneLatest = (items: readonly TodoItem[]): TodoItem[] =>
@@ -73,7 +76,8 @@ export function todoChangesText(items: readonly TodoItem[], changed: readonly To
   if (items.length === 0 && gone.length === 0) return ''
   const of = (state: TodoItem['state']): string => {
     const list = items.filter((i) => i.state === state)
-    return state !== 'done' && list.length > 0 ? `${list.length} (${ids(list.map((i) => i.id))})` : String(list.length)
+    if (state === 'done') return `${list.length}${doneKept(list.length)}`
+    return list.length > 0 ? `${list.length} (${ids(list.map((i) => i.id))})` : String(list.length)
   }
   return joined(
     '\n',

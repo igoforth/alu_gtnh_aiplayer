@@ -227,7 +227,7 @@ export interface LineLinks {
    * From the work line to the talk line: a report, a question, the words left at the end of a turn, or trouble.
    * waiting: for progress, what it is still waiting for (one sentence).
    */
-  toTalk?(kind: WorkerNote, text: string, at: TurnAt, waiting?: string): string
+  toTalk?(kind: WorkerNote, text: string, at: TurnAt, waiting?: string, routine?: string): string
   /**
    * Something from outside happened on this line (not caused by the other line): a routine reached its outcome. The
    * count of consecutive exchanges between the two lines starts over.
@@ -313,7 +313,7 @@ export interface HaltResult {
 }
 
 /**
- * What a line is doing right now, down to its last few steps (used by worker_status and by that line in the talk
+ * What a line is doing right now, down to its last few steps (used by work_line_status and by that line in the talk
  * line's state).
  */
 export interface LinePeek {
@@ -478,7 +478,7 @@ const ENDED_SEEN_MAX = 200
 const ABOUT_CHARS = 100
 /** How many characters the log line of a turn's start gives to what set it off. */
 const TURN_LINE_CHARS = 200
-/** How many recent tool calls of a turn are kept for worker_status, and how much of each result. */
+/** How many recent tool calls of a turn are kept for work_line_status, and how much of each result. */
 const PEEK_STEPS_KEPT = 8
 const PEEK_INPUT_CHARS = 200
 const PEEK_RESULT_CHARS = 600
@@ -692,7 +692,7 @@ export class Agent {
   private awaitedCount = 0
   /** When and how the last turn ended. */
   private lastTurn: LinePeek['lastTurn']
-  /** The last few tool calls in the running turn (used by worker_status). */
+  /** The last few tool calls in the running turn (used by work_line_status). */
   private turnSteps: LinePeek['steps'] = []
   /** Background routine (only when there is a sandbox to run programs in). */
   private readonly routine: RoutineRunner | undefined
@@ -754,7 +754,7 @@ export class Agent {
       nextId: () => `p${this.shared.programSeq++}`,
       tools: deps.tools,
       reports: this.line === 'work',
-      toAct: this.line === 'talk' ? "Acting is the work line's: hand the job over with tell_worker." : 'To act, start the program with start_routine.',
+      toAct: this.line === 'talk' ? "Acting is the work line's: hand the job over with tell_work_line." : 'To act, start the program with start_routine.',
     })
     // Routines move the body: only the work line has them
     this.routine = deps.design && this.line === 'work'
@@ -931,7 +931,7 @@ export class Agent {
           'failure_streak',
           false,
           _("My tasks have failed several times in a row, so I'm stopping for now until someone takes a look."),
-          _("The body's tasks have failed {{count}} times in a row, so the work line no longer wakes up by itself when a task fails (so that it does not keep spinning). The last one: {{last}}. Pass it a message (tell_worker) and it will carry on.", { count: this.failureStreak, last: firstLine(describeEvent(ev), 300) }),
+          _("The body's tasks have failed {{count}} times in a row, so the work line no longer wakes up by itself when a task fails (so that it does not keep spinning). The last one: {{last}}. Pass it a message (tell_work_line) and it will carry on.", { count: this.failureStreak, last: firstLine(describeEvent(ev), 300) }),
         )
       }
       if (ev.type === 'task_ended' || ev.type === 'halted') this.persist()
@@ -1111,7 +1111,7 @@ export class Agent {
   }
 
   /**
-   * What this line is doing right now, down to the last few steps of the turn (used by worker_status and by the lines
+   * What this line is doing right now, down to the last few steps of the turn (used by work_line_status and by the lines
    * about the work line in the talk line's state).
    */
   peek(): LinePeek {
@@ -1744,7 +1744,7 @@ export class Agent {
     const waiting = this.stillGoing()
     const now = waiting !== undefined ? _('It is still working ({{waiting}}); when these end it is woken by itself and carries on.', { waiting })
       : this.deps.todo?.list().some((i) => i.state === 'open') ? _('It has stopped; the todo list still has open items, so it will be woken automatically to carry on.')
-      : _('It has stopped; to have it carry on, pass it a message (tell_worker).')
+      : _('It has stopped; to have it carry on, pass it a message (tell_work_line).')
     return _('The work line reached the {{max}}-step limit per turn this turn and was cut short. {{said}}\n{{now}}', { max, said, now })
   }
 
@@ -2414,7 +2414,7 @@ export class Agent {
       programSlot: line,
       ...(line === 'talk'
         ? { worker: this.workerAccess(links), listen: { listenTo: (players: readonly string[]) => this.listenTo(players) } }
-        : { background: this.backgroundAccess(), talk: { report: (text: string, question: boolean) => links.toTalk!(question ? 'question' : 'report', text, this.turnAt()) } }),
+        : { background: this.backgroundAccess(), talk: { report: (text: string, question: boolean, routine?: string) => links.toTalk!(question ? 'question' : 'report', text, this.turnAt(), undefined, routine) } }),
       ...(this.routine ? { routines: this.routineAccess() } : {}),
       // Lookup tools called inside a program: available to both lines (only when there is a sandbox to run programs
       // in)

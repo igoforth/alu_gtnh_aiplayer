@@ -47,7 +47,7 @@ describe('the roster: what is always in the list', () => {
     }
     // What stops and what reports is in the list whatever it is called for
     for (const name of ['report', 'stop_routine', 'cancel_task', 'task_status']) assert.ok(LOADED.work.includes(name), name)
-    for (const name of ['say', 'whisper', 'stop_work', 'worker_status', 'tell_worker']) assert.ok(LOADED.talk.includes(name), name)
+    for (const name of ['say', 'whisper', 'stop_work', 'work_line_status', 'tell_work_line']) assert.ok(LOADED.talk.includes(name), name)
     // Without a line there is no roster
     assert.deepEqual(lineToolSpecs(LINE_TOOLS.work, { canSee: false }).deferred, [])
   })
@@ -61,7 +61,7 @@ describe('the roster: what is always in the list', () => {
   // looks up where things are), and remember says that its notes are this world's and the bot's own and that places go
   // to the base's locations (+61). work 19,302 → 20,830 (ceiling 19,350 → 20,850), talk 8,580 → 10,108 (ceiling
   // 8,600 → 10,150); helpers load neither and are unchanged.
-  // The talk line chooses what it listens to: tell_worker gains reports, say and whisper gain listen (+934 together),
+  // The talk line chooses what it listens to: tell_work_line gains reports, say and whisper gain listen (+934 together),
   // and report says that whether a plain note wakes the talk line is the talk line's choice for the job (+202).
   // work 20,830 → 21,032 (ceiling 20,850 → 21,050), talk 10,108 → 11,042 (ceiling 10,150 → 11,050).
   // trace_network (following a cable, pipe or conduit along its joins) is a found tool of the work and helper lines:
@@ -244,11 +244,11 @@ describe('the roster: in a turn', () => {
   it('In the wrap-up step after the step limit, a speaking tool run through use_tool still runs and anything else is refused', async () => {
     const h = makeAgent({ helper: true, talkSettings: { maxSteps: 1 } })
     h.talk.enqueue(
-      reply('', [{ id: 'a', name: 'worker_status', input: {} }]),
+      reply('', [{ id: 'a', name: 'work_line_status', input: {} }]),
       reply('', [{ id: 'b', name: USE_TOOL, input: { name: 'say', input: { text: 'The base is at 1,64,2' } } }, { id: 'c', name: USE_TOOL, input: { name: 'get_status' } }]),
     )
     await hears(h, chat('Steve', 'Alu where is the base'))
     const results = h.log.recent(0, 200).filter((e) => e.agent === 'talk' && e.kind === 'tool_result').map((e) => [e.who, e.isError === true])
-    assert.deepEqual(results, [['worker_status', false], ['say', false], ['get_status', true]])
+    assert.deepEqual(results, [['work_line_status', false], ['say', false], ['get_status', true]])
   })
 })

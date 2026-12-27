@@ -280,8 +280,8 @@ msgstr "大脑重启时它还没想完，想到的都没了。"
 msgid "It has stopped; the todo list still has open items, so it will be woken automatically to carry on."
 msgstr "它停下来了，工作清单里还有待办，会自动叫醒它继续处理。"
 
-msgid "It has stopped; to have it carry on, pass it a message (tell_worker)."
-msgstr "它停下来了；要它接着做，带话给它（tell_worker）。"
+msgid "It has stopped; to have it carry on, pass it a message (tell_work_line)."
+msgstr "它停下来了；要它接着做，带话给它（tell_work_line）。"
 
 msgid "It is still working ({{waiting}}); when these end it is woken by itself and carries on."
 msgstr "它还在干（{{waiting}}），这些结束时它自己会被叫醒接着做。"
@@ -352,6 +352,9 @@ msgstr "周一"
 msgid "My tasks have failed several times in a row, so I'm stopping for now until someone takes a look."
 msgstr "我这边任务连着失败好几次了，先停下，等人来看看。"
 
+msgid "No one spoke to you this turn. The text you write is not said in the game; only your owner sees it."
+msgstr "这一轮没有人跟你说话。你写的字不会出现在游戏里，只有主人看得到。"
+
 msgid "No one spoke to you this turn; only your owner sees the text you write."
 msgstr "这一轮没有人跟你说话；你写的字只有主人看得到。"
 
@@ -393,6 +396,12 @@ msgstr "例程 {{id}}（{{name}}）停了：{{ending}}"
 
 msgid "Routine {{id}} could not cancel its task {{task}} when it stopped: {{error}}"
 msgstr "例程 {{id}} 停下时没能取消它的任务 {{task}}：{{error}}"
+
+msgid "Routine {{routine}}, which the work line started, asks (pass the answer to the work line with tell_work_line): {{text}}"
+msgstr "干活线启动的例程 {{routine}} 提问（把回答用 tell_work_line 带给干活线）：{{text}}"
+
+msgid "Routine {{routine}}, which the work line started, reports: {{text}}"
+msgstr "干活线启动的例程 {{routine}} 汇报：{{text}}"
 
 msgid "Saturday"
 msgstr "周六"
@@ -484,8 +493,8 @@ msgstr "任务 {{task}} 的那一批结束了：{{where}} 的编程电路已经�
 msgid "The body's task queue and routine have been canceled, the step you were thinking through was interrupted, and the events you had not handled yet were set aside. This is only to tell you what happened; nothing needs to be done about it. Wait for new instructions before doing anything more."
 msgstr "身体的任务队列和例程都已经取消，你当时正在想的那一步被打断，还没处理的事也放下了。这条只是告诉你发生了什么，不需要为它做任何事；之后要做什么等新的交代。"
 
-msgid "The body's tasks have failed {{count}} times in a row, so the work line no longer wakes up by itself when a task fails (so that it does not keep spinning). The last one: {{last}}. Pass it a message (tell_worker) and it will carry on."
-msgstr "身体的任务已经接连失败 {{count}} 次，干活线不再为任务失败自动醒来（免得一直空转）。最近一次：{{last}}。带话给它（tell_worker）它会接着处理。"
+msgid "The body's tasks have failed {{count}} times in a row, so the work line no longer wakes up by itself when a task fails (so that it does not keep spinning). The last one: {{last}}. Pass it a message (tell_work_line) and it will carry on."
+msgstr "身体的任务已经接连失败 {{count}} 次，干活线不再为任务失败自动醒来（免得一直空转）。最近一次：{{last}}。带话给它（tell_work_line）它会接着处理。"
 
 msgid "The brain has been upgraded: \"talking to people\" and \"operating the body\" are now two separate lines, and you are the work line. The history before this point was left from before the upgrade, when there was only one line, so it has records of you speaking to players directly with say and whisper. Now the talk line is the one that speaks to players: what you want people to know, send with report, or leave in the text at the end of a turn."
 msgstr "大脑升级过：从现在起“跟人说话”和“操作身体干活”分成了两条线，你是干活线。这之前的历史是升级前留下的，那时只有一条线，所以里面有你用 say、whisper 直接对玩家说话的记录。现在对玩家说话的是对话线：你要让人知道的事用 report，或者留在一轮结束时的文字里。"
@@ -510,6 +519,9 @@ msgstr "上下文约 {{tokens}} token，超过了阈值的 {{share}} 倍（{{har
 
 msgid "The context went from about {{before}} to about {{after}} tokens"
 msgstr "上下文从约 {{before}} token 变成约 {{after}} token"
+
+msgid "The direct message is from your owner, outside the game: answer it in the text you write."
+msgstr "直接发来的那句是主人在游戏外说的：用你写的字回他。"
 
 msgid "The direct message is from your owner, who can see the text you write."
 msgstr "直接发来的那句是主人说的，你写的字他看得到。"
@@ -621,8 +633,8 @@ msgstr "两条线已经连着互相叫醒了 {{count}} 次，中间没有人说�
 msgid "The work line"
 msgstr "干活线"
 
-msgid "The work line asks (it is waiting for an answer; pass one to it with tell_worker): {{text}}"
-msgstr "干活线提问（它在等回答，用 tell_worker 带话给它）：{{text}}"
+msgid "The work line asks (it is waiting for an answer; pass one to it with tell_work_line): {{text}}"
+msgstr "干活线提问（它在等回答，用 tell_work_line 带话给它）：{{text}}"
 
 msgid "The work line has no model available yet (none is selected for it in the settings), so what was handed to it has not been handled and the body will not move."
 msgstr "干活线还没有可用的模型（设置里没有给它选上），交给它的事没有处理，身体不会动。"
@@ -785,8 +797,14 @@ msgstr "你被叫停了（{{by}}）：{{reason}}"
 msgid "Your owner messaged you directly and can see the text you write."
 msgstr "这是主人直接跟你说的，你写的字他看得到。"
 
+msgid "Your owner messaged you directly, outside the game: answer in the text you write."
+msgstr "这是主人在游戏外直接跟你说的：用你写的字回他。"
+
 msgid "Your owner says to you directly: {{text}}"
 msgstr "主人直接对你说：{{text}}"
+
+msgid "Your owner writes to you directly, outside the game: {{text}}"
+msgstr "主人在游戏外直接跟你说：{{text}}"
 
 msgid ""
 "Your routine had not finished when the brain restarted, so it was stopped (what it did is not undone; the task it was on was canceled):\n"

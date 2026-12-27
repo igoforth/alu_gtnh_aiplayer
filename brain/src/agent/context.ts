@@ -114,8 +114,8 @@ export function talkClosing(events: readonly AgentEvent[]): string {
   return joined(' ', [
     _('[Who is talking to you]'),
     ...inGame,
-    panel && (nobody ? _('Your owner messaged you directly and can see the text you write.') : _('The direct message is from your owner, who can see the text you write.')),
-    nobody && !panel && _('No one spoke to you this turn; only your owner sees the text you write.'),
+    panel && (nobody ? _('Your owner messaged you directly, outside the game: answer in the text you write.') : _('The direct message is from your owner, outside the game: answer it in the text you write.')),
+    nobody && !panel && _('No one spoke to you this turn. The text you write is not said in the game; only your owner sees it.'),
   ])
 }
 
@@ -190,8 +190,8 @@ export function manualStatusLine(manuals: readonly Manual[], inContext: readonly
 }
 
 /** How many saved plans "current state" names, and how much of each name. */
-export const SAVED_PLAN_NAMES = 6
-export const SAVED_PLAN_NAME_CHARS = 40
+export const SAVED_PLAN_NAMES = 4
+export const SAVED_PLAN_NAME_CHARS = 80
 /** How long a turn waits for the plan folder to be read; past that it shows what the last read found. */
 const SAVED_PLANS_WAIT_MS = 300
 

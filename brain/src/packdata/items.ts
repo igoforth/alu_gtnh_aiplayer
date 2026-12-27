@@ -10,8 +10,10 @@ import { ANY_META } from './recipes.ts'
 export interface PackItemInfo {
   id: string
   meta: number
-  /** Display name in the pack's language. */
+  /** Display name in the pack's language; for an unnamed item, its id and meta. */
   name: string
+  /** The pack data holds no name for it: name is a stand-in, never shown as what the item is called. */
+  unnamed?: true
   /** English name; may be absent (left out when it is the same as the display name). */
   en?: string
   ores?: string[]

@@ -141,7 +141,7 @@ const workUse = (output: number) => ({ input: 41800, output, cacheRead: 39200 })
 function leaderRules(s: Session): Rule[] {
   const ingots = [{ id: GT, meta: 11305, count: 8 }]
   return [
-    { line: 'talk', when: s.ask, reply: { text: s.taken, toolCalls: [{ name: 'tell_worker', input: { text: s.job } }], usage: talkUse(96), delayMs: 1900 } },
+    { line: 'talk', when: s.ask, reply: { text: s.taken, toolCalls: [{ name: 'tell_work_line', input: { text: s.job } }], usage: talkUse(96), delayMs: 1900 } },
     { line: 'work', when: s.job, reply: { text: s.plan, toolCalls: [{ name: 'withdraw_items', input: { container: CHEST, items: ingots } }, { name: 'process_items', input: { machine: LATHE, inputs: ingots, queue: true } }], usage: workUse(212), delayMs: 3400 } },
     // The lathe's task is the second to end: what the work line leaves then goes to the talk line
     { line: 'work', when: /\(process\)|（process）/, reply: { text: s.done, usage: workUse(74), delayMs: 2300 } },
@@ -153,7 +153,7 @@ function leaderRules(s: Session): Rule[] {
         toolCalls: [
           { name: 'todo', input: { add: [{ text: s.todo, note: s.todoNote }] } },
           { name: 'whisper', input: { player: 'Beta', message: s.toBeta } },
-          { name: 'tell_worker', input: { text: s.nextJob } },
+          { name: 'tell_work_line', input: { text: s.nextJob } },
         ],
         usage: talkUse(171),
         delayMs: 2600,
@@ -167,7 +167,7 @@ function leaderRules(s: Session): Rule[] {
 
 function betaRules(s: Session): Rule[] {
   return [
-    { line: 'talk', when: s.toBeta, reply: { toolCalls: [{ name: 'tell_worker', input: { text: s.betaJob } }], usage: talkUse(63), delayMs: 1500 } },
+    { line: 'talk', when: s.toBeta, reply: { toolCalls: [{ name: 'tell_work_line', input: { text: s.betaJob } }], usage: talkUse(63), delayMs: 1500 } },
     { line: 'work', when: s.betaJob, reply: { toolCalls: [{ name: 'haul_items', input: { from: DRAWERS, to: CHEST, items: [{ id: 'minecraft:cobblestone', count: 128 }] } }], usage: workUse(88), delayMs: 2400 } },
   ]
 }

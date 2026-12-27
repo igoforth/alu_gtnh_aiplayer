@@ -17,7 +17,7 @@ const REPORTS_PARAM =
   "'all': every report the work line makes on this job wakes you at once. 'questions' (how a new job starts): only its questions wake you. Left out: no change. The choice lasts until the work line has stopped."
 
 export const tellWorker: Tool = {
-  name: 'tell_worker',
+  name: 'tell_work_line',
   description:
     'Hand the work line a job or a message: one more requirement, the answer to its question, a change of plan. It returns at once: an idle work line starts right away, a busy one sees it at its next step. What the people who woke you this turn said is attached as it was said, with where they stood: write what you want done and what you decided.',
   inputSchema: obj({
@@ -32,8 +32,10 @@ export const tellWorker: Tool = {
   },
 }
 
+export const tellWorkerOldName: Tool = { ...tellWorker, name: 'tell_worker' }
+
 export const workerStatus: Tool = {
-  name: 'worker_status',
+  name: 'work_line_status',
   description:
     'What the work line is doing now: its turn and last steps, the task the body is on and the queue, its routine, its last report, whether it is waiting for your answer.',
   inputSchema: obj({ detail: bool('true: also the results of its last steps and the log of its routine.') }),
@@ -43,10 +45,12 @@ export const workerStatus: Tool = {
   },
 }
 
+export const workerStatusOldName: Tool = { ...workerStatus, name: 'worker_status' }
+
 export const stopWork: Tool = {
   name: 'stop_work',
   description:
-    'Stop everything the body is doing: its tasks and routine are canceled, the work line is interrupted mid-step, and what it had not handled yet is set aside. The work line is told that it was stopped and why, and waits. tell_worker changes its direction without stopping the body.',
+    'Stop everything the body is doing: its tasks and routine are canceled, the work line is interrupted mid-step, and what it had not handled yet is set aside. The work line is told that it was stopped and why, and waits. tell_work_line changes its direction without stopping the body.',
   inputSchema: obj({ reason: str('Why (one sentence, for the work line).', { maxLength: 300 }) }),
   async run(ctx, i: { reason?: string }) {
     if (!ctx.worker) return fail('There is no work line on this brain.')
@@ -66,7 +70,7 @@ export const report: Tool = {
     if (!ctx.talk) return fail('There is no talk line on this brain.')
     const text = i.text.trim()
     if (text.length === 0) return fail('text is empty')
-    return ctx.talk.report(text, i.question === true)
+    return ctx.talk.report(text, i.question === true, ctx.routine)
   },
 }
 

@@ -241,6 +241,8 @@ export interface LogPage {
  * the end.
  */
 export const DETAIL_MAX = 8000
+/** A turn's start keeps more: its detail is the message the model was given, which the panel shows for checking. */
+export const TURN_DETAIL_MAX = 60000
 /** How many of the most recent daily files are kept (only days with entries have a file). */
 export const LOG_KEEP_DAYS = 14
 
@@ -299,8 +301,9 @@ export class ActivityLog {
 
   add(input: ActivityInput): ActivityEntry {
     const entry: ActivityEntry = { ...input, id: this.nextId++, time: input.time ?? Date.now() }
-    if (entry.detail !== undefined && entry.detail.length > DETAIL_MAX) {
-      entry.detail = `${entry.detail.slice(0, DETAIL_MAX)}\n${t(CUT_NOTE, { length: entry.detail.length })}`
+    const max = entry.kind === 'turn' ? TURN_DETAIL_MAX : DETAIL_MAX
+    if (entry.detail !== undefined && entry.detail.length > max) {
+      entry.detail = `${entry.detail.slice(0, max)}\n${t(CUT_NOTE, { length: entry.detail.length })}`
     }
     keepLast(this.entries, this.memoryLimit, entry)
     this.publish(entry, true)

@@ -364,10 +364,13 @@ export class RoutineRunner {
     run.record.waiting(call.name, call.input)
 
     let started: TaskInfo | undefined
-    const ctx = this.deps.context((task) => {
-      started = task
-      run.owned.add(task.id)
-    })
+    const ctx: ToolContext = {
+      ...this.deps.context((task) => {
+        started = task
+        run.owned.add(task.id)
+      }),
+      routine: `${view.id} (${view.name})`,
+    }
     // A routine can't run programs or start routines; every other tool takes the same path as when the model calls it
     // itself
     let res: ToolResult

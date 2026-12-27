@@ -451,7 +451,7 @@ function thingsToHandle(text: string): string[] {
 
 /**
  * A talk line that only relays (used in end-to-end scenarios of both lines whose subject is how the work line works):
- * someone speaks → handed to the work line unchanged (tell_worker) without a word; what the work line sends (reports,
+ * someone speaks → handed to the work line unchanged (tell_work_line) without a word; what the work line sends (reports,
  * questions, what it leaves when done, problems) → said to people.
  * With whisperTo it is whispered to that player, otherwise said in public chat with say (what the talk line writes
  * without calling a tool doesn't reach the game).
@@ -465,13 +465,13 @@ export function talkRelay(opts: { whisperTo?: string } = {}): Responder {
       // In both languages the bot can speak
       const fromWorker = /^(?:The work line reports|The work line asks \([^)]*\)|The work line has stopped(?: \([^)]*\))?; it left this|Something went wrong with the work line \([^)]*\)): ([\s\S]*)$/.exec(thing)
         ?? /^干活线(?:汇报：|提问（[^）]*）：|停下来了(?:（[^）]*）)?，它留下的话：|出了状况（[^）]*）：)([\s\S]*)$/.exec(thing)
-      const said = /^(?:\S+(?: \(a squad mate\))? says|\S+ whispers to you|Your owner says to you directly): ([^\n]*)/.exec(thing)
+      const said = /^(?:\S+(?: \(a squad mate\))? says|\S+ whispers to you|Your owner writes to you directly, outside the game): ([^\n]*)/.exec(thing)
         ?? /^(?:\S+(?:（队友）)? 说：|\S+ 私聊你：|主人直接对你说：)([^\n]*)/.exec(thing)
       if (fromWorker) {
         if (opts.whisperTo !== undefined) toolCalls.push({ name: 'whisper', input: { player: opts.whisperTo, message: fromWorker[1]! } })
         else toolCalls.push({ name: 'say', input: { text: fromWorker[1]! } })
       } else if (said) {
-        toolCalls.push({ name: 'tell_worker', input: { text: said[1]! } })
+        toolCalls.push({ name: 'tell_work_line', input: { text: said[1]! } })
       }
     }
     return toolCalls.length > 0 ? { toolCalls } : {}

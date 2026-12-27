@@ -584,7 +584,7 @@ export function sentToTalk(h: AgentHarness): string[] {
 }
 
 /**
- * A job the talk line hands to the work line (the event the work line receives after tell_worker). By default Steve's
+ * A job the talk line hands to the work line (the event the work line receives after tell_work_line). By default Steve's
  * original words are attached, which are this very text.
  * An empty array for said means "the talk line's own decision, nobody spoke".
  */

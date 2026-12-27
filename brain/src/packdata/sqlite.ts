@@ -266,6 +266,7 @@ function loadSqliteItems(db: DatabaseSync, names: NamesMap, indices: SubjectIndi
       id: r.registry,
       meta: r.meta,
       name,
+      ...(localized ? {} : { unnamed: true as const }),
       ...(localized?.en ? { en: localized.en } : {}),
       ...(ores ? { ores } : {}),
       ...(variants > 0 ? { variants } : {}),

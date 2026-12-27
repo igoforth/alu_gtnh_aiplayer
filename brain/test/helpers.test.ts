@@ -111,7 +111,7 @@ describe('helpers: the talk line asks', () => {
     assert.match(seen, /\[For you to handle\]\n\[[\d:]+\] Helper h1, which you sent out, finished thinking \(2 steps, \d+ seconds?\)\.\n/)
     assert.ok(seen.includes(`  What you gave it (as you wrote it then): ${TASK}\n`))
     assert.ok(seen.includes(`  What it handed back (verbatim; only you can see it):\n${answer}\n`))
-    assert.match(seen, /\[Who is talking to you\] No one spoke to you this turn; /)
+    assert.match(seen, /\[Who is talking to you\] No one spoke to you this turn\. /)
     await h.agent.whenIdle()
     assert.deepEqual([h.helperStore.get('h1')!.asked, h.helperStore.get('h1')!.status, h.llm.requests.length, h.talk.requests.length], [true, 'done', 0, 4])
   })
@@ -319,7 +319,7 @@ describe('helpers: the work line sends one out', () => {
 describe('helpers: look up, change nothing', () => {
   // A model that can't see images: no view_area or view_image (as with the two lines)
   const OFFERED = [
-    'worker_status', 'get_status', 'look_around', 'scan_area', 'inspect_block', 'trace_network', 'inspect_item', 'find_blocks', 'list_containers', 'inspect_entity',
+    'work_line_status', 'get_status', 'look_around', 'scan_area', 'inspect_block', 'trace_network', 'inspect_item', 'find_blocks', 'list_containers', 'inspect_entity',
     'list_designs', 'run_program', 'view_draft', 'find_item', 'find_recipes', 'find_in_containers', 'list_offers', 'list_orders', 'find_machines', 'find_quests', 'get_quest',
     'read_guide', 'task_status', 'base_methods', 'list_manuals', 'read_manual', 'report_problem',
     // The two computer tools that read (a screen, a file); what they would type they refuse for a helper (computers.test.ts)
@@ -336,7 +336,7 @@ describe('helpers: look up, change nothing', () => {
     // In its list or found by searching (find_tools names them)
     const names = reachable(h.helper!.requests[0]!.tools)
     assert.deepEqual([...names].sort(), [...OFFERED].sort())
-    for (const name of ['say', 'whisper', 'tell_worker', 'stop_work', 'ask', 'start_helper', 'helper_status', 'remember', 'forget', 'set_reminder', 'set_base_method', 'todo', 'write_manual', 'publish_draft', 'delete_draft', 'go_to', 'start_routine', 'run_command']) {
+    for (const name of ['say', 'whisper', 'tell_work_line', 'stop_work', 'ask', 'start_helper', 'helper_status', 'remember', 'forget', 'set_reminder', 'set_base_method', 'todo', 'write_manual', 'publish_draft', 'delete_draft', 'go_to', 'start_routine', 'run_command']) {
       assert.equal(names.includes(name), false, name)
     }
     // Each of them is one of the two lines' (it is the part that only looks up and changes nothing), and what the
@@ -367,7 +367,7 @@ describe('helpers: look up, change nothing', () => {
       ['write_manual', { name: 'plates', summary: 's', body: 'b' }],
       ['say', { text: 'Hello everyone' }],
       ['whisper', { player: 'Steve', text: 'Psst' }],
-      ['tell_worker', { text: 'Get steel ingots' }],
+      ['tell_work_line', { text: 'Get steel ingots' }],
       ['stop_work', {}],
       ['ask', { question: 'Ask one more' }],
       ['start_helper', { task: 'Send one more' }],
@@ -398,7 +398,7 @@ describe('helpers: look up, change nothing', () => {
     assert.match(h.helper!.toolResult(1, 'd1').content, /\nCheck the design, and hand back the draft's name, what it looks like, what it needs and where it would go\.$/)
     for (const [n, [name]] of tried.entries()) {
       const res = h.helper!.toolResult(2, `x${n}`)
-      const why = ['remember', 'forget', 'set_reminder', 'set_base_method', 'todo', 'write_manual'].includes(name) ? RECORDING : ['say', 'whisper', 'tell_worker', 'stop_work', 'ask', 'start_helper', 'helper_status'].includes(name) ? NOT_ITS : ACTS
+      const why = ['remember', 'forget', 'set_reminder', 'set_base_method', 'todo', 'write_manual'].includes(name) ? RECORDING : ['say', 'whisper', 'tell_work_line', 'stop_work', 'ask', 'start_helper', 'helper_status'].includes(name) ? NOT_ITS : ACTS
       assert.deepEqual([res.isError, res.content], [true, `Not done: "${name}" ${why}`], name)
     }
     const inProgram = h.helper!.toolResult(3, 'p1').content

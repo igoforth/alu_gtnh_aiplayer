@@ -64,7 +64,7 @@ describe('the tools a program may call', () => {
   it('Every tool a helper has is one a program may call, apart from the few named here: a lookup added to the helpers without a place in QUERY_TOOLS would be missing in programs', () => {
     // Not for programs: running a program, the talk line's view of the work line, the feedback book, and the two
     // computer tools (they read here, but type for the work line)
-    const notInPrograms = ['run_program', 'worker_status', 'report_problem', 'computer_edit', 'computer_screen']
+    const notInPrograms = ['run_program', 'work_line_status', 'report_problem', 'computer_edit', 'computer_screen']
     const missing = HELPER_TOOLS.map((tool) => tool.name).filter((name) => !QUERY_TOOLS.includes(name))
     assert.deepEqual(missing.sort(), notInPrograms.sort())
   })

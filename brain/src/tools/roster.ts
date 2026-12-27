@@ -26,10 +26,10 @@ export const USE_TOOL = 'use_tool'
 /**
  * The tools each line always has. Chosen from three days of the live bots' calls (seven bots, 10,549 calls): the most
  * called first, until the large majority of a line's calls is covered, and then what it takes to stop or report
- * (stop_routine, cancel_task, report; stop_work, worker_status) however seldom those are called.
+ * (stop_routine, cancel_task, report; stop_work, work_line_status) however seldom those are called.
  *   work    84% of its calls (run_program 25, start_routine 16, todo 5, report 5, routine_status 4, set_reminder 4,
  *           read_manual 3, go_to 3, withdraw_items 3, click_slot 3, task_status 3, deposit_items 2, open_screen 2, …)
- *   talk    81% directly (say 26, tell_worker 20, whisper 18, todo 12, …) and 94% with ask, which took over the
+ *   talk    81% directly (say 26, tell_work_line 20, whisper 18, todo 12, …) and 94% with ask, which took over the
  *           programs and lookups the talk line still ran itself when the calls were counted
  *   helper  95% (run_program 55, find_recipes 7, find_item 7, read_guide 6, inspect_block 6, read_manual 5, …)
  * base_methods is loaded on the work and talk lines though the count came from before it held the base's locations
@@ -61,7 +61,7 @@ export const LOADED: Record<ToolLine, readonly string[]> = {
     'use_control',
     'close_screen',
   ],
-  talk: ['say', 'whisper', 'tell_worker', 'worker_status', 'stop_work', 'ask', 'todo', 'remember', 'base_methods', 'set_reminder', 'find_item', 'read_manual'],
+  talk: ['say', 'whisper', 'tell_work_line', 'work_line_status', 'stop_work', 'ask', 'todo', 'remember', 'base_methods', 'set_reminder', 'find_item', 'read_manual'],
   helper: ['run_program', 'find_recipes', 'find_item', 'read_guide', 'inspect_block', 'read_manual', 'find_machines', 'list_containers', 'find_in_containers'],
 }
 
@@ -85,7 +85,7 @@ export const TOOL_GROUPS: Record<string, readonly string[]> = {
   helpers: ['ask', 'start_helper', 'helper_status'],
   records: ['todo', 'remember', 'forget', 'set_reminder', 'watch', 'base_methods', 'set_base_method', 'list_manuals', 'read_manual', 'write_manual', 'report_problem'],
   chat: ['say', 'whisper', 'share_waypoint', 'recent_chat', 'read_log', 'report'],
-  worker: ['tell_worker', 'worker_status', 'stop_work'],
+  worker: ['tell_work_line', 'work_line_status', 'stop_work'],
   squad: ['summon', 'roster'],
 }
 

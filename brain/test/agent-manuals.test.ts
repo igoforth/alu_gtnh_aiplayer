@@ -132,12 +132,12 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // This fact is the first item in the talk line's own part
     assert.ok(
       talk.slice(common.length).startsWith(
-        '\n\n# You are the talk line\n- **Your text reaches only the owner**, and is how you answer their direct messages. Players hear you through say (public), whisper (one person) and share_waypoint (a place people save to their map, named as they would look for it). A place meant for one person goes by whisper, with the coordinates. Squad mates have no waypoints: whisper them coordinates and dimension. The work line hears you through tell_worker.\n',
+        '\n\n# You are the talk line\n- **The text you write is never said in the game**: it reaches only the owner, outside the game, and answers their direct messages. In the game everyone, the owner included, hears you through say (public), whisper (one person) and share_waypoint (a place people save to their map, named as they would look for it). A place meant for one person goes by whisper, with the coordinates. Squad mates have no waypoints: whisper them coordinates and dimension. The game shows your name before each line, so a message starts with what you have to say. The work line hears you through tell_work_line.\n',
       ),
     )
     // Not a sentence of the kind "what you write is what you say" is left
     assert.equal(/text you write is what you say|what you write is said|writing nothing (means|is) (saying|not speaking)/i.test(talk), false)
-    assert.match(talk, /You are the voice, the work line is the hands: anything that moves the body goes to it with tell_worker/)
+    assert.match(talk, /You are the voice, the work line is the hands: anything that moves the body goes to it with tell_work_line/)
     assert.match(talk, /stop_work halts everything at once/)
     assert.equal(talk.includes('# Work is done through tasks'), false)
     assert.ok(work.slice(common.length).startsWith('\n\n# You are the work line\n- You operate the body. Jobs come from the talk line, marked "From the talk line"'))
@@ -152,8 +152,8 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     assert.match(work, /# Work is done through tasks/)
     assert.equal(work.includes('# Speaking style'), false)
     // The prompt doesn't present tools only the other line has as "yours": the work line's doesn't mention
-    // tell_worker, and the talk line isn't taught to start tasks
-    assert.equal(work.includes('tell_worker'), false)
+    // tell_work_line, and the talk line isn't taught to start tasks
+    assert.equal(work.includes('tell_work_line'), false)
     assert.equal(/queue: true/.test(talk), false)
   })
 
@@ -163,7 +163,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     const talk = h.talk.requests[0]!.system ?? ''
     assert.match(talk, /# Speaking style\n- Speak only like a pirate, and call yourself Alu\.\n\n# Remembering/)
     assert.equal(talk.includes(defaultPersona().split('\n')[1]!), false, 'the default style is not mixed in')
-    assert.match(talk, /\*\*Your text reaches only the owner\*\*/)
+    assert.match(talk, /\*\*The text you write is never said in the game\*\*/)
     assert.match(talk, /^# Manuals$/m)
     assert.equal((h.llm.requests[0]!.system ?? '').includes('pirate'), false)
   })

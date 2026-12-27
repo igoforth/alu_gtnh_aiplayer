@@ -153,7 +153,7 @@ export interface HelperAccess {
 }
 
 /**
- * The talk line's openings for managing the work line (tell_worker, worker_status, stop_work). The texts are
+ * The talk line's openings for managing the work line (tell_work_line, work_line_status, stop_work). The texts are
  * ready-made English, and the work is done by agent/lines.ts.
  */
 export interface WorkerAccess {
@@ -171,7 +171,8 @@ export interface WorkerAccess {
 
 /** The work line's opening to the talk line (report). */
 export interface TalkAccess {
-  report(text: string, question: boolean): string
+  /** routine: the running routine that sent it (id and name), when it was not the work line itself. */
+  report(text: string, question: boolean, routine?: string): string
 }
 
 /**
@@ -278,6 +279,8 @@ export interface ToolContext {
   activityLog?: { search(query: LogQuery): LogPage }
   /** Which seat run_program takes: each line runs its own programs without holding up the other. */
   programSlot?: string
+  /** Set for calls a routine makes: its id and name, as the talk line is told them. */
+  routine?: string
   bridge: BridgeApi
   memory: MemoryAccess
   reminders: ReminderAccess

@@ -419,7 +419,7 @@ describe('the todo list: being woken after the work line stopped', () => {
     assert.deepEqual([h.llm.requests.length, nudges(h)], [2, []])
     // The answer is there (the talk line passed it on): it finishes this turn and stops, the list still has open
     // items, so it is woken
-    await lineCalls(h, 'talk', 'tell_worker', { text: 'Dig from the west' })
+    await lineCalls(h, 'talk', 'tell_work_line', { text: 'Dig from the west' })
     await waitFor('woken by the list after the answer', () => nudges(h).length >= 1)
     assert.equal(nudges(h).length, 1)
     await h.agent.whenIdle()
