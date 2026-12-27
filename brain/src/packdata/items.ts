@@ -39,6 +39,7 @@ export class ItemTable {
    */
   private haystacks: string[] | undefined
   private ores: Map<string, PackItemInfo[]> | undefined
+  private metas: Map<string, number[]> | undefined
   private english: Map<string, PackItemInfo | null> | undefined
   private englishAnyId: Map<string, PackItemInfo | null> | undefined
   private searchKeys: ((query: string, limit: number) => string[] | undefined) | undefined
@@ -69,6 +70,16 @@ export class ItemTable {
   /** Without meta (any variant works), takes the one with meta 0 for the name. */
   get(id: string, meta?: number): PackItemInfo | undefined {
     return this.byKey.get(`${id}/${meta === undefined || meta === ANY_META ? 0 : meta}`)
+  }
+
+  /** The metas this id has an item under, ascending; the "any meta" entry is not one of them. */
+  metasOf(id: string): readonly number[] {
+    if (!this.metas) {
+      this.metas = new Map()
+      for (const item of this.list) if (item.meta !== ANY_META) pushTo(this.metas, item.id, item.meta)
+      for (const list of this.metas.values()) list.sort((a, b) => a - b)
+    }
+    return this.metas.get(id) ?? []
   }
 
   /**

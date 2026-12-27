@@ -20,7 +20,7 @@ import type { ItemTooltip, TooltipHit, TooltipTable } from '../packdata/tooltips
 import { englishNames, gameName, otherName, ownName } from '../packdata/names.ts'
 import { t } from '../i18n/agent.ts'
 import { CHISEL_WAY, chiselData, chiselDetail, chiselMatches, chiselSummary, isChiselWay } from './chisel.ts'
-import { formatPos, itemKey, nameOf } from './format.ts'
+import { anyMetaKey, formatPos, itemKey, nameOf } from './format.ts'
 import { guideNote } from './guide.ts'
 import { answered, unlessRefused } from './refusals.ts'
 import { fail } from './types.ts'
@@ -92,18 +92,19 @@ export interface Namer {
   interchangeable(id: string, meta: number): { ore: string; others: PackItemInfo[] } | undefined
 }
 
-/** An item as the body and programs take it: without a meta when any will do. */
+/** An item as the body takes it: without a meta when any will do. */
 export function itemRef(id: string, meta: number): { id: string; meta?: number } {
   return meta === ANY_META ? { id } : { id, meta }
 }
 
-/** What fills an ingredient slot, as data. */
-export function slotRef(slot: RecipeSlot): Record<string, unknown> {
-  return slot.kind === 'item' ? { ...itemRef(slot.id, slot.meta) } : slot.kind === 'ore' ? { ore: slot.ore } : { any: slot.any.map(([id, meta]) => itemKey({ id, meta })) }
+/** How an item of a recipe is written, in text and in data: "mod:name/meta", or "mod:name/*" when any meta will do. */
+export function idText(id: string, meta: number): string {
+  return meta === ANY_META ? anyMetaKey(id) : itemKey({ id, meta })
 }
 
-function idText(id: string, meta: number): string {
-  return meta === ANY_META ? `${id} (any meta)` : itemKey({ id, meta })
+/** What fills an ingredient slot, as data. */
+export function slotRef(slot: RecipeSlot): Record<string, unknown> {
+  return slot.kind === 'item' ? { id: idText(slot.id, slot.meta) } : slot.kind === 'ore' ? { ore: slot.ore } : { any: slot.any.map(([id, meta]) => idText(id, meta)) }
 }
 
 /** The fluids that fit one fluid slot, each with its own amount: usually one, several when the recipe takes any of them. */
@@ -1015,7 +1016,7 @@ export function findItemLocal(items: ItemTable, recipes: RecipeBook | undefined,
   if (unitNote) tail.push(unitNote)
   if (!few) {
     const inGuide = guide ? hits.filter((h) => guide.about(h.id, h.meta).length > 0).length : 0
-    if (inGuide > 0) tail.push(`${inGuide} of these have a page in the in-game guide: read_guide {id, meta} lists the pages about one.`)
+    if (inGuide > 0) tail.push(`${inGuide} of these have a page in the in-game guide: read_guide {query: "id/meta"} lists the pages about one.`)
     if (tooltips && hits.some((h) => tooltips.get(h.id, h.meta) !== undefined)) tail.push(`Tooltips are given when ${FEW_ITEMS} or fewer items are listed: find_item {query: "<id/meta>"} is that one item.`)
   }
   // data: the items on this page, each with its complete tooltip (all three screens, uncut)
@@ -1071,9 +1072,9 @@ export const RECIPE_ORDERS = ['time', 'power', 'yield'] as const
 type RecipeOrder = (typeof RECIPE_ORDERS)[number]
 
 /** What is being asked about: an item, or a fluid. */
-type Asked = { kind: 'item'; id: string; meta: number; info?: PackItemInfo; label: string; note: string } | { kind: 'fluid'; fluid: FluidInfo; label: string; note: string }
+export type Asked = { kind: 'item'; id: string; meta: number; info?: PackItemInfo; label: string; note: string } | { kind: 'fluid'; fluid: FluidInfo; label: string; note: string }
 /** What a query names: a thing, or one recipe by its number. */
-type Named = Asked | { kind: 'recipe'; recipe: Recipe }
+export type Named = Asked | { kind: 'recipe'; recipe: Recipe }
 
 /** The programmed circuit number this recipe sets (undefined when there is none). */
 function circuitNumber(r: Recipe): number | undefined {
@@ -1100,7 +1101,7 @@ const CHOICES_SHOWN = 12
  * listed to choose from.
  * When an id is NEI's "fluid display" item, the fluid is what is really being asked about.
  */
-function resolveAsked(packdata: PackData, recipes: RecipeBook, query: string, nm: Namer): Named | ToolResult {
+export function resolveAsked(packdata: PackData, recipes: RecipeBook, query: string, nm: Namer): Named | ToolResult {
   const text = query.trim()
   if (text.length === 0) return fail('Give "query": an item id (id/meta), a name, a fluid, or a recipe # number.')
   const number = /^#?(\d+)$/.exec(text)
@@ -1558,7 +1559,7 @@ export function recipeData(r: Recipe, nm: Namer): Record<string, unknown> {
     ...(r.handler.key === VENDING_HANDLER ? { inputSemantics: 'NEI requirements, including retained items; see tradeRules inputs/nonConsumedItems for consumption' } : {}),
     in: mergedSlots(r.in).map(slot),
     out: r.out.map((o) => ({
-      ...(o.alt ? { any: o.alt.map(([id, meta]) => itemKey({ id, meta })) } : itemRef(o.id, o.meta)),
+      ...(o.alt ? { any: o.alt.map(([id, meta]) => idText(id, meta)) } : { id: idText(o.id, o.meta) }),
       name: productName(o, nm),
       count: o.n,
       ...(o.chance !== undefined ? { chance: o.chance } : {}),

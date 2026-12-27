@@ -50,14 +50,15 @@ export interface ProgramPaletteEntry {
 /** Local packdata. Each list is read whole on first use; available() says which are on this brain. */
 export interface ProgramData {
   available(): string[]
-  items(): { id: string; meta: number; name: string; en?: string; ores?: string[] }[]
-  item(id: string, meta?: number): { id: string; meta: number; name: string; en?: string; ores?: string[] } | null
+  /** Items here are written as in tool results: id is "mod:name/meta", and an id alone is meta 0 of an id with no other. */
+  items(): { id: string; name: string; en?: string; ores?: string[] }[]
+  item(id: string): { id: string; name: string; en?: string; ores?: string[] } | null
   quests(): unknown[]
   questLines(): unknown[]
-  structures(): { id: string; meta: number; name: string; tiers: number[] }[]
-  structure(idOrName: string, meta?: number): unknown
-  chiselGroups(): { group: string; ore?: string; variants: { id: string; meta: number; name: string }[] }[]
-  chiselGroupsOf(id: string, meta?: number): { group: string; ore?: string; variants: { id: string; meta: number; name: string }[]; member: boolean }[]
+  structures(): { id: string; name: string; tiers: number[] }[]
+  structure(idOrName: string): unknown
+  chiselGroups(): { group: string; ore?: string; variants: { id: string; name?: string }[] }[]
+  chiselGroupsOf(id: string): { group: string; ore?: string; variants: { id: string; name?: string }[]; member: boolean }[]
 }
 
 /**

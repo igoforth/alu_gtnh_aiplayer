@@ -4,10 +4,15 @@
 // Structures are written the same way as the body's world.blocks: palette + runs, with index = (y*sz + z)*sx + x. In
 // the data the controller always faces south.
 
+/**
+ * A block of a structure, as the item it is placed from. name and en are the item table's (name in the pack's
+ * language, en the English one where it differs); a part the table does not name has neither.
+ */
 export interface StructurePart {
   id: string
   meta: number
   name?: string
+  en?: string
 }
 
 /** A machine's structure at certain tiers (tiers with the same structure share one row). */

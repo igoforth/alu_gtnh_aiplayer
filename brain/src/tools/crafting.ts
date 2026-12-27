@@ -9,7 +9,7 @@
 
 import type { StockQuery, StockResult } from '../bridge/protocol.ts'
 import { N_ } from '../i18n/agent.ts'
-import { formatItemSearch, formatMachines, formatRecipes, formatStock, itemKey, mergeStockPlaces, nameOf, tankText } from './format.ts'
+import { anyMetaKey, formatItemSearch, formatMachines, formatRecipes, formatStock, itemKey, mergeStockPlaces, nameOf, tankText } from './format.ts'
 import type { OtherMachineLine } from './format.ts'
 import { ANY_META } from '../packdata/index.ts'
 import type { RecipeFluid } from '../packdata/index.ts'
@@ -18,6 +18,7 @@ import type { Carried, Namer, RecipeQuery } from './recipe-book.ts'
 import { guideNote, itemOfBlock } from './guide.ts'
 import { thingKeyOfFluid, thingKeyOfSlot } from './material-tree.ts'
 import { methodNoteForMachine, methodNoteForThing } from './methods.ts'
+import { itemFilters, itemKind, stockAsked } from './query.ts'
 import { answered, refusal, unlessRefused } from './refusals.ts'
 import { arr, bool, int, must, obj, pos, str } from './schema.ts'
 import { NO_DIG_ON_THE_WAY, queue, startTask } from './tasks.ts'
@@ -140,24 +141,31 @@ export const findRecipes: Tool = {
   },
 }
 
+/**
+ * A stock result for programs: a thing asked under any meta says so in its id ("mod:name/*"), as the text does;
+ * left without a meta it would be written as meta 0.
+ */
+const stockData = (res: StockResult): StockResult =>
+  res.items ? { ...res, items: res.items.map((it) => (typeof it.id === 'string' && it.meta === undefined ? { ...it, id: anyMetaKey(it.id) } : it)) } : res
+
 export const findInContainers: Tool = {
   name: 'find_in_containers',
-  description: `Where things are kept around you or around "at": for each item or ore-dictionary name, the total and the containers holding the most, with the exact items found there. Looks into every chest, drawer and other inventory within the radius, and into the covers on machines that hold items (loaded chunks only).`,
+  description: `Where things are kept around you or around "at": for each thing asked, the total and the containers holding the most, with the exact items found there. Looks into every chest, drawer and other inventory within the radius, and into the covers on machines that hold items (loaded chunks only).`,
   inputSchema: obj({
     items: must(arr(
-      'What to look for, each {id, meta?} (no meta: every meta of that id) or {ore}: an ore-dictionary name such as "screwSteel", for an ingredient written "any <ore name>".',
-      obj({ id: str(), meta: int(undefined, { min: 0 }), ore: str() }),
+      'What to look for, each a query: an item id ("mod:name/meta"; "mod:name/*": every meta of it), an ore-dictionary name ("screwSteel", for an ingredient written "any <ore name>"), or an item\'s name.',
+      str(undefined, { maxLength: 160 }),
       { min: 1, max: STOCK_MAX_ITEMS },
     )),
     radius: int(`Search radius in blocks, up to ${BASE_RADIUS}. Without it: 32 around "at"; without both, the whole base (${BASE_RADIUS} each way).`, { min: 1, max: BASE_RADIUS }),
     at: AT,
   }),
-  async run(ctx, i: { items: { id?: string; meta?: number; ore?: string }[]; radius?: number; at?: At }) {
+  async run(ctx, i: { items: string[]; radius?: number; at?: At }) {
     const wanted: StockQuery[] = []
-    for (const [n, it] of i.items.entries()) {
-      if ((it.id === undefined) === (it.ore === undefined)) return fail(`items[${n}] needs exactly one of "id" (an item) or "ore" (an ore-dictionary name)`)
-      if (it.ore !== undefined) wanted.push({ ore: it.ore })
-      else wanted.push(it.meta === undefined ? { id: it.id! } : { id: it.id!, meta: it.meta })
+    for (const [n, query] of i.items.entries()) {
+      const asked = stockAsked(ctx.packdata, query, `items[${n}]`)
+      if ('content' in asked) return asked
+      wanted.push(asked)
     }
     // No distance given: with at, look at the 32 blocks around it; without at either, look at the whole base
     // (BASE_RADIUS blocks around itself)
@@ -185,12 +193,12 @@ export const findInContainers: Tool = {
           return { ...q, total: Math.max(total, listed.reduce((sum, p) => sum + p.count, 0)), places: listed, ...(more > 0 ? { morePlaces: more } : {}) }
         }),
       }
-      return { content: formatStock(fewPlaces(merged), radius, { of: where.of, hint: '', looked: `looked ${piecesText(cut, Date.now() - started)}` }), data: merged }
+      return { content: formatStock(fewPlaces(merged), radius, { of: where.of, hint: '', looked: `looked ${piecesText(cut, Date.now() - started)}` }), data: stockData(merged) }
     }
     const from = await lookFrom(ctx, i.at)
     const res = await ctx.bridge.worldStock(from.center, { items: wanted, radius })
-    // data: the unchanged result for programs (total and places of each thing)
-    return { content: formatStock(fewPlaces(res), radius, from), data: res }
+    // data: the result for programs (total and places of each thing)
+    return { content: formatStock(fewPlaces(res), radius, from), data: stockData(res) }
   },
 }
 
@@ -221,16 +229,17 @@ export const craftItem: Tool = {
     recipe: int('Recipe # from find_recipes.', { min: 0 }),
     count: int('How many of the product (default: one round of the recipe).', { min: 1, max: CRAFT_MAX_COUNT }),
     table: pos('A particular crafting table to use instead of the nearest.'),
-    id: str('Only on a brain without a recipe book: id of the item to make.'),
-    meta: int('With "id": its meta.', { min: 0 }),
+    id: str('Only on a brain without a recipe book: the item to make, "mod:name/meta".'),
     queue,
   }),
-  async run(ctx, i: { recipe?: number; count?: number; table?: unknown; id?: string; meta?: number; queue?: boolean }) {
+  async run(ctx, i: { recipe?: number; count?: number; table?: unknown; id?: string; queue?: boolean }) {
     const book = ctx.packdata?.recipes
     if (!book) {
       // No local recipe book: craft by the recipes the server itself knows
-      if (i.id === undefined) return fail('There is no recipe book on this brain: give "id" (and "meta") of the item, with "recipe" as numbered by find_recipes.')
-      return startTask(ctx, { type: 'craft', id: i.id, meta: i.meta, count: i.count, recipe: i.recipe, table: i.table, ...NO_DIG_ON_THE_WAY }, i.queue)
+      if (i.id === undefined) return fail('There is no recipe book on this brain: give "id" of the item ("mod:name/meta"), with "recipe" as numbered by find_recipes.')
+      const item = itemKind(ctx.packdata?.items, i.id, 'id')
+      if ('error' in item) return fail(item.error)
+      return startTask(ctx, { type: 'craft', ...item, count: i.count, recipe: i.recipe, table: i.table, ...NO_DIG_ON_THE_WAY }, i.queue)
     }
     if (i.recipe === undefined) return fail('Give "recipe": the # number of a hand-crafting recipe from find_recipes.')
     const recipe = book.get(i.recipe)
@@ -259,13 +268,13 @@ export const findMachines: Tool = {
   name: 'find_machines',
   description: `The machines around you or around "at", nearest first. GregTech machines and multiblock controllers: what recipes each runs, its tier, power, whether it is busy; for a multiblock also whether it is formed, its buses and hatches. Then other mods' machines and furnaces, whose state cannot be read.`,
   inputSchema: obj({
-    name: str(N_('Only machines whose name or recipe type contains this, English or Chinese, e.g. "Lathe".'), { maxLength: 60 }),
+    query: str(N_('Only machines whose name or recipe type contains this, English or Chinese, e.g. "Lathe".'), { maxLength: 60 }),
     radius: int('Search radius in blocks (default 32).', { min: 1, max: MACHINES_MAX_RADIUS }),
     limit: int('How many to return (default 30).', { min: 1, max: MACHINES_MAX_LIMIT }),
     at: AT,
   }),
-  async run(ctx, i: { name?: string; radius?: number; limit?: number; at?: At }) {
-    const name = i.name?.trim() || undefined
+  async run(ctx, i: { query?: string; radius?: number; limit?: number; at?: At }) {
+    const name = i.query?.trim() || undefined
     const radius = i.radius ?? 32
     const from = await lookFrom(ctx, i.at)
     const book = ctx.packdata?.recipes
@@ -364,19 +373,21 @@ async function tankNote(ctx: ToolContext, machine: unknown, fluids: readonly Rec
 
 /**
  * A group of "what and how many". How to write an entry is explained by that parameter's description ("each {id,
- * meta?, count}") and not repeated in every field.
+ * count}") and not repeated in every field.
  */
-const stackList = (description: string, max: number, min = 1) => arr(description, obj({ id: must(str()), meta: int(undefined, { min: 0 }), count: must(int(undefined, { min: 1 })) }), { min, max })
+const stackList = (description: string, max: number, min = 1) => arr(description, obj({ id: must(str()), count: must(int(undefined, { min: 1 })) }), { min, max })
+
+type Stack = { id: string; count: number }
 
 interface ProcessInput {
   machine: unknown
   recipe?: number
   rounds?: number
-  inputs?: unknown[]
+  inputs?: Stack[]
   moldInside?: boolean
   circuit?: number
-  fluids?: unknown[]
-  expect?: unknown[]
+  fluids?: Stack[]
+  expect?: Stack[]
   bus?: unknown
   wait?: number
   leave?: boolean
@@ -391,20 +402,29 @@ export const processItems: Tool = {
     machine: must(pos('Position of the machine (a multiblock: its controller).')),
     recipe: int('Recipe # from find_recipes: the inputs, the circuit and the products to expect are taken from it.', { min: 0 }),
     rounds: int('Times to run the recipe (default 1).', { min: 1, max: PROCESS_MAX_ROUNDS }),
-    inputs: stackList('Instead of recipe: {id, meta?, count}; mold count 1. Empty: observe existing processing, collect only expect counts; no circuit/mold changes.', PROCESS_MAX_INPUTS, 0),
+    inputs: stackList('Instead of recipe: {id, count}, id "mod:name/meta"; mold count 1. Empty: observe existing processing, collect only expect counts; no circuit/mold changes.', PROCESS_MAX_INPUTS, 0),
     moldInside: bool('true: the mold or shape the recipe needs already sits in the machine; none is put in.'),
     circuit: int('Programmed circuit number to set (0 clears it). Default: the recipe\'s, 0 when it has none.', { min: 0, max: 24 }),
-    fluids: stackList('Multiblock only: full fluid cells you carry, each {id, meta?, count}, to pour into its input hatch.', 6),
-    expect: stackList('Products {id, meta?, count}; default recipe outputs. With no added inputs, collect at most these counts, not proof of making them.', 9),
+    fluids: stackList('Multiblock only: full fluid cells you carry, each {id, count}, to pour into its input hatch.', 6),
+    expect: stackList('Products {id, count}; default recipe outputs. With no added inputs, collect at most these counts, not proof of making them.', 9),
     bus: pos('Multiblock only: the input bus to use. Default: the emptiest.'),
     wait: int('Seconds to wait for it to finish, at most (default 180).', { min: PROCESS_WAIT_MIN_SEC, max: PROCESS_WAIT_MAX_SEC }),
     leave: bool('true: end the task once the machine has started; the circuit then stays as set.'),
     queue,
   }),
   async run(ctx, i: ProcessInput) {
-    let inputs = i.inputs
+    // What the caller wrote is exact ids; what the recipe gives below is the body's own {id, meta}
+    const written: Record<'inputs' | 'fluids' | 'expect', unknown[] | undefined> = { inputs: undefined, fluids: undefined, expect: undefined }
+    for (const key of ['inputs', 'fluids', 'expect'] as const) {
+      const list = i[key]
+      if (list === undefined) continue
+      const stacks = itemFilters(ctx.packdata?.items, list, key)
+      if ('content' in stacks) return stacks
+      written[key] = stacks
+    }
+    let inputs = written.inputs
     let circuit = i.circuit
-    let expect = i.expect
+    let expect = written.expect
     let fluidNote = ''
     // How many rounds of which recipe this batch is, and how long a round takes by the recipe book: the body doesn't
     // know this field and returns it as it is (TaskInfo.params); when leaving after loading, it is used to work out
@@ -437,7 +457,7 @@ export const processItems: Tool = {
     if (inputs === undefined) return fail('Give "recipe" (the # number from find_recipes) or "inputs".')
     if (inputs.length > PROCESS_MAX_INPUTS) return fail(`That is ${inputs.length} different inputs; a machine takes at most ${PROCESS_MAX_INPUTS}.`)
     const leave = i.leave === true
-    const started = await startTask(ctx, { type: 'process', machine: i.machine, inputs, circuit, fluids: i.fluids, expect, bus: i.bus, wait: i.wait, ...NO_DIG_ON_THE_WAY, ...(leave ? { leave: true, ...(batch ? { recipe: batch } : {}) } : {}) }, i.queue)
+    const started = await startTask(ctx, { type: 'process', machine: i.machine, inputs, circuit, fluids: written.fluids, expect, bus: i.bus, wait: i.wait, ...NO_DIG_ON_THE_WAY, ...(leave ? { leave: true, ...(batch ? { recipe: batch } : {}) } : {}) }, i.queue)
     return typeof started === 'string' ? `${started}${fluidNote}` : started
   },
 }

@@ -43,7 +43,7 @@ import { productionPlan, productionPlanOldName } from './production.ts'
 import { deleteDraft, listDesigns, listDrafts, listImages, publishDraft, viewDraft } from './design.ts'
 import { routineStatus, runProgramTool, startRoutine, stopRoutine } from './programs.ts'
 import { reportProblem } from './feedback.ts'
-import { clip, dataWithLocalNames } from './format.ts'
+import { clip, dataForPrograms } from './format.ts'
 import { ask, helperStatus, startHelper } from './helpers.ts'
 import { computerEdit, computerScreen, computerShell } from './computers.ts'
 import { holdKeys, pressKey } from './keys.ts'
@@ -729,7 +729,7 @@ export async function runTool(
     const out: ToolResult = result.isError ? { content, isError: true } : { content }
     if (result.images && result.images.length > 0) out.images = result.images
     // Native interchange formats keep their original values; ordinary observations use local display names.
-    if (result.data !== undefined) out.data = tool.rawData ? result.data : dataWithLocalNames(result.data)
+    if (result.data !== undefined) out.data = tool.rawData ? result.data : dataForPrograms(result.data)
     return out
   } catch (e) {
     if (e instanceof ToolFailure) return { content: e.message, isError: true }

@@ -438,7 +438,7 @@ export function methodsList(methods: MethodAccess | undefined, env: MethodsEnv):
 /**
  * PUT /api/methods: records an entry or changes one (one with the same key is replaced). The body is the same as the
  * arguments of the set_base_method tool:
- * part + way (+ from, material), id / fluid + recipe, order, machine + does (+ feed, collect, keep), location + at +
+ * part + way (+ from, material), query + recipe, order, machine + does (+ feed, collect, keep), location + at +
  * dim + what (+ to), setup + text, and why on top of that. A location written here needs its dim.
  * What is written on the panel counts as set by the owner (by is owner when absent). The checks are the same as the
  * tool's: whether the name of the method is known, and whether the recipe can make the thing.

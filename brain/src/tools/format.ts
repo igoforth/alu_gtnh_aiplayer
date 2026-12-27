@@ -76,10 +76,17 @@ export function formatPos(p: { x: number; y: number; z: number } | undefined): s
   return `(${Math.floor(p.x)},${Math.floor(p.y)},${Math.floor(p.z)})`
 }
 
-/** How an item is written: id, or id/meta when meta isn't 0. */
-export function itemKey(item: { id: string; meta?: number }): string {
-  return item.meta ? `${item.id}/${item.meta}` : item.id
+/**
+ * How an item is written, in text and in data alike: "mod:name/meta". The meta is left off only for meta 0 of an id
+ * the item table has under no other meta, which is the form the tools that act take back (query.ts).
+ */
+export function itemKey(item: { id: string; meta?: number | undefined }): string {
+  if (item.meta) return `${item.id}/${item.meta}`
+  return (localNames?.metasOf?.(item.id) ?? []).every((m) => m === 0) ? item.id : `${item.id}/0`
 }
+
+/** An item that any meta of its id will do for: "mod:name/*". */
+export const anyMetaKey = (id: string): string => `${id}/*`
 
 export interface MergedItem {
   fluidContainer?: Tank
@@ -155,6 +162,8 @@ export interface LocalNames {
    * whole table whose English name is exactly that.
    */
   byEnglishNameAlone?(english: string): { name: string; en?: string } | undefined
+  /** The metas an id has an item under. */
+  metasOf?(id: string): readonly number[]
 }
 
 /**
@@ -326,6 +335,36 @@ export function dataWithLocalNames(value: unknown, depth = 0, key = ''): unknown
   }
   return out
 }
+
+/** Keys under which a result's data holds blocks of the world by their palette: their meta is a block's, not an item's. */
+const BLOCK_LISTS = new Set(['palette', 'changes', 'legend', 'saved', 'says'])
+const WRITTEN_META = /\/(\d+|\*)$/
+
+/**
+ * The items in a tool result's data, written the one way (itemKey): "id" becomes "mod:name/meta" and the separate
+ * "meta" goes, so that a program can hand an item from any result to a tool that takes one. An item listed without a
+ * meta is meta 0, as the body means it; an item with nothing else said about it is the string alone.
+ * A block of the world (it has coordinates and no count, or sits in a palette) keeps its id and meta apart: that
+ * meta is the block's facing or state.
+ */
+export function withWrittenIds(value: unknown, depth = 0, key = ''): unknown {
+  if (depth > 10 || value === null || typeof value !== 'object' || BLOCK_LISTS.has(key)) return value
+  if (Array.isArray(value)) return typeof value[0] === 'number' ? value : value.map((v) => withWrittenIds(v, depth + 1, key))
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(value)) out[k] = withWrittenIds(v, depth + 1, k)
+  const thing = value as { id?: unknown; meta?: unknown; x?: unknown; count?: unknown }
+  if (typeof thing.id !== 'string' || !thing.id.includes(':')) return out
+  if (typeof thing.x === 'number' && typeof thing.count !== 'number') return out
+  if (typeof thing.meta === 'number') {
+    out.id = itemKey({ id: thing.id, meta: thing.meta })
+    delete out.meta
+  } else if (thing.meta === undefined && !WRITTEN_META.test(thing.id)) out.id = itemKey({ id: thing.id })
+  // An item that is the whole value is the string itself
+  return Object.keys(out).length === 1 ? out.id : out
+}
+
+/** A tool result's data as programs get it: the game's display names, and items written the one way. */
+export const dataForPrograms = (value: unknown): unknown => withWrittenIds(dataWithLocalNames(value))
 
 /** A remaining fraction as a percentage; one that is not zero is never rounded down to 0%. */
 export function percentLeft(fraction: number): string {
@@ -1026,6 +1065,24 @@ function kindText(n: unknown, b: { id?: unknown; meta?: unknown; name?: unknown 
   return formatItem(m)
 }
 
+/**
+ * For one result: a kind as "3× id "name"" the first time it is written and "3× "name"" after that. A kind without a
+ * name, and two kinds of one name, keep their ids every time.
+ */
+function kindsOnce(): (n: unknown, b: { id?: unknown; meta?: unknown; name?: unknown }) => string {
+  const keyOfName = new Map<string, string>()
+  const shared = new Set<string>()
+  return (n, b) => {
+    const item = { id: String(b.id), meta: count(b.meta), ...(typeof b.name === 'string' ? { name: b.name } : {}) }
+    const name = nameOf(item)
+    const key = itemKey(item)
+    const first = name === undefined ? undefined : keyOfName.get(name)
+    if (name !== undefined && first === undefined) keyOfName.set(name, key)
+    else if (name !== undefined && first !== key) shared.add(name)
+    return name !== undefined && first === key && !shared.has(name) ? `${count(n)}× "${name}"` : kindText(n, b)
+  }
+}
+
 /** Lists at most limit entries of a table, and says how many more kinds there are and how many blocks in total. */
 function capKinds<T extends object>(items: readonly T[], limit: number, line: (item: T) => string, amount: string = 'count'): string[] {
   const rest = items.slice(limit)
@@ -1423,7 +1480,7 @@ export function blueprintErrorLines(detail: Record<string, unknown>): string[] {
  * 0.
  */
 function idText(x: { id?: unknown; meta?: unknown }): string {
-  return typeof x.meta === 'number' ? itemKey({ id: String(x.id), meta: x.meta }) : `${String(x.id)} (any meta)`
+  return typeof x.meta === 'number' ? itemKey({ id: String(x.id), meta: x.meta }) : anyMetaKey(String(x.id))
 }
 
 /**
@@ -1549,6 +1606,8 @@ export function formatStock(res: StockResult, radius: number, from: { of: string
   const looked = from.looked ? ` (${from.looked})` : ''
   const containers = count(res.containersLookedInto)
   const items = res.items ?? []
+  // The same kind sits in several places: its id is written at the first
+  const kind = kindsOnce()
   if (containers === 0) {
     return `There is no container within ${radius} blocks of ${from.of}${looked} (only loaded chunks are searched). ${from.of === 'you' ? 'Look around where the storage is instead: give "at" (the position of a chest or drawer controller there, or where your owner stands), or go there.' : 'Check the position with your owner.'}`
   }
@@ -1560,7 +1619,7 @@ export function formatStock(res: StockResult, radius: number, from: { of: string
       // below says exactly which kinds they are)
       const what = typeof it.ore === 'string' ? `any ${it.ore} (ore name)` : `${idText(it)}${typeof it.meta === 'number' ? quoted(it) : ''}`
       if (count(it.total) === 0) return `- ${what}: none in storage here`
-      return parts(`- ${what}: ${it.total} in total`, (it.places ?? []).map(stockPlaceLine), count(it.morePlaces) > 0 && `  - … and ${it.morePlaces} more place(s) holding less`)
+      return parts(`- ${what}: ${it.total} in total`, (it.places ?? []).map((p) => stockPlaceLine(p, kind)), count(it.morePlaces) > 0 && `  - … and ${it.morePlaces} more place(s) holding less`)
     }),
     items.some((it) => count(it.total) !== 0 && (it.places ?? []).some((p) => p.kind === 'cover')) &&
       `A place "in the cover … on its … face" is behind the cover's own screen: withdraw_items / deposit_items take the container written after it.`,
@@ -1568,8 +1627,8 @@ export function formatStock(res: StockResult, radius: number, from: { of: string
 }
 
 /** One place that holds the thing, how much is there, and how to get at it. */
-function stockPlaceLine(p: StockPlace): string {
-  const exact = kindsText(p.items)
+function stockPlaceLine(p: StockPlace, written: (n: unknown, b: Record<string, unknown>) => string): string {
+  const exact = kindList(p.items).map((k) => written(k.count, k)).join(', ')
   const amount = `${p.count}${exact ? ` (${exact})` : ''}`
   if (p.kind === 'cover') {
     // In a cover: not in the block's own slots; it can only be reached by clicking that side while sneaking to
@@ -2019,7 +2078,7 @@ export function formatMachines(
   if (machines.length === 0) {
     const none =
       `No GregTech machine${filter} within ${asked.radius} blocks of ${of} (only loaded chunks are searched). ` +
-      (asked.name ? 'Look again without "name" to see every machine here. ' : '')
+      (asked.name ? 'Look again without "query" to see every machine here. ' : '')
     if (others.length > 0) return `${none.trim()}\n${others.join('\n')}`
     return `${none}Any block with a screen can still be used as a machine: give its position to process_items, or open it with open_screen.${asked.hint ?? ''}`
   }
@@ -2043,7 +2102,7 @@ export function formatMachines(
       way !== undefined && input?.fluid !== undefined && `    the recipe it is on, with all it takes and gives: find_recipes {query: "${input.fluid}", uses: true, way: "${way}"${circuit !== undefined ? `, circuit: ${circuit}` : ''}}`,
     )
   })
-  const more = total > machines.length ? ` (${total} in range, the nearest ${machines.length} shown: give "name" or a smaller radius to see the others)` : ''
+  const more = total > machines.length ? ` (${total} in range, the nearest ${machines.length} shown: give "query" or a smaller radius to see the others)` : ''
   return joined(
     '\n',
     `${machines.length} GregTech machine(s)${filter} within ${asked.radius} blocks of ${of}${more}, nearest first. ` +

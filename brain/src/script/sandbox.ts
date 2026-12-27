@@ -20,6 +20,7 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { BlockColor } from '../packdata/index.ts'
+import { withWrittenIds } from '../tools/format.ts'
 import { errorText } from '../util.ts'
 
 export interface SandboxLimits {
@@ -74,9 +75,23 @@ export interface SandboxInput {
   /** The images the program can read, and the directory they are in (one <name>.rgba per image). */
   images: readonly { name: string; width: number; height: number }[]
   imagesDir: string
-  /** The local packdata the program can query: name → what gives it as text when the program asks. */
+  /**
+   * The local packdata the program can query: name → what gives it when the program asks, as lines of JSON with items
+   * as packdata holds them ({ id, meta }). programData writes them the one way before they reach the program.
+   */
   data: Readonly<Record<string, () => string | undefined>>
   program: ProgramLimits
+}
+
+/**
+ * Packdata as a program gets it: each line of JSON with its items written as in every tool result (withWrittenIds:
+ * id "mod:name/meta", no separate meta; a palette's blocks keep theirs). The prelude only reads that form.
+ */
+export function programData(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => (line.trim().length === 0 ? line : JSON.stringify(withWrittenIds(JSON.parse(line)))))
+    .join('\n')
 }
 
 export interface ProgramError {
@@ -327,7 +342,7 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
         let reply: Answer
         try {
           const text = reader?.()
-          reply = text === undefined ? { ok: false, error: missing } : { ok: true, text }
+          reply = text === undefined ? { ok: false, error: missing } : { ok: true, text: programData(text) }
         } catch {
           reply = { ok: false, error: 'the sandbox could not do that' }
         }

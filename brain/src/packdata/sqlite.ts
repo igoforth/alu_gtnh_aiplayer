@@ -304,7 +304,7 @@ function loadSqliteBlocks(db: DatabaseSync, names: NamesMap): BlockColor[] | und
   }))
 }
 
-function loadSqliteStructures(db: DatabaseSync, names: NamesMap): { book: StructureBook; rows: number } | undefined {
+function loadSqliteStructures(db: DatabaseSync, names: NamesMap, items: ItemTable | undefined): { book: StructureBook; rows: number } | undefined {
   const rows = rowsOf<ItemRow & Record<'tiers' | 'size' | 'origin' | 'palette' | 'runs', string> & { max_tier: number }>(
     db,
     ['structures'],
@@ -336,7 +336,9 @@ function loadSqliteStructures(db: DatabaseSync, names: NamesMap): { book: Struct
     const palette = rawPalette.map((p): StructurePart => {
       const ref = isRecord(p) ? [p.item, p.block].find((x) => typeof x === 'string' && x.length > 0) : undefined
       const { id, meta } = splitItemKey(typeof ref === 'string' ? ref : 'minecraft:air@0')
-      return { id, meta }
+      // A part is named as its item is; one the item table has no name for stays without
+      const item = items?.get(id, meta)
+      return { id, meta, ...(item && !item.unnamed ? { name: item.name, ...(item.en ? { en: item.en } : {}) } : {}) }
     })
     const runs = Int32Array.from(rawRuns.map((n) => (typeof n === 'number' ? n : 0)))
     const cells = new Map<number, number>()
@@ -1298,7 +1300,7 @@ export function loadPackDataSqlite(dir: string, log: (message: string) => void =
     return data.fluids && `Fluids: ${counted(data.fluids.size, 'fluid')}.`
   })
   part('structures', () => {
-    const loaded = loadSqliteStructures(dataDb, names)
+    const loaded = loadSqliteStructures(dataDb, names, data.items)
     data.structures = loaded?.book
     return loaded && `Multiblock structures: ${counted(loaded.book.machines.length, 'machine')}, ${counted(loaded.rows, 'tier structure')}.`
   })

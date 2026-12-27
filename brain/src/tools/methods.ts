@@ -12,7 +12,7 @@
 //     (methodNoteForThing), looking at a machine (methodNoteForMachine).
 // The tools only state what the entry says and don't judge whether the entry is a good one.
 
-import type { FluidTable, Recipe, RecipeBook, RecipeHandler, RecipeSlot } from '../packdata/index.ts'
+import type { FluidTable, PackData, Recipe, RecipeBook, RecipeHandler, RecipeSlot } from '../packdata/index.ts'
 import type { ItemTable } from '../packdata/items.ts'
 import { ANY_META } from '../packdata/index.ts'
 import { isCertain, isProduct } from '../packdata/recipes.ts'
@@ -20,9 +20,10 @@ import { gameName } from '../packdata/names.ts'
 import { METHOD_NAME_MAX_CHARS, METHOD_TEXT_MAX_CHARS, METHOD_WHY_MAX_CHARS, ORDER_KEY, SETUP_TEXT_MAX_CHARS, distanceTo, locationKey, machineKey, partKey, readyKey, sameKey, setupKey, thingKey } from '../store/methods.ts'
 import type { MachineMethod, Method, MethodBy, MethodPos, OrderMethod, PartMethod, ReadyMethod, RecipeMark, ThingMethod } from '../store/methods.ts'
 import { serves, thingKeyOfFluid, thingKeyOfSlot } from './material-tree.ts'
-import { circuitOf, fluidOptions, fluidLabel, fluidNamed, fluidText, isTool, lookAround, mergedSlots, namer, productName, quantity, slotName } from './recipe-book.ts'
+import { circuitOf, fluidOptions, fluidLabel, fluidText, isTool, lookAround, mergedSlots, namer, productName, quantity, slotName } from './recipe-book.ts'
 import type { Namer } from './recipe-book.ts'
 import { N_, _ } from '../i18n/agent.ts'
+import { thingAsked } from './query.ts'
 import { arr, bool, int, obj, pos, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext } from './types.ts'
@@ -324,9 +325,8 @@ export interface MethodInput {
   material?: string
   way?: string
   from?: string
-  id?: string
-  meta?: number
-  fluid?: string
+  /** A particular thing: an item id (id/meta), a name, or a fluid. */
+  query?: string
   recipe?: number
   order?: string[]
   machine?: MethodPos
@@ -349,6 +349,8 @@ export interface MethodEnv {
   book?: RecipeBook | undefined
   items?: ItemTable | undefined
   fluids?: FluidTable | undefined
+  /** The local tables a "query" is recognized by. */
+  packdata?: PackData | undefined
   now: number
   /** What this machine is called (when it can be found). */
   machineName?: string
@@ -362,12 +364,12 @@ const PREFIX_RE = /^[a-z][A-Za-z0-9]{1,30}$/
 /**
  * Builds an entry from what is given and checks it along the way: whether the method's name is known, whether the
  * recipe makes that thing.
- * Which kind it is shows from what comes with it: part (a kind of part), id / fluid + recipe (a specific thing),
+ * Which kind it is shows from what comes with it: part (a kind of part), query + recipe (a specific thing),
  * order (the overall order), machine (a machine).
  */
 export function buildMethod(input: MethodInput, env: MethodEnv): { entry: Method } | { error: string } {
-  const kinds = [input.part !== undefined, input.ready !== undefined, input.use !== undefined || input.over !== undefined, input.id !== undefined || input.fluid !== undefined, input.order !== undefined, input.machine !== undefined, input.location !== undefined, input.setup !== undefined].filter(Boolean).length
-  if (kinds !== 1) return { error: 'Give exactly one of: "part" (a kind of part and the way that makes it), "ready" (what is taken ready-made), "use" with "over" (which of two ways, when they take the same ingredients), "id" or "fluid" with "recipe" (one particular thing), "order" (ways, the first to use first), "machine" (what a machine is for), "location" (a named spot of this world), "setup" (how a part of the base is arranged and run).' }
+  const kinds = [input.part !== undefined, input.ready !== undefined, input.use !== undefined || input.over !== undefined, input.query !== undefined, input.order !== undefined, input.machine !== undefined, input.location !== undefined, input.setup !== undefined].filter(Boolean).length
+  if (kinds !== 1) return { error: 'Give exactly one of: "part" (a kind of part and the way that makes it), "ready" (what is taken ready-made), "use" with "over" (which of two ways, when they take the same ingredients), "query" with "recipe" (one particular thing), "order" (ways, the first to use first), "machine" (what a machine is for), "location" (a named spot of this world), "setup" (how a part of the base is arranged and run).' }
   if (input.by !== 'owner' && input.by !== 'self') return { error: 'Say who decided it: by "owner" (your owner said so) or "self" (you decided).' }
   const common = { by: input.by, at: env.now, why: trimmedText(input.why, METHOD_WHY_MAX_CHARS) }
   const book = env.book
@@ -486,20 +488,19 @@ export function buildMethod(input: MethodInput, env: MethodEnv): { entry: Method
   }
 
   // A specific thing → a recipe
-  if (input.id !== undefined && input.fluid !== undefined) return { error: 'Give "id" (an item) or "fluid", not both.' }
   if (!book) return { error: 'There is no recipe book on this brain, so a recipe cannot be recorded.' }
   if (input.recipe === undefined) return { error: 'A particular thing needs "recipe": the # number of the recipe that makes it (from find_recipes).' }
   const recipe = book.get(input.recipe)
   if (!recipe) return { error: `There is no recipe #${input.recipe}. Take the number from find_recipes (numbers change when the recipe book is re-exported).` }
   const nm = namer(env.items, env.fluids)
-  if (input.fluid !== undefined) {
-    const fluid = fluidNamed(env.fluids, input.fluid.trim())
-    if ('error' in fluid) return fluid
+  const asked = thingAsked(env.packdata ?? { dir: '', recipes: book, ...(env.items ? { items: env.items } : {}), ...(env.fluids ? { fluids: env.fluids } : {}) }, input.query ?? '')
+  if ('content' in asked) return { error: asked.content }
+  if (asked.kind === 'fluid') {
+    const fluid = asked.fluid
     if (!recipe.fout.some((f) => f.f === fluid.fluid)) return { error: `Recipe #${recipe.ref} (${recipe.handler.name}) does not give ${fluidLabel(fluid)}: it is ${recipeText(recipe, nm)}.` }
     return { entry: { ...common, kind: 'thing', key: thingKey(thingKeyOfFluid(fluid.fluid)), thing: thingKeyOfFluid(fluid.fluid), name: gameName(fluid), recipe: recipeMark(recipe, env.items, env.fluids) } }
   }
-  const id = (input.id ?? '').trim()
-  const meta = input.meta ?? 0
+  const { id, meta } = asked
   const thing = thingKeyOfSlot({ kind: 'item', id, meta, n: 1 }, env.items)
   // Makes it: it is among the products, or one registered under the same material part's ore dictionary name is
   const makes = recipe.out.some((o) => isCertain(o) && (isProduct(o, id, meta) || thingKeyOfSlot({ kind: 'item', id: o.id, meta: o.meta, n: 1 }, env.items) === thing))
@@ -614,7 +615,7 @@ async function currentDim(ctx: ToolContext): Promise<number | undefined> {
 export const setBaseMethod: Tool = {
   name: 'set_base_method',
   description:
-    'Record, change or remove one entry of the base methods (the same key replaces). Give exactly one kind. How things are made: "part" + "way" (a kind of part is made this way); "ready" (taken ready-made, not made); "use" + "over" (when both ways make a thing from the same ingredients, tools not counted, "use" is used); "id" or "fluid" + "recipe" (this particular thing is made by that recipe); "order" (ways, in the order to use them when nothing more specific applies); "machine" + "does" (what the machine there is for). Where things are and how they are arranged: "location" + "at" + "what" (a named spot; add "to" for an area, and "dim" when it is not in the dimension you are in); "setup" + "text" (how a part of the base is arranged and run: its locations by name, what feeds what, the settings that matter). "remove": the key of an entry to delete.',
+    'Record, change or remove one entry of the base methods (the same key replaces). Give exactly one kind. How things are made: "part" + "way" (a kind of part is made this way); "ready" (taken ready-made, not made); "use" + "over" (when both ways make a thing from the same ingredients, tools not counted, "use" is used); "query" + "recipe" (this particular thing is made by that recipe); "order" (ways, in the order to use them when nothing more specific applies); "machine" + "does" (what the machine there is for). Where things are and how they are arranged: "location" + "at" + "what" (a named spot; add "to" for an area, and "dim" when it is not in the dimension you are in); "setup" + "text" (how a part of the base is arranged and run: its locations by name, what feeds what, the settings that matter). "remove": the key of an entry to delete.',
   inputSchema: obj({
     part: str('Ore-dictionary prefix of a kind of part: "plate", "stick", "screw", "wireGt01".'),
     material: str('With "part": only this material, e.g. "Steel".'),
@@ -624,9 +625,7 @@ export const setBaseMethod: Tool = {
     use: str(N_('A way, e.g. "Shaped Crafting".')),
     over: str(N_('The other way, e.g. "Assembler".')),
     noTools: bool('With "use": only when its recipe needs no tools.'),
-    id: str('Item id of a particular thing.'),
-    meta: int('Its meta (default 0).', { min: 0 }),
-    fluid: str('Or a fluid, by name.'),
+    query: str('A particular thing: an item id ("mod:name/meta"), a name, or a fluid.', { maxLength: 160 }),
     recipe: int('Its recipe #.', { min: 0 }),
     order: arr('Ways, the first to use first.', str(undefined), { min: 1, max: ORDER_MAX }),
     machine: pos('A machine.'),
@@ -663,7 +662,7 @@ export const setBaseMethod: Tool = {
       machineName = (info ? gameName(info) : undefined) ?? seen?.name
     }
     const dim = i.location !== undefined && i.dim === undefined ? await currentDim(ctx) : undefined
-    const built = buildMethod(i, { ...env, fluids: ctx.packdata?.fluids, now: ctx.now(), ...(machineName ? { machineName } : {}), ...(dim !== undefined ? { dim } : {}) })
+    const built = buildMethod(i, { ...env, fluids: ctx.packdata?.fluids, packdata: ctx.packdata, now: ctx.now(), ...(machineName ? { machineName } : {}), ...(dim !== undefined ? { dim } : {}) })
     if ('error' in built) return fail(built.error)
     const before = methods.get(built.entry.key)
     try {

@@ -25,11 +25,12 @@ import type { At } from './where.ts'
 import type { InventoryItem } from '../bridge/protocol.ts'
 import { N_, _ } from '../i18n/agent.ts'
 import { StructureBook, structureCells } from '../packdata/index.ts'
-import { ownName } from '../packdata/names.ts'
+import { gameName, ownName } from '../packdata/names.ts'
 import type { ItemTable, Structure, StructurePart, StructureRow } from '../packdata/index.ts'
 import { formatPos, itemKey, mergeStockPlaces, nameOf } from './format.ts'
 import { guideNote } from './guide.ts'
 import { cube } from './reach.ts'
+import { writtenId } from './query.ts'
 import { spread, whereItStands } from './recipe-book.ts'
 import { int, must, obj, pos, str } from './schema.ts'
 import { fail } from './types.ts'
@@ -43,8 +44,21 @@ const EXAMPLES = 5
 const MATCHES_LISTED = 12
 const NO_DATA = 'There is no multiblock structure data on this brain, so structures cannot be looked up. The machine\'s tooltip in the game (hold Shift) has its structure notes.'
 
-const partName = (p: StructurePart): string => nameOf({ id: p.id, meta: p.meta }) ?? p.name ?? itemKey(p)
-const partLabel = (p: StructurePart): string => `${partName(p)} [${itemKey(p)}]`
+/**
+ * A part's name in the bot's language: its item's, as every result names an item, else the one the structure data
+ * carries. Undefined when neither names it.
+ */
+const partNamed = (p: StructurePart): string | undefined => nameOf({ id: p.id, meta: p.meta }) ?? (p.name !== undefined ? gameName({ name: p.name, en: p.en }) : undefined)
+/** A part in a sentence: its name, and its id where it has none. */
+const partName = (p: StructurePart): string => partNamed(p) ?? itemKey(p)
+/** "Name [id]", and the id alone for a thing without a name. */
+const labelled = (name: string | undefined, item: { id: string; meta: number }): string => (name === undefined ? `[${itemKey(item)}]` : `${name} [${itemKey(item)}]`)
+const partLabel = (p: StructurePart): string => labelled(partNamed(p), p)
+/** A part in a result's data: name only when it has one, en beside it when the English differs. */
+function partData(p: StructurePart): { id: string; meta: number; name?: string; en?: string } {
+  const name = partNamed(p)
+  return { id: p.id, meta: p.meta, ...(name !== undefined ? { name, ...(p.en !== undefined && p.en !== name ? { en: p.en } : {}) } : {}) }
+}
 /** A machine by its name in the bot's language: the structure data names it in Chinese, the item table has its English name. */
 const machineName = (m: Structure, items: ItemTable | undefined): string => ownName(m.name, () => items?.get(m.id, m.meta)?.en)
 const sameItem = (a: StructurePart, b: StructurePart): boolean => a.id === b.id && a.meta === b.meta
@@ -94,11 +108,6 @@ export function tierDifference(from: StructureRow, to: StructureRow): string[] {
   return out
 }
 
-interface StructureQuery {
-  name?: string
-  id?: string
-  meta?: number
-}
 
 /**
  * Finds machines by name: the display name (in the structure data) and the English one (en of this controller in the
@@ -114,19 +123,24 @@ function searchMachines(book: StructureBook, items: ItemTable | undefined, name:
   return { hits: [...exact, ...partial], exact }
 }
 
-/** Finds which machine is meant; when there is none, or several share the name, returns a text for the model. */
-function resolve(book: StructureBook, q: StructureQuery, items?: ItemTable): Structure | ToolResult | string {
-  if (q.id !== undefined) {
-    const machine = book.get(q.id.trim(), q.meta ?? 0)
-    return machine ?? fail(`No multiblock structure is known for ${itemKey({ id: q.id.trim(), meta: q.meta ?? 0 })}. It has to be the controller of a multiblock machine: search by "name" instead, or get the id and meta with find_item.`)
+/**
+ * Finds which machine a query means: the id of its controller ("mod:name/meta"), or its name or part of it. When
+ * there is none, or several fit the name, the result is the refusal that says so.
+ */
+function resolve(book: StructureBook, query: string | undefined, items?: ItemTable): Structure | ToolResult {
+  const text = (query ?? '').trim()
+  if (text.length === 0) return fail('Give "query": the machine\'s name, or part of it, or the id of its controller (id/meta).')
+  const written = writtenId(text)
+  if (written) {
+    const meta = written.meta ?? 0
+    return book.get(written.id, meta) ?? fail(`No multiblock structure is known for ${itemKey({ id: written.id, meta })}. It has to be the controller of a multiblock machine: ask by its name instead, or get the id with find_item.`)
   }
-  if (q.name === undefined || q.name.trim().length === 0) return fail('Give "name" (the machine\'s name, or part of it) or "id" and "meta" of its controller.')
-  const { hits, exact } = searchMachines(book, items, q.name)
-  if (hits.length === 0) return fail(`No multiblock machine whose Chinese or English name contains "${q.name.trim()}" is in the structure data. Try a shorter part of the name, or find the controller with find_item and give its id and meta.`)
+  const { hits, exact } = searchMachines(book, items, text)
+  if (hits.length === 0) return fail(`No multiblock machine whose Chinese or English name contains "${text}" is in the structure data. Try a shorter part of the name, or find the controller with find_item and give its id.`)
   if (exact.length === 1) return exact[0]!
   if (hits.length === 1) return hits[0]!
   const lines = hits.slice(0, MATCHES_LISTED).map((m) => `- ${machineName(m, items)} [${itemKey(m)}], ${StructureBook.tiersOf(m).length} tier(s)`)
-  return `${hits.length} multiblock machines match "${q.name.trim()}"${exact.length > 1 ? ' (several machines share that very name)' : ''}. Ask again with the id and meta of the one you mean:\n${lines.join('\n')}${hits.length > MATCHES_LISTED ? `\n- … and ${hits.length - MATCHES_LISTED} more: narrow the name` : ''}`
+  return fail(`${hits.length} multiblock machines ${exact.length > 1 ? 'are named' : 'match'} "${text}". Ask again with one of them as "query", by the id in the brackets:\n${lines.join('\n')}${hits.length > MATCHES_LISTED ? `\n- … and ${hits.length - MATCHES_LISTED} more: narrow the name` : ''}`)
 }
 
 function rowLine(row: StructureRow): string {
@@ -135,26 +149,24 @@ function rowLine(row: StructureRow): string {
 
 export const findStructure: Tool = {
   name: 'find_structure',
-  brief: '{name | id, meta, tier?, from?}: how a multiblock is built -> tiers, rows[{size, blocks}]',
+  brief: '{query, tier?, from?}: how a multiblock is built -> tiers, rows[{size, blocks}]',
   description:
-    'How a multiblock machine is built (what players see as its hologram projection): its tiers, the size and the list of blocks of each tier, the machine\'s own structure notes, and what changes from one tier to another. Give the machine by name or by the id and meta of its controller; "tier" for one tier in full, "from" and "tier" for the difference between two. To compare with a machine that already stands in the world use check_structure.',
+    'How a multiblock machine is built (what players see as its hologram projection): its tiers, the size and the list of blocks of each tier, the machine\'s own structure notes, and what changes from one tier to another. "tier" for one tier in full, "from" and "tier" for the difference between two. To compare with a machine that already stands in the world use check_structure.',
   inputSchema: obj({
-    name: str(N_('The machine\'s name or part of it, English or Chinese, e.g. "Electric Blast Furnace".'), { maxLength: 80 }),
-    id: str('Instead of "name": the item id of its controller.'),
-    meta: int('With "id": the controller\'s meta.', { min: 0 }),
+    query: must(str(N_('The machine: its name or part of it, English or Chinese ("Electric Blast Furnace"), or the id of its controller ("mod:name/meta").'), { maxLength: 160 })),
     tier: int('One tier in full; with "from", the tier to change to.', { min: 1 }),
     from: int('With "tier": the tier it has now. Returns what changes between the two.', { min: 1 }),
   }),
-  async run(ctx: ToolContext, i: StructureQuery & { tier?: number; from?: number }): Promise<ToolResult | string> {
+  async run(ctx: ToolContext, i: { query: string; tier?: number; from?: number }): Promise<ToolResult | string> {
     const book = ctx.packdata?.structures
     if (!book) return fail(NO_DATA)
-    const machine = resolve(book, i, ctx.packdata?.items)
-    if (typeof machine === 'string' || 'content' in machine) return machine
+    const machine = resolve(book, i.query, ctx.packdata?.items)
+    if ('content' in machine) return machine
     const tiers = StructureBook.tiersOf(machine)
     const name = machineName(machine, ctx.packdata?.items)
     const head = `${name} [${itemKey(machine)}]`
     const rowOf = (tier: number): StructureRow | ToolResult => StructureBook.rowOf(machine, tier) ?? fail(`${head} has no tier ${tier}: its tiers are ${tiers.join(', ')}.`)
-    const data = { id: machine.id, meta: machine.meta, name, tiers, rows: machine.rows.map((r) => ({ tiers: r.tiers, size: r.size, blocks: r.blocks })) }
+    const data = { id: machine.id, meta: machine.meta, name, tiers, rows: machine.rows.map((r) => ({ tiers: r.tiers, size: r.size, blocks: r.blocks.map((b) => ({ ...partData(b), n: b.n })) })) }
 
     if (i.from !== undefined && i.tier === undefined) return fail('"from" goes with "tier": the tier it has now, and the tier to change to.')
     if (i.tier !== undefined) {
@@ -200,7 +212,6 @@ export const findStructure: Tool = {
       }
       if (machine.rows.length > TIERS_LISTED) lines.push(`- … ${machine.rows.length - TIERS_LISTED} more: ask for one with "tier"`)
     }
-    lines.push('Give "tier" for one tier in full, "from" and "tier" for what changes between two. check_structure compares a machine standing in the world with a tier.')
     return { content: lines.join('\n'), data, keepWhole: true }
   },
 }
@@ -358,37 +369,34 @@ async function onHand(ctx: ToolContext, parts: readonly StructurePart[]): Promis
 }
 
 /**
- * Which machine check_structure is about: the one with the given id; without an id, ask the body which multiblock
+ * Which machine check_structure is about: the one a query names; without one, ask the body which multiblock
  * controller is at at.
  */
-export async function structureAt(ctx: ToolContext, book: StructureBook, at: At, given: { id?: string; meta?: number }): Promise<Structure | ToolResult> {
-  if (given.id !== undefined) {
-    return book.get(given.id.trim(), given.meta ?? 0) ?? fail(`No multiblock structure is known for ${itemKey({ id: given.id.trim(), meta: given.meta ?? 0 })}. Find the machine with find_structure first.`)
-  }
+export async function structureAt(ctx: ToolContext, book: StructureBook, at: At, query?: string): Promise<Structure | ToolResult> {
+  if (query !== undefined) return resolve(book, query, ctx.packdata?.items)
   const status = await ctx.bridge.botStatus(ctx.botName)
   const near = await ctx.bridge.worldMachines({ ...at, ...(status.online !== false && status.dim !== undefined ? { dim: status.dim } : {}) }, { radius: 1, limit: 20 })
   const here = (near.machines ?? []).find((m) => m.x === at.x && m.y === at.y && m.z === at.z)
   if (!here || here.id === undefined) {
-    return fail(`There is no multiblock controller the body recognises at ${formatPos(at)}. Give the position of the controller block itself (find_machines lists it), or say which machine it is with "id" and "meta" (find_structure).`)
+    return fail(`There is no multiblock controller the body recognises at ${formatPos(at)}. Give the position of the controller block itself (find_machines lists it), or say which machine it is with "query" (its name, or its controller's id).`)
   }
   return book.get(here.id, here.meta ?? 0) ?? fail(`The ${nameOf(here) ?? 'machine'} at ${formatPos(at)} [${itemKey({ id: here.id, meta: here.meta ?? 0 })}] is not in the structure data.`)
 }
 
 export const checkStructure: Tool = {
   name: 'check_structure',
-  brief: '{at, tier}: a standing multiblock against a tier -> facing, changes[], need[]',
+  brief: '{at, tier, query?}: a standing multiblock against a tier -> facing, changes[], need[]',
   description:
     'Compare a multiblock machine that stands in the world with how one of its tiers is built: which positions hold what now and what they have to become, and how many of each block that takes against what you carry and what is in storage. Give the position of its controller and the tier you want (for an upgrade: the new tier). Buses and hatches standing where the projection shows a casing count as right.',
   inputSchema: obj({
     at: must(pos('Position of the controller block of the machine.')),
     tier: must(int('The tier to compare with.', { min: 1 })),
-    id: str('Which machine it is (item id of the controller). Only needed when the body does not recognise the controller.'),
-    meta: int('With "id": the controller\'s meta.', { min: 0 }),
+    query: str('Which machine it is: its name, or the id of its controller ("mod:name/meta"). Only needed when the body does not recognise the controller.', { maxLength: 160 }),
   }),
-  async run(ctx: ToolContext, i: { at: At; tier: number; id?: string; meta?: number }): Promise<ToolResult | string> {
+  async run(ctx: ToolContext, i: { at: At; tier: number; query?: string }): Promise<ToolResult | string> {
     const book = ctx.packdata?.structures
     if (!book) return fail(NO_DATA)
-    const machine = await structureAt(ctx, book, i.at, i)
+    const machine = await structureAt(ctx, book, i.at, i.query)
     if ('content' in machine) return machine
     const name = machineName(machine, ctx.packdata?.items)
     if (!StructureBook.rowOf(machine, i.tier)) return fail(`${name} has no tier ${i.tier}: its tiers are ${StructureBook.tiersOf(machine).join(', ')}.`)
@@ -404,13 +412,16 @@ export const checkStructure: Tool = {
     // Blocks in the world have no name: for one used in another tier of this machine, use the name in the structure
     // data
     const known = new Map(machine.rows.flatMap((r) => r.palette).map((p) => [itemKey(p), p]))
-    const worldName = (b: { id: string; meta: number }): string => nameOf(b, { block: true }) ?? known.get(itemKey(b))?.name ?? itemKey(b)
+    const worldNamed = (b: { id: string; meta: number }): string | undefined => {
+      const part = known.get(itemKey(b))
+      return nameOf(b, { block: true }) ?? (part && partNamed(part))
+    }
     // Group by "what is there now → what it has to become"
     const groups = [...Map.groupBy(c.changes, (ch) => `${ch.from ? itemKey(ch.from) : ''}>${itemKey(ch.to)}`).values()].sort((a, b) => b.length - a.length)
     if (groups.length > 0) lines.push('To change:')
     for (const group of groups) {
       const { from, to } = group[0]!
-      const was = from ? `${worldName(from)} [${itemKey(from)}]` : 'nothing (empty)'
+      const was = from ? labelled(worldNamed(from), from) : 'nothing (empty)'
       const where = group.slice(0, EXAMPLES).map(formatPos).join(' ')
       lines.push(`- ${group.length}× ${was} → ${partLabel(to)}, at ${where}${group.length > EXAMPLES ? ` … (${group.length - EXAMPLES} more)` : ''}`)
     }
@@ -419,20 +430,24 @@ export const checkStructure: Tool = {
     const have = await unlessRefused(() => onHand(ctx, need))
     const needs = need.map((n) => {
       const h = have?.get(itemKey(n))
-      return { id: n.id, meta: n.meta, name: partName(n), count: n.count, ...(h ? { carried: h.carried, stored: h.stored, short: Math.max(0, n.count - h.carried - h.stored) } : {}) }
+      return { ...partData(n), count: n.count, ...(h ? { carried: h.carried, stored: h.stored, short: Math.max(0, n.count - h.carried - h.stored) } : {}) }
     })
     if (needs.length > 0) {
       lines.push('Blocks that takes:')
       for (const n of needs) {
-        lines.push(`- ${n.count}× ${n.name} [${itemKey(n)}]${n.short === undefined ? '' : `: you carry ${n.carried}, storage has ${n.stored} — ${n.short > 0 ? `${n.short} SHORT` : 'enough'}`}`)
+        lines.push(`- ${n.count}× ${labelled(n.name, n)}${n.short === undefined ? '' : `: you carry ${n.carried}, storage has ${n.stored} — ${n.short > 0 ? `${n.short} SHORT` : 'enough'}`}`)
       }
       const freed = Map.groupBy(c.changes.flatMap((ch) => ch.from ?? []), itemKey)
-      if (freed.size > 0) lines.push(`Taken out in exchange: ${[...freed.values()].map((same) => `${same.length}× ${worldName(same[0]!)}`).join(', ')}.`)
-      lines.push('Every position is in the result data (data.changes: x, y, z, from, to; data.need: the blocks). How to get a missing block made: crafting manual; how to put them in place: multiblocks manual.')
+      if (freed.size > 0) lines.push(`Taken out in exchange: ${[...freed.values()].map((same) => `${same.length}× ${worldNamed(same[0]!) ?? itemKey(same[0]!)}`).join(', ')}.`)
     }
+    const named = (b: { id: string; meta: number }): { id: string; meta: number; name?: string } => {
+      const name = worldNamed(b)
+      return { id: b.id, meta: b.meta, ...(name !== undefined ? { name } : {}) }
+    }
+    const changes = c.changes.map((ch) => ({ x: ch.x, y: ch.y, z: ch.z, from: ch.from && named(ch.from), to: partData(ch.to) }))
     return {
       content: lines.join('\n'),
-      data: { machine: { id: machine.id, meta: machine.meta, name }, tier: i.tier, facing: c.facing, looksLike: c.looksLike.tiers, total: c.total, right: c.right, changes: c.changes, need: needs },
+      data: { machine: { id: machine.id, meta: machine.meta, name }, tier: i.tier, facing: c.facing, looksLike: c.looksLike.tiers, total: c.total, right: c.right, changes, need: needs },
       keepWhole: true,
     }
   },

@@ -93,7 +93,7 @@ export function chiselSummary(matches: readonly CarvingMatch[], item: { id: stri
     if (m.member) return _('Chisel — {{label}} is one of the {{count}} blocks of chisel group "{{group}}": a chisel turns it into any of the other {{others}} ({{cost}}): {{variants}}.', { label, count: g.variants.length, group: g.group, others: others.length, cost: CHISEL_COST, variants: variantLines(others, nm).join('; ') })
     return _('Chisel — {{label}} carries the ore name {{ore}}, which chisel group "{{group}}" ({{count}} blocks) takes: a chisel turns it into any block of that group ({{cost}}): {{variants}}.', { label, ore: g.ore ?? '', group: g.group, count: g.variants.length, cost: CHISEL_COST, variants: variantLines(g.variants, nm).join('; ') })
   })
-  return [...lines, `   ${chiselHow()} Every block of the group with its id and meta: way "${t(CHISEL_WAY)}"; in a program, data.chisel of this result, or data.chiselGroupsOf(id, meta).`]
+  return [...lines, `   ${chiselHow()} Every block of the group with its id: way "${t(CHISEL_WAY)}"; in a program, data.chisel of this result, or data.chiselGroupsOf(id).`]
 }
 
 /** When way is "chisel": all blocks of each group, one per line. */

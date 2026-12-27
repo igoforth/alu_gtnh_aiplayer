@@ -460,57 +460,71 @@
       .split('\n')
       .filter((line) => line.trim().length > 0)
       .map((line) => JSON.parse(line))
+  /**
+   * An item as the tools write it, "mod:name/meta", read into the key the indexes below use; an id alone is meta 0.
+   * The host writes every item this way before the data gets here, so nothing in this file writes an item id.
+   */
+  function itemAsked(what, id, rest) {
+    if (typeof id !== 'string' || rest.length > 0) throw new TypeError(`${what}: give one item id, written "mod:name/meta"`)
+    return itemKeyOf(id.trim())
+  }
+  const itemKeyOf = (id) => (/\/\d+$/.test(id) ? id : `${id}/0`)
+  /** An item of a list is the id alone when the data says nothing else about it. */
+  const itemEntry = (v) => (typeof v === 'string' ? { id: v } : v)
+
   let itemIndex
   const data = Object.freeze({
-    /** The item table: [{ id, meta, name, en?, ores? }]. */
+    /** The item table: [{ id, name, en?, ores? }], id as "mod:name/meta". */
     items: () => dataset('items', jsonLines),
-    /** One kind of item, or null when there is none. */
-    item(id, meta = 0) {
-      if (!itemIndex) itemIndex = new Map(data.items().map((i) => [`${i.id}/${i.meta ?? 0}`, i]))
-      return itemIndex.get(`${id}/${meta}`) ?? null
+    /** One kind of item by its id ("mod:name/meta"), or null when there is none. */
+    item(id, ...rest) {
+      const key = itemAsked('data.item', id, rest)
+      if (!itemIndex) itemIndex = new Map(data.items().map((i) => [itemKeyOf(i.id), i]))
+      return itemIndex.get(key) ?? null
     },
     /** All quests of the quest book (fields in docs/PACKDATA.md). */
     quests: () => dataset('quests', jsonLines),
     /** The chapters of the quest book. */
     questLines: () => dataset('questLines', (text) => JSON.parse(text).lines),
-    /** Multiblock machines: [{ id, meta, name, tiers }] (the controller as an item, and the tiers it has). */
-    structures: () => [...structureIndex().values()].map((m) => ({ id: m.id, meta: m.meta, name: m.name, tiers: m.tiers })),
+    /** Multiblock machines: [{ id, name, tiers }] (the controller as an item, and the tiers it has). */
+    structures: () => [...structureIndex().values()].map((m) => ({ id: m.id, name: m.name, tiers: m.tiers })),
     /**
-     * The structures of a multiblock machine at each tier. Give the controller's id (and meta) or its name (the
-     * display name, or its English name in the item table; it has to be exact, and when several share the name an
-     * error lists the id/meta of each). null when there is none.
-     * Returns { id, meta, name, tiers, info, structureInfo, rows, tier(n) }; each entry of rows is one way to build
-     * it:
-     * { tiers, size: [x, y, z], controller: [x, y, z], blocks: [{ id, meta, name, n }], palette, cells }, where
-     * cells[(y * size[2] + z) * size[0] + x] is an index into palette (0 is empty) and the controller faces south
-     * (+z). tier(n) is the entry used for tier n.
+     * The structures of a multiblock machine at each tier. Give the controller's id ("mod:name/meta") or its name
+     * (the display name, or its English name in the item table; it has to be exact, and when several share the name
+     * an error lists the id of each). null when there is none.
+     * Returns { id, name, tiers, info, structureInfo, rows, tier(n) }; each entry of rows is one way to build it:
+     * { tiers, size: [x, y, z], controller: [x, y, z], blocks: [{ id, name?, en?, n }], palette, cells }, where
+     * blocks are the items it takes, cells[(y * size[2] + z) * size[0] + x] is an index into palette (blocks as
+     * { id, meta, name? }; 0 is empty) and the controller faces south (+z). tier(n) is the entry used for tier n.
      */
-    structure(idOrName, meta = 0) {
+    structure(idOrName, ...rest) {
+      if (rest.length > 0) throw new TypeError('data.structure: give the controller\'s id, written "mod:name/meta", or the machine\'s name')
       const index = structureIndex()
-      const text = String(idOrName)
-      const byId = index.get(`${text}/${meta}`)
+      const text = String(idOrName).trim()
+      const byId = index.get(itemKeyOf(text))
       if (byId) return byId
       // The display name (from the structure data) or the English name (en of this controller in the item table,
       // ignoring case)
       const english = config.data.includes('items') ? text.toLowerCase() : undefined
-      const named = [...index.values()].filter((m) => m.name === text || (english !== undefined && (data.item(m.id, m.meta)?.en ?? '').toLowerCase() === english))
-      if (named.length > 1) throw new Error(`${named.length} machines are named ${text}: use data.structure(id, meta) with one of ${named.map((m) => `${m.id}/${m.meta}`).join(', ')}`)
+      const named = [...index.values()].filter((m) => m.name === text || (english !== undefined && (data.item(m.id)?.en ?? '').toLowerCase() === english))
+      if (named.length > 1) throw new Error(`${named.length} machines are named ${text}: use data.structure(id) with one of ${named.map((m) => m.id).join(', ')}`)
       return named[0] ?? null
     },
     /**
-     * All groups of the chisel: [{ group, ore?, variants: [{ id, meta, name }] }]. Any variant can be turned into any
+     * All groups of the chisel: [{ group, ore?, variants: [{ id, name? }] }]. Any variant can be turned into any
      * other in the same group with the chisel, one for one.
      */
     chiselGroups: () => carvingIndex().groups,
     /**
-     * Which chisel groups a thing is in: [{ group, ore?, variants, member }], or [] when none.
+     * Which chisel groups a thing ("mod:name/meta") is in: [{ group, ore?, variants, member }], or [] when none.
      * member true means it is a variant of the group; false means it only carries the ore dictionary name the group
      * accepts (it can be carved into the group but isn't in it).
      */
-    chiselGroupsOf(id, meta = 0) {
+    chiselGroupsOf(id, ...rest) {
+      const key = itemAsked('data.chiselGroupsOf', id, rest)
       const index = carvingIndex()
-      const found = (index.byItem.get(`${id}/${meta}`) ?? []).map((g) => ({ ...g, member: true }))
-      const ores = config.data.includes('items') ? (data.item(id, meta)?.ores ?? []) : []
+      const found = (index.byItem.get(key) ?? []).map((g) => ({ ...g, member: true }))
+      const ores = config.data.includes('items') ? (data.item(id)?.ores ?? []) : []
       for (const ore of ores) for (const g of index.byOre.get(ore) ?? []) if (!found.some((f) => f.group === g.group)) found.push({ ...g, member: false })
       return found
     },
@@ -523,7 +537,9 @@
     if (carving) return carving
     // Lines that can't be recognized (no group name, no variants) are skipped, as when the brain reads this data
     // itself
-    const groups = (config.data.includes('carving') ? dataset('carving', jsonLines) : []).filter((g) => g && typeof g.group === 'string' && Array.isArray(g.variants) && g.variants.length > 0)
+    const groups = (config.data.includes('carving') ? dataset('carving', jsonLines) : [])
+      .filter((g) => g && typeof g.group === 'string' && Array.isArray(g.variants) && g.variants.length > 0)
+      .map((g) => ({ ...g, variants: g.variants.map(itemEntry) }))
     const byItem = new Map()
     const byOre = new Map()
     const add = (map, key, g) => {
@@ -532,7 +548,7 @@
       else if (!list.includes(g)) list.push(g)
     }
     for (const g of groups) {
-      for (const v of g.variants) add(byItem, `${v.id}/${v.meta ?? 0}`, g)
+      for (const v of g.variants) add(byItem, itemKeyOf(v.id), g)
       if (g.ore) add(byOre, g.ore, g)
     }
     carving = { groups, byItem, byOre }
@@ -544,10 +560,10 @@
     if (structures) return structures
     structures = new Map()
     for (const raw of dataset('structures', jsonLines)) {
-      const key = `${raw.id}/${raw.meta}`
+      const key = itemKeyOf(raw.id)
       let machine = structures.get(key)
       if (!machine) {
-        machine = { id: raw.id, meta: raw.meta, name: raw.name, tiers: [], info: raw.info ?? [], structureInfo: raw.structureInfo ?? [], rows: [], tier: (n) => machine.rows.find((r) => r.tiers.includes(n)) ?? null }
+        machine = { id: raw.id, name: raw.name, tiers: [], info: raw.info ?? [], structureInfo: raw.structureInfo ?? [], rows: [], tier: (n) => machine.rows.find((r) => r.tiers.includes(n)) ?? null }
         structures.set(key, machine)
       }
       const row = { tiers: raw.tiers, size: raw.size, controller: raw.controller, blocks: raw.blocks, palette: raw.palette }

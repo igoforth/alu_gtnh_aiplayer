@@ -13,6 +13,7 @@ import { BridgeError } from '../bridge/protocol.ts'
 import type { ClientOnlyScreen, Item, ScreenClosed, ScreenControl, ScreenSlot, ScreenState } from '../bridge/protocol.ts'
 import { compactJson, fluidName, formatItem, formatPos, itemKey, nameOf, signText, tankText, wornText } from './format.ts'
 import { joined, parts } from './parts.ts'
+import { itemFilter } from './query.ts'
 import { answered, refusal } from './refusals.ts'
 import { bool, int, must, num, obj, pos, str } from './schema.ts'
 import { USE_SIDES } from './tasks.ts'
@@ -328,19 +329,21 @@ export const openScreen: Tool = {
   inputSchema: obj({
     at: pos('The block to open.'),
     entity: ENTITY_TARGET,
-    item: obj({ id: must(str()), meta: int(undefined, { min: 0 }) }, 'Held item to use: with "at", click that block; alone, use in air.'),
+    item: str('Held item to use, "mod:name/meta": with "at", click that block; alone, use in air.'),
     side: str('With "at": the face to click; you must already stand in front of it.', { enum: USE_SIDES }),
     hit: obj({ x: must(num(undefined, { min: 0, max: 1 })), y: must(num(undefined, { min: 0, max: 1 })), z: must(num(undefined, { min: 0, max: 1 })) }, 'With "at": the point to click, each 0 to 1 from the block\'s lowest corner.'),
     sneak: bool('Use while sneaking.'),
   }),
-  async run(ctx: ToolContext, i: { at?: { x: number; y: number; z: number }; entity?: { uuid: string; dim: number }; item?: { id: string; meta?: number }; side?: string; hit?: { x: number; y: number; z: number }; sneak?: boolean }) {
+  async run(ctx: ToolContext, i: { at?: { x: number; y: number; z: number }; entity?: { uuid: string; dim: number }; item?: string; side?: string; hit?: { x: number; y: number; z: number }; sneak?: boolean }) {
     // Without any arguments: look at the GUI that is already open (one that appears a little while after a click, or
     // a machine that has been working for a while)
     const how = { ...(i.side !== undefined ? { side: i.side } : {}), ...(i.hit !== undefined ? { hit: i.hit } : {}), ...(i.sneak === true ? { sneak: true } : {}) }
     if (i.at === undefined && (i.side !== undefined || i.hit !== undefined)) return fail('"side" and "hit" say how to click a block: give the block as "at".')
     if (i.entity !== undefined && i.at !== undefined) return fail('"entity" and "at" are mutually exclusive: a screen opens on one thing.')
     if (i.at === undefined && i.entity === undefined && i.item === undefined) return act(() => ctx.bridge.screenLook(ctx.botName))
-    const target = { ...i.at, ...(i.entity ? { entity: i.entity } : {}), ...(i.item ? { item: i.item } : {}), ...how }
+    const item = i.item === undefined ? undefined : itemFilter(ctx.packdata?.items, i.item, 'item')
+    if (item && 'error' in item) return fail(item.error)
+    const target = { ...i.at, ...(i.entity ? { entity: i.entity } : {}), ...(item ? { item } : {}), ...how }
     return act(() => ctx.bridge.screenOpen(ctx.botName, target), () => ctx.bridge.screenLook(ctx.botName))
   },
 }
