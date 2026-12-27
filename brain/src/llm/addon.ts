@@ -190,22 +190,23 @@ function paxPath(data: Buffer): string | undefined {
 }
 
 /**
- * Where an entry goes below the destination, with its first path part dropped (npm packs everything under
- * `package/`); undefined for that first part itself. A name that could leave the destination refuses the archive.
+ * Where an entry goes below the destination; undefined for the destination itself. With `strip` its first path part
+ * is dropped (npm packs everything under `package/`). A name that could leave the destination refuses the archive.
  */
-function entryPath(name: string, archive: string): string[] | undefined {
+function entryPath(name: string, archive: string, strip: boolean): string[] | undefined {
   const refuse = () => new AddonError(`${archive} is refused: the entry ${JSON.stringify(name)} would be written outside the directory it is unpacked into`)
   if (name === '' || name.startsWith('/') || name.includes('\\') || name.includes('\0') || /^[A-Za-z]:/.test(name)) throw refuse()
   const parts = name.split('/').filter((part) => part !== '' && part !== '.')
   if (parts.some((part) => part === '..' || part.includes(':'))) throw refuse()
-  return parts.length > 1 ? parts.slice(1) : undefined
+  const kept = strip ? parts.slice(1) : parts
+  return kept.length > 0 ? kept : undefined
 }
 
 /**
  * Unpacks a .tar.gz of files and directories into dest, which must be a directory of our own making. Each entry
- * loses its first path part. Links, devices and names that leave dest refuse the whole archive.
+ * loses its first path part unless `strip` is false. Links, devices and names that leave dest refuse the whole archive.
  */
-export async function extractTarGz(archive: string, dest: string): Promise<{ files: number; bytes: number }> {
+export async function extractTarGz(archive: string, dest: string, opts: { strip?: boolean } = {}): Promise<{ files: number; bytes: number }> {
   const root = path.resolve(dest)
   const made = new Set<string>([root])
   const ensureDir = async (dir: string) => {
@@ -239,7 +240,7 @@ export async function extractTarGz(archive: string, dest: string): Promise<{ fil
       entry = { left: header.size, padding }
       return
     }
-    const parts = entryPath(name, archive)
+    const parts = entryPath(name, archive, opts.strip !== false)
     const target = parts ? path.join(root, ...parts) : root
     if (target !== root && !target.startsWith(root + path.sep)) throw new AddonError(`${archive} is refused: the entry ${JSON.stringify(name)} would be written outside the directory it is unpacked into`)
     if (header.type === '5') {
@@ -317,8 +318,11 @@ export async function extractTarGz(archive: string, dest: string): Promise<{ fil
 
 // ---- getting the tarballs ----
 
-/** Downloads a tarball to a file, checking it against its pinned sha512 on the way. */
-export async function downloadTarball(pkg: AddonPackage, file: string, fetchFn?: typeof fetch): Promise<number> {
+/** What is pinned: where from, and its sha512. */
+export type Pinned = Pick<AddonPackage, 'url' | 'integrity'>
+
+/** Downloads a pinned file, checking it against its sha512 on the way. `pins`: the file that holds the pin, for the error. */
+export async function downloadTarball(pkg: Pinned, file: string, fetchFn?: typeof fetch, pins = 'addons.json'): Promise<number> {
   const hash = createHash('sha512')
   const out = await fs.promises.open(file, 'w', 0o644)
   let size: number
@@ -340,13 +344,13 @@ export async function downloadTarball(pkg: AddonPackage, file: string, fetchFn?:
   const actual = integrityOf(hash)
   if (actual !== pkg.integrity) {
     await fs.promises.rm(file, { force: true }).catch(() => {})
-    throw new AddonError(`integrity mismatch for ${tarballName(pkg.url)} downloaded from ${pkg.url}: it is ${megabytes(size)} with ${actual}, and addons.json pins ${pkg.integrity}. It was not used`)
+    throw new AddonError(`integrity mismatch for ${tarballName(pkg.url)} downloaded from ${pkg.url}: it is ${megabytes(size)} with ${actual}, and ${pins} pins ${pkg.integrity}. It was not used`)
   }
   return size
 }
 
-/** Checks a tarball that was placed by hand against its pinned sha512. */
-async function verifyTarball(pkg: AddonPackage, file: string): Promise<number> {
+/** Checks a file that was placed by hand against its pinned sha512. */
+async function verifyTarball(pkg: Pinned, file: string, pins = 'addons.json'): Promise<number> {
   const hash = createHash('sha512')
   let size = 0
   try {
@@ -359,7 +363,7 @@ async function verifyTarball(pkg: AddonPackage, file: string): Promise<number> {
   }
   const actual = integrityOf(hash)
   if (actual !== pkg.integrity) {
-    throw new AddonError(`integrity mismatch for ${file}: it is ${megabytes(size)} with ${actual}, and addons.json pins ${pkg.integrity} for ${pkg.url}. Replace the file with that download, or delete it so that the brain downloads it`)
+    throw new AddonError(`integrity mismatch for ${file}: it is ${megabytes(size)} with ${actual}, and ${pins} pins ${pkg.integrity} for ${pkg.url}. Replace the file with that download, or delete it so that the brain downloads it`)
   }
   return size
 }

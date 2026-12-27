@@ -427,8 +427,8 @@ Beyond the original ones there are two more `kind`s, and **these two are updated
 
 **The Antigravity CLI's sign-in** (`/api/antigravity…`, for providers of the `antigravity` kind; the CLI's login belongs to the system user, so the whole squad shares it). The brain only runs the CLI's own commands; no answer ever holds a token.
 
-- `GET /api/antigravity` → `{ installed, signedIn, account, limits: [{ group, window, remaining, resetsAt? }], login: { state: "pending" | "finishing" | "failed", url?, error? } | null }`, from `agy login --status` and `agy usage --json` (kept for 15 seconds).
-- `POST /api/antigravity/login` starts `agy login --no-browser` and returns the page to open in `login.url`. `POST /api/antigravity/login/complete { code }` gives the CLI the code Google's page showed. `POST /api/antigravity/login/cancel` ends the attempt.
+- `GET /api/antigravity` → `{ installed, signedIn, account, limits: [{ group, window, remaining, resetsAt? }], login: { state: "pending" | "finishing" | "failed", url?, error? } | null }`, from `agy login --status` and `agy usage --json` (kept for 15 seconds). `installed` is false on a machine that has no CLI yet; asking does not fetch it.
+- `POST /api/antigravity/login` fetches the CLI if the machine has none, starts `agy login --no-browser` and returns the page to open in `login.url`. `POST /api/antigravity/login/complete { code }` gives the CLI the code Google's page showed. `POST /api/antigravity/login/cancel` ends the attempt.
 - `POST /api/antigravity/logout` runs `agy logout`; the answer adds `signedOut: boolean`.
 
 **Claude Code's sign-in** (`/api/claude-code…`, for providers of the `claude-code` kind; the same routes, run with the Claude Code executable the sessions use, and shared by the squad in the same way).

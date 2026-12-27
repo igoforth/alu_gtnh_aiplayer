@@ -46,6 +46,9 @@ msgstr "在大脑所在的机器上没有找到 Antigravity CLI（agy）。请�
 msgid "The Antigravity CLI did not sign out."
 msgstr "Antigravity CLI 没有退出登录。"
 
+msgid "The Antigravity CLI is not on the machine the brain runs on yet. Signing in downloads it first (about 130 MB), which takes a few minutes."
+msgstr "大脑所在的机器上还没有 Antigravity CLI。登录时会先下载它（约 130 MB），需要几分钟。"
+
 msgid "The authorization code"
 msgstr "授权码"
 

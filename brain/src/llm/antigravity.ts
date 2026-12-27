@@ -20,8 +20,8 @@
 //
 // Headless input is text only, so a picture reaches the model as the line that names it.
 // Unsupported and ignored: temperature, the output limit, extraBody, extraHeaders (Antigravity makes the request).
-// Environment: AIPLAYER_ANTIGRAVITY_PATH picks the `agy` executable; by default ~/.local/bin/agy when it exists,
-// else `agy` on the PATH.
+// Environment: AIPLAYER_ANTIGRAVITY_PATH picks the `agy` executable; by default the system user's own, and where
+// there is none a copy the brain fetches (antigravity-addon.ts).
 
 import { spawn } from 'node:child_process'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
@@ -37,6 +37,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { antigravityTarget, ensureAntigravity, installedAntigravity } from './antigravity-addon.ts'
 import { REPLAY_NOTE, TOOL_SERVER, ownWords, pictureLine, promptContent, toolAnswer } from './claude-code.ts'
 import { CONTEXT_LENGTH_RE, LlmError } from './errors.ts'
 import type { LlmErrorKind } from './errors.ts'
@@ -183,12 +184,40 @@ export function childEnv(): Record<string, string | undefined> {
   return env
 }
 
-/** The `agy` executable to run. */
-export function executable(given?: string): string {
-  const named = given ?? process.env.AIPLAYER_ANTIGRAVITY_PATH
-  if (named) return named
-  const installed = path.join(homedir(), '.local', 'bin', process.platform === 'win32' ? 'agy.exe' : 'agy')
-  return existsSync(installed) ? installed : 'agy'
+/** The first `agy` in the directories of the PATH. */
+function onPath(name: string, env: NodeJS.ProcessEnv): string | undefined {
+  for (const dir of (env.PATH ?? '').split(path.delimiter)) {
+    if (dir && existsSync(path.join(dir, name))) return path.join(dir, name)
+  }
+  return undefined
+}
+
+/**
+ * The `agy` executable to run: the one AIPLAYER_ANTIGRAVITY_PATH names, else the system user's own (~/.local/bin/agy,
+ * where Google's installer puts it, or on the PATH), else the brain's own copy among its add-ons. With `install`, a
+ * machine that has none gets the brain's copy first (antigravity-addon.ts); without, undefined when there is none.
+ */
+export async function antigravityExecutable(opts: { install?: boolean; env?: NodeJS.ProcessEnv; log?: (line: string) => void } = {}): Promise<string | undefined> {
+  const env = opts.env ?? process.env
+  if (env.AIPLAYER_ANTIGRAVITY_PATH) return env.AIPLAYER_ANTIGRAVITY_PATH
+  const name = process.platform === 'win32' ? 'agy.exe' : 'agy'
+  const own = path.join(homedir(), '.local', 'bin', name)
+  if (existsSync(own)) return own
+  const found = onPath(name, env)
+  if (found) return found
+  const target = antigravityTarget(env)
+  return installedAntigravity(target) ?? (opts.install ? ensureAntigravity({ ...target, ...(opts.log ? { log: opts.log } : {}) }) : undefined)
+}
+
+/** The executable for a session or a command that needs one: installed first when the machine has none. */
+async function neededExecutable(deps: AdapterDeps): Promise<string> {
+  // A stand-in for the CLI (tests) is started whatever it is called
+  if (deps.antigravitySpawn) return 'agy'
+  try {
+    return (await antigravityExecutable({ install: true }))!
+  } catch (e) {
+    throw new LlmError('bad_request', `the Antigravity CLI could not be installed, so the Antigravity model kind cannot be used: ${errorText(e)}`, { cause: e })
+  }
 }
 
 /**
@@ -411,7 +440,7 @@ function createAntigravityClient(config: ProviderConfig, deps: AdapterDeps): Llm
     // The note goes in whenever there are tools, replay or not, so the system prompt stays the same through a turn.
     const system = wantsTools ? [req.system, REPLAY_NOTE].filter((s) => s.trim().length > 0).join('\n\n') : req.system
     session.dir = writeWorkspace(system, req.tools, url ? { url, token: host.token } : undefined)
-    const child = run(executable(), sessionArgs(config.model, session.dir), { cwd: session.dir, env: childEnv() })
+    const child = run(await neededExecutable(deps), sessionArgs(config.model, session.dir), { cwd: session.dir, env: childEnv() })
     session.child = child
     live.add(session.close)
     const leave = (why: string) => {
@@ -554,7 +583,7 @@ export function parseModels(output: string): RemoteModel[] {
 /** The models this login can use, as Antigravity lists them. */
 async function listAntigravityModels(_config: ProviderConfig, deps: AdapterDeps & { signal?: AbortSignal }): Promise<RemoteModel[]> {
   const run: SpawnFn = deps.antigravitySpawn ?? ((command, args, options) => spawn(command, args, { ...options, stdio: 'pipe' }))
-  const child = run(executable(), ['models'], { cwd: tmpdir(), env: childEnv() })
+  const child = run(await neededExecutable(deps), ['models'], { cwd: tmpdir(), env: childEnv() })
   const out: string[] = []
   const err: string[] = []
   child.stdout.on('data', (chunk: Buffer) => out.push(chunk.toString('utf8')))
@@ -592,7 +621,7 @@ export const antigravity: Adapter = {
     name: 'Antigravity',
     signIn: N_('The Google AI plan of the Antigravity CLI on this machine'),
     hint: N_(
-      'No URL or key needed: the brain calls the model through the Antigravity CLI on this machine, using the Google AI plan that the system user running the brain is signed in with (install the CLI as that user; you can sign in below). Pictures are not passed to the model.',
+      'No URL or key needed: the brain calls the model through the Antigravity CLI on this machine, using the Google AI plan that the system user running the brain is signed in with (you can sign in below; where the CLI is missing the brain fetches it first). Pictures are not passed to the model.',
     ),
     account: ANTIGRAVITY_KIND,
   },

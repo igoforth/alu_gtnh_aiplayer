@@ -40,6 +40,7 @@ The AI player appears at spawn. You install nothing else: Node.js and the pack d
   | `github.com`, which redirects to `*.githubusercontent.com` | The pack data (gtnh-almanac) | The brain's first start, and after a pack upgrade |
   | `registry.npmjs.org` | The Claude Agent SDK with Claude Code, about 160 MB | Only when a Claude subscription model is set up |
   | `auth.openai.com`, `api.openai.com` | The ChatGPT sign-in and its models | Only when a ChatGPT plan model is set up |
+  | `antigravity-cli-auto-updater-974169037036.us-central1.run.app`, `storage.googleapis.com` | The Antigravity CLI, about 130 MB | Only when a Google AI plan model is set up and the machine has no CLI |
   | Your model provider | The model | Always |
   | `api.mojang.com`, `sessionserver.mojang.com`, `textures.minecraft.net` | A skin, when you give the AI player one | When the skin is set |
 
@@ -173,7 +174,7 @@ The **Antigravity** kind uses a Google AI plan (Pro or Ultra, on a personal Goog
 
 **Setting it up**
 
-1. Install the Antigravity CLI for the system user the game server runs as. The brain looks for `~/.local/bin/agy`, then for `agy` on the PATH; `AIPLAYER_ANTIGRAVITY_PATH` names another one.
+1. Nothing to install: where the system user the game server runs as has no Antigravity CLI, the brain downloads the current one from Google (about 130 MB, 360 MB unpacked) into `aiplayer/runtime/` when you sign in or first use a model of this kind. The brain looks for `~/.local/bin/agy` first, then for `agy` on the PATH; `AIPLAYER_ANTIGRAVITY_PATH` names another one.
 2. On the panel, add a provider of the Antigravity kind. Its card says whether the CLI was found and who is signed in. To sign in there, choose "Continue with Google", open the page it links to, and paste the authorization code Google's page shows. Running `agy login` yourself as that user does the same.
 3. "Fetch from the API" lists what the plan offers; a model's name carries its thinking effort, as in `gemini-4-neon-high`.
 
@@ -220,7 +221,7 @@ Everything the AI players own is in `<server>/aiplayer/`, outside `config/`, so 
 | `aiplayer/shared/` | What the squad shares: the base's methods, your manuals, the feedback book, saved production plans, and in `chatgpt/` the ChatGPT sign-in (**its tokens**) | **Yes**; a restored `chatgpt/` may hold a sign-in that has ended, and you sign in again |
 | `aiplayer/squad-state.json` | Which brains were running, so that they start again with the server | With the rest |
 | `aiplayer/packdata/` | The pack data | No: it is downloaded again. Yes if you placed your own |
-| `aiplayer/runtime/` | The unpacked brain, Node.js, Claude Code | No: it is made again from the jar and by download |
+| `aiplayer/runtime/` | The unpacked brain, Node.js, Claude Code, the Antigravity CLI | No: it is made again from the jar and by download |
 | `aiplayer/logs/<id>.log` | What each brain prints; a file over 10 MB is set aside at the brain's next start, and 5 old ones are kept | No |
 | `config/aiplayer/aiplayer.json` | The mod's settings | **Yes**, and carry it over when you upgrade the pack |
 | `config/aiplayer/schematics/` | Schematics the bots can build from | If you put any there |

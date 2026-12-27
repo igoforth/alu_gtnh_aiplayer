@@ -15,7 +15,6 @@ import { useBusy } from './forms'
 import type { AntigravityLimit, AntigravityStatus } from './types'
 
 const TERMS_URL = 'https://antigravity.google/terms'
-const INSTALL_URL = 'https://antigravity.google/docs/getting-started?tab=cli'
 
 /** The account as the brain last gave it: the CLI's, so every provider card of this kind shows the same. */
 export const antigravityStore = createStore<AntigravityStatus | null>(null)
@@ -96,18 +95,6 @@ export function AntigravityAccountBox({ shown = true }: { shown?: boolean }) {
   const take = (next: AntigravityStatus | undefined) => {
     if (next) antigravityStore.set(next)
   }
-  if (!status.installed) {
-    return (
-      <div className="notice warn" role="alert">
-        <p>
-          {withLink(
-            _('The Antigravity CLI (agy) was not found on the machine the brain runs on. {{link}} for the system user that runs the game server, then load this page again.', { link: LINK }),
-            <External href={INSTALL_URL}>{_('Install it')}</External>,
-          )}
-        </p>
-      </div>
-    )
-  }
   if (status.signedIn) {
     return (
       <div className="stack">
@@ -161,6 +148,7 @@ export function AntigravityAccountBox({ shown = true }: { shown?: boolean }) {
         <input id="antigravity-agree" type="checkbox" checked={agreed} onChange={(ev) => setAgreed(ev.currentTarget.checked)} />
         {_('I have read this. I want to use my own Google AI plan for this bot, including while I am away.')}
       </label>
+      {status.installed ? null : <p className="hint">{_('The Antigravity CLI is not on the machine the brain runs on yet. Signing in downloads it first (about 130 MB), which takes a few minutes.')}</p>}
       <div className="row">
         <button type="button" className="primary" disabled={busy || !agreed} onClick={() => void run(() => api<AntigravityStatus>('POST', '/antigravity/login', {})).then(take)}>
           {_('Continue with Google')}

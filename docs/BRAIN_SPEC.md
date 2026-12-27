@@ -425,8 +425,8 @@ interface ProviderConfig {
 
 **Antigravity CLI 的登录**（`/api/antigravity…`，给 `antigravity` 这种接口的服务商用；CLI 的登录属于系统用户，所以整个小队共用）。大脑只运行 CLI 自己的命令；任何回答里都没有令牌。
 
-- `GET /api/antigravity` → `{ installed, signedIn, account, limits: [{ group, window, remaining, resetsAt? }], login: { state: "pending" | "finishing" | "failed", url?, error? } | null }`，来自 `agy login --status` 和 `agy usage --json`（保留 15 秒）。
-- `POST /api/antigravity/login`：启动 `agy login --no-browser`，要打开的页面在 `login.url` 里。`POST /api/antigravity/login/complete { code }`：把 Google 页面显示的授权码交给 CLI。`POST /api/antigravity/login/cancel`：结束这次尝试。
+- `GET /api/antigravity` → `{ installed, signedIn, account, limits: [{ group, window, remaining, resetsAt? }], login: { state: "pending" | "finishing" | "failed", url?, error? } | null }`，来自 `agy login --status` 和 `agy usage --json`（保留 15 秒）。机器上还没有 CLI 时 `installed` 为 false；查询不会去取。
+- `POST /api/antigravity/login`：机器上没有 CLI 时先取来，再启动 `agy login --no-browser`，要打开的页面在 `login.url` 里。`POST /api/antigravity/login/complete { code }`：把 Google 页面显示的授权码交给 CLI。`POST /api/antigravity/login/cancel`：结束这次尝试。
 - `POST /api/antigravity/logout`：运行 `agy logout`；回答里多一个 `signedOut: boolean`。
 
 **Claude Code 的登录**（`/api/claude-code…`，给 `claude-code` 这种接口的服务商用；同样的几条路由，用会话所用的那个 Claude Code 可执行文件运行，也同样由整个小队共用）。
