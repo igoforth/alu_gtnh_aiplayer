@@ -82,7 +82,7 @@ export const findItem: Tool = {
 /**
  * When looking up how to make something: if the base methods settle it (for this thing, or for the kind of part it
  * is), say so in a sentence after the first line of the result.
- * It only states what the record says; the recipes listed are still complete and in the recipe book's order.
+ * It only states what the record says; the recipes listed are still complete.
  */
 function withMethodNote(ctx: ToolContext, query: string, res: ToolResult | string): ToolResult | string {
   const methods = ctx.methods
@@ -102,7 +102,7 @@ function withMethodNote(ctx: ToolContext, query: string, res: ToolResult | strin
 export const findRecipes: Tool = {
   name: 'find_recipes',
   description:
-    'How an item or a fluid is made (NEI\'s "R"), or with "uses" what it is made into (NEI\'s "U"). "query" alone: every way (a way is one kind of machine, or hand crafting) with how many recipes it has and a couple of them. A recipe # as "query": that recipe in full. With a filter, "sort" or "page": the exact recipes, 10 to a page, with everything they take and give and how many of each ingredient you carry. Every recipe has a # number for craft_item / process_items. Details: crafting manual.',
+    'How an item or a fluid is made (NEI\'s "R"), or with "uses" what it is made into (NEI\'s "U"). "query" alone: every way (a way is one kind of machine, or hand crafting) with how many recipes it has and a couple of them. A recipe # as "query": that recipe in full. With a filter, "sort", "page" or "limit": the exact recipes, page by page, with everything they take and give and how many of each ingredient you carry. Every recipe has a # number for craft_item / process_items. Details: crafting manual.',
   inputSchema: obj({
     query: must(str(N_('What to look up: an item id ("gregtech:gt.metaitem.01/17305"), a name ("steel plate"), a fluid ("molten polyethylene", "molten.plastic"), or a recipe number ("#67486").'), { maxLength: 160 })),
     uses: bool('true: the recipes that take it as an ingredient, in place of those that make it.'),
@@ -113,8 +113,9 @@ export const findRecipes: Tool = {
     maxTier: str('Only recipes a machine of this voltage tier can run, e.g. "MV"; hand crafting always passes.', { maxLength: 4 }),
     runnable: bool('true: only the ways a machine or crafting table near you can do now, each with the machine it found.'),
     have: bool('true: only recipes whose item ingredients you carry now.'),
-    sort: str('Order: "time" (shortest first), "power" (least EU/t first) or "yield" (most made per run first). Left out: the recipe book\'s order.', { enum: [...RECIPE_ORDERS] }),
-    page: int('Page of the recipes (10 per page).', { min: 1 }),
+    sort: str('Order: "time" (shortest first), "power" (least EU/t first) or "yield" (most made per run first).', { enum: [...RECIPE_ORDERS] }),
+    page: int('Page of the recipes.', { min: 1 }),
+    limit: int('How many recipes to a page (default 10, at most 50).', { min: 1, max: 50 }),
     machine: pos('A machine\'s position: also give its NEI overclock prediction for each recipe.'),
     tier: str('Instead of machine: the prediction for a standard electric 1A machine of this tier, e.g. MV; not multiblock/custom rules.'),
   }),

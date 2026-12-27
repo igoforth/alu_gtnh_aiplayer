@@ -11,7 +11,7 @@ import type { CarvingBook, CarvingMatch, CarvingVariant } from '../packdata/inde
 import { parts } from './parts.ts'
 import type { Namer } from './recipe-book.ts'
 
-/** How the way argument of find_recipes / find_uses refers to the chisel. */
+/** How the way argument of find_recipes refers to the chisel. */
 export const CHISEL_WAY = N_('chisel')
 export const isChiselWay = (asked: string): boolean => /凿|chisel/i.test(asked)
 

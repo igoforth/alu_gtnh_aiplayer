@@ -61,6 +61,9 @@ msgstr "Only machines whose name or recipe type contains this, Chinese or Englis
 msgid "Only recipes with a product or another ingredient whose name, id or ore name contains this, e.g. \"steel\"."
 msgstr "Only recipes with a product or another ingredient whose name, id or ore name contains this, e.g. \"钢\"."
 
+msgid "Only recipes with a product whose name or id contains this, e.g. \"hydrogen\"."
+msgstr "Only recipes with a product whose name or id contains this, e.g. \"氢\"."
+
 msgid "Only recipes with an ingredient whose name, id or ore name contains this, e.g. \"steel\"."
 msgstr "Only recipes with an ingredient whose name, id or ore name contains this, e.g. \"钢\"."
 
@@ -75,6 +78,9 @@ msgstr "The other way, e.g. \"组装机\"."
 
 msgid "There are no images. Your owner can upload some."
 msgstr "There are no images. Your owner can upload some."
+
+msgid "What to look up: an item id (\"gregtech:gt.metaitem.01/17305\"), a name (\"steel plate\"), a fluid (\"molten polyethylene\", \"molten.plastic\"), or a recipe number (\"#67486\")."
+msgstr "What to look up: an item id (\"gregtech:gt.metaitem.01/17305\"), a name (\"钢板\"), a fluid (\"熔融聚乙烯\", \"molten.plastic\"), or a recipe number (\"#67486\")."
 
 msgid "With \"part\": the way, as find_recipes names it, e.g. \"Bending Machine\"."
 msgstr "With \"part\": the way, as find_recipes names it, e.g. \"卷板机\"."
