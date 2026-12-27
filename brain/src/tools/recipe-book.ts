@@ -747,6 +747,20 @@ export function yieldOf(recipe: Recipe, target: { id: string; meta: number; same
   return recipe.out.reduce((n, o) => (is(o) ? n + o.n * (o.chance ?? 1) : n), 0)
 }
 
+/** GregTech's marks for where a recipe has to run, kept in the recipe's special value. */
+const PLACE_NEEDED: Readonly<Record<number, string>> = { [-100]: 'needs low gravity', [-200]: 'needs a cleanroom', [-300]: 'needs a cleanroom and low gravity' }
+
+/**
+ * A recipe's special value in words. The number means something different for each kind of machine: the coil heat
+ * of a blast furnace, a place the recipe has to run in; where its meaning isn't known here, the number is given as
+ * it is.
+ */
+function specialText(recipe: Recipe): string {
+  const value = recipe.special!
+  if (/blast/i.test(recipe.handler.key)) return `coil heat ${value} K`
+  return PLACE_NEEDED[value] ?? `special value ${value}`
+}
+
 export function recipeLine(recipe: Recipe, nm: Namer, opts: LineOptions = {}): string {
   const slots = mergedSlots(recipe.in)
   if (recipe.handler.key === VENDING_HANDLER) {
@@ -762,7 +776,7 @@ export function recipeLine(recipe: Recipe, nm: Namer, opts: LineOptions = {}): s
     const same = nm.interchangeable(s.id, s.meta)
     return same ? ` (or any ${same.ore})` : ''
   }
-  const parts = [...consumed.map((s) => `${quantity(s.n)}× ${slotName(s, nm, true)}${orAny(s)}${have(s)}`), ...recipe.fin.map((f) => `${fluidText(f, nm)} (fluid)`)]
+  const parts = [...consumed.map((s) => `${quantity(s.n)}× ${slotName(s, nm, true)}${orAny(s)}${have(s)}`), ...recipe.fin.map((f) => `${fluidText(f, nm)}`)]
   const needs: string[] = []
   for (const s of slots) {
     if (circuitOf(s) !== undefined) needs.push(`programmed circuit ${circuitOf(s)}`)
@@ -780,7 +794,7 @@ export function recipeLine(recipe: Recipe, nm: Namer, opts: LineOptions = {}): s
   const power: string[] = []
   if (recipe.eut !== undefined) power.push(`${tierOf(recipe.eut)} (${recipe.eut} EU/t)`)
   if (recipe.ticks !== undefined) power.push(seconds(recipe.ticks))
-  if (recipe.special !== undefined) power.push(/blast/i.test(recipe.handler.key) ? `coil heat ${recipe.special} K` : `special value ${recipe.special}`)
+  if (recipe.special !== undefined) power.push(specialText(recipe))
   if (recipe.handler.grid) power.push(isHandCraft(recipe) ? (fitsPocketGrid(recipe) ? 'fits your 2x2 grid' : 'needs a crafting table (3x3)') : 'grid too big for you')
   // Those the game marks as "for display in NEI": listed as usual with a tag, and what that means is said once at the
   // end of the result (FAKE_FACT)
