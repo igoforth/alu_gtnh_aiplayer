@@ -386,6 +386,8 @@ export interface WiringNetwork {
   /** Pieces joined to three or more other pieces. */
   branches: number
   idle?: number
+  /** Signal range (0..15) across the walked pieces, for redstone wire networks. */
+  signal?: { min: number; max: number }
   /** What the network is joined to that is not a piece of it: the block and the face entered, or a device on a piece's own face. */
   ends?: (BlockPos & { name: string; face?: string; onFace?: string; note?: string })[]
   endsNotListed?: number
@@ -475,6 +477,20 @@ export interface WiringTrace extends BlockPos {
   notTraced?: string[]
 }
 
+/** One sub-part inside a ForgeMultipart block cell (ProjectRed wire or logic gate, microblock cover, torch). */
+export interface MultipartPart {
+  type?: string
+  id?: string
+  meta?: number
+  name: string
+  /** Face ("down".."east") or "center" slot occupied by the part, when it sits in one. */
+  side?: string
+  /** Output/front compass direction, for directional parts such as ProjectRed logic gates. */
+  facing?: string
+  /** Redstone signal strength (0..15), for redstone wires. */
+  signal?: number
+}
+
 export interface BlockInfo {
   /** Who uses the block and who waits for it; absent when nobody does. */
   turns?: BlockTurns
@@ -498,6 +514,8 @@ export interface BlockInfo {
   sign?: string[]
   covers?: Cover[]
   tanks?: Tank[]
+  /** Sub-parts inside a ForgeMultipart cell (wires, gates, microblock covers). */
+  parts?: MultipartPart[]
   /** Present when the block is a piece of a network (cable, pipe, conduit): one entry per piece it holds. */
   wiring?: WiringPiece[]
   // ── Present only when world.block is called with detail:true (or path): everything the block knows about itself,

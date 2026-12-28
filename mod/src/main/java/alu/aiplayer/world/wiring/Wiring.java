@@ -92,7 +92,7 @@ public final class Wiring {
     /** What a block that is a piece of a network is joined to, per piece; null for any other block. */
     public static JsonArray describe(TileEntity te) {
         List<Segment> segs = segments(te);
-        if (segs.isEmpty()) return null;
+        if (segs.isEmpty()) return ProjectRedWiring.describe(te);
         JsonArray out = new JsonArray();
         for (Segment s : segs) {
             JsonObject o = new JsonObject();
@@ -156,6 +156,8 @@ public final class Wiring {
             out.addProperty("loaded", false);
             return out;
         }
+        JsonObject projectRed = ProjectRedWiring.trace(w, x, y, z, kind, limit);
+        if (projectRed != null) return projectRed;
         Map<Long, List<Segment>> read = new HashMap<>();
         List<Segment> here = segments(w.getTileEntity(x, y, z));
         read.put(key(x, y, z), here);
@@ -367,10 +369,8 @@ public final class Wiring {
         }
 
         String nameOf(int x, int y, int z) {
-            String gregTech = Machines.name(w.getTileEntity(x, y, z));
-            if (gregTech != null) return gregTech;
             Block b = w.getBlock(x, y, z);
-            return WorldQueries.blockName(b, w.getBlockMetadata(x, y, z));
+            return WorldQueries.titleOf(b, w.getBlockMetadata(x, y, z), w.getTileEntity(x, y, z));
         }
     }
 }

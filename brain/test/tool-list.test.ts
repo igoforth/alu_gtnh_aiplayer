@@ -792,15 +792,13 @@ describe('what is in a blueprint (read_blueprint)', () => {
 })
 
 describe('whispering with run_command', () => {
-  it("The work line has no whisper, but a tell / msg / w it sent with run_command and that was delivered is noted in the log and the chat record as said by it; when the other is offline and it wasn't delivered, it isn't noted", async ({ h }) => {
-    h.game.handlers['bot.command'] = (p) => ({ output: String(p.command).includes('Herobrine') ? ['That player cannot be found'] : [`You whisper to Steve: ${String(p.command).slice('tell Steve '.length)}`] })
-    await modelCalls(h, 'run_command', { command: 'tell Steve Put it in your chest' })
-    await modelCalls(h, 'run_command', { command: 'msg Herobrine are you there' })
-    assert.deepEqual(h.game.callsOf('bot.command').map((p) => p.command), ['tell Steve Put it in your chest', 'msg Herobrine are you there'])
+  it('The work line cannot bypass the talk line with tell / msg / w in run_command: the command is refused before reaching the server and points to report or turn-end text', async ({ h }) => {
+    for (const command of ['tell Steve Put it in your chest', '/msg Herobrine are you there', `msg Steve ${'x'.repeat(130)}`, 'w Steve hi']) {
+      await fails(modelCalls(h, 'run_command', { command }), /^Not done: the talk line speaks to players\. Tell it in the text that ends your turn, or with report\.$/)
+    }
+    assert.deepEqual(h.game.callsOf('bot.command'), [])
     assert.deepEqual(h.game.said, [])
-    // In the panel's conversation log this sentence is recorded as said by it and marked as the work line's
-    assert.deepEqual(h.log.recent(0, 80).filter((e) => e.kind === 'say').map((e) => [e.agent, e.channel, e.to, e.text]), [['work', 'whisper', 'Steve', 'Put it in your chest']])
-    assert.deepEqual(h.chatLog.recent().lines.filter((l) => l.kind === 'whispered').map((l) => [l.to, l.text]), [['Steve', 'Put it in your chest']])
+    assert.deepEqual(h.log.recent(0, 80).filter((e) => e.kind === 'say'), [])
   })
 })
 

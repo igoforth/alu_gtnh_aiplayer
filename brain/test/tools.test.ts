@@ -1814,8 +1814,10 @@ describe('sending server commands (run_command)', () => {
         "The list is in the mod's config (allowedCommands) and cannot be read from here; unless your owner changed it, it holds: home, sethome, delhome, homes, spawn, back, tell, msg, w, tpa, tpaccept, team join, gtnhteam accept, gtnhteam deny, gtnhteam info, chunks claim, chunks unclaim, chunks load, chunks unload, chunks info. A human can run the command, or your owner can add it to the list.")
   })
 
-  it("Commands that are empty, contain line breaks or are too long aren't sent", async ({ s }) => {
-    for (const command of ['/', 'sethome a\nop Steve', `tell Steve ${'x'.repeat(95)}`]) assert.equal((await s.run('run_command', { command })).isError, true, command)
+  it("Commands that are empty, contain line breaks, are too long, or try to whisper directly aren't sent", async ({ s }) => {
+    for (const command of ['/', 'sethome a\nop Steve', `sethome ${'x'.repeat(95)}`, 'tell Steve hello', 'msg Steve hello', 'w Steve hello']) {
+      assert.equal((await s.run('run_command', { command })).isError, true, command)
+    }
     assert.equal(s.game.callsOf('bot.command').length, 0)
   })
 })
@@ -2141,6 +2143,29 @@ describe('trace_network: a cable, pipe or conduit followed along its real joins'
     })
     const block = await s.run('inspect_block', { x: 3, y: 64, z: 0 })
     assert.match(block.content, /\nItem Conduit \(EnderIO item conduit\): joined west, up \(mode input\)$/)
+
+    // ForgeMultipart + ProjectRed: inspect_block unpacks multipart gates/wires/covers, and trace_network reports signal and gate/cover ends
+    s.game.handlers['world.block'] = () => ({
+      id: 'ForgeMultipart:block', meta: 0, name: 'State Cell', air: false, solid: true, hardness: 0, tileEntity: true, inventory: false,
+      parts: [{ type: 'pr_igate', id: 'ProjRed|Integration:projectred.integration.gate', meta: 20, name: 'State Cell', side: 'down', facing: 'west' }],
+    })
+    const gate = await s.run('inspect_block', { x: 192, y: 54, z: -623 })
+    assert.match(gate.content, /^\(192,54,-623\): ForgeMultipart:block "State Cell" \[solid, tileEntity\] hardness 0\nmultipart: State Cell \[ProjRed\|Integration:projectred\.integration\.gate\/20\] on down, facing west$/)
+
+    s.game.handlers['world.wiring'] = (p) => ({
+      x: p.x, y: p.y, z: p.z, piece: true,
+      networks: [{
+        kind: 'ProjectRed redstone wire', pieces: 8, whole: true, names: [{ name: 'Red Alloy Wire', count: 8 }],
+        min: { x: 194, y: 54, z: -623 }, max: { x: 195, y: 60, z: -623 }, branches: 0,
+        signal: { min: 14, max: 15 },
+        ends: [
+          { x: 196, y: 60, z: -623, name: 'Basic Fluid Tank (LV)', face: 'west', note: 'cover: Activity Detector' },
+          { x: 193, y: 54, z: -623, name: 'Pulse Former', face: 'east', note: 'facing west' },
+        ],
+      }],
+    })
+    const prTraced = await s.run('trace_network', { x: 195, y: 58, z: -623 })
+    assert.match(prTraced.content, /^ProjectRed redstone wire: 8 piece\(s\) joined together \(8× Red Alloy Wire\), from \(194,54,-623\) to \(195,60,-623\), 0 branch point\(s\)\. Signal: 14–15\/15\.\nJoined to: Basic Fluid Tank \(LV\) at \(196,60,-623\) \(entered on its west face\) \[cover: Activity Detector\]; Pulse Former at \(193,54,-623\) \(entered on its east face\) \[facing west\]$/)
   })
 })
 

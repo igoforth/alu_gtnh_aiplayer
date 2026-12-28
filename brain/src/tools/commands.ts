@@ -47,10 +47,10 @@ export const TEAM_ID_RE = /^[A-Za-z0-9_-]{1,35}$/
 export const WHISPER_ECHO_RE = /^You whisper to /
 
 /**
- * The ways of writing a whisper command (all on the body's default allow list): tell player text. Sending one with
- * run_command also counts as having spoken to someone.
+ * The ways of writing a whisper command (all on the body's default allow list, for the talk line's whisper tool).
+ * run_command refuses them on the work line and points to report / turn-end text.
  */
-export const WHISPER_COMMAND_RE = /^(?:tell|msg|w)\s+(\S+)\s+(\S.*)$/i
+export const WHISPER_COMMAND_RE = /^(?:tell|msg|w)(?:\s|$)/i
 
 /** The echo when a /tell wasn't delivered. */
 export const WHISPER_FAILED_RE = /cannot be found|not found|not online/i

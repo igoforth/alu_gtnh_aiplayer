@@ -104,6 +104,7 @@ function Msg({ item, prev }: { item: MsgItem; prev: TimelineItem | undefined }) 
     prev.channel === item.channel &&
     prev.to === item.to &&
     prev.program === item.program &&
+    Boolean(prev.note) === Boolean(item.note) &&
     item.time - prev.time < 120000
       ? prev
       : undefined

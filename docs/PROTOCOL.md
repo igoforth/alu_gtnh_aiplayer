@@ -86,7 +86,7 @@
 |---|---|---|
 | `server.info` | – | `{tick, tps, tickMs, worldTime, dayTime, isDay, raining, difficulty, players:[{name,uuid,dim,pos,isBot}], bots:[name], worldId?, worldName?}`（后两项同 `hello`） |
 | `world.player` | `{name}` | 一个在线玩家（真人或 bot）站在哪、朝哪看、指着什么：`{name, isBot}` 加上下面的 PlayerView。不在线返回 `not_found` |
-| `world.block` | `{dim?,x,y,z, detail?=false, path?}` | `{id,meta,name,air,solid,liquid,replaceable,hardness,tileEntity,inventory,covers?,tanks?,orientation?,wiring?,sign?,turns?,feeds?}`；区块没加载时只有 `{loaded:false}`。`sign` 是告示牌的四行字，空行也在内。`turns`（`BlockTurns`，被占/有人等/超时时带）和 `feeds`（`Feed[]`，被管道/导管/漏斗/供料覆盖板供料时带）见下面“方块排队与供料”；`world.containers`、`world.machines` 同样带 `turns`（`world.machines` 也带 `feeds`）。`covers`、`tanks` 见下面“覆盖板和流体罐”。**`detail:true` 把这个方块自己知道的全部给出来**，见下面“一个方块的全部数据” |
+| `world.block` | `{dim?,x,y,z, detail?=false, path?}` | `{id,meta,name,air,solid,liquid,replaceable,hardness,tileEntity,inventory,covers?,tanks?,parts?,orientation?,wiring?,sign?,turns?,feeds?}`；区块没加载时只有 `{loaded:false}`。`sign` 是告示牌的四行字，空行也在内。`parts`（`[{type?,id?,meta?,name,side?,facing?,signal?}]`）列出 `ForgeMultipart:block` 一格里的各个子部件（ProjectRed 线缆和逻辑门、微方块盖板），`name` 也汇总这些子部件的名字而不是占位名 `tile.codechicken/multipart.name`。`turns`（`BlockTurns`，被占/有人等/超时时带）和 `feeds`（`Feed[]`，被管道/导管/漏斗/供料覆盖板供料时带）见下面“方块排队与供料”；`world.containers`、`world.machines` 同样带 `turns`（`world.machines` 也带 `feeds`）。`covers`、`tanks` 见下面“覆盖板和流体罐”。**`detail:true` 把这个方块自己知道的全部给出来**，见下面“一个方块的全部数据” |
 | `world.wiring` | `{dim?,x,y,z, kind?, limit?=1024}`（limit 最多 4096） | 这个方块所在的网络（线缆、管道、导管），沿真实的连接走；见下文“线缆、管道和导管的网络” |
 | `world.blocks` | `{dim?,x1,y1,z1,x2,y2,z2}`，每边最多 64 格 | 一个范围里的全部方块，画图用，见下 |
 | `world.scan` | `{dim?,x1,z1,x2,z2}`，最多 64×64 列 | 见下 |
@@ -187,7 +187,7 @@ Container：
 - 没有自己数据的方块（普通方块）只有原有字段，外加一句说明。
 - 这是读，不是动；怎么操作它仍然是界面和右键那一套。
 
-**线缆、管道和导管的网络**（`world.wiring`，以及 `world.block` 里的 `wiring`）。相邻的两段只有在接上的地方才是一个网络，这是各个模组按面记录的；身体只读它，不改任何东西。能读的有：格雷科技线缆和管道、EnderIO 导管（一个导管束里每种导管各算一段）、ME 线缆、OpenComputers 线缆、BuildCraft 管道、物流管道、IC2 线缆、神秘时代源质管道、星系的铝线和氧气管；模组没装，或者是身体不认识的版本，就不读。
+**线缆、管道和导管的网络**（`world.wiring`，以及 `world.block` 里的 `wiring`）。相邻的两段只有在接上的地方才是一个网络，这是各个模组按面记录的；身体只读它，不改任何东西。能读的有：格雷科技线缆和管道、EnderIO 导管（一个导管束里每种导管各算一段）、ME 线缆、OpenComputers 线缆、ProjectRed 红石线、集束线缆和电力线（包括同一格内的内转角和跨 ForgeMultipart 方块棱的外转角连接，红石线网络还带 0..15 的 `signal:{min,max}`）、BuildCraft 管道、物流管道、IC2 线缆、神秘时代源质管道、星系的铝线和氧气管；模组没装，或者是身体不认识的版本，就不读。
 
 - 方块是网络的一段时，`world.block` 给出 `wiring:[{kind, name, joined:[面…], notes?:{面:文字}, parts?:{面:名字}, idle?}]`：`kind` 是网络的种类（只有同一种的段才会相接，如 `"GregTech cable"`、`"EnderIO item conduit"`），`joined` 是接上的面，`notes` 是关于某个连接的说明（EnderIO 导管对方块的模式、格雷科技流体管道被禁用的输入），`parts` 是这一段自己面上的设备（线缆上的 ME 终端），`idle` 表示网络现在没有给这一段供能或频道。
 - `world.wiring` 给出 `{x,y,z, piece}`；方块不是身体能读的一段时 `piece:false`，所在区块没加载时只有 `{x,y,z, loaded:false}`。否则有 `networks:[…]`，方块里每一段一个（`kind` 只保留种类或名字包含它的段，其余的列在 `notTraced`），每个是 `{kind, pieces, whole, names:[{name,count}], min, max, branches, idle?, ends?, notJoined?, open?, loose?, deadEnds?, notes?, beyond?, unloaded?}`：

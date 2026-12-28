@@ -7,7 +7,7 @@
 
 import { mapObject } from 'rambda'
 import type { TaskSpec } from '../bridge/protocol.ts'
-import { COMMANDS, COMMAND_MAX_CHARS, COMMAND_REPLY_WAIT_MS, DEFAULT_ALLOWED_COMMANDS, HOME_NAME_RE, PLAYER_NAME_RE, TEAM_ID_RE, WHISPER_COMMAND_RE, WHISPER_FAILED_RE } from './commands.ts'
+import { COMMANDS, COMMAND_MAX_CHARS, COMMAND_REPLY_WAIT_MS, DEFAULT_ALLOWED_COMMANDS, HOME_NAME_RE, PLAYER_NAME_RE, TEAM_ID_RE, WHISPER_COMMAND_RE } from './commands.ts'
 import { formatPos, formatTask } from './format.ts'
 import { botBlock } from './observe.ts'
 import { defined } from '../util.ts'
@@ -304,11 +304,12 @@ export const runCommand: Tool = {
   name: 'run_command',
   description:
     'Run one server command as yourself and get what the server replies. An allow list on the game server decides which commands you may run. Examples: "sethome base", "home list", "team join <team>" (travel and failures manuals).',
-  inputSchema: obj({ command: must(str('The command line, without the leading "/", e.g. "sethome base".', { maxLength: COMMAND_MAX_CHARS + 1 })) }),
+  inputSchema: obj({ command: must(str('The command line, without the leading "/", e.g. "sethome base".')) }),
   async run(ctx, i: { command: string }): Promise<ToolResult> {
     const command = i.command.trim().replace(/^\/+\s*/, '')
     if (command.length === 0) return fail('The command is empty.')
     if (/[\u0000-\u001f\u007f\u00a7]/.test(command)) return fail('A command is one line of plain text: no line breaks, control characters or colour codes.')
+    if (WHISPER_COMMAND_RE.test(command)) return fail('Not done: the talk line speaks to players. Tell it in the text that ends your turn, or with report.')
     if (command.length > COMMAND_MAX_CHARS) return fail(`The command is ${command.length} characters; the game server takes at most ${COMMAND_MAX_CHARS}.`)
     // Not on the allow list: say so truthfully and give the default list for reference (the body doesn't tell us
     // the current one)
@@ -319,12 +320,6 @@ export const runCommand: Tool = {
         : undefined),
     }))
     if ('content' in output) return output
-    // A whisper sent this way (tell / msg / w) also counts as "already spoke to someone": otherwise the text it
-    // leaves at the end of this turn would be said publicly once more as a fallback.
-    // One that wasn't delivered because the other person is offline doesn't count (judged by the echo, as in
-    // whisper).
-    const told = WHISPER_COMMAND_RE.exec(command)
-    if (told && !WHISPER_FAILED_RE.test(output.join(' | '))) ctx.hooks.spoke?.({ kind: 'whisper', to: told[1]!, text: told[2]! })
     return {
       content: output.length > 0 ? `Ran /${command}. The server replied: ${output.join(' | ')}` : `Ran /${command}. The server printed nothing (a late reply would show up as a system message).`,
       data: { command, output },

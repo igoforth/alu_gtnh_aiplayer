@@ -198,6 +198,8 @@ export interface RosterMatches {
   more: RosterEntry[]
   /** Names in the query that are already in the model's list. */
   loaded: string[]
+  /** Highest word-match score when matched by words. */
+  topScore?: number
 }
 
 /**
@@ -236,6 +238,7 @@ export function searchRoster(entries: readonly RosterEntry[], loaded: readonly s
     found: close.shown.slice(0, MATCHES_MAX),
     more: [...close.shown.slice(MATCHES_MAX), ...close.rest, ...far].slice(0, 12),
     loaded: alreadyLoaded,
+    topScore: best,
   }
 }
 
@@ -276,16 +279,18 @@ export interface FoundTools {
 }
 
 /** The text of a search's result. */
-export function foundText(matches: RosterMatches, query: string, groups: readonly string[]): FoundTools {
+export function foundText(matches: RosterMatches, query: string, groups: readonly string[], elsewhere?: string): FoundTools {
   const already = matches.loaded.length > 0 ? `Already in your tool list: ${matches.loaded.join(', ')}.` : ''
   if (matches.found.length === 0) {
     const none = already.length > 0 ? already : `No tool matches "${query.slice(0, 80)}".`
-    return { content: `${none} Search by a tool's name, by a group (${groups.join(', ')}), or by words for what the tool does.`, references: [] }
+    const extra = elsewhere ? ` ${elsewhere}` : ''
+    return { content: `${none}${extra} Search by a tool's name, by a group (${groups.join(', ')}), or by words for what the tool does.`, references: [] }
   }
   const count = matches.found.length === 1 ? '1 tool' : `${matches.found.length} tools`
   const head = matches.by === 'group' ? `The ${query.trim().toLowerCase()} group: ${count}.` : `Found ${count}.`
   const parts = [[head, already].filter((s) => s.length > 0).join(' '), ...matches.found.map(entryText)]
   if (matches.more.length > 0) parts.push(`Also matching (search by name for one): ${matches.more.map((e) => `${e.name}: ${firstSentence(e.description)}`).join('; ')}`)
+  if (elsewhere) parts.push(elsewhere)
   const references = matches.found.every((e) => e.reach === 'call') ? matches.found.map((e) => e.name) : []
   return { content: parts.join('\n\n'), references }
 }

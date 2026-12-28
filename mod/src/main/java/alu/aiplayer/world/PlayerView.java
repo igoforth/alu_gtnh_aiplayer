@@ -113,9 +113,10 @@ public final class PlayerView {
         JsonObject o = J.pos(x, y, z);
         Block b = w.getBlock(x, y, z);
         TileEntity te = w.getTileEntity(x, y, z);
-        J.put(o, "id", Names.blockId(b), "meta", w.getBlockMetadata(x, y, z));
+        int meta = w.getBlockMetadata(x, y, z);
+        J.put(o, "id", Names.blockId(b), "meta", meta);
         String machine = Machines.name(te);
-        o.addProperty("name", machine != null ? machine : WorldQueries.blockName(b, w.getBlockMetadata(x, y, z)));
+        o.addProperty("name", WorldQueries.titleOf(b, meta, te));
         if (Drawers.isController(te) || Drawers.isSlave(te)) o.addProperty("kind", "drawer_controller");
         else if (Drawers.is(te)) o.addProperty("kind", "drawers");
         else if (alu.aiplayer.act.DeepStorage.is(te)) o.addProperty("kind", "deep_storage");

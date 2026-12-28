@@ -193,6 +193,32 @@ describe('the ChatGPT plan adapter: the reply, read from the stream', () => {
     assert.deepEqual((s.sent(2).input as unknown[])[1], { role: 'assistant', content: text, phase: 'final_answer' })
   })
 
+  it('A commentary-phase message is treated like thinking (opaque, not visible text) and replayed in place beside final_answer', async ({ s }) => {
+    s.fake.replies.push(
+      sse(
+        { type: 'response.output_item.done', output_index: 0, item: REASONING },
+        { type: 'response.output_item.done', output_index: 1, item: messageItem('I will trace the wiring.', { phase: 'commentary' }) },
+        { type: 'response.output_item.done', output_index: 2, item: messageItem('I will trace the wiring.', { phase: 'final_answer' }) },
+        { type: 'response.completed', response: { status: 'completed', error: null, incomplete_details: null, output: [], usage: PLAN_USAGE } },
+      ),
+      answer('next'),
+    )
+    const client = s.client()
+    const first = await client.generate(request('check wiring'))
+    assert.deepEqual(first.message.content, [
+      { type: 'opaque', provider: 'chatgpt', data: REASONING },
+      { type: 'opaque', provider: 'chatgpt', data: { role: 'assistant', content: 'I will trace the wiring.', phase: 'commentary' } },
+      { type: 'opaque', provider: 'chatgpt', data: { type: 'message_phase', phase: 'final_answer' } },
+      { type: 'text', text: 'I will trace the wiring.' },
+    ])
+    await client.generate(request([user('check wiring'), first.message, user('status?')]))
+    assert.deepEqual((s.sent(1).input as unknown[]).slice(1, 4), [
+      REASONING,
+      { role: 'assistant', content: 'I will trace the wiring.', phase: 'commentary' },
+      { role: 'assistant', content: 'I will trace the wiring.', phase: 'final_answer' },
+    ])
+  })
+
   it('A reasoning item without its encrypted content cannot be given back and is not kept', async ({ s }) => {
     s.fake.replies.push(sse({ type: 'response.output_item.done', output_index: 0, item: { id: 'rs_1', type: 'reasoning', status: 'completed', summary: [] } }, { type: 'response.output_item.done', output_index: 1, item: messageItem('hi') }, completed([])))
     assert.deepEqual((await s.client().generate(request('hello'))).message.content, [{ type: 'text', text: 'hi' }])

@@ -1,5 +1,5 @@
 import { boxPieces, pieceCount } from './reach.ts'
-import type { BlockInfo, BlockPos, EntityInfo, WiringNetwork, WiringPiece, ProbeCandidate, ProbeNeeds, StackInfo, StacksResult } from '../bridge/protocol.ts'
+import type { BlockInfo, BlockPos, EntityInfo, MultipartPart, WiringNetwork, WiringPiece, ProbeCandidate, ProbeNeeds, StackInfo, StacksResult } from '../bridge/protocol.ts'
 import {
   compactJson,
   COVER_NOTE,
@@ -75,6 +75,7 @@ function describeBlock(pos: BlockPos, b: BlockInfo, self?: string): string {
   if (tanks) s += `\n${tanks}`
   for (const cover of b.covers ?? []) s += `\n${coverText(cover, 40)}`
   if (holdsCoverItems(b)) s += `\n${COVER_NOTE}`
+  if (b.parts && b.parts.length > 0) s += `\nmultipart: ${b.parts.map(multipartPartText).join('; ')}`
   for (const piece of b.wiring ?? []) s += `\n${wiringPieceText(piece)}`
   // What feeds it by itself, and who uses it now and who waits (any block with a screen is used in turns)
   const feeds = feedsText(b.feeds)
@@ -83,6 +84,15 @@ function describeBlock(pos: BlockPos, b: BlockInfo, self?: string): string {
   if (turns) s += `\n${turns}`
   if (b.sign) s += `\nThe sign reads ${signText(b.sign)}.`
   if (b.orientation) s += `\nFront: ${b.orientation.front}; stored in ${b.orientation.source}. Placing: ${b.orientation.placement}.`
+  return s
+}
+
+function multipartPartText(p: MultipartPart): string {
+  const what = p.id !== undefined ? `${nameOf(p) ?? p.name} [${itemKey({ id: p.id, meta: p.meta ?? 0 })}]` : (nameOf(p) ?? p.name)
+  let s = what
+  if (p.side) s += ` on ${p.side}`
+  if (p.facing) s += `, facing ${p.facing}`
+  if (typeof p.signal === 'number') s += ` (signal ${p.signal}/15)`
   return s
 }
 
@@ -100,8 +110,9 @@ function more(n: number | undefined): string {
 /** One traced network as lines: its size, what it reaches, and where it is not joined. */
 function wiringNetworkLines(n: WiringNetwork): string[] {
   const names = n.names.map((k) => `${k.count}× ${k.name}`).join(', ')
+  const sig = n.signal !== undefined ? ` Signal: ${n.signal.min === n.signal.max ? `${n.signal.min}` : `${n.signal.min}–${n.signal.max}`}/15.` : ''
   const lines = [
-    `${n.kind}: ${n.pieces} piece(s) joined together (${names}), from ${formatPos(n.min)} to ${formatPos(n.max)}, ${n.branches} branch point(s).${n.idle ? ` ${n.idle} of them the network does not serve now (no power or no channel).` : ''}`,
+    `${n.kind}: ${n.pieces} piece(s) joined together (${names}), from ${formatPos(n.min)} to ${formatPos(n.max)}, ${n.branches} branch point(s).${sig}${n.idle ? ` ${n.idle} of them the network does not serve now (no power or no channel).` : ''}`,
   ]
   if (!n.whole) {
     lines.push(`NOT ALL OF IT: the walk stopped${n.beyond ? ` at its limit; it goes on at ${n.beyond.map(formatPos).join(', ')}${more(n.beyondNotListed)}` : ''}${n.unloaded ? `${n.beyond ? ', and' : ''} at chunks that are not loaded: ${n.unloaded.map(formatPos).join(', ')}${more(n.unloadedNotListed)}` : ''}. Ends and gaps past there are not in this answer.`)
@@ -121,7 +132,7 @@ function wiringNetworkLines(n: WiringNetwork): string[] {
 export const traceNetwork: Tool = {
   name: 'trace_network',
   description:
-    'Follows a cable, pipe or conduit from one block along its real joins (GregTech, EnderIO, ME, OpenComputers, BuildCraft, Logistics Pipes, IC2, essentia tubes, Galacticraft): how many pieces are one network, what it is joined to, and where two pieces sit side by side without being joined.',
+    'Follows a cable, pipe or conduit from one block along its real joins (GregTech, EnderIO, ME, OpenComputers, ProjectRed, BuildCraft, Logistics Pipes, IC2, essentia tubes, Galacticraft): how many pieces are one network, what it is joined to, and where two pieces sit side by side without being joined.',
   inputSchema: obj({
     x: must(int('x')),
     y: must(int('y', { min: 0, max: 255 })),

@@ -74,10 +74,16 @@ public final class WorldQueries {
         return J.pos(te.xCoord, te.yCoord, te.zCoord);
     }
 
-    /** What a player calls a block: a GregTech machine by its own name, any other by its item's. */
-    private static String nameOf(TileEntity te) {
+    /** What a player calls a block: a GregTech machine or multipart by its own name, any other by its item's. */
+    public static String titleOf(Block b, int meta, TileEntity te) {
         String gregTech = Machines.name(te);
-        return gregTech != null ? gregTech : blockName(te.getBlockType(), te.getBlockMetadata());
+        if (gregTech != null) return gregTech;
+        String multipart = Multiparts.name(te);
+        return multipart != null ? multipart : blockName(b, meta);
+    }
+
+    private static String nameOf(TileEntity te) {
+        return titleOf(te.getBlockType(), te.getBlockMetadata(), te);
     }
 
     public static JsonObject block(World w, int x, int y, int z) {
@@ -86,13 +92,14 @@ public final class WorldQueries {
         Block b = w.getBlock(x, y, z);
         int meta = w.getBlockMetadata(x, y, z);
         TileEntity te = w.getTileEntity(x, y, z);
-        String gregTech = Machines.name(te);
         J.put(o,
-            "id", Names.blockId(b), "meta", meta, "name", gregTech != null ? gregTech : blockName(b, meta),
+            "id", Names.blockId(b), "meta", meta, "name", titleOf(b, meta, te),
             "air", b.isAir(w, x, y, z), "solid", b.getMaterial().isSolid(), "liquid", b.getMaterial().isLiquid(),
             "replaceable", b.isReplaceable(w, x, y, z), "hardness", J.round(b.getBlockHardness(w, x, y, z)),
             "tileEntity", te != null, "inventory", te instanceof IInventory);
         if (te != null) Machines.attachments(o, te);
+        JsonArray parts = Multiparts.partsJson(te);
+        if (parts != null) o.add("parts", parts);
         if (te instanceof IInventory || Machines.isRunnable(te)) {
             // What brings things into it by itself: a machine that is fed is part of someone's line.
             JsonArray feeds = Feeds.ofMachine(w, te);

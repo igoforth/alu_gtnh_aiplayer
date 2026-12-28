@@ -74,7 +74,7 @@ import { viewArea, viewImage } from './pictures.ts'
 import { questBook } from './quest-actions.ts'
 import { findQuests, getQuest, listQuestLines } from './quests.ts'
 import { FIND_TOOLS, LOADED, ROSTER_SCHEMAS, TOOL_GROUPS, USE_TOOL, findToolsSpec, foundText, searchRoster, unwrapCall, useToolSpec } from './roster.ts'
-import type { FoundBy, RosterEntry } from './roster.ts'
+import type { FoundBy, RosterEntry, RosterMatches } from './roster.ts'
 import { repair, validate } from './schema.ts'
 import type { Schema } from './schema.ts'
 import { listContainers, listDrawers, listStock } from './storage.ts'
@@ -626,6 +626,51 @@ function rosterEntries(tools: readonly Tool[], view: ModelView): { entries: Rost
   return { entries, loaded: specs.tools.map((spec) => spec.name) }
 }
 
+/**
+ * When a search finds nothing on this line (or only a weak word hit while another line has a much stronger match),
+ * checks the tools outside this line and says truthfully where those live and how to reach them.
+ */
+function otherLineHint(view: ModelView, ownNames: ReadonlySet<string>, ownMatches: RosterMatches, query: string): { text: string; exact: boolean } | undefined {
+  if (view.line === undefined) return undefined
+  const empty = ownMatches.found.length === 0 && ownMatches.loaded.length === 0
+  if (!empty && ownMatches.by !== 'words') return undefined
+  const pool = [...ALL_TOOLS, ...LIBRARY_TOOLS.filter((lib) => !ALL_TOOLS.some((tool) => tool.name === lib.name))]
+    .filter((tool) => !ownNames.has(tool.name) && listedFor(tool, view))
+    .map((tool): RosterEntry => ({
+      name: tool.name,
+      description: t(tool.description),
+      inputSchema: schemaForModel(tool.inputSchema),
+      ...(tool.brief !== undefined ? { brief: tool.brief } : {}),
+      reach: 'call',
+    }))
+  const other = searchRoster(pool, [], query)
+  if (other.found.length === 0) return undefined
+  const exactOther = other.by === 'names'
+  const strongWords = other.by === 'words' && (other.topScore ?? 0) >= Math.max(10, (ownMatches.topScore ?? 0) * 2)
+  if (!empty && !exactOther && !strongWords) return undefined
+  const exact = exactOther && (other.found.every((e) => e.name.includes('_')) || (ownMatches.topScore ?? 0) < 10)
+  const names = other.found.slice(0, 4).map((e) => e.name)
+  if (view.line === 'talk') {
+    const viaAsk = names.filter((n) => n === runProgramTool.name || QUERY_TOOLS.includes(n))
+    const viaWork = names.filter((n) => !viaAsk.includes(n))
+    const text = [
+      ...(viaWork.length > 0 ? [`On the work line (hand over with tell_work_line): ${viaWork.join(', ')}.`] : []),
+      ...(viaAsk.length > 0 ? [`Helper tools (put the question to ask): ${viaAsk.join(', ')}.`] : []),
+    ].join(' ')
+    return { text, exact }
+  }
+  if (view.line === 'work') {
+    const speaking = names.filter((n) => SPEAKING_TOOLS.includes(n))
+    const rest = names.filter((n) => !speaking.includes(n))
+    const text = [
+      ...(speaking.length > 0 ? [`On the talk line (it speaks to players; tell it with report or in the text that ends your turn): ${speaking.join(', ')}.`] : []),
+      ...(rest.length > 0 ? [`On the talk line: ${rest.join(', ')}${rest.includes(ask.name) ? ' (use start_helper to send a helper)' : ''}.`] : []),
+    ].join(' ')
+    return { text, exact }
+  }
+  return { text: `Not a helper's tool (a helper only looks things up; say what should be done in what you hand back): ${names.join(', ')}.`, exact }
+}
+
 /** Runs find_tools: searches this line's roster and gives what it found as text and as references. */
 function findTools(tools: readonly Tool[], view: ModelView, input: unknown): ToolResult {
   const checked = validate(ROSTER_SCHEMAS[FIND_TOOLS], input)
@@ -633,7 +678,13 @@ function findTools(tools: readonly Tool[], view: ModelView, input: unknown): Too
   const { query } = checked.value as { query: string }
   const { entries, loaded } = rosterEntries(tools, view)
   const groups = Object.keys(TOOL_GROUPS).filter((group) => entries.some((e) => TOOL_GROUPS[group]!.includes(e.name)))
-  const found = foundText(searchRoster(entries, loaded, query), query, groups)
+  const matches = searchRoster(entries, loaded, query)
+  const ownNames = new Set([...loaded, ...entries.map((e) => e.name), ...(view.line === 'talk' ? TALK_BY_NAME : [])])
+  const hint = otherLineHint(view, ownNames, matches, query)
+  // Exact snake_case tool name(s) of another line (e.g. "find_recipes" or "probe_block" on talk): don't dump unrelated
+  // schemas that happened to share one word like "find" or "block".
+  const shown = hint?.exact ? { by: 'names' as const, found: [], more: [], loaded: [] } : matches
+  const found = foundText(shown, query, groups, hint?.text)
   return { content: found.content, keepWhole: true, ...(found.references.length > 0 ? { toolReferences: found.references } : {}) }
 }
 

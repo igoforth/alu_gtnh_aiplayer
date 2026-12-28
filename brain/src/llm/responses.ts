@@ -69,10 +69,16 @@ function phaseOf(part: OpaquePart): string | undefined {
   return data?.type === 'message_phase' && typeof data.phase === 'string' ? data.phase : undefined
 }
 
+/** A commentary-phase message item: treated like thinking (opaque, not visible reply text) and replayed as it came. */
+function isCommentary(part: OpaquePart): boolean {
+  const data = asRecord(part.data)
+  return data?.role === 'assistant' && data?.phase === 'commentary' && typeof data.content === 'string'
+}
+
 export function buildResponsesBody(req: GenerateRequest, opts: ResponsesBodyOptions): Record<string, unknown> {
   const input: Item[] = []
   const messages = normalizeMessages(req.messages, {
-    keepOpaque: (p) => p.provider === opts.opaqueProvider && (isReasoning(p) ? opts.replayReasoning : phaseOf(p) !== undefined),
+    keepOpaque: (p) => p.provider === opts.opaqueProvider && (isReasoning(p) ? opts.replayReasoning : phaseOf(p) !== undefined || isCommentary(p)),
   })
   for (const m of messages) {
     if (m.role === 'assistant') {
@@ -242,6 +248,10 @@ export function parseResponsesOutput(items: readonly Item[], opaqueProvider: str
         else if (part?.type === 'refusal') said += asText(part.refusal)
       }
       if (said.length === 0) return
+      if (item.phase === 'commentary') {
+        content.push({ type: 'opaque', provider: opaqueProvider, data: { role: 'assistant', content: said, phase: 'commentary' } })
+        return
+      }
       if (typeof item.phase === 'string') content.push({ type: 'opaque', provider: opaqueProvider, data: { type: 'message_phase', phase: item.phase } })
       content.push({ type: 'text', text: said })
       return

@@ -231,7 +231,12 @@ describe('the roster: in a turn', () => {
     // dig_blocks is the work line's: the talk line's search does not know it
     assert.match(talk.content, /^Found 1 tool\.\n\n## share_waypoint \(chat\)/)
     assert.doesNotMatch(talk.content, /dig_blocks/)
-    assert.match((await lineCalls(h, 'talk', FIND_TOOLS, { query: 'computer_shell' }, 'Alu where is it')).content, /^No tool matches "computer_shell"\./)
+    assert.match((await lineCalls(h, 'talk', FIND_TOOLS, { query: 'computer_shell' }, 'Alu where is it')).content, /^No tool matches "computer_shell"\. On the work line \(hand over with tell_work_line\): computer_shell\./)
+    assert.match((await lineCalls(h, 'talk', FIND_TOOLS, { query: 'travel' }, 'Alu come here')).content, /^No tool matches "travel"\. On the work line \(hand over with tell_work_line\): go_to, go_to_player, follow_player, go_home\./)
+    assert.match((await lineCalls(h, 'talk', FIND_TOOLS, { query: 'travel move walk to player follow player' }, 'Alu come here')).content, /On the work line \(hand over with tell_work_line\): .*go_to_player/)
+    assert.match((await lineCalls(h, 'talk', FIND_TOOLS, { query: 'find_recipes' }, 'Alu how do I craft it')).content, /^No tool matches "find_recipes"\. Helper tools \(put the question to ask\): find_recipes\./)
+    assert.match((await lineCalls(h, 'talk', FIND_TOOLS, { query: 'probe_block' }, 'Alu can you dig that')).content, /^No tool matches "probe_block"\. Helper tools \(put the question to ask\): probe_block\./)
+    assert.match((await modelCalls(h, FIND_TOOLS, { query: 'whisper' })).content, /^No tool matches "whisper"\. On the talk line \(it speaks to players; tell it with report or in the text that ends your turn\): whisper\./)
     await ok(lineCalls(h, 'talk', FIND_TOOLS, { query: 'waypoint' }, 'Alu where is it'), /^Found 1 tool\.\n\n## share_waypoint \(chat\)/)
     await ok(lineCalls(h, 'talk', USE_TOOL, { name: 'get_status' }, 'Alu how are you'), /^Alu: online/)
     // One word finds both tools that look into containers
