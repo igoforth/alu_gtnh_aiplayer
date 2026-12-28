@@ -51,7 +51,7 @@ msgstr ""
 
 #: panel/src/components/items.tsx:434
 #: panel/src/lib/logmodel.ts:1132
-#: panel/src/shell/side.tsx:246
+#: panel/src/shell/side.tsx:252
 #: panel/src/views/chat/tools.tsx:393
 #: panel/src/views/now/work.tsx:282
 #: panel/src/views/now/work.tsx:499
@@ -113,11 +113,11 @@ msgstr ""
 #: panel/src/lib/logmodel.ts:1341
 #: panel/src/lib/status.ts:97
 #: panel/src/shell/side.tsx:167
-#: panel/src/shell/side.tsx:368
+#: panel/src/shell/side.tsx:374
 #: panel/src/views/knowledge/method-kinds.tsx:227
 #: panel/src/views/now/game.tsx:75
 #: panel/src/views/now/game.tsx:350
-#: panel/src/views/settings/antigravity.tsx:77
+#: panel/src/views/settings/antigravity.tsx:81
 #: panel/src/views/settings/chatgpt.tsx:113
 #: panel/src/views/settings/game.tsx:83
 #: panel/src/views/settings/models.tsx:47
@@ -147,8 +147,8 @@ msgstr ""
 msgid "1 book"
 msgstr ""
 
-#: panel/src/shell/side.tsx:253
-#: panel/src/shell/side.tsx:564
+#: panel/src/shell/side.tsx:259
+#: panel/src/shell/side.tsx:570
 #: panel/src/views/chat/tools.tsx:351
 msgid "1 call"
 msgstr ""
@@ -173,7 +173,7 @@ msgstr ""
 msgid "1 error"
 msgstr ""
 
-#: panel/src/shell/side.tsx:254
+#: panel/src/shell/side.tsx:260
 #: panel/src/views/chat/tools.tsx:355
 msgid "1 failed"
 msgstr ""
@@ -207,11 +207,11 @@ msgstr ""
 msgid "1 model call, {{chars}} characters shown to it, the API reported {{input}} input and {{output}} output tokens, waited {{time}}"
 msgstr ""
 
-#: panel/src/shell/side.tsx:325
+#: panel/src/shell/side.tsx:331
 msgid "1 more queued"
 msgstr ""
 
-#: panel/src/shell/side.tsx:396
+#: panel/src/shell/side.tsx:402
 msgid "1 more thing is waiting for it"
 msgstr ""
 
@@ -262,7 +262,7 @@ msgstr ""
 msgid "1 step so far"
 msgstr ""
 
-#: panel/src/shell/side.tsx:286
+#: panel/src/shell/side.tsx:292
 #: panel/src/views/now/work.tsx:357
 msgid "1 task queued"
 msgstr ""
@@ -326,7 +326,7 @@ msgstr ""
 msgid "3D scene"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:68
+#: panel/src/views/settings/antigravity.tsx:70
 msgid ": "
 msgstr ""
 
@@ -354,7 +354,7 @@ msgstr ""
 msgid "A change applies from the next turn, with no restart. You can also switch on the cards in the status area."
 msgstr ""
 
-#: panel/src/shell/side.tsx:200
+#: panel/src/shell/side.tsx:206
 msgid "A change takes effect from the next turn; no restart needed"
 msgstr ""
 
@@ -541,7 +541,7 @@ msgstr ""
 msgid "Answer it"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:51
+#: panel/src/views/settings/antigravity.tsx:53
 msgid "Antigravity Additional Terms of Service"
 msgstr ""
 
@@ -568,7 +568,7 @@ msgstr ""
 msgid "Asking the API which models it has…"
 msgstr ""
 
-#: panel/src/shell/side.tsx:515
+#: panel/src/shell/side.tsx:521
 #: panel/src/views/now/work.tsx:64
 msgid "Asking the brain…"
 msgstr ""
@@ -606,7 +606,7 @@ msgstr ""
 msgid "Automatic presence"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:398
+#: panel/src/views/now/game.tsx:404
 msgid "Automatic presence is on: with no real players on the server and nothing on its hands, it went offline. It comes back by itself when a real player joins, you send an instruction here, or one of its reminders is due; you can also click “Bring online” now."
 msgstr ""
 
@@ -704,8 +704,8 @@ msgstr ""
 msgid "Blocks in this part"
 msgstr ""
 
-#: panel/src/shell/side.tsx:280
-#: panel/src/shell/side.tsx:303
+#: panel/src/shell/side.tsx:286
+#: panel/src/shell/side.tsx:309
 #: panel/src/views/now/work.tsx:355
 msgid "Body"
 msgstr ""
@@ -740,7 +740,7 @@ msgstr ""
 msgid "Boots (empty)"
 msgstr ""
 
-#: panel/src/shell/side.tsx:509
+#: panel/src/shell/side.tsx:515
 msgid "Both lines"
 msgstr ""
 
@@ -749,7 +749,7 @@ msgid "Brain"
 msgstr ""
 
 #: panel/src/shell/side.tsx:99
-#: panel/src/views/now/game.tsx:417
+#: panel/src/views/now/game.tsx:423
 #: panel/src/views/squad/page.tsx:152
 msgid "Bring online"
 msgstr ""
@@ -759,7 +759,7 @@ msgid "Broke off mid-thought, with nothing after"
 msgstr ""
 
 #: panel/src/shell/side.tsx:98
-#: panel/src/views/now/game.tsx:416
+#: panel/src/views/now/game.tsx:422
 #: panel/src/views/settings/player.tsx:144
 #: panel/src/views/squad/page.tsx:149
 msgid "Brought it online"
@@ -818,14 +818,14 @@ msgstr ""
 msgid "Can fill"
 msgstr ""
 
-#: panel/src/shell/side.tsx:292
-#: panel/src/shell/side.tsx:335
+#: panel/src/shell/side.tsx:298
+#: panel/src/shell/side.tsx:341
 #: panel/src/views/knowledge/manuals.tsx:157
 #: panel/src/views/knowledge/methods.tsx:187
 #: panel/src/views/now/work.tsx:340
 #: panel/src/views/now/work.tsx:363
 #: panel/src/views/settings/chatgpt.tsx:175
-#: panel/src/views/settings/code-sign-in.tsx:54
+#: panel/src/views/settings/code-sign-in.tsx:78
 #: panel/src/views/settings/model-forms.tsx:305
 #: panel/src/views/settings/model-forms.tsx:441
 #: panel/src/views/todo/todo.tsx:212
@@ -836,13 +836,13 @@ msgstr ""
 msgid "Cancel all"
 msgstr ""
 
-#: panel/src/shell/side.tsx:330
+#: panel/src/shell/side.tsx:336
 msgid "Cancel this task (queued ones stay)"
 msgstr ""
 
 #: panel/src/lib/game.ts:19
-#: panel/src/shell/side.tsx:291
-#: panel/src/shell/side.tsx:332
+#: panel/src/shell/side.tsx:297
+#: panel/src/shell/side.tsx:338
 #: panel/src/views/now/work.tsx:339
 msgid "Canceled"
 msgstr ""
@@ -862,7 +862,7 @@ msgstr ""
 msgid "Cannot reach the brain"
 msgstr ""
 
-#: panel/src/shell/side.tsx:471
+#: panel/src/shell/side.tsx:477
 #: panel/src/views/now/work.tsx:59
 msgid "Cannot reach the brain process"
 msgstr ""
@@ -872,12 +872,12 @@ msgid "Cannot reach the brain process (it may not be running)"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: panel/src/shell/side.tsx:515
+#: panel/src/shell/side.tsx:521
 msgid "Cannot reach the brain process: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: panel/src/shell/side.tsx:283
+#: panel/src/shell/side.tsx:289
 msgid "Cannot see it ({{error}})"
 msgstr ""
 
@@ -916,7 +916,7 @@ msgstr ""
 msgid "Chat"
 msgstr ""
 
-#: panel/src/shell/side.tsx:353
+#: panel/src/shell/side.tsx:359
 #: panel/src/views/now/work.tsx:323
 msgid "Chat page"
 msgstr ""
@@ -954,16 +954,16 @@ msgstr ""
 msgid "Choose an analysis"
 msgstr ""
 
-#: panel/src/views/settings/claude-code.tsx:53
+#: panel/src/views/settings/claude-code.tsx:57
 msgid "Claude Code did not sign out."
 msgstr ""
 
-#: panel/src/views/settings/claude-code.tsx:94
+#: panel/src/views/settings/claude-code.tsx:114
 msgid "Claude Code is not on the machine the brain runs on yet. Signing in downloads it first (about 160 MB), which takes a few minutes."
 msgstr ""
 
 #. Keep the placeholders: {{method}}
-#: panel/src/views/settings/claude-code.tsx:89
+#: panel/src/views/settings/claude-code.tsx:103
 msgid "Claude Code is signed in in another way ({{method}}), which does not draw on a Claude subscription. This kind uses only a subscription: sign in with it."
 msgstr ""
 
@@ -1057,7 +1057,7 @@ msgstr ""
 msgid "Confirming ({{k}}/{{n}})"
 msgstr ""
 
-#: panel/src/shell/side.tsx:535
+#: panel/src/shell/side.tsx:541
 #: panel/src/views/settings/game.tsx:36
 msgid "Connected"
 msgstr ""
@@ -1070,7 +1070,7 @@ msgstr ""
 msgid "Connecting"
 msgstr ""
 
-#: panel/src/shell/side.tsx:537
+#: panel/src/shell/side.tsx:543
 msgid "Connecting now"
 msgstr ""
 
@@ -1133,7 +1133,7 @@ msgstr ""
 msgid "Continue with ChatGPT"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:154
+#: panel/src/views/settings/antigravity.tsx:171
 msgid "Continue with Google"
 msgstr ""
 
@@ -1158,7 +1158,7 @@ msgstr ""
 msgid "Copy"
 msgstr ""
 
-#: panel/src/shell/side.tsx:168
+#: panel/src/shell/side.tsx:173
 #: panel/src/views/now/game.tsx:355
 msgid "Cornered"
 msgstr ""
@@ -1784,7 +1784,7 @@ msgid "Failed once since {{since}}; retrying at {{time}}. {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{time}}
-#: panel/src/shell/side.tsx:381
+#: panel/src/shell/side.tsx:387
 msgid "Failed once; retrying at {{time}}"
 msgstr ""
 
@@ -1804,7 +1804,7 @@ msgid "Failed {{failures}} times in a row; retrying at {{time}}: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{time}}
-#: panel/src/shell/side.tsx:382
+#: panel/src/shell/side.tsx:388
 msgid "Failed {{n}} times in a row; retrying at {{time}}"
 msgstr ""
 
@@ -1833,7 +1833,7 @@ msgstr ""
 msgid "Fetch from the API"
 msgstr ""
 
-#: panel/src/shell/side.tsx:168
+#: panel/src/shell/side.tsx:169
 #: panel/src/views/now/game.tsx:355
 msgid "Fighting"
 msgstr ""
@@ -1867,7 +1867,7 @@ msgid "Fine wire"
 msgstr ""
 
 #: panel/src/views/settings/chatgpt.tsx:160
-#: panel/src/views/settings/code-sign-in.tsx:46
+#: panel/src/views/settings/code-sign-in.tsx:70
 msgid "Finish sign-in"
 msgstr ""
 
@@ -1903,7 +1903,7 @@ msgid "Finished {{n}} steps, checking ({{tool}})"
 msgstr ""
 
 #: panel/src/views/settings/chatgpt.tsx:121
-#: panel/src/views/settings/code-sign-in.tsx:29
+#: panel/src/views/settings/code-sign-in.tsx:45
 msgid "Finishing the sign-in…"
 msgstr ""
 
@@ -2080,7 +2080,7 @@ msgstr ""
 msgid "Furnace"
 msgstr ""
 
-#: panel/src/shell/side.tsx:550
+#: panel/src/shell/side.tsx:556
 msgid "Game"
 msgstr ""
 
@@ -2110,7 +2110,7 @@ msgstr ""
 msgid "Gets hungry"
 msgstr ""
 
-#: panel/src/shell/side.tsx:168
+#: panel/src/shell/side.tsx:171
 #: panel/src/views/now/game.tsx:355
 msgid "Getting away"
 msgstr ""
@@ -2140,12 +2140,12 @@ msgstr ""
 msgid "Go online"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:134
+#: panel/src/views/settings/antigravity.tsx:142
 msgid "Google’s page then shows an authorization code. Copy it and paste it here:"
 msgstr ""
 
 #. Keep the placeholders: {{terms}}
-#: panel/src/views/settings/antigravity.tsx:47
+#: panel/src/views/settings/antigravity.tsx:49
 msgid "Google’s {{terms}} apply to you. They allow running the unmodified Antigravity CLI from another program, and forbid “repurposing the Antigravity harness to act as a raw model proxy for an external agent loop or inference backend”. This bot runs the CLI as its model, with the bot’s own instructions and tools; whether Google counts that as allowed is not settled. The terms say a violation may suspend your Antigravity access, with an appeal, and does not affect the rest of your Google account."
 msgstr ""
 
@@ -2280,7 +2280,7 @@ msgid "Helpers now use {{model}}, starting with the next one sent out"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{steps}}
-#: panel/src/shell/side.tsx:405
+#: panel/src/shell/side.tsx:411
 msgid "Helpers thinking ({{n}}): {{steps}}"
 msgstr ""
 
@@ -2355,7 +2355,7 @@ msgid "How it is arranged and run"
 msgstr ""
 
 #. Keep the placeholders: {{weapon}}
-#: panel/src/views/now/game.tsx:370
+#: panel/src/views/now/game.tsx:375
 msgid "How long it needs to kill them with {{weapon}}, and how long they need to kill it"
 msgstr ""
 
@@ -2397,7 +2397,7 @@ msgstr ""
 msgid "I have read this. I agree to use my own ChatGPT plan for this bot, including while I am away."
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:149
+#: panel/src/views/settings/antigravity.tsx:157
 msgid "I have read this. I want to use my own Google AI plan for this bot, including while I am away."
 msgstr ""
 
@@ -2583,7 +2583,7 @@ msgstr ""
 msgid "It is not in the game yet; it comes online as {{name}}."
 msgstr ""
 
-#: panel/src/views/now/game.tsx:407
+#: panel/src/views/now/game.tsx:413
 msgid "It is not in the game, so its health, position and inventory cannot be seen. Click “Bring online” at the top left to bring it into the game."
 msgstr ""
 
@@ -2604,7 +2604,7 @@ msgstr ""
 msgid "It left no message."
 msgstr ""
 
-#: panel/src/shell/side.tsx:474
+#: panel/src/shell/side.tsx:480
 msgid "It may not be running, or the network between this computer and it is down. Below is how things looked just before the connection dropped; it recovers by itself once reconnected."
 msgstr ""
 
@@ -2720,7 +2720,7 @@ msgstr ""
 msgid "Items are in item/s and fluids in mB/s (1 GT L = 1 mB). Average power use is not the supply capacity whole machines need to run; for steam, running power and machine type conditions, see the machines' full parameters. The different upstream views of external flows must not be added together."
 msgstr ""
 
-#: panel/src/views/now/game.tsx:365
+#: panel/src/views/now/game.tsx:367
 msgid "Its body deals with creatures that come after it by itself; its task waits meanwhile"
 msgstr ""
 
@@ -2922,7 +2922,7 @@ msgstr ""
 #: panel/src/views/chat/tools.tsx:319
 #: panel/src/views/knowledge/common.tsx:12
 #: panel/src/views/now/helpers.tsx:146
-#: panel/src/views/settings/antigravity.tsx:93
+#: panel/src/views/settings/antigravity.tsx:97
 #: panel/src/views/settings/chatgpt.tsx:208
 #: panel/src/views/settings/claude-code.tsx:37
 #: panel/src/views/settings/game.tsx:201
@@ -2955,7 +2955,7 @@ msgstr ""
 msgid "Longest time a routine can ask for (minutes)"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:386
+#: panel/src/views/now/game.tsx:392
 msgid "Looking at it in the game…"
 msgstr ""
 
@@ -3126,7 +3126,7 @@ msgstr ""
 
 #: panel/src/lib/logmodel.ts:437
 #: panel/src/lib/logmodel.ts:971
-#: panel/src/shell/side.tsx:373
+#: panel/src/shell/side.tsx:379
 #: panel/src/views/now/activity.tsx:75
 #: panel/src/views/now/helpers.tsx:154
 #: panel/src/views/now/work.tsx:185
@@ -3138,12 +3138,12 @@ msgid "Model API outage"
 msgstr ""
 
 #. Keep the placeholders: {{cached}} {{calls}} {{input}} {{output}}
-#: panel/src/shell/side.tsx:560
+#: panel/src/shell/side.tsx:566
 msgid "Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}"
 msgstr ""
 
 #. Keep the placeholders: {{cached}} {{calls}} {{input}} {{limit}} {{output}}
-#: panel/src/shell/side.tsx:559
+#: panel/src/shell/side.tsx:565
 msgid "Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}; daily limit {{limit}}"
 msgstr ""
 
@@ -3168,7 +3168,7 @@ msgid "Model text"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
-#: panel/src/shell/side.tsx:199
+#: panel/src/shell/side.tsx:205
 msgid "Model used by {{line}}"
 msgstr ""
 
@@ -3325,7 +3325,7 @@ msgstr ""
 msgid "No model available yet"
 msgstr ""
 
-#: panel/src/shell/side.tsx:219
+#: panel/src/shell/side.tsx:225
 msgid "No model chosen yet"
 msgstr ""
 
@@ -3337,7 +3337,7 @@ msgstr ""
 msgid "No model set up"
 msgstr ""
 
-#: panel/src/shell/side.tsx:219
+#: panel/src/shell/side.tsx:225
 #: panel/src/views/now/work.tsx:122
 msgid "No model set up yet"
 msgstr ""
@@ -3360,7 +3360,7 @@ msgstr ""
 
 #. Keep the placeholders: {{time}}
 #: panel/src/shell/bar.tsx:40
-#: panel/src/shell/side.tsx:320
+#: panel/src/shell/side.tsx:326
 msgid "No progress for {{time}}"
 msgstr ""
 
@@ -3388,7 +3388,7 @@ msgstr ""
 msgid "No squad to show"
 msgstr ""
 
-#: panel/src/shell/side.tsx:288
+#: panel/src/shell/side.tsx:294
 msgid "No tasks"
 msgstr ""
 
@@ -3404,7 +3404,7 @@ msgstr ""
 msgid "Nobody"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:397
+#: panel/src/views/now/game.tsx:403
 msgid "Nobody around, so it went offline by itself"
 msgstr ""
 
@@ -3428,12 +3428,12 @@ msgstr ""
 msgid "None"
 msgstr ""
 
-#: panel/src/shell/side.tsx:234
+#: panel/src/shell/side.tsx:240
 msgid "None running"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{status}}
-#: panel/src/shell/side.tsx:234
+#: panel/src/shell/side.tsx:240
 msgid "None running (last: {{id}}, {{status}})"
 msgstr ""
 
@@ -3473,16 +3473,16 @@ msgstr ""
 msgid "Not chosen yet"
 msgstr ""
 
-#: panel/src/shell/side.tsx:539
+#: panel/src/shell/side.tsx:545
 msgid "Not configured yet"
 msgstr ""
 
-#: panel/src/shell/side.tsx:540
+#: panel/src/shell/side.tsx:546
 msgid "Not connected"
 msgstr ""
 
 #: panel/src/lib/data.ts:195
-#: panel/src/views/now/game.tsx:404
+#: panel/src/views/now/game.tsx:410
 msgid "Not connected to the game"
 msgstr ""
 
@@ -3604,7 +3604,7 @@ msgstr ""
 msgid "Nothing found"
 msgstr ""
 
-#: panel/src/shell/side.tsx:446
+#: panel/src/shell/side.tsx:452
 msgid "Nothing is running right now"
 msgstr ""
 
@@ -3632,7 +3632,7 @@ msgstr ""
 msgid "Nothing to replace: there are no turns before the latest stretch."
 msgstr ""
 
-#: panel/src/shell/side.tsx:457
+#: panel/src/shell/side.tsx:463
 msgid "Nothing to stop"
 msgstr ""
 
@@ -3788,7 +3788,7 @@ msgstr ""
 msgid "Open interface: {{title}}"
 msgstr ""
 
-#: panel/src/views/now/game.tsx:423
+#: panel/src/views/now/game.tsx:429
 msgid "Open settings"
 msgstr ""
 
@@ -3796,11 +3796,11 @@ msgstr ""
 msgid "Open the ChatGPT sign-in page"
 msgstr ""
 
-#: panel/src/views/settings/claude-code.tsx:66
+#: panel/src/views/settings/claude-code.tsx:70
 msgid "Open the Claude sign-in page"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:133
+#: panel/src/views/settings/antigravity.tsx:141
 msgid "Open the Google sign-in page"
 msgstr ""
 
@@ -3991,11 +3991,11 @@ msgstr ""
 msgid "Place by hand"
 msgstr ""
 
-#: panel/src/views/settings/claude-code.tsx:76
+#: panel/src/views/settings/claude-code.tsx:87
 msgid "Plan"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:104
+#: panel/src/views/settings/antigravity.tsx:108
 msgid "Plan limits"
 msgstr ""
 
@@ -4269,7 +4269,7 @@ msgid "Reply on the Chat page (or in the input box below); the talk line passes 
 msgstr ""
 
 #. Keep the placeholders: {{page}}
-#: panel/src/shell/side.tsx:353
+#: panel/src/shell/side.tsx:359
 msgid "Reply on the {{page}} and the talk line passes it on."
 msgstr ""
 
@@ -4287,11 +4287,11 @@ msgstr ""
 msgid "Requests count against the limits of your own ChatGPT plan. This program charges nothing for it. In ChatGPT’s settings you can see how much this app used and cap it."
 msgstr ""
 
-#: panel/src/views/settings/claude-code.tsx:93
+#: panel/src/views/settings/claude-code.tsx:111
 msgid "Requests count against the limits of your own Claude subscription. What the bot thinks with is sent to Anthropic: its instructions, memory and manuals, what players say in chat, and what it sees and does in the game."
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:44
+#: panel/src/views/settings/antigravity.tsx:45
 msgid "Requests count against the limits of your own Google AI plan, the same ones Antigravity itself draws on. This program charges nothing for it."
 msgstr ""
 
@@ -4362,15 +4362,15 @@ msgstr ""
 msgid "Round"
 msgstr ""
 
-#: panel/src/shell/side.tsx:233
-#: panel/src/shell/side.tsx:241
+#: panel/src/shell/side.tsx:239
+#: panel/src/shell/side.tsx:247
 #: panel/src/views/chat/items.tsx:234
 #: panel/src/views/chat/tools.tsx:390
 #: panel/src/views/now/work.tsx:277
 msgid "Routine"
 msgstr ""
 
-#: panel/src/shell/side.tsx:263
+#: panel/src/shell/side.tsx:269
 #: panel/src/views/chat/tools.tsx:404
 #: panel/src/views/now/work.tsx:294
 msgid "Routine stopped"
@@ -4404,7 +4404,7 @@ msgstr ""
 msgid "Running a routine"
 msgstr ""
 
-#: panel/src/shell/side.tsx:250
+#: panel/src/shell/side.tsx:256
 #: panel/src/views/chat/tools.tsx:24
 #: panel/src/views/now/work.tsx:287
 msgid "Running for"
@@ -4732,18 +4732,18 @@ msgstr ""
 msgid "Sign in with ChatGPT Terms"
 msgstr ""
 
-#: panel/src/views/settings/claude-code.tsx:98
+#: panel/src/views/settings/claude-code.tsx:118
 msgid "Sign in with Claude"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:120
+#: panel/src/views/settings/antigravity.tsx:128
 #: panel/src/views/settings/chatgpt.tsx:276
 #: panel/src/views/settings/chatgpt.tsx:316
-#: panel/src/views/settings/claude-code.tsx:56
+#: panel/src/views/settings/claude-code.tsx:60
 msgid "Sign out"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:111
+#: panel/src/views/settings/antigravity.tsx:116
 msgid "Sign out of Antigravity? This signs the CLI out on the machine the brain runs on, and every bot of this server stops being able to call models of this kind until you sign in again."
 msgstr ""
 
@@ -4751,27 +4751,27 @@ msgstr ""
 msgid "Sign out of ChatGPT? Every bot of this server stops being able to call models of this kind until you sign in again."
 msgstr ""
 
-#: panel/src/views/settings/claude-code.tsx:47
+#: panel/src/views/settings/claude-code.tsx:48
 msgid "Sign out of Claude Code? This signs it out on the machine the brain runs on, and every bot of this server stops being able to call models of this kind until you sign in again."
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:103
+#: panel/src/views/settings/antigravity.tsx:107
 #: panel/src/views/settings/chatgpt.tsx:252
-#: panel/src/views/settings/claude-code.tsx:76
+#: panel/src/views/settings/claude-code.tsx:86
 #: panel/src/views/settings/models.tsx:282
 msgid "Sign-in"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:103
+#: panel/src/views/settings/antigravity.tsx:107
 #: panel/src/views/settings/chatgpt.tsx:252
-#: panel/src/views/settings/claude-code.tsx:73
+#: panel/src/views/settings/claude-code.tsx:81
 msgid "Signed in"
 msgstr ""
 
 #. Keep the placeholders: {{email}}
-#: panel/src/views/settings/antigravity.tsx:103
+#: panel/src/views/settings/antigravity.tsx:107
 #: panel/src/views/settings/chatgpt.tsx:252
-#: panel/src/views/settings/claude-code.tsx:73
+#: panel/src/views/settings/claude-code.tsx:78
 msgid "Signed in as {{email}}"
 msgstr ""
 
@@ -4780,7 +4780,7 @@ msgstr ""
 msgid "Signed in as {{email}}, but this app may not use the plan. Continue to allow it."
 msgstr ""
 
-#: panel/src/views/settings/claude-code.tsx:73
+#: panel/src/views/settings/claude-code.tsx:80
 msgid "Signed in with a token set for the server (CLAUDE_CODE_OAUTH_TOKEN)"
 msgstr ""
 
@@ -4919,7 +4919,7 @@ msgstr ""
 msgid "Stop"
 msgstr ""
 
-#: panel/src/shell/side.tsx:461
+#: panel/src/shell/side.tsx:467
 msgid "Stop all"
 msgstr ""
 
@@ -4927,7 +4927,7 @@ msgstr ""
 msgid "Stop everyone"
 msgstr ""
 
-#: panel/src/shell/side.tsx:461
+#: panel/src/shell/side.tsx:467
 msgid "Stop everything"
 msgstr ""
 
@@ -4935,7 +4935,7 @@ msgstr ""
 msgid "Stop everything every bot of the squad is doing"
 msgstr ""
 
-#: panel/src/shell/side.tsx:443
+#: panel/src/shell/side.tsx:449
 msgid "Stop everything: interrupt the step the work line is thinking about, stop the routine, cancel every task the body is doing or has queued, and stop the helpers that are thinking (what they have worked out is still handed back to the talk line)"
 msgstr ""
 
@@ -4943,7 +4943,7 @@ msgstr ""
 msgid "Stop it: what it has worked out so far is still handed back to the talk line, noting that you stopped it"
 msgstr ""
 
-#: panel/src/shell/side.tsx:266
+#: panel/src/shell/side.tsx:272
 msgid "Stop routine"
 msgstr ""
 
@@ -4955,7 +4955,7 @@ msgstr ""
 msgid "Stop this routine"
 msgstr ""
 
-#: panel/src/shell/side.tsx:261
+#: panel/src/shell/side.tsx:267
 msgid "Stop this routine; the task it is doing is canceled too, and the model is woken to see the result"
 msgstr ""
 
@@ -4964,7 +4964,7 @@ msgid "Stop waiting"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/shell/side.tsx:461
+#: panel/src/shell/side.tsx:467
 msgid "Stop {{name}}"
 msgstr ""
 
@@ -4994,7 +4994,7 @@ msgid "Stopped: today's usage limit was reached"
 msgstr ""
 
 #. Keep the placeholders: {{what}}
-#: panel/src/shell/side.tsx:457
+#: panel/src/shell/side.tsx:463
 msgid "Stopped: {{what}}"
 msgstr ""
 
@@ -5197,11 +5197,11 @@ msgstr ""
 msgid "The API returned an empty list; type the name in by hand."
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:117
+#: panel/src/views/settings/antigravity.tsx:125
 msgid "The Antigravity CLI did not sign out."
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:151
+#: panel/src/views/settings/antigravity.tsx:161
 msgid "The Antigravity CLI is not on the machine the brain runs on yet. Signing in downloads it first (about 130 MB), which takes a few minutes."
 msgstr ""
 
@@ -5227,7 +5227,7 @@ msgstr ""
 msgid "The arguments and results of every step are in this run's block on the {{link}} (open “Every step”)."
 msgstr ""
 
-#: panel/src/views/settings/code-sign-in.tsx:44
+#: panel/src/views/settings/code-sign-in.tsx:65
 msgid "The authorization code"
 msgstr ""
 
@@ -5287,11 +5287,11 @@ msgstr ""
 msgid "The clock {{name}} reads: the real-world date and time it is told every turn, and the times in what it reads (what was said, the log, the to-do list). An IANA name such as America/Chicago or Asia/Kolkata; leave it empty for the zone of the machine the brain runs on ({{host}})."
 msgstr ""
 
-#: panel/src/views/settings/claude-code.tsx:68
+#: panel/src/views/settings/claude-code.tsx:72
 msgid "The code is only good for this attempt. It goes to Claude Code on the machine the brain runs on, which keeps the login."
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:135
+#: panel/src/views/settings/antigravity.tsx:143
 msgid "The code is only good for this attempt. It goes to the Antigravity CLI on the machine the brain runs on, which keeps the login."
 msgstr ""
 
@@ -5435,7 +5435,7 @@ msgstr ""
 msgid "The owner's own words, position and pointing, attached as-is by the program"
 msgstr ""
 
-#: panel/src/views/settings/claude-code.tsx:67
+#: panel/src/views/settings/claude-code.tsx:71
 msgid "The page then shows an authorization code. Copy it and paste it here:"
 msgstr ""
 
@@ -5514,9 +5514,9 @@ msgid "The server already has a schematic called \"{{name}}\". Overwrite it with
 msgstr ""
 
 #. Keep the placeholders: {{detail}}
-#: panel/src/views/settings/antigravity.tsx:143
+#: panel/src/views/settings/antigravity.tsx:151
 #: panel/src/views/settings/chatgpt.tsx:60
-#: panel/src/views/settings/claude-code.tsx:85
+#: panel/src/views/settings/claude-code.tsx:98
 msgid "The sign-in failed: {{detail}}"
 msgstr ""
 
@@ -5553,7 +5553,7 @@ msgid "The talk line should answer fast and the work line should think deeply: p
 msgstr ""
 
 #. Keep the placeholders: {{time}}
-#: panel/src/shell/side.tsx:316
+#: panel/src/shell/side.tsx:322
 msgid "The task has made no progress for {{time}} (the body keeps reporting the same number); it may be stuck. You can cancel it."
 msgstr ""
 
@@ -5947,12 +5947,12 @@ msgid "Turn {{n}}"
 msgstr ""
 
 #. Keep the placeholders: {{turn}}
-#: panel/src/shell/side.tsx:387
+#: panel/src/shell/side.tsx:393
 #: panel/src/views/chat/items.tsx:517
 msgid "Turn {{turn}}"
 msgstr ""
 
-#: panel/src/shell/side.tsx:168
+#: panel/src/shell/side.tsx:174
 #: panel/src/views/now/game.tsx:355
 msgid "Under threat"
 msgstr ""
@@ -6100,7 +6100,7 @@ msgstr ""
 msgid "Use this one"
 msgstr ""
 
-#: panel/src/shell/side.tsx:563
+#: panel/src/shell/side.tsx:569
 msgid "Used today"
 msgstr ""
 
@@ -6159,7 +6159,7 @@ msgid "Waiting for"
 msgstr ""
 
 #: panel/src/shell/bar.tsx:29
-#: panel/src/shell/side.tsx:349
+#: panel/src/shell/side.tsx:355
 msgid "Waiting for an answer"
 msgstr ""
 
@@ -6280,7 +6280,7 @@ msgstr ""
 msgid "What it is dedicated to"
 msgstr ""
 
-#: panel/src/shell/side.tsx:509
+#: panel/src/shell/side.tsx:515
 msgid "What it is doing"
 msgstr ""
 
@@ -6726,7 +6726,7 @@ msgstr ""
 msgid "any player"
 msgstr ""
 
-#: panel/src/shell/side.tsx:389
+#: panel/src/shell/side.tsx:395
 msgid "at the limit, wrapping up"
 msgstr ""
 
@@ -6740,12 +6740,12 @@ msgstr ""
 msgid "by {{author}}"
 msgstr ""
 
-#: panel/src/shell/side.tsx:454
+#: panel/src/shell/side.tsx:460
 msgid "canceled 1 task"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:454
+#: panel/src/shell/side.tsx:460
 msgid "canceled {{n}} tasks"
 msgstr ""
 
@@ -6827,7 +6827,7 @@ msgstr ""
 msgid "fired {{time}}"
 msgstr ""
 
-#: panel/src/shell/side.tsx:472
+#: panel/src/shell/side.tsx:478
 #: panel/src/views/now/work.tsx:313
 #: panel/src/views/now/work.tsx:361
 #: panel/src/views/now/work.tsx:587
@@ -6880,7 +6880,7 @@ msgstr ""
 msgid "ingot, ingotSteel or minecraft:stone/0"
 msgstr ""
 
-#: panel/src/shell/side.tsx:452
+#: panel/src/shell/side.tsx:458
 msgid "interrupted the step it was thinking about"
 msgstr ""
 
@@ -6890,7 +6890,7 @@ msgid "it"
 msgstr ""
 
 #. Keep the placeholders: {{die}} {{kill}}
-#: panel/src/views/now/game.tsx:371
+#: panel/src/views/now/game.tsx:377
 msgid "kills them in {{kill}} s · dies in {{die}} s"
 msgstr ""
 
@@ -6959,7 +6959,7 @@ msgstr ""
 msgid "started {{n}} tasks"
 msgstr ""
 
-#: panel/src/shell/side.tsx:455
+#: panel/src/shell/side.tsx:461
 msgid "stopped 1 helper"
 msgstr ""
 
@@ -6972,16 +6972,16 @@ msgid "stopped on an error"
 msgstr ""
 
 #. Keep the placeholders: {{id}}
-#: panel/src/shell/side.tsx:453
+#: panel/src/shell/side.tsx:459
 msgid "stopped routine {{id}}"
 msgstr ""
 
-#: panel/src/shell/side.tsx:453
+#: panel/src/shell/side.tsx:459
 msgid "stopped the routine"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:455
+#: panel/src/shell/side.tsx:461
 msgid "stopped {{n}} helpers"
 msgstr ""
 
@@ -6994,7 +6994,7 @@ msgid "task"
 msgstr ""
 
 #. Keep the placeholders: {{task}}
-#: panel/src/views/now/game.tsx:374
+#: panel/src/views/now/game.tsx:380
 msgid "task {{task}} waits"
 msgstr ""
 
@@ -7030,11 +7030,11 @@ msgstr ""
 msgid "the title"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:74
+#: panel/src/views/settings/antigravity.tsx:76
 msgid "these five hours"
 msgstr ""
 
-#: panel/src/views/settings/antigravity.tsx:74
+#: panel/src/views/settings/antigravity.tsx:76
 msgid "this week"
 msgstr ""
 
@@ -7239,7 +7239,7 @@ msgid "{{id}} ({{type}})"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{step}}
-#: panel/src/shell/side.tsx:368
+#: panel/src/shell/side.tsx:374
 msgid "{{id}} step {{step}}"
 msgstr ""
 
@@ -7254,7 +7254,7 @@ msgid "{{id}} · {{category}} · {{status}} · recorded {{when}}"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{task}}
-#: panel/src/shell/side.tsx:403
+#: panel/src/shell/side.tsx:409
 msgid "{{id}}: {{task}}"
 msgstr ""
 
@@ -7334,12 +7334,12 @@ msgid "{{left}} earlier steps; show {{more}} more"
 msgstr ""
 
 #. Keep the placeholders: {{left}} {{window}}
-#: panel/src/views/settings/antigravity.tsx:75
+#: panel/src/views/settings/antigravity.tsx:79
 msgid "{{left}}% left {{window}}"
 msgstr ""
 
 #. Keep the placeholders: {{left}} {{resets}} {{window}}
-#: panel/src/views/settings/antigravity.tsx:75
+#: panel/src/views/settings/antigravity.tsx:78
 msgid "{{left}}% left {{window}} (resets {{resets}})"
 msgstr ""
 
@@ -7349,7 +7349,7 @@ msgid "{{line}} is waiting for an answer"
 msgstr ""
 
 #. Keep the placeholders: {{line}} {{model}}
-#: panel/src/shell/side.tsx:212
+#: panel/src/shell/side.tsx:218
 msgid "{{line}} now uses {{model}}, from the next turn"
 msgstr ""
 
@@ -7416,7 +7416,7 @@ msgid "{{line}}: {{state}}"
 msgstr ""
 
 #. Keep the placeholders: {{link}}
-#: panel/src/views/settings/antigravity.tsx:132
+#: panel/src/views/settings/antigravity.tsx:140
 msgid "{{link}} in your browser, choose the Google account that has the plan, and approve."
 msgstr ""
 
@@ -7426,7 +7426,7 @@ msgid "{{link}} in your browser, sign in and approve. ChatGPT asks what to call 
 msgstr ""
 
 #. Keep the placeholders: {{link}}
-#: panel/src/views/settings/claude-code.tsx:65
+#: panel/src/views/settings/claude-code.tsx:69
 msgid "{{link}} in your browser, sign in with the account that has the Claude subscription, and approve."
 msgstr ""
 
@@ -7482,7 +7482,7 @@ msgid "{{name}} is created and starting"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/now/game.tsx:404
+#: panel/src/views/now/game.tsx:410
 msgid "{{name}} is not online"
 msgstr ""
 
@@ -7567,8 +7567,8 @@ msgid "{{n}} books"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:253
-#: panel/src/shell/side.tsx:564
+#: panel/src/shell/side.tsx:259
+#: panel/src/shell/side.tsx:570
 #: panel/src/views/chat/tools.tsx:351
 msgid "{{n}} calls"
 msgstr ""
@@ -7594,7 +7594,7 @@ msgid "{{n}} errors"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:254
+#: panel/src/shell/side.tsx:260
 #: panel/src/views/chat/tools.tsx:355
 msgid "{{n}} failed"
 msgstr ""
@@ -7650,12 +7650,12 @@ msgid "{{n}} kinds of block are not in the color table; the colors given to them
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:325
+#: panel/src/shell/side.tsx:331
 msgid "{{n}} more queued"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:396
+#: panel/src/shell/side.tsx:402
 msgid "{{n}} more things are waiting for it"
 msgstr ""
 
@@ -7706,7 +7706,7 @@ msgid "{{n}} steps"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:287
+#: panel/src/shell/side.tsx:293
 #: panel/src/views/now/work.tsx:357
 msgid "{{n}} tasks queued"
 msgstr ""
@@ -7727,7 +7727,7 @@ msgid "{{n}} thinking"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:564
+#: panel/src/shell/side.tsx:570
 msgid "{{n}} tokens"
 msgstr ""
 
@@ -7797,7 +7797,7 @@ msgid "{{pos}} progress ≥ {{pct}}%"
 msgstr ""
 
 #. Keep the placeholders: {{reason}}
-#: panel/src/views/now/game.tsx:410
+#: panel/src/views/now/game.tsx:416
 msgid "{{reason}}. Set up the connection in Settings → Game connection."
 msgstr ""
 
@@ -7872,7 +7872,7 @@ msgid "{{steps}} steps so far"
 msgstr ""
 
 #. Keep the placeholders: {{max}} {{steps}}
-#: panel/src/shell/side.tsx:388
+#: panel/src/shell/side.tsx:394
 msgid "{{steps}}/{{max}} steps"
 msgstr ""
 
@@ -7913,7 +7913,7 @@ msgid "{{text}}; the {{count}} earlier turns (between turns {{from}}–{{to}}) a
 msgstr ""
 
 #. Keep the placeholders: {{more}} {{them}}
-#: panel/src/views/now/game.tsx:368
+#: panel/src/views/now/game.tsx:371
 msgid "{{them}} and {{more}} more"
 msgstr ""
 

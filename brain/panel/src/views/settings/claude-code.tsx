@@ -44,7 +44,11 @@ export function ClaudeCodeAccountBox({ shown = true }: { shown?: boolean }) {
     <ActButton
       className="small danger"
       run={() =>
-        confirm(_('Sign out of Claude Code? This signs it out on the machine the brain runs on, and every bot of this server stops being able to call models of this kind until you sign in again.'))
+        confirm(
+          _(
+            'Sign out of Claude Code? This signs it out on the machine the brain runs on, and every bot of this server stops being able to call models of this kind until you sign in again.',
+          ),
+        )
           ? api<ClaudeCodeStatus & { signedOut: boolean }>('POST', '/claude-code/logout', {})
           : undefined
       }
@@ -70,10 +74,19 @@ export function ClaudeCodeAccountBox({ shown = true }: { shown?: boolean }) {
     )
   }
   if (status.signedIn && status.onPlan) {
-    const who = status.email ? _('Signed in as {{email}}', { email: status.email }) : status.method === 'oauth_token' ? _('Signed in with a token set for the server (CLAUDE_CODE_OAUTH_TOKEN)') : _('Signed in')
+    const who = status.email
+      ? _('Signed in as {{email}}', { email: status.email })
+      : status.method === 'oauth_token'
+        ? _('Signed in with a token set for the server (CLAUDE_CODE_OAUTH_TOKEN)')
+        : _('Signed in')
     return (
       <div className="stack">
-        <Kv pairs={[[_('Sign-in'), <span key="v">{who}</span>], ...(status.plan ? [[_('Plan'), <span key="v">{status.plan}</span>] as [string, React.ReactNode]] : [])]} />
+        <Kv
+          pairs={[
+            [_('Sign-in'), <span key="v">{who}</span>],
+            ...(status.plan ? [[_('Plan'), <span key="v">{status.plan}</span>] as [string, React.ReactNode]] : []),
+          ]}
+        />
         {status.method === 'oauth_token' ? null : <div className="row">{signOut}</div>}
       </div>
     )
@@ -86,11 +99,18 @@ export function ClaudeCodeAccountBox({ shown = true }: { shown?: boolean }) {
         </div>
       ) : null}
       {status.signedIn ? (
-        <p className="warn">{_('Claude Code is signed in in another way ({{method}}), which does not draw on a Claude subscription. This kind uses only a subscription: sign in with it.', { method: status.method })}</p>
+        <p className="warn">
+          {_(
+            'Claude Code is signed in in another way ({{method}}), which does not draw on a Claude subscription. This kind uses only a subscription: sign in with it.',
+            { method: status.method },
+          )}
+        </p>
       ) : null}
       <p className="hint">
         {status.installed
-          ? _('Requests count against the limits of your own Claude subscription. What the bot thinks with is sent to Anthropic: its instructions, memory and manuals, what players say in chat, and what it sees and does in the game.')
+          ? _(
+              'Requests count against the limits of your own Claude subscription. What the bot thinks with is sent to Anthropic: its instructions, memory and manuals, what players say in chat, and what it sees and does in the game.',
+            )
           : _('Claude Code is not on the machine the brain runs on yet. Signing in downloads it first (about 160 MB), which takes a few minutes.')}
       </p>
       <div className="row">

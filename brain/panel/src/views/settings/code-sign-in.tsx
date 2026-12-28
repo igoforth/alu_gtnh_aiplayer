@@ -22,7 +22,23 @@ export function External({ href, children }: { href: string; children: string })
  * `route`: the account's API route, whose login/complete and login/cancel answer with the account's new status.
  * `open` is the first step's sentence with LINK where `page`, the link's words, goes.
  */
-export function CodeSignIn<Status>({ login, route, take, open, page, paste, hint }: { login: CliLogin; route: string; take: (next: Status) => void; open: string; page: string; paste: string; hint: string }) {
+export function CodeSignIn<Status>({
+  login,
+  route,
+  take,
+  open,
+  page,
+  paste,
+  hint,
+}: {
+  login: CliLogin
+  route: string
+  take: (next: Status) => void
+  open: string
+  page: string
+  paste: string
+  hint: string
+}) {
   const { _ } = useTranslation()
   const [pasted, setPasted] = useState('')
   const [busy, run] = useBusy()
@@ -41,7 +57,15 @@ export function CodeSignIn<Status>({ login, route, take, open, page, paste, hint
         <li>
           {paste}
           <div className="row">
-            <input className="fill mono" type="text" autoComplete="off" spellCheck={false} aria-label={_('The authorization code')} value={pasted} onChange={(ev) => setPasted(ev.currentTarget.value)} />
+            <input
+              className="fill mono"
+              type="text"
+              autoComplete="off"
+              spellCheck={false}
+              aria-label={_('The authorization code')}
+              value={pasted}
+              onChange={(ev) => setPasted(ev.currentTarget.value)}
+            />
             <button type="button" className="primary" disabled={busy || pasted.trim() === ''} onClick={() => void finish()}>
               {_('Finish sign-in')}
             </button>

@@ -362,12 +362,18 @@ function Threat({ threat }: { threat: ThreatView }) {
   const them = threatKinds(threat)
   return (
     <div className="flex flex-wrap gap-x-3 gap-y-1 items-center text-sm mb-2 tabular-nums" data-threat={threat.state}>
-      <span className={`chip ${threat.state === 'fight' ? 'warn' : 'bad'}`} title={_('Its body deals with creatures that come after it by itself; its task waits meanwhile')}>
+      <span
+        className={`chip ${threat.state === 'fight' ? 'warn' : 'bad'}`}
+        title={_('Its body deals with creatures that come after it by itself; its task waits meanwhile')}
+      >
         {threatWord(threat.state)}
       </span>
       <span>{threat.more ? _('{{them}} and {{more}} more', { them, more: threat.more }) : them}</span>
       {w?.secondsToKillThem != null && w.secondsToBeKilled != null ? (
-        <span className="text-muted" title={_('How long it needs to kill them with {{weapon}}, and how long they need to kill it', { weapon: w.weapon ?? '?' })}>
+        <span
+          className="text-muted"
+          title={_('How long it needs to kill them with {{weapon}}, and how long they need to kill it', { weapon: w.weapon ?? '?' })}
+        >
           {_('kills them in {{kill}} s · dies in {{die}} s', { kill: w.secondsToKillThem, die: w.secondsToBeKilled })}
         </span>
       ) : null}

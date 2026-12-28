@@ -41,7 +41,9 @@ function Notice() {
             'What is sent to Google: everything the bot thinks with. Its instructions, its memory and manuals, what players say in chat (with their names), and what it sees and does in the game. Google may use it to improve its products unless you turn that off in Antigravity’s settings.',
           )}
         </li>
-        <li>{_('Requests count against the limits of your own Google AI plan, the same ones Antigravity itself draws on. This program charges nothing for it.')}</li>
+        <li>
+          {_('Requests count against the limits of your own Google AI plan, the same ones Antigravity itself draws on. This program charges nothing for it.')}
+        </li>
         <li>
           {withLink(
             _(
@@ -72,7 +74,9 @@ function Limits({ limits }: { limits: AntigravityLimit[] }) {
               const left = Math.round(limit.remaining * 100)
               const resets = limit.resetsAt ? new Date(limit.resetsAt).toLocaleString() : ''
               const name = limit.window === 'weekly' ? _('this week') : limit.window === '5h' ? _('these five hours') : limit.window
-              return resets ? _('{{left}}% left {{window}} (resets {{resets}})', { left, window: name, resets }) : _('{{left}}% left {{window}}', { left, window: name })
+              return resets
+                ? _('{{left}}% left {{window}} (resets {{resets}})', { left, window: name, resets })
+                : _('{{left}}% left {{window}}', { left, window: name })
             })
             .join(_(', '))}
         </div>
@@ -108,7 +112,11 @@ export function AntigravityAccountBox({ shown = true }: { shown?: boolean }) {
           <ActButton
             className="small danger"
             run={() =>
-              confirm(_('Sign out of Antigravity? This signs the CLI out on the machine the brain runs on, and every bot of this server stops being able to call models of this kind until you sign in again.'))
+              confirm(
+                _(
+                  'Sign out of Antigravity? This signs the CLI out on the machine the brain runs on, and every bot of this server stops being able to call models of this kind until you sign in again.',
+                ),
+              )
                 ? api<AntigravityStatus & { signedOut: boolean }>('POST', '/antigravity/logout', {})
                 : undefined
             }
@@ -148,9 +156,18 @@ export function AntigravityAccountBox({ shown = true }: { shown?: boolean }) {
         <input id="antigravity-agree" type="checkbox" checked={agreed} onChange={(ev) => setAgreed(ev.currentTarget.checked)} />
         {_('I have read this. I want to use my own Google AI plan for this bot, including while I am away.')}
       </label>
-      {status.installed ? null : <p className="hint">{_('The Antigravity CLI is not on the machine the brain runs on yet. Signing in downloads it first (about 130 MB), which takes a few minutes.')}</p>}
+      {status.installed ? null : (
+        <p className="hint">
+          {_('The Antigravity CLI is not on the machine the brain runs on yet. Signing in downloads it first (about 130 MB), which takes a few minutes.')}
+        </p>
+      )}
       <div className="row">
-        <button type="button" className="primary" disabled={busy || !agreed} onClick={() => void run(() => api<AntigravityStatus>('POST', '/antigravity/login', {})).then(take)}>
+        <button
+          type="button"
+          className="primary"
+          disabled={busy || !agreed}
+          onClick={() => void run(() => api<AntigravityStatus>('POST', '/antigravity/login', {})).then(take)}
+        >
           {_('Continue with Google')}
         </button>
       </div>
