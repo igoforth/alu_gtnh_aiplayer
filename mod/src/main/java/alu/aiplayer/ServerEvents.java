@@ -9,6 +9,7 @@ import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
+import net.minecraftforge.event.CommandEvent;
 import net.minecraftforge.event.ServerChatEvent;
 import net.minecraftforge.event.entity.item.ItemTossEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
@@ -29,6 +30,7 @@ import cpw.mods.fml.common.gameevent.PlayerEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.relauncher.Side;
 
+import alu.aiplayer.bot.BlockHighlights;
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.BotManager;
 import alu.aiplayer.bot.Handovers;
@@ -82,6 +84,7 @@ public final class ServerEvents {
         brainHost.pump();
         bridge.pump();
         bots.tick();
+        BlockHighlights.tick();
         for (JsonObject given : handovers.tick()) bridge.emit("bot.given", given);
     }
 
@@ -158,8 +161,14 @@ public final class ServerEvents {
             }
         }
         bridge.emit("chat", data);
+        BlockHighlights.onBotPublicChat(event, bots);
         // The same line is about to be delivered to every player, bots included; they need not hear it twice.
         bots.noteChatBroadcast(event.component == null ? null : event.component.getUnformattedText());
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onCommand(CommandEvent event) {
+        BlockHighlights.onBotWhisperCommand(event, bots);
     }
 
     @SubscribeEvent

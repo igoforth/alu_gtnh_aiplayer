@@ -111,6 +111,7 @@ public class AiPlayerMod {
             .bus()
             .register(events);
         event.registerServerCommand(new CommandAiPlayer(bots, brains));
+        event.registerServerCommand(new CommandHighlight());
         alu.aiplayer.bot.WaypointShare.listen(bridge, bots);
     }
 
@@ -153,6 +154,7 @@ public class AiPlayerMod {
         // Their standard input ends here, which is how a brain is asked to stop; none outlives the server.
         brains.shutdown();
         alu.aiplayer.bot.WaypointShare.stop();
+        alu.aiplayer.bot.BlockHighlights.clear();
         bots.onServerStopping();
         bridge.stop();
         MinecraftForge.EVENT_BUS.unregister(events);
