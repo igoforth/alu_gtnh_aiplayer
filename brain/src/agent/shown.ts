@@ -50,19 +50,23 @@ export class Shown {
   /** What the history already says. */
   private told: Knowledge | undefined
   private todo: ReadonlyMap<number, string> | undefined
+  private sections = new Map<string, { text: string | undefined; age: number }>()
   /** What was given in the running turn: it counts only once the turn is recorded in the history (commit). */
   private turnTold: Knowledge | undefined
   private turnTodo: Map<number, string> | undefined
+  private turnSections: Map<string, { text: string | undefined; age: number }> | undefined
 
   /** Start of a turn: generation is the history's current generation. */
   begin(generation: number): void {
     this.turnTold = undefined
     this.turnTodo = undefined
+    this.turnSections = new Map()
     if (generation === this.generation) return
     this.generation = generation
     this.base = undefined
     this.told = undefined
     this.todo = undefined
+    this.sections.clear()
   }
 
   /** The system prompt for this turn, and the changes to write at its start. */
@@ -101,11 +105,33 @@ export class Shown {
     for (const i of items) if (content.includes(todoLine(i, now))) this.turnTodo.set(i.id, JSON.stringify(i))
   }
 
+  /**
+   * A section of "current state" shown once per history generation and omitted while unchanged, optionally re-anchored
+   * every `everyTurns` turns so long uncompacted stretches keep it within reach.
+   */
+  section(key: string, line: string | undefined, opts?: { everyTurns?: number }): string | undefined {
+    const current = line && line.length > 0 ? line : undefined
+    const target = (this.turnSections ??= new Map())
+    const prev = this.sections.get(key)
+    if (!prev || prev.text !== current) {
+      target.set(key, { text: current, age: 1 })
+      return current
+    }
+    if (current !== undefined && opts?.everyTurns !== undefined && prev.age >= opts.everyTurns) {
+      target.set(key, { text: current, age: 1 })
+      return current
+    }
+    target.set(key, { text: current, age: prev.age + 1 })
+    return undefined
+  }
+
   /** This turn has been recorded in the history. */
   commit(): void {
     if (this.turnTold) this.told = this.turnTold
     if (this.turnTodo) this.todo = this.turnTodo
+    if (this.turnSections) for (const [k, v] of this.turnSections) this.sections.set(k, v)
     this.turnTold = undefined
     this.turnTodo = undefined
+    this.turnSections = undefined
   }
 }

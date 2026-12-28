@@ -137,7 +137,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     )
     // Not a sentence of the kind "what you write is what you say" is left
     assert.equal(/text you write is what you say|what you write is said|writing nothing (means|is) (saying|not speaking)/i.test(talk), false)
-    assert.match(talk, /You are the voice, the work line is the hands: anything that moves the body goes to it with tell_work_line/)
+    assert.match(talk, /You are the voice, the work line is the hands: answer read-only world, recipe and network lookups yourself/)
     assert.match(talk, /stop_work halts everything at once/)
     assert.equal(talk.includes('# Work is done through tasks'), false)
     assert.ok(work.slice(common.length).startsWith('\n\n# You are the work line\n- You operate the body. Jobs come from the talk line, marked "From the talk line"'))
@@ -176,7 +176,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     assert.match(h.llm.lastUserText(1), /^Manual "blueprint": /)
 
     await hears(h, told('Put it at 100 64 200'))
-    assert.equal(manualLine(h.llm.lastUserText(2)), 'Manuals in this conversation: blueprint; read_manual the others before you use them.')
+    assert.equal(manualLine(h.llm.lastUserText(2)), 'Manuals in this conversation: blueprint; read_manual the others before you start that kind of job.')
 
     // The owner changed this manual on the panel: the copy the model has is the old one
     h.manuals.save({ name: 'blueprint', summary: 'Before building a house (the rules of our server).', body: 'Always ask me first, no clearing on your own.' })
@@ -215,7 +215,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     await hears(h, told('Alu tell me again where the storage is'))
     const lastTurn = h.llm.requests.findLast((r) => r.tools.length > 0)!
     const lastIndex = h.llm.requests.indexOf(lastTurn)
-    assert.equal(manualLine(h.llm.lastUserText(lastIndex)), 'Manuals in this conversation: machine-list; read_manual the others before you use them.')
+    assert.equal(manualLine(h.llm.lastUserText(lastIndex)), 'Manuals in this conversation: machine-list; read_manual the others before you start that kind of job.')
     const sent = JSON.stringify(lastTurn.messages)
     assert.equal(sent.includes('Rows and rows of chests'), false, 'the old manual text is gone from what the model sees')
     assert.ok(sent.includes('The base-layout manual was read before.'))

@@ -30,8 +30,8 @@ describe('the roster: what is always in the list', () => {
     assert.deepEqual(grouped.filter((name, n) => grouped.indexOf(name) !== n), [], 'a tool is in two groups')
     // The planner is a library function known under more than one name; an old name has no group of its own
     const old = new Set(LEGACY_TOOLS.map((tool) => tool.name))
-    assert.deepEqual([...every].filter((name) => groupOf(name) === 'other' && !old.has(name)), ['planner'])
-    assert.deepEqual(grouped.filter((name) => !every.has(name) && name !== 'production_plan'), [])
+    assert.deepEqual([...every].filter((name) => groupOf(name) === 'other' && !old.has(name)), [])
+    assert.deepEqual(grouped.filter((name) => !every.has(name)), [])
   })
 
   it('A line is sent its loaded tools, then find_tools and use_tool; the rest are deferred, and find_tools names them all under their groups', () => {

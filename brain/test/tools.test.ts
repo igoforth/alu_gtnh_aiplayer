@@ -2115,6 +2115,20 @@ describe('a tool that is nearly worn out', () => {
     assert.equal(formatItem(merged!), '2× gregtech:gt.metatool.01/16 "Wrench" (under 1% durability) [wear 6400–12750/12800]')
     assert.equal(formatItem(mergeItems([{ ...wrench, durability: 0, wearUsed: 12800 }])[0]!), '1× gregtech:gt.metatool.01/16 "Wrench" (0% durability) [wear 12800/12800]')
   })
+
+  it('separates broken Tinkers tools from usable ones and distinct tool names, and suppresses dummy [raw damage] when [wear] is present', () => {
+    const merged = mergeItems([
+      { id: 'TConstruct:pickaxe', meta: 0, count: 1, name: 'Flint Pickaxe', durability: 0, wearUsed: 150, wearMax: 150, rawDamage: 99, maxDamage: 100 },
+      { id: 'TConstruct:pickaxe', meta: 0, count: 1, name: 'Flint Pickaxe', durability: 0, wearUsed: 150, wearMax: 150, rawDamage: 99, maxDamage: 100 },
+      { id: 'TConstruct:pickaxe', meta: 0, count: 1, name: 'Flint Pickaxe', durability: 0.54, wearUsed: 69, wearMax: 150, rawDamage: 46, maxDamage: 100 },
+      { id: 'TConstruct:pickaxe', meta: 0, count: 1, name: 'Steel Pickaxe', durability: 0.85, wearUsed: 150, wearMax: 1000, rawDamage: 15, maxDamage: 100 },
+    ])
+    assert.deepEqual(merged.map((m) => formatItem(m)), [
+      '2× TConstruct:pickaxe "Flint Pickaxe" (0% durability) [wear 150/150]',
+      '1× TConstruct:pickaxe "Flint Pickaxe" (54% durability) [wear 69/150]',
+      '1× TConstruct:pickaxe "Steel Pickaxe" (85% durability) [wear 150/1000]',
+    ])
+  })
 })
 
 describe('trace_network: a cable, pipe or conduit followed along its real joins', () => {

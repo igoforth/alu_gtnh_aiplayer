@@ -613,7 +613,7 @@ describe('library functions: not in the list, called in programs', () => {
     await fails(modelCalls(setup({ vision: true }), 'fly_to_the_moon'), /Your tools: .*\bview_area\b.*\bview_image\b.*\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, .*, total_materials, planner\.$/)
 
     // Talk line: what is listed are its own tools; it runs no programs, so no library functions follow
-    const inList = ['say', 'whisper', 'tell_work_line', 'work_line_status', 'stop_work', 'ask', 'find_item', 'remember', 'set_reminder', 'base_methods', 'todo', 'read_manual', 'find_tools', 'use_tool']
+    const inList = ['say', 'whisper', 'tell_work_line', 'work_line_status', 'stop_work', 'ask', 'inspect_entity', 'find_item', 'remember', 'set_reminder', 'base_methods', 'todo', 'read_manual', 'find_tools', 'use_tool']
     assert.equal(await fails(lineCalls(setup({ vision: false }), 'talk', 'fly_to_the_moon')), `There is no tool named "fly_to_the_moon". Your tools: ${inList.join(', ')}. By find_tools and use_tool: ${TALK_TOOLS_LISTED.filter((name) => !inList.includes(name)).join(', ')}.`)
   })
 

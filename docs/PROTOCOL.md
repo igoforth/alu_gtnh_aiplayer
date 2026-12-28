@@ -75,7 +75,7 @@
 - 方块坐标是整数 `x y z`，维度是整数 `dim`（主世界 0）。x、z 超出 ±3000 万或 y 明显不是高度时返回 `bad_request`。`world.*` 方法省略 `dim` 时：带了 `bot` 就用它所在的维度，否则主世界。
 - 实体位置 `pos` 是小数；`block` 是脚所在格子的整数坐标。
 - 方块：`{"id":"minecraft:stone","meta":0}`。物品：`{"id":"minecraft:dirt","meta":0,"count":64,"name":"Dirt"}`。
-  `name` 是服务器语言（英文）下的显示名，只给人和模型看，不用于匹配。工具的展示 `meta` 继续兼容为0；原生耐久物品另带 `rawDamage`/`maxDamage` 保留真实状态（GregTech 工具的磨损记在它自己的数据里，另带 `wearUsed`/`wearMax`，按它自己的点数），不从取整后的耐久百分比反推配方匹配。物品原生流体接口可读时另带 `fluidContainer:{amount,capacity,fluid?,name?}`：这一只容器真实内容（空的 amount 0），鼠标、背包、界面格子均有；不带不代表空。
+  `name` 是服务器语言（英文）下的显示名，只给人和模型看，不用于匹配。工具的展示 `meta` 继续兼容为0；原生耐久物品另带 `rawDamage`/`maxDamage` 保留真实状态（GregTech 和匠魂 Tinkers' Construct 工具的磨损记在它们自己的数据里，另带 `wearUsed`/`wearMax`，按它们自己的点数），不从取整后的耐久百分比反推配方匹配。物品原生流体接口可读时另带 `fluidContainer:{amount,capacity,fluid?,name?}`：这一只容器真实内容（空的 amount 0），鼠标、背包、界面格子均有；不带不代表空。
 - 物品筛选 `ItemFilter`：`{"id":"minecraft:dirt"}`（任意 meta）或带 `"meta":0`，可带 `"count":N`。
 
 ## 方法
@@ -271,7 +271,7 @@ PlayerView（`world.player` 的结果，也是 `chat`、`whisper` 事件里的 `
 }
 ```
 
-`kind` 是 `container`、`drawers`、`drawer_controller`、`machine`、`me_terminal`（ME 终端所在的电缆），都不是就不带。人说“这个”“我面前的”时，先看 `lookingAt`，再看 `ahead`。`held` 和 `armor` 带着物品自己的数值（有才带：`attackDamage`、`enchantDamage`、`armorPoints`、`customName`），这一组自己带数据时有 `data:true`，用带 `player` 的 `world.stacks` 读；比这早的身体两个字段都不给。`world.entity` 和 `world.entities` 的每一项对任何活物同样带 `held` 和 `armor`，只在它拿着或穿着东西时才有。装了装饰盔甲（Cosmetic Armor）这个 mod 时，玩家的护甲还写着旁人看到的和穿着的不一样的地方：`armor` 里的一件，它那个位置被隐藏（露出皮肤）时有 `hidden:true`，被一件装饰件代替画出来时有 `shownAs:{…Item}`；`armorShown` 列出没穿盔甲的位置上画着的装饰件（防护只来自 `armor`）。这些是从这个 mod 在服务器上自己的记录里读的，没有这个 mod 就不带。大脑在一句话下面只给模型看 `speaker` 的位置和维度，其余的在需要时用 `world.player` 读。
+`kind` 是 `container`、`drawers`、`drawer_controller`、`machine`、`me_terminal`（ME 终端所在的电缆），都不是就不带。人说“这个”“我面前的”时，先看 `lookingAt`，再看 `ahead`。`held` 和 `armor` 带着物品自己的数值（有才带：`attackDamage`、`enchantDamage`、`armorPoints`、`customName`），这一组自己带数据时有 `data:true`，用带 `player` 的 `world.stacks` 读；比这早的身体两个字段都不给。`world.entity` 和 `world.entities` 的每一项对任何活物同样带 `held` 和 `armor`，只在它拿着或穿着东西时才有。装了装饰盔甲（Cosmetic Armor）这个 mod 时，玩家的护甲还写着旁人看到的和穿着的不一样的地方：`armor` 里的一件，它那个位置被隐藏（露出皮肤）时有 `hidden:true`，被一件装饰件代替画出来时有 `shownAs:{…Item}`；`armorShown` 列出没穿盔甲的位置上画着的装饰件（防护只来自 `armor`）。这些是从这个 mod 在服务器上自己的记录里读的，没有这个 mod 就不带。大脑在一句话下面给模型看 `speaker` 的位置、维度和准星指着的方块（有 `lookingAt` 时），其余的在需要时用 `world.player` 读。
 
 `world.scan` 结果：
 

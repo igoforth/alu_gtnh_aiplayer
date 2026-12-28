@@ -89,7 +89,7 @@ describe('the todo list: both lines write and see it', () => {
     ])
     // In the state: the talk line saw all three last time and the work line changed them since, so the changed ones
     // are listed; the work line's were all changed by itself and seen in results, so they aren't listed again
-    const head = 'Todo list (todo): not done 1 (#3), waiting 1 (#2), done 1'
+    const head = 'Todo list (todo): not done 1, waiting 1, done 1'
     assert.deepEqual(listInState(h.talk.lastUserText(h.talk.requests.length - 2)), [
       head,
       'New or changed since it was last shown to you:',
@@ -97,13 +97,12 @@ describe('the todo list: both lines write and see it', () => {
       '- #2 waiting for Steve to give me the key of the blast furnace: Repair blast furnace 2 (the talk line, 22:30) — note: The owner says there is no hurry',
       '- #3 not done: Finish the northern mine (the talk line, 22:30) — note: There is lava at the mine entrance',
     ])
-    const nothing = [head, 'Unchanged since it was last shown to you; todo without input shows all of it.']
     await hears(h, told('Leave the blast furnace for now'))
-    assert.deepEqual(listInState(h.llm.lastUserText(h.llm.requests.length - 1)), nothing)
+    assert.equal(listInState(h.llm.lastUserText(h.llm.requests.length - 1)), undefined)
     // The owner deleted one on the panel: says which one is gone
     h.todo.apply({ change: [{ id: 3, remove: true }] }, 'owner', clock.t)
     await hears(h, told('Anything else'))
-    assert.deepEqual(listInState(h.llm.lastUserText(h.llm.requests.length - 1)), [head.replace('not done 1 (#3)', 'not done 0'), 'No longer on it: #3'])
+    assert.deepEqual(listInState(h.llm.lastUserText(h.llm.requests.length - 1)), ['Todo list (todo): not done 0, waiting 1, done 1', 'No longer on it: #3'])
     // After a restart or with the history cleared it isn't in this conversation any more: the whole list is given
     // again
     h.history.clear()

@@ -846,7 +846,7 @@ export class Lines {
           : 'The work line was idle and starts on it now.'
     const quotes =
       said.length > 0
-        ? `Attached verbatim: ${said.length} line(s) said to you this turn, with where the speakers stood.`
+        ? `Attached verbatim: ${said.length} line(s) said to you this turn, with where the speakers stood and pointed.`
         : saidBefore
           ? 'What was said to you this turn went with your earlier tell_work_line; it was not attached again.'
           : 'Nothing was attached: no one spoke to you this turn.'
@@ -985,7 +985,7 @@ export class Lines {
     this.talk.handleEvent({ type: 'worker', time: now, kind, text, ...(progress && waiting !== undefined ? { waiting } : {}), ...(heard ? { heard: true } : {}), ...defined({ routine }) }, spinning ? { background: true } : {})
     if (spinning) return `Sent, but it does not wake the talk line. ${SPINNING}`
     if (heard) return 'Sent, and it wakes the talk line now (it is listening to every report on this job).'
-    if (kind === 'report') return 'Sent as background: the talk line is listening for questions only on this job and reads this when it is next woken.'
+    if (kind === 'report') return 'Sent as background: the talk line is listening for questions only on this job and reads this when it is next woken (write a closing summary when your turn ends idle, or call report with question: true, to wake it now).'
     return kind === 'question'
       ? 'Sent to the talk line as a question; the answer comes back as a message from it.'
       : 'Sent to the talk line.'

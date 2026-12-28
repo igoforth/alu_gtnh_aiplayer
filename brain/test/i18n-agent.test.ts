@@ -27,10 +27,10 @@ describe('agent text in English', () => {
     assert.equal(agoText(5 * 60_000), '5 minutes')
   })
 
-  it('says under a message where the speaker stood and in which dimension, and nothing of what they faced or pointed at', () => {
+  it('says under a message where the speaker stood, in which dimension, and what they pointed at (without facing)', () => {
     const view = { dim: -1, pos: { x: 1, y: 64, z: 2 }, facing: 'north', lookingAt: { x: 1, y: 64, z: 1, name: '箱子', kind: 'container' } }
-    assert.equal(speakerLine('Steve', view), 'Steve standing at (1,64,2) in nether (dim -1)')
-    // A view without a dimension: the position alone
+    assert.equal(speakerLine('Steve', view), 'Steve standing at (1,64,2) in nether (dim -1), pointing at 箱子 (1,64,1) [container]')
+    // A view without a dimension or pointing target: the position alone
     assert.equal(speakerLine('Steve', { pos: { x: 1, y: 64, z: 2 } }), 'Steve standing at (1,64,2)')
   })
 
@@ -46,7 +46,7 @@ describe('agent text in English', () => {
       ].join('\n\n'),
     )
     assert.match(composeArrivals([chat], NOW), /^\[For you to handle \(arrived while you were on your last step\)\]\n/)
-    assert.equal(manualStatusLine([{ name: 'build' }, { name: 'craft' }] as never, ['build']), 'Manuals in this conversation: build; read_manual the others before you use them.')
+    assert.equal(manualStatusLine([{ name: 'build' }, { name: 'craft' }] as never, ['build']), 'Manuals in this conversation: build; read_manual the others before you start that kind of job.')
   })
 
   it('writes the activity-log lines the panel parses', () => {

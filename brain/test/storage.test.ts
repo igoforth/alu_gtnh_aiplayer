@@ -416,11 +416,11 @@ describe('the owner points and speaks', () => {
     ],
   }
 
-  it('Chat and whisper events carry where the speaker stands, which way they face, what they point at and what is in front of them; the line in the message for the model says only where they stood and in which dimension', () => {
+  it('Chat and whisper events carry where the speaker stands, which way they face, what they point at and what is in front of them; the line in the message for the model says where they stood, in which dimension, and what they pointed at', () => {
     setup({ names: true })
     const ev = fromBridgeEvent({ event: 'chat', seq: 1, time: NOW, data: { player: '阿露', uuid: 'u', message: 'Alu move everything under 128 in the drawers into this chest', isBot: false, speaker: VIEW } }, 'Alu', NOW)!
     assert.deepEqual(eventLine(ev, NOW).split('\n').slice(1), [
-      '  (阿露 standing at (-513,69,93) in overworld (dim 0))',
+      '  (阿露 standing at (-513,69,93) in overworld (dim 0), pointing at Compressed Chest (-509,69,90) [container])',
     ])
     // The event itself still holds the whole view
     assert.deepEqual(ev.type === 'chat' ? ev.speaker : undefined, VIEW)
@@ -431,14 +431,14 @@ describe('the owner points and speaks', () => {
     assert.match(eventLine(plain, NOW), /Steve says: Are you there$/)
   })
 
-  it('The message the model sees when woken says where the speaker stood and nothing of what they point at; which one is meant comes from inspect_entity', async () => {
+  it('The message the model sees when woken says where the speaker stood and what they pointed at (without facing or nearby containers ahead); full surroundings come from inspect_entity', async () => {
     const h = makeAgent()
     h.game.handlers['world.player'] = () => ({ name: 'Steve', isBot: false, ...VIEW })
     h.talk.enqueue(reply('', [{ id: 'who', name: 'inspect_entity', input: { player: 'Steve' } }]), reply(''))
     h.agent.handleBridgeEvent({ event: 'chat', seq: 1, time: Date.now(), data: { player: 'Steve', uuid: 'u', message: 'Alu what is in this chest', isBot: false, speaker: VIEW } })
     await h.agent.whenIdle()
-    assert.match(h.talk.lastUserText(0), /Steve says: Alu what is in this chest\n {2}\(Steve standing at \(-513,69,93\) in overworld \(dim 0\)\)\n/)
-    assert.doesNotMatch(h.talk.lastUserText(0), /facing north|Compressed Chest|Drawer Controller/)
+    assert.match(h.talk.lastUserText(0), /Steve says: Alu what is in this chest\n {2}\(Steve standing at \(-513,69,93\) in overworld \(dim 0\), pointing at Compressed Chest \(-509,69,90\) \[container\]\)\n/)
+    assert.doesNotMatch(h.talk.lastUserText(0), /facing north|Drawer Controller/)
     const pointed = h.talk.requests[1]!.messages.at(-1)!.content.find((p) => p.type === 'tool_result' && p.toolCallId === 'who')!
     assert.deepEqual((pointed.type === 'tool_result' ? pointed.content : '').split('\n').slice(0, 3), [
       'Steve is in overworld (dim 0) at (-513,69,93), facing north.',

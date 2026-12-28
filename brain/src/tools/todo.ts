@@ -69,20 +69,18 @@ export function todoStateText(items: readonly TodoItem[], now: number): string {
 }
 
 /**
- * The lines written in the state once this conversation has already been given the whole list: which items there are
- * in each state, which changed (changed) and which are gone (gone) since it last saw them.
+ * The lines written in the state once this conversation has already been given the whole list: empty when nothing
+ * changed since it last saw them, otherwise counts plus what changed or is gone.
  */
 export function todoChangesText(items: readonly TodoItem[], changed: readonly TodoItem[], gone: readonly number[], now: number): string {
-  if (items.length === 0 && gone.length === 0) return ''
+  if (changed.length === 0 && gone.length === 0) return ''
   const of = (state: TodoItem['state']): string => {
     const list = items.filter((i) => i.state === state)
-    if (state === 'done') return `${list.length}${doneKept(list.length)}`
-    return list.length > 0 ? `${list.length} (${ids(list.map((i) => i.id))})` : String(list.length)
+    return state === 'done' ? `${list.length}${doneKept(list.length)}` : String(list.length)
   }
   return joined(
     '\n',
     `Todo list (todo): not done ${of('open')}, waiting ${of('waiting')}, done ${of('done')}`,
-    changed.length === 0 && gone.length === 0 && 'Unchanged since it was last shown to you; todo without input shows all of it.',
     changed.length > 0 && 'New or changed since it was last shown to you:',
     changed.map((i) => todoLine(i, now)),
     gone.length > 0 && `No longer on it: ${ids(gone)}`,

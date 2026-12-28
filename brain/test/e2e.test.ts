@@ -389,9 +389,9 @@ it('end to end, in Chinese: the brain starts with a local recipe book, and the o
   )
   bridge.whisper('Alu', 'Steve', '做一个直升机桨叶')
   await s.played()
-  // The sentence comes with where the owner stood and in which dimension, and nothing of what he pointed at
-  assert.match(s.saw(0), /Steve 私聊你：做一个直升机桨叶\n {6}（Steve 站在 \(12,64,3\) 在 overworld \(dim 0\)）\n/)
-  assert.doesNotMatch(s.saw(0), /面朝|箱子|Oak Drawers/)
+  // The sentence comes with where the owner stood, in which dimension, and what he pointed at (without facing or ahead containers)
+  assert.match(s.saw(0), /Steve 私聊你：做一个直升机桨叶\n {6}（Steve 站在 \(12,64,3\) 在 overworld \(dim 0\)，指着 箱子 \(12,64,-4\)［容器］）\n/)
+  assert.doesNotMatch(s.saw(0), /面朝|Oak Drawers/)
   // What he pointed at: asked from the body with inspect_entity (the chest is named by its display name in the
   // item table)
   assert.deepEqual(s.saw(1).split('\n'), [
@@ -842,9 +842,9 @@ it('end to end: the owner points at a chest and says "move everything under 128 
   bridge.whisper('Alu', 'Steve', 'Move everything under 128 that the drawer controller manages into this chest')
   await s.told('Done moving, two kinds.', 20_000)
 
-  // The message says where the owner stood, and nothing of what he pointed at
-  assert.match(s.saw(0), /Steve whispers to you: Move everything under 128 that the drawer controller manages into this chest\n {6}\(Steve standing at \(12,64,3\) in overworld \(dim 0\)\)\n/)
-  assert.doesNotMatch(s.saw(0), /facing north|Compressed Chest|Brass Item Pipe/)
+  // The message says where the owner stood and what he pointed at (without facing or nearby ahead containers)
+  assert.match(s.saw(0), /Steve whispers to you: Move everything under 128 that the drawer controller manages into this chest\n {6}\(Steve standing at \(12,64,3\) in overworld \(dim 0\), pointing at Compressed Chest \(12,64,-4\) \[container\]\)\n/)
+  assert.doesNotMatch(s.saw(0), /facing north|Brass Item Pipe/)
   // Asked with inspect_entity: the owner points at the near chest without a pipe; the other one has a pipe attached,
   // which the result states
   assert.deepEqual(s.saw(1).split('\n'), [

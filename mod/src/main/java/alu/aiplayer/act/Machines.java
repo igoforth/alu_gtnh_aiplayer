@@ -42,7 +42,7 @@ public final class Machines {
     private Machines() {}
 
     private static final String IMPL = "gregtech.api.metatileentity.implementations.";
-    private static Class<?> baseClass, metaClass, basicClass;
+    private static Class<?> baseClass, metaClass, basicClass, pipeClass;
     private static Method stackForm;
 
     private static final OptionalMod GREGTECH = new OptionalMod(
@@ -54,6 +54,7 @@ public final class Machines {
             basicClass = Reflect.type(
                 IMPL + "MTEBasicMachine", "getRecipeMap()", "getInputSlot()", "getOutputSlot()", "mTier", "mInputSlotCount",
                 "mOutputItems");
+            pipeClass = Reflect.or(null, () -> Class.forName("gregtech.api.metatileentity.MetaPipeEntity"));
             stackForm = Reflect.method(metaClass, "getStackForm", long.class);
             Reflect.type("gregtech.api.recipe.RecipeMap", "unlocalizedName");
         });
@@ -360,6 +361,12 @@ public final class Machines {
     /** Whether the block is a GregTech machine, pipe, cable or the like. */
     public static boolean isGregTech(TileEntity te) {
         return meta(te) != null;
+    }
+
+    /** Whether the block is a GregTech pipe, cable or frame rather than a machine or container. */
+    public static boolean isPipe(TileEntity te) {
+        Object m = meta(te);
+        return m != null && pipeClass != null && pipeClass.isInstance(m);
     }
 
     /** Whether it is one of the single-block processing machines: a few input slots, a few output slots. */

@@ -283,14 +283,14 @@ describe('the talk line gives jobs to the work line', () => {
       todo(h.llm.lastUserText(0)).split('\n').slice(1).join('\n'),
       [
         `[${clock}] From the talk line (it wrote this sentence): Take down what the owner points at`.replace(clock, todo(h.llm.lastUserText(0)).slice(21, 29)),
-        '  (The talk line is listening for questions only on this job: a plain report waits until it is next woken.)',
-        '  What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood):',
+        '  (The talk line wakes on report {question: true} and on the summary you write when your turn ends idle; mid-turn plain report notes stay in background.)',
+        '  What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood and what they pointed at):',
         `    [${clock}] Steve says: Alu take this down`,
-        '      (Steve standing at (12,64,3) in overworld (dim 0))',
+        '      (Steve standing at (12,64,3) in overworld (dim 0), pointing at Chest (13,64,2) [container])',
       ].join('\n'),
     )
-    assert.doesNotMatch(h.llm.lastUserText(0), /facing north|Chest|13,64,2/)
-    // Which one "this" is comes from asking: the crosshair is in the result of inspect_entity
+    assert.doesNotMatch(h.llm.lastUserText(0), /facing north/)
+    // inspect_entity still gives the live view with facing and containers ahead
     const pointed = h.llm.toolResult(1, 'who').content
     assert.equal(pointed, 'Steve is in overworld (dim 0) at (12,64,3), facing north.\nCrosshair on: Chest at (13,64,2) (container).')
     assert.deepEqual(h.game.callsOf('world.player'), [{ name: 'Steve' }])
@@ -298,14 +298,14 @@ describe('the talk line gives jobs to the work line', () => {
     const result = h.talk.toolResult(1, 'tell').content
     assert.equal(
       result,
-      'Handed to the work line. The work line was idle and starts on it now. Attached verbatim: 1 line(s) said to you this turn, with where the speakers stood. It is woken by itself when its task or routine ends. Only its questions and what it leaves when it has stopped wake you; plain reports are background.',
+      'Handed to the work line. The work line was idle and starts on it now. Attached verbatim: 1 line(s) said to you this turn, with where the speakers stood and pointed. It is woken by itself when its task or routine ends. Only its questions and what it leaves when it has stopped wake you; plain reports are background.',
     )
     // In the panel's log this exchange is a relay: who handed it to whom and how many original sentences were
     // attached, with the full text in the details
     const relay = relays(h, 'tell')
     assert.equal(relay.length, 1)
     assert.deepEqual([relay[0]!.agent, relay[0]!.step, relay[0]!.relay, relay[0]!.text], ['talk', 1, { type: 'tell', from: 'talk', to: 'work', quotes: 1 }, 'Talk line → work line: Take down what the owner points at'])
-    assert.match(relay[0]!.detail ?? '', /Steve says: Alu take this down\n {6}\(Steve standing at \(12,64,3\) in overworld \(dim 0\)\)$/)
+    assert.match(relay[0]!.detail ?? '', /Steve says: Alu take this down\n {6}\(Steve standing at \(12,64,3\) in overworld \(dim 0\), pointing at Chest \(13,64,2\) \[container\]\)$/)
     // What players say goes only to the talk line: the work line didn't receive that chat message separately
     assert.equal(h.llm.lastUserText(0).split('Alu take this down').length - 1, 1)
   })
@@ -325,15 +325,15 @@ describe('the talk line gives jobs to the work line', () => {
     await h.agent.whenIdle()
     assert.deepEqual(relays(h, 'tell').map((e) => e.relay!.quotes), [1, 0, 1])
     const seen = h.llm.requests.map((_, n) => h.llm.lastUserText(n)).join('\n')
-    assert.match(seen, /Then put it into the chest\n {2}\(The talk line is listening for questions only on this job: a plain report waits until it is next woken\.\)\n {2}\(What people said this turn was attached to the previous message; it is not repeated here\.\)/)
-    assert.match(seen, /From the talk line \(it wrote this sentence\): Bring some coal as well\n {2}\(The talk line is listening for questions only on this job: a plain report waits until it is next woken\.\)\n {2}What was said at the time \([^\n]*\n {4}\[[\d:]+\] Steve says: Bring some coal too/)
+    assert.match(seen, /Then put it into the chest\n {2}\(The talk line wakes on report \{question: true\} and on the summary you write when your turn ends idle; mid-turn plain report notes stay in background\.\)\n {2}\(What people said this turn was attached to the previous message; it is not repeated here\.\)/)
+    assert.match(seen, /From the talk line \(it wrote this sentence\): Bring some coal as well\n {2}\(The talk line wakes on report \{question: true\} and on the summary you write when your turn ends idle; mid-turn plain report notes stay in background\.\)\n {2}What was said at the time \([^\n]*\n {4}\[[\d:]+\] Steve says: Bring some coal too/)
     assert.equal(seen.split('Steve says: Alu get some iron from the storage and put it into the chest').length - 1, 1)
 
     // A reminder comes due and wakes the talk line (nobody spoke), and it decides on its own to hand over a job
     h.talk.enqueue(reply('', [{ name: 'tell_work_line', input: { text: 'See whether the crops are ripe' } }]), reply(''))
     const before = h.llm.requests.length
     await h.settle({ type: 'reminder', time: Date.now(), note: 'Look at the crops' })
-    assert.match(h.llm.lastUserText(before), /From the talk line \(it wrote this sentence\): See whether the crops are ripe\n {2}\(The talk line is listening for questions only on this job: a plain report waits until it is next woken\.\)\n {2}\(Nothing said is attached this time: the talk line was not woken this turn by anyone speaking; this was its own decision\.\)/)
+    assert.match(h.llm.lastUserText(before), /From the talk line \(it wrote this sentence\): See whether the crops are ripe\n {2}\(The talk line wakes on report \{question: true\} and on the summary you write when your turn ends idle; mid-turn plain report notes stay in background\.\)\n {2}\(Nothing said is attached this time: the talk line was not woken this turn by anyone speaking; this was its own decision\.\)/)
     assert.match(h.talk.lastUserText(h.talk.requests.length - 1), /Nothing was attached: no one spoke to you this turn\./)
   })
 
@@ -598,7 +598,7 @@ describe('the work line reports and asks', () => {
     // The talk line answered the first question itself: the message says that no original words are attached this
     // time (the owner didn't say it, it was its own decision)
     assert.ok(talkSaw.some((text) => /The work line asks \(it is waiting for an answer; pass one to it with tell_work_line\): Which chest do the finished blades go into\?/.test(text)))
-    assert.ok(workSaw.some((text) => /From the talk line \(it wrote this sentence\): The chest at \(30,64,30\); memory says that is the products chest\n {2}\(The talk line is listening for questions only on this job: a plain report waits until it is next woken\.\)\n {2}\(Nothing said is attached this time: the talk line was not woken this turn by anyone speaking; this was its own decision\.\)/.test(text)))
+    assert.ok(workSaw.some((text) => /From the talk line \(it wrote this sentence\): The chest at \(30,64,30\); memory says that is the products chest\n {2}\(The talk line wakes on report \{question: true\} and on the summary you write when your turn ends idle; mid-turn plain report notes stay in background\.\)\n {2}\(Nothing said is attached this time: the talk line was not woken this turn by anyone speaking; this was its own decision\.\)/.test(text)))
     // It can't answer the second question: it asked the owner in the game (say), while the work line waits for the
     // answer and hasn't set off
     assert.deepEqual(h.game.said.slice(0, 2), ['OK, I will make it.', 'No extruder shape (rod) in stock and no recipe for it, is it OK to make the rods on the lathe?'])
@@ -641,7 +641,7 @@ describe('the work line reports and asks', () => {
     ])
     const results = h.llm.requests[1]!.messages.at(-1)!.content.filter((p) => p.type === 'tool_result')
     assert.deepEqual(results.map((r) => [r.content, r.isError ?? false]), [
-      ['Sent as background: the talk line is listening for questions only on this job and reads this when it is next woken.', false],
+      ['Sent as background: the talk line is listening for questions only on this job and reads this when it is next woken (write a closing summary when your turn ends idle, or call report with question: true, to wake it now).', false],
       ['Not done: "say" is not yours: the talk line speaks to players. Tell it in the text that ends your turn, or with report.', true],
     ])
     assert.deepEqual(h.game.said, [])
@@ -654,13 +654,13 @@ describe('the work line reports and asks', () => {
     assert.match(opening.split('[Recent events')[1] ?? '', /The work line reports: There are only 25 stone bricks in the chest, 15 more are needed, so I will dig first\./)
   })
 
-  it('The work line can read the recent chat (read-only): it finds the earlier sentence by itself, with where the speaker stood and nothing of what he pointed at', async ({ h }) => {
+  it('The work line can read the recent chat (read-only): it finds the earlier sentence by itself, with where the speaker stood and what he pointed at', async ({ h }) => {
     h.talk.enqueue(says('Which one? The chest you are pointing at?'))
     await h.settle({ ...chat('Steve', 'Alu take this down', Date.now() - 60_000), speaker: POINTING })
     h.agent.handleEvent(chat('Bob', 'Dug up diamonds today'))
     const seen = await lineCalls(h, 'work', 'recent_chat', { minutes: 5 })
     assert.equal(seen.isError, false)
-    assert.match(seen.content, /^3 chat line\(s\) in the last 5 minute\(s\), oldest first:\n\[[\d:]+\] Steve: Alu take this down\n {4}\(Steve standing at \(12,64,3\) in overworld \(dim 0\)\)\n\[[\d:]+\] you said: Which one\? The chest you are pointing at\?\n\[[\d:]+\] Bob: Dug up diamonds today$/)
+    assert.match(seen.content, /^3 chat line\(s\) in the last 5 minute\(s\), oldest first:\n\[[\d:]+\] Steve: Alu take this down\n {4}\(Steve standing at \(12,64,3\) in overworld \(dim 0\), pointing at Chest \(13,64,2\) \[container\]\)\n\[[\d:]+\] you said: Which one\? The chest you are pointing at\?\n\[[\d:]+\] Bob: Dug up diamonds today$/)
     assert.match((await lineCalls(h, 'work', 'recent_chat', { limit: 1 })).content, /^The latest 1 of 3 chat line\(s\), oldest first \(the earlier 2 are not shown: ask with a larger limit, up to 100, or with player\):\n\[[\d:]+\] Bob: Dug up diamonds today$/)
     assert.match((await lineCalls(h, 'work', 'recent_chat', { player: 'Steve' })).content, /^1 chat line\(s\) by Steve, oldest first:/)
   })
@@ -1012,7 +1012,7 @@ describe('the talk line chooses whose reply it listens for', () => {
 describe('the talk line chooses which reports wake it', () => {
   const result = (llm: AgentHarness['llm'], n: number, id: string): string => llm.toolResult(n, id).content
   const ALL = /\n {2}\(The talk line is listening to every report on this job: each report call wakes it at once\.\)\n/
-  const QUESTIONS = /\n {2}\(The talk line is listening for questions only on this job: a plain report waits until it is next woken\.\)\n/
+  const QUESTIONS = /\n {2}\(The talk line wakes on report \{question: true\} and on the summary you write when your turn ends idle; mid-turn plain report notes stay in background\.\)\n/
 
   it('tell_work_line {reports: "all"}: the work line is told, each of its reports wakes the talk line while it carries on, and work_line_status and the state say so; a later tell_work_line that leaves reports out keeps the choice while the job runs; once the work line has stopped the next job starts with questions only', async ({ h }) => {
     // 1. The job is handed over with reports: "all"; the work line starts walking
@@ -1385,6 +1385,28 @@ describe('someone joins', () => {
     join(h, 'Herobrine', Date.now())
     await h.talk.asked(3, 250)
     assert.equal(h.talk.requests.length, 3)
+  })
+
+  it('tell_work_line attaches recent pre-wake background chat from the triggering speaker (with speech-time pointing), excluding stale or other-player chatter', async ({ h }) => {
+    const now = Date.now()
+    const pipeView = {
+      dim: 0,
+      block: { x: 189, y: 58, z: -617 },
+      lookingAt: { x: 189, y: 59, z: -616, id: 'gregtech:gt.blockmachines', meta: 5122, name: 'Bronze Fluid Pipe' },
+    }
+    const standView = { dim: 0, block: { x: 189, y: 58, z: -617 } }
+    // Stale (>120s ago) line from Steve and recent chatter from Bob: neither should be attached
+    h.agent.handleEvent({ ...chat('Steve', 'Old remark three minutes ago', now - 180_000), speaker: standView })
+    h.agent.handleEvent({ ...chat('Bob', 'Just passing through', now - 10_000), speaker: standView })
+    // Steve speaks about the fluid pipe without naming Alu (lands in talk.background), then says "Alu" 2s later to wake her
+    h.agent.handleEvent({ ...chat('Steve', 'I think I am pointing at a fluid pipe; trace that one', now - 2_000), speaker: pipeView })
+    h.talk.enqueue(reply('', [{ name: 'tell_work_line', input: { text: 'Inspect and trace the fluid pipe Steve pointed at' } }]), reply(''))
+    await h.settle({ ...chat('Steve', 'Alu', now), speaker: standView })
+
+    const workSeen = todo(h.llm.lastUserText(0))
+    assert.match(workSeen, /Steve says: I think I am pointing at a fluid pipe; trace that one\n {6}\(Steve standing at \(189,58,-617\) in overworld \(dim 0\), pointing at Bronze Fluid Pipe \(189,59,-616\)\)/)
+    assert.match(workSeen, /Steve says: Alu\n {6}\(Steve standing at \(189,58,-617\) in overworld \(dim 0\)\)/)
+    assert.doesNotMatch(workSeen, /Old remark|Just passing through/)
   })
 })
 

@@ -8,6 +8,7 @@ import type { PlannerStore } from '../planner/store.ts'
 import { manualInText, manualVersion } from '../store/manuals.ts'
 import type { Manual } from '../store/manuals.ts'
 import { formatServerInfo, formatStatus } from '../tools/format.ts'
+import type { SnapshotFilter } from '../tools/format.ts'
 import { eventLine } from './events.ts'
 import type { AgentEvent } from './events.ts'
 import { clockText, dateText, offsetLabel, wallTime } from '../time-zone.ts'
@@ -48,6 +49,12 @@ export function realTime(now: number): string {
   return _('{{time}} ({{weekday}})', { time, weekday: t(WEEKDAYS[w.weekday]!) })
 }
 
+export interface SnapshotOptions {
+  compact?: boolean
+  filter?: SnapshotFilter
+  omitPlayers?: ReadonlySet<string>
+}
+
 /**
  * Snapshot of the current state: position, health, inventory summary, current task and queue, online players,
  * reminders, to-do list, time. Parts that couldn't be obtained are stated as such.
@@ -60,6 +67,7 @@ export async function buildSnapshot(
   /** The to-do list lines (todoText in shown.ts); left out when it is an empty string. */
   todo = '',
   activeWatchers: readonly ActiveWatcherSummary[] = [],
+  opts: SnapshotOptions = {},
 ): Promise<Snapshot> {
   const [status, info] = await Promise.allSettled([bridge.botStatus(botName), bridge.serverInfo()])
   const body = status.status === 'fulfilled' ? status.value : undefined
@@ -69,13 +77,16 @@ export async function buildSnapshot(
   const online = body ? body.online === true : notInGame ? false : undefined
   const text = joined('\n', [
     body
-      ? formatStatus({ ...body, name: body.name ?? botName })
+      ? formatStatus(
+          { ...body, name: body.name ?? botName },
+          { ...(opts.compact ? { compact: true } : {}), ...(opts.filter ? { filter: opts.filter } : {}) },
+        )
       : code === 'disconnected'
         ? _('The brain is not connected to the game server right now (the bridge is down). Nothing in the game can be done and nothing can be said until it reconnects.')
         : notInGame
           ? `${botName}: OFFLINE (not in the game world; nothing can be done until it is brought online)`
           : _('Could not get your own status: {{error}}', { error: errorText(failure) }),
-    (info.status === 'fulfilled' && formatServerInfo(info.value, botName, body?.dim)) || undefined,
+    (info.status === 'fulfilled' && formatServerInfo(info.value, botName, body?.dim, opts.omitPlayers ? { omitPlayers: opts.omitPlayers } : {})) || undefined,
     firstFive('Pending reminders', reminders, (r) => _('"{{note}}" in {{minutes}} min', { note: r.note, minutes: Math.max(0, Math.round((r.dueAt - now) / 60_000)) })),
     firstFive('Active watchers', activeWatchers, (w) => `${w.id}${w.label ? ` [${w.label}]` : ''} (${w.kind}/${w.mode}): "${w.note}"`),
     todo || undefined,
@@ -186,7 +197,7 @@ export function manualStatusLine(manuals: readonly Manual[], inContext: readonly
   if (line === 'talk') return inContext.length > 0 ? _('Manuals in this conversation: {{names}}.', { names }) : ''
   if (inContext.length === 0) return _("Manuals in this conversation: none; read_manual before you start a kind of job.")
   if (inContext.length === manuals.length) return _('Manuals in this conversation: all of them.')
-  return _('Manuals in this conversation: {{names}}; read_manual the others before you use them.', { names })
+  return _('Manuals in this conversation: {{names}}; read_manual the others before you start that kind of job.', { names })
 }
 
 /** How many saved plans "current state" names, and how much of each name. */

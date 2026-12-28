@@ -97,8 +97,9 @@ export interface MergedItem {
   meta: number
   count: number
   name?: string
-  /** The lowest remaining durability among items of the same kind (tools only). */
+  /** The lowest and highest remaining durability among items of the same kind (tools only). */
   minDurability?: number
+  maxDurability?: number
   damageRanges?: { min: number; max: number; limit: number }[]
   /** GregTech tools' wear, in their own points, by the most each takes. */
   wearRanges?: { min: number; max: number; limit: number }[]
@@ -112,7 +113,9 @@ export function mergeItems(items: readonly (Item | InventoryItem)[]): MergedItem
   const map = new Map<string, MergedItem>()
   for (const it of items) {
     if (!it || typeof it.id !== 'string') continue
-    const key = itemKey(it) + (it.fluidContainer ? JSON.stringify(it.fluidContainer) : '')
+    const durability = (it as InventoryItem).durability
+    const toolKey = typeof durability === 'number' ? `|${nameOf(it) ?? ''}|${durability <= 0 ? 'broken' : 'ok'}` : ''
+    const key = itemKey(it) + (it.fluidContainer ? JSON.stringify(it.fluidContainer) : '') + toolKey
     const count = typeof it.count === 'number' ? it.count : 1
     let m = map.get(key)
     if (!m) {
@@ -124,8 +127,10 @@ export function mergeItems(items: readonly (Item | InventoryItem)[]): MergedItem
     m.count += count
     if (Array.isArray(it.dataSlots)) (m.dataSlots ??= []).push(...it.dataSlots)
     if (typeof it.moreDataSlots === 'number') m.moreDataSlots = (m.moreDataSlots ?? 0) + it.moreDataSlots
-    const durability = (it as InventoryItem).durability
-    if (typeof durability === 'number') m.minDurability = Math.min(m.minDurability ?? 1, durability)
+    if (typeof durability === 'number') {
+      m.minDurability = Math.min(m.minDurability ?? 1, durability)
+      m.maxDurability = Math.max(m.maxDurability ?? 0, durability)
+    }
     if (typeof it.rawDamage === 'number' && typeof it.maxDamage === 'number') {
       const ranges = m.damageRanges ??= []
       const range = ranges.find((r) => r.limit === it.maxDamage)
@@ -406,29 +411,48 @@ export function percentLeft(fraction: number): string {
   return percent === 0 && fraction > 0 ? 'under 1%' : `${percent}%`
 }
 
+export interface FormatItemOptions {
+  dataSlots?: boolean
+  /** Turn-snapshot mode: omit redundant [raw damage] when % durability already conveys it. */
+  compact?: boolean
+  /** Omit % durability unless remaining fraction is below this threshold (e.g. 0.2 for snapshot armor). */
+  armorThreshold?: number
+}
+
 /** dataSlots: also which slots hold stacks with data of their own (for the listing of one whole container). */
-export function formatItem(m: MergedItem, opts: { dataSlots?: boolean } = {}): string {
+export function formatItem(m: MergedItem, opts: FormatItemOptions = {}): string {
   let s = `${m.count}× ${itemKey(m)}`
   const name = nameOf(m)
   if (name) s += ` "${name}"`
-  if (m.minDurability !== undefined) s += ` (${percentLeft(m.minDurability)} durability)`
+  const showDurability = m.minDurability !== undefined && (opts.armorThreshold === undefined || m.minDurability < opts.armorThreshold)
+  if (showDurability && m.minDurability !== undefined) {
+    const minPct = percentLeft(m.minDurability)
+    const maxPct = m.maxDurability !== undefined ? percentLeft(m.maxDurability) : minPct
+    s += minPct !== maxPct && !m.wearRanges?.length ? ` (${minPct}–${maxPct} durability)` : ` (${minPct} durability)`
+  }
   if (m.wearRanges?.length) s += ` [wear ${m.wearRanges.map((r) => `${r.min}${r.max !== r.min ? `–${r.max}` : ''}/${r.limit}`).join(', ')}]`
-  if (m.damageRanges?.length) s += ` [raw damage ${m.damageRanges.map((r) => `${r.min}${r.max !== r.min ? `–${r.max}` : ''}/${r.limit}`).join(', ')}]`
+  const showRawDamage =
+    Boolean(m.damageRanges?.length) &&
+    !m.wearRanges?.length &&
+    (!opts.compact ||
+      (opts.armorThreshold === undefined &&
+        m.damageRanges!.some((r) => r.min !== r.max || (r.min > 0 && m.minDurability !== undefined && Math.round(m.minDurability * 100) === 100))))
+  if (showRawDamage && m.damageRanges) s += ` [raw damage ${m.damageRanges.map((r) => `${r.min}${r.max !== r.min ? `–${r.max}` : ''}/${r.limit}`).join(', ')}]`
   if (m.fluidContainer) s += ` {container: ${tankText(m.fluidContainer)}}`
   if (opts.dataSlots && m.dataSlots?.length) s += ` <data: slot ${m.dataSlots.join(', ')}${m.moreDataSlots ? ` and ${m.moreDataSlots} more` : ''}>`
   return s
 }
 
-export function formatItems(items: readonly (Item | InventoryItem)[], limit: number): string {
-  return contentsText({ items }, limit)
+export function formatItems(items: readonly (Item | InventoryItem)[], limit: number, opts: FormatItemOptions = {}): string {
+  return contentsText({ items }, limit, opts)
 }
 
 /** What is listed of a store of items: limit kinds at most, and how many more there are (moreKinds: those the body itself left out). */
-function contentsText(c: { items?: readonly (Item | InventoryItem)[]; moreKinds?: number }, limit: number, opts: { dataSlots?: boolean } = {}): string {
+function contentsText(c: { items?: readonly (Item | InventoryItem)[]; moreKinds?: number }, limit: number, opts: FormatItemOptions = {}): string {
   return kindsListed(c, limit, 'more kinds', opts) || 'empty'
 }
 
-function kindsListed(c: { items?: readonly (Item | InventoryItem)[]; moreKinds?: number }, limit: number, more: string, opts: { dataSlots?: boolean }): string {
+function kindsListed(c: { items?: readonly (Item | InventoryItem)[]; moreKinds?: number }, limit: number, more: string, opts: FormatItemOptions): string {
   const merged = mergeItems(c.items ?? [])
   const hidden = Math.max(0, merged.length - limit) + count(c.moreKinds)
   return joined(', ', merged.slice(0, limit).map((m) => formatItem(m, opts)), hidden > 0 && `… and ${hidden} ${more}`)
@@ -641,7 +665,11 @@ export function formatDayTime(dayTime: number): string {
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
 }
 
-export function formatStatus(status: BotStatus, opts: { itemLimit?: number } = {}): string {
+export interface SnapshotFilter {
+  section(key: string, line: string | undefined, opts?: { everyTurns?: number }): string | undefined
+}
+
+export function formatStatus(status: BotStatus, opts: { itemLimit?: number; compact?: boolean; filter?: SnapshotFilter } = {}): string {
   if (!status.online) return `${status.name}: OFFLINE (not in the game world; nothing can be done until it is brought online)`
   // Tools get a line of their own and are all listed: what the model most needs to know before working is which tools
   // it has, and that must not be crowded out by a long string of odds and ends.
@@ -650,27 +678,54 @@ export function formatStatus(status: BotStatus, opts: { itemLimit?: number } = {
   const queue = status.queue ?? []
   const settings = Object.entries(status.settings ?? {})
   const effects = (status.effects ?? []).map((e) => `${e.name}${e.level > 1 ? ` ${e.level}` : ''} (${e.seconds} s left)`)
+  const compact = opts.compact === true
+  const filter = opts.filter
+  const itemOpts: FormatItemOptions = compact ? { compact: true } : {}
+  const invulnerable = status.settings?.invulnerable === true
+  const noHunger = status.settings?.hunger === false
+  const showHealth =
+    !compact ||
+    !invulnerable ||
+    status.threat !== undefined ||
+    typeof status.health !== 'number' ||
+    typeof status.maxHealth !== 'number' ||
+    status.health < status.maxHealth
+  const showFood = !compact || !noHunger || typeof status.food !== 'number' || status.food < 20
+  const vitals = joined(', ', showHealth && `health ${status.health ?? '?'}/${status.maxHealth ?? '?'}`, showFood && `food ${status.food ?? '?'}`)
+  const speedPct = typeof status.walkSpeed === 'number' ? Math.round(status.walkSpeed * 100) : undefined
+  const effectsLine = compact
+    ? (effects.length > 0 || (speedPct !== undefined && speedPct !== 100)) &&
+      `Effects: ${effects.join(', ') || 'none'}${speedPct !== undefined && speedPct !== 100 ? `; you walk at ${speedPct}% of a player's usual speed` : ''}`
+    : (effects.length > 0 || speedPct !== undefined) &&
+      `Effects: ${effects.join(', ') || 'none'}${speedPct !== undefined ? `; you walk at ${speedPct}% of a player's usual speed` : ''}`
+  const heldLabel = compact ? (typeof (status.held as InventoryItem | undefined)?.durability === 'number' ? 'Holding (in tools)' : 'Holding (in inventory)') : 'Holding'
+  const inventoryLine = `Inventory (${status.freeSlots ?? '?'} of 36 slots free): ${formatItems(others, opts.itemLimit ?? 40, itemOpts)}`
+  const armorOpts: FormatItemOptions = compact ? { compact: true, armorThreshold: 0.2 } : {}
+  const equipmentBlock = joined(
+    '\n',
+    armor.length > 0 && `Armor: ${formatItems(armor, 4, armorOpts)}`,
+    (status.worn ?? []).map((w) => `Worn ${wornText(w)}`),
+  )
+  const settingsLine = settings.length > 0 ? `Settings: ${settings.map(([k, v]) => `${k}=${String(v)}`).join(', ')}` : undefined
   return joined(
     '\n',
     joined(
       ', ',
       `${status.name}: online in ${dimName(status.dim)} at block ${formatPos(status.block ?? status.pos)}`,
-      `health ${status.health ?? '?'}/${status.maxHealth ?? '?'}, food ${status.food ?? '?'}`,
+      vitals,
       status.inWater && 'in water',
       status.onGround === false && airText(status.aboveGround, status.motion),
       status.flying === true ? 'flying (hold_keys)' : status.canFly === true && 'able to fly (hold_keys)',
     ),
     status.threat !== undefined && threatLine(status.threat),
-    (effects.length > 0 || typeof status.walkSpeed === 'number') &&
-      `Effects: ${effects.join(', ') || 'none'}${typeof status.walkSpeed === 'number' ? `; you walk at ${Math.round(status.walkSpeed * 100)}% of a player's usual speed` : ''}`,
-    status.held && `Holding: ${formatItem(mergeItems([status.held])[0]!)}`,
-    `Tools: ${tools.length > 0 ? formatItems(tools, 12) : 'none'}`,
-    `Inventory (${status.freeSlots ?? '?'} of 36 slots free): ${formatItems(others, opts.itemLimit ?? 40)}`,
-    armor.length > 0 && `Armor: ${formatItems(armor, 4)}`,
-    (status.worn ?? []).map((w) => `Worn ${wornText(w)}`),
+    effectsLine,
+    status.held && `${heldLabel}: ${formatItem(mergeItems([status.held])[0]!, itemOpts)}`,
+    `Tools: ${tools.length > 0 ? formatItems(tools, 12, itemOpts) : 'none'}`,
+    filter ? filter.section('inventory', inventoryLine, { everyTurns: 12 }) : inventoryLine,
+    filter ? filter.section('armor', equipmentBlock || undefined) : equipmentBlock,
     `Current task: ${status.task ? formatTask(status.task) : 'none'}`,
     queue.length > 0 && `Queued tasks: ${queue.map((t) => `${t.id} ${t.type}`).join(', ')}`,
-    settings.length > 0 && `Settings: ${settings.map(([k, v]) => `${k}=${String(v)}`).join(', ')}`,
+    filter ? filter.section('settings', settingsLine) : settingsLine,
   )
 }
 
@@ -724,7 +779,7 @@ export function wornText(w: WornItem): string {
   return joined('; ', `on your ${w.slot}: ${name ? `"${name}" ` : ''}[${itemKey(w)}]`, tanksText(w.tanks), values && `its data: ${values}${w.dataCut === true ? ' (cut short)' : ''}`)
 }
 
-export function formatServerInfo(info: ServerInfo, botName: string, botDim: number | undefined): string {
+export function formatServerInfo(info: ServerInfo, botName: string, botDim: number | undefined, opts: { omitPlayers?: ReadonlySet<string> } = {}): string {
   const time = joined(
     ', ',
     typeof info.dayTime === 'number' && `${formatDayTime(info.dayTime)} (${info.isDay === false ? 'night' : 'day'})`,
@@ -732,11 +787,12 @@ export function formatServerInfo(info: ServerInfo, botName: string, botDim: numb
     typeof info.tps === 'number' && info.tps < 15 && `server is lagging (TPS ${info.tps.toFixed(1)})`,
   )
   const others = (info.players ?? []).filter((p) => p.name !== botName)
+  const allOmitted = others.length > 0 && opts.omitPlayers !== undefined && others.every((p) => opts.omitPlayers!.has(p.name))
   const shown = others.slice(0, 20).map((p) => {
     const where = p.dim !== undefined && botDim !== undefined && p.dim !== botDim ? `in ${dimName(p.dim)} ` : ''
     return `${p.name}${p.isBot ? ' (bot)' : ''} ${where}at ${formatPos(p.pos)}`
   })
-  return joined('\n', time && `Game time: ${time}`, `Players online: ${joined('; ', shown, others.length > 20 && `… ${others.length - 20} more`) || 'none'}`)
+  return joined('\n', time && `Game time: ${time}`, !allOmitted && `Players online: ${joined('; ', shown, others.length > 20 && `… ${others.length - 20} more`) || 'none'}`)
 }
 
 export const SHARED_NOTE = 'one inventory shared with the blocks linked to it, such as ender chests of the same colours or linked ender barrels: what it holds is counted once, at one of them'

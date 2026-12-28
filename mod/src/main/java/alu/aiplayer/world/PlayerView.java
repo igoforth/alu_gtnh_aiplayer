@@ -85,7 +85,7 @@ public final class PlayerView {
         for (TileEntity te : WorldQueries
             .tileEntities(w, ex - AHEAD_RANGE, ez - AHEAD_RANGE, ex + AHEAD_RANGE, ez + AHEAD_RANGE)) {
             if (Math.abs(te.yCoord - ey) > AHEAD_RANGE) continue;
-            if (!(te instanceof IInventory) && !alu.aiplayer.act.MeNetworks.isTerminalHost(te)) continue;
+            if ((!(te instanceof IInventory) || Machines.isPipe(te)) && !alu.aiplayer.act.MeNetworks.isTerminalHost(te)) continue;
             double dx = te.xCoord + 0.5 - eye.xCoord, dy = te.yCoord + 0.5 - eye.yCoord, dz = te.zCoord + 0.5 - eye.zCoord;
             double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (dist > AHEAD_RANGE || dist < 0.01) continue;
@@ -117,13 +117,28 @@ public final class PlayerView {
         J.put(o, "id", Names.blockId(b), "meta", meta);
         String machine = Machines.name(te);
         o.addProperty("name", WorldQueries.titleOf(b, meta, te));
-        if (Drawers.isController(te) || Drawers.isSlave(te)) o.addProperty("kind", "drawer_controller");
-        else if (Drawers.is(te)) o.addProperty("kind", "drawers");
-        else if (alu.aiplayer.act.DeepStorage.is(te)) o.addProperty("kind", "deep_storage");
-        else if (machine != null) o.addProperty("kind", "machine");
-        else if (alu.aiplayer.act.MeNetworks.isTerminalHost(te)) o.addProperty("kind", "me_terminal");
-        else if (te instanceof IInventory) o.addProperty("kind", "container");
+        String kind = kindOf(
+            Drawers.isController(te) || Drawers.isSlave(te),
+            Drawers.is(te),
+            alu.aiplayer.act.DeepStorage.is(te),
+            machine != null,
+            Machines.isPipe(te) || Machines.pipeKind(te) != null,
+            alu.aiplayer.act.MeNetworks.isTerminalHost(te),
+            te instanceof IInventory);
+        if (kind != null) o.addProperty("kind", kind);
         return o;
+    }
+
+    static String kindOf(boolean drawerController, boolean drawers, boolean deepStorage, boolean machine, boolean pipe,
+        boolean meTerminal, boolean container) {
+        if (drawerController) return "drawer_controller";
+        if (drawers) return "drawers";
+        if (deepStorage) return "deep_storage";
+        if (pipe) return meTerminal ? "me_terminal" : null;
+        if (machine) return "machine";
+        if (meTerminal) return "me_terminal";
+        if (container) return "container";
+        return null;
     }
 
     private static Vec3 direction(float yaw, float pitch) {

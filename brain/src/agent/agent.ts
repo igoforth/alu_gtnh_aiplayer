@@ -248,7 +248,7 @@ export interface LineLinks {
   /** The lines in the work line's "current state" about the helpers it sent out; empty when none is thinking. */
   helperLines?(now: number): string
   /** For a bot in a squad (agent/squad.ts): its role, the tools' side of it, and its lines in "Current state". */
-  squad?: { role: SquadRole; access: SquadAccess; stateText(): string }
+  squad?: { role: SquadRole; access: SquadAccess; stateText(line?: 'talk' | 'work'): string }
 }
 
 /** Result of "write the handoff note now" (a panel endpoint). */
@@ -587,6 +587,24 @@ interface BackgroundNote {
 export function whenAborted(signal: AbortSignal): Promise<void> {
   if (signal.aborted) return Promise.resolve()
   return new Promise((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))
+}
+
+/** How far back pre-wake background lines from the triggering speaker are attached verbatim on tell_work_line. */
+const PRE_WAKE_SAID_MS = 120_000
+
+/** Players whose standing coordinates are already printed in this turn's "[For you to handle]" block. */
+function positionedSpeakers(triggers: readonly AgentEvent[]): ReadonlySet<string> {
+  const names = new Set<string>()
+  const add = (ev: AgentEvent) => {
+    if ((ev.type === 'chat' || ev.type === 'whisper') && ev.speaker && (ev.speaker.block || ev.speaker.pos)) {
+      const who = speakerIn(ev)
+      if (who) names.add(who)
+    } else if (ev.type === 'told') {
+      for (const s of ev.said) add(s)
+    }
+  }
+  for (const ev of triggers) add(ev)
+  return names
 }
 
 /** Who spoke in the game, when that is what the event is. */
@@ -1354,7 +1372,20 @@ export class Agent {
     // model is unavailable), and whether that person is in the game (whether to say it in the game)
     const humanTriggered = triggers.some(isHumanInput)
     const fromGame = (): boolean => triggers.some((e) => e.type === 'chat' || e.type === 'whisper')
-    this.turnSaid = triggers.filter(isHumanInput)
+    const triggerSaid = triggers.filter(isHumanInput)
+    const triggerSpeakers = new Set(
+      triggerSaid
+        .map(speakerIn)
+        .filter((s): s is string => s !== undefined)
+        .map((s) => s.toLowerCase()),
+    )
+    const earliestTrigger = triggerSaid.reduce((min, e) => Math.min(min, e.time), startedAt)
+    const preWakeSaid = background.filter((e): e is SaidEvent => {
+      if (!isHumanInput(e)) return false
+      const who = speakerIn(e)
+      return who !== undefined && triggerSpeakers.has(who.toLowerCase()) && e.time <= startedAt && earliestTrigger - e.time <= PRE_WAKE_SAID_MS
+    })
+    this.turnSaid = [...preWakeSaid, ...triggerSaid]
     this.turnSaidSent.clear()
     this.turnSteps = []
 
@@ -1403,11 +1434,19 @@ export class Agent {
     const signal = this.abort.signal
     // The state lists only the reminders this line set itself: a reminder that comes due wakes the line that set it
     const activeWatchers = this.deps.watchers?.listActive?.(this.line) ?? []
-    const snapshot = await buildSnapshot(this.deps.bridge, settings.botName, this.deps.reminders.list().filter((r) => (r.line ?? 'talk') === this.line), startedAt, this.shown.todoText(this.deps.todo?.list() ?? [], startedAt), activeWatchers)
+    const snapshot = await buildSnapshot(
+      this.deps.bridge,
+      settings.botName,
+      this.deps.reminders.list().filter((r) => (r.line ?? 'talk') === this.line),
+      startedAt,
+      this.shown.todoText(this.deps.todo?.list() ?? [], startedAt),
+      activeWatchers,
+      { compact: true, filter: this.shown, omitPlayers: positionedSpeakers(triggers) },
+    )
     if (snapshot.online !== undefined) this.shared.online = snapshot.online
     // A to-do reminder is not an order from the owner: between queueing and the actual call the item may have been
     // put on hold, the bot may have gone offline, or new work may have arrived. Drop only the outdated reminder;
-    // other events in the batch are handled as usual.
+    // other events in the batch are handled as usual. An early return before commit() leaves Shown untouched.
     for (let i = triggers.length - 1; i >= 0; i--) {
       const ev = triggers[i]!
       if (ev.type === 'todo' && (!snapshot.bodyIdle || this.tracked.size > 0 || this.routine?.isRunning() || this.awaited.size > 0 || !links.todoCurrent?.(ev))) triggers.splice(i, 1)
@@ -1426,9 +1465,10 @@ export class Agent {
     // calling a tool
     const workerLine = talk ? await links.workerLine?.(startedAt) : undefined
     const routineLine = talk ? undefined : this.routine?.view() ? routineStateLines(this.routine.view()!, startedAt) : undefined
-    const plansLine = await savedPlansLine(this.deps.planner?.store)
+    const plansLine = this.shown.section('plans', (await savedPlansLine(this.deps.planner?.store)) || undefined)
+    const squadLine = this.shown.section('squad', links.squad?.stateText(this.line) || undefined)
     const helperLines = talk ? undefined : links.helperLines?.(startedAt)
-    const stateText = [snapshot.text, talk ? this.listenLine(startedAt) : undefined, workerLine, routineLine, helperLines, links.squad?.stateText(), plansLine, manualLine].filter((part) => part !== undefined && part.length > 0).join('\n')
+    const stateText = [snapshot.text, talk ? this.listenLine(startedAt) : undefined, workerLine, routineLine, helperLines, squadLine, plansLine, manualLine].filter((part) => part !== undefined && part.length > 0).join('\n')
     // Talk line: in the first turn after the upgrade, the background tells it that written text is no longer spoken
     // in the game (only once, see textNotSaidTold)
     const worldNote = this.deps.takeWorldNote?.()

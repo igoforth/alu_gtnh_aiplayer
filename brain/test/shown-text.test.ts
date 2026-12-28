@@ -35,8 +35,9 @@ describe('what the model is shown', () => {
     const full = [item(1, 'open'), ...Array.from({ length: TODO_DONE_KEPT }, (_, i) => item(i + 2, 'done'))]
     assert.match(todoStateText(few, 0), /^Todo list \(todo\): 1 not done, 0 waiting, 1 done\n/)
     assert.match(todoStateText(full, 0), new RegExp(`^Todo list \\(todo\\): 1 not done, 0 waiting, ${TODO_DONE_KEPT} done \\(only the latest ${TODO_DONE_KEPT} are kept\\)\\n`))
-    assert.match(todoChangesText(few, [], [], 0), /^Todo list \(todo\): not done 1 \(#1\), waiting 0, done 1\n/)
-    assert.match(todoChangesText(full, [], [], 0), new RegExp(`waiting 0, done ${TODO_DONE_KEPT} \\(only the latest ${TODO_DONE_KEPT} are kept\\)\\n`))
+    assert.equal(todoChangesText(few, [], [], 0), '')
+    assert.match(todoChangesText(few, [item(1, 'open')], [], 0), /^Todo list \(todo\): not done 1, waiting 0, done 1\n/)
+    assert.match(todoChangesText(full, [item(1, 'open')], [], 0), new RegExp(`waiting 0, done ${TODO_DONE_KEPT} \\(only the latest ${TODO_DONE_KEPT} are kept\\)\\n`))
   })
 
   it("The log keeps a turn's start whole well past where it cuts other details", () => {

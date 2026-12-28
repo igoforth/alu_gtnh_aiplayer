@@ -61,7 +61,7 @@ export const LOADED: Record<ToolLine, readonly string[]> = {
     'use_control',
     'close_screen',
   ],
-  talk: ['say', 'whisper', 'tell_work_line', 'work_line_status', 'stop_work', 'ask', 'todo', 'remember', 'base_methods', 'set_reminder', 'find_item', 'read_manual'],
+  talk: ['say', 'whisper', 'tell_work_line', 'work_line_status', 'stop_work', 'ask', 'inspect_entity', 'todo', 'remember', 'base_methods', 'set_reminder', 'find_item', 'read_manual'],
   helper: ['run_program', 'find_recipes', 'find_item', 'read_guide', 'inspect_block', 'read_manual', 'find_machines', 'list_containers', 'find_in_containers'],
 }
 
@@ -73,7 +73,7 @@ export const TOOL_GROUPS: Record<string, readonly string[]> = {
   travel: ['go_to', 'go_to_player', 'follow_player', 'go_home'],
   terrain: ['flatten_area', 'clear_area', 'fill_area', 'dig_blocks', 'place_blocks'],
   items: ['withdraw_items', 'deposit_items', 'collect_items', 'give_items', 'haul_items', 'use_item', 'attack', 'inspect_item'],
-  crafting: ['craft_item', 'process_items', 'find_recipes', 'find_machines', 'total_materials', 'production_plan', 'order_items', 'cancel_order'],
+  crafting: ['craft_item', 'process_items', 'find_recipes', 'find_machines', 'total_materials', 'planner', 'order_items', 'cancel_order'],
   storage: ['find_item', 'find_in_containers', 'list_containers', 'list_stock', 'list_drawers', 'list_offers', 'list_orders'],
   screens: ['open_screen', 'click_slot', 'use_control', 'close_screen', 'press_key', 'hold_keys'],
   computers: ['computer_shell', 'computer_edit', 'computer_screen'],

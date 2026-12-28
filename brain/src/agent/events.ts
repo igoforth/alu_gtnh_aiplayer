@@ -1,9 +1,9 @@
 // The agent's input events: game events from the bridge, plus those the brain produces itself (panel commands,
 // reminders, internal notices).
 
-import type { BridgeEvent, Item, PlayerView, TaskInfo } from '../bridge/protocol.ts'
+import type { BridgeEvent, Item, PlayerView, SeenBlock, TaskInfo } from '../bridge/protocol.ts'
 import { N_, _, t } from '../i18n/agent.ts'
-import { closedScreenText, compactJson, dimName, formatItems, formatPos, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
+import { closedScreenText, compactJson, dimName, formatItems, formatPos, nameOf, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
 import { waypointText } from '../tools/waypoints.ts'
 import { clockText, sameDate, wallTime } from '../time-zone.ts'
 import { firstLine } from '../util.ts'
@@ -301,15 +301,35 @@ function taskEndText(task: TaskInfo): string {
   return text
 }
 
+const SEEN_KIND: Record<string, string> = {
+  container: N_('container'),
+  drawers: N_('drawers'),
+  drawer_controller: N_('drawer controller'),
+  deep_storage: N_('deep storage'),
+  machine: N_('machine'),
+  me_terminal: N_('ME terminal'),
+}
+
+function seenText(b: SeenBlock): string {
+  const name = nameOf(b, { block: true }) ?? b.id ?? _('a block')
+  const kindKey = b.kind ? SEEN_KIND[b.kind] : undefined
+  const kind = kindKey ? t(kindKey) : undefined
+  const tag = kind && !name.toLowerCase().includes(kind.toLowerCase()) ? _(' [{{kind}}]', { kind }) : ''
+  return `${name} (${Math.floor(b.x)},${Math.floor(b.y)},${Math.floor(b.z)})${tag}`
+}
+
 /**
- * Where the speaker stood and in which dimension, as one line. What they faced, pointed at, held and wore is not
- * attached to their words: inspect_entity gives it when a message turns on it ("this one", "what am I holding").
+ * Where the speaker stood, in which dimension, and which block their crosshair pointed at when they spoke. Held items,
+ * worn armor and nearby containers are omitted here and read with inspect_entity when needed.
  */
 export function speakerLine(name: string, view: PlayerView): string {
   const at = view.block ?? view.pos
   const where = at ? _('standing at {{pos}}', { pos: `(${Math.floor(at.x)},${Math.floor(at.y)},${Math.floor(at.z)})` }) : ''
   const dim = view.dim !== undefined ? _('in {{dimension}}', { dimension: dimName(view.dim) }) : ''
-  return _('{{name}} {{position}}', { name, position: [where, dim].filter(Boolean).join(' ') })
+  const position = [where, dim].filter(Boolean).join(' ')
+  if (!view.lookingAt) return _('{{name}} {{position}}', { name, position })
+  const pointing = _('pointing at {{block}}', { block: seenText(view.lookingAt) })
+  return _('{{name}} {{position}}, {{pointing}}', { name, position, pointing })
 }
 
 /** How many kinds of item a "picked up what someone dropped" line names. */
@@ -439,7 +459,7 @@ export function describeEvent(ev: AgentEvent): string {
   ${_('(The talk line is listening to every report on this job: each report call wakes it at once.)')}`
           : ev.reports === 'questions'
             ? `
-  ${_('(The talk line is listening for questions only on this job: a plain report waits until it is next woken.)')}`
+  ${_('(The talk line wakes on report {question: true} and on the summary you write when your turn ends idle; mid-turn plain report notes stay in background.)')}`
             : ''
       return `${_('From the talk line (it wrote this sentence): {{text}}', { text: ev.text })}${reports}${saidBlock(ev.said, none)}`
     }
@@ -571,7 +591,7 @@ const WORKER_NOTE_HEAD: Record<Exclude<WorkerNote, 'progress'>, string> = {
 function saidBlock(said: readonly SaidEvent[], none: string): string {
   if (said.length === 0) return none ? `\n  ${none}` : ''
   const lines = said.map((e) => `[${clockTime(e.time)}] ${describeEvent(e)}`.split('\n').map((l) => `    ${l}`).join('\n'))
-  return `\n  ${_('What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood):')}\n${lines.join('\n')}`
+  return `\n  ${_('What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood and what they pointed at):')}\n${lines.join('\n')}`
 }
 
 /** The time of day with seconds, on the clock the model reads (time-zone.ts). */

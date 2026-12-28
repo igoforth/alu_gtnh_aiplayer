@@ -1,4 +1,4 @@
-Read this before you start a job that changes the terrain, such as levelling, clearing, filling, digging blocks or placing blocks.
+Read this before you start a job that changes the terrain (levelling, clearing, filling, digging or placing blocks) or traces a cable, pipe or conduit network.
 
 # The tools
 - scan_area gives the terrain heights of an area. look_around and find_blocks take at to look around a position without walking there; inspect_entity says where a player is.

@@ -40,6 +40,9 @@ msgstr "（更早的 1 条略）"
 msgid "(Nothing said is attached this time: the talk line was not woken this turn by anyone speaking; this was its own decision.)"
 msgstr "（这次没有附原话：对话线这一轮不是被谁说的话叫醒的，是它自己的决定。）"
 
+msgid "(The talk line wakes on report {question: true} and on the summary you write when your turn ends idle; mid-turn plain report notes stay in background.)"
+msgstr "（对话线会在你调 report {question: true} 时，以及你这一轮停下空闲时写的总结上被叫醒；中途普通的 report 只作背景。）"
+
 msgid "(Turns {{from}} to {{to}}, {{count}} in all, were dropped because the context was too long, and could not be written into a summary. The original record is still in the activity log.)"
 msgstr "（第 {{from}} 轮到第 {{to}} 轮共 {{count}} 轮因为上下文超长被丢弃了，没能写成交接记录。原始记录还在活动日志里。）"
 
@@ -337,6 +340,9 @@ msgstr "它开的任务 {{task}}：在跑{{progress}}{{phase}}{{time}}。"
 msgid "Last log lines:"
 msgstr "最后几行日志："
 
+msgid "ME terminal"
+msgstr "ME 终端"
+
 msgid "Manuals in this conversation: all of them."
 msgstr "这段对话里的手册：全部。"
 
@@ -345,6 +351,9 @@ msgstr "这段对话里的手册：没有；要做某类事之前先 read_manual
 
 msgid "Manuals in this conversation: {{names}}."
 msgstr "这段对话里的手册：{{names}}。"
+
+msgid "Manuals in this conversation: {{names}}; read_manual the others before you start that kind of job."
+msgstr "这段对话里的手册：{{names}}；其余的要做那类事之前先 read_manual。"
 
 msgid "Manuals in this conversation: {{names}}; read_manual the others before you use them."
 msgstr "这段对话里的手册：{{names}}；其余的要用之前先 read_manual。"
@@ -941,6 +950,9 @@ msgstr "身体的任务没取消成（{{error}}）"
 msgid "cut off by the output limit"
 msgstr "被输出上限截断了"
 
+msgid "deep storage"
+msgstr "深层存储"
+
 msgid "did not finish because the brain restarted and everything it had thought of is lost"
 msgstr "没想完：大脑重启了，它想到的都没了"
 
@@ -1297,6 +1309,9 @@ msgstr "{{name}} 是在游戏里悄悄对你说的：要回他得用 whisper 或
 
 msgid "{{name}} {{position}}"
 msgstr "{{name}} {{position}}"
+
+msgid "{{name}} {{position}}, {{pointing}}"
+msgstr "{{name}} {{position}}，{{pointing}}"
 
 msgid "{{name}} {{position}}, {{pointing}}{{ahead}}"
 msgstr "{{name}} {{position}}，{{pointing}}{{ahead}}"

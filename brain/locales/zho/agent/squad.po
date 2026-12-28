@@ -7,6 +7,9 @@ msgstr ""
 msgid "# Your squad"
 msgstr "# 你的小队"
 
+msgid "- Not running: {{names}}"
+msgstr "- 没在运行：{{names}}"
+
 msgid "- {{name}}, the leader: {{doing}}"
 msgstr "- {{name}}（队长）：{{doing}}"
 
@@ -74,6 +77,9 @@ msgstr "你的小队："
 msgid "Your squad: no one else has joined yet."
 msgstr "你的小队：还没有别的成员加入。"
 
+msgid "Your squad: not running ({{names}})."
+msgstr "你的小队：没在运行（{{names}}）。"
+
 msgid "idle"
 msgstr "闲着"
 
@@ -97,6 +103,9 @@ msgstr "在跑例程（{{detail}}）"
 
 msgid "thinking"
 msgstr "在想"
+
+msgid "{{name}} (the leader)"
+msgstr "{{name}}（队长）"
 
 msgid "{{player}}, a squad mate, whispers to you: {{message}}"
 msgstr "{{player}}（你的队友）私聊你：{{message}}"
