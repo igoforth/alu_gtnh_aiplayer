@@ -33,7 +33,7 @@ import { agoText, clauses, describeEvent, eventHeadline, eventLine, isHumanInput
 import type { AgentEvent, ReportsHeard, SaidEvent, WorkerNote } from './events.ts'
 import { toolParts } from './parts.ts'
 import type { BrainParts, Caches } from './parts.ts'
-import { RoutineRunner, describeRoutine } from './routine.ts'
+import { RoutineRunner, describeRoutine, routineStateLines } from './routine.ts'
 import type { RoutineLimits, RoutineView } from './routine.ts'
 import { Shown } from './shown.ts'
 import { LIVE_IMAGES_MAX, ProgramRuns, TRACE_CALLS_KEPT, callBrief, callMeant, callModel, llmErrorText, runToolCall } from './steps.ts'
@@ -1057,6 +1057,35 @@ export class Agent {
   }
 
   /**
+   * A running routine wakes its own work line with a message while keeping running (report with to: "work"): log one
+   * relay entry and deliver a waking notice modeled on routineEnded (the message plus the routine's current state and
+   * log).
+   */
+  private routineToWork(text: string, routineLabel: string): string {
+    this.links.outside?.()
+    const now = this.now()
+    const view = this.routine?.view()
+    const state = view ? describeRoutine(view, now) : ''
+    const line = firstLine(text, 120)
+    this.log.add({
+      kind: 'relay',
+      text: _('Routine {{routine}} → work line: {{text}}', { routine: routineLabel, text: line }),
+      ...(line !== text || state ? { detail: state ? `${text}\n\n${state}` : text } : {}),
+      relay: { type: 'report', from: 'routine', to: 'work' },
+    })
+    const body = state
+      ? _('Your running routine sent you a message (it is still running; call stop_routine before starting a task yourself):\n{{text}}\n{{routine}}', { text, routine: state })
+      : _('Your running routine sent you a message (it is still running; call stop_routine before starting a task yourself):\n{{text}}', { text })
+    const ev = this.notice(body, true)
+    if (!this.stopped) this.handleEvent(ev, { logged: true })
+    else {
+      this.pending.push(ev)
+      this.persist()
+    }
+    return 'Sent to your work line, waking it now; this routine keeps running.'
+  }
+
+  /**
    * Tells the model how something it had left going ended. quiet: the full stop stopped it, so this is kept as
    * background for the model to see later, without waking it.
    */
@@ -1396,9 +1425,10 @@ export class Agent {
     // The talk line sees what the work line is doing in every turn, so it can answer "what are you doing" without
     // calling a tool
     const workerLine = talk ? await links.workerLine?.(startedAt) : undefined
+    const routineLine = talk ? undefined : this.routine?.view() ? routineStateLines(this.routine.view()!, startedAt) : undefined
     const plansLine = await savedPlansLine(this.deps.planner?.store)
     const helperLines = talk ? undefined : links.helperLines?.(startedAt)
-    const stateText = [snapshot.text, talk ? this.listenLine(startedAt) : undefined, workerLine, helperLines, links.squad?.stateText(), plansLine, manualLine].filter((part) => part !== undefined && part.length > 0).join('\n')
+    const stateText = [snapshot.text, talk ? this.listenLine(startedAt) : undefined, workerLine, routineLine, helperLines, links.squad?.stateText(), plansLine, manualLine].filter((part) => part !== undefined && part.length > 0).join('\n')
     // Talk line: in the first turn after the upgrade, the background tells it that written text is no longer spoken
     // in the game (only once, see textNotSaidTold)
     const worldNote = this.deps.takeWorldNote?.()
@@ -2414,7 +2444,13 @@ export class Agent {
       programSlot: line,
       ...(line === 'talk'
         ? { worker: this.workerAccess(links), listen: { listenTo: (players: readonly string[]) => this.listenTo(players) } }
-        : { background: this.backgroundAccess(), talk: { report: (text: string, question: boolean, routine?: string) => links.toTalk!(question ? 'question' : 'report', text, this.turnAt(), undefined, routine) } }),
+        : {
+            background: this.backgroundAccess(),
+            talk: {
+              report: (text: string, question: boolean, routine?: string) => links.toTalk!(question ? 'question' : 'report', text, this.turnAt(), undefined, routine),
+              toWork: (text: string, routine: string) => this.routineToWork(text, routine),
+            },
+          }),
       ...(this.routine ? { routines: this.routineAccess() } : {}),
       // Lookup tools called inside a program: available to both lines (only when there is a sandbox to run programs
       // in)

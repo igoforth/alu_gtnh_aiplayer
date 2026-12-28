@@ -1,4 +1,4 @@
-# 身体 ↔ 大脑 通信协议（bridge，版本 1）
+# 身体 ↔ 大脑 通信协议（bridge，版本 4）
 
 身体是服务端 mod（`mod/`），大脑是后台服务（`brain/`）。两者只通过本协议交互。
 协议只增不改：新增方法、字段、事件不升版本号；删除或改变含义才升。
@@ -26,7 +26,7 @@
 {"event": "chat", "seq": 131, "time": 1794300000000, "data": { ... }}
 ```
 
-错误码：`unauthorized` `bad_request` `unknown_method` `not_found` `offline` `denied` `too_large` `internal`，以及几个动作专用的：`busy`（有任务在跑、或配方索引还没建好，稍后再试）、`invalid`（界面没接受这次操作）、`out_of_reach`（够不着那个方块或那一面，先走过去）、`no_material`（身上没有要用的物品），以及电脑用的 `not_installed`、`no_screen`、`no_keyboard`、`not_running`、`io_error`（见"OpenComputers 电脑"）。
+错误码：`unauthorized` `bad_request` `unknown_method` `not_found` `offline` `denied` `too_large` `internal`，以及几个动作专用的：`busy`（有任务在跑、或配方索引还没建好，稍后再试）、`block_busy`（其他机器人或真实玩家占着这个方块，且请求要求不等待或 `screen.open` 未给 `waitMs`）、`machine_busy`（不带 `override:true` 的 `process` 遇到自动供料机器，或带 `failIfBusy:true` 时机器正在跑别的配方/输入格有其他物品）、`invalid`（界面没接受这次操作）、`out_of_reach`（够不着那个方块或那一面，先走过去）、`no_material`（身上没有要用的物品），以及电脑用的 `not_installed`、`no_screen`、`no_keyboard`、`not_running`、`io_error`（见"OpenComputers 电脑"）。
 
 一行（请求或响应）最长 4 MiB。响应超过时 mod 不发它，改回 `too_large`，请求方缩小范围（区域、`limit`、分页）再问；客户端收到超长的行会断开连接。
 
@@ -38,7 +38,7 @@
 
 ```jsonc
 {"id":1,"method":"hello","params":{"token":"…","client":"brain/0.1.0","lastSeq":120,"serverEpoch":"k3j9…"}}
-→ {"protocol":3,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131,"packVersion":"2.9.3","role":"tool","managed":false}
+→ {"protocol":4,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131,"packVersion":"2.9.3","role":"tool","managed":false}
 ```
 
 - `serverEpoch`：服务器每次启动随机生成。`seq` 在一个 epoch 内从 1 递增；响应里的 `seq` 是已经发出的最后一个事件的序号。
@@ -46,7 +46,11 @@
   - 客户端带了 `serverEpoch` 且与当前一致：补发 `seq > lastSeq` 的事件。
   - 带了但不一致（服务器重启过）：补发这次启动以来缓冲里的全部事件。客户端应把 lastSeq 归零。
   - 没带（全新客户端）：不补发。
-- `protocol` 现在是 3。从 3 起，`process` 任务只有要求时才收货：参数 `leave` 没有了，换成 `collect`（默认 false）。所以两个都不带的任务现在机器一开工就结束，而以前是等做完并取回产物。旧大脑连新身体：`leave` 被忽略；它带着 `leave:true` 发的任务和以前一样，不带的则机器一开工就结束，结果是它认识的 `leave` 那种（`left:true`），产物留在机器里等 `withdraw`。新大脑连旧身体：`collect`、`expectFluids` 被忽略，每个 `process` 都像旧的默认那样等并收货（产物格和输出总线转送到的箱子；不装流体、不捡掉落物），所以慢一些，结果里没有 `left`；两种结果大脑都排得出来。别的含义都没变。
+- `protocol` 现在是 4。从 4 起：
+  - **方块排队**：凡是有界面的方块（箱子、抽屉、终端、工作台、机器；多方块按主机统一计，覆盖全部总线和仓）在各机器人与真实玩家之间按先来后到排队使用（真实玩家永不被拦，开着界面时算占用者）。任务默认排队等待（进度带 `progress.turn`），带 `failIfBusy:true` 则立刻以 `block_busy` 失败；对方块的 `screen.open` 接受 `waitMs`（未轮到时返回 `{open:false, waiting:AwaitedTurn}`）和 `failIfBusy`，被占用且未给 `waitMs` 时回 `block_busy`。
+  - **`process` 忙机检查、`override` 与收货时尽力恢复电路**：不带 `override:true` 时，`process` 遇到自动供料的机器立刻回 `machine_busy`，遇到正在跑别的配方或输入格有其他物品的机器默认等待（带 `failIfBusy:true` 则立刻回 `machine_busy`）；`override:true` 在轮到自己时按原样直接投料（绝不插队）。编程电路不再在 `collect:false` 后由后台远程恢复（不再新发 `machine.circuit` 事件），改为机器人收货时尽力恢复。
+  - **混合版本（v3 ↔ v4）**：版本不一致时大脑仅记警告、照常连接。v3 大脑连 v4 身体时忽略新增字段（`turns`、`feeds`、`progress.turn`、`busy`、`lapsed`），任务默认获得排队等待，被占方块上的 `screen.open` 因未传 `waitMs` 会收到 `block_busy`，自动供料机器上的 `process` 会收到 `machine_busy` 直到升级并传 `override`。v4 大脑连 v3 身体时忽略缺失的 `turns`/`feeds`，传出的 `failIfBusy`/`override`/`waitMs` 被 v3 忽略，v3 发来的旧 `machine.circuit` 事件仍正常显示。
+- 从 3 起，`process` 任务只有要求时才收货：参数 `leave` 没有了，换成 `collect`（默认 false）。所以两个都不带的任务现在机器一开工就结束，而以前是等做完并取回产物。旧大脑连新身体：`leave` 被忽略；它带着 `leave:true` 发的任务和以前一样，不带的则机器一开工就结束，结果是它认识的 `leave` 那种（`left:true`），产物留在机器里等 `withdraw`。新大脑连旧身体：`collect`、`expectFluids` 被忽略，每个 `process` 都像旧的默认那样等并收货（产物格和输出总线转送到的箱子；不装流体、不捡掉落物），所以慢一些，结果里没有 `left`；两种结果大脑都排得出来。别的含义都没变。
 - 从 2 起，ME 网络的个数只算网络自己的存储：存储总线对着的箱子、抽屉、桶和经接口读到的别的网络各算各的存放点（见 `world.stock`、`world.containers` 的 `own`、`readBy`）。新大脑连旧身体：没有 `own`，终端列的全算网络的，和以前一样可能重复算。旧大脑连新身体：终端的个数变小，存储总线对着的东西单独报出来，加起来就是真实总数。版本不一致时大脑只在日志里警告，照常连接。
 - `packVersion`，可以没有：服务器跑的 GTNH 整合包版本（`"2.9.3"`），取自整合包核心 mod（NewHorizonsCoreMod）的配置；没有这个 mod 或者它没写版本时不带（它的占位值 `2.9.x` 算没有）。新增字段，没有升版本号：旧身体不发，旧客户端忽略。托管的大脑同时从 `AIPLAYER_PACK_VERSION` 得到同一个值。字段名对照核心 mod 2.9.108 的类核对过；尚未进游戏测试。
 - `worldId` 和 `worldName`，可以没有：服务器载入的是哪个世界（存档）。`worldId` 是 mod 存在存档里的一个 UUID，在 `<世界存档>/aiplayer/world-id`：服务器第一次带着这个存档启动时生成，存档的文件夹改名、搬走或从备份恢复时它都跟着存档，另一个存档是另一个 id（文件里不是 UUID 时会重新写一个新的）。`worldName` 是存档文件夹的名字（`level-name`），只和 `worldId` 一起发。id 读不出也写不进时两项都不带。`server.info` 带同样的两项。新增字段，没有升版本号：旧身体都不发，旧客户端忽略。托管的大脑同时从 `AIPLAYER_WORLD_ID` 和 `AIPLAYER_WORLD_NAME` 得到同样的值。大脑把属于一个世界的东西放在以这个 id 命名的文件夹里（`docs/BRAIN_SPEC.md` 的“世界”一节）；没拿到 id 的大脑和以前一样，把所有文件直接放在数据目录里。2026-12-23 加入；尚未进游戏测试。
@@ -82,7 +86,7 @@
 |---|---|---|
 | `server.info` | – | `{tick, tps, tickMs, worldTime, dayTime, isDay, raining, difficulty, players:[{name,uuid,dim,pos,isBot}], bots:[name], worldId?, worldName?}`（后两项同 `hello`） |
 | `world.player` | `{name}` | 一个在线玩家（真人或 bot）站在哪、朝哪看、指着什么：`{name, isBot}` 加上下面的 PlayerView。不在线返回 `not_found` |
-| `world.block` | `{dim?,x,y,z, detail?=false, path?}` | `{id,meta,name,air,solid,liquid,replaceable,hardness,tileEntity,inventory,covers?,tanks?,orientation?,wiring?,sign?}`；区块没加载时只有 `{loaded:false}`。`sign` 是告示牌的四行字，空行也在内。`covers`、`tanks` 见下面“覆盖板和流体罐”。**`detail:true` 把这个方块自己知道的全部给出来**，见下面“一个方块的全部数据” |
+| `world.block` | `{dim?,x,y,z, detail?=false, path?}` | `{id,meta,name,air,solid,liquid,replaceable,hardness,tileEntity,inventory,covers?,tanks?,orientation?,wiring?,sign?,turns?,feeds?}`；区块没加载时只有 `{loaded:false}`。`sign` 是告示牌的四行字，空行也在内。`turns`（`BlockTurns`，被占/有人等/超时时带）和 `feeds`（`Feed[]`，被管道/导管/漏斗/供料覆盖板供料时带）见下面“方块排队与供料”；`world.containers`、`world.machines` 同样带 `turns`（`world.machines` 也带 `feeds`）。`covers`、`tanks` 见下面“覆盖板和流体罐”。**`detail:true` 把这个方块自己知道的全部给出来**，见下面“一个方块的全部数据” |
 | `world.wiring` | `{dim?,x,y,z, kind?, limit?=1024}`（limit 最多 4096） | 这个方块所在的网络（线缆、管道、导管），沿真实的连接走；见下文“线缆、管道和导管的网络” |
 | `world.blocks` | `{dim?,x1,y1,z1,x2,y2,z2}`，每边最多 64 格 | 一个范围里的全部方块，画图用，见下 |
 | `world.scan` | `{dim?,x1,z1,x2,z2}`，最多 64×64 列 | 见下 |
@@ -569,7 +573,7 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 
 | 方法 | 参数 | 结果 |
 |---|---|---|
-| `screen.open` | `{bot, x?,y?,z?, entity?:{uuid,dim}, item?:{id,meta?}, side?, hit?:{x,y,z}, sneak?=false}`（位置、实体、物品至少给一个；物品可以和前两个之一一起给） | 给了 `entity`：从身体站的地方右键那个实体（手里拿着 `item`，不给就是空手），返回打开的界面（村民的交易）；用的是和 `use` 任务一样的 `C02PacketUseEntity`，够得着的距离按生存客户端算，实体没加载或已死是 `not_found`，`dim` 不是 bot 所在的维度是 `wrong_dimension`；不能同时给 `x/y/z`、`side`、`hit`。更早的身体不认识 `entity`：因为缺位置而回 `bad_request`，给了 `item` 时则是对着空中用那件物品。其余情况：右键打开够得着的方块的界面，或把身上那件东西拿到手里右键打开它的界面（那件东西的界面只在客户端里画时，结果带 `clientOnly`，见“只在客户端里画的界面”）。`side`（点哪个面）、`hit`（点面上的哪一点，各 0–1）、`sneak`（蹲着点）和 `use` 任务的同名参数一个意思：有的方块点不同的面、蹲不蹲，打开的界面不一样（蹲着右键机器上有覆盖板的那个面，打开的是覆盖板的界面）。给了 `side` 时身体必须已经站在那个面的前方。拿着东西右键时，有些 mod 的物品是在客户端里才去要界面的，身体照它的客户端做（见“mod 的客户端”）。结果同 `screen.look`。够不着是 `out_of_reach`（先走过去），被拒绝是 `denied`（消息里写着是什么：服务器的出生点保护连范围一起写，领地这类别的 mod 只说被拒绝了），身上没有那件东西是 `no_material` |
+| `screen.open` | `{bot, x?,y?,z?, entity?:{uuid,dim}, item?:{id,meta?}, side?, hit?:{x,y,z}, sneak?=false, waitMs?, failIfBusy?=false}`（位置、实体、物品至少给一个；物品可以和前两个之一一起给） | 给了 `entity`：从身体站的地方右键那个实体（手里拿着 `item`，不给就是空手），返回打开的界面（村民的交易）；用的是和 `use` 任务一样的 `C02PacketUseEntity`，够得着的距离按生存客户端算，实体没加载或已死是 `not_found`，`dim` 不是 bot 所在的维度是 `wrong_dimension`；不能同时给 `x/y/z`、`side`、`hit`。更早的身体不认识 `entity`：因为缺位置而回 `bad_request`，给了 `item` 时则是对着空中用那件物品。其余情况：右键打开够得着的方块的界面，或把身上那件东西拿到手里右键打开它的界面（那件东西的界面只在客户端里画时，结果带 `clientOnly`，见“只在客户端里画的界面”）。对方块坐标（`x/y/z`）会先检查方块排队：别人占着且 `failIfBusy:true` 或未给 `waitMs`/为 0 时以 `block_busy` 失败；`waitMs > 0` 时最多等 `waitMs` 毫秒（大脑按 4 秒一片最多等 90 秒），未轮到返回 `{open:false, waiting:AwaitedTurn}`。若该方块之前有机器人的批次占位已超时，打开结果带 `lapsed:{bot, ticks}`。`side`（点哪个面）、`hit`（点面上的哪一点，各 0–1）、`sneak`（蹲着点）和 `use` 任务的同名参数一个意思：有的方块点不同的面、蹲不蹲，打开的界面不一样（蹲着右键机器上有覆盖板的那个面，打开的是覆盖板的界面）。给了 `side` 时身体必须已经站在那个面的前方。拿着东西右键时，有些 mod 的物品是在客户端里才去要界面的，身体照它的客户端做（见“mod 的客户端”）。结果同 `screen.look`。够不着是 `out_of_reach`（先走过去），被拒绝是 `denied`（消息里写着是什么：服务器的出生点保护连范围一起写，领地这类别的 mod 只说被拒绝了），身上没有那件东西是 `no_material` |
 | `screen.look` | `{bot}` | `{open, screen?, slotCount?, slots?:[Slot…], cursor?:Item, drawn?}`。`drawn:true` 是只由游戏客户端自己画的界面（见“游戏自己的界面”）：有 `controls`，没有格子。有的界面点开后过一小会儿才出现，那时 `open:false`，稍后再看 |
 | `screen.click` | `{bot, slot, button?=0, shift?=false}` | 点一个格子：`button` 0 左键、1 右键，`shift` 是按着 Shift 点。和游戏自己的界面发的点击完全一样。结果是点完之后的 `screen.look` |
 | `screen.press` | `{bot, key, panel?, button?=0, shift?=false}` | 按一下界面上格子以外的东西（见下面“界面上的控件”）：开关翻过来；面板打开（已经开着就关上）；按钮做它的事；流体格照鼠标上拿着的容器装或倒（`button` 0 左键、1 右键）。结果同 `screen.look`。界面没有这个控件、或者它只是显示用的，照实拒绝 |
@@ -765,7 +769,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 {
   "id":"t42","type":"flatten","params":{…},
   "state":"queued|running|done|failed|canceled",
-  "progress":{"done":120,"total":400,"phase":"clearing","note":"layer y=70"},
+  "progress":{"done":120,"total":400,"phase":"clearing","note":"layer y=70","turn":{"x":12,"y":64,"z":-4,"dim":0,"place":1,"holder":{"bot":"Beta","how":"task","ticks":80},"ahead":[],"ticks":20}}, // 仅在等待方块排队时带
   "createdAt":…, "startedAt":…, "finishedAt":…,          // epoch ms
   "closedScreen":{"screen":"ContainerChest","atRequest":true}, // 只在 bot 开着界面、身体为开始这个任务把它关掉时才有（见“开着没关的界面”）
   "resumed":true,                                         // 只在它按参数重新开始时才有（服务器重启、机器人离线）：result 从那时算起。重启后留下来的任务等 5 秒才开始第一个
@@ -789,6 +793,14 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 | `interrupted` | bot 下线、死亡，或被带到了别的维度 | | – |
 | `internal` | mod 内部出错 | | 报告给人 |
 | `busy` | 配方索引还在建（服务器刚启动） | | 过几秒再试 |
+| `block_busy` | 其他机器人或真实玩家占着该方块且给了 `failIfBusy:true` | `turn`（`AwaitedTurn`） | 换别的容器/机器/工作台，或去掉 `failIfBusy` 排队 |
+| `machine_busy` | 不带 `override:true` 的 `process` 遇到自动供料，或带 `failIfBusy:true` 时机器正在跑别的配方/输入格有其他物品 | `busy`（原因及 `feeds`） | 换机器、不带 `failIfBusy` 等待，或有意为之时给 `override:true` |
+
+**方块排队与供料**（协议 4）：
+- `BlockTurns`（有内容时附在 `world.block`、`world.containers`、`world.machines` 上）：`{holder?:{bot?, player?, how:"task"|"screen"|"batch", ticks}, players?:[name], waiting?:[{bot, ticks}], lapsed?:{bot, ticks}}`。
+- `AwaitedTurn`（在 `progress.turn`、`screen.open` 的 `waiting` 和 `block_busy` 错误详情里）：`{x, y, z, dim, place, holder:{bot?, player?, how, ticks}, ahead:[name], ticks}`。排队的机器人停止询问满 40 tick（2 秒）即离队。
+- `Feed`（附在 `world.block` 与 `world.machines` 的 `feeds` 上）：`{x?, y?, z?, face, id, name, cover?:true, setting?}`——开放输入面（未被仅导出覆盖板挡住）所接的管道/导管/漏斗，或任意面（包括正面/输出面）上处于允许输入模式（含导出且允许输入、导入且允许输出等混合模式）的供料覆盖板（传送带、泵、机械臂、物品调节器）。
+- `failIfBusy?:boolean`（默认 `false`）适用于所有使用方块的任务（`deposit`、`withdraw`、`haul`、`order`、`cancel_order`、`craft`、`process`，以及带 `supply`/`dropoff` 的 `flatten`/`clear`/`fill`/`dig`/`place`/`blueprint`）。
 
 区域类任务（`dig` `place` `clear` `fill` `flatten`）是可重入的：失败后用同样参数再启动，只做还没做完的部分。
 
@@ -906,7 +918,11 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
   - **取回只取自己的**：不管是做完、没开工还是做了别的，身体从原料格里取回的只是它这次放进去的那几种、每种至多放进去的数；原来就在里面的（别人留着的模具、模头）不动。实测：压模机原料格里先有一个别人的模头（杆），放 1 个圆石没开工，取回的只有圆石，模头（杆）留在机器里（以前是一起拿走了，意见簿 f1）。
   - **没放全**：有的原料放不进去（格子被别的东西占着、身上不够）时，结果里多 `notPut:[{id,meta?,name,count,carried}]`（哪样少放了几个、身上现在还有几个）和 `inputSlots:[{id,meta,name,count}]`（放完那一刻原料格里有什么，挡着的多半就是它们）。机器照样拿放进去的开工的，`making` 写着它开工做的是什么。实测：进阶压模机 II 两个原料格一个被别人的模头（杆）占着，2 个钢锭和自己的模头（板）只放进去 2 个钢锭，`notPut` 是那个模头（板）（`carried:1`），`inputSlots` 是模头（杆）和 1 个钢锭（另一个已经被机器拿去开工了：做的是钢杆）。
   - **产物是流体的配方**（流体提取机把钢板化成熔融钢）：没有物品可取，但机器的罐（多方块是输出仓）里的东西变了，就算做成了；结果带 `note` 和 `fluids`（现在罐里有什么）。流体留在原处，怎么送到下一台机器是另一回事（机器界面上的自动输出开关、管道、单元）。
-  - **编程电路**用 `circuit`（1–24，0 是清掉）：像玩家点机器界面上的电路格一样直接设，不需要身上有电路；做完后恢复成原来的设置。任务被取消或中断时（bot 死了、机器没了），放进去的东西可能还在机器里：结果里有 `circuit:{now, was, setBack:true}`，身体等到没有东西再用得着它时设回去，和下面“放进去就走”的那一批一样（`machine.circuit`）。单方块机器设在机器上，多方块设在输入总线上。没有电路设置的机器（总线）给 `0` 照常加工（本来就没有电路）；给 1–24 是 `invalid`，什么都不放。走到机器跟前、放原料**之前**先设好（先放再设的话，机器会先拿刚放进去的料按原来的电路开工：实测卷板机原来是电路 1，放 9 块黑曜石板要做致密板（电路 9），先做出了黑曜石箔）。
+  - **方块排队、忙机检查与 `override`（协议 4）**：
+    - `process` 在机器上排队取号（多方块按主机计，覆盖全部总线和仓）。投料后机器保持批次占位（`how:"batch"`），直到机器空闲满 100 tick（5 秒）且输出物品与输出流体均已清空，超时兜底为 `clamp(运行 tick + 60 秒, 2 分钟, 15 分钟)`。若之前有机器人的占位已超时，结果带 `lapsed:{bot, ticks}`。
+    - 不带 `override:true`：机器存在任何 `feeds`（开放输入面上的管道/导管/漏斗，或任意面上处于允许输入模式的供料覆盖板）时立刻以 `machine_busy` 失败；机器正在跑别的配方或输入格有其他物品（包括留着的模具）时默认等待空闲清空（带 `failIfBusy:true` 则立刻以 `machine_busy` 失败）。编程电路本身不算忙。
+    - 带 `override:true`：轮到自己时按原样直接投料（绝不插队），并在结果的 `busy` 里回报当时什么在忙。
+  - **编程电路**用 `circuit`（1–24，0 是清掉）：像玩家点机器界面上的电路格一样直接设，不需要身上有电路。协议 4 起，原来的电路号被记下并在机器人收货时尽力恢复（`collect:true`，或 `collect:false` 后回来取货时），走开后或已被其他机器人/玩家接手时不再远程改动（`machine.circuit` 事件仅由 v4 之前的旧身体发出）。单方块机器设在机器上，多方块设在输入总线上。没有电路设置的机器（总线）给 `0` 照常加工（本来就没有电路）；给 1–24 是 `invalid`，什么都不放。走到机器跟前、放原料**之前**先设好（先放再设的话，机器会先拿刚放进去的料按原来的电路开工：实测卷板机原来是电路 1，放 9 块黑曜石板要做致密板（电路 9），先做出了黑曜石箔）。
   - **做的不是要的东西**：给了 `expect` 时（不只是多方块），GregTech 机器被看见在做的东西（`making`、`made`）一样都不是 `expect` 里的，任务就不是 `done`：一看到它在做别的，身体马上把还在原料格里的、它放进去的东西取回来（只取它放进去的那几种、至多放进去的数；原来就在里面的模具这类不动）；带 `collect` 的再等手上那一轮做完、把产物格里的取走，不带的不等；电路恢复原样；以 `invalid` 失败，`error.message` 写着它做了什么、要的是什么、带着几号电路（是不是这个任务设的），`result` 同下（`outputs` 里是取回来的原料和产物，`made`、`elsewhere` 是做了什么、去了哪）。放料前机器已经在跑配方的（别人的料、管道送来的），看见的头一个配方可能是那个，这时不提前取回，只在结束时比：做出来的里面有 `expect` 的就算数。实测（测试服，照正式服那台进阶组装机 II 的设置：电路 1、物品自动输出朝西接着箱子）：2 铁杆 + 4 铁环要做车轮、不清电路，开工的是“铁杆 + 电路 1 → 铁栅栏”；修之前 `done`、取回 4 个铁环、2 根铁杆做成 2 个铁栅栏进了箱子；现在 `invalid`，第一轮的 1 根铁杆做成铁栅栏，4 铁环 1 铁杆取回；电路给 0 时做出 2 个车轮。压模机里先有别人的模头（杆），放 2 个钢锭 + 自己的模头（板）要做钢板：原料格只有两格，模头（板）没放进去，机器拿钢锭做了钢杆——`invalid`，取回 2 根钢杆和没用上的 1 个钢锭，别人的模头（杆）留在机器里。
   - 结果里的 `making`（有就带）：机器开工后正在跑的那个配方要出的东西，身体看见它在跑配方时从机器里读的。别的东西进了机器（管道、覆盖板送来的），或者它带着别的电路，这里会和要的对不上。配方短到两次查看之间就做完的，读不到，不带。只在看见机器真的在跑配方、或者放进去的原料已经被拿走时才算开工（机器做完一个配方后“工作中”的标记还会亮一会儿，单看它会误以为开工了）。
   - **多方块机器**：优先输入总线（有几个时挑空格最多的，或用bus指定）、输出总线。没有输入总线且未点名bus时，可尝试控制器本身明确的输入/输出GUI（如焦炉）；没有可点击输入/输出的控制器拒绝，不退到直接写IInventory。没有输出总线时读控制器产物槽。
@@ -926,7 +942,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
     - 流体，装进 bot 身上带着的容器。在单方块机器自己的界面上、以及多方块每个装着所要流体的输出仓的界面上，身体做玩家做的事：把一个装得下这种流体的容器（按 `IFluidContainerItem.fill` 或流体容器注册表，在副本上问）拿到鼠标上，点那个往外给的流体格（ModularUI 2 的 `FluidSlotSyncHandler`，`canDrainSlot`），再把容器放回去；每 3 tick 点一下，一个界面最多点 128 下。所要的流体是 `expectFluids`（流体名），没给就是看着机器做完的那几轮的流体产物；没给 `expectFluids` 时，旁边接着管道或漏斗（`attached`）的罐不动。`fluidsTaken:[{x,y,z,fluid,amount}]` 是这些点击前后每个罐少了多少 mB；`fluidsLeft:[{x,y,z,fluid,amount,reason}]` 是任务去过的罐里还剩的所要流体和原因（`no container carried takes it`、`no container carried takes the rest`、`its screen lists no fluid slot`、`its fluid slot gives nothing to a container`、`two free inventory slots are needed to fill containers off a stack`、`pipes or hoppers stand against this tank and the fluid was not named`，或界面没能打开的原因）。一组容器是点一下装一个，装好的落进背包，所以要两个空格。还没在游戏里测过；界面不是用 ModularUI 2 做的输出仓会得到 `its screen lists no fluid slot`，它的流体不会经输出仓的容器格取走。
   - **不带 `collect`（默认）：放进去就走。** 收货的任务从放料一直占着身体到取完产物（机器要转几分钟，身体就站几分钟）。不带它：原料放进去、电路设好、看到机器开工，任务就以 `done` 结束，身体可以去做别的；机器自己接着转。结果是 `{put, cellsPoured?, left:true, note, machine?, circuit?:{now, was, setBack?}, notPut?, inputSlots?, freeSlots}`——`machine` 是结束那一刻这台机器的状态（同 `world.machines` 的一项，带 `progress`/`maxProgress`，单位 tick），身体不认识的机器没有这一项。
     - 产物、没消耗掉的模具都留在机器里，之后像从容器里取东西一样取：`withdraw` 的 `container` 给这台机器（产物格；`fromInputs:true` 是原料格，模具在那里）；多方块取输出总线。
-    - 电路在任务结束时不恢复（一次放进去的几轮，每一轮开工都要用它）；结果里 `circuit:{now, was, setBack:true}`：身体在**这一批做完**后把它设回 `was`——机器不在跑配方、原料格里没有这一批放进去的要消耗的东西了（带 `stays` 的不算）。设回去了、或者设不回去（中途有人把它设成了别的，就不动它；机器或总线没了），都发一个 `machine.circuit` 事件。这件事记在 bot 的存档文件里，服务器重启后接着看。身体不走回去：电路是机器自己的一项设置，像玩家点界面那样直接设回去。同一个 bot 在同一处又放了一批、用的是同一个电路的，并进前一批一起等，最后设回最早的原值；这时收货的那一批结束时也不设回，留给前一批的。`was` 和 `now` 一样（没改过）时没有 `setBack`。
+    - 机器保持批次占位（`how:"batch"`）直到产物离开或占位超时。电路在任务结束时不恢复（一次放进去的几轮，每一轮开工都要用它），而是记下原值并在本机器人回来收货时尽力恢复（协议 4；v4 之前的旧身体通过 `machine.circuit` 远程恢复）。`was` 和 `now` 一样（没改过）时不记录恢复。
     - 未观察到开工时同样尝试回收、恢复电路并以invalid失败，实际退料仍按returnedInputs/inputsNotReturned报告。
   - **调用的人自己带的字段**：任务参数里身体不认识的键原样留在任务的 `params` 里，任务信息和结束事件都带着它。大脑用它记“这一批是哪条配方的几轮”（`recipe:{ref, rounds, ticks?}`），身体不读它。
   - 多方块的总线和仓不按名单找：主机名下登记的所有总线和仓都算（蒸汽多方块的蒸汽总线也在内）。

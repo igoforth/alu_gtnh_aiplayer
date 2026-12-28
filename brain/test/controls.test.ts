@@ -536,7 +536,7 @@ describe('a screen opened for one action, and a screen left open', () => {
     const from = h.game.calls.length
     const lines = (await ok(modelCalls(h, 'use_control', { at: EXTRACTOR, side: 'west', sneak: true, key: 'fluidAutoOutput', panel: PANEL }))).split('\n')
     assert.deepEqual(methods(h, from), ['screen.open', 'screen.press', 'screen.close'])
-    assert.deepEqual(h.game.callsOf('screen.open').at(-1), { bot: 'Alu', ...EXTRACTOR, side: 'west', sneak: true })
+    assert.deepEqual(h.game.callsOf('screen.open').at(-1), { bot: 'Alu', ...EXTRACTOR, side: 'west', sneak: true, waitMs: 4000 })
     assert.equal(lines[0], 'Screen "Basic Fluid Extractor" is open (38 slots in all).')
     assert.ok(lines.includes('- fluidAutoOutput:0 [switch]: on'))
     assert.equal(lines.at(-1), 'The screen was closed again.')

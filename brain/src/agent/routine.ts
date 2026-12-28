@@ -27,6 +27,7 @@ import type { RunLogStore } from './run-log.ts'
 import { DEFAULT_RESULT_MAX_CHARS, runTool } from '../tools/index.ts'
 import { unawaitedNote } from '../tools/programs.ts'
 import type { Tool, ToolContext, ToolResult } from '../tools/index.ts'
+import { clockTime, spentText } from './events.ts'
 import { errorText, keepLast } from '../util.ts'
 
 export interface RoutineLimits {
@@ -576,6 +577,16 @@ export function describeRoutine(view: RoutineView, now: number): string {
   const waited = view.waits ? `, ${view.waits.count} wait(s) of its own (${secondsText(view.waits.ms)} s in all)` : ''
   lines.push(`Routine ${view.id} ("${view.name}") ${STATUS_WORDS[view.status]}${view.ending && view.status !== 'running' ? `: ${view.ending}` : ''}. ${view.calls} tool call(s), ${view.actions} task(s)${waited}, ${took} s ${view.status === 'running' ? 'so far' : 'in all'}.`)
   if (view.current) lines.push(`Now waiting for: ${view.current.tool} ${view.current.input}${view.current.taskId ? ` (task ${view.current.taskId})` : ''}, for ${Math.round((now - view.current.since) / 1000)} s.`)
+  if (view.status === 'running') {
+    if (view.limitMs !== undefined) {
+      const endsAt = view.startedAt + view.limitMs
+      const leftSec = Math.max(0, Math.round((endsAt - now) / 1000))
+      const leftText = leftSec < 90 ? `${leftSec} s` : `${Math.round(leftSec / 60)} min`
+      lines.push(`You hear by yourself when it ends (or when it calls report with to: "work"), at the latest at ${clockTime(endsAt)} when its ${Math.round(view.limitMs / 60_000)}-minute time limit runs out (${leftText} left).`)
+    } else {
+      lines.push('You hear by yourself when it ends (or when it calls report with to: "work").')
+    }
+  }
   if (view.value !== undefined) {
     // When the return value is too long only its beginning is given: state the full length, how much was given, and
     // how to get the rest
@@ -599,6 +610,45 @@ export function describeRoutine(view: RoutineView, now: number): string {
   // The log is full: the lines above aren't the last thing it said
   if (view.logFull !== undefined) {
     lines.push(`  … (its log is full: a program's log holds ${view.logFull} characters in all, so ${view.logLost !== undefined ? `${view.logLost} line(s)` : 'the lines'} it logged after this point were cut short or dropped)`)
+  }
+  return lines.join('\n')
+}
+
+/** How many of the running routine's last log lines are shown in the work line's "[Current state]". */
+const STATE_LOGS_SHOWN = 5
+
+/**
+ * Short summary of the work line's running routine for its "[Current state]" each turn: state, how long, deadline,
+ * what it is waiting for, and its last few log lines. Empty when no routine is running.
+ */
+export function routineStateLines(view: RoutineView, now: number): string {
+  if (view.status !== 'running') return ''
+  const spent = spentText(now - view.startedAt)
+  const head =
+    view.limitMs !== undefined
+      ? _('Your routine {{id}} ({{name}}) is running ({{calls}} tool calls, {{tasks}} tasks, {{spent}} so far; until {{until}} at the latest, and its outcome and log wake you when it ends):', {
+          id: view.id,
+          name: view.name,
+          calls: view.calls,
+          tasks: view.actions,
+          spent,
+          until: clockTime(view.startedAt + view.limitMs),
+        })
+      : _('Your routine {{id}} ({{name}}) is running ({{calls}} tool calls, {{tasks}} tasks, {{spent}} so far; its outcome and log wake you when it ends):', {
+          id: view.id,
+          name: view.name,
+          calls: view.calls,
+          tasks: view.actions,
+          spent,
+        })
+  const lines = [head]
+  if (view.current) {
+    const step = `${view.current.tool} ${view.current.input}${view.current.taskId ? ` (task ${view.current.taskId})` : ''}`
+    lines.push(`  ${_('Now waiting for: {{step}} ({{seconds}} s).', { step, seconds: Math.max(0, Math.round((now - view.current.since) / 1000)) })}`)
+  }
+  if (view.logs.length > 0) {
+    const tail = view.logs.slice(-STATE_LOGS_SHOWN)
+    lines.push(`  ${_('Last log lines:')}`, ...tail.map((l) => `    ${l}`))
   }
   return lines.join('\n')
 }

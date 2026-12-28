@@ -500,7 +500,10 @@ describe('the list of tools the model gets', () => {
   // products, with a fluid named in "expect" (+200), and close_screen says a screen left open closes the same way
   // by itself (+110).
   // work 76,123 (ceiling 75,380 → 76,150).
-  for (const [line, ceiling] of [['work', 76_150], ['talk', 26_000]] as const) {
+  // Block queue, process_items override and routine report-to-work: shared failIfBusy on block-using tools, override
+  // on process_items, turn/feed notes on find_machines/inspect_block/open_screen, and report's "to" parameter.
+  // work 78,362 (ceiling 76,150 → 78,400).
+  for (const [line, ceiling] of [['work', 78_400], ['talk', 26_000]] as const) {
     it(`Against growing back: all the tools ${line === 'work' ? 'the work line' : 'the talk line'} has, those in its list and those it finds (for a model that cannot see pictures), are at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))

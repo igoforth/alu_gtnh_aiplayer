@@ -7,7 +7,7 @@ import { arrivalText, formatPos, orderThing as thing } from './format.ts'
 import { fluidAsked, itemFilter, thingAsked, writtenId } from './query.ts'
 import { unlessRefused } from './refusals.ts'
 import { bool, int, must, obj, str } from './schema.ts'
-import { NO_DIG_ON_THE_WAY, USE_SIDES, queue, startTask } from './tasks.ts'
+import { NO_DIG_ON_THE_WAY, USE_SIDES, failIfBusy, queue, startTask, turnOption } from './tasks.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolResult } from './types.ts'
 
@@ -97,9 +97,10 @@ export const orderItems: Tool = {
     count: must(int('How many.', { min: 1 })),
     quoteOnly: bool('true: stop after the quote; nothing is started.'),
     choices: obj({ cpu: str('ME: the crafting CPU to use. Default: the network picks.', { maxLength: 60 }) }),
+    failIfBusy,
     queue,
   }),
-  async run(ctx, i: { at: DeskAt; query: string; count: number; quoteOnly?: boolean; choices?: { cpu?: string }; queue?: boolean }) {
+  async run(ctx, i: { at: DeskAt; query: string; count: number; quoteOnly?: boolean; choices?: { cpu?: string }; failIfBusy?: boolean; queue?: boolean }) {
     const cpu = i.choices?.cpu?.trim()
     // An id is exact, as for every tool that acts; a name has to be one thing's name
     let what: { item: { id: string; meta?: number } } | { fluid: string }
@@ -121,7 +122,7 @@ export const orderItems: Tool = {
     }
     return startTask(
       ctx,
-      { type: 'order', at: i.at, ...what, count: i.count, ...(i.quoteOnly === true ? { quoteOnly: true } : {}), ...(cpu ? { choices: { cpu } } : {}), ...NO_DIG_ON_THE_WAY },
+      { type: 'order', at: i.at, ...what, count: i.count, ...(i.quoteOnly === true ? { quoteOnly: true } : {}), ...(cpu ? { choices: { cpu } } : {}), ...NO_DIG_ON_THE_WAY, ...turnOption(i) },
       i.queue,
     )
   },
@@ -134,9 +135,10 @@ export const cancelOrder: Tool = {
   inputSchema: obj({
     at: must(deskAt),
     cpu: must(str('Its name.', { maxLength: 60 })),
+    failIfBusy,
     queue,
   }),
-  async run(ctx, i: { at: DeskAt; cpu: string; queue?: boolean }) {
-    return startTask(ctx, { type: 'cancel_order', at: i.at, cpu: i.cpu.trim(), ...NO_DIG_ON_THE_WAY }, i.queue)
+  async run(ctx, i: { at: DeskAt; cpu: string; failIfBusy?: boolean; queue?: boolean }) {
+    return startTask(ctx, { type: 'cancel_order', at: i.at, cpu: i.cpu.trim(), ...NO_DIG_ON_THE_WAY, ...turnOption(i) }, i.queue)
   },
 }

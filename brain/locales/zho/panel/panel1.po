@@ -1529,6 +1529,9 @@ msgstr "已交给它"
 msgid "Sent to the talk line by the work line"
 msgstr "干活线送给对话线的"
 
+msgid "Sent to the work line by its routine"
+msgstr "例程送给干活线的"
+
 msgid "Separated by spaces, for example: alu lulu"
 msgstr "用空格隔开，例如：阿鲁 小鲁"
 

@@ -40,7 +40,7 @@ export interface ActivityRelay {
    * thing it wrote goes back to the talk line (waking it); the entry has the helper field.
    */
   type: 'tell' | 'report' | 'question' | 'result' | 'progress' | 'trouble' | 'stop' | 'helper'
-  from: 'talk' | 'work' | 'panel' | 'helper'
+  from: 'talk' | 'work' | 'panel' | 'helper' | 'routine'
   to: 'talk' | 'work'
   /** tell, stop: how many pieces of original wording the program attached verbatim. */
   quotes?: number

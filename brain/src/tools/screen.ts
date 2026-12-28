@@ -12,12 +12,12 @@
 
 import { BridgeError } from '../bridge/protocol.ts'
 import type { BlockPos, ClientOnlyScreen, Item, ScreenClosed, ScreenControl, ScreenSlot, ScreenState } from '../bridge/protocol.ts'
-import { compactJson, cursorFateText, fluidName, formatItem, formatPos, itemKey, nameOf, signText, tankText, wornText } from './format.ts'
+import { compactJson, cursorFateText, fluidName, formatItem, formatPos, itemKey, nameOf, signText, tankText, turnsText, wornText } from './format.ts'
 import { joined, parts } from './parts.ts'
 import { itemFilter } from './query.ts'
 import { answered, refusal } from './refusals.ts'
 import { bool, int, must, num, obj, pos, str } from './schema.ts'
-import { USE_SIDES } from './tasks.ts'
+import { USE_SIDES, failIfBusy } from './tasks.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
@@ -285,6 +285,7 @@ export function clientOnlyText(c: ClientOnlyScreen): string {
 /** The body refusing a GUI action, put so that the model knows what to do next. */
 const screenRefusal = refusal({
   busy: 'A task of yours is still running: screens can only be used while you have no task. Wait for it to end (or cancel_task), then try again.',
+  block_busy: (why) => `Not opened: ${why}. Blocks with a screen are used in turns; without failIfBusy this waits for yours.`,
   out_of_reach: (why) => `That block is out of reach (${why}). Walk next to it first (go_to), then open it.`,
   no_material: 'You do not carry that item, so its screen cannot be opened.',
 })
@@ -305,11 +306,27 @@ function controlRefusal(e: unknown): ToolResult | undefined {
 }
 
 /**
- * Sends "open" and waits for the screen: when it hasn't appeared yet, looks again after a short while, and once it
- * appears that is it.
+ * How long a tool that opens a block's screen waits for the bot's turn at it, and how long one request to the body
+ * waits (the body keeps the bot's place while it is asked again).
  */
-async function opened(ctx: ToolContext, target: Parameters<ToolContext['bridge']['screenOpen']>[1]): Promise<ScreenState> {
-  let state = await ctx.bridge.screenOpen(ctx.botName, target)
+export const screenTurns = { waitMs: 90_000, sliceMs: 4000 }
+
+/**
+ * Sends "open" and waits for the screen: first for the bot's turn at the block when someone else holds it (unless
+ * failIfBusy), then, when the screen hasn't appeared yet, looks again after a short while, and once it appears that
+ * is it. A state with "waiting" means the turn did not come in time.
+ */
+async function opened(ctx: ToolContext, target: Parameters<ToolContext['bridge']['screenOpen']>[1], opts: { failIfBusy?: boolean } = {}): Promise<ScreenState> {
+  const until = Date.now() + screenTurns.waitMs
+  let state: ScreenState
+  for (;;) {
+    const left = until - Date.now()
+    // Only a block is used in turns: an item's or an entity's screen has nobody to wait for
+    const waits = typeof target.x === 'number' && opts.failIfBusy !== true
+    state = await ctx.bridge.screenOpen(ctx.botName, waits ? { ...target, waitMs: Math.max(1, Math.min(screenTurns.sliceMs, left)) } : target)
+    if (state.waiting === undefined) break
+    if (Date.now() >= until || ctx.signal?.aborted === true) return state
+  }
   for (let n = 0; n < SCREEN_SETTLE_TRIES && state.open !== true && !state.clientOnly; n++) {
     await new Promise((resolve) => setTimeout(resolve, SCREEN_SETTLE_MS))
     state = await ctx.bridge.screenLook(ctx.botName)
@@ -320,16 +337,29 @@ async function opened(ctx: ToolContext, target: Parameters<ToolContext['bridge']
 /** The result when no screen came of opening. */
 function notOpened(state: ScreenState): ToolResult {
   if (state.clientOnly) return { content: clientOnlyText(state.clientOnly), data: state }
+  if (state.waiting) {
+    const w = state.waiting
+    return {
+      content: `Not opened: after ${Math.round(screenTurns.waitMs / 1000)} s it is still not your turn at ${formatPos(w)}${typeof w.place === 'number' && w.place > 0 ? ` (place ${w.place} in line)` : ''}: ${turnsText(w) || 'someone holds it'}. You have left the line. A task that works the block (deposit_items, withdraw_items, process_items) waits for its turn as long as it takes.`,
+      data: state,
+      isError: true,
+    }
+  }
   return { content: `No screen opened: after asking for it, it was looked for ${SCREEN_SETTLE_TRIES} more times over ${(SCREEN_SETTLE_TRIES * SCREEN_SETTLE_MS) / 1000} s and none appeared. That block (or item) opens no screen this way.`, data: state }
 }
 
-const shown = (state: ScreenState): ToolResult => ({ content: formatScreen(state), data: state, keepWhole: true })
+const shown = (state: ScreenState): ToolResult => ({
+  content: state.lapsed ? `${formatScreen(state)}\nWhat is in it includes products of ${state.lapsed.bot}, whose claim lapsed because they sat untouched: they are not yours.` : formatScreen(state),
+  data: state,
+  keepWhole: true,
+})
 
 /** The click that opens a block's screen, as open_screen takes it and as the tools that open one for themselves do. */
-type BlockOpening = { at?: BlockPos; side?: string; sneak?: boolean }
+type BlockOpening = { at?: BlockPos; side?: string; sneak?: boolean; failIfBusy?: boolean }
 const OPENING = {
   side: str('With "at": the face to click; you must already stand in front of it.', { enum: USE_SIDES }),
   sneak: bool('Use while sneaking.'),
+  failIfBusy,
 }
 /** "at" for a tool that works on the open screen: given, the tool opens that block's screen itself and closes it after. */
 const OPEN_FOR_THIS = { at: pos('A block whose screen to open for this, in place of the open screen.'), ...OPENING }
@@ -349,7 +379,7 @@ async function onScreen(ctx: ToolContext, i: BlockOpening, action: () => Promise
   if (bad) return bad
   if (i.at === undefined) return answered(action, refused)
   return answered(async () => {
-    const state = await opened(ctx, blockTarget(i))
+    const state = await opened(ctx, blockTarget(i), i)
     if (state.open !== true) return notOpened(state)
     // What the action refuses is still its answer; the screen opened for it is closed either way
     const done = await answered(action, refused)
@@ -364,7 +394,7 @@ const ENTITY_TARGET = obj({ uuid: must(str()), dim: must(int()) }, 'The entity t
 export const openScreen: Tool = {
   name: 'open_screen',
   description:
-    'Open the screen of a block within your reach (any block with a screen, of any mod), of an entity within reach (a villager\'s trades) or of an item you carry, and see its slots and its other controls. Which face is clicked, and whether sneaking, can change which screen opens (a cover on a machine\'s face has its own). Without arguments: the screen you already have open, as it is now. Works only while you have no task running, and does not walk. Details: screens manual.',
+    'Open the screen of a block within your reach (any block with a screen, of any mod), of an entity within reach (a villager\'s trades) or of an item you carry, and see its slots and its other controls. A block is used in turns: this waits for yours, and it is yours while its screen is open. Which face is clicked, and whether sneaking, can change which screen opens (a cover on a machine\'s face has its own). Without arguments: the screen you already have open, as it is now. Works only while you have no task running, and does not walk. Details: screens manual.',
   inputSchema: obj({
     at: pos('The block to open.'),
     entity: ENTITY_TARGET,
@@ -372,8 +402,9 @@ export const openScreen: Tool = {
     side: OPENING.side,
     hit: obj({ x: must(num(undefined, { min: 0, max: 1 })), y: must(num(undefined, { min: 0, max: 1 })), z: must(num(undefined, { min: 0, max: 1 })) }, 'With "at": the point to click, each 0 to 1 from the block\'s lowest corner.'),
     sneak: OPENING.sneak,
+    failIfBusy,
   }),
-  async run(ctx: ToolContext, i: { at?: { x: number; y: number; z: number }; entity?: { uuid: string; dim: number }; item?: string; side?: string; hit?: { x: number; y: number; z: number }; sneak?: boolean }) {
+  async run(ctx: ToolContext, i: { at?: { x: number; y: number; z: number }; entity?: { uuid: string; dim: number }; item?: string; side?: string; hit?: { x: number; y: number; z: number }; sneak?: boolean; failIfBusy?: boolean }) {
     // Without any arguments: look at the GUI that is already open (one that appears a little while after a click, or
     // a machine that has been working for a while)
     const how = { ...(i.side !== undefined ? { side: i.side } : {}), ...(i.hit !== undefined ? { hit: i.hit } : {}), ...(i.sneak === true ? { sneak: true } : {}) }
@@ -384,7 +415,7 @@ export const openScreen: Tool = {
     if (item && 'error' in item) return fail(item.error)
     const target = { ...i.at, ...(i.entity ? { entity: i.entity } : {}), ...(item ? { item } : {}), ...how }
     return answered(async () => {
-      const state = await opened(ctx, target)
+      const state = await opened(ctx, target, i)
       return state.open === true ? shown(state) : notOpened(state)
     }, screenRefusal)
   },

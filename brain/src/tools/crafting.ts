@@ -21,7 +21,7 @@ import { methodNoteForMachine, methodNoteForThing } from './methods.ts'
 import { fluidAsked, itemFilters, itemKind, stockAsked, writtenId } from './query.ts'
 import { answered, refusal, unlessRefused } from './refusals.ts'
 import { arr, bool, int, must, obj, pos, str } from './schema.ts'
-import { NO_DIG_ON_THE_WAY, queue, startTask } from './tasks.ts'
+import { NO_DIG_ON_THE_WAY, failIfBusy, queue, startTask, turnOption } from './tasks.ts'
 import { fail } from './types.ts'
 import { BASE_RADIUS, eachPiece, pieces, piecesText, spotOf } from './reach.ts'
 import { AT, lookFrom } from './where.ts'
@@ -230,16 +230,17 @@ export const craftItem: Tool = {
     count: int('How many of the product (default: one round of the recipe).', { min: 1, max: CRAFT_MAX_COUNT }),
     table: pos('A particular crafting table to use instead of the nearest.'),
     id: str('Only on a brain without a recipe book: the item to make, "mod:name/meta".'),
+    failIfBusy,
     queue,
   }),
-  async run(ctx, i: { recipe?: number; count?: number; table?: unknown; id?: string; queue?: boolean }) {
+  async run(ctx, i: { recipe?: number; count?: number; table?: unknown; id?: string; failIfBusy?: boolean; queue?: boolean }) {
     const book = ctx.packdata?.recipes
     if (!book) {
       // No local recipe book: craft by the recipes the server itself knows
       if (i.id === undefined) return fail('There is no recipe book on this brain: give "id" of the item ("mod:name/meta"), with "recipe" as numbered by find_recipes.')
       const item = itemKind(ctx.packdata?.items, i.id, 'id')
       if ('error' in item) return fail(item.error)
-      return startTask(ctx, { type: 'craft', ...item, count: i.count, recipe: i.recipe, table: i.table, ...NO_DIG_ON_THE_WAY }, i.queue)
+      return startTask(ctx, { type: 'craft', ...item, count: i.count, recipe: i.recipe, table: i.table, ...NO_DIG_ON_THE_WAY, ...turnOption(i) }, i.queue)
     }
     if (i.recipe === undefined) return fail('Give "recipe": the # number of a hand-crafting recipe from find_recipes.')
     const recipe = book.get(i.recipe)
@@ -260,13 +261,13 @@ export const craftItem: Tool = {
     // moment and give it to the body (looking up a recipe and crafting often don't happen in the same place);
     // for a queued craft it isn't known where it will be when its turn comes, so the body is left to find one then
     const table = i.table ?? (i.queue || fitsPocketGrid(recipe) ? undefined : await nearestTable(ctx))
-    return startTask(ctx, { type: 'craft', grid, gives, rounds, table, ...NO_DIG_ON_THE_WAY }, i.queue)
+    return startTask(ctx, { type: 'craft', grid, gives, rounds, table, ...NO_DIG_ON_THE_WAY, ...turnOption(i) }, i.queue)
   },
 }
 
 export const findMachines: Tool = {
   name: 'find_machines',
-  description: `The machines around you or around "at", nearest first. GregTech machines and multiblock controllers: what recipes each runs, its tier, power, whether it is busy; for a multiblock also whether it is formed, its buses and hatches. Then other mods' machines and furnaces, whose state cannot be read.`,
+  description: `The machines around you or around "at", nearest first. GregTech machines and multiblock controllers: what recipes each runs, its tier, power, whether it is busy, who holds it and who waits; for a multiblock also whether it is formed, its buses and hatches. Then other mods' machines and furnaces, whose state cannot be read.`,
   inputSchema: obj({
     query: str(N_('Only machines whose name or recipe type contains this, English or Chinese, e.g. "Lathe".'), { maxLength: 60 }),
     radius: int('Search radius in blocks (default 32).', { min: 1, max: MACHINES_MAX_RADIUS }),
@@ -340,7 +341,7 @@ export const findMachines: Tool = {
         : undefined
     // data: the body's unchanged answer (each machine's state, buses and hatches, covers, fluid tanks), plus the
     // other machines recognized by the recipe book
-    return { content: formatMachines(res, { radius, of: from.of, hint: from.hint, others, ...(name !== undefined ? { name } : {}), ...(handlers ? { wayName } : {}), ...(noteLine ? { guide: noteLine } : {}) }) + unseen, data: { machines: res.machines ?? [], total: res.total ?? res.machines?.length ?? 0, others } }
+    return { content: formatMachines(res, { radius, of: from.of, hint: from.hint, others, self: ctx.botName, ...(name !== undefined ? { name } : {}), ...(handlers ? { wayName } : {}), ...(noteLine ? { guide: noteLine } : {}) }) + unseen, data: { machines: res.machines ?? [], total: res.total ?? res.machines?.length ?? 0, others } }
   },
 }
 
@@ -391,6 +392,8 @@ interface ProcessInput {
   bus?: unknown
   wait?: number
   collect?: boolean
+  override?: boolean
+  failIfBusy?: boolean
   queue?: boolean
 }
 
@@ -400,13 +403,13 @@ type Product = { id: string; count?: number }
 export const processItems: Tool = {
   name: 'process_items',
   description:
-    'Run one batch through a machine (task): walks to it, puts the inputs in, sees the machine start and ends there; the products stay inside for withdraw_items. With collect: true it waits at the machine and brings the products back: from the machine, from containers it pushed them into, off the ground beside it, and fluid into containers you carry. Give "recipe" and "rounds", or "inputs" yourself. Everything it consumes, and a mold or shape, must be in your inventory; the programmed circuit is set on the machine, not carried. Details: crafting manual.',
+    'Run one batch through a machine (task): walks to it, takes your turn, puts the inputs in, sees the machine start and ends there; the products stay inside for withdraw_items, the machine yours until they are out. With collect: true it waits at the machine and brings the products back: from the machine, from containers it pushed them into, off the ground beside it, and fluid into containers you carry. A machine busy with something else is left alone unless override. Give "recipe" and "rounds", or "inputs" yourself. Everything it consumes, and a mold or shape, must be in your inventory; the programmed circuit is set on the machine, not carried. Details: crafting manual.',
   inputSchema: obj({
     machine: must(pos('Position of the machine (a multiblock: its controller).')),
     recipe: int('Recipe # from find_recipes: the inputs, the circuit and the products to expect are taken from it.', { min: 0 }),
     rounds: int('Times to run the recipe (default 1).', { min: 1, max: PROCESS_MAX_ROUNDS }),
     inputs: stackList('Instead of recipe: {id, count}, id "mod:name/meta"; mold count 1. Empty: observe existing processing (with collect, take at most the expect counts); no circuit/mold changes.', PROCESS_MAX_INPUTS, 0),
-    moldInside: bool('true: the mold or shape the recipe needs already sits in the machine; none is put in.'),
+    moldInside: bool('true: the mold or shape the recipe needs already sits in the machine; none is put in. Needs override.'),
     circuit: int('Programmed circuit number to set (0 clears it). Default: the recipe\'s, 0 when it has none.', { min: 0, max: 24 }),
     fluids: stackList('Multiblock only: full fluid cells you carry, each {id, count}, to pour into its input hatch.', 6),
     expect: arr(
@@ -415,8 +418,10 @@ export const processItems: Tool = {
       { min: 1, max: 9 },
     ),
     bus: pos('Multiblock only: the input bus to use. Default: the emptiest.'),
-    collect: bool('true: wait for the batch and take the products. Default: end once the machine has started; the circuit then stays as set.'),
+    collect: bool('true: wait for the batch and take the products. Default: end once the machine has started; the circuit then stays as set until you collect.'),
+    override: bool('true: load it though busy with something else (others\' recipe or inputs, a pipe or cover feeding it), once it is your turn.'),
     wait: int('With collect: seconds to wait for it to finish, at most (default 180).', { min: PROCESS_WAIT_MIN_SEC, max: PROCESS_WAIT_MAX_SEC }),
+    failIfBusy,
     queue,
   }),
   async run(ctx, i: ProcessInput) {
@@ -479,10 +484,13 @@ export const processItems: Tool = {
     }
     if (inputs === undefined) return fail('Give "recipe" (the # number from find_recipes) or "inputs".')
     if (inputs.length > PROCESS_MAX_INPUTS) return fail(`That is ${inputs.length} different inputs; a machine takes at most ${PROCESS_MAX_INPUTS}.`)
+    // A mold someone left in the input slots is not this bot's: the body leaves such a machine alone, and since the
+    // mold stays there, waiting would not end
+    if (i.moldInside === true && i.override !== true && inputs.length > 0) return fail('moldInside: the mold in the machine\'s input slots is not something you put there, so the machine counts as busy with something else: add override: true to load it beside the mold.')
     if (i.collect !== true && i.wait !== undefined) return fail('"wait" is how long a batch is waited for, which is done with collect: true; without it the task ends once the machine has started.')
     // Collecting: what to wait for. Otherwise: what the batch is, for saying how long it still takes
     const path = i.collect === true ? { collect: true, wait: i.wait, ...(expectFluids ? { expectFluids } : {}) } : batch ? { recipe: batch } : {}
-    const started = await startTask(ctx, { type: 'process', machine: i.machine, inputs, circuit, fluids: written.fluids, expect: expect?.length ? expect : undefined, bus: i.bus, ...NO_DIG_ON_THE_WAY, ...path }, i.queue)
+    const started = await startTask(ctx, { type: 'process', machine: i.machine, inputs, circuit, fluids: written.fluids, expect: expect?.length ? expect : undefined, bus: i.bus, ...(i.override === true ? { override: true } : {}), ...NO_DIG_ON_THE_WAY, ...turnOption(i), ...path }, i.queue)
     return typeof started === 'string' ? `${started}${fluidNote}` : started
   },
 }

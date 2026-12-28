@@ -11,7 +11,7 @@ import { GridError, gridFromBlocks, isAir, kindKey, rangeWithin } from '../rende
 import type { BlockKind, GridBox, VoxelGrid } from '../render/index.ts'
 import { compactJson, formatBlueprintCheck, formatBlueprintList, itemKey, nameOf } from './format.ts'
 import { arr, bool, int, must, obj, pos, str } from './schema.ts'
-import { dropoff, overflow, queue, startTask, supply, terrainTravel, safeTravel, type TravelOptions } from './tasks.ts'
+import { dropoff, failIfBusy, overflow, queue, startTask, supply, terrainTravel, safeTravel, turnOption, type TravelOptions } from './tasks.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
@@ -333,12 +333,13 @@ export const buildBlueprint: Tool = {
     ...terrainTravel,
     dropoff,
     overflow,
+    failIfBusy,
     queue,
   }),
-  async run(ctx, i: BlueprintPlacement & TravelOptions & { supply?: unknown[]; dropoff?: unknown[]; overflow?: string; queue?: boolean }) {
+  async run(ctx, i: BlueprintPlacement & TravelOptions & { supply?: unknown[]; dropoff?: unknown[]; overflow?: string; failIfBusy?: boolean; queue?: boolean }) {
     // Whether the range is complete and within 64×64 is for the body to judge (only it knows how large the blueprint
     // is), and its words go back to the model unchanged
-    const { queue: q, ...params } = withoutEmptyLists(i)
-    return startTask(ctx, { type: 'blueprint', ...params, ...safeTravel(i) }, q)
+    const { queue: q, failIfBusy: fb, ...params } = withoutEmptyLists(i)
+    return startTask(ctx, { type: 'blueprint', ...params, ...safeTravel(i), ...turnOption({ failIfBusy: fb }) }, q)
   },
 }

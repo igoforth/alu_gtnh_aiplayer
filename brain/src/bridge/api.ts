@@ -201,7 +201,7 @@ export class BridgeApi {
     return this.call('recipe.tradeRules', item)
   }
 
-  screenOpen(bot: string, target: { x?: number; y?: number; z?: number; entity?: { uuid: string; dim: number }; item?: { id: string; meta?: number }; side?: string; hit?: { x: number; y: number; z: number }; sneak?: boolean }): Promise<ScreenState> {
+  screenOpen(bot: string, target: { x?: number; y?: number; z?: number; entity?: { uuid: string; dim: number }; item?: { id: string; meta?: number }; side?: string; hit?: { x: number; y: number; z: number }; sneak?: boolean; waitMs?: number }): Promise<ScreenState> {
     return this.call('screen.open', { bot, ...target })
   }
   screenLook(bot: string): Promise<ScreenState> {

@@ -61,15 +61,22 @@ export const stopWork: Tool = {
 export const report: Tool = {
   name: 'report',
   description:
-    'Send the talk line a note now, without ending your turn: progress, a finding. Whether a plain note wakes it is the talk line\'s choice for this job (the message that gave you the job and this tool\'s result say which). question: true always wakes it, and the answer comes back as a message from the talk line. Routines and programs can call it too.',
+    'Send the talk line a note now, without ending your turn: progress, a finding. Whether a plain note wakes it is the talk line\'s choice for this job (the message that gave you the job and this tool\'s result say which). question: true always wakes it, and the answer comes back as a message from the talk line. Routines and programs can call it too; from a routine, to: "work" wakes your own work line while keeping running.',
   inputSchema: obj({
     text: must(str('What to tell it. It does not see your tool calls or their results: put in the names, numbers and places it needs.', { maxLength: REPORT_MAX_CHARS })),
     question: bool('true: a question you are waiting for the answer to.'),
+    to: str("'talk' (default): send to the talk line. 'work' (inside a routine only): wake your own work line while keeping running.", { enum: ['talk', 'work'] }),
   }),
-  async run(ctx, i: { text: string; question?: boolean }) {
-    if (!ctx.talk) return fail('There is no talk line on this brain.')
+  async run(ctx, i: { text: string; question?: boolean; to?: 'talk' | 'work' }) {
     const text = i.text.trim()
     if (text.length === 0) return fail('text is empty')
+    if (i.to === 'work') {
+      if (!ctx.routine) return fail('to: "work" is for a running routine to wake its own work line; you are the work line.')
+      if (i.question === true) return fail('question is for asking the talk line; to: "work" already wakes your work line.')
+      if (!ctx.talk?.toWork) return fail('There is no work line on this brain.')
+      return ctx.talk.toWork(text, ctx.routine)
+    }
+    if (!ctx.talk) return fail('There is no talk line on this brain.')
     return ctx.talk.report(text, i.question === true, ctx.routine)
   },
 }

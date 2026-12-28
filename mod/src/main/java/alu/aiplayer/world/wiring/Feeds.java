@@ -44,7 +44,7 @@ public final class Feeds {
         for (TileEntity port : Machines.ports(te)) {
             String kind = Machines.portKind(port);
             if (!"input bus".equals(kind) && !"input hatch".equals(kind)) continue;
-            for (JsonElement e : into(w, port, 0x3F)) {
+            for (JsonElement e : into(w, port, Machines.inputFaces(port))) {
                 e.getAsJsonObject().add("into", J.put(J.pos(port.xCoord, port.yCoord, port.zCoord), "kind", kind));
                 out.add(e);
             }
@@ -102,7 +102,7 @@ public final class Feeds {
         for (JsonElement e : Machines.feedingCovers(te)) {
             JsonObject cover = e.getAsJsonObject();
             int side = java.util.Arrays.asList(Wiring.SIDES).indexOf(J.str(cover, "face", ""));
-            if (side < 0 || (faces & (1 << side)) == 0) continue;
+            if (side < 0) continue;
             cover.addProperty("cover", true);
             out.add(cover);
         }

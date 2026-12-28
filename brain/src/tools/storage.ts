@@ -222,7 +222,7 @@ export const listContainers: Tool = {
     // Only one container (radius 0, or it is the only one in range): a full page of its kinds, with the stacks that
     // carry data marked. With several, only the first few kinds of each
     const whole = one || total === 1
-    const lines = paged.map((c) => `- ${formatContainer(c, whole ? kindsPerPage : KINDS_PER_LINE, { dataSlots: whole })}`)
+    const lines = paged.map((c) => `- ${formatContainer(c, whole ? kindsPerPage : KINDS_PER_LINE, { dataSlots: whole, self: ctx.botName })}`)
     const range = total > paged.length ? `containers ${offset + 1}–${offset + paged.length} of ${total} (page ${page} of ${pages(total, perPage)}), nearest first` : `${total} container(s)`
     // Some weren't listed completely: say how to see the rest, so that "N more kinds" doesn't become something it
     // can't see

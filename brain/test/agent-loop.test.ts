@@ -547,7 +547,7 @@ describe("a turn of the agent's decisions", () => {
     // (measured on the test server: 54 steel ingots, 5 seconds, 36 taken back); the machine only finishes the round
     // at hand
     await h.settle(taskEnded('t16', 'done', { type: 'process', result: { put: 64, outputs: [{ id: GT, meta: 23305, name: 'Steel Rod', count: 20 }, { id: GT, meta: 11305, name: 'Steel Ingot', count: 43 }], timedOut: true, freeSlots: 19 } }))
-    assert.match(h.llm.lastUserText(3), /net inventory gain: 20× gregtech:gt\.metaitem\.01\/23305 "Steel Rod", 43× gregtech:gt\.metaitem\.01\/11305 "Steel Ingot"; timedOut: the wait limit was reached; later production and delivery were not observed; freeSlots 19/)
+    assert.match(h.llm.lastUserText(3), /net inventory gain: 20× gregtech:gt\.metaitem\.01\/23305 "Steel Rod", 43× gregtech:gt\.metaitem\.01\/11305 "Steel Ingot"; timedOut: the wait limit was reached; later production and delivery were not observed; the machine stays yours until its products are out; freeSlots 19/)
   })
 
   it('Block placing tasks (feedback book: fill_area reported 18 placed, of which the first 10 were Steel Pipe Casings): the model sees which items the blocks were placed from; when only the requested kind is placed and it runs out, which meta is missing', async ({ h }) => {
@@ -616,7 +616,7 @@ describe("a turn of the agent's decisions", () => {
     const GT = 'gregtech:gt.metaitem.01'
     const lathe = { x: 16, y: 64, z: -4, name: 'Advanced Lathe', recipes: 'Lathe', tier: 'MV', inputSlots: 2, active: true, storedEU: 51200, inputVoltage: 128 }
     const note = 'the machine has started and the task ended without waiting for it. What it makes stays in it until it is taken out (withdraw with the machine as the container); what was put in and is not used up, such as a mould, stays in it too'
-    const howToTake = 'Nothing reports when it finishes (find_machines shows whether it is still busy; set_reminder can wake you). Products and what is not used up (a mold) stay in the machine: withdraw_items with container (16,64,-4) takes the products (a multiblock: from its output bus), and with fromInputs: true what sits in its input slots'
+    const howToTake = 'Nothing reports when it finishes (find_machines shows whether it is still busy; set_reminder can wake you). Products and what is not used up (a mold) stay in the machine: withdraw_items with container (16,64,-4) takes the products (a multiblock: from its output bus), and with fromInputs: true what sits in its input slots. The machine stays yours until its products are out: taken by you, or gone by themselves (auto-output, a pipe). Products left untouched long after it finishes lapse that, and the next in line gets the machine'
     // A run measured on the test server: 8 steel ingots into a lathe, and the task ended after 1.2 seconds. This
     // lathe takes 80 ticks (4 seconds) per round, and at that moment the first round was at 24 ticks:
     // 56 ticks = 2.8 seconds left in this round; 8 rounds are 640 ticks, with 616 ticks ≈ 31 seconds left
@@ -643,7 +643,7 @@ describe("a turn of the agent's decisions", () => {
     )
     assert.match(
       h.llm.lastUserText(1),
-      /put 36 item\(s\) into the machine; it started, and the task ended there without waiting for it\. On this machine a round takes 1 min 4 s; the one running has about 1 min 4 s left \(how many rounds these inputs make is not known here\)\. Nothing reports when it finishes \(.* what sits in its input slots\. Programmed circuit: now 2, it was 24; it stays 2 until someone sets it again; freeSlots 29/,
+      /put 36 item\(s\) into the machine; it started, and the task ended there without waiting for it\. On this machine a round takes 1 min 4 s; the one running has about 1 min 4 s left \(how many rounds these inputs make is not known here\)\. Nothing reports when it finishes \(.* what sits in its input slots\. The machine stays yours until its products are out:.* Programmed circuit: now 2, it was 24; it stays 2 until someone sets it again; freeSlots 29/,
     )
 
     // A machine the body can't read (another mod's): without a machine state there is no telling whether it started;

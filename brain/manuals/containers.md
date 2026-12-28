@@ -16,6 +16,7 @@
 - 你身上的背包这类包也能存取（deposit_items / withdraw_items 给 bag），做法在 inventory 手册里。
 - 能打开容器并识别槽位的机器，也能用存取任务：deposit_items 放进它能接受东西的格子；withdraw_items 从识别出的产物格取，给 fromInputs:true 才取其余格子里的。特殊槽位未识别时不能保证分对：open_screen 列出实际槽位。
 - 存取任务对付不了的界面（要放进指定的某一格、要一格格点的）：open_screen 打开自己点，见 screens 手册。
+- **按先来后到排队使用**：箱子、抽屉、终端等有界面的容器方块在各机器人与真实玩家之间自动排队使用（`withdraw_items`、`deposit_items`、`haul_items`、`order_items`、`cancel_order`，以及区域/图纸任务的 `supply` / `dropoff`）。真实玩家永不被拦，开着容器界面时算作当前占用者。有别的容器可换时给 `failIfBusy: true` 立刻以 `block_busy` 失败；`list_containers` 和 `inspect_block` 会显示谁占着、谁在等。
 
 # ME 网络（Applied Energistics）
 - ME 终端是贴在电缆某个面上的一块屏。list_containers 里它标着 [ME terminal on the … face]：列的不是它自己的格子，是它那个网络里存着的全部物品，数量是真实的。find_in_containers、list_stock 也把网络算进去，那一处写着 ME network。

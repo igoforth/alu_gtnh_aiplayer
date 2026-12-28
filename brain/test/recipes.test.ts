@@ -491,9 +491,14 @@ describe('process_items: processing in a machine from a recipe in the recipe boo
     // make the same materials match another recipe (feedback entry f5: circuit 1 left in an assembler made iron bars
     // out of iron rods + iron rings)
     assert.equal(s.lastTask().circuit, 0)
-    // The mold is already in the machine (moldInside): it isn't carried or put in, only what is consumed is
-    await s.run('process_items', { machine: { x: 1, y: 64, z: 1 }, recipe: 4, rounds: 5, moldInside: true })
+    // The mold is already in the machine (moldInside): without override it is refused because the mold in the input
+    // slots is not this bot's; with override it isn't carried or put in, only what is consumed is
+    const needsOverride = await s.run('process_items', { machine: { x: 1, y: 64, z: 1 }, recipe: 4, rounds: 5, moldInside: true })
+    assert.equal(needsOverride.isError, true)
+    assert.match(needsOverride.content, /override: true/)
+    await s.run('process_items', { machine: { x: 1, y: 64, z: 1 }, recipe: 4, rounds: 5, moldInside: true, override: true })
     assert.deepEqual(s.lastTask().inputs, [{ ...INGOT, count: 10 }])
+    assert.equal(s.lastTask().override, true)
     // Byproducts that come only by chance don't count as "has to be taken back"
     await s.run('process_items', { machine: { x: 1, y: 64, z: 1 }, recipe: 27 })
     assert.deepEqual(s.lastTask().expect, [{ id: 'gregtech:gt.metaitem.01', meta: 2305, count: 1 }])

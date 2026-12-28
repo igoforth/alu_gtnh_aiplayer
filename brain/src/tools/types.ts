@@ -169,10 +169,12 @@ export interface WorkerAccess {
   stop(reason: string): Promise<string>
 }
 
-/** The work line's opening to the talk line (report). */
+/** The work line's opening to the talk line (report), and a running routine's opening to wake its own work line. */
 export interface TalkAccess {
   /** routine: the running routine that sent it (id and name), when it was not the work line itself. */
   report(text: string, question: boolean, routine?: string): string
+  /** From a running routine: wake its own work line with a message while the routine keeps running. */
+  toWork?(text: string, routine: string): string
 }
 
 /**

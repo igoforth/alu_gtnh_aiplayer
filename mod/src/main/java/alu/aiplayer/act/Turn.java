@@ -102,8 +102,9 @@ public final class Turn {
     /** What the bot waits for: {x, y, z, place, holder?, players?, waiting?, lapsed?, text}. */
     private JsonObject waiting(Key k) {
         JsonObject o = Claims.described(k);
-        o.addProperty("place", Claims.queue().place(k, bot.name));
-        o.addProperty("text", "waiting for a turn at " + text(o, bot.name));
+        int place = Claims.queue().place(k, bot.name);
+        o.addProperty("place", place);
+        o.addProperty("text", "waiting for a turn at " + text(o, bot.name) + "; place " + place + " in line");
         return o;
     }
 

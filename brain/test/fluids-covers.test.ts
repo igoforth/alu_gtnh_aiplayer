@@ -192,8 +192,8 @@ describe('what is inside covers', () => {
     await ok(modelCalls(h, 'open_screen', { at: SOLIDIFIER, side: 'west', sneak: true }), /^Screen "Basic Item Holder"/)
     await modelCalls(h, 'open_screen', { at: SOLIDIFIER, side: 'up', hit: { x: 0.5, y: 1, z: 0.25 } })
     assert.deepEqual(h.game.callsOf('screen.open'), [
-      { bot: 'Alu', ...SOLIDIFIER, side: 'west', sneak: true },
-      { bot: 'Alu', ...SOLIDIFIER, side: 'up', hit: { x: 0.5, y: 1, z: 0.25 } },
+      { bot: 'Alu', ...SOLIDIFIER, side: 'west', sneak: true, waitMs: 4000 },
+      { bot: 'Alu', ...SOLIDIFIER, side: 'up', hit: { x: 0.5, y: 1, z: 0.25 }, waitMs: 4000 },
     ])
     assert.equal(await fails(modelCalls(h, 'open_screen', { side: 'west', sneak: true })), '"side" and "hit" say how to click a block: give the block as "at".')
   })

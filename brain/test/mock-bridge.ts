@@ -181,6 +181,10 @@ export interface MockMachine extends BlockPos {
   controls?: MockControl[]
   /** The buttons that were pressed (for tests to look at). */
   pressed?: string[]
+  /** What feeds it by itself (pipes and covers on its input faces), as world.block gives them. */
+  feeds?: Json[]
+  /** It is running a recipe that nobody in line started. */
+  runningOther?: boolean
 }
 
 /** A control in a machine's GUI: its names (panel, key) are the GUI's own. */
@@ -769,6 +773,65 @@ export class MockBridge {
   devices: MockDevice[] = []
   /** The GUI each bot has open now (opened by screen.open). */
   private readonly screens = new Map<string, Screen>()
+  /**
+   * Who holds which block with a screen and who waits for it, by "x,y,z": set by tests (hold / release), and by the
+   * mock itself for the block whose screen a bot opens and the machine a bot leaves a batch in.
+   */
+  private readonly turns = new Map<string, Json>()
+  /** The block whose screen each bot opened. */
+  private readonly screenBlocks = new Map<string, BlockPos>()
+  /** Tasks that wait: for their turn at a block, or for a busy machine to be idle and empty. */
+  private waitingTasks: { bot: MockBot; task: MockTask }[] = []
+
+  /** Someone holds a block: {bot | player, how} with how "screen", "task" or "batch"; more: players, waiting, lapsed. */
+  hold(at: BlockPos, holder: { bot?: string; player?: string; how?: string; ticks?: number }, more: Json = {}): void {
+    this.turns.set(cellKey(at), { holder: { how: 'task', ticks: 0, ...holder }, ...more })
+  }
+
+  /** The block is free again: the tasks that waited for it go on. */
+  release(at: BlockPos): void {
+    this.turns.delete(cellKey(at))
+    this.recheck()
+  }
+
+  /** Looks again at the tasks that wait (after a test changed what they wait for). */
+  recheck(): void {
+    const waiting = this.waitingTasks
+    this.waitingTasks = []
+    for (const { bot, task } of waiting) if (bot.task === task) this.begin(bot, task)
+  }
+
+  private turnsField(at: BlockPos): Json {
+    const turns = this.turns.get(cellKey(at))
+    return turns ? { turns } : {}
+  }
+
+  /** The block a task works that is someone else's now, as the body describes the turn it waits for. */
+  private awaitedTurn(bot: MockBot, p: Json): Json | undefined {
+    for (const key of ['machine', 'container', 'from', 'to', 'table', 'at']) {
+      const [at] = positions(p[key])
+      const turns = at ? this.turns.get(cellKey(at)) : undefined
+      const holder = turns?.holder as Json | undefined
+      if (!at || !turns || holder?.bot === bot.name) continue
+      const ahead = listOf(turns.waiting).map((w) => String(w.bot))
+      const place = ahead.length + 1
+      const who = holder?.player !== undefined ? `the player ${String(holder.player)}` : String(holder?.bot ?? '?')
+      const how = holder?.how === 'batch' ? 'a batch it left in the machine' : holder?.how === 'screen' ? 'its screen is open' : 'a task is working there'
+      const line = `(${at.x}, ${at.y}, ${at.z}): held by ${who} (${how}, for 0 s)${ahead.length > 0 ? `; ahead in line: ${ahead.join(', ')}` : ''}`
+      return { ...posOf(at), ...turns, place, line }
+    }
+    return undefined
+  }
+
+  /** What a machine is busy with that is not the bot's, as the body words each reason. */
+  private busyWith(bot: MockBot, m: MockMachine): Json[] {
+    const own = (this.turns.get(cellKey(m))?.holder as Json | undefined)?.bot === bot.name
+    return [
+      ...(m.runningOther === true && !own ? [{ reason: 'running', text: 'it is running a recipe that nobody in line started' }] : []),
+      ...((m.inputs ?? []).length > 0 && !own ? [{ reason: 'inputs', items: m.inputs, text: `its input slots hold items that are not this bot's: ${(m.inputs ?? []).map((i) => `${i.count}x ${i.name ?? i.id}`).join(', ')}` }] : []),
+      ...((m.feeds ?? []).length > 0 ? [{ reason: 'fed', by: m.feeds, text: `something feeds it by itself: ${(m.feeds ?? []).map((f) => `${String(f.name)} on the ${String(f.face)} face (${String(f.setting)})`).join(', ')}` }] : []),
+    ]
+  }
   /** GregTech single-block machines: an MV lathe with power and an LV assembler without. */
   machines: MockMachine[] = [
     { x: 16, y: 64, z: -4, name: 'Advanced Lathe', recipes: 'Lathe', tier: 'MV', inputSlots: 1, storedEU: 51200, inputVoltage: 128 },
@@ -1265,9 +1328,9 @@ export class MockBridge {
     const at = { x, y, z }
     if (Math.abs(x) > LOADED_RADIUS || Math.abs(z) > LOADED_RADIUS) return { ...at, loaded: false }
     const chest = findAt(this.containers, at)
-    if (chest) return { ...at, id: chest.id, meta: 3, name: chest.name, ...HOLDER, hardness: 2.5, ...attachments(chest) }
+    if (chest) return { ...at, id: chest.id, meta: 3, name: chest.name, ...HOLDER, hardness: 2.5, ...attachments(chest), ...this.turnsField(at) }
     const machine = findAt(this.machines, at)
-    if (machine) return { ...at, id: 'gregtech:gt.blockmachines', meta: 0, name: machine.name, ...HOLDER, ...attachments(machine) }
+    if (machine) return { ...at, id: 'gregtech:gt.blockmachines', meta: 0, name: machine.name, ...HOLDER, ...attachments(machine), ...(machine.feeds ? { feeds: machine.feeds } : {}), ...this.turnsField(at) }
     if (findAt(this.craftingTables, at)) return { ...at, id: 'minecraft:crafting_table', meta: 0, name: 'Crafting Table', ...SOLID, hardness: 2.5 }
     const liquid = this.liquids.get(cellKey(at))
     if (liquid) return { ...at, id: liquid.id, meta: liquid.meta, name: liquid.name, ...SOLID, solid: false, liquid: true, replaceable: true, hardness: 100 }
@@ -1428,6 +1491,7 @@ export class MockBridge {
           ...(box.kind === 'drawers' && controller ? { controller: posOf(controller) } : {}),
           ...(box.attached ? { attached: box.attached } : {}),
           ...attachments(box),
+          ...this.turnsField(box),
         }))
       // Machines with something in their input slots are containers too (input and output slots listed together);
       // so are machines with covers or tanks, which come along as usual
@@ -1535,7 +1599,7 @@ export class MockBridge {
       // From near to far; with name only those whose name or kind of recipe contains it
       const found = this.machines
         .filter((m) => within(m, c, radius) && (want === undefined || `${m.name} ${m.recipes}`.toLowerCase().includes(want)))
-        .map((m) => ({ ...describeMachine(m), dist: roundedDistance(m, c) }))
+        .map((m) => ({ ...describeMachine(m), ...this.turnsField(m), dist: roundedDistance(m, c) }))
         .sort((a, b) => a.dist - b.dist)
       return { machines: found.slice(0, clamped(p.limit, 1, 60, 30)), total: found.length }
     },
@@ -1727,7 +1791,21 @@ export class MockBridge {
       if (bot.task) throw new RpcError('busy', 'a task is running; screens can only be used while the bot has no task')
       // The screen that was open is closed for the new one, and the answer says so
       const closedScreen = this.putAwayScreen(bot)
+      // A block is used in turns: someone else's is waited for as long as waitMs says, or refused at once
+      const at = typeof p.x === 'number' ? position(p) : undefined
+      const awaited = at ? this.awaitedTurn(bot, { at }) : undefined
+      if (awaited) {
+        const { line, ...waiting } = awaited
+        if (!(numberOr(p.waitMs, 0) > 0)) throw new RpcError('block_busy', `it is not this bot's turn at ${String(line)}; nothing was done there`)
+        return { open: false, waiting, ...(closedScreen ? { closedScreen } : {}) }
+      }
       const state = this.screenOpen(bot, p)
+      if (at && state.open === true) {
+        const lapsed = this.turns.get(cellKey(at))?.lapsed
+        if ((this.turns.get(cellKey(at))?.holder as Json | undefined)?.bot !== bot.name) this.turns.set(cellKey(at), { holder: { bot: bot.name, how: 'screen', ticks: 0 }, ...(lapsed ? { lapsed } : {}) })
+        this.screenBlocks.set(bot.name, at)
+        if (lapsed) state.lapsed = lapsed
+      }
       return closedScreen ? { ...state, closedScreen } : state
     },
     'screen.look': (p) => this.screenLook(this.onlineBot(p.bot)),
@@ -1947,6 +2025,10 @@ export class MockBridge {
     if (!open) return undefined
     if (open.cursor) putInInventory(bot, open.cursor)
     this.screens.delete(bot.name)
+    // The block whose screen it was goes to the next in line, unless a batch of the bot's keeps it
+    const at = this.screenBlocks.get(bot.name)
+    this.screenBlocks.delete(bot.name)
+    if (at && (this.turns.get(cellKey(at))?.holder as Json | undefined)?.how === 'screen') this.release(at)
     return { screen: open.title, ...(open.cursor ? { cursor: { ...open.cursor } } : {}) }
   }
 
@@ -2095,7 +2177,43 @@ export class MockBridge {
       return
     }
     this.markRunning(bot, task)
-    const outcome = rules.begins?.(bot, task.params)
+    this.begin(bot, task)
+  }
+
+  /**
+   * The task is at its block. It takes its turn there first: a block someone else holds is waited for (or, with
+   * failIfBusy, fails the task at once), and so is a machine that is busy with something else, unless override.
+   */
+  private begin(bot: MockBot, task: MockTask): void {
+    const p = task.params
+    const waits = (phase: string, note: string, turn?: Json): void => {
+      task.progress = { ...task.progress, phase, note, ...(turn ? { turn } : {}) }
+      this.waitingTasks.push({ bot, task })
+      this.emit('task.update', { bot: bot.name, task: { ...task } })
+    }
+    const awaited = this.awaitedTurn(bot, p)
+    if (awaited) {
+      const { line, ...turn } = awaited
+      if (p.failIfBusy === true) return this.endTask(bot, task, failed('block_busy', `it is not this bot's turn at ${String(line)}; nothing was done there`, undefined, turn))
+      return waits('', `waiting for a turn at ${String(line)}; place ${String(turn.place)} in line`, turn)
+    }
+    const machine = task.type === 'process' && listOf(p.inputs).length > 0 ? findAt(this.machines, positions(p.machine)[0]) : undefined
+    const busy = machine ? this.busyWith(bot, machine) : []
+    if (machine && busy.length > 0 && p.override !== true) {
+      const said = busy.map((b) => String(b.text)).join('; ')
+      const fed = busy.some((b) => b.reason === 'fed')
+      if (fed || p.failIfBusy === true) {
+        return this.endTask(bot, task, failed(
+          'machine_busy',
+          `the machine is busy with something else: ${said}. Nothing was put in and its circuit was not changed${fed ? '; what feeds it stays, so waiting does not change that' : '; without failIfBusy the task waits until it is idle and empty'}. override: true loads it as it is`,
+          undefined,
+          { ...describeMachine(machine), busy },
+        ))
+      }
+      return waits('waiting for the machine to be idle and empty', said)
+    }
+    task.progress = { done: task.progress?.done ?? 0, total: task.progress?.total ?? 100, phase: '', note: '' }
+    const outcome = this.tasks[task.type].begins?.(bot, p)
     if (outcome) {
       this.endTask(bot, task, outcome)
     } else if (this.autoFinishMs !== undefined && task.type !== 'follow') {
@@ -2112,6 +2230,10 @@ export class MockBridge {
     if (!storing) {
       const result = retrieve(bot, box, listOf(p.items))
       box.settle?.()
+      // The holder took its products out of the machine it left a batch in: the machine is free again
+      const [at] = positions(p.container)
+      const machine = at ? findAt(this.machines, at) : undefined
+      if (at && machine && (this.turns.get(cellKey(at))?.holder as Json | undefined)?.how === 'batch' && (machine.outputs ?? []).length === 0) this.release(at)
       return { result }
     }
     // Without items: everything but tools (with durability), food and keep (into a machine the body doesn't know:
@@ -2887,12 +3009,20 @@ export class MockBridge {
       const used = need.notConsumed === true ? 0 : Number(need.count) * rounds
       return { loaded, used, left: recipeItem(need, loaded - used) }
     })
-    if (p.collect !== true) return { result: this.processAndLeave(bot, p, plan, put, made, inputs) }
+    // Loaded although it was busy with something else: the result says with what
+    const busy = p.override === true ? this.busyWith(bot, plan.machine) : []
+    const found = busy.length > 0 ? { busy } : {}
+    if (p.collect !== true) {
+      const left = this.processAndLeave(bot, p, plan, put, made, inputs)
+      // The batch keeps the machine for the bot until its products are out
+      this.hold(posOf(plan.machine), { bot: bot.name, how: 'batch' })
+      return { result: { ...left, ...found } }
+    }
     for (const item of made) putInInventory(bot, item)
     for (const { left, used } of inputs) spend(bot, sameKind(left), used)
     // What was put in and not used is taken back unchanged when done
     const outputs = [...made, ...inputs.map((i) => i.left).filter((i) => i.count > 0)]
-    return { result: { put, outputs, freeSlots: freeSlots(bot), ...(rounds > 0 && made.length > 0 ? { rounds, made } : {}) } }
+    return { result: { put, outputs, freeSlots: freeSlots(bot), ...(rounds > 0 && made.length > 0 ? { rounds, made } : {}), ...found } }
   }
 
   /**

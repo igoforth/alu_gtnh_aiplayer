@@ -212,10 +212,13 @@ function Relay({ item, compact }: { item: RelayItem; compact: boolean }) {
   const [label, tone] = own(RELAY_KINDS, item.kind) ?? [item.kind, '']
   const toWork = item.to === 'work'
   const fromPanel = item.kind === 'stop' && item.from === 'panel'
+  const fromRoutine = item.from === 'routine'
   const route = toWork
     ? fromPanel
       ? _('Handed to the work line by the panel')
-      : _('Handed to the work line by the talk line')
+      : fromRoutine
+        ? _('Sent to the work line by its routine')
+        : _('Handed to the work line by the talk line')
     : _('Sent to the talk line by the work line')
   const arrow = {
     tone: tone === 'warn' ? 'text-warn' : tone === 'bad' ? 'text-bad' : toWork ? 'text-accent' : 'text-model',
@@ -228,7 +231,7 @@ function Relay({ item, compact }: { item: RelayItem; compact: boolean }) {
       compact={compact}
       route={route}
       ends={[
-        fromPanel ? _('Panel') : _('Talk line'),
+        fromPanel ? _('Panel') : fromRoutine ? _('Routine') : _('Talk line'),
         <span key="to" className="tag work">
           {_('Work line')}
         </span>,

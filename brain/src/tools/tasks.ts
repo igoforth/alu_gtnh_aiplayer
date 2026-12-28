@@ -36,6 +36,16 @@ export const FLATTEN_MAX_SIDE = 64
  */
 export const queue = bool('true: queue it after your other tasks. Default: start now, replacing them.')
 
+/**
+ * A block with a screen (a chest, drawers, a terminal, a machine) is used in turns, which the body keeps for every
+ * bot and player. Every tool that works such a block takes its turn the same way and has this one option: by default
+ * it waits for the turn (and process_items for a busy machine to be idle), with it it fails at once and says who
+ * holds the block and who is ahead.
+ */
+export const failIfBusy = bool('true: fail instead of waiting for your turn at the block.')
+/** The option as the body takes it, on a task or on opening a screen. */
+export const turnOption = (i: { failIfBusy?: boolean }): { failIfBusy?: true } => (i.failIfBusy === true ? { failIfBusy: true } : {})
+
 
 /** The six sides of a block (use_item's side, and which side to click when storing, retrieving and opening GUIs). */
 export const USE_SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
@@ -75,7 +85,7 @@ const listed = (ctx: ToolContext, items: ItemEntry[] | undefined): { items?: unk
  */
 const bag = str('Instead of "container": a bag you carry, the bag item as "mod:name/meta".')
 
-type Stores = { container?: unknown; bag?: string; queue?: boolean }
+type Stores = { container?: unknown; bag?: string; failIfBusy?: boolean; queue?: boolean }
 
 /** Only one of container and bag may be given. */
 const badContainer = (i: Stores): ToolResult | undefined =>
@@ -197,7 +207,11 @@ const starts =
 const together = (...parts: (Record<string, unknown> | ToolResult)[]): Record<string, unknown> | ToolResult => parts.find(isRefusal) ?? Object.assign({}, ...parts)
 
 /** The tool's own input as the task's parameters, queue aside, with the ways of travelling written out. */
-const asGiven = ({ queue: _queue, ...params }: TravelOptions & { queue?: boolean }): Record<string, unknown> => ({ ...params, ...safeTravel(params) })
+const asGiven = <T extends TravelOptions & { failIfBusy?: boolean; queue?: boolean }>({ queue: _queue, failIfBusy: fb, ...params }: T): Record<string, unknown> => ({
+  ...params,
+  ...safeTravel(params),
+  ...turnOption({ failIfBusy: fb }),
+})
 
 // ── Moving ──
 
@@ -394,6 +408,7 @@ export const flattenArea: Tool = {
     supply: supply('fill material'),
     ...terrainTravel,
     overflow,
+    failIfBusy,
     queue,
   }),
   run: starts('flatten', asGiven, (i: Rect) => {
@@ -407,7 +422,7 @@ export const flattenArea: Tool = {
 export const clearArea: Tool = {
   name: 'clear_area',
   description: `Dig out every block in a box, from the top down (task, volume at most ${BOX_MAX_VOLUME}). Chests, drawers, machines, liquids and bedrock are left alone. ${BOX_WORDS}`,
-  inputSchema: obj({ ...neededBox, ...terrainTravel, dropoff, overflow, queue }),
+  inputSchema: obj({ ...neededBox, ...terrainTravel, dropoff, overflow, failIfBusy, queue }),
   run: starts('clear', asGiven, tooLarge),
 }
 
@@ -426,6 +441,7 @@ export const fillArea: Tool = {
     shape: str('solid (default), hollow (only the six faces) or walls (only the four sides).', { enum: ['solid', 'hollow', 'walls'] }),
     supply: supply('the block'),
     ...terrainTravel,
+    failIfBusy,
     queue,
   }),
   run: starts(
@@ -465,9 +481,10 @@ export const placeBlocks: Tool = {
     )),
     supply: supply('blocks'),
     ...terrainTravel,
+    failIfBusy,
     queue,
   }),
-  run: starts('place', (i: TravelOptions & { blocks: { item: string; blockMeta?: number }[]; supply?: unknown[]; queue?: boolean }, ctx) => {
+  run: starts('place', (i: TravelOptions & { blocks: { item: string; blockMeta?: number }[]; supply?: unknown[]; failIfBusy?: boolean; queue?: boolean }, ctx) => {
     // With blockMeta and "mod:name/*", the body chooses which item to place with (one that can come out with that
     // facing; a spruce log lying sideways, /5, uses item log:1, for example)
     const blocks: unknown[] = []
@@ -476,7 +493,7 @@ export const placeBlocks: Tool = {
       if ('content' in item) return item
       blocks.push({ ...b, ...item })
     }
-    return { blocks, supply: i.supply, ...safeTravel(i) }
+    return { blocks, supply: i.supply, ...safeTravel(i), ...turnOption(i) }
   }),
 }
 
@@ -492,12 +509,13 @@ export const depositItems: Tool = {
     items: arr(`What to put in, ${EACH_ITEM}. A bag needs this list.`, itemEntry, { min: 1, max: 36 }),
     keep: arr('Item ids to keep in your inventory.', str(), { min: 1, max: 36 }),
     slots: arr('Slot numbers, as open_screen lists them.', int(undefined, { min: 0 }), { min: 1, max: 54 }),
+    failIfBusy,
     queue,
   }),
   run: starts(
     'deposit',
     (i: Stores & { items?: ItemEntry[]; keep?: string[]; slots?: number[] }, ctx) =>
-      together(i.slots && !i.bag ? { container: { ...(i.container as object), slots: i.slots } } : containerOf(ctx, i), listed(ctx, i.items), { keep: i.keep, ...NO_DIG_ON_THE_WAY }),
+      together(i.slots && !i.bag ? { container: { ...(i.container as object), slots: i.slots } } : containerOf(ctx, i), listed(ctx, i.items), { keep: i.keep, ...NO_DIG_ON_THE_WAY, ...turnOption(i) }),
     // The body's rule: putting things into a bag requires saying what (otherwise "everything except tools and food"
     // would empty the whole inventory into it)
     (i) => badContainer(i) ?? (i.bag && i.items === undefined ? fail('Putting things into a bag needs "items": list what goes in.') : i.bag && i.slots !== undefined ? fail('"slots" are slots of the screen a block opens: give its position as "container", not a bag.') : undefined),
@@ -513,11 +531,12 @@ export const withdrawItems: Tool = {
     bag,
     items: must(arr(`What to take, ${EACH_ITEM}.`, itemEntry, { min: 1, max: 36 })),
     fromInputs: bool('For a machine: true takes from its other slots (a mold or shape left there, unused inputs, fuel) instead of its products.'),
+    failIfBusy,
     queue,
   }),
   run: starts(
     'withdraw',
-    (i: Stores & { items: ItemEntry[]; fromInputs?: boolean }, ctx) => together(containerOf(ctx, i), listed(ctx, i.items), { ...(i.fromInputs === true ? { fromInputs: true } : {}), ...NO_DIG_ON_THE_WAY }),
+    (i: Stores & { items: ItemEntry[]; fromInputs?: boolean }, ctx) => together(containerOf(ctx, i), listed(ctx, i.items), { ...(i.fromInputs === true ? { fromInputs: true } : {}), ...NO_DIG_ON_THE_WAY, ...turnOption(i) }),
     (i) => badContainer(i) ?? (i.fromInputs === true && i.bag ? fail('"fromInputs" is for a machine: give its position as "container", not a bag.') : undefined),
   ),
 }
@@ -531,9 +550,10 @@ export const haulItems: Tool = {
     from: must(pos('Source container (chest or drawers).')),
     to: must(pos('Destination container (chest or drawers).')),
     items: arr(`What to move, ${EACH_ITEM}. Omit for everything.`, itemEntry, { min: 1, max: 36 }),
+    failIfBusy,
     queue,
   }),
-  run: starts('haul', (i: { from: unknown; to: unknown; items?: ItemEntry[]; queue?: boolean }, ctx) => together({ from: i.from, to: i.to }, listed(ctx, i.items), NO_DIG_ON_THE_WAY)),
+  run: starts('haul', (i: { from: unknown; to: unknown; items?: ItemEntry[]; failIfBusy?: boolean; queue?: boolean }, ctx) => together({ from: i.from, to: i.to }, listed(ctx, i.items), NO_DIG_ON_THE_WAY, turnOption(i))),
 }
 
 export const collectItems: Tool = {
@@ -632,6 +652,7 @@ export const taskStatus: Tool = {
     const recent = [...(list.recent ?? [])].sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))
     return [
       `Running: ${list.active ? formatTask(list.active, { params: true }) : 'nothing'}`,
+      ...(list.active ? ['You hear by yourself when it ends (its outcome wakes you; with a queue, as each task ends).'] : []),
       queued.length > 0 ? `Queue (${queued.length}):` : 'Queue: empty',
       ...queued.slice(0, 20).map((t) => `- ${formatTask(t, { params: true })}`),
       ...(recent.length > 0 ? ['Recently ended (newest first):'] : []),

@@ -66,7 +66,10 @@ describe('the roster: what is always in the list', () => {
   // work 20,830 → 21,032 (ceiling 20,850 → 21,050), talk 10,108 → 11,042 (ceiling 10,150 → 11,050).
   // trace_network (following a cable, pipe or conduit along its joins) is a found tool of the work and helper lines:
   // its name in find_tools' description is +15 on each. helper 13,399 → 13,414 (ceiling 13,400 → 13,450).
-  for (const [line, ceiling] of [['work', 21_050], ['talk', 11_050], ['helper', 13_450]] as const) {
+  // Block queue and routine report-to-work: shared failIfBusy on loaded block/screen tools, turn/feed mentions on
+  // find_machines/inspect_block/open_screen, and report's "to" parameter (+507 work, +90 helper).
+  // work 21,539 (ceiling 21,050 → 21,600), helper 13,504 (ceiling 13,450 → 13,550).
+  for (const [line, ceiling] of [['work', 21_600], ['talk', 11_050], ['helper', 13_550]] as const) {
     it(`Against growing back: what the ${line} line is sent every turn is at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const specs = lineToolSpecs(LISTS[line], { canSee: false, line })
       const sizes = specs.tools.map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length })).sort((a, b) => b.chars - a.chars)

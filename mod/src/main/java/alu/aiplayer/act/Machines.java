@@ -192,20 +192,46 @@ public final class Machines {
     /**
      * The faces of a block that take what a pipe brings, as a mask of sides. A single-block processing machine takes
      * input on every face but its front; its output face is left out too, since what is joined there carries its
-     * products off. Anything else: every face.
+     * products off. Any face carrying a cover set to export only with input blocked is left out too, so a pipe
+     * behind such a cover is not mistaken for an input feed. Anything else: every face.
      */
     public static int inputFaces(TileEntity te) {
-        Object m = meta(te);
-        if (m == null || !basicClass.isInstance(m)) return 0x3F;
         int faces = 0x3F;
-        try {
-            Object output = Reflect.call(te, "getFrontFacing"), front = Reflect.field(m, "mMainFacing");
-            if (output instanceof Enum<?> e && e.ordinal() < 6) faces &= ~(1 << e.ordinal());
-            if (front instanceof Enum<?> e && e.ordinal() < 6) faces &= ~(1 << e.ordinal());
-        } catch (Throwable t) {
-            // Not known which face is which: every face counts.
+        Object m = meta(te);
+        if (m != null && basicClass.isInstance(m)) {
+            try {
+                Object output = Reflect.call(te, "getFrontFacing"), front = Reflect.field(m, "mMainFacing");
+                if (output instanceof Enum<?> e && e.ordinal() < 6) faces &= ~(1 << e.ordinal());
+                if (front instanceof Enum<?> e && e.ordinal() < 6) faces &= ~(1 << e.ordinal());
+            } catch (Throwable t) {
+                // Not known which face is which: every face counts.
+            }
+        }
+        if (takesCovers(te)) {
+            for (int side = 0; side < 6; side++) {
+                if ((faces & (1 << side)) == 0) continue;
+                try {
+                    Object dir = ForgeDirection.getOrientation(side);
+                    if (!(Boolean) hasCover.invoke(te, dir)) continue;
+                    Object cover = coverAt.invoke(te, dir);
+                    if (cover != null && blocksInput(cover)) faces &= ~(1 << side);
+                } catch (Throwable ignored) {}
+            }
         }
         return faces;
+    }
+
+    /** Whether a cover moves items or fluids and is set to export only without letting input through. */
+    private static boolean blocksInput(Object cover) {
+        boolean mover = false;
+        for (Class<?> c = cover.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            String n = c.getSimpleName();
+            if (n.equals("CoverIOBase") || n.equals("CoverArm") || n.contains("Regulator")) {
+                mover = true;
+                break;
+            }
+        }
+        return mover && lettingIn(cover) == null;
     }
 
     /**
@@ -676,6 +702,21 @@ public final class Machines {
     /** Anything {@code process} can run: a single-block processing machine or a multiblock's controller. */
     public static boolean isRunnable(TileEntity te) {
         return isProcessor(te) || isMultiblock(te);
+    }
+
+    /** Whether a single-block machine's output tank or a multiblock output hatch currently holds fluid. */
+    public static boolean holdsOutputFluid(TileEntity te) {
+        Object m = meta(te);
+        if (m == null) return false;
+        try {
+            if (basicClass.isInstance(m)) {
+                return Reflect.<Object>call(m, "getDrainableStack") instanceof FluidStack f && f.amount > 0;
+            }
+            if (multi() && outHatchClass.isInstance(m)) {
+                return Reflect.<Object>call(tankClass, m, "getFluid") instanceof FluidStack f && f.amount > 0;
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     /** "input bus", "output bus", "input hatch" or "output hatch" for those parts of a multiblock; else null. */

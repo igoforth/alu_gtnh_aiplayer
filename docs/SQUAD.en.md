@@ -66,7 +66,7 @@ Three tools, all the talk line's: `whisper`, and for the leader `summon` and `ro
 - **Authority.** A member's prompt says that what the leader whispers carries the owner's authority, and that the owner comes first. Members are equals among themselves.
 - **Keeping track.** Nothing but the bots themselves remembers what was asked of whom: the prompt tells both sides to use their own to-do list, which already reminds a bot of what is open when it stops.
 - **Waking.** A squad-mate's whisper wakes the talk line, at most 20 times an hour per sender. Beyond that it arrives as background, so that two models cannot keep each other going unattended. Whispers from bots outside the squad wake no one, as before.
-- **Public chat.** What a squad-mate says in public chat is heard like any other bot's: as background, without waking. That is how a bot says which machine, chest or stock it is using; nothing in the game or the program reserves it.
+- **Public chat.** What a squad-mate says in public chat is heard like any other bot's: as background, without waking. The mod queues blocks with a screen (containers, crafting tables, machines, and multiblocks keyed by their controller) in arrival order and holds a machine for a running batch until its products leave or the claim lapses, while raw stocks and materials across containers remain unreserved so bots still coordinate shared stock plans via chat or whispers.
 - **A body from before `bot.tell`** sends a whisper to a squad-mate as a player's whisper goes, 220 characters at most, and refuses a longer one with the reason.
 
 ## One panel for all of them

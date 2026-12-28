@@ -4,6 +4,7 @@ import { partition, sum } from 'rambda'
 import type {
   AttachedBlock,
   AutoOutput,
+  BlockTurns,
   BlueprintByHand,
   BlueprintCheck,
   BlueprintEntry,
@@ -14,6 +15,7 @@ import type {
   ContainerInfo,
   Cover,
   EntityInfo,
+  Feed,
   InventoryItem,
   Item,
   ItemSearchHit,
@@ -490,7 +492,7 @@ export function formatTask(task: TaskInfo, opts: { params?: boolean } = {}): str
     const e = task.error
     s += ` error=${e?.code ?? 'unknown'}`
     if (e?.message) s += `: ${e.message}`
-    if (e?.detail && Object.keys(e.detail).length > 0) {
+    if (e?.detail && Object.keys(e.detail).length > 0 && e.code !== 'block_busy') {
       s += lines.error ? lines.error.map((l) => `; ${l}`).join('') : ` detail=${compactJson(withLocalNames(e.detail), 300)}`
     }
   }
@@ -781,7 +783,7 @@ export function mergeStockPlaces(lists: readonly (readonly StockPlace[] | undefi
 /** Kinds of storage whose name isn't simply the word the body uses. */
 const STORE_KINDS: Record<string, string> = { deep_storage: 'bulk storage', drawer_controller: 'drawer controller', me_terminal: 'ME terminal' }
 
-export function formatContainer(c: ContainerInfo, itemLimit: number, opts: { dataSlots?: boolean } = {}): string {
+export function formatContainer(c: ContainerInfo, itemLimit: number, opts: { dataSlots?: boolean; self?: string } = {}): string {
   // Drawers (Storage Drawers) are marked: their "slots" are drawer compartments, the counts are real stock, and one
   // compartment can hold over ten thousand
   const drawers = c.kind === 'drawers' || c.kind === 'drawer_controller'
@@ -805,6 +807,7 @@ export function formatContainer(c: ContainerInfo, itemLimit: number, opts: { dat
     // Ender chests, linked ender tanks: several of them are the same chest
     c.shared && SHARED_NOTE,
     c.controller && `managed by the drawer controller at ${formatPos(c.controller)}`,
+    turnsText(c.turns, opts.self),
     terminal && c.online !== false && !c.sameNetworkAs && `what its ME network stores${typeof c.kinds === 'number' ? `, ${c.kinds} kind(s)` : ''}; real counts${(c.items ?? []).some((it) => it.own !== undefined && it.own < (it.count ?? 1)) ? '; part of it sits in the chests, drawers, barrels or other networks its storage buses read' : ''}`,
     // A network read through an interface: its terminal isn't in this answer; take from the terminal of the network
     // that reads it
@@ -2073,6 +2076,43 @@ export function attachedText(attached: readonly AttachedBlock[] | undefined): st
   return `AUTOMATED: ${attached.map((a) => `${nameOf(a, { block: true }) ?? a.kind ?? 'pipe'} at ${formatPos(a)}`).join(', ')} feeds or drains it`
 }
 
+/** For how long, in game ticks, as people read it; '' when not known. */
+const forTicks = (ticks: unknown): string => (typeof ticks === 'number' && ticks >= 0 ? `, ${ticksText(ticks)}` : '')
+
+/**
+ * Who uses a block with a screen and who waits for it (the body keeps the turns, for every bot and player), in one
+ * phrase; '' when nobody does. self: the reading bot's own name, written as "you".
+ */
+export function turnsText(t: BlockTurns | undefined, self?: string): string {
+  if (!t) return ''
+  const who = (name: string): string => (name === self ? 'you' : name)
+  const h = t.holder
+  const how = h?.how === 'batch' ? 'a batch left inside, until its products are out' : h?.how === 'screen' ? 'its screen is open' : 'a task is working there'
+  const holder = h?.bot !== undefined ? `IN USE by ${who(h.bot)} (${how}${forTicks(h.ticks)})` : h?.player !== undefined ? `IN USE by the player ${h.player} (its screen is open${forTicks(h.ticks)})` : ''
+  const players = t.players ?? []
+  const waiting = (t.waiting ?? []).map((w) => who(w.bot))
+  return joined(
+    '; ',
+    holder,
+    players.length > 0 && `${players.join(', ')} (${players.length === 1 ? 'a player' : 'players'}) also ${players.length === 1 ? 'has' : 'have'} its screen open`,
+    waiting.length > 0 && `waiting for it, next first: ${waiting.join(', ')}`,
+    t.lapsed && `it still holds products of ${who(t.lapsed.bot)}, whose claim lapsed${typeof t.lapsed.ticks === 'number' ? ` ${ticksText(t.lapsed.ticks)} ago` : ''} because they sat untouched`,
+  )
+}
+
+/** What feeds a block by itself, one phrase each: a machine that is fed is part of someone's line. */
+export function feedsText(feeds: readonly Feed[] | undefined): string {
+  if (!feeds || feeds.length === 0) return ''
+  const one = (f: Feed): string => {
+    const into = f.into ? ` of the ${f.into.kind ?? 'port'} at ${formatPos(f.into)}` : ''
+    const where = `on the ${f.face ?? '?'} face${into}`
+    return f.cover === true
+      ? `the cover ${f.name ?? f.id ?? '?'} ${where} (set to: ${f.setting ?? '?'})`
+      : `${f.name ?? f.kind ?? 'a pipe'}${typeof f.x === 'number' && typeof f.y === 'number' && typeof f.z === 'number' ? ` at ${formatPos({ x: f.x, y: f.y, z: f.z })}` : ''} ${where} (${joined(', ', f.kind, f.setting)})`
+  }
+  return `FED BY ITSELF: ${feeds.map(one).join('; ')}`
+}
+
 /** A bus or hatch of a multiblock machine. */
 function hatchLine(h: MachineHatch): string {
   const passes = (h.passesTo ?? []).map((p) => `${nameOf(p, { block: true }) ?? 'container'} at ${formatPos(p)}`)
@@ -2128,7 +2168,7 @@ function otherMachineLines(others: readonly OtherMachineLine[], radius: number, 
 
 export function formatMachines(
   res: { machines?: MachineInfo[]; total?: number },
-  asked: { radius: number; name?: string; wayName?: WayName; of?: string; hint?: string; others?: readonly OtherMachineLine[]; guide?: GuideLine },
+  asked: { radius: number; name?: string; wayName?: WayName; of?: string; hint?: string; others?: readonly OtherMachineLine[]; guide?: GuideLine; self?: string },
 ): string {
   const of = asked.of ?? 'you'
   const machines = res.machines ?? []
@@ -2154,6 +2194,7 @@ export function formatMachines(
     return parts(
       `- ${formatPos(m)}${quoted(m) || ' machine'}: ${machineStateText(m, asked.wayName)}${typeof m.dist === 'number' ? `, ${Math.round(m.dist)} blocks away` : ''}`,
       [m.inputBuses, m.inputHatches, m.outputBuses, m.outputHatches].flatMap((hatches) => (hatches ?? []).map(hatchLine)),
+      turnsText(m.turns, asked.self) && `    ${turnsText(m.turns, asked.self)}`,
       // Its own fluid tanks and the covers on its sides
       tanks && `    ${tanks}`,
       (m.covers ?? []).map((cover) => `    ${coverText(cover)}`),
@@ -2165,7 +2206,7 @@ export function formatMachines(
   return joined(
     '\n',
     `${machines.length} GregTech machine(s)${filter} within ${asked.radius} blocks of ${of}${more}, nearest first. ` +
-      `A machine can run a recipe of its kind when its tier covers it, it has power and is idle:`,
+      `A machine can run a recipe of its kind when its tier covers it, it has power and is idle; one in use is waited for in turn:`,
     lines,
     others,
     machines.some(holdsCoverItems) && COVER_NOTE,
@@ -2176,7 +2217,8 @@ export function formatMachines(
 export function processErrorLines(detail: Record<string, unknown>): string[] {
   const where = typeof detail.x === 'number' ? ` at ${formatPos(detail as { x: number; y: number; z: number })}` : ''
   // An idle snapshot can follow a completed, auto-output recipe. It is not a diagnosis of recipe failure.
-  return [`machine${quoted(detail)}${where}: ${machineStateText(detail)}${detail.switchedOff === true ? '. It is currently switched off' : ''}`]
+  // What it was busy with is in the message; the detail's own copy is for programs
+  return [`machine${quoted(detail)}${where}: ${machineStateText(without(detail, ['busy']))}${detail.switchedOff === true ? '. It is currently switched off' : ''}`]
 }
 
 /**
@@ -2217,8 +2259,19 @@ function makingText(making: unknown, params: Record<string, unknown> | undefined
   return `when it started it set out to make ${kindsText(list)}${other ? `: NOT what this batch was for (${kindsText(expect)}). Something else was in the machine (a pipe or cover feeding it), or it ran with the circuit it had` : ''}`
 }
 
+/** What a machine was busy with when it was loaded all the same (override): the body's own words for each. */
+function busyFoundText(busy: unknown): string {
+  const found = recordsIn(busy).map((b) => (typeof b.text === 'string' ? b.text : compactJson(b, 200)))
+  return found.length > 0 ? `Loaded with override although the machine was busy with something else: ${found.join('; ')}` : ''
+}
+
+/** Whose products were still in the machine when the turn came, their claim having lapsed. */
+function lapsedText(lapsed: unknown): string {
+  return isRecord(lapsed) && typeof lapsed.bot === 'string' ? `When your turn came the machine still held products of ${lapsed.bot}, whose claim had lapsed: they are not yours` : ''
+}
+
 export function processLeftLines(result: Record<string, unknown>, params: Record<string, unknown> | undefined): string[] {
-  const { put, cellsPoured, left: _left, note: _note, machine, circuit, freeSlots, making, notPut, inputSlots, ...rest } = result
+  const { put, cellsPoured, left: _left, note: _note, machine, circuit, freeSlots, making, notPut, inputSlots, busy, lapsed, ...rest } = result
   const batch = isRecord(params?.recipe) ? params.recipe : {}
   const rounds = typeof batch.rounds === 'number' && batch.rounds >= 1 ? batch.rounds : undefined
   const at = isRecord(params?.machine) && typeof params.machine.x === 'number' ? formatPos(params.machine as { x: number; y: number; z: number }) : undefined
@@ -2241,12 +2294,16 @@ export function processLeftLines(result: Record<string, unknown>, params: Record
       `Nothing reports when it finishes (find_machines shows whether it is still busy; set_reminder can wake you). Products and what is not used up (a mold) stay in the machine: withdraw_items with ${at ? `container ${at}` : 'the machine as the container'} takes the products (a multiblock: from its output bus), and with fromInputs: true what sits in its input slots`,
       makingText(making, params),
     ),
-    // The body changes it back once this batch is done (the machine isn't running a recipe any more and the input
-    // slots hold nothing this batch consumes); a message comes whether or not it could be changed back
+    // The turn: the body keeps the machine for this bot until the products are out
+    'The machine stays yours until its products are out: taken by you, or gone by themselves (auto-output, a pipe). Products left untouched long after it finishes lapse that, and the next in line gets the machine',
+    // Set back by this bot itself, when it is at the machine again to take things out and the batch is done; a
+    // message comes then, whether or not it could be set back
     changed &&
       `Programmed circuit: now ${changed.now}, it was ${changed.was}; it stays ${changed.now} ${changed.setBack
-        ? `for the rounds still to come, and the body sets it back to ${changed.was} once this batch is done (the machine runs no recipe and nothing this batch uses up is left in its input slots); you are told when it has, or why it could not`
+        ? `for the rounds still to come, and is set back to ${changed.was} when you are next at this machine to take things out (withdraw_items, process_items with collect) and the batch is done; you are told then. It stays ${changed.now} if you never collect here`
         : 'until someone sets it again'}`,
+    busyFoundText(busy),
+    lapsedText(lapsed),
   )
   return [joined('; ', told, typeof freeSlots === 'number' && `freeSlots ${freeSlots}`, restLines(rest, 200))]
 }
@@ -2340,7 +2397,7 @@ export function processResultLines(result: Record<string, unknown>, params?: Rec
       ...(result.timedOut === true ? ['wait limit reached; any ongoing recipe remains in the machine'] : []),
     ]
   }
-  const { put, outputs, outputsBasis: _outputsBasis, collected, timedOut, freeSlots, fluids, fluidChanges, madeFluids, making, rounds, made, elsewhere, autoOutput, attached, notPut, inputSlots, returnedInputs, inputsNotReturned, returnFailure, passedTo, takenNearby, pickedUp, dropsLeft, dropsFailure, fluidsTaken, fluidsLeft, ...rest } = result
+  const { put, outputs, outputsBasis: _outputsBasis, collected, timedOut, freeSlots, fluids, fluidChanges, madeFluids, making, rounds, made, elsewhere, autoOutput, attached, notPut, inputSlots, returnedInputs, inputsNotReturned, returnFailure, passedTo, takenNearby, pickedUp, dropsLeft, dropsFailure, fluidsTaken, fluidsLeft, busy, lapsed, ...rest } = result
   const got = kindList(collected)
   const finished = count(rounds)
   const products = kindList(made)
@@ -2375,7 +2432,9 @@ export function processResultLines(result: Record<string, unknown>, params?: Rec
       isListed(passedTo) && `containers connected to output bus (routing, not delivery): ${compactJson(passedTo)}`,
       processRouteFacts({ takenNearby, pickedUp, dropsLeft, dropsFailure, fluidsTaken, fluidsLeft }),
       processFluidFacts(fluids, fluidChanges, madeFluids, fluidsTaken),
-      timedOut === true && 'timedOut: the wait limit was reached; later production and delivery were not observed',
+      timedOut === true && 'timedOut: the wait limit was reached; later production and delivery were not observed; the machine stays yours until its products are out',
+      busyFoundText(busy),
+      lapsedText(lapsed),
       typeof freeSlots === 'number' && `freeSlots ${freeSlots}`,
       restLines(noteSaid ? without(rest, ['note']) : rest, 200),
     ),

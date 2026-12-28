@@ -6,6 +6,7 @@ import {
   coverText,
   dimName,
   equipmentLines,
+  feedsText,
   formatContainer,
   formatEntities,
   formatPlayerView,
@@ -21,6 +22,7 @@ import {
   signText,
   tanksText,
   taskFiltersWritten,
+  turnsText,
 } from './format.ts'
 import { guideNote, itemOfBlock } from './guide.ts'
 import { gameName } from '../packdata/names.ts'
@@ -58,7 +60,7 @@ export async function botBlock(ctx: ToolContext): Promise<BlockPos & { dim?: num
 }
 
 /** The one-line description shared by world.block and bot.probe. */
-function describeBlock(pos: BlockPos, b: BlockInfo): string {
+function describeBlock(pos: BlockPos, b: BlockInfo, self?: string): string {
   if (b.loaded === false || typeof b.id !== 'string') {
     return `${formatPos(pos)}: unknown: that chunk is not loaded (nobody is near it), so it can only be read from nearer.`
   }
@@ -74,6 +76,11 @@ function describeBlock(pos: BlockPos, b: BlockInfo): string {
   for (const cover of b.covers ?? []) s += `\n${coverText(cover, 40)}`
   if (holdsCoverItems(b)) s += `\n${COVER_NOTE}`
   for (const piece of b.wiring ?? []) s += `\n${wiringPieceText(piece)}`
+  // What feeds it by itself, and who uses it now and who waits (any block with a screen is used in turns)
+  const feeds = feedsText(b.feeds)
+  if (feeds) s += `\n${feeds}`
+  const turns = turnsText(b.turns, self)
+  if (turns) s += `\n${turns}`
   if (b.sign) s += `\nThe sign reads ${signText(b.sign)}.`
   if (b.orientation) s += `\nFront: ${b.orientation.front}; stored in ${b.orientation.source}. Placing: ${b.orientation.placement}.`
   return s
@@ -330,7 +337,7 @@ function describeDetail(ctx: ToolContext, block: BlockInfo, room: number): strin
 export const inspectBlock: Tool = {
   name: 'inspect_block',
   description:
-    'What block is at a position: id, meta, air/solid/liquid, hardness, whether it holds data or an inventory, what its tanks hold, the covers on its faces and what they hold. "detail": also what it reports to a scanner and its own saved data, whole (internal key names, raw values).',
+    'What block is at a position: id, meta, air/solid/liquid, hardness, whether it holds data or an inventory, what its tanks hold, the covers on its faces and what they hold, what feeds it by itself, who holds it and who waits. "detail": also what it reports to a scanner and its own saved data, whole (internal key names, raw values).',
   inputSchema: obj({
     x: must(int('x')),
     y: must(int('y', { min: 0, max: 255 })),
@@ -349,7 +356,7 @@ export const inspectBlock: Tool = {
     const page = item ? guideNote(ctx.packdata?.guide, item.id, item.meta) : undefined
     // The base methods record what this machine is dedicated to: include that entry
     const method = methodNoteForMachine(ctx.methods, at)
-    const head = `${describeBlock(at, block)}${page !== undefined ? `\nI${page.slice(1)}` : ''}${method !== undefined ? `\nI${method.slice(1)}` : ''}`
+    const head = `${describeBlock(at, block, ctx.botName)}${page !== undefined ? `\nI${page.slice(1)}` : ''}${method !== undefined ? `\nI${method.slice(1)}` : ''}`
     // data: the body's unchanged answer (tanks and covers are in it; when detail was asked for, also says and saved,
     // without losing a key)
     const data = { ...at, ...block }
@@ -399,7 +406,7 @@ export const probeBlock: Tool = {
   inputSchema: obj({ x: must(int('x')), y: must(int('y', { min: 0, max: 255 })), z: must(int('z')) }),
   async run(ctx, input: BlockPos): Promise<ToolResult | string> {
     const p = await ctx.bridge.botProbe(ctx.botName, input)
-    const lines = [describeBlock(input, p)]
+    const lines = [describeBlock(input, p, ctx.botName)]
     const data = { x: input.x, y: input.y, z: input.z, ...p }
     if (p.loaded === false || typeof p.id !== 'string') return { content: lines[0]!, data }
     if (p.air) return { content: `${lines[0]!}\nNothing to dig there.`, data }

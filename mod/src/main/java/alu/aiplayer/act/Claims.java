@@ -283,12 +283,13 @@ public final class Claims {
      */
     private static boolean[] state(Key k, TileEntity te) {
         if (Machines.isRunnable(te)) {
-            boolean holds = holds(te, Machines.inputSlots(te)) || holds(te, Machines.outputSlots(te));
+            boolean holds = holds(te, Machines.inputSlots(te)) || holds(te, Machines.outputSlots(te)) || Machines.holdsOutputFluid(te);
             if (Machines.isMultiblock(te)) {
                 for (TileEntity port : Machines.ports(te)) {
                     String kind = Machines.portKind(port);
                     if ("input bus".equals(kind)) holds |= holds(port, Machines.inputSlots(port));
                     else if ("output bus".equals(kind)) holds |= holds(port, Machines.outputSlots(port));
+                    else if ("output hatch".equals(kind)) holds |= Machines.holdsOutputFluid(port);
                 }
             }
             return new boolean[] { Machines.working(te), holds };

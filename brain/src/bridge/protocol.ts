@@ -94,6 +94,48 @@ export interface ItemFilter {
 
 export type TaskState = 'queued' | 'running' | 'done' | 'failed' | 'canceled'
 
+/**
+ * Who uses a block with a screen and who waits for it (protocol 4). A block is used in turns: by the bot that is at
+ * it (a screen it has open, a task working there), by the bot that left a batch in the machine until its products
+ * are out, and by a player who has its screen open. ticks: for how long, in game ticks.
+ */
+export interface BlockTurns {
+  /** how: "screen" or "task" for someone at the block, "batch" for a bot that left one in the machine. */
+  holder?: { bot?: string; player?: string; how?: string; ticks?: number; batch?: boolean }
+  /** Players who have the screen open besides the holder. */
+  players?: string[]
+  /** The bots waiting, the next first. */
+  waiting?: { bot: string; ticks?: number }[]
+  /** The bot whose claim lapsed with its products still in the machine. */
+  lapsed?: { bot: string; ticks?: number }
+}
+
+/** The turn a bot waits for: the block the line is kept at (a multiblock's controller), and its place in it, from 1. */
+export interface AwaitedTurn extends BlockTurns {
+  x: number
+  y: number
+  z: number
+  place?: number
+  /** The same in the body's words. */
+  text?: string
+}
+
+/** What feeds a block by itself: a piece joined to one of its faces, or (cover: true) a cover on one. */
+export interface Feed {
+  x?: number
+  y?: number
+  z?: number
+  cover?: boolean
+  id?: string
+  meta?: number
+  name?: string
+  kind?: string
+  face?: string
+  setting?: string
+  /** For a multiblock: the input bus or hatch it feeds. */
+  into?: { x: number; y: number; z: number; kind?: string }
+}
+
 export interface TaskInfo {
   id: string
   type: string
@@ -104,7 +146,8 @@ export interface TaskInfo {
    * task.update.
    */
   state: TaskState
-  progress?: { done?: number; total?: number; phase?: string; note?: string }
+  /** turn: the turn the task waits for at a block someone else holds; note then says the same in words. */
+  progress?: { done?: number; total?: number; phase?: string; note?: string; turn?: AwaitedTurn }
   createdAt?: number
   startedAt?: number
   finishedAt?: number
@@ -433,6 +476,10 @@ export interface WiringTrace extends BlockPos {
 }
 
 export interface BlockInfo {
+  /** Who uses the block and who waits for it; absent when nobody does. */
+  turns?: BlockTurns
+  /** What brings things into it by itself (a multiblock's controller: into its input buses and hatches). */
+  feeds?: Feed[]
   /** A native orientation stored separately from block meta. */
   orientation?: { front: string; source: string; placement: string }
   /** When the chunk isn't loaded there is only loaded:false (and the coordinates); all other fields are absent. */
@@ -594,6 +641,8 @@ export interface ContainerInfo {
   z: number
   id: string
   name?: string
+  /** Who uses the block and who waits for it; absent when nobody does. */
+  turns?: BlockTurns
   /**
    * The own slots of a GregTech single-block machine or a bus: how many input slots (inputs) and output slots
    * (outputs), and how many are used; a bus has only slots.
@@ -1006,6 +1055,10 @@ export interface ScreenState {
   drawn?: boolean
   /** From screen.open: the screen that was open before and was closed for this one. */
   closedScreen?: ClosedScreen
+  /** From screen.open with waitMs: it is not the bot's turn at the block yet; asking again keeps its place. */
+  waiting?: AwaitedTurn
+  /** From screen.open: products of this bot's lapsed claim are still in the block. */
+  lapsed?: { bot: string; ticks?: number }
 }
 
 /** What closing a screen did. */
@@ -1024,6 +1077,8 @@ export interface MachineInfo {
   y: number
   z: number
   name?: string
+  /** Who uses the machine and who waits for it; absent when nobody does. */
+  turns?: BlockTurns
   /**
    * A machine that runs on steam instead of electricity. The body doesn't provide this yet (the brain goes by the
    * name for now); when it does, it takes precedence.

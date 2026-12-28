@@ -334,6 +334,9 @@ msgstr "它开的任务 {{task}}：排着队，还没开始。"
 msgid "Its task {{task}}: running{{progress}}{{phase}}{{time}}."
 msgstr "它开的任务 {{task}}：在跑{{progress}}{{phase}}{{time}}。"
 
+msgid "Last log lines:"
+msgstr "最后几行日志："
+
 msgid "Manuals in this conversation: all of them."
 msgstr "这段对话里的手册：全部。"
 
@@ -357,6 +360,9 @@ msgstr "这一轮没有人跟你说话；你写的字只有主人看得到。"
 
 msgid "No tools can be called in this step (any you call will not run); the text you write goes to the talk line, the same as what you leave at the end of a turn."
 msgstr "这一步调不了工具（调了也不会执行）；写的字和一轮结束时留下的话一样，送给对话线。"
+
+msgid "Now waiting for: {{step}} ({{seconds}} s)."
+msgstr "现在在等：{{step}}（{{seconds}} 秒）。"
 
 msgid "Owner"
 msgstr "主人"
@@ -393,6 +399,9 @@ msgstr "例程 {{id}}（{{name}}）停了：{{ending}}"
 
 msgid "Routine {{id}} could not cancel its task {{task}} when it stopped: {{error}}"
 msgstr "例程 {{id}} 停下时没能取消它的任务 {{task}}：{{error}}"
+
+msgid "Routine {{routine}} → work line: {{text}}"
+msgstr "例程 {{routine}} → 干活线：{{text}}"
 
 msgid "Routine {{routine}}, which the work line started, asks (pass the answer to the work line with tell_work_line): {{text}}"
 msgstr "干活线启动的例程 {{routine}} 提问（把回答用 tell_work_line 带给干活线）：{{text}}"
@@ -809,6 +818,28 @@ msgid ""
 "{{routine}}"
 msgstr ""
 "被叫停时你的例程还在跑，已经一起停下（它做了的事不会撤销，正在做的那个任务取消了）：\n"
+"{{routine}}"
+
+msgid "Your routine {{id}} ({{name}}) is running ({{calls}} tool calls, {{tasks}} tasks, {{spent}} so far; its outcome and log wake you when it ends):"
+msgstr "你的例程 {{id}}（{{name}}）正在跑（已调 {{calls}} 次工具，开了 {{tasks}} 个任务，已跑 {{spent}}；结束时结果和日志会叫醒你）："
+
+msgid "Your routine {{id}} ({{name}}) is running ({{calls}} tool calls, {{tasks}} tasks, {{spent}} so far; until {{until}} at the latest, and its outcome and log wake you when it ends):"
+msgstr "你的例程 {{id}}（{{name}}）正在跑（已调 {{calls}} 次工具，开了 {{tasks}} 个任务，已跑 {{spent}}；最晚到 {{until}}，结束时结果和日志会叫醒你）："
+
+msgid ""
+"Your running routine sent you a message (it is still running; call stop_routine before starting a task yourself):\n"
+"{{text}}"
+msgstr ""
+"正在跑的例程给你发了条消息（它还在跑；你要自己开任务前先调 stop_routine）：\n"
+"{{text}}"
+
+msgid ""
+"Your running routine sent you a message (it is still running; call stop_routine before starting a task yourself):\n"
+"{{text}}\n"
+"{{routine}}"
+msgstr ""
+"正在跑的例程给你发了条消息（它还在跑；你要自己开任务前先调 stop_routine）：\n"
+"{{text}}\n"
 "{{routine}}"
 
 msgid "[Current state]"

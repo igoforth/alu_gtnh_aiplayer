@@ -500,7 +500,7 @@ describe('general screen actions: open, look at the slots, click, close', () => 
     s.game.handlers['screen.click'] = () => screen({ cursor: { ...COAL, count: 8 } })
     s.game.handlers['screen.close'] = () => ({})
     const opened = await s.run('open_screen', { at: { x: 14, y: 64, z: -4 } })
-    assert.deepEqual(s.game.callsOf('screen.open'), [{ bot: 'Alu', x: 14, y: 64, z: -4 }])
+    assert.deepEqual(s.game.callsOf('screen.open'), [{ bot: 'Alu', x: 14, y: 64, z: -4, waitMs: 4000 }])
     assert.deepEqual(opened.content.split('\n'), [
       'Screen "Alloy Furnace" is open (40 slots in all).',
       'Its slots (4):',
@@ -552,7 +552,7 @@ describe('general screen actions: open, look at the slots, click, close', () => 
     assert.equal((await s.run('open_screen')).content, 'No screen is open right now.')
     s.game.handlers['screen.open'] = () => ({ open: true, screen: 'ContextualItem', slotCount: 0, slots: [] })
     assert.match((await s.run('open_screen', { at: { x: 1, y: 64, z: 1 }, item: 'Backpack:backpack' })).content, /^Screen "ContextualItem" is open/)
-    assert.deepEqual(s.game.callsOf('screen.open').at(-1), { bot: 'Alu', x: 1, y: 64, z: 1, item: { id: 'Backpack:backpack', meta: 0 } })
+    assert.deepEqual(s.game.callsOf('screen.open').at(-1), { bot: 'Alu', x: 1, y: 64, z: 1, item: { id: 'Backpack:backpack', meta: 0 }, waitMs: 4000 })
     assert.equal(s.game.callsOf('screen.open').length, 5)
     // Routines can call these three (when the same clicks have to be repeated many times); run_program, which only
     // computes without acting, can't

@@ -1179,7 +1179,7 @@ it('end to end: the owner wants 4 refined iron shafts pressed without waiting at
   assert.match(left, /put 37 item\(s\) into the machine; it started, and the task ended there without waiting for it\. On this machine a round takes 1 min 4 s; the one running has about 1 min 3 s left, all 4 rounds about 4 min 15 s from now\. Nothing reports when it finishes \(find_machines shows whether it is still busy; set_reminder can wake you\)\./)
   // The circuit was cleared to 0 and was 0 before: nothing changed, so it isn't mentioned
   assert.doesNotMatch(left, /Programmed circuit/)
-  assert.match(left, /withdraw_items with container \(18,64,-8\) takes the products \(a multiblock: from its output bus\), and with fromInputs: true what sits in its input slots; freeSlots \d+/)
+  assert.match(left, /withdraw_items with container \(18,64,-8\) takes the products \(a multiblock: from its output bus\), and with fromInputs: true what sits in its input slots\. The machine stays yours until its products are out:.*; freeSlots \d+/)
   // The bending machine's circuit was set to 1 and not changed back
   assert.match(s.sights().find((x) => /Result: put 2 item/.test(x))!, /a round takes 2\.8 s; the one running has about 1\.8 s left, all 2 rounds about 4\.6 s from now\..*Programmed circuit: now 1, it was 0 \(none\); it stays 1 until someone sets it again/)
   assert.equal(bender.circuit, 1)
