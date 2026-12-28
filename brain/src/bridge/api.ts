@@ -67,9 +67,12 @@ type Dim = { dim?: number; bot?: string }
 
 export class BridgeApi {
   private readonly requester: Requester
+  /** Stable identity shared across `watching()` wrappers of the same underlying requester. */
+  readonly root: object
 
-  constructor(requester: Requester) {
+  constructor(requester: Requester, root: object = requester) {
     this.requester = requester
+    this.root = root
   }
 
   private call<T>(method: string, params: object = {}): Promise<T> {
@@ -78,7 +81,7 @@ export class BridgeApi {
 
   /** The same body, with every answer it gives also shown to `seen` (the method asked, and what came back). */
   watching(seen: (method: string, answer: unknown) => void, attempted?: (method: string) => void): BridgeApi {
-    const { requester } = this
+    const { requester, root } = this
     return new BridgeApi({
       request: async (method, params, opts) => {
         attempted?.(method)
@@ -86,7 +89,7 @@ export class BridgeApi {
         seen(method, answer)
         return answer
       },
-    })
+    }, root)
   }
 
   // Server and world (read-only)

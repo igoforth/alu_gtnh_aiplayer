@@ -7,7 +7,7 @@
 
 import type { KeyInfo, KeyPressResult } from '../bridge/protocol.ts'
 import { answered, refusal } from './refusals.ts'
-import { clientOnlyText, formatScreen } from './screen.ts'
+import { clientOnlyText, formatScreen, rememberSeenScreen } from './screen.ts'
 import { bool, must, num, obj, str } from './schema.ts'
 import { queue, startTask } from './tasks.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
@@ -62,6 +62,7 @@ export const pressKey: Tool = {
     const sneak = i.sneak === true
     return answered(async () => {
       const r = await ctx.bridge.botKey(ctx.botName, i.key!.trim(), sneak)
+      if (r.screen) rememberSeenScreen(ctx, r.screen)
       return { content: formatKeyPress(r, sneak), data: r, keepWhole: true }
     }, keyRefusal)
   },

@@ -1198,4 +1198,37 @@ describe('multi-call step chaining and abort-on-failure', () => {
     assert.equal(h.llm.requests.length, 3)
     assert.match(h.llm.lastUserText(2), /Task t1 \(goto\) finished/)
   })
+
+  it('preserves ContextGauge across zero-token steps and uses contextInputTokens when catch-up usage is reconciled', async () => {
+    const h = makeAgent()
+    h.llm.enqueue(
+      {
+        message: { role: 'assistant', content: [{ type: 'tool_call', id: 'g1', name: 'get_status', input: {} }] },
+        stopReason: 'tool_use',
+        usage: { inputTokens: 15_000, outputTokens: 25 },
+        model: 'mock',
+      },
+      {
+        // A continuation or unattributed step reporting 0 tokens must not wipe the 15k calibration
+        message: { role: 'assistant', content: [{ type: 'text', text: 'Checked.' }] },
+        stopReason: 'end',
+        usage: { inputTokens: 0, outputTokens: 0 },
+        model: 'mock',
+      },
+    )
+    await h.settle(told('Check status'))
+    const calibrated = h.agent.contextTokens('work')
+    assert.ok(calibrated >= 12_000 && calibrated <= 20_000, `expected ~15k calibrated context, got ${calibrated}`)
+
+    // Reconciled multi-step catch-up tokens (e.g. 90k total across 6 steps, 16k on the final step alone)
+    h.llm.enqueue({
+      message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }] },
+      stopReason: 'end',
+      usage: { inputTokens: 90_000, outputTokens: 80, contextInputTokens: 16_000 },
+      model: 'mock',
+    })
+    await h.settle(told('One more check'))
+    const afterCatchUp = h.agent.contextTokens('work')
+    assert.ok(afterCatchUp >= 13_000 && afterCatchUp <= 22_000, `expected ~16k single-step calibration, got ${afterCatchUp}`)
+  })
 })

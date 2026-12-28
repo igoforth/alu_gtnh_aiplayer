@@ -24,6 +24,48 @@ import type { Tool, ToolContext, ToolResult } from './types.ts'
 const SLOTS_SHOWN = 80
 /** At most this many controls are listed in the text (data has all of them; the body itself gives at most 200). */
 const CONTROLS_SHOWN = 80
+/** Above this character length, an unchanged `choice` option list is summarized on follow-up clicks. */
+const CHOICE_OPTIONS_TRIM_CHARS = 200
+/** Above this many total buttons on a screen, contiguous unchanged buttons on a panel are summarized on follow-up clicks. */
+const BUTTONS_TRIM_COUNT = 8
+
+const seenScreens = new WeakMap<object, Map<string, ScreenState>>()
+const screenCallerKey = (ctx: Pick<ToolContext, 'botName' | 'line' | 'helper' | 'routine'>): string =>
+  `${ctx.botName}\0${ctx.routine ?? ctx.helper ?? ctx.line ?? ''}`
+
+function getSeenScreen(ctx: ToolContext): ScreenState | undefined {
+  return seenScreens.get(ctx.bridge.root)?.get(screenCallerKey(ctx))
+}
+
+/** Records a newly opened/inspected screen for this caller, or clears all callers for this bot when closed. */
+export function rememberSeenScreen(ctx: ToolContext, state: ScreenState | undefined): void {
+  if (!state || state.open !== true) {
+    clearSeenScreensForBot(ctx)
+    return
+  }
+  const root = ctx.bridge.root
+  let map = seenScreens.get(root)
+  if (!map) {
+    map = new Map()
+    seenScreens.set(root, map)
+  }
+  map.set(screenCallerKey(ctx), state)
+}
+
+/** Clears every caller's remembered open screen for this bot. */
+export function clearSeenScreensForBot(ctx: Pick<ToolContext, 'bridge' | 'botName'>): void {
+  const map = seenScreens.get(ctx.bridge.root)
+  if (!map) return
+  const prefix = `${ctx.botName}\0`
+  for (const k of [...map.keys()]) if (k.startsWith(prefix)) map.delete(k)
+}
+
+function sameStrings(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  if (a === b) return true
+  if (!a || !b || a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
 
 // Case matters: only what JS writes for a number (NaN, Infinity, 1e-7) counts, and "infinity" written by a GUI is
 // text
@@ -48,7 +90,7 @@ function numberText(raw: string): string {
  * How a control looks now: kind, current value, and a mark when it is only for display. Its name is the one the GUI
  * gave it, unchanged.
  */
-function controlLine(c: ScreenControl): string {
+function controlLine(c: ScreenControl, prev?: ScreenControl): string {
   const shown = (v: unknown): string => (typeof v === 'string' ? JSON.stringify(v) : compactJson(v, 120))
   const fixed = c.readOnly === true ? ', display only' : ''
   switch (c.kind) {
@@ -65,8 +107,19 @@ function controlLine(c: ScreenControl): string {
     }
     case 'item':
       return `- ${c.key} [slot the screen keeps for itself]: ${c.item ? `shows ${formatItem({ id: c.item.id, meta: c.item.meta ?? 0, count: c.item.count, ...(c.item.name ? { name: c.item.name } : {}) })}` : 'empty'}; use_control clicks it with what your cursor holds (click_slot on one of your own slots picks an item up first)`
-    case 'choice':
-      return `- ${c.key} [choice${fixed}]: ${shown(c.value)}${c.options && c.options.length > 0 ? ` of ${c.options.join(', ')}` : ''}${typeof c.more === 'number' && c.more > 0 ? `, … and ${c.more} more not listed` : ''}${c.label ? ` (${c.label})` : ''}`
+    case 'choice': {
+      const options = c.options && c.options.length > 0 ? c.options.join(', ') : ''
+      const unchangedOptions =
+        options.length > CHOICE_OPTIONS_TRIM_CHARS &&
+        prev?.kind === 'choice' &&
+        sameStrings(c.options, prev.options) &&
+        (c.more ?? 0) === (prev.more ?? 0)
+      if (unchangedOptions) {
+        const total = (c.options?.length ?? 0) + (typeof c.more === 'number' && c.more > 0 ? c.more : 0)
+        return `- ${c.key} [choice${fixed}]: ${shown(c.value)} (${total} options unchanged; open_screen lists them)${c.label ? ` (${c.label})` : ''}`
+      }
+      return `- ${c.key} [choice${fixed}]: ${shown(c.value)}${options ? ` of ${options}` : ''}${typeof c.more === 'number' && c.more > 0 ? `, … and ${c.more} more not listed` : ''}${c.label ? ` (${c.label})` : ''}`
+    }
     case 'text':
       // Display-only text is often a number the GUI turned into text (how far GregTech's current round is:
       // 0.11333333333333333, and when idle 0/0 is NaN)
@@ -87,8 +140,7 @@ function controlLine(c: ScreenControl): string {
   }
 }
 
-/** What the GUI has besides slots, listed by the panel it is on. */
-function controlLines(all: readonly ScreenControl[]): string[] {
+function visibleControls(all: readonly ScreenControl[]): ScreenControl[] {
   // The read-only ghostCircuitIndex next to GregTech's circuit slot is always the circuit number minus one: the
   // circuit control already has the number, and listing this too would make the model believe there are two settings.
   // It is only left out when a circuit control with a readable number on the same panel is really listed in the text;
@@ -102,16 +154,41 @@ function controlLines(all: readonly ScreenControl[]): string[] {
     if (kept.length === 0) break
     for (const c of kept) hidden.delete(c)
   }
-  const controls = all.filter((c) => !hidden.has(c))
+  return all.filter((c) => !hidden.has(c))
+}
+
+/** What the GUI has besides slots, listed by the panel it is on. */
+function controlLines(all: readonly ScreenControl[], prevAll?: readonly ScreenControl[]): string[] {
+  const controls = visibleControls(all)
+  const prevById = new Map<string, ScreenControl>()
+  if (prevAll) {
+    for (const p of visibleControls(prevAll)) prevById.set(`${p.panel ?? ''}\0${p.key}`, p)
+  }
+  const trimButtons = prevAll !== undefined && controls.filter((c) => c.kind === 'button').length > BUTTONS_TRIM_COUNT
   const lines: string[] = [`Its controls besides slots (${controls.length}; use_control works them by name):`]
   let panel: string | undefined
+  let unchangedButtons: ScreenControl[] = []
+  const flushButtons = (): void => {
+    if (unchangedButtons.length === 0) return
+    if (unchangedButtons.length === 1) lines.push(controlLine(unchangedButtons[0]!))
+    else lines.push(`- (${unchangedButtons.length} buttons unchanged; open_screen lists them)`)
+    unchangedButtons = []
+  }
   for (const c of controls.slice(0, CONTROLS_SHOWN)) {
     if (c.panel !== panel) {
+      flushButtons()
       panel = c.panel
       if (panel !== undefined) lines.push(`on panel "${panel}":`)
     }
-    lines.push(controlLine(c))
+    const prev = prevById.get(`${c.panel ?? ''}\0${c.key}`)
+    if (trimButtons && c.kind === 'button' && prev?.kind === 'button' && (c.label ?? '') === (prev.label ?? '')) {
+      unchangedButtons.push(c)
+      continue
+    }
+    flushButtons()
+    lines.push(controlLine(c, prev))
   }
+  flushButtons()
   if (controls.length > CONTROLS_SHOWN) lines.push(`- … and ${controls.length - CONTROLS_SHOWN} more controls not shown`)
   return lines
 }
@@ -220,20 +297,24 @@ const DRAWN_NOTES: Record<string, string> = {
   BookEditor: 'A book and quill: use_control with value sets a page (at most 256 characters, "\\n" breaks a line; the empty page after the last adds one) or the title; close_screen writes the pages and leaves the book open to more writing; pressing "sign" finishes it.',
 }
 
-export function formatScreen(state: ScreenState): string {
+export function formatScreen(state: ScreenState, previous?: ScreenState): string {
   if (state.open !== true) return 'No screen is open right now.'
+  const prev = previous?.open === true && previous.screen === state.screen && previous.drawn === state.drawn ? previous : undefined
   if (state.drawn === true) {
     const controls = state.controls ?? []
     return joined(
       '\n',
       `Screen "${state.screen ?? 'unknown'}" is open. It has no slots: a player's game draws it by itself.`,
       DRAWN_NOTES[state.screen ?? ''],
-      controls.length > 0 && controlLines(controls),
+      controls.length > 0 && controlLines(controls, prev?.controls),
     )
   }
   const slots = [...(state.slots ?? [])].sort((a, b) => a.slot - b.slot)
   const theirs = slots.filter((s) => s.own !== true)
   const mine = slots.filter((s) => s.own === true)
+  const prevSlots = prev ? [...(prev.slots ?? [])].sort((a, b) => a.slot - b.slot) : undefined
+  const prevTheirs = prevSlots?.filter((s) => s.own !== true)
+  const prevMine = prevSlots?.filter((s) => s.own === true)
   // The slot's kind in the code (its class name) is written unchanged in front: it often says what the slot is for
   // (SlotPattern, SlotOnlyTake)
   const tag = (s: ScreenSlot): string =>
@@ -248,6 +329,11 @@ export function formatScreen(state: ScreenState): string {
             ? ` (takes only some things; of what you carry: ${s.takes.length > 0 ? s.takes.map(kindName).join(', ') : 'none'}${(s.accepts ?? []).length > 0 ? `; it takes e.g. ${s.accepts!.map(kindName).join(', ')}` : ''})`
             : '')
   const controls = state.controls ?? []
+  const layout = layoutLine(theirs.slice(0, SLOTS_SHOWN))
+  const prevLayout = prevTheirs ? layoutLine(prevTheirs.slice(0, SLOTS_SHOWN)) : undefined
+  const mineLines = mine.map((s) => `- slot ${s.slot}: ${s.item ? stack(s.item) : 'empty'}`)
+  const prevMineLines = prevMine?.map((s) => `- slot ${s.slot}: ${s.item ? stack(s.item) : 'empty'}`)
+  const mineUnchanged = mine.length > 0 && prevMineLines !== undefined && sameStrings(mineLines, prevMineLines)
   return joined(
     '\n',
     `Screen "${state.screen ?? 'unknown'}" is open${typeof state.slotCount === 'number' ? ` (${state.slotCount} slots in all)` : ''}.`,
@@ -257,12 +343,15 @@ export function formatScreen(state: ScreenState): string {
           roleSummary(theirs, controls.some((c) => c.kind === 'circuit')),
           slotLines(theirs.slice(0, SLOTS_SHOWN), tag),
           theirs.length > SLOTS_SHOWN && `- … and ${theirs.length - SLOTS_SHOWN} more slots not shown`,
-          layoutLine(theirs.slice(0, SLOTS_SHOWN)),
+          layout !== prevLayout ? layout : undefined,
         )
       : `It has no slots of its own${controls.length > 0 ? '' : ', and lists no other controls (a screen whose buttons are not listed cannot be pressed from here)'}.`,
-    controls.length > 0 && controlLines(controls),
-    mine.length > 0 ? 'Your own inventory (only the slots holding something):' : 'Your own inventory is empty.',
-    mine.map((s) => `- slot ${s.slot}: ${s.item ? stack(s.item) : 'empty'}`),
+    controls.length > 0 && controlLines(controls, prev?.controls),
+    mine.length === 0
+      ? 'Your own inventory is empty.'
+      : mineUnchanged
+        ? `Your own inventory: unchanged (${mine.length} occupied ${mine.length === 1 ? 'slot' : 'slots'}; open_screen lists them).`
+        : ['Your own inventory (only the slots holding something):', ...mineLines],
     state.cursor ? `On your cursor (picked up, not put down yet): ${stack(state.cursor)}. Clicking a slot puts it down; closing the screen sends it back to your inventory.` : 'Nothing on your cursor.',
   )
 }
@@ -363,11 +452,26 @@ function notOpened(state: ScreenState): ToolResult {
   return { content: `No screen opened: after asking for it, it was looked for ${SCREEN_SETTLE_TRIES} more times over ${(SCREEN_SETTLE_TRIES * SCREEN_SETTLE_MS) / 1000} s and none appeared. That block (or item) opens no screen this way.`, data: state }
 }
 
-const shown = (state: ScreenState): ToolResult => ({
-  content: state.lapsed ? `${formatScreen(state)}\nWhat is in it includes products of ${state.lapsed.bot}, whose claim lapsed because they sat untouched: they are not yours.` : formatScreen(state),
+const shown = (state: ScreenState, previous?: ScreenState): ToolResult => ({
+  content: state.lapsed ? `${formatScreen(state, previous)}\nWhat is in it includes products of ${state.lapsed.bot}, whose claim lapsed because they sat untouched: they are not yours.` : formatScreen(state, previous),
   data: state,
   keepWhole: true,
 })
+
+function shownFresh(ctx: ToolContext, state: ScreenState): ToolResult {
+  rememberSeenScreen(ctx, state)
+  return shown(state)
+}
+
+function shownAfterAction(ctx: ToolContext, state: ScreenState, oneShot: boolean): ToolResult {
+  if (oneShot) {
+    clearSeenScreensForBot(ctx)
+    return shown(state)
+  }
+  const prev = getSeenScreen(ctx)
+  rememberSeenScreen(ctx, state)
+  return shown(state, prev)
+}
 
 /** The click that opens a block's screen, as open_screen takes it and as the tools that open one for themselves do. */
 type BlockOpening = { at?: BlockPos; side?: string; sneak?: boolean; failIfBusy?: boolean }
@@ -396,9 +500,11 @@ async function onScreen(ctx: ToolContext, i: BlockOpening, action: () => Promise
   return answered(async () => {
     const state = await opened(ctx, blockTarget(i), i)
     if (state.open !== true) return notOpened(state)
+    clearSeenScreensForBot(ctx)
     // What the action refuses is still its answer; the screen opened for it is closed either way
     const done = await answered(action, refused)
     const left = (done.data as ScreenState | undefined)?.open === false ? undefined : await ctx.bridge.screenClose(ctx.botName)
+    clearSeenScreensForBot(ctx)
     const closing = left === undefined ? '' : joined('; ', 'The screen was closed again', cursorFateText(left.cursor)) + '.'
     return { ...done, content: joined('\n', done.isError === true ? `${done.content}\nThe screen that opened:\n${formatScreen(state)}` : done.content, closing) }
   }, screenRefusal)
@@ -425,13 +531,13 @@ export const openScreen: Tool = {
     const how = { ...(i.side !== undefined ? { side: i.side } : {}), ...(i.hit !== undefined ? { hit: i.hit } : {}), ...(i.sneak === true ? { sneak: true } : {}) }
     if (i.at === undefined && (i.side !== undefined || i.hit !== undefined)) return fail('"side" and "hit" say how to click a block: give the block as "at".')
     if (i.entity !== undefined && i.at !== undefined) return fail('"entity" and "at" are mutually exclusive: a screen opens on one thing.')
-    if (i.at === undefined && i.entity === undefined && i.item === undefined) return answered(async () => shown(await ctx.bridge.screenLook(ctx.botName)), screenRefusal)
+    if (i.at === undefined && i.entity === undefined && i.item === undefined) return answered(async () => shownFresh(ctx, await ctx.bridge.screenLook(ctx.botName)), screenRefusal)
     const item = i.item === undefined ? undefined : itemFilter(ctx.packdata?.items, i.item, 'item')
     if (item && 'error' in item) return fail(item.error)
     const target = { ...i.at, ...(i.entity ? { entity: i.entity } : {}), ...(item ? { item } : {}), ...how }
     return answered(async () => {
       const state = await opened(ctx, target, i)
-      return state.open === true ? shown(state) : notOpened(state)
+      return state.open === true ? shownFresh(ctx, state) : notOpened(state)
     }, screenRefusal)
   },
 }
@@ -463,7 +569,7 @@ export const clickSlot: Tool = {
     ...OPEN_FOR_THIS,
   }),
   run: (ctx: ToolContext, i: { slot: number; right?: boolean; shift?: boolean } & BlockOpening) =>
-    onScreen(ctx, i, async () => shown(await ctx.bridge.screenClick(ctx.botName, { slot: i.slot, ...(i.right === true ? { button: 1 } : {}), ...(i.shift === true ? { shift: true } : {}) }))),
+    onScreen(ctx, i, async () => shownAfterAction(ctx, await ctx.bridge.screenClick(ctx.botName, { slot: i.slot, ...(i.right === true ? { button: 1 } : {}), ...(i.shift === true ? { shift: true } : {}) }), i.at !== undefined)),
 }
 
 export const useControl: Tool = {
@@ -488,9 +594,9 @@ export const useControl: Tool = {
         const text = i.value
         const value = text === 'true' ? true : text === 'false' ? false : /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : text
         // typed is the value as written, sent when turning it into a number lost that (a sign's line "007" is not 7)
-        return shown(await ctx.bridge.screenSet(ctx.botName, { ...which, value, ...(String(value) === text ? {} : { typed: text }) }))
+        return shownAfterAction(ctx, await ctx.bridge.screenSet(ctx.botName, { ...which, value, ...(String(value) === text ? {} : { typed: text }) }), i.at !== undefined)
       }
-      const pressed = shown(await ctx.bridge.screenPress(ctx.botName, { ...which, ...(i.right === true ? { button: 1 } : {}), ...(i.shift === true ? { shift: true } : {}) }))
+      const pressed = shownAfterAction(ctx, await ctx.bridge.screenPress(ctx.botName, { ...which, ...(i.right === true ? { button: 1 } : {}), ...(i.shift === true ? { shift: true } : {}) }), i.at !== undefined)
       return (pressed.data as ScreenState).open !== true ? closedBy(ctx, pressed) : pressed
     }, controlRefusal)
   },
@@ -518,7 +624,9 @@ export const closeScreen: Tool = {
   inputSchema: obj({}),
   async run(ctx: ToolContext) {
     return answered(async () => {
-      return closedText(await ctx.bridge.screenClose(ctx.botName))
+      const closed = await ctx.bridge.screenClose(ctx.botName)
+      clearSeenScreensForBot(ctx)
+      return closedText(closed)
     }, screenRefusal)
   },
 }

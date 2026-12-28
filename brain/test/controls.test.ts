@@ -623,4 +623,71 @@ describe('a screen opened for one action, and a screen left open', () => {
     h.game.handlers['screen.close'] = () => ({ open: false, cursor: { ...COAL, dropped: 8 } })
     assert.equal(await ok(modelCalls(h, 'close_screen')), 'The screen is closed. 8× minecraft:coal "Coal" on your cursor did not fit in your inventory and was dropped at your feet.')
   })
+
+  it('Follow-up actions on an open screen summarize unchanged player inventory, static slot coordinates, long choice lists, and large button sets, and re-expand whenever they change or open_screen is called again', async ({ h }) => {
+    let page = 1
+    let trade = 'none'
+    let bought = 0
+    const pageOptions = (p: number) =>
+      Array.from({ length: 8 }, (_, i) => `${i + 1}: 64× Page${p} Ingot Variant #${i + 1} for ${i + 2} technician coin(s) [can buy]`)
+    const buttons = Array.from({ length: 10 }, (_, i) => ({ panel: 'vending', key: `quick:${i}`, kind: 'button', label: `Quick Preset ${i}` }))
+    const vendingState = () => ({
+      open: true,
+      screen: 'MTEVendingMachineGui',
+      slotCount: 38,
+      slots: [
+        { slot: 0, x: 8, y: 18 },
+        { slot: 1, x: 26, y: 18, takesNothing: true },
+        { slot: 2, own: true, item: { id: 'minecraft:cobblestone', meta: 0, count: 64, name: 'Cobblestone' } },
+        ...(bought > 0 ? [{ slot: 3, own: true, item: { id: GT, meta: 17305, count: bought, name: 'Steel Plate' } }] : []),
+      ],
+      controls: [
+        { panel: 'vending', key: 'tradePage:0', kind: 'number', value: page },
+        { panel: 'vending', key: 'trade:0', kind: 'choice', value: trade, options: pageOptions(page), more: 5 },
+        { panel: 'vending', key: 'buy', kind: 'button', label: 'buy once' },
+        ...buttons,
+      ],
+    })
+    h.game.handlers['screen.open'] = vendingState
+    h.game.handlers['screen.look'] = vendingState
+    h.game.handlers['screen.set'] = (p) => {
+      if (p.key === 'trade') trade = pageOptions(page)[Number(p.value) - 1] ?? String(p.value)
+      if (p.key === 'tradePage') page = Number(p.value)
+      return vendingState()
+    }
+    h.game.handlers['screen.press'] = (p) => {
+      if (p.key === 'buy') bought += 4
+      return vendingState()
+    }
+
+    const first = (await ok(modelCalls(h, 'open_screen', { at: EXTRACTOR }))).split('\n')
+    assert.ok(first.some((l) => l.startsWith('Where the screen draws them')))
+    assert.ok(first.some((l) => l.includes('Page1 Ingot Variant #8')))
+    assert.ok(first.some((l) => l.includes('- quick:9 [button]: "Quick Preset 9"')))
+    assert.ok(first.includes('Your own inventory (only the slots holding something):'))
+
+    // Selecting a trade on the same page: options, 10 preset buttons, slot layout, and inventory are all unchanged
+    const picked = await ok(modelCalls(h, 'use_control', { key: 'trade', value: '2' }))
+    assert.equal(picked.includes('Where the screen draws them'), false)
+    assert.match(picked, /- trade:0 \[choice\]: "2: 64× Page1 Ingot Variant #2[^"]*" \(13 options unchanged; open_screen lists them\)/)
+    assert.ok(picked.includes('- (11 buttons unchanged; open_screen lists them)'), picked)
+    assert.ok(picked.includes('Your own inventory: unchanged (1 occupied slot; open_screen lists them).'), picked)
+
+    // Buying changes the player's inventory -> inventory expands in full while options/buttons stay summarized
+    const afterBuy = await ok(modelCalls(h, 'use_control', { key: 'buy' }))
+    assert.ok(afterBuy.includes('Your own inventory (only the slots holding something):'), afterBuy)
+    assert.ok(afterBuy.includes('- slot 3: 4× Steel Plate [gregtech:gt.metaitem.01/17305]'), afterBuy)
+    assert.ok(afterBuy.includes('(13 options unchanged; open_screen lists them)'), afterBuy)
+
+    // Switching page changes options -> new page's options print in full while unchanged 2-slot inventory summarizes
+    const page2 = await ok(modelCalls(h, 'use_control', { key: 'tradePage', value: '2' }))
+    assert.ok(page2.includes('Page2 Ingot Variant #8'), page2)
+    assert.ok(page2.includes('Your own inventory: unchanged (2 occupied slots; open_screen lists them).'), page2)
+
+    // open_screen without arguments always restores the full unfiltered view
+    const full = await ok(modelCalls(h, 'open_screen', {}))
+    assert.ok(full.includes('Where the screen draws them'))
+    assert.ok(full.includes('- quick:9 [button]: "Quick Preset 9"'))
+    assert.ok(full.includes('Your own inventory (only the slots holding something):'))
+  })
 })

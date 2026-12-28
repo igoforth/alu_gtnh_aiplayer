@@ -129,6 +129,11 @@ export interface Usage {
   outputTokens: number
   cacheReadTokens?: number
   cacheWriteTokens?: number
+  /**
+   * Input tokens of this single model request alone when `inputTokens` includes catch-up tokens from earlier steps in
+   * the same session (0 when none of `inputTokens` came from a single measured step).
+   */
+  contextInputTokens?: number
 }
 
 export type StopReason = 'end' | 'tool_use' | 'max_tokens' | 'other'

@@ -2064,9 +2064,14 @@ export class Agent {
     // to calibrate the measure of context size.
     // Requests with images don't count (images are charged per image, unrelated to characters); compaction calls don't
     // send this line's context, so they don't count either.
-    if (purpose === 'turn' && !req.messages.some((m) => m.role === 'user' && m.content.some((p) => p.type === 'image' || (p.type === 'tool_result' && (p.images?.length ?? 0) > 0)))) {
+    const gaugeInput = result.usage.contextInputTokens ?? result.usage.inputTokens
+    if (
+      purpose === 'turn' &&
+      gaugeInput > 0 &&
+      !req.messages.some((m) => m.role === 'user' && m.content.some((p) => p.type === 'image' || (p.type === 'tool_result' && (p.images?.length ?? 0) > 0)))
+    ) {
       const overheadEstimate = estimateTokens(req.system) + estimateTokens(req.tools)
-      this.gauge = { inputTokens: result.usage.inputTokens, requestEstimate: overheadEstimate + estimateTokens(req.messages), overheadEstimate }
+      this.gauge = { inputTokens: gaugeInput, requestEstimate: overheadEstimate + estimateTokens(req.messages), overheadEstimate }
     }
     if (this.outage) {
       this.log.add({ kind: 'info', text: _('The model interface is back; carrying on.') })

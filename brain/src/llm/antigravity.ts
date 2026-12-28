@@ -303,8 +303,11 @@ interface Session {
   stderr: string[]
   /** The model's words since the last reply. */
   text: string
-  /** What the model's steps since the last reply used. */
-  usage: Usage
+  /** Cumulative tokens seen across the session's stream events, and how much of that was already reported. */
+  seen: Usage
+  reported: Usage
+  /** Input tokens reported by the current reply's `agent_response` step alone, for context-size calibration. */
+  stepInputTokens?: number
   /** Calls of the brain's tools the session's output has shown, and how many of them were handed to the brain. */
   shown: number
   taken: number
@@ -333,22 +336,63 @@ process.once('exit', () => {
 
 const noUsage = (): Usage => ({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 })
 
+function readUsage(raw: unknown): Usage | undefined {
+  if (raw === null || typeof raw !== 'object') return undefined
+  const u = raw as Record<string, unknown>
+  if (typeof u.input_tokens !== 'number' && typeof u.output_tokens !== 'number' && typeof u.cache_read_tokens !== 'number') return undefined
+  const read = asNumber(u.cache_read_tokens)
+  // Antigravity counts what was read from the cache apart from input_tokens in both step_update and result.
+  return {
+    inputTokens: asNumber(u.input_tokens) + read,
+    outputTokens: asNumber(u.output_tokens),
+    cacheReadTokens: read,
+  }
+}
+
+function takeUsage(session: Session, endedTurn: boolean): Usage {
+  const inputTokens = Math.max(0, session.seen.inputTokens - session.reported.inputTokens)
+  const outputTokens = Math.max(0, session.seen.outputTokens - session.reported.outputTokens)
+  const cacheReadTokens = Math.max(0, (session.seen.cacheReadTokens ?? 0) - (session.reported.cacheReadTokens ?? 0))
+  session.reported = { ...session.seen }
+  const stepInput = session.stepInputTokens
+  delete session.stepInputTokens
+  // Reconciled result.usage at turn end can include silent tool steps from earlier in the turn: keep single-request
+  // context calibration tied to this step's own agent_response usage when the two differ.
+  const contextInputTokens =
+    stepInput !== undefined && stepInput !== inputTokens ? stepInput : endedTurn && stepInput === undefined && inputTokens > 0 ? 0 : undefined
+  return {
+    inputTokens,
+    outputTokens,
+    cacheReadTokens,
+    ...(contextInputTokens !== undefined ? { contextInputTokens } : {}),
+  }
+}
+
 /** One line of a session's output. */
 function take(session: Session, event: Record<string, unknown>): void {
   if (event.event === 'result') {
-    session.results.push((event.result ?? {}) as Record<string, unknown>)
+    const res = (event.result ?? {}) as Record<string, unknown>
+    const total = readUsage(res.usage)
+    if (total) {
+      session.seen.inputTokens = Math.max(session.seen.inputTokens, total.inputTokens)
+      session.seen.outputTokens = Math.max(session.seen.outputTokens, total.outputTokens)
+      session.seen.cacheReadTokens = Math.max(session.seen.cacheReadTokens ?? 0, total.cacheReadTokens ?? 0)
+    }
+    session.results.push(res)
     return
   }
   if (event.event !== 'step_update') return
   const step = (event.step_update ?? {}) as Record<string, unknown>
   if (step.step_type === 'agent_response') session.text += asText(step.text_delta)
   if (step.step_type === 'tool' && step.state === 'ACTIVE' && asText(step.tool_name).startsWith(TOOL_PREFIX)) session.shown++
-  if (step.state === 'DONE' && step.usage !== null && typeof step.usage === 'object') {
-    const usage = step.usage as Record<string, unknown>
-    // Antigravity counts what was read from the cache apart from the input.
-    session.usage.inputTokens += asNumber(usage.input_tokens) + asNumber(usage.cache_read_tokens)
-    session.usage.outputTokens += asNumber(usage.output_tokens)
-    session.usage.cacheReadTokens = (session.usage.cacheReadTokens ?? 0) + asNumber(usage.cache_read_tokens)
+  if (step.state === 'DONE') {
+    const u = readUsage(step.usage)
+    if (u) {
+      session.seen.inputTokens += u.inputTokens
+      session.seen.outputTokens += u.outputTokens
+      session.seen.cacheReadTokens = (session.seen.cacheReadTokens ?? 0) + (u.cacheReadTokens ?? 0)
+      if (step.step_type === 'agent_response' && u.inputTokens > 0) session.stepInputTokens = u.inputTokens
+    }
   }
 }
 
@@ -433,7 +477,7 @@ function createAntigravityClient(config: ProviderConfig, deps: AdapterDeps): Llm
   const start = async (req: GenerateRequest, key: string): Promise<Session> => {
     const id = randomUUID()
     const wantsTools = req.tools.length > 0
-    const session = { key, id, stderr: [], text: '', usage: noUsage(), shown: 0, taken: 0, results: [], closed: false, changed: () => {}, sent: [], waitsOn: [] } as unknown as Session
+    const session = { key, id, stderr: [], text: '', seen: noUsage(), reported: noUsage(), shown: 0, taken: 0, results: [], closed: false, changed: () => {}, sent: [], waitsOn: [] } as unknown as Session
     session.calls = new Calls(() => session.changed())
     session.close = () => closeSession(session)
     const url = wantsTools ? await host.open(id, { tools: req.tools, calls: session.calls }) : undefined
@@ -537,7 +581,7 @@ function createAntigravityClient(config: ProviderConfig, deps: AdapterDeps): Llm
           const last = normalized.at(-1) as UserMessage
           const after = last.content.filter((p) => p.type !== 'tool_result')
           session.text = ''
-          session.usage = noUsage()
+          delete session.stepInputTokens
           if (session.waitsOn.length === 0) say(session, plainText(last))
           for (const p of last.content) if (p.type === 'tool_result') session.calls.bring(p.toolCallId, toolAnswer(p, after))
         } else {
@@ -549,7 +593,7 @@ function createAntigravityClient(config: ProviderConfig, deps: AdapterDeps): Llm
         const text = ownWords(session.text).trim()
         if (text.length > 0) content.push({ type: 'text', text })
         if ('call' in reply) content.push(toolCall(reply.call.id, reply.call.name, reply.call.json))
-        const result: GenerateResult = { message: { role: 'assistant', content }, stopReason: 'call' in reply ? 'tool_use' : 'end', usage: session.usage, model: config.model }
+        const result: GenerateResult = { message: { role: 'assistant', content }, stopReason: 'call' in reply ? 'tool_use' : 'end', usage: takeUsage(session, 'end' in reply), model: config.model }
         const told = normalizeMessages([result.message], { keepOpaque: () => false })[0]
         if (told && !stopped && session.gone === undefined && ('call' in reply || req.lasting)) {
           session.sent = [...wire, JSON.stringify(told)]

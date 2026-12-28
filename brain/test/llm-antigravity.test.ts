@@ -16,7 +16,8 @@ import { GO_TO, SAY, fails } from './llm-harness.ts'
 const CONFIG: ProviderConfig = { id: 'agy', label: 'Gemini', kind: 'antigravity', baseUrl: '', apiKey: '', model: 'gemini-test-low' }
 const FIXTURE = path.join(import.meta.dirname, 'fixture-agy.ts')
 
-type Step = { say: string } | { call: { name: string; args: unknown } } | { fail: string } | { exit: number }
+type RawUsage = { input_tokens?: number; output_tokens?: number; thinking_tokens?: number; cache_read_tokens?: number; total_tokens?: number }
+type Step = { say: string; usage?: RawUsage | false } | { call: { name: string; args: unknown } } | { resultUsage: RawUsage } | { fail: string } | { exit: number }
 type Entry = { started?: { args: string[]; agent: string; config?: { mcpServers: { brain: { serverUrl: string; headers: Record<string, string>; timeoutSeconds: number; tools: unknown } } }; env: Record<string, unknown> }; heard?: string; listed?: string[]; answer?: unknown }
 
 /**
@@ -173,5 +174,42 @@ describe('Antigravity adapter', () => {
     ])
     const stored = sanitizeProvider({ id: 'agy', kind: 'antigravity', baseUrl: 'https://ignored.example', apiKey: 'ignored', models: [{ id: 'm', name: 'gemini-4-neon-high' }] })
     has(stored, { kind: 'antigravity', baseUrl: '' })
+  })
+
+  it('reconciles silent tool-step tokens from cumulative result.usage without double-counting or inflating single-step context calibration', async () => {
+    const q = fakeAntigravity([
+      [
+        [
+          // Silent tool call (no agent_response step before the tool): usage arrives only in cumulative result.usage
+          { call: { name: 'say', args: { message: 'one' } } },
+          { say: 'done', usage: { input_tokens: 400, output_tokens: 30, cache_read_tokens: 20_000 } },
+          // Cumulative session usage includes both the silent tool step (200 + 19_000) and the final step (400 + 20_000)
+          { resultUsage: { input_tokens: 600, output_tokens: 80, cache_read_tokens: 39_000 } },
+        ],
+        [
+          // Second turn in the same resting session: cumulative result.usage spans both turns
+          { say: 'next', usage: { input_tokens: 300, output_tokens: 12, cache_read_tokens: 20_500 } },
+          { resultUsage: { input_tokens: 900, output_tokens: 92, cache_read_tokens: 59_500 } },
+        ],
+      ],
+    ])
+    const first = await q.client.generate(ask([HELLO], { lasting: true }))
+    has(first, { stopReason: 'tool_use', usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } })
+    const call = first.message.content[0] as { id: string }
+
+    const second = await q.client.generate(ask([HELLO, first.message, user(toolResult(call.id, 'ok'))], { lasting: true }))
+    assert.deepEqual(second.usage, {
+      inputTokens: 39_600,
+      outputTokens: 80,
+      cacheReadTokens: 39_000,
+      contextInputTokens: 20_400,
+    })
+
+    const third = await q.client.generate(ask([HELLO, first.message, user(toolResult(call.id, 'ok')), second.message, user('again')], { lasting: true }))
+    assert.deepEqual(third.usage, {
+      inputTokens: 20_800,
+      outputTokens: 12,
+      cacheReadTokens: 20_500,
+    })
   })
 })

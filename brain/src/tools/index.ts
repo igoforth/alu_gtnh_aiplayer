@@ -104,7 +104,7 @@ import {
   withdrawItems,
   attack,
 } from './tasks.ts'
-import { clickSlot, closeScreen, openScreen, useControl } from './screen.ts'
+import { clearSeenScreensForBot, clickSlot, closeScreen, openScreen, useControl } from './screen.ts'
 import { checkStructure, findStructure, readBlocks } from './structures.ts'
 import { DEFAULT_RESULT_MAX_CHARS, ToolFailure } from './types.ts'
 import type { LineName, Tool, ToolContext, ToolLine, ToolResult } from './types.ts'
@@ -788,7 +788,10 @@ export async function runTool(
     const closed: ClosedScreen[] = []
     const bridge = ctx.bridge.watching((_method, answer) => {
       const told = closedScreenIn(answer)
-      if (told) closed.push(told)
+      if (told) {
+        closed.push(told)
+        clearSeenScreensForBot(ctx)
+      }
     })
     const raw = await tool.run({ ...ctx, bridge }, checked.value)
     const result: ToolResult = typeof raw === 'string' ? { content: raw } : raw
