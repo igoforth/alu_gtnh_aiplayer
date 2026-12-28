@@ -113,6 +113,9 @@ msgstr "{{pos}} 已关闭"
 msgid "{{pos}} is unformed"
 msgstr "{{pos}} 未成型"
 
+msgid "{{pos}} lost power"
+msgstr "{{pos}} 断电"
+
 msgid "{{pos}} progress ≤ {{pct}}%"
 msgstr "{{pos}} 进度 ≤ {{pct}}%"
 

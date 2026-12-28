@@ -138,6 +138,15 @@ export interface MockMachine extends BlockPos {
   active?: boolean
   /** Switched off by someone. */
   switchedOff?: boolean
+  /** Reason the machine shut itself down (e.g. "Shut down due to power loss."). */
+  shutdownReason?: string
+  /** Stalled due to power or steam loss. */
+  powerfail?: boolean
+  /** Single-block steam machine whose exhaust face is blocked. */
+  ventBlocked?: boolean
+  ventSide?: string
+  /** If set, a collecting process task stalls with a powerfail after completing at most this many rounds. */
+  powerfailAfterRounds?: number
   /**
    * What is in the input slots now (molds and dies the owner left there). With it the machine appears in
    * world.containers like a real one (kind:"machine"),
@@ -2971,7 +2980,7 @@ export class MockBridge {
     const fresh = given.filter((g) => g.count > 0 && !inside.some(matches(g))).length
     const put = inside.length + fresh > machine.inputSlots ? 0 : total(given)
     if (put <= 0) return refused(0, 'the machine took none of the inputs: they are not in the inventory, or its input slots are occupied', describeMachine(machine))
-    const runs = machine.storedEU > 0 && machine.switchedOff !== true && machine.active !== true
+    const runs = machine.storedEU > 0 && machine.switchedOff !== true && machine.ventBlocked !== true && machine.active !== true
     // A programmed circuit needn't be carried: the circuit parameter sets it directly, like a player clicking the
     // circuit slot in the machine's GUI (and it is changed back when done)
     const has = (need: Json): number => {
@@ -3021,6 +3030,48 @@ export class MockBridge {
       // The batch keeps the machine for the bot until its products are out
       this.hold(posOf(plan.machine), { bot: bot.name, how: 'batch' })
       return { result: { ...left, ...found } }
+    }
+    if (plan.machine.powerfailAfterRounds !== undefined && plan.machine.powerfailAfterRounds < rounds) {
+      const doneRounds = Math.max(0, plan.machine.powerfailAfterRounds)
+      const partialMade = listOf(plan.recipe.outputs).map((out) => recipeItem(out, Number(out.count) * doneRounds)).filter((i) => i.count > 0)
+      const returnedInputs: MockStack[] = []
+      const inputsNotReturned: MockStack[] = []
+      for (const need of listOf(plan.recipe.inputs)) {
+        const loaded = plan.given.find((g) => matches(g)(need as Kind & Json))?.count ?? 0
+        const used = need.notConsumed === true ? 0 : Number(need.count) * doneRounds
+        // Multiblocks void the in-flight round; single-blocks hold one round stalled inside
+        const inFlight = need.notConsumed === true ? 0 : Number(need.count)
+        const back = Math.max(0, loaded - used - inFlight)
+        spend(bot, sameKind(recipeItem(need, 1)), loaded - back)
+        if (back > 0) returnedInputs.push(recipeItem(need, back))
+        if (loaded - back > 0) inputsNotReturned.push(recipeItem(need, loaded - back))
+      }
+      for (const item of partialMade) putInInventory(bot, item)
+      plan.machine.powerfail = true
+      plan.machine.storedEU = 0
+      const multi = plan.machine.more?.kind === 'multiblock'
+      if (multi) {
+        plan.machine.switchedOff = true
+        plan.machine.shutdownReason = 'Shut down due to power loss.'
+      }
+      return failed(
+        'invalid',
+        multi
+          ? 'the machine shut itself down before the batch finished: Shut down due to power loss. Completed outputs and remaining inputs were collected.'
+          : 'the machine stalled mid-recipe: stalled due to insufficient power. Completed outputs and remaining inputs were collected; the round in progress remains stalled in the machine.',
+        {
+          put,
+          outputs: [...partialMade, ...returnedInputs],
+          outputsBasis: 'positiveInventoryDeltaSinceLoad',
+          collected: partialMade,
+          returnedInputs,
+          ...(inputsNotReturned.length > 0 ? { inputsNotReturned } : {}),
+          ...(doneRounds > 0 && partialMade.length > 0 ? { rounds: doneRounds, made: partialMade } : {}),
+          freeSlots: freeSlots(bot),
+          ...found,
+        },
+        describeMachine(plan.machine),
+      )
     }
     for (const item of made) putInInventory(bot, item)
     for (const { left, used } of inputs) spend(bot, sameKind(left), used)
@@ -3243,7 +3294,9 @@ const describeMachine = (m: MockMachine): Json => ({
   ...pick(['x', 'y', 'z', 'name', 'recipes', 'tier', 'inputSlots'])(m),
   active: m.active === true,
   ...pick(['storedEU', 'inputVoltage'])(m),
-  ...(m.switchedOff ? { switchedOff: true } : {}),
+  ...(m.powerfail ? { powerfail: true } : {}),
+  ...(m.ventBlocked ? { ventBlocked: true, ...(m.ventSide ? { ventSide: m.ventSide } : {}) } : {}),
+  ...(m.switchedOff ? { switchedOff: true, ...(m.shutdownReason ? { shutdownReason: m.shutdownReason } : {}) } : {}),
   ...(m.id !== undefined ? { id: m.id, meta: m.meta ?? 0 } : {}),
   ...pick(['recipeKey'])(m),
   ...m.more,

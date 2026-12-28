@@ -91,10 +91,11 @@ const isAt = (at: Position) => (thing: { x: number; y: number; z: number }): boo
 
 /** What a machine's states are read from: the flag, the value it is to have, and how to say each outcome. */
 const MACHINE_STATES = {
-  idle: { flag: 'active', wanted: false, yes: 'machine is idle', no: 'machine is busy', missing: 'machine activity unavailable' },
-  busy: { flag: 'active', wanted: true, yes: 'machine is busy', no: 'machine is idle', missing: 'machine activity unavailable' },
-  unformed: { flag: 'formed', wanted: false, yes: 'multiblock is unformed', no: 'multiblock is formed', missing: 'multiblock form state unavailable' },
-  switched_off: { flag: 'switchedOff', wanted: true, yes: 'machine is switched off', no: 'machine is switched on', missing: 'machine switch state unavailable' },
+  idle: { flag: 'active', wanted: false, absentWhenFalse: false, yes: 'machine is idle', no: 'machine is busy', missing: 'machine activity unavailable' },
+  busy: { flag: 'active', wanted: true, absentWhenFalse: false, yes: 'machine is busy', no: 'machine is idle', missing: 'machine activity unavailable' },
+  unformed: { flag: 'formed', wanted: false, absentWhenFalse: false, yes: 'multiblock is unformed', no: 'multiblock is formed', missing: 'multiblock form state unavailable' },
+  switched_off: { flag: 'switchedOff', wanted: true, absentWhenFalse: true, yes: 'machine is switched off', no: 'machine is switched on', missing: 'machine switch state unavailable' },
+  powerfail: { flag: 'powerfail', wanted: true, absentWhenFalse: true, yes: 'machine lost power', no: 'machine has no powerfail', missing: 'machine powerfail state unavailable' },
 } as const
 
 async function readMachine(bridge: BridgeApi, { at, state, value = 1 }: TriggerOf<'machine'>): Promise<EvalResult> {
@@ -110,9 +111,12 @@ async function readMachine(bridge: BridgeApi, { at, state, value = 1 }: TriggerO
     const share = Math.max(0, Math.min(1, progress / maxProgress))
     return compared('machine progress', share, state === 'progress_gte' ? 'gte' : 'lte', value, (n) => `${Math.round(n * 100)}%`)
   }
-  const { flag, wanted, yes, no, missing } = MACHINE_STATES[state]
-  const now = machine[flag]
-  return typeof now === 'boolean' ? answer(now === wanted, `${yes} ${where}`, `${no} ${where}`) : unknown(`${missing} ${where}`)
+  const { flag, wanted, absentWhenFalse, yes, no, missing } = MACHINE_STATES[state]
+  const raw = machine[flag]
+  // The body omits switchedOff and powerfail when false; a readable machine (active is boolean) is in the non-fault state.
+  const now = typeof raw === 'boolean' ? raw : absentWhenFalse && typeof machine.active === 'boolean' ? false : undefined
+  const detail = (state === 'switched_off' || state === 'powerfail') && machine.shutdownReason ? ` (${machine.shutdownReason})` : ''
+  return typeof now === 'boolean' ? answer(now === wanted, `${yes}${detail} ${where}`, `${no} ${where}`) : unknown(`${missing} ${where}`)
 }
 
 async function readItemCount(bridge: BridgeApi, trigger: TriggerOf<'item_count'>): Promise<EvalResult> {

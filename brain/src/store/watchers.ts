@@ -18,7 +18,7 @@ export interface WatcherPos {
   dim?: number
 }
 
-export type MachineWatchState = 'idle' | 'busy' | 'unformed' | 'switched_off' | 'progress_gte' | 'progress_lte'
+export type MachineWatchState = 'idle' | 'busy' | 'unformed' | 'switched_off' | 'powerfail' | 'progress_gte' | 'progress_lte'
 
 /** A watcher that waits for a time, as the panel and the tools list it. */
 export interface Reminder {
@@ -102,7 +102,7 @@ const reach = within(0, 256)
 const TRIGGERS: { [K in WatcherTrigger['kind']]: (raw: unknown) => Extract<WatcherTrigger, { kind: K }> | undefined } = {
   time: record({ kind: needed(oneOf('time')), dueAt: needed(finite) }),
   machine: (raw) =>
-    record({ kind: needed(oneOf('machine')), at: needed(readPos), state: needed(oneOf('idle', 'busy', 'unformed', 'switched_off')) })(raw) ??
+    record({ kind: needed(oneOf('machine')), at: needed(readPos), state: needed(oneOf('idle', 'busy', 'unformed', 'switched_off', 'powerfail')) })(raw) ??
     record({ kind: needed(oneOf('machine')), at: needed(readPos), state: needed(oneOf('progress_gte', 'progress_lte')), value: needed(within(0, 1)) })(raw),
   item_count: (raw) => {
     const trigger = record({ kind: needed(oneOf('item_count')), at: needed(readPos), op, count, radius: ifGiven(reach), id: words(), meta: ifGiven(wholeFrom(0)), ore: words() })(raw)

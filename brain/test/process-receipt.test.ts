@@ -49,3 +49,76 @@ it('A routine waits for the assembler: the same kind of capacity cell is both a 
   assert.match(text, /inputs actually returned: 19× gregtech:gt.Volumetric_Flask/)
   assert.doesNotMatch(text, /30× gregtech:gt.Volumetric_Flask/)
 })
+
+it('Mid-batch powerfail fails process_items with partial outputs and returned inputs, and aborts subsequent chained actions in the same step', async () => {
+  const h = makeAgent()
+  const powerfailed: TaskInfo = {
+    id: 'tpf1',
+    type: 'process',
+    state: 'failed',
+    params: {
+      type: 'process',
+      collect: true,
+      machine: { x: -5, y: 64, z: 9 },
+      inputs: [{ id: 'minecraft:iron_ingot', meta: 0, count: 4 }],
+    },
+    error: {
+      code: 'invalid',
+      message: 'the machine shut itself down before the batch finished: Shut down due to power loss. Completed outputs and remaining inputs were collected.',
+      detail: {
+        x: -5,
+        y: 64,
+        z: 9,
+        name: 'Electric Blast Furnace',
+        kind: 'multiblock',
+        formed: true,
+        recipes: 'Blast Furnace',
+        tier: 'HV',
+        inputVoltage: 512,
+        active: false,
+        switchedOff: true,
+        powerfail: true,
+        shutdownReason: 'Shut down due to power loss.',
+        idleReason: 'Shut down due to power loss.',
+      },
+    },
+    result: {
+      put: 4,
+      outputs: [
+        { id: 'gregtech:gt.metaitem.01', meta: 11305, count: 1, name: 'Steel Ingot' },
+        { id: 'minecraft:iron_ingot', meta: 0, count: 2, name: 'Iron Ingot' },
+      ],
+      outputsBasis: 'positiveInventoryDeltaSinceLoad',
+      collected: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 1, name: 'Steel Ingot' }],
+      returnedInputs: [{ id: 'minecraft:iron_ingot', meta: 0, count: 2, name: 'Iron Ingot' }],
+      inputsNotReturned: [{ id: 'minecraft:iron_ingot', meta: 0, count: 2, name: 'Iron Ingot' }],
+      rounds: 1,
+      made: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 1, name: 'Steel Ingot' }],
+      freeSlots: 33,
+    },
+  }
+  h.game.handlers['task.start'] = () => {
+    setTimeout(() => h.agent.handleEvent({ type: 'task_ended', time: Date.now(), task: powerfailed }), 10)
+    return { task: { ...powerfailed, state: 'running', error: undefined, result: undefined } }
+  }
+  h.llm.enqueue(
+    reply('', [
+      { name: 'process_items', input: { machine: { x: -5, y: 64, z: 9 }, inputs: [{ id: 'minecraft:iron_ingot', count: 4 }], collect: true } },
+      { name: 'deposit_items', input: { container: { x: 0, y: 64, z: 2 }, items: [{ id: 'gregtech:gt.metaitem.01/11305', count: 4 }] } },
+    ]),
+    reply('The EBF lost power after 1 steel ingot; 2 iron ingots were recovered and deposit was skipped.'),
+  )
+  h.agent.handleEvent(told('Smelt 4 steel ingots and store them'))
+  await waitFor('follow-up LLM turn after powerfail', () => h.llm.requests.length >= 2)
+  // Chained deposit_items must be skipped when process_items fails mid-batch
+  assert.equal(h.game.callsOf('task.start').length, 1)
+  const blocks = h.llm.requests[1]!.messages.at(-1)!.content
+  assert.ok(Array.isArray(blocks))
+  const firstResult = String((blocks[0] as { content?: unknown }).content ?? '')
+  const secondResult = String((blocks[1] as { content?: unknown }).content ?? '')
+  assert.match(firstResult, /shut itself down before the batch finished: Shut down due to power loss\./)
+  assert.match(firstResult, /POWERFAIL \(lost power or steam mid-run\), SWITCHED OFF \(Shut down due to power loss\.\)/)
+  assert.match(firstResult, /collected from output: 1× gregtech:gt\.metaitem\.01\/11305 "Steel Ingot"/)
+  assert.match(firstResult, /inputs actually returned: 2× minecraft:iron_ingot/)
+  assert.match(secondResult, /Not executed: skipped because earlier call process_items \(tpf1\) failed\./)
+})

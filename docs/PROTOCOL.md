@@ -479,7 +479,7 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 |---|---|---|
 | `item.search` | `{query, limit?=12(≤40)}` | `{items:[{id,meta,name, recipes:{crafting,machine,smelting}, ores?:[矿辞名]}]}`。名字或 id 里包含 query 的每个词，最像的排前面 |
 | `recipe.find` | `{id, meta?=0, bot?, crafting?=4, machines?=8, machine?}` | 这个物品怎么做，见下。`machine` 给了就只列名字里含它的机器的配方 |
-| `world.machines` | `{radius?=32(≤64), name?, limit?=30(≤60)}` + 中心 | 附近的 GregTech 加工机器（单方块的，和多方块机器的主机），由近到远：`{machines:[{x,y,z,name,id,meta,recipes,tier,inputSlots,outputSlots,active,progress?,maxProgress?,storedEU,inputVoltage,switchedOff?,autoOutput?,dist}], total}`。`autoOutput` 是单方块机器界面上的自动输出开着时（两个开关都关着不带）：`{items, fluids, side?, to?:{x,y,z,name}, outputFaceIsFront?}`，开着的那几样做出来就从输出面 `side` 推给挨着的 `to`，不留在产物格；`outputFaceIsFront` 时输出面就是它的正面，什么都推不出去。`recipes` 是它跑哪种配方，`recipeKey` 是这种配方在配方册里的页（`handlers.json` 的 `key`），`circuit` 是它现在设的编程电路（没设不带）（和 `recipe.find` 里的 `machine` 同名，如 `Lathe`）；`id`+`meta` 是这台机器作为物品时的那一对，和配方册 `handlers.json` 里每个配方页的 `machines` 可以直接比对；`storedEU` 为 0 就是没电；`name` 给了就只列名字或 `recipes` 里含它的 |
+| `world.machines` | `{radius?=32(≤64), name?, limit?=30(≤60)}` + 中心 | 附近的 GregTech 加工机器（单方块的，和多方块机器的主机），由近到远：`{machines:[{x,y,z,name,id,meta,recipes,tier,inputSlots,outputSlots,active,progress?,maxProgress?,storedEU,inputVoltage,steam?,storedSteam?,powerfail?,ventBlocked?,ventSide?,switchedOff?,shutdownReason?,autoOutput?,dist}], total}`。单方块蒸汽机器带 `steam:true` 和 `storedSteam`（mB）；单方块因缺电/缺蒸汽卡顿或多方块因 `power_loss` 自停时带 `powerfail:true`；单方块蒸汽机器排气口被堵时带 `ventBlocked:true`（及 `ventSide`）；多方块自停时 `shutdownReason` 给出机器界面上的英文原因（如 `"Shut down due to power loss."`）。`autoOutput` 是单方块机器界面上的自动输出开着时（两个开关都关着不带）：`{items, fluids, side?, to?:{x,y,z,name}, outputFaceIsFront?}`，开着的那几样做出来就从输出面 `side` 推给挨着的 `to`，不留在产物格；`outputFaceIsFront` 时输出面就是它的正面，什么都推不出去。`recipes` 是它跑哪种配方，`recipeKey` 是这种配方在配方册里的页（`handlers.json` 的 `key`），`circuit` 是它现在设的编程电路（没设不带）（和 `recipe.find` 里的 `machine` 同名，如 `Lathe`）；`id`+`meta` 是这台机器作为物品时的那一对，和配方册 `handlers.json` 里每个配方页的 `machines` 可以直接比对；电力机器 `storedEU` 为 0 就是没电；`name` 给了就只列名字或 `recipes` 里含它的 |
 | `recipe.overclock` | `{eut,ticks,recipeKey,machine?:{x,y,z},tier?,bot?,dim?}`（machine/tier 二选一） | 只读安装 GT 的 NEI 超频预测，见下 |
 | `world.stock` | `{items:[{id,meta?} \| {ore}], radius?=32(≤64), areas?}` + 中心 | 这些东西存在哪：`{items:[{id,meta?\|ore, total, places:[{x,y,z,container,kind?,cover?,side?,network?,through?,shared?,readBy?,dim?,moreNetworks?,count,items?}], morePlaces?}], containersLookedInto}`。查的是半径内已加载区块里的所有箱子、抽屉（真实数量）和其他带物品栏的方块，以及亮着的 ME 终端后面的网络（记在离中心最近的那个终端上：`kind:"me_terminal"`，`side` 是终端在哪个面，`network` 同 `world.containers`；`count` 只算网络自己的存储，存储总线对着的箱子、抽屉、桶和经接口读到的网络各是各的存放点，见上“几处算一处”；`containersLookedInto` 里一个网络算一个）；每样最多列 6 处普通的，数量多的在前，另加别的答案也可能报的全部（`me:`、`shared`、带 `readBy` 的、范围之外的），它们不会折进 `morePlaces`。几次查询要合起来时，每次都带同一份 `areas`（合起来盖住的盒子 `{x1,y1,z1,x2,y2,z2}` 列表）：在其中一块里、却不在这次范围里的方块留给把它放在范围里的那一次；合起来时每个键留第一个，重复的个数从 `total` 里减掉。按矿辞名或不带 meta 查时，每处带 `items`：具体是哪几种（id、meta、名字、数量），可以直接拿去 `withdraw` |
 | `order.offers` | `{dim?,x,y,z, side?, match?, offset?=0, limit?=40(≤100)}` | 一个网络在它接单的地方能给什么：`{kind, total, offers:[{…Item, count, craftable}], more?, arrives}`；见下文“向网络下单”。那里没有接单的东西，或者眼下读不了：`not_found` |
@@ -533,8 +533,9 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
   "recipes":"Blast Furnace", "recipeKey":"gt.recipe.blastfurnace",
   "inputVoltage":1024, "tier":"EV",   // 能源仓合计能给的电压和对应的等级；配方的 eut 不能超过它
   "heat":3801,                        // 只有高炉一类有：线圈给的炉温，配方的 special 不能超过它
-  "active":false, "progress":40, "maxProgress":200, "switchedOff":true,
-  "idleReason":"No valid recipe found",        // 没在干活时，机器自己界面上说的原因（英文）；结构不完整、有维护问题也写在这里
+  "active":false, "progress":40, "maxProgress":200, "switchedOff":true, "powerfail":true,
+  "shutdownReason":"Shut down due to power loss.",
+  "idleReason":"Shut down due to power loss.", // 没在干活时，机器自己界面上说的原因（英文）；自停原因、结构不完整、有维护问题也写在这里
   "inputBuses":[ {"x":-568,"y":69,"z":41,"name":"Input Bus (LV)","kind":"input bus","slots":4,"usedSlots":4,"circuit":2,
                   "attached":[{"x":-568,"y":69,"z":42,"name":"Hopper","kind":"hopper"}]} ],
   "outputBuses":[ {"x":-570,"y":69,"z":41,"name":"Output Bus (LV)","kind":"output bus","slots":4,"usedSlots":0,
@@ -930,7 +931,8 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
     - `fluids`：身上装着流体的单元，放进第一个输入仓让它倒空，空单元取回；仓装不下的满单元也取回，不算倒了。配方要的流体如果已经由管道接好，就不用给。
     - 输出总线自己不留东西（它会把东西推给旁边的箱子，或被管道抽走）时：给了 `expect` 就去它推往的箱子（`passedTo`）里把 `expect` 列的产物取回来；没给就以 `done` 结束，`outputs` 为空，带 `note` 和 `passedTo` 说明东西去了哪。
     - 流体产物留在输出仓里；带 `collect` 时在输出仓的界面上装进身上带着的容器（见下）。
-  - 没观察到开工（单方块3秒、多方块10秒）会尝试回收后以invalid结束，明确是未观察到，而不是保证机器没发生过任何加工。error.detail给机器状态，回收清单给实际结果；电力、电路、流体、配方、炉温、电压与输出空间是需要核实的条件，不从idle快照定根因。
+  - 没观察到开工（单方块3秒、多方块10秒）会尝试回收后以invalid结束，明确是未观察到（若方块本身可见 `switchedOff`、`shutdownReason`、`ventBlocked`、`powerfail` 或存电/存汽不足以启动，也会一并写出），而不是保证机器没发生过任何加工。error.detail给机器状态，回收清单给实际结果；电力、电路、流体、配方、炉温、电压与输出空间是需要核实的条件，不从idle快照定根因。
+  - 带 `collect:true` 的批次在开工后未到 `wait` 就中途停摆时——多方块自己关机（`wasShutdown`）、单方块在 GT 的 100 tick 断电冷却过后仍卡在配方中途（`maxProgress > 0`）、或在两轮之间因明确故障（`powerfail`、`ventBlocked`、`switchedOff` 或存电/存汽不足以开下一轮）停下且输入格仍留有未消耗的原料——身体会取回已做出的产物和剩余未消耗的原料（`returnedInputs`）、恢复电路，并以 `invalid` 报错结束，写出停摆/自停原因并在 `error.detail` 附上 `Machines.describe`。
   - 原料一样都放不进去（输入格、输入总线满了）也以 `invalid` 失败。输入总线带 `attached` 时多半是被自动喂料占满的，这要主人决定怎么办。
   - 收货任务的结果 `{put, cellsPoured?, outputs:[{id,meta,name,count}], collected?, notPut?, inputSlots?, rounds?, made?, takenNearby?, pickedUp?, dropsLeft?, dropsFailure?, fluidsTaken?, fluidsLeft?, elsewhere?, autoOutput?, attached?, timedOut?, note?, passedTo?, freeSlots}`。`outputs` 是取回到身上的（产物，和没被消耗的模具、没用完的原料）。等到 `wait` 还没做完时取走已有的产物和还没开始做的原料并带 `timedOut:true`；机器只把手上那一轮做完，产物留在它里面（实测：54 个钢锭进压缩机、等 5 秒，取回 36 个钢锭，之后机器里多了 2 个钢块）。一个东西都没取到、可看见机器在跑配方的，也是 `done` 带 `timedOut`。
   - **机器做了什么**（GregTech 机器，身体看着它转时读的）：`rounds` 是这次看着它做完了几轮配方，`made` 是这几轮一共做出了什么（机器开始每一轮时自己记着的产物）。和 `outputs` 是两件事：做出来的可能没留在机器里。

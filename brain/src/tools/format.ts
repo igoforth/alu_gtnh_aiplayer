@@ -2080,7 +2080,12 @@ function machineStateText(m: MachineInfo | Record<string, unknown>, wayName?: Wa
   const way = typeof m.recipeKey === 'string' ? wayName?.(m.recipeKey) : undefined
   // Steam machines don't use power: 0 EU doesn't mean "no power" (the body can't read whether it has steam)
   const steam = m.steam === true || /\bSteam\b/.test(typeof m.name === 'string' ? m.name : '')
-  const done = count(m.maxProgress) > 0 ? ` (${Math.round((count(m.progress) * 100) / count(m.maxProgress))}% of the current item done)` : ''
+  const done = count(m.maxProgress) > 0 ? ` (${Math.round((Math.max(0, count(m.progress)) * 100) / count(m.maxProgress))}% of the current item done)` : ''
+  const shutdown = typeof m.shutdownReason === 'string' && m.shutdownReason.length > 0 ? m.shutdownReason : undefined
+  const idleNote =
+    typeof m.idleReason === 'string' && m.idleReason.length > 0 && !(m.switchedOff === true && m.idleReason === shutdown)
+      ? m.idleReason
+      : undefined
   return joined(
     ', ',
     multiblock && (m.formed === false ? 'multiblock, STRUCTURE NOT COMPLETE (cannot be used)' : 'multiblock, formed'),
@@ -2089,11 +2094,19 @@ function machineStateText(m: MachineInfo | Record<string, unknown>, wayName?: Wa
     typeof m.heat === 'number' && `coil heat ${m.heat} K`,
     typeof m.inputSlots === 'number' && `${m.inputSlots} input slot(s)${typeof m.outputSlots === 'number' ? `, ${m.outputSlots} output slot(s)` : ''}`,
     typeof m.circuit === 'number' && `programmed circuit ${m.circuit} set${typeof m.inputSlots === 'number' ? ' (a setting of its own, not in an input slot)' : ''}`,
-    steam ? 'steam-powered (whether it has steam cannot be read)' : typeof m.storedEU === 'number' && (m.storedEU > 0 ? `has power (${m.storedEU} EU stored)` : 'NO POWER (0 EU stored)'),
-    m.switchedOff === true && 'SWITCHED OFF',
+    steam
+      ? typeof m.storedSteam === 'number'
+        ? m.storedSteam > 0
+          ? `steam-powered (${m.storedSteam} mB steam stored)`
+          : 'steam-powered, NO STEAM (0 mB stored)'
+        : 'steam-powered (whether it has steam cannot be read)'
+      : typeof m.storedEU === 'number' && (m.storedEU > 0 ? `has power (${m.storedEU} EU stored)` : 'NO POWER (0 EU stored)'),
+    m.powerfail === true && 'POWERFAIL (lost power or steam mid-run)',
+    m.ventBlocked === true && `STEAM VENT BLOCKED${typeof m.ventSide === 'string' ? ` (${m.ventSide} face)` : ''}`,
+    m.switchedOff === true && (shutdown !== undefined ? `SWITCHED OFF (${shutdown})` : 'SWITCHED OFF'),
     autoOutputText(isRecord(m.autoOutput) ? (m.autoOutput as AutoOutput) : undefined),
     m.active === true && `BUSY${done}${typeof m.currentEUt === 'number' ? `; current recipe ${m.maxProgress} ticks, ${m.currentEUt} EU/t (read from machine)` : ''}`,
-    m.active === false && (typeof m.idleReason === 'string' && m.idleReason.length > 0 ? `idle (it says: ${m.idleReason})` : 'idle'),
+    m.active === false && (idleNote !== undefined ? `idle (it says: ${idleNote})` : 'idle'),
   )
 }
 

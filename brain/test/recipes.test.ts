@@ -242,11 +242,52 @@ describe('find_recipes: how to make something', () => {
       s.game.handlers['world.machines'] = () => ({ machines: [{ ...MACHINES[2], ...machine }], total: 1 })
       return (await s.run('find_recipes', DARK_STEEL)).content.split('\n').slice(0, 2).at(-1)!
     }
-    for (const machine of [{ inputVoltage: 32, tier: 'LV' }, { formed: false, idleReason: 'Incomplete Structure' }, { switchedOff: true }, { heat: 1500 }]) assert.equal(await judge(machine), NONE)
+    for (const machine of [
+      { inputVoltage: 32, tier: 'LV' },
+      { formed: false, idleReason: 'Incomplete Structure' },
+      { switchedOff: true, shutdownReason: 'Shut down due to power loss.' },
+      { heat: 1500 },
+    ]) assert.equal(await judge(machine), NONE)
     // The recipe page's recipeKey alone is enough to recognize that this machine runs such recipes (its id/meta isn't
     // in the page's machine table)
     assert.equal(await judge({ id: 'gregtech:gt.blockmachines', meta: 9999 }), '1. 工业高炉 — 2 recipe(s); on Electric Blast Furnace at (-5,64,9) HV')
     assert.equal(await judge({ recipeKey: 'gt.recipe.other', meta: 9999 }), NONE)
+
+    // Powerfail, shutdownReason, steam tank readings and blocked steam exhaust are surfaced directly in find_machines
+    s.game.handlers['world.machines'] = () => ({
+      machines: [
+        {
+          ...MACHINES[2],
+          active: false,
+          switchedOff: true,
+          powerfail: true,
+          shutdownReason: 'Shut down due to power loss.',
+          idleReason: 'Shut down due to power loss.',
+        },
+        {
+          x: 18,
+          y: 64,
+          z: -4,
+          name: 'Bronze Macerator',
+          recipes: 'Macerator',
+          recipeKey: 'gt.recipe.macerator',
+          tier: 'ULV',
+          inputSlots: 1,
+          outputSlots: 1,
+          steam: true,
+          storedSteam: 4000,
+          ventBlocked: true,
+          ventSide: 'south',
+          active: false,
+          dist: 5,
+        },
+      ],
+      total: 2,
+    })
+    const shown = (await s.run('find_machines')).content
+    assert.match(shown, /POWERFAIL \(lost power or steam mid-run\), SWITCHED OFF \(Shut down due to power loss\.\), idle,/)
+    assert.doesNotMatch(shown, /idle \(it says: Shut down due to power loss\.\)/)
+    assert.match(shown, /"Bronze Macerator": .*steam-powered \(4000 mB steam stored\), STEAM VENT BLOCKED \(south face\), idle/)
   })
 
   it("Crafting by hand, asked for what is runnable: without a crafting table nearby a recipe that needs one is left out, unless it fits into 2×2; when a machine the body doesn't know (a furnace) is nearby it says that it can be tried and how; when not connected to the game the recipes are given all the same", async ({ s }) => {

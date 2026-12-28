@@ -25,7 +25,8 @@ Read this before you lay or power GregTech cables or place a generator, transfor
 # Multiblocks
 - One energy hatch: the machine works at that hatch's tier, 1 A.
 - Two or more hatches: the amps add, and recipes overclock by volts times amps. Two MV hatches make 512 EU/t and run as HV. No setting limits this; use a single hatch to stay at the tier.
-- If the machine cannot draw its energy mid-recipe, it stops, switches itself off and loses that run's inputs. Make sure the supply covers the recipe before starting; afterwards switch it back on in its screen (powerSwitch).
+- If the machine cannot draw its energy mid-recipe, it stops, switches itself off (`SWITCHED OFF (Shut down due to power loss.)` and `POWERFAIL` in find_machines / inspect_block) and loses that run's inputs. Make sure the supply covers the recipe before starting; afterwards switch it back on in its screen (powerSwitch) or with a soft mallet.
+- A single-block machine that runs out of EU or steam mid-recipe loses its progress, reports `POWERFAIL` in find_machines / inspect_block, and waits 5 seconds before trying again; process_items with collect: true fails and collects any finished outputs and remaining inputs when a machine powerfails or shuts down mid-batch. Use watch with trigger `{ kind: "machine", at, state: "powerfail" }` (or `"switched_off"`) to monitor continuous machines.
 - Keep the block in front of the muffler hatch as air, or the machine stops with a pollution failure.
 - Give a multiblock generator dynamo hatches whose combined volts times amps cover its output. If it produces more, the controller and every hatch explode.
 

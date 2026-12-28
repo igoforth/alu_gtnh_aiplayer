@@ -196,6 +196,42 @@ describe('WatcherScheduler', () => {
     assert.equal(s.store.listActive().length, 0)
   })
 
+  it('evaluates switched_off and powerfail watchers when the body omits false fault flags and reports shutdownReason on trip', async () => {
+    const s = setupScheduler()
+    let tripped = false
+    s.game.handlers['world.machines'] = () => ({
+      machines: [
+        tripped
+          ? {
+              x: -5,
+              y: 64,
+              z: 9,
+              kind: 'multiblock',
+              formed: true,
+              active: false,
+              switchedOff: true,
+              powerfail: true,
+              shutdownReason: 'Shut down due to power loss.',
+              idleReason: 'Shut down due to power loss.',
+            }
+          : { x: -5, y: 64, z: 9, kind: 'multiblock', formed: true, active: true, progress: 20, maxProgress: 100 },
+      ],
+    })
+    const offWatch = s.watches('EBF switched off', { kind: 'machine', at: { x: -5, y: 64, z: 9 }, state: 'switched_off' }, { mode: 'edge' })
+    const pfWatch = s.watches('EBF powerfail', { kind: 'machine', at: { x: -5, y: 64, z: 9 }, state: 'powerfail' }, { mode: 'once' })
+    s.scheduler.start()
+    await waitFor('both watchers polled healthy state', () => offWatch()?.lastState === 'false' && pfWatch()?.lastState === 'false')
+    assert.equal(s.fired.length, 0)
+
+    tripped = true
+    s.setNow(NOW + 50)
+    await waitFor('both powerfail and switched_off fired', () => s.fired.length >= 2)
+    assert.equal(s.fired.length, 2)
+    for (const f of s.fired) {
+      assert.match(f.meta.summary ?? '', /Shut down due to power loss\./)
+    }
+  })
+
   it('handles edge mode with confirmPolls debounce, cooldownMs, and restart persistence', async () => {
     const s = setupScheduler()
     let count = 10

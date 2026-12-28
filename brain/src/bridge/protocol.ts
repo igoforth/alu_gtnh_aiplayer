@@ -1105,10 +1105,12 @@ export interface MachineInfo {
   /** Who uses the machine and who waits for it; absent when nobody does. */
   turns?: BlockTurns
   /**
-   * A machine that runs on steam instead of electricity. The body doesn't provide this yet (the brain goes by the
-   * name for now); when it does, it takes precedence.
+   * A machine that runs on steam instead of electricity. Set by the body on single-block steam machines; older bodies
+   * omit it and the brain falls back to the machine's name.
    */
   steam?: boolean
+  /** Steam stored inside a single-block steam machine, in mB. */
+  storedSteam?: number
   id?: string
   meta?: number
   /** Which kind of recipe it runs (English, such as Lathe). */
@@ -1144,8 +1146,16 @@ export interface MachineInfo {
   /** 0 means no power. */
   storedEU?: number
   inputVoltage?: number
-  /** Someone switched it off (tapped with a soft mallet, or controlled by a cover). */
+  /** Stalled due to insufficient power/steam mid-run (single-block stutter, or multiblock power_loss shutdown). */
+  powerfail?: boolean
+  /** Single-block steam machine finished a round and cannot vent steam because its exhaust face is blocked. */
+  ventBlocked?: boolean
+  /** The exhaust face of a single-block steam machine when ventBlocked is true. */
+  ventSide?: string
+  /** Switched off manually (soft mallet / powerSwitch / cover) or shut itself down (see shutdownReason). */
   switchedOff?: boolean
+  /** Why the machine shut itself down (English text from its screen, e.g. "Shut down due to power loss."). */
+  shutdownReason?: string
   /**
    * Present when auto-output is on in a single-block machine's screen: whether it is on for items and for fluids,
    * which face it pushes out of, and what is next to that face.

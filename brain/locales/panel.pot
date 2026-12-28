@@ -1053,7 +1053,7 @@ msgid "Compact the history above (tokens)"
 msgstr ""
 
 #. Keep the placeholders: {{k}} {{n}}
-#: panel/src/components/watchers.tsx:100
+#: panel/src/components/watchers.tsx:102
 msgid "Confirming ({{k}}/{{n}})"
 msgstr ""
 
@@ -1484,7 +1484,7 @@ msgstr ""
 msgid "Dimension {{dim}}"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:91
+#: panel/src/components/watchers.tsx:93
 msgid "Disabled"
 msgstr ""
 
@@ -2808,7 +2808,7 @@ msgid "Last call"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: panel/src/components/watchers.tsx:145
+#: panel/src/components/watchers.tsx:147
 msgid "Last error: {{error}}"
 msgstr ""
 
@@ -3054,7 +3054,7 @@ msgstr ""
 msgid "Marked as not handled"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:97
+#: panel/src/components/watchers.tsx:99
 msgid "Matched"
 msgstr ""
 
@@ -4190,7 +4190,7 @@ msgstr ""
 msgid "Reminders ({{count}})"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:153
+#: panel/src/components/watchers.tsx:155
 #: panel/src/views/settings/records.tsx:176
 msgid "Remove"
 msgstr ""
@@ -4222,13 +4222,13 @@ msgid ""
 msgstr ""
 
 #. Keep the placeholders: {{note}}
-#: panel/src/components/watchers.tsx:149
+#: panel/src/components/watchers.tsx:151
 msgid ""
 "Remove this watcher?\n"
 "{{note}}"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:150
+#: panel/src/components/watchers.tsx:152
 #: panel/src/views/knowledge/methods.tsx:112
 #: panel/src/views/settings/records.tsx:173
 msgid "Removed"
@@ -4522,7 +4522,7 @@ msgstr ""
 msgid "Say something to it, or call its name in the game."
 msgstr ""
 
-#: panel/src/components/watchers.tsx:96
+#: panel/src/components/watchers.tsx:98
 msgid "Scheduled"
 msgstr ""
 
@@ -5078,7 +5078,7 @@ msgstr ""
 msgid "Takes no damage. Change it in Settings → Player"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:132
+#: panel/src/components/watchers.tsx:134
 msgid "Talk"
 msgstr ""
 
@@ -5966,7 +5966,7 @@ msgstr ""
 msgid "Unfinished on the todo list: {{open}} not started, {{waiting}} waiting on someone"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:98
+#: panel/src/components/watchers.tsx:100
 #: panel/src/lib/game.ts:17
 msgid "Unknown"
 msgstr ""
@@ -6199,7 +6199,7 @@ msgstr ""
 msgid "Wakes the talk line when due"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:133
+#: panel/src/components/watchers.tsx:135
 msgid "Wakes the talk line when triggered"
 msgstr ""
 
@@ -6207,7 +6207,7 @@ msgstr ""
 msgid "Wakes the work line when due"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:133
+#: panel/src/components/watchers.tsx:135
 msgid "Wakes the work line when triggered"
 msgstr ""
 
@@ -6240,7 +6240,7 @@ msgstr ""
 msgid "Watchers ({{count}})"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:102
+#: panel/src/components/watchers.tsx:104
 msgid "Watching"
 msgstr ""
 
@@ -6543,7 +6543,7 @@ msgstr ""
 msgid "Woken by:"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:132
+#: panel/src/components/watchers.tsx:134
 msgid "Work"
 msgstr ""
 
@@ -6718,11 +6718,11 @@ msgstr ""
 msgid "and more, {{n}} in all"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:75
+#: panel/src/components/watchers.tsx:77
 msgid "any fluid"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:79
+#: panel/src/components/watchers.tsx:81
 msgid "any player"
 msgstr ""
 
@@ -6765,7 +6765,7 @@ msgid "checked it off {{when}}"
 msgstr ""
 
 #. Keep the placeholders: {{time}}
-#: panel/src/components/watchers.tsx:110
+#: panel/src/components/watchers.tsx:112
 msgid "checked {{time}}"
 msgstr ""
 
@@ -6791,12 +6791,12 @@ msgstr ""
 msgid "e.g. ore processing"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:109
+#: panel/src/components/watchers.tsx:111
 msgid "edge"
 msgstr ""
 
 #. Keep the placeholders: {{d}}
-#: panel/src/components/watchers.tsx:109
+#: panel/src/components/watchers.tsx:111
 msgid "edge · cooldown {{d}}"
 msgstr ""
 
@@ -6809,12 +6809,12 @@ msgid "errors"
 msgstr ""
 
 #. Keep the placeholders: {{interval}}
-#: panel/src/components/watchers.tsx:108
+#: panel/src/components/watchers.tsx:110
 msgid "every {{interval}}"
 msgstr ""
 
 #. Keep the placeholders: {{time}}
-#: panel/src/components/watchers.tsx:112
+#: panel/src/components/watchers.tsx:114
 msgid "expires {{time}}"
 msgstr ""
 
@@ -6823,7 +6823,7 @@ msgid "finished"
 msgstr ""
 
 #. Keep the placeholders: {{time}}
-#: panel/src/components/watchers.tsx:111
+#: panel/src/components/watchers.tsx:113
 msgid "fired {{time}}"
 msgstr ""
 
@@ -7208,7 +7208,7 @@ msgid "{{first}}–{{last}} of {{total}}"
 msgstr ""
 
 #. Keep the placeholders: {{fluid}} {{mb}} {{op}} {{pos}}
-#: panel/src/components/watchers.tsx:76
+#: panel/src/components/watchers.tsx:78
 msgid "{{fluid}} {{op}} {{mb}} mB at {{pos}}"
 msgstr ""
 
@@ -7264,7 +7264,7 @@ msgid "{{items}}, etc. ({{n}} in all)"
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{item}} {{op}} {{where}}
-#: panel/src/components/watchers.tsx:72
+#: panel/src/components/watchers.tsx:74
 msgid "{{item}} {{op}} {{count}} at {{where}}"
 msgstr ""
 
@@ -7584,7 +7584,7 @@ msgid "{{n}} entries no longer match"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/components/watchers.tsx:113
+#: panel/src/components/watchers.tsx:115
 msgid "{{n}} error(s)"
 msgstr ""
 
@@ -7762,7 +7762,7 @@ msgid "{{percent}}% full"
 msgstr ""
 
 #. Keep the placeholders: {{pos}} {{r}}
-#: panel/src/components/watchers.tsx:71
+#: panel/src/components/watchers.tsx:73
 msgid "{{pos}} (r={{r}})"
 msgstr ""
 
@@ -7786,13 +7786,18 @@ msgstr ""
 msgid "{{pos}} is unformed"
 msgstr ""
 
+#. Keep the placeholders: {{pos}}
+#: panel/src/components/watchers.tsx:63
+msgid "{{pos}} lost power"
+msgstr ""
+
 #. Keep the placeholders: {{pct}} {{pos}}
-#: panel/src/components/watchers.tsx:65
+#: panel/src/components/watchers.tsx:67
 msgid "{{pos}} progress ≤ {{pct}}%"
 msgstr ""
 
 #. Keep the placeholders: {{pct}} {{pos}}
-#: panel/src/components/watchers.tsx:63
+#: panel/src/components/watchers.tsx:65
 msgid "{{pos}} progress ≥ {{pct}}%"
 msgstr ""
 
@@ -7988,12 +7993,12 @@ msgid "{{what}} taken ready-made"
 msgstr ""
 
 #. Keep the placeholders: {{pos}} {{r}} {{who}}
-#: panel/src/components/watchers.tsx:82
+#: panel/src/components/watchers.tsx:84
 msgid "{{who}} leaves {{r}} blocks of {{pos}}"
 msgstr ""
 
 #. Keep the placeholders: {{pos}} {{r}} {{who}}
-#: panel/src/components/watchers.tsx:83
+#: panel/src/components/watchers.tsx:85
 msgid "{{who}} within {{r}} blocks of {{pos}}"
 msgstr ""
 

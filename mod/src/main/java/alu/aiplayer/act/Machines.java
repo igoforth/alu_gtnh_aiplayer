@@ -523,6 +523,124 @@ public final class Machines {
         return meta(te) != null && Reflect.or(false, () -> base(te, "isAllowedToWork"));
     }
 
+    /** Stored electrical energy of a GregTech block, in EU; 0 when none or unreadable. */
+    public static long storedEU(TileEntity te) {
+        return meta(te) == null ? 0L : Reflect.or(0L, () -> base(te, "getStoredEU"));
+    }
+
+    /** Whether a single-block processing machine runs on steam rather than electricity. */
+    public static boolean isSteamPowered(TileEntity te) {
+        Object m = meta(te);
+        return m != null && basicClass.isInstance(m) && Reflect.or(false, () -> Reflect.call(m, "isSteampowered"));
+    }
+
+    /** Steam stored inside a single-block steam machine, in mB (GT's internal steam unit is 2 mB); 0 if unreadable. */
+    public static long storedSteam(TileEntity te) {
+        if (!isSteamPowered(te)) return 0L;
+        return Reflect.or(0L, () -> ((Number) Reflect.call(te, "getStoredSteam")).longValue() * 2L);
+    }
+
+    /**
+     * Whether a single-block machine holds enough EU or steam to check for its next recipe, read without calling
+     * {@code isUniversalEnergyStored} (which mutates GT's internal energy flag).
+     */
+    public static boolean hasEnoughEnergyToStart(TileEntity te) {
+        Object m = meta(te);
+        if (m == null || !basicClass.isInstance(m)) return true;
+        return Reflect.or(true, () -> {
+            long stored = ((Number) Reflect.call(te, "getUniversalEnergyStored")).longValue();
+            long min = ((Number) Reflect.call(m, "getMinimumStoredEU")).longValue();
+            return stored >= min / 2L;
+        });
+    }
+
+    /** Whether a single-block steam machine finished a round and cannot vent steam because its exhaust face is blocked. */
+    public static boolean ventBlocked(TileEntity te) {
+        Object m = meta(te);
+        return m != null && basicClass.isInstance(m) && Reflect.or(false, () -> Reflect.call(m, "needsSteamVenting"));
+    }
+
+    /** A GregTech block's output (or steam exhaust) face name, or null when unknown. */
+    public static String outputSide(TileEntity te) {
+        if (meta(te) == null) return null;
+        return Reflect.or(null, () -> {
+            Object front = Reflect.call(te, "getFrontFacing");
+            int side = front instanceof Enum ? ((Enum<?>) front).ordinal() : -1;
+            return side >= 0 && side < SIDES.length ? SIDES[side] : null;
+        });
+    }
+
+    /** Whether the machine shut itself down (e.g. a multiblock losing power), as opposed to a manual switch-off. */
+    public static boolean wasShutdown(TileEntity te) {
+        return meta(te) != null && !allowedToWork(te) && Reflect.or(false, () -> Reflect.call(te, "wasShutdown"));
+    }
+
+    private static Object rawShutdownReason(TileEntity te) {
+        return meta(te) != null && !allowedToWork(te)
+            ? Reflect.or(null, () -> Reflect.call(te, "getLastShutDownReason"))
+            : null;
+    }
+
+    /** The localized reason a machine shut itself down, stripped of formatting codes; null when none is recorded. */
+    public static String shutdownReason(TileEntity te) {
+        Object reason = rawShutdownReason(te);
+        if (reason == null) return null;
+        String text = Reflect.or(null, () -> {
+            Object raw = Reflect.call(reason, "getDisplayString");
+            return raw == null ? null : plain(String.valueOf(raw));
+        });
+        if (text != null && !text.isEmpty() && !text.startsWith("GT5U.")) return text;
+        if (wasShutdown(te) && Reflect.or(false, () -> Reflect.call(reason, "wasCritical"))) return "Critical shutdown";
+        return null;
+    }
+
+    /**
+     * Whether the machine is in a GregTech powerfail state: a single-block machine stuttering from insufficient EU or
+     * steam (distinct from a blocked steam vent), or a multiblock that shut itself down due to {@code power_loss}.
+     */
+    public static boolean powerfail(TileEntity te) {
+        Object m = meta(te);
+        if (m == null) return false;
+        if (basicClass.isInstance(m)) {
+            return !ventBlocked(te) && Reflect.or(false, () -> Reflect.call(m, "isStuttering"));
+        }
+        if (isMultiblock(te)) {
+            Object reason = rawShutdownReason(te);
+            return wasShutdown(te) && reason != null
+                && "power_loss".equals(Reflect.or(null, () -> Reflect.call(reason, "getKey")));
+        }
+        return false;
+    }
+
+    /**
+     * Why a machine cannot start or continue processing right now, when a concrete fault is visible on the block
+     * itself; null when no machine fault is apparent (e.g. a recipe mismatch or normal leftover surplus).
+     */
+    public static String stallReason(TileEntity te) {
+        Object m = meta(te);
+        if (m == null) return null;
+        if (isMultiblock(te)) {
+            String why = idleReason(te);
+            if (why != null) return why;
+            if (!allowedToWork(te)) return wasShutdown(te) ? "the machine shut itself down" : "the machine is switched off";
+            return null;
+        }
+        if (basicClass.isInstance(m)) {
+            if (ventBlocked(te)) {
+                String side = outputSide(te);
+                return "cannot vent steam" + (side != null ? " (exhaust on " + side + " face is blocked)" : "");
+            }
+            if (powerfail(te)) return isSteamPowered(te) ? "stalled due to insufficient steam" : "stalled due to insufficient power";
+            if (!allowedToWork(te)) return "the machine is switched off";
+            if (!hasEnoughEnergyToStart(te)) {
+                return isSteamPowered(te)
+                    ? "not enough steam stored to start (" + storedSteam(te) + " mB stored)"
+                    : "not enough power stored to start (" + storedEU(te) + " EU stored)";
+            }
+        }
+        return null;
+    }
+
     /**
      * Something that stays the same while the machine runs one recipe and is another object for the next: the first
      * product it keeps for that recipe (a fresh copy every time it starts one). Null when it keeps none.
@@ -645,7 +763,21 @@ public final class Machines {
             }
             o.addProperty("storedEU", (Long) base(te, "getStoredEU"));
             o.addProperty("inputVoltage", (Long) base(te, "getInputVoltage"));
-            if (!(Boolean) base(te, "isAllowedToWork")) o.addProperty("switchedOff", true);
+            if (isSteamPowered(te)) {
+                o.addProperty("steam", true);
+                o.addProperty("storedSteam", storedSteam(te));
+            }
+            if (ventBlocked(te)) {
+                o.addProperty("ventBlocked", true);
+                String side = outputSide(te);
+                if (side != null) o.addProperty("ventSide", side);
+            }
+            if (powerfail(te)) o.addProperty("powerfail", true);
+            if (!(Boolean) base(te, "isAllowedToWork")) {
+                o.addProperty("switchedOff", true);
+                String down = shutdownReason(te);
+                if (down != null) o.addProperty("shutdownReason", down);
+            }
             JsonObject auto = autoOutput(te);
             if (auto != null) o.add("autoOutput", auto);
         } catch (Throwable t) {
@@ -831,14 +963,23 @@ public final class Machines {
         try {
             if (!(Boolean) Reflect.field(m, "mMachine")) return "the structure is incomplete";
             int broken = (Integer) Reflect.call(multiClass, m, "getIdealStatus") - (Integer) Reflect.call(multiClass, m, "getRepairStatus");
+            String down = shutdownReason(te);
             Object result = Reflect.call(multiClass, m, "getCheckRecipeResult");
             String said = null;
             if (result != null && !(Boolean) Reflect.call(result, "wasSuccessful")) {
                 Object text = Reflect.or(null, () -> Reflect.call(result, "getDisplayString"));
                 if (text != null) said = plain(String.valueOf(text));
             }
-            if (broken > 0) return (said == null || said.isEmpty() ? "" : said + "; ") + broken + " maintenance problem(s) need fixing";
-            return said == null || said.isEmpty() ? null : said;
+            List<String> parts = new ArrayList<>();
+            if (down != null) {
+                String lower = down.toLowerCase(java.util.Locale.ROOT);
+                if (!lower.contains("incomplete structure") && !(broken > 0 && lower.contains("machine damage"))) {
+                    parts.add(down);
+                }
+            }
+            if (said != null && !said.isEmpty()) parts.add(said);
+            if (broken > 0) parts.add(broken + " maintenance problem(s) need fixing");
+            return parts.isEmpty() ? null : String.join("; ", parts);
         } catch (Throwable t) {
             return null;
         }
@@ -862,7 +1003,12 @@ public final class Machines {
                 if (heat != null && heat > 0) o.addProperty("heat", heat);
             }
             running(o, te);
-            if (!(Boolean) base(te, "isAllowedToWork")) o.addProperty("switchedOff", true);
+            if (powerfail(te)) o.addProperty("powerfail", true);
+            if (!(Boolean) base(te, "isAllowedToWork")) {
+                o.addProperty("switchedOff", true);
+                String down = shutdownReason(te);
+                if (down != null) o.addProperty("shutdownReason", down);
+            }
             String why = isActive(te) ? null : idleReason(te);
             if (why != null) o.addProperty("idleReason", why);
             for (String[] kind : PORTS) {

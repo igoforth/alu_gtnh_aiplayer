@@ -443,6 +443,10 @@ public final class ProcessTask extends TripTask {
             ran = true;
             if (making == null || making.size() == 0) making = Machines.making(te);
         }
+        if (ran && !tripped && Machines.wasShutdown(te)) {
+            tripped = true;
+            tripReason = Machines.stallReason(te);
+        }
     }
 
     private void beginWaiting() {
@@ -692,17 +696,24 @@ public final class ProcessTask extends TripTask {
                 if (!ran && waited > (multi || plain ? START_WAIT_MULTI : START_WAIT)) {
                     // It never started. Take the inputs back out rather than leave them sitting there.
                     phase = "taking the inputs back";
-                    notStarted = multi ? Machines.idleReason(te) : null;
+                    notStarted = plain ? null : Machines.stallReason(te);
                     takeBackOwn(3);
-                } else if ((ran && idle > (multi ? 40 : 15) && inputsUsedUp()) || (ran && idle > 100) || waited > limitTicks) {
-                    timedOut = waited > limitTicks;
-                    phase = "collecting the output";
-                    unloadIndex = 0;
-                    ContainerSession outputs = collect(unloadAt.get(0));
-                    // A single-block machine's tank is on the screen its output slots are on.
-                    if (!multi) outputs.thenOnScreen(takerAt(at)::step);
-                    pickups.add(outputs.received);
-                    stage = 2;
+                } else {
+                    // While a single-block machine waits out GT's 100-tick powerfail stutter cooldown, maxProgress
+                    // stays > 0 even though inputs were already consumed into its pending output buffer.
+                    boolean inRound = !plain && Machines.maxProgress(te) > 0;
+                    boolean finishedInputs = ran && !inRound && idle > (multi ? 40 : 15) && inputsUsedUp();
+                    boolean stalledOrIdle = ran && ((!plain && Machines.wasShutdown(te)) || idle > (inRound ? 120 : 100));
+                    if (finishedInputs || stalledOrIdle || waited > limitTicks) {
+                        timedOut = waited > limitTicks;
+                        phase = "collecting the output";
+                        unloadIndex = 0;
+                        ContainerSession outputs = collect(unloadAt.get(0));
+                        // A single-block machine's tank is on the screen its output slots are on.
+                        if (!multi) outputs.thenOnScreen(takerAt(at)::step);
+                        pickups.add(outputs.received);
+                        stage = 2;
+                    }
                 }
                 break;
             }
@@ -760,7 +771,7 @@ public final class ProcessTask extends TripTask {
                 fail(
                     "invalid",
                     "no recipe start was observed"
-                        + (notStarted != null ? ": " + notStarted + "."
+                        + (notStarted != null ? ": " + expandPeriod(notStarted)
                             : ": check power, circuit, fluid and recipe compatibility.")
                         + (inputs.isEmpty() ? "" : " returnedInputs lists only inputs actually taken back; inputsNotReturned may have been consumed, moved on, or remain in the machine."),
                     te == null || plain ? null : Machines.describe(te));
@@ -867,10 +878,16 @@ public final class ProcessTask extends TripTask {
     /** Completing the observation is not the same thing as completing a requested collection. */
     private void finishObservation() {
         if (collect && !expect.isEmpty() && !stillExpected().isEmpty()) {
+            TileEntity te = machine();
+            String why = te == null || plain ? null : Machines.stallReason(te);
             observationStopReason = timedOut ? "wait_limit" : "machine_idle";
-            fail("invalid", "observation stopped " + (timedOut ? "at the wait limit" : "because the machine is idle")
-                + " before the requested outputs were collected; still missing: " + kindsText(missingOutputs())
-                + ". outputs lists what was actually collected; no inputs, circuit or mould were changed");
+            fail(
+                "invalid",
+                "observation stopped "
+                    + (timedOut ? "at the wait limit" : "because the machine is idle" + (why != null ? " (" + why + ")" : ""))
+                    + " before the requested outputs were collected; still missing: " + kindsText(missingOutputs())
+                    + ". outputs lists what was actually collected; no inputs, circuit or mould were changed",
+                te == null || plain ? null : Machines.describe(te));
             return;
         }
         // A later output bus supplied the goal despite an earlier slot's pickup limit.
@@ -1115,6 +1132,11 @@ public final class ProcessTask extends TripTask {
     }
 
     private String notStarted;
+    /** The machine shut itself down mid-batch (e.g. a multiblock losing power). */
+    private boolean tripped;
+    private String tripReason;
+    /** At least one consumable input placed by this task remained unconsumed when the machine stopped. */
+    private boolean hadUnconsumedInputs;
     /** It was seen making none of what was expected, and what had not gone in was taken back out. */
     private boolean takenBack;
     /**
@@ -1249,9 +1271,33 @@ public final class ProcessTask extends TripTask {
         // A circuit an earlier batch of this bot's left set here goes back too, now that the bot is at the machine.
         bot.manager().collectedAt(bot, at);
         elsewhere = foundAround();
+        TileEntity te = machine();
         if (otherRecipe() != null) {
             // It made things, and none of them is what the inputs were for: not done, whatever came back.
             failOtherRecipe(false);
+        } else if (!timedOut && !plain && (tripped || (te != null && Machines.wasShutdown(te)))) {
+            String why = tripReason != null ? tripReason : te == null ? null : Machines.stallReason(te);
+            fail(
+                "invalid",
+                "the machine shut itself down before the batch finished"
+                    + (why != null ? ": " + expandPeriod(why) : ".")
+                    + " Completed outputs and remaining inputs were collected.",
+                te == null ? null : Machines.describe(te));
+        } else if (!timedOut && !plain && te != null && Machines.maxProgress(te) > 0) {
+            String why = Machines.stallReason(te);
+            fail(
+                "invalid",
+                "the machine stalled mid-recipe: "
+                    + expandPeriod(why != null ? why : "insufficient power or steam")
+                    + " Completed outputs and remaining inputs were collected; the round in progress remains stalled in the machine.",
+                Machines.describe(te));
+        } else if (!timedOut && !plain && hadUnconsumedInputs && te != null && Machines.stallReason(te) != null) {
+            fail(
+                "invalid",
+                "the machine stopped with unconsumed inputs remaining: "
+                    + expandPeriod(Machines.stallReason(te))
+                    + " Completed outputs and remaining inputs were collected.",
+                Machines.describe(te));
         } else if (receipts(pickups).size() > 0) {
             done();
         } else if (rounds > 0 || elsewhere.size() > 0) {
@@ -1261,8 +1307,12 @@ public final class ProcessTask extends TripTask {
             done();
         } else {
             fail("invalid", "no item was collected, no matching item gain was found nearby, and no recipe completion was observed",
-                plain ? null : Machines.describe(machine()));
+                plain ? null : Machines.describe(te));
         }
+    }
+
+    private static String expandPeriod(String text) {
+        return text.endsWith(".") || text.endsWith("!") ? text : text + ".";
     }
 
     /** An earlier batch of this bot's on the same circuit setting, still watched to be set back. */
@@ -1343,7 +1393,10 @@ public final class ProcessTask extends TripTask {
         for (int i = 0; i < inputs.size(); i++) {
             int n = inputsLeft == null ? inputs.get(i).count : inputs.get(i).count - inputsLeft[i];
             n = Math.min(n, Math.max(0, now[i] - (residentInputs == null ? 0 : residentInputs[i])));
-            if (n > 0) own.add(inputs.get(i).withCount(n));
+            if (n > 0) {
+                if (!stays[i]) hadUnconsumedInputs = true;
+                own.add(inputs.get(i).withCount(n));
+            }
         }
         if (own.isEmpty()) {
             trip = null;

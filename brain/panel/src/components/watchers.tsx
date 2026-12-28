@@ -59,6 +59,8 @@ export function watcherSummary(w: WatcherItem, _: Translate): string {
           return _('{{pos}} is unformed', { pos })
         case 'switched_off':
           return _('{{pos}} is switched off', { pos })
+        case 'powerfail':
+          return _('{{pos}} lost power', { pos })
         case 'progress_gte':
           return _('{{pos}} progress ≥ {{pct}}%', { pos, pct: Math.round((t.value ?? 0) * 100) })
         case 'progress_lte':

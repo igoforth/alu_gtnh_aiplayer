@@ -24,7 +24,7 @@
 - `find_recipes { query, uses: true }` 分开列“物品被当原料的用途”和“它作为机器 / NEI catalyst 能做的配方”。后者在 data.performedBy，不混进原料用途的 total/ways；给返回的 way、output、page 看商品或产物。
 - 自动售货机商品也能从 find_recipes 查，或对机器物品 `gregtech:gt.blockmachines/2741` 给 uses: true 查。Server trade rules 来自运行服的原生交易表：currency 是货币种类/面值，inputs 是消耗物品，nonConsumedItems 是保留的要求，requirements 是解锁规则，cooldownSeconds 是现实时间秒，maxTrades:-1 是没有总次数上限。这是静态规则；当前玩家资格、余额和剩余冷却只在实际界面里看得到。
 - 铜矿石交易不等于直接卖铜锭；用准确 id/meta 查商品。交易 # 编号用于查资料，不交给 process_items；兑换需要售货机自己的交易界面。
-- 在售货机买东西：对它 open_screen。放进它输入格的硬币进钱包（coinAmount_… 是各种硬币的余额；walletMode 选个人还是队伍）。用 use_control 设 search 缩小交易列表；把 trade 设成某一行的编号；按 buy。每行交易末尾写着它现在的限额：总共还剩几次，这一段时间内还剩几次。后一个是你的 GTNH 队伍里每个在线成员一次，次数是全队共用的，不是你一个人的。再看一次：lastBuy 说成没成。机器给出来的东西每半秒来一组：买到的货，还有你从钱包里取回的硬币（ejectCoins 取全部，ejectCoin_… 取一种）。屏幕开着的时候，每一组都会自己进你的背包，所以等东西都到了再关。放不下的留在机器的输出格里；collect 会说那里还有几组，等你腾出位置后把它们拿走。
+- 在售货机买东西：对它 open_screen。机器人只用共用的队伍钱包（`walletMode` 固定为 `TEAM`；放进它输入格的硬币进队伍钱包，`coinAmount_…` 是队伍各币种余额）。如果还没进主人的 GTNH Team 或任务书队伍（决定哪些任务解锁的交易可见），请主人执行 `/aiteam`，或用 `quest_book { action: "join_party" }` 接受待处理的邀请。用 use_control 设 search 缩小交易列表；把 trade 设成某一行的编号；按 buy。每行交易末尾写着它现在的限额：总共还剩几次，这一段时间内还剩几次。后一个是你的 GTNH 队伍里每个在线成员一次，次数是全队共用的，不是你一个人的。再看一次：lastBuy 说成没成。机器给出来的东西每半秒来一组：买到的货，还有你从钱包里取回的硬币（ejectCoins 取全部，ejectCoin_… 取一种）。屏幕开着的时候，每一组都会自己进你的背包，所以等东西都到了再关。放不下的留在机器的输出格里；collect 会说那里还有几组，等你腾出位置后把它们拿走。
 
 # 基地的做法
 全队共用的、这座基地的记录（提示词里每一轮列着其中一部分；base_methods 看全部）。set_base_method 记一条、改一条（同一个键再记一次）、删一条（remove 给它的键）。有这几种：

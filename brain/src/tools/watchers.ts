@@ -144,7 +144,7 @@ export const watch: Tool = {
       kind: must(str(undefined, { enum: ['time', 'machine', 'item_count', 'fluid_level', 'player_nearby'] })),
       minutes: num(),
       at: obj({ x: must(int()), y: must(int()), z: must(int()), dim: int() }),
-      state: str(undefined, { enum: ['idle', 'busy', 'unformed', 'switched_off', 'progress_gte', 'progress_lte'] }),
+      state: str(undefined, { enum: ['idle', 'busy', 'unformed', 'switched_off', 'powerfail', 'progress_gte', 'progress_lte'] }),
       value: num(),
       op: str(undefined, { enum: ['gte', 'lte', 'gt', 'lt'] }),
       query: str(),

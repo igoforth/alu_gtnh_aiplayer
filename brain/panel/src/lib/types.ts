@@ -179,7 +179,7 @@ export interface WatcherPos extends Pos {
 
 export type WatcherTrigger =
   | { kind: 'time'; dueAt: number }
-  | { kind: 'machine'; at: WatcherPos; state: 'idle' | 'busy' | 'unformed' | 'switched_off' | 'progress_gte' | 'progress_lte'; value?: number }
+  | { kind: 'machine'; at: WatcherPos; state: 'idle' | 'busy' | 'unformed' | 'switched_off' | 'powerfail' | 'progress_gte' | 'progress_lte'; value?: number }
   | { kind: 'item_count'; at: WatcherPos; radius?: number; id?: string; meta?: number; ore?: string; op: 'gte' | 'lte' | 'gt' | 'lt'; count: number }
   | { kind: 'fluid_level'; at: WatcherPos; fluid?: string; op: 'gte' | 'lte' | 'gt' | 'lt'; mb: number }
   | { kind: 'player_nearby'; at: WatcherPos; radius: number; player?: string; present?: boolean }

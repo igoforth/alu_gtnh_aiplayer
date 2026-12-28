@@ -44,6 +44,7 @@ Read this before clicking a GT machine, bus, hatch or pipe with a GregTech tool 
 - Chest Buffer: the screwdriver on its output face sets the target stack size, +1 or sneaking -1, 0 for off; on other faces it does nothing. Its screen has: emit energy, sort stacks, redstone when full, invert that signal, and stocking mode (with a target size, it tops the destination up to that amount; without the mode it moves only stacks of at least the target size).
 - Pump (the one that takes Mining Pipe): the pipe goes down only through air and fluid, so the column under it has to be dug open down to the fluid. It pumps what is connected within 10 blocks each way at LV, 20 at MV, 40 at HV. With nothing left and solid ground below, it switches itself off and draws its pipes back in. Its fluid auto-output is off until switched on.
 - Solar boilers fed ordinary water lose output: full for the first 15 hours of making steam, then falling to a third by 25 hours (bronze 120 to 40 L/s, steel 360 to 120 L/s). Breaking and re-placing the boiler is the only reset; distilled water never does this.
+- Single-block steam machines vent exhaust steam from their output face at the end of each round. Keep that cell unobstructed and uncovered; if blocked, find_machines / inspect_block reports `STEAM VENT BLOCKED` and no further rounds start until the output face is cleared or turned with a wrench.
 - An ordinary cell takes exactly 1000 mB or nothing. A Large Fluid Cell takes any amount up to its size, one cell at a time (a stack of several takes none).
 
 # Fluid units and flow rates
