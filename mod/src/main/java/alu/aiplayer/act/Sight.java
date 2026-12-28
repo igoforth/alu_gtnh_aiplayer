@@ -149,24 +149,60 @@ public final class Sight {
      */
     public static boolean sees(World w, double ex, double ey, double ez, int x, int y, int z, int face, double[] at,
         double reach, boolean liquids) {
-        double px = x + at[0], py = y + at[1], pz = z + at[2];
-        // The face turned to the eyes.
-        double dx = ex - px, dy = ey - py, dz = ez - pz;
-        if (dx * Cells.SIDES[face][0] + dy * Cells.SIDES[face][1] + dz * Cells.SIDES[face][2] <= 0.05) return false;
-        double d2 = (px - ex) * (px - ex) + (py - ey) * (py - ey) + (pz - ez) * (pz - ez);
-        if (d2 > reach * reach) return false;
-        // A little way into the block, so that the block itself is met.
-        double len = Math.sqrt(d2);
-        if (len < 1.0e-3) return false;
-        double ix = px + (px - ex) / len * 0.3, iy = py + (py - ey) / len * 0.3, iz = pz + (pz - ez) / len * 0.3;
+        double[] target = rayTarget(ex, ey, ez, x, y, z, face, at, reach);
+        if (target == null) return false;
         MovingObjectPosition mo = w.func_147447_a(
             Vec3.createVectorHelper(ex, ey, ez),
-            Vec3.createVectorHelper(ix, iy, iz),
+            Vec3.createVectorHelper(target[0], target[1], target[2]),
             liquids,
             false,
             false);
         if (mo == null || mo.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) return true;
         return mo.blockX == x && mo.blockY == y && mo.blockZ == z;
+    }
+
+    /**
+     * Endpoint of a look ray from {@code (ex, ey, ez)} through {@code (x, y, z) + at} on {@code face}, pushed a little
+     * way into {@code (x, y, z)} without leaving that cell so thin blocks (such as pipes whose 3x3 tool grid spans the
+     * full 0..1 face) are not falsely occluded by a neighbour behind them. Null when out of reach or turned away.
+     */
+    static double[] rayTarget(double ex, double ey, double ez, int x, int y, int z, int face, double[] at,
+        double reach) {
+        int axis = face < 2 ? 1 : face < 4 ? 2 : 0;
+        double ax = at[0], ay = at[1], az = at[2];
+        if (at[axis] == (face & 1)) {
+            if (axis != 0) ax = Math.max(1.0e-3, Math.min(1.0 - 1.0e-3, ax));
+            if (axis != 1) ay = Math.max(1.0e-3, Math.min(1.0 - 1.0e-3, ay));
+            if (axis != 2) az = Math.max(1.0e-3, Math.min(1.0 - 1.0e-3, az));
+        }
+        double px = x + ax, py = y + ay, pz = z + az;
+        // The face turned to the eyes.
+        double dx = ex - px, dy = ey - py, dz = ez - pz;
+        if (dx * Cells.SIDES[face][0] + dy * Cells.SIDES[face][1] + dz * Cells.SIDES[face][2] <= 0.05) return null;
+        double d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > reach * reach) return null;
+        double len = Math.sqrt(d2);
+        if (len < 1.0e-3) return null;
+        double ux = -dx / len, uy = -dy / len, uz = -dz / len;
+        double exit = Math.min(cellExit(ax, ux), Math.min(cellExit(ay, uy), cellExit(az, uz)));
+        if (exit <= 1.0e-6) return null;
+        double step = Math.min(0.3, exit * 0.5);
+        return new double[] {
+            clampInCell(x, px + ux * step),
+            clampInCell(y, py + uy * step),
+            clampInCell(z, pz + uz * step)
+        };
+    }
+
+    /** Distance along {@code u} from {@code a} (0..1) to the boundary of the unit cell. */
+    private static double cellExit(double a, double u) {
+        if (u > 1.0e-9) return (1.0 - a) / u;
+        if (u < -1.0e-9) return a / -u;
+        return a > 0.0 && a < 1.0 ? Double.POSITIVE_INFINITY : 0.0;
+    }
+
+    private static double clampInCell(int cell, double coord) {
+        return Math.max(cell + 1.0e-5, Math.min(cell + 1.0 - 1.0e-5, coord));
     }
 
     /** The faces to try, the one asked for alone or all of them (the top first: that is where a liquid is seen). */
@@ -264,6 +300,7 @@ public final class Sight {
 
     public static Goal seeing(final World w, final int x, final int y, final int z, final int side, final boolean liquids,
         final float[] hit) {
+        final double[] target = hit == null ? null : new double[] { hit[0], hit[1], hit[2] };
         return new Goal.Beside(x, y, z) {
 
             @Override
@@ -275,7 +312,8 @@ public final class Sight {
             protected boolean from(int sx, int sy, int sz) {
                 double ex = sx + 0.5, ey = sy + Reach.EYE_HEIGHT, ez = sz + 0.5;
                 for (int face : faces(side)) {
-                    if (sees(w, ex, ey, ez, x, y, z, face, point(face, 0.5F, 0.5F), Reach.PLANNING_REACH, liquids)) return true;
+                    double[] at = target != null ? target : point(face, 0.5F, 0.5F);
+                    if (sees(w, ex, ey, ez, x, y, z, face, at, Reach.PLANNING_REACH, liquids)) return true;
                 }
                 return false;
             }
