@@ -282,7 +282,7 @@ describe.skipIf(!available)('the packed brain', () => {
     await until('bridge connected', () => bridge.connectedClients === 1, 15_000)
     assert.equal(bridge.hellos[0]!.client, `brain/${manifest.version}`)
     // The dataset for the pack version could not be had: said in one line, and the brain runs without
-    assert.match(output(), /\[packdata\] Downloading the GTNH 2\.9\.3 dataset \(build 76dd66f4fdfa3348\) from 127\.0\.0\.1:\d+ into /)
+    assert.match(output(), new RegExp(`\\[packdata\\] Downloading the GTNH 2\\.9\\.3 dataset \\(build ${almanac.releases['2.9.3']!.build.slice(0, 16)}\\) from 127\\.0\\.0\\.1:\\d+ into `))
     assert.match(output(), /\[packdata\] Cannot download the GTNH 2\.9\.3 dataset: http:\/\/127\.0\.0\.1:\d+\/gtnh-2\.9\.3\.data\.zst: the server answered HTTP 404\. The brain goes on with what is in /)
     assert.deepEqual(fs.readdirSync(path.join(dataDir, 'no-packdata')), [])
 
