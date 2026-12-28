@@ -482,6 +482,9 @@ public final class BridgeApi {
             return o;
         });
         forBot("bot.key", (b, p) -> ModClients.press(b, J.reqStr(p, "key"), J.bool(p, "sneak", false)));
+        forBot("bot.teams", (b, p) -> "status".equals(J.str(p, "action", "join"))
+            ? alu.aiplayer.bot.Teams.status(b.uuid)
+            : alu.aiplayer.bot.Teams.join(b, J.str(p, "team", null)));
         acting("bot.drop", (b, p) -> J.obj(
             "dropped", Inventories.drop(b, J.bool(p, "all", false) ? null : Inventories.filters(J.array(p, "items")))));
     }

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -17,6 +18,7 @@ import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.ResourceLocation;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -24,21 +26,29 @@ import com.google.gson.JsonObject;
 
 import alu.aiplayer.act.Inventories;
 import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
 import alu.aiplayer.world.Quests;
 
 import betterquesting.api.api.QuestingAPI;
+import betterquesting.api.enums.EnumPartyStatus;
 import betterquesting.api.properties.NativeProps;
 import betterquesting.api.questing.IQuest;
+import betterquesting.api.questing.party.IParty;
 import betterquesting.api.questing.rewards.IReward;
 import betterquesting.api.questing.tasks.ITask;
 import betterquesting.api.utils.BigItemStack;
 import betterquesting.api.utils.NBTConverter;
 import betterquesting.api2.storage.DBEntry;
+import betterquesting.api2.utils.Tuple2;
 import betterquesting.core.BetterQuesting;
 import betterquesting.network.PacketAssembly;
 import betterquesting.network.PacketQuesting;
+import betterquesting.network.PacketTypeRegistry;
 import betterquesting.questing.QuestDatabase;
+import betterquesting.questing.party.PartyInvitations;
+import betterquesting.questing.party.PartyManager;
+import betterquesting.storage.NameCache;
 import bq_standard.rewards.RewardChoice;
 import bq_standard.tasks.TaskCheckbox;
 
@@ -64,10 +74,14 @@ import bq_standard.tasks.TaskCheckbox;
 public final class BetterQuestingClient implements ModClient {
 
     private static final String QUEST_ACTION = "betterquesting:quest_action";
+    private static final String PARTY_ACTION = "betterquesting:party_action";
     private static final String CHECKBOX = "bq_standard:task_checkbox";
     private static final String CHOICE = "bq_standard:choice_reward";
     /** NetQuestAction's action codes. */
     private static final int CLAIM = 0, DETECT = 1;
+    /** NetPartyAction's action codes. */
+    private static final int PARTY_INVITE = 3, PARTY_ACCEPT = 4, PARTY_KICK = 5;
+    private static final long PARTY_INVITE_MS = 7L * 24 * 60 * 60 * 1000;
 
     static final String KEY = "key.betterquesting.quests";
 
@@ -167,6 +181,136 @@ public final class BetterQuestingClient implements ModClient {
             also.add(Json.of("id", Quests.shortId(key), "name", Quests.name(key, other.getValue())));
         }
         return Json.put(o, "alsoComplete", Json.some(also));
+    }
+
+    // ---- quest book parties -------------------------------------------------------------------------------------
+
+    private static String partyName(IParty party) {
+        String raw = party.getProperties().getProperty(NativeProps.NAME);
+        return raw == null ? "" : raw.replaceAll("\u00a7.", "").trim();
+    }
+
+    /** Current BetterQuesting party membership and pending party invites for {@code who}. */
+    public JsonObject partyStatus(UUID who) {
+        JsonObject out = J.obj("present", true);
+        DBEntry<IParty> cur = PartyManager.INSTANCE.getParty(who);
+        if (cur != null) {
+            JsonObject p = Quests.party(who);
+            if (p != null) {
+                p.addProperty("id", cur.getID());
+                EnumPartyStatus role = cur.getValue().getStatus(who);
+                if (role != null) p.addProperty("role", role.name().toLowerCase());
+                out.add("team", p);
+            }
+        }
+        JsonArray invites = new JsonArray();
+        long now = System.currentTimeMillis();
+        for (Map.Entry<Integer, Long> inv : PartyInvitations.INSTANCE.getPartyInvites(who)) {
+            if (inv.getValue() <= now) continue;
+            IParty party = PartyManager.INSTANCE.getValue(inv.getKey());
+            if (party == null) continue;
+            JsonArray members = new JsonArray();
+            for (UUID m : party.getMembers()) {
+                String n = NameCache.INSTANCE.getName(m);
+                members.add(J.prim(n != null ? n : m.toString()));
+            }
+            invites.add(J.obj("id", inv.getKey(), "name", partyName(party), "members", members));
+        }
+        out.add("invites", invites);
+        return out;
+    }
+
+    /** Whether {@code who} is in a non-solo BetterQuesting party and may invite members to it. */
+    public boolean canInviteToParty(UUID who) {
+        DBEntry<IParty> party = PartyManager.INSTANCE.getParty(who);
+        if (party == null) return false;
+        EnumPartyStatus st = party.getValue().getStatus(who);
+        return st == EnumPartyStatus.OWNER || st == EnumPartyStatus.ADMIN;
+    }
+
+    /**
+     * Sends a BetterQuesting party invite from {@code inviter} to {@code targetName} through BetterQuesting's own
+     * server packet handler (enforcing normal party permissions). Returns a descriptive outcome string.
+     */
+    public String inviteToParty(EntityPlayerMP inviter, UUID targetUuid, String targetName) {
+        UUID inviterId = QuestingAPI.getQuestingUUID(inviter);
+        DBEntry<IParty> party = PartyManager.INSTANCE.getParty(inviterId);
+        if (party == null) return "you are not in a quest party (create one in the Quest Book Party screen)";
+        String name = partyName(party.getValue());
+        if (targetUuid != null && party.getValue().getStatus(targetUuid) != null) {
+            return "already in quest party \"" + name + "\"";
+        }
+        Consumer<Tuple2<NBTTagCompound, EntityPlayerMP>> handler = PacketTypeRegistry.INSTANCE
+            .getServerHandler(new ResourceLocation(PARTY_ACTION));
+        if (handler == null) return "quest party invite handler unavailable";
+        NBTTagCompound payload = new NBTTagCompound();
+        payload.setInteger("action", PARTY_INVITE);
+        payload.setInteger("partyID", party.getID());
+        payload.setString("username", targetName);
+        payload.setLong("expiry", PARTY_INVITE_MS);
+        handler.accept(new Tuple2<>(payload, inviter));
+        if (targetUuid != null) {
+            boolean posted = PartyInvitations.INSTANCE.getPartyInvites(targetUuid)
+                .stream()
+                .anyMatch(e -> e.getKey() == party.getID() && e.getValue() > System.currentTimeMillis());
+            if (!posted && party.getValue().getStatus(targetUuid) == null) {
+                return "no permission to invite to quest party \"" + name + "\" (only the party owner can invite)";
+            }
+        }
+        return "invited to quest party \"" + name + "\"";
+    }
+
+    /**
+     * Accepts a pending BetterQuesting party invite for {@code bot} via {@code betterquesting:party_action}, leaving a
+     * 1-member solo party first if needed. Null when there is no pending invite.
+     */
+    public String acceptPartyInvite(Bot bot, String wanted) {
+        EntityPlayerMP p = bot.player();
+        UUID who = QuestingAPI.getQuestingUUID(p);
+        long now = System.currentTimeMillis();
+        String filter = wanted == null ? "" : wanted.trim().toLowerCase();
+        Integer chosenId = null;
+        String chosenName = null;
+        for (Map.Entry<Integer, Long> inv : PartyInvitations.INSTANCE.getPartyInvites(who)) {
+            if (inv.getValue() <= now) continue;
+            IParty party = PartyManager.INSTANCE.getValue(inv.getKey());
+            if (party == null) continue;
+            String pName = partyName(party);
+            if (!filter.isEmpty()) {
+                boolean match = pName.toLowerCase().contains(filter) || String.valueOf(inv.getKey()).equals(filter);
+                if (!match) {
+                    for (UUID m : party.getMembers()) {
+                        String n = NameCache.INSTANCE.getName(m);
+                        if (n != null && n.toLowerCase().contains(filter)) { match = true; break; }
+                    }
+                }
+                if (!match) continue;
+            }
+            chosenId = inv.getKey();
+            chosenName = pName;
+            break;
+        }
+        if (chosenId == null) return null;
+        DBEntry<IParty> cur = PartyManager.INSTANCE.getParty(who);
+        if (cur != null) {
+            if (cur.getID() == chosenId) return "already in quest party \"" + chosenName + "\"";
+            if (cur.getValue().getMembers().size() > 1) {
+                return "could not join quest party \"" + chosenName + "\": already in multi-member party \"" + partyName(cur.getValue()) + "\"";
+            }
+            NBTTagCompound leave = new NBTTagCompound();
+            leave.setInteger("action", PARTY_KICK);
+            leave.setInteger("partyID", cur.getID());
+            leave.setString("username", p.getCommandSenderName());
+            send(bot, PARTY_ACTION, leave);
+        }
+        NBTTagCompound accept = new NBTTagCompound();
+        accept.setInteger("action", PARTY_ACCEPT);
+        accept.setInteger("partyID", chosenId);
+        send(bot, PARTY_ACTION, accept);
+        DBEntry<IParty> after = PartyManager.INSTANCE.getParty(who);
+        return after != null && after.getID() == chosenId
+            ? "joined quest party \"" + chosenName + "\""
+            : "failed to accept invite to quest party \"" + chosenName + "\"";
     }
 
     private static List<DBEntry<ITask>> tasks(IQuest q) {

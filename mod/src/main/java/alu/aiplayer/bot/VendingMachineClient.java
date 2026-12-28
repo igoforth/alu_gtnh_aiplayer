@@ -195,8 +195,46 @@ final class VendingMachineClient implements ModClient {
         Object now = c == null || c == p.inventoryContainer ? null : machineOf(c);
         // Opened again at once: the machine still has its player.
         if (was != null && was[1] != null && was[1] != now) leave(p, was[1]);
+        if (now != null) ensureTeamWallet(c);
         if (c == null || c == p.inventoryContainer) open.remove(bot.uuid);
         else open.put(bot.uuid, new Object[] { c, now });
+    }
+
+    @Override
+    public void prepareScreen(Bot bot, Container c) throws ReflectiveOperationException {
+        if (machineOf(c) != null) ensureTeamWallet(c);
+    }
+
+    @Override
+    public void adjustControls(Bot bot, Container c, JsonArray controls) throws ReflectiveOperationException {
+        if (machineOf(c) == null) return;
+        for (JsonElement e : controls) {
+            JsonObject o = e.getAsJsonObject();
+            if (isWalletModeKey(J.str(o, "key", ""))) {
+                o.addProperty("readOnly", true);
+                o.addProperty("label", "bots use only the team wallet (TEAM)");
+            }
+        }
+    }
+
+    private static boolean isWalletModeKey(String key) {
+        return key.equals("walletMode") || key.startsWith("walletMode:");
+    }
+
+    /** Bots share only the team wallet and never hold or pay from a personal wallet. */
+    private void ensureTeamWallet(Container c) {
+        for (JsonElement e : Controls.list(c)) {
+            JsonObject o = e.getAsJsonObject();
+            String key = J.str(o, "key", "");
+            if (!isWalletModeKey(key)) continue;
+            if (!"TEAM".equalsIgnoreCase(J.str(o, "value", ""))) {
+                try {
+                    Controls.set(c, J.str(o, "panel", null), key, J.prim("TEAM"));
+                    c.detectAndSendChanges();
+                } catch (RuntimeException ignored) {}
+            }
+            return;
+        }
     }
 
     private static final int TAKE_EVERY = 5;
@@ -242,15 +280,12 @@ final class VendingMachineClient implements ModClient {
         return out;
     }
 
-    /** The wallet the screen is set to pay from. */
+    /** The wallet bots pay from: always TEAM. */
     private Object wallet(Container c) {
+        ensureTeamWallet(c);
         Object[] modes = walletMode.getEnumConstants();
-        for (JsonElement e : Controls.list(c)) {
-            JsonObject o = e.getAsJsonObject();
-            if (!J.str(o, "key", "").startsWith("walletMode") || !o.has("value")) continue;
-            for (Object m : modes) if (m.toString().equalsIgnoreCase(o.get("value").getAsString())) return m;
-        }
-        return modes[0];
+        for (Object m : modes) if ("TEAM".equalsIgnoreCase(m.toString())) return m;
+        return modes[modes.length - 1];
     }
 
     private String things(List<?> stacks) throws ReflectiveOperationException {
@@ -327,7 +362,7 @@ final class VendingMachineClient implements ModClient {
         out.add(J.obj("key", "search", "kind", "text", "value", t.search, "label", "narrows the trades listed to those containing it"));
         JsonObject list = J.obj(
             "key", "trade", "kind", "choice", "value", now == null ? "none" : shown(p, mte, mode, now), "options", J.strings(lines),
-            "label", offers.isEmpty() ? "no trade is open to you at this machine" : "by its number or its line; it pays from the wallet set in walletMode and from the input slots");
+            "label", offers.isEmpty() ? "no trade is open to you at this machine" : "by its number or its line; it pays from the team wallet (bots use only TEAM) and from the input slots");
         if (matching > SHOWN) list.addProperty("more", matching - SHOWN);
         out.add(list);
         out.add(J.obj("key", "buy", "kind", "button", "label", "ask the machine for the chosen trade once; lastBuy says what came of it"));
@@ -349,7 +384,16 @@ final class VendingMachineClient implements ModClient {
     @Override
     public boolean setControl(Bot bot, Container c, String key, JsonElement value, String typed) {
         Object mte = machineOf(c);
-        if (mte == null || !(key.equals("search") || key.equals("trade"))) return false;
+        if (mte == null) return false;
+        if (isWalletModeKey(key)) {
+            String wanted = (typed != null ? typed : value == null || value.isJsonNull() ? "" : value.getAsString()).trim();
+            if ("TEAM".equalsIgnoreCase(wanted)) {
+                ensureTeamWallet(c);
+                return true;
+            }
+            throw RpcException.badRequest("bots use only the team wallet (walletMode TEAM), never a personal wallet");
+        }
+        if (!(key.equals("search") || key.equals("trade"))) return false;
         Picked t = picked(c);
         String text = typed != null ? typed : value == null || value.isJsonNull() ? "" : value.getAsString();
         if (key.equals("search")) {

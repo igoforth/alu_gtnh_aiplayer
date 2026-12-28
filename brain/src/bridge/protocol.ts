@@ -1346,6 +1346,29 @@ export interface QuestDetail {
   party?: QuestParty
 }
 
+/** Membership and pending invites across GTNH's three team/party systems (bot.teams). */
+export interface BotTeamsResult {
+  joined?: string[]
+  notes?: string[]
+  claims?: {
+    present: boolean
+    unreadable?: boolean
+    team?: { id: string; title?: string; owner?: string; role?: string }
+    invites?: { id: string; title?: string; owner?: string }[]
+  }
+  gtnhTeam?: {
+    present: boolean
+    unreadable?: boolean
+    team?: { name: string; uuid: string; memberCount?: number; solo?: boolean; role?: string }
+    invites?: { name: string; uuid: string; memberCount?: number; solo?: boolean }[]
+  }
+  questParty?: {
+    present: boolean
+    team?: QuestParty & { id?: number; role?: string }
+    invites?: { id: number; name: string; members?: string[] }[]
+  }
+}
+
 /**
  * A player's quest book party: its name and members. Checking boxes and turning in items counts for the whole party;
  * with claimForAll, one claim of a reward counts as claimed for everyone.

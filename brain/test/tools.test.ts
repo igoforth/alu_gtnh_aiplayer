@@ -1851,12 +1851,12 @@ describe('home, memory, reminders', () => {
     assert.ok(asked[0]![1] > 0)
   })
 
-  it("join_team runs team join; when the team doesn't exist the model learns that it didn't join", async ({ s }) => {
+  it("join_team uses bot.teams when available, and falls back to /team join on older bodies; invalid ids are refused", async ({ s }) => {
     s.game.handlers['bot.command'] = (p) => ({ output: String(p.command).endsWith('steves_base') ? ["You joined team 'steves_base'"] : ["Team 'nope' not found!"] })
     await ok(s.run('join_team', { team: 'steves_base' }), /The server replied: You joined team 'steves_base'/)
     await fails(s.run('join_team', { team: 'nope' }), /Could not join\. The server replied: Team 'nope' not found!/)
     assert.deepEqual(s.game.callsOf('bot.command').map((p) => p.command), ['team join steves_base', 'team join nope'])
-    // Only a team id, without other words along with it (the allow list only lets team join through)
+    // When falling back to /team join, only a single-word team id is allowed
     assert.equal((await s.run('join_team', { team: 'x leave' })).isError, true)
     assert.equal(s.game.callsOf('bot.command').length, 2)
   })

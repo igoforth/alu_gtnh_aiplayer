@@ -175,6 +175,7 @@ public final class Bot implements BotConnection.Listener {
         }
         deadTicks = 0;
         applySettings();
+        if (ticksOnline == 20) Teams.onBotPostSpawn(this, manager);
         closeDoorsBehind(p);
         conn.deliverPending();
         conn.markActive();

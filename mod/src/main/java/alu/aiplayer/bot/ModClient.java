@@ -57,6 +57,12 @@ interface ModClient {
     /** What the player wears that it keeps outside the armor slots. */
     default void worn(EntityPlayerMP p, List<Worn> out) {}
 
+    /** Runs before a container's controls are listed, for screens whose initial state needs adjusting for a bot. */
+    default void prepareScreen(Bot bot, Container c) throws ReflectiveOperationException {}
+
+    /** Adjusts the server-synced control descriptors of an open container before they are returned. */
+    default void adjustControls(Bot bot, Container c, JsonArray controls) throws ReflectiveOperationException {}
+
     /**
      * Buttons of the open screen that only its client draws: {key, kind:"button", label}, or {key, kind:"switch",
      * value} for one that shows a state it flips.

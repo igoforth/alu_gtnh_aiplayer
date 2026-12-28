@@ -6,10 +6,12 @@
 // from routines, and the model calling it directly starts the task too.
 
 import { mapObject } from 'rambda'
+import { BridgeError } from '../bridge/protocol.ts'
 import type { TaskSpec } from '../bridge/protocol.ts'
 import { COMMANDS, COMMAND_MAX_CHARS, COMMAND_REPLY_WAIT_MS, DEFAULT_ALLOWED_COMMANDS, HOME_NAME_RE, PLAYER_NAME_RE, TEAM_ID_RE, WHISPER_COMMAND_RE } from './commands.ts'
 import { formatPos, formatTask } from './format.ts'
 import { botBlock } from './observe.ts'
+import { formatBotTeams } from './quest-actions.ts'
 import { defined } from '../util.ts'
 import { answered, refusal } from './refusals.ts'
 import { arr, bool, int, must, num, obj, pos, str } from './schema.ts'
@@ -362,19 +364,33 @@ export const setHome: Tool = {
   },
 }
 
-/** An old name, as above. */
+/** Accepts pending invites across ServerUtilities claims, GTNH Teams, and BetterQuesting parties (falls back to /team join on older bodies). */
 export const joinTeam: Tool = {
   name: 'join_team',
   description:
-    'Join a ServerUtilities team that has invited you (/team join). Members of your owner\'s team can dig, build and open chests inside its claim. The team owner invites you with "/team status <your name> invited".',
-  inputSchema: obj({ team: must(str('Team id, as the owner tells you.', { maxLength: 35 })) }),
-  async run(ctx, i: { team: string }) {
-    if (!TEAM_ID_RE.test(i.team)) return fail('team ids may only contain letters, digits, _ and -')
-    const output = (await sendCommand(ctx, COMMANDS.joinTeam(i.team))).join(' | ')
-    // Only the server's echo tells whether it worked. Measured: when the team doesn't exist it answers Team 'name'
-    // not found!
+    'Accept pending invites across ServerUtilities claims (/team), GTNH Teams (/gtnhteam, shared vending wallet & ore veins), and BetterQuesting parties (shared quests & vending trade unlocks). Pass no arguments to accept all pending invites, or "team" to match a specific team/party.',
+  inputSchema: obj({ team: str('Optional team or party name/id filter.', { maxLength: 64 }) }),
+  async run(ctx, i: { team?: string }) {
+    const wanted = i.team?.trim() || undefined
+    if (wanted !== undefined && /\s/.test(wanted) && !/^[\w\s'-]+$/.test(wanted)) {
+      return fail('team filter contains invalid characters')
+    }
+    try {
+      const res = await ctx.bridge.botTeams(ctx.botName, { action: 'join', ...(wanted ? { team: wanted } : {}) })
+      ctx.questProgress?.forget(ctx.botName)
+      const text = formatBotTeams(ctx.botName, res)
+      if (wanted !== undefined && (res.joined ?? []).length === 0 && (res.notes ?? []).some((n) => /could not|not invited|failed|error/i.test(n))) {
+        return fail(text)
+      }
+      return { content: text, data: res }
+    } catch (e) {
+      if (!(e instanceof BridgeError) || e.code !== 'unknown_method') throw e
+    }
+    if (!wanted) return fail('team id is required on older servers without bot.teams')
+    if (!TEAM_ID_RE.test(wanted)) return fail('team ids may only contain letters, digits, _ and -')
+    const output = (await sendCommand(ctx, COMMANDS.joinTeam(wanted))).join(' | ')
     if (/not found|not invited|can(?:'|no)t|denied|permission/i.test(output)) return fail(`Could not join. The server replied: ${output}`)
-    return `Ran /team join ${i.team}. The server replied: ${output || '(nothing)'}`
+    return `Ran /team join ${wanted}. The server replied: ${output || '(nothing)'}`
   },
 }
 

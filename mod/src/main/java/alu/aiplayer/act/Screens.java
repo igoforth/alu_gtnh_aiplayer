@@ -487,7 +487,9 @@ public final class Screens {
         J.put(o, "slots", slots, "slotCount", c.inventorySlots.size());
         // What the screen has besides slots: switches, choices, further panels, fluid slots, buttons; and the buttons
         // only a mod's client draws on it.
+        ModClients.prepareScreen(bot, c);
         JsonArray controls = Controls.list(c);
+        ModClients.adjustControls(bot, c, controls);
         for (JsonElement e : ModClients.controls(bot, c)) controls.add(e);
         if (controls.size() > 0) o.add("controls", controls);
         ItemStack held = p.inventory.getItemStack();

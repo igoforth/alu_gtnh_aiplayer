@@ -12,7 +12,7 @@
 // and the quest's current state; when a button would be gray on the client, it says why.
 
 import type { PackQuest } from '../packdata/index.ts'
-import type { QuestDetail, QuestPressItem, QuestPressResult } from '../bridge/protocol.ts'
+import type { BotTeamsResult, QuestDetail, QuestPressItem, QuestPressResult } from '../bridge/protocol.ts'
 import { normalizeQuestId } from '../packdata/index.ts'
 import { gameName } from '../packdata/names.ts'
 import { formatItem } from './format.ts'
@@ -30,13 +30,48 @@ import type { Tool, ToolContext, ToolResult } from './types.ts'
  */
 export const questSettle = { ms: 4000, pollMs: 500 }
 
-type Action = 'submit' | 'tick' | 'claim'
+type Action = 'submit' | 'tick' | 'claim' | 'join_party'
 
 interface QuestBookInput {
-  id: string
+  id?: string
   action: Action
   task?: number
   choice?: number
+  team?: string
+}
+
+export function formatBotTeams(botName: string, r: BotTeamsResult): string {
+  const lines: string[] = []
+  if ((r.joined ?? []).length > 0) lines.push(`Accepted invites for ${botName}: ${r.joined!.join('; ')}.`)
+  else lines.push(`No pending team or quest-party invites accepted for ${botName}.`)
+  if ((r.notes ?? []).length > 0) lines.push(`Notes: ${r.notes!.join('; ')}.`)
+  const status: string[] = []
+  if (r.claims?.present) {
+    const t = r.claims.team
+    status.push(
+      `ServerUtilities claims: ${t ? `${t.id}${t.title && t.title !== t.id ? ` ("${t.title}")` : ''}` : 'none'}${
+        (r.claims.invites ?? []).length > 0 ? ` (${r.claims.invites!.length} invite(s) pending)` : ''
+      }`,
+    )
+  }
+  if (r.gtnhTeam?.present) {
+    const t = r.gtnhTeam.team
+    status.push(
+      `GTNH Team (team wallet & veins): ${t ? `"${t.name}"${t.solo ? ' (solo)' : ` (${t.memberCount ?? '?'} members)`}` : 'none'}${
+        (r.gtnhTeam.invites ?? []).length > 0 ? ` (${r.gtnhTeam.invites!.length} invite(s) pending)` : ''
+      }`,
+    )
+  }
+  if (r.questParty?.present) {
+    const t = r.questParty.team
+    status.push(
+      `BetterQuesting party (quests & vending unlocks): ${t ? `"${t.name}" (${(t.members ?? []).join(', ')})` : 'none'}${
+        (r.questParty.invites ?? []).length > 0 ? ` (${r.questParty.invites!.length} invite(s) pending)` : ''
+      }`,
+    )
+  }
+  if (status.length > 0) lines.push(...status.map((s) => `- ${s}`))
+  return lines.join('\n')
 }
 
 /**
@@ -157,16 +192,27 @@ const pressRefusal = refusal({
 export const questBook: Tool = {
   name: 'quest_book',
   description:
-    'Press buttons of your own quest book (BetterQuesting), for your own progress only: "submit" (Detect/Submit: hands in from your inventory what its tasks ask for), "tick" (a checkbox task), "claim" (the rewards; for a reward where one is picked, give "choice"). Numbers as get_quest shows them. Says what was handed in and received, each task, the quest state, or why the button is greyed out. Only while no task runs. Details: quests manual.',
+    'Press buttons of your own quest book (BetterQuesting): "submit" (Detect/Submit: hands in carried items), "tick" (a checkbox task), "claim" (rewards; give "choice" to pick one), or "join_party" (accept pending quest-party, GTNH Team and claim-team invites; no "id" needed). Numbers as get_quest shows them. Only while no task runs. Details: quests manual.',
   inputSchema: obj({
-    id: must(str('Quest id, as find_quests shows it.', { maxLength: 40 })),
-    action: must(str(undefined, { enum: ['submit', 'tick', 'claim'] })),
+    id: str('Quest id, as find_quests shows it (required for submit/tick/claim).', { maxLength: 40 }),
+    action: must(str(undefined, { enum: ['submit', 'tick', 'claim', 'join_party'] })),
     task: int('tick: the task number (default: its only checkbox).', { min: 1 }),
     choice: int('claim: the option to pick.', { min: 1 }),
   }),
   async run(ctx: ToolContext, i: QuestBookInput): Promise<ToolResult> {
-    const id = normalizeQuestId(i.id)
     const bot = ctx.botName
+    if (i.action === 'join_party') {
+      return answered(
+        async () => {
+          const res = await ctx.bridge.botTeams(bot, { action: 'join', ...(i.team ? { team: i.team } : {}) })
+          ctx.questProgress?.forget(bot)
+          return { content: formatBotTeams(bot, res), data: res }
+        },
+        (e) => (e instanceof ToolFailure ? fail(e.message) : pressRefusal(e)),
+      )
+    }
+    if (!i.id || i.id.trim().length === 0) return fail('"id" (quest id) is required for submit, tick, and claim.')
+    const id = normalizeQuestId(i.id)
     return answered(async () => {
       let shape: Shape | undefined
       let r: QuestPressResult

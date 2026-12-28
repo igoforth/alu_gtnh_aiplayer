@@ -124,6 +124,14 @@ public final class ModClients {
         return first(clientScreens(), o -> o.has("item") && id.equals(J.str(o.getAsJsonObject("item"), "id", null)));
     }
 
+    public static void prepareScreen(Bot bot, Container c) {
+        each(m -> m.prepareScreen(bot, c), "ModClient.prepareScreen failed");
+    }
+
+    public static void adjustControls(Bot bot, Container c, JsonArray controls) {
+        each(m -> m.adjustControls(bot, c, controls), "ModClient.adjustControls failed");
+    }
+
     /** The first of the objects that fits, or null. */
     private static JsonObject first(JsonArray objects, Predicate<JsonObject> fits) {
         for (JsonElement e : objects) if (fits.test(e.getAsJsonObject())) return e.getAsJsonObject();

@@ -111,6 +111,7 @@ public class AiPlayerMod {
             .bus()
             .register(events);
         event.registerServerCommand(new CommandAiPlayer(bots, brains));
+        event.registerServerCommand(new CommandAiTeam(bots));
         event.registerServerCommand(new CommandHighlight());
         alu.aiplayer.bot.WaypointShare.listen(bridge, bots);
     }

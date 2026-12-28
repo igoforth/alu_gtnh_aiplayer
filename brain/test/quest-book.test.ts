@@ -287,5 +287,26 @@ describe('the buttons of the quest book (with the quest book in the local packda
       '- key.betterquesting.quests "Open Quests": only opens the quest book (BetterQuesting) in a game client; there is nothing to press here. Instead, quest_book does what its buttons do (submit: Detect/Submit, tick: a checkbox, claim: Claim, with "choice" for a reward to pick); get_quest and find_quests show what is in it and your progress (give your own name as "player").',
     ])
   })
+
+  it('quest_book join_party accepts pending invites across quest parties, GTNH Teams, and ServerUtilities claims without requiring a quest id', async ({ s }) => {
+    s.game.handlers['bot.teams'] = (p) => {
+      assert.deepEqual(p, { bot: 'Alu', action: 'join' })
+      return {
+        joined: ['BetterQuesting: joined quest party "Base Party"'],
+        notes: ['claims: already in "best_team"', 'GTNH Team: already in "Steve\'s Team"'],
+        claims: { present: true, team: { id: 'best_team', title: 'Best Team' }, invites: [] },
+        gtnhTeam: { present: true, team: { name: "Steve's Team", uuid: 'u1', memberCount: 3, solo: false }, invites: [] },
+        questParty: { present: true, team: { id: 0, name: 'Base Party', members: ['Steve', 'Alu'], claimForAll: false }, invites: [] },
+      }
+    }
+    const text = await ok(s.run('quest_book', { action: 'join_party' }))
+    assert.match(text, /Accepted invites for Alu: BetterQuesting: joined quest party "Base Party"\./)
+    assert.match(text, /ServerUtilities claims: best_team \("Best Team"\)/)
+    assert.match(text, /GTNH Team \(team wallet & veins\): "Steve's Team" \(3 members\)/)
+    assert.match(text, /BetterQuesting party \(quests & vending unlocks\): "Base Party" \(Steve, Alu\)/)
+
+    await ok(s.run('join_team', {}), /Accepted invites for Alu/)
+    await fails(s.run('quest_book', { action: 'submit' }), /"id" \(quest id\) is required/)
+  })
 })
 

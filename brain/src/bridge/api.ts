@@ -10,6 +10,7 @@ import type {
   BlueprintPlacement,
   BotListEntry,
   BotStatus,
+  BotTeamsResult,
   Center,
   ClientOnlyScreen,
   ComputerDropResult,
@@ -362,6 +363,10 @@ export class BridgeApi {
   }
   botCommand(bot: string, command: string): Promise<{ output?: string[] }> {
     return this.call('bot.command', { bot, command })
+  }
+  /** Status or invite-acceptance across ServerUtilities claims, GTNH Teams, and BetterQuesting parties. */
+  botTeams(bot: string, p: { action?: 'status' | 'join'; team?: string } = {}): Promise<BotTeamsResult> {
+    return this.call('bot.teams', { bot, ...p })
   }
   /** One bot whispers to another: long, at once, line breaks kept (bodies from before it answer unknown_method). */
   botTell(bot: string, to: string, message: string): Promise<{ output?: string[] }> {
