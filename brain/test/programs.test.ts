@@ -20,7 +20,7 @@ import { fails, NOW, ok, toolContext, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
-function setup(opts: { dir?: string; limits?: ConstructorParameters<typeof DesignWorkspace>[0]['limits']; packdata?: PackData } = {}) {
+function setup(opts: { dir?: string; limits?: ConstructorParameters<typeof DesignWorkspace>[0]['limits']; packdata?: PackData; arrival?: () => AbortSignal } = {}) {
   const dir = opts.dir ?? tmpDir().dir
   const design = new DesignWorkspace({ dataDir: dir, now: () => NOW, ...(opts.limits ? { limits: opts.limits } : {}), ...(opts.packdata ? { packdata: opts.packdata } : {}) })
   /** How many slow lookups are running now, and the most there were at once. */
@@ -39,6 +39,7 @@ function setup(opts: { dir?: string; limits?: ConstructorParameters<typeof Desig
   }
   const ctx = toolContext(new FakeGame(), dir, {
     design,
+    ...(opts.arrival ? { arrival: opts.arrival } : {}),
     queryFromProgram: async (name, input) => (await answers[name]?.(input as Record<string, unknown>)) ?? { ok: false, text: `no tool named ${name}` },
   })
   const run = (code: string): Promise<ToolResult> => runTool(ALL_TOOLS, ctx, 'run_program', { code }, { maxResultChars: 30_000 })
@@ -238,5 +239,14 @@ return { map: new Map([['a', 1]]), pairs: new Map([[{ x: 1 }, 2]]), set: new Set
     assert.equal(await s.returned("let n = 0\nfor (let i = 0; i < 200; i++) n += (await tool('echo', { i, pad: 'p'.repeat(40) })).data.i\nreturn n"), '19900')
     await fails(s.run("for (let i = 0; i < 20; i++) { tool('slow', { pad: 'x'.repeat(6000) }); store.keys() }\nreturn 1"), /^The program was stopped: it produced too much output\./)
     await fails(s.run("return 'y'.repeat(20000)"), /^The program was stopped: it produced too much output\./)
+  })
+
+  it('A wait inside run_program ends early when a waking event arrives for the line', async () => {
+    const arrived = new AbortController()
+    const s = setup({ arrival: () => arrived.signal })
+    setTimeout(() => arrived.abort(), 120)
+    const t0 = Date.now()
+    await fails(s.run('await wait(5)\nreturn 1'), /wait ended early: a new event arrived for you to handle after this step/)
+    assert.ok(Date.now() - t0 < 2500)
   })
 })

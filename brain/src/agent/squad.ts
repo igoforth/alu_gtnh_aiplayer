@@ -91,6 +91,11 @@ export class Squad {
     return wake
   }
 
+  /** Clears the idle chatter counters once real player or in-game task activity occurs on this bot. */
+  resetWakes(): void {
+    this.woke.clear()
+  }
+
   private poll(): void {
     try {
       const now = this.deps.now()

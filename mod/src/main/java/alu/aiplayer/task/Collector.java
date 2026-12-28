@@ -23,6 +23,7 @@ import alu.aiplayer.bot.Json;
 import alu.aiplayer.nav.Goal;
 import alu.aiplayer.nav.NavWorld;
 import alu.aiplayer.nav.Navigator;
+import alu.aiplayer.nav.Rules;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
 
@@ -44,11 +45,14 @@ public final class Collector {
     private ItemStack targetStack;
     private int waitTicks;
     private int ticksLeft;
+    private static final int LOW_AIR_TICKS = 150;
+    private static final int CRITICAL_AIR_TICKS = 30;
     int picked;
     int disappeared;
     String failCode;
     String failMessage;
     private boolean stopped;
+    private boolean surfacing;
     private final boolean mayPillar;
     /** Which drops are picked up; the others in the box are left lying and not counted as remaining. */
     private final Predicate<ItemStack> wanted;
@@ -79,10 +83,31 @@ public final class Collector {
     boolean tick() {
         if (--ticksLeft <= 0) return end("stuck", "collection timed out; see remaining items");
         EntityPlayerMP p = bot.player();
-        // Being able to swim somewhere does not mean being able to breathe there. Do not silently drown while
-        // retrying a path. Death/dimension changes are also interrupted by the bot's ordinary task driver.
-        if (!bot.invulnerable && p.isInsideOfMaterial(Material.water) && p.getAir() < 80) {
-            return end("interrupted", "air running low underwater; collection stopped here, not back at the surface");
+        // Being able to swim somewhere does not mean being able to breathe there. Swim back to breathable air
+        // before air runs out, including out from under flooded ceilings, and only then stop.
+        if (surfacing) {
+            bot.motion.sink = false;
+            if (!p.isInsideOfMaterial(Material.water)) {
+                return end("interrupted", "air running low underwater; surfaced before finishing collection");
+            }
+            if (p.getAir() < CRITICAL_AIR_TICKS) {
+                return end("interrupted", "air running low underwater; collection stopped here, not back at the surface");
+            }
+            Navigator.Status st = nav.tick();
+            if (st == Navigator.Status.FAILED) {
+                return end("interrupted", "air running low underwater; collection stopped here, not back at the surface");
+            }
+            if (st == Navigator.Status.ARRIVED && p.isInsideOfMaterial(Material.water)) {
+                planSurface(p);
+            }
+            return true;
+        }
+        if (!bot.invulnerable && p.isInsideOfMaterial(Material.water) && p.getAir() < LOW_AIR_TICKS) {
+            surfacing = true;
+            target = null;
+            bot.motion.sink = false;
+            planSurface(p);
+            return true;
         }
         if (target != null && target.isDead) {
             if (!pickedIds.contains(target.getEntityId()) && !mergedNearby()) disappeared++;
@@ -115,8 +140,8 @@ public final class Collector {
             // Items fall, flow and merge. Never keep walking to a stale rounded position.
             plan(p);
         }
-        // On the way to an item under water the bot stays down while the next route is worked out.
-        if (target.isInsideOfMaterial(Material.water)) bot.motion.sink = true;
+        // Stay down only while actively following a route toward a deeper underwater item, never while planning.
+        if (!nav.planning() && target.isInsideOfMaterial(Material.water) && target.posY + 0.5 < p.posY) bot.motion.sink = true;
         Navigator.Status st = nav.tick();
         if (st == Navigator.Status.FAILED) {
             givenUp.put(target.getEntityId(), nav.failCode + ": " + nav.failMessage);
@@ -136,6 +161,27 @@ public final class Collector {
         destination = target.boundingBox.copy();
         waitTicks = 0;
         nav.go(Goal.pickup(p, destination), rule, mayPillar, true);
+    }
+
+    private void planSurface(final EntityPlayerMP p) {
+        waitTicks = 0;
+        nav.go(new Goal() {
+
+            @Override
+            public boolean reached(int x, int y, int z) {
+                return NavWorld.classify(p.worldObj, x, y + 1, z, p) == NavWorld.OPEN;
+            }
+
+            @Override
+            public boolean reached(EntityPlayerMP who) {
+                return !who.isInsideOfMaterial(Material.water);
+            }
+
+            @Override
+            public double heuristic(int x, int y, int z) {
+                return 0;
+            }
+        }, Rules.NO_BREAK, false, true);
     }
 
     private boolean moved() {

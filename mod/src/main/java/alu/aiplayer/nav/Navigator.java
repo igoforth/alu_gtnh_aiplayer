@@ -38,6 +38,8 @@ public final class Navigator {
     private static final int MAX_PLANS = 200;
     /** A single approach is bounded even if repeated partial or empty paths appear to succeed. */
     private static final int MAX_TICKS = 20 * 90;
+    /** Cumulative route-planning ticks allowed per approach so contended or huge searches cannot hang forever. */
+    private static final int MAX_PLAN_TICKS = 20 * 30;
     /**
      * How much closer (in the search's own measure: ticks of walking, about 4.7 a block) a path that digs or stacks
      * blocks must bring the bot when it does not reach the goal. Changing the terrain only to end up a little nearer
@@ -63,7 +65,9 @@ public final class Navigator {
     /** From the last search that found no way: where a way gets nearest, and what lies past that. */
     public String closest;
     private int ticks;
+    private int planTicks;
     private int maxDrop = -1;
+    private int maxWalk = -1;
     private boolean interaction;
     private boolean currentOnly;
     private boolean allowDig = true;
@@ -125,6 +129,7 @@ public final class Navigator {
         airTicks = 0;
         missedLeaps.clear();
         ticks = 0;
+        planTicks = 0;
         failCode = null;
         failMessage = null;
         failBlock = null;
@@ -166,6 +171,12 @@ public final class Navigator {
     /** The same limit applies when a route or work action removes the floor itself. */
     public int maxDrop() {
         return maxDrop >= 0 ? maxDrop : bot.invulnerable ? PathSearch.FEARLESS_DROP : PathSearch.SAFE_DROP;
+    }
+
+    /** Optional per-route path-length limit in blocks (1..256). */
+    public void maxWalk(int blocks) {
+        if (blocks < 1 || blocks > 256) throw new IllegalArgumentException("maxWalk must be 1..256");
+        maxWalk = blocks;
     }
 
     /** Interactions may use an already reachable airborne position. */
@@ -267,9 +278,13 @@ public final class Navigator {
                 maxDrop(),
                 swim,
                 mayFly).body(bot.motion.canSprint(p), bot.motion.pace(p))
+                    .maxWalk(maxWalk)
                     .avoid(crowd, CROWD_RADIUS, CROWD_FACTOR);
         }
 
+        if (++planTicks > MAX_PLAN_TICKS) {
+            return fail("stuck", "route planning timed out after 30 seconds of game ticks", null);
+        }
         long began = System.nanoTime();
         PathSearch.Status st = search.step(budget());
         searchNanos += System.nanoTime() - began;
@@ -378,7 +393,8 @@ public final class Navigator {
             failDetail = report.toJson(x, y, z, inWater, current);
         }
         if ("unreachable".equals(code)) failMessage += " (walking permissions: dig=" + (rule != Rules.NO_BREAK)
-            + ", climb=" + mayPillar + ", maxDrop=" + maxDrop() + ")";
+            + ", climb=" + mayPillar + ", maxDrop=" + maxDrop()
+            + (maxWalk > 0 ? ", maxWalk=" + maxWalk : "") + ")";
         failBlock = block;
         stop();
         return Status.FAILED;

@@ -256,6 +256,14 @@ public final class PathFollower {
             if (blocked.length == 0) return blocked("something is in the way that digging cannot open");
             int x = blocked[0], y = blocked[1], z = blocked[2];
             if (nav.cls(x, y, z) == NavWorld.DOOR) return openDoor(p, x, y, z);
+            if (s.move == PathSearch.TRAVERSE && nav.plateOpensIronDoor(from.x, from.y, from.z, x, z)) {
+                if (stepTicks <= 12) {
+                    if (!centering(p, from.x, from.z, 0.12)) head(p, s.x, s.z);
+                    return Status.MOVING;
+                }
+                bot.shutDoors().add(NavWorld.key(x, from.y, z));
+                return blocked("the pressure plate did not open the iron door", new int[] { x, from.y, z });
+            }
             if (nav.breakCost(x, y, z) < 0) return blocked("this walk may not or cannot dig what is in the way", blocked);
             if (s.move == PathSearch.DIG_DOWN && centering(p, from.x, from.z, 0.18)) return Status.MOVING;
             if (!Reach.canReach(p, x, y, z)) return blocked("what is in the way is out of reach to dig", blocked);

@@ -557,7 +557,22 @@ public final class ProcessTask extends TripTask {
 
     /** Whether one of the filters is for this kind ("id@meta"). */
     private static boolean names(List<ItemFilter> filters, String key) {
-        for (ItemFilter f : filters) if (f.meta < 0 ? key.startsWith(f.id + "@") : key.equals(f.id + "@" + f.meta)) return true;
+        int at = key.lastIndexOf('@');
+        ItemStack probe = null;
+        for (ItemFilter f : filters) {
+            if (f.meta < 0 ? key.startsWith(f.id + "@") : key.equals(f.id + "@" + f.meta)) return true;
+            if (f.ore != null && at > 0) {
+                if (probe == null) {
+                    net.minecraft.item.Item it = Names.item(key.substring(0, at));
+                    if (it != null) {
+                        try {
+                            probe = new ItemStack(it, 1, Integer.parseInt(key.substring(at + 1)));
+                        } catch (NumberFormatException ignored) {}
+                    }
+                }
+                if (probe != null && f.matches(probe)) return true;
+            }
+        }
         return false;
     }
 
@@ -1328,7 +1343,7 @@ public final class ProcessTask extends TripTask {
         for (int i = 0; i < inputs.size(); i++) {
             int n = inputsLeft == null ? inputs.get(i).count : inputs.get(i).count - inputsLeft[i];
             n = Math.min(n, Math.max(0, now[i] - (residentInputs == null ? 0 : residentInputs[i])));
-            if (n > 0) own.add(new ItemFilter(inputs.get(i).id, inputs.get(i).meta, n));
+            if (n > 0) own.add(inputs.get(i).withCount(n));
         }
         if (own.isEmpty()) {
             trip = null;

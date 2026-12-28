@@ -182,6 +182,8 @@ export interface PanelDeps {
     historyThreshold?(line: LineName): number
     /** Writes a line's history into a handoff note now (dryRun: writes without storing). */
     compactNow?(line: LineName, opts: { dryRun?: boolean }): Promise<CompactNowResult>
+    /** Clears background/queued events alongside a panel conversation history wipe. */
+    clearConversation?(line?: LineName): void
     /** Helpers the talk line sent off: those thinking and those finished recently (without the course). */
     helperOverview?(limit?: number): HelperOverview
     /** The complete record of one helper. */
@@ -1020,6 +1022,7 @@ export class PanelServer {
     if (line !== undefined && line !== 'talk' && line !== 'work') throw bad(N_('line can only be talk or work'))
     if (line !== 'talk') this.deps.history.clear()
     if (line !== 'work') this.deps.talkHistory?.clear()
+    this.deps.agent.clearConversation?.(line)
     this.note(
       line === 'talk'
         ? _("The talk line's conversation history was cleared on the panel (memory is not affected).")

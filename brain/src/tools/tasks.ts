@@ -230,12 +230,18 @@ export const NO_DIG_ON_THE_WAY = { dig: false } as const
 /** Whether it may dig natural blocks out of its way while walking to a player (go_to_player and follow_player). */
 const walkDig = bool('true: may dig natural blocks out of the way. Default false.')
 export const terrainTravel = {
-  dig: bool('Allow extra digging for travel (default false; requested digging is unaffected).'),
+  dig: bool('Allow extra digging to walk there (default false).'),
   climb,
-  maxDrop: int('Largest planned drop in blocks (default 3, even if invulnerable).', { min: 0, max: 40 }),
+  maxDrop: int('Largest planned drop in blocks (default 3).', { min: 0, max: 40 }),
+  maxWalk: int('Longest walk in blocks (1–256); refuses longer detours.', { min: 1, max: 256 }),
 }
-export type TravelOptions = { dig?: boolean; climb?: boolean; maxDrop?: number }
-export const safeTravel = (i: TravelOptions): TravelOptions => ({ dig: i.dig ?? false, climb: i.climb ?? false, maxDrop: i.maxDrop ?? 3 })
+export type TravelOptions = { dig?: boolean; climb?: boolean; maxDrop?: number; maxWalk?: number }
+export const safeTravel = (i: TravelOptions): TravelOptions => ({
+  dig: i.dig ?? false,
+  climb: i.climb ?? false,
+  maxDrop: i.maxDrop ?? 3,
+  ...(i.maxWalk !== undefined ? { maxWalk: i.maxWalk } : {}),
+})
 
 /**
  * Walking. With y given, the height is also checked by range (the body's yRange; without it the body goes by its old

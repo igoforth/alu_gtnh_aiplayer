@@ -187,7 +187,9 @@ public final class Tools {
                 .getAsInt() < need) verdict = "level " + c.get("level")
                     .getAsInt() + ", too low";
             else if (c.get("strength")
-                .getAsFloat() <= 0.0F) verdict = "makes no progress on it at all";
+                .getAsFloat() <= 0.0F) verdict = named && c.has("level") && c.get("level")
+                    .getAsInt() >= need ? "makes no progress on it at all (disabled for mining by the modpack)"
+                        : "makes no progress on it at all";
             else verdict = "cannot harvest it (its own rule)";
             sb.append(sb.length() == 0 ? "" : "; ")
                 .append(what)

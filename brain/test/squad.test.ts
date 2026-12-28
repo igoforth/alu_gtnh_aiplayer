@@ -344,6 +344,11 @@ describe('the shared file', () => {
     assert.equal(squad.wakes('Gamma'), true)
     now += 3_600_000
     assert.equal(squad.wakes('Alpha'), true)
+    // Real game/player activity resets the idle chatter cap immediately without waiting out the hour
+    for (let i = 1; i < MATE_WAKES_PER_HOUR; i++) assert.equal(squad.wakes('Alpha'), true)
+    assert.equal(squad.wakes('Alpha'), false)
+    squad.resetWakes()
+    assert.equal(squad.wakes('Alpha'), true)
   })
 
   it('a renamed bot is still the same bot; a name in use is refused', () => {

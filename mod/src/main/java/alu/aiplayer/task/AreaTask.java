@@ -922,6 +922,8 @@ abstract class AreaTask extends Task {
     protected boolean busyWithErrand() {
         if (collector != null) {
             if (collector.tick()) return true;
+            String lowAir = "interrupted".equals(collector.failCode) && collector.failMessage != null
+                && collector.failMessage.startsWith("air running low underwater") ? collector.failMessage : null;
             remainingDrops = collector.remaining();
             collectionProblem = collector.failCode == null ? null : collector.failCode + ": " + collector.failMessage;
             collectionSweeps.add(
@@ -934,6 +936,10 @@ abstract class AreaTask extends Task {
                     "disappearedTargets", Json.some(collector.disappeared)));
             collecting = null;
             collector = null;
+            if (lowAir != null && !bot.invulnerable && bot.player().isInsideOfMaterial(net.minecraft.block.material.Material.water)) {
+                fail("interrupted", lowAir);
+                return true;
+            }
         }
         if (trip == null) return false;
         ContainerTrip.Status st = trip.tick();

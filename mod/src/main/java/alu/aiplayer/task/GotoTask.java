@@ -153,6 +153,14 @@ public final class GotoTask extends MoveTask {
                 + ", which the bot can only hang on there: (" + cx + "," + (cy - 1) + "," + cz + ") under it is "
                 + WorldCell.name(w, cx, cy - 1, cz);
         }
+        if (below == NavWorld.SLAB) {
+            return "(" + cx + "," + (cy - 1) + "," + cz + ") under it is " + WorldCell.name(w, cx, cy - 1, cz)
+                + ", a lower slab: standing on it puts the feet at y=" + (cy - 1) + " (" + (cy - 1) + ".5), not y=" + cy;
+        }
+        if (nav.narrowTop(cx, cy - 1, cz)) {
+            return "(" + cx + "," + (cy - 1) + "," + cz + ") under it is " + WorldCell.name(w, cx, cy - 1, cz)
+                + ", a narrow block that go_to does not walk or jump onto (hold_keys moves onto narrow ledges)";
+        }
         return "(" + cx + "," + (cy - 1) + "," + cz + ") under it is " + WorldCell.name(w, cx, cy - 1, cz)
             + (below == NavWorld.OPEN || below == NavWorld.WATER ? ", nothing to stand on" + (travel.climb ? "" : " (climb is off)")
                 : ", which cannot be stood on");

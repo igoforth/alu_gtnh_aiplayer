@@ -807,13 +807,13 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 
 任务类型：
 
-`goto`、`collect`及六种区域施工（dig/place/clear/fill/flatten/blueprint）支持通用 `dig?`、`climb?`、`maxDrop?`：dig只管额外挖路，不取消任务明确指定的挖掘；climb管垫脚；maxDrop为0–40的单次规划落差。身体省略参数保持旧调用的允许挖/垫与无敌40格、非无敌3格落差；大脑明确传false/false/3。施工补料、卸货、拾物及收尾走路也沿用所选约束。共享Navigator单段接近最多90游戏秒，空路径无进展和空中无法步行会如实退出；不规划自动飞行。
+`goto`、`collect`及六种区域施工（dig/place/clear/fill/flatten/blueprint）支持通用 `dig?`、`climb?`、`maxDrop?`、`maxWalk?`：dig只管额外挖路，不取消任务明确指定的挖掘；climb管垫脚；maxDrop为0–40的单次规划落差；maxWalk（1–256）限制单段规划路线走过的最大格数，超出时拒绝绕远并以 `unreachable` 失败。身体省略参数保持旧调用的允许挖/垫、不限单次步数与无敌40格、非无敌3格落差；大脑明确传false/false/3。施工补料、卸货、拾物及收尾走路也沿用所选约束。共享Navigator单段接近最多90游戏秒移动与30游戏秒规划，空路径无进展和空中无法步行会如实退出；不规划自动飞行。
 
 走到干活的地方去的任务类型（`goto_player`、`follow`、`give`、`deposit`、`withdraw`、`haul`、`craft`、`process`、`use`）也接受同样含义的 `dig?=true`：走路时能不能挖开挡路的天然方块。`dig:false` 而只有挖路才到得了时以 `unreachable` 失败，消息里带着这趟路的许可（`dig=false`）。省略时身体保持旧调用的行为，也就是会挖；大脑总是明确传：走到容器、机器、工作台或点击处的任务传 `false`，`go_to_player` 和 `follow_player` 传模型选的（不给就是 `false`）。原来只有 `goto`、`collect` 和区域任务能被告知不挖（意见簿 f11：一个往抽屉存东西的 `deposit` 在路上挖了草方块、沙砾和泥土，其中有别人房子地板下的泥土）。
 
 | type | 参数 | 行为 |
 |---|---|---|
-| `goto` | `{x,z, y?, range?=1, yRange?, dig?=true, climb?=true, maxDrop?, fly?=true, takeBack?=false, dim?}` | 走到离目标水平 range 格以内。给了 `y`（脚的高度）时，脚和 `y` 的高度差不超过 `yRange`；不给 `yRange` 时是 2（range 大于 2 时至多 4）。不给 `y` 则以该处地面为准。`climb:false` 时不垫方块往上爬；`takeBack:true` 时到了以后把这次垫的、站着够得着的方块挖掉。见下“走路的结果” |
+| `goto` | `{x,z, y?, range?=1, yRange?, dig?=true, climb?=true, maxDrop?, maxWalk?, fly?=true, takeBack?=false, dim?}` | 走到离目标水平 range 格以内。给了 `y`（脚的高度）时，脚和 `y` 的高度差不超过 `yRange`；不给 `yRange` 时是 2（range 大于 2 时至多 4）。不给 `y` 则以该处地面为准。`climb:false` 时不垫方块往上爬；`takeBack:true` 时到了以后把这次垫的、站着够得着的方块挖掉。见下“走路的结果” |
 | `goto_player` | `{player, range?=2, dig?=true, climb?=true}` | 走到某玩家身边；5 分钟追不上以 `stuck` 失败。`climb` 同 `goto`；`climb:false` 而垫块才走得到时以 `unreachable` 失败，消息和 `detail.climbingBlocksWouldTake` 同 `goto` |
 | `follow` | `{player, distance?=3, dig?=true, climb?=true}` | 一直跟着，直到被取消。对方离线、在别的维度或暂时走不到时原地等，`progress.note` 写着为什么（走不到时是 `cannot reach <名字> right now: ` 加原因；`climb:false` 而垫块才跟得上时原因同 `goto` 的那句） |
 | `home` | `{name}` | 执行 `/home name` 并等传送完成 |
@@ -827,7 +827,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 | `order` | `{at:{x,y,z, side?}, item:{id,meta?} \| fluid, count, quoteOnly?=false, choices?, dig?}` | 走到网络接单的地方，在那里下一个单；见“向网络下单”。单一开始任务就结束，不等货到 |
 | `cancel_order` | `{at:{x,y,z, side?}, cpu, dig?}` | 走到网络接单的地方，撤掉一个单；见“向网络下单” |
 | `haul` | `{from:{x,y,z}, to:{x,y,z}, items?:[ItemFilter]}` | 在两个箱子之间来回搬，直到源箱子里符合条件的搬完或数量够。只搬这一趟取出来的东西，bot 自己的物品不动 |
-| `collect` | `{x,y,z, radius?=8, dig?=true, climb?=true, maxDrop?}` | 捡起范围内的掉落物（包括水下）。`dig:false` 不挖任何路，包括旧垫脚；`climb:false` 不垫块。协议旧调用默认仍允许；大脑 `collect_items` 默认两者都是 false，能显式开启 |
+| `collect` | `{x,y,z, radius?=8, dig?=true, climb?=true, maxDrop?, maxWalk?}` | 捡起范围内的掉落物（包括水下）。`dig:false` 不挖任何路，包括旧垫脚；`climb:false` 不垫块。协议旧调用默认仍允许；大脑 `collect_items` 默认两者都是 false，能显式开启 |
 | `give` | `{player, items:[ItemFilter]}` | 走到玩家面前，把物品扔给他 |
 | `blueprint` | `{name, x,y,z, 范围和方块选项, supply?, dropoff?, overflow?}`，一次最多 64×64 列 | 照图纸建：先把挡路又允许挖的方块从上往下挖掉，再由低到高放方块。见“图纸” |
 | `craft` | `{id, meta?=0, count?=1, recipe?=0, table?:{x,y,z}}`，或 `{grid:[9 格], gives?:{id,meta?,count?}, rounds?=1, table?}` | 手工合成：用身上的材料按配方摆好、取成品。第一种写法按服务器自己知道的配方：`count` 是想要的个数，`recipe` 是 `recipe.find` 里的 `index`。第二种写法由调用方把摆法说出来，见下 |

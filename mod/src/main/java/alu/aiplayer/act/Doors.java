@@ -43,6 +43,9 @@ public final class Doors {
     }
 
     public static int state(World w, int x, int y, int z, Block b) {
+        if (b instanceof BlockDoor && b.getMaterial() == Material.iron) {
+            return ((BlockDoor) b).func_150015_f(w, x, y, z) ? OPEN : NONE;
+        }
         switch (kind(b)) {
             case 1:
                 return ((BlockDoor) b).func_150015_f(w, x, y, z) ? OPEN : CLOSED;

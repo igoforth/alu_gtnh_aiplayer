@@ -185,6 +185,8 @@ export interface ActivityEntry {
   run?: ActivityRun
   /** When kind is model_call: the account of the call (this entry is updated in place when the call ends). */
   call?: ActivityModelCall
+  /** World save id this entry was recorded in, so searches do not mix turn numbers across worlds. */
+  world?: string
 }
 
 export type ActivityInput = Omit<ActivityEntry, 'id' | 'time'> & { time?: number }
@@ -284,6 +286,7 @@ function parseEntries(text: string): ActivityEntry[] {
 export class ActivityLog {
   private readonly dir: string | undefined
   private readonly memoryLimit: number
+  private world: string | undefined
   private entries: ActivityEntry[] = []
   private nextId = 1
   private readonly listeners = new Set<(entry: ActivityEntry) => void>()
@@ -299,8 +302,25 @@ export class ActivityLog {
     }
   }
 
+  /** Associates new entries and searches with the active world save id. */
+  setWorld(worldId?: string): void {
+    this.world = worldId
+  }
+
+  /** Highest turn number seen in recent log entries, so turn numbers stay unique across world folders. */
+  lastTurn(): number {
+    let max = 0
+    for (const e of this.entries) if (typeof e.turn === 'number' && e.turn > max) max = e.turn
+    return max
+  }
+
   add(input: ActivityInput): ActivityEntry {
-    const entry: ActivityEntry = { ...input, id: this.nextId++, time: input.time ?? Date.now() }
+    const entry: ActivityEntry = {
+      ...(this.world !== undefined && input.world === undefined ? { world: this.world } : {}),
+      ...input,
+      id: this.nextId++,
+      time: input.time ?? Date.now(),
+    }
     const max = entry.kind === 'turn' ? TURN_DETAIL_MAX : DETAIL_MAX
     if (entry.detail !== undefined && entry.detail.length > max) {
       entry.detail = `${entry.detail.slice(0, max)}\n${t(CUT_NOTE, { length: entry.detail.length })}`
@@ -414,6 +434,7 @@ export class ActivityLog {
     const anyTurn = query.turnFrom === undefined && query.turnTo === undefined
     // Each has to hold; compared as "not outside", so an entry without a time is not left out
     const conditions: readonly ((e: ActivityEntry) => boolean)[] = [
+      (e) => this.world === undefined || e.world === undefined || e.world === this.world,
       (e) => !(e.time < since || e.time > until),
       (e) => anyTurn || (e.turn !== undefined && !(e.turn < turnFrom || e.turn > turnTo)),
       (e) => !kinds || kinds.has(e.kind),
@@ -424,7 +445,11 @@ export class ActivityLog {
         return words.every((w) => hay.includes(w))
       },
     ]
-    const matches = all.filter(query.id !== undefined ? (e) => e.id === query.id : (e) => conditions.every((holds) => holds(e)))
+    const matches = all.filter(
+      query.id !== undefined
+        ? (e) => e.id === query.id && (this.world === undefined || e.world === undefined || e.world === this.world)
+        : (e) => conditions.every((holds) => holds(e)),
+    )
     const inWindow = matches.filter((e) => e.id > afterId && e.id < beforeId)
     const limit = Math.max(1, query.limit)
     const entries = query.from === 'earliest' ? inWindow.slice(0, limit) : inWindow.slice(-limit)

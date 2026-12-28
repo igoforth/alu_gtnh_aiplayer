@@ -181,6 +181,8 @@ export function idsOnce(nm: Namer): Namer {
 // machine recipes name one of them and accept either, and the blast furnace makes one of them too). Only ore
 // dictionary names with these prefixes are like that.
 const UNIFIED_ORE = /^(ingot|ingotHot|plate|plateDouble|plateDense|dust|dustSmall|dustTiny|gem|nugget|block|stick|stickLong|bolt|screw|ring|gear|gearGt|gearGtSmall|foil|rotor|spring|springSmall|round|wireFine|lens)[A-Z]/
+const CIRCUIT_PLACEHOLDER_ID = /^dreamcraft:Circuit(?!Array)[A-Z]+$/
+const CIRCUIT_ORE = /^circuit[A-Z]/
 
 /**
  * The item's "material part" ore dictionary name (if it has one): other items under the same name are interchangeable
@@ -190,11 +192,20 @@ export function unifiedOre(info: PackItemInfo | undefined): string | undefined {
   return info?.ores?.find((o) => UNIFIED_ORE.test(o))
 }
 
-/** Other items interchangeable with it (under the same material part's ore dictionary name). */
+/**
+ * Ore dictionary name of a recipe-only circuit placeholder item ("Any MV Circuit" = dreamcraft:CircuitMV/0,
+ * registered under circuitGood): players carry real circuits of that tier rather than the placeholder item.
+ */
+export function placeholderOre(info: PackItemInfo | undefined): string | undefined {
+  return info && CIRCUIT_PLACEHOLDER_ID.test(info.id) ? info.ores?.find((o) => CIRCUIT_ORE.test(o)) : undefined
+}
+
+/** Other items interchangeable with it (under the same material part's or circuit placeholder's ore dictionary name). */
 function interchangeable(items: ItemTable | undefined, id: string, meta: number): { ore: string; others: PackItemInfo[] } | undefined {
-  const ore = unifiedOre(items?.get(id, meta))
+  const info = items?.get(id, meta)
+  const ore = placeholderOre(info) ?? unifiedOre(info)
   if (!ore || !items) return undefined
-  const others = items.withOre(ore).filter((o) => !(o.id === id && o.meta === meta) && o.meta !== ANY_META)
+  const others = items.withOre(ore).filter((o) => !(o.id === id && o.meta === meta) && o.meta !== ANY_META && !CIRCUIT_PLACEHOLDER_ID.test(o.id))
   return others.length > 0 ? { ore, others } : undefined
 }
 
@@ -280,7 +291,8 @@ export function carried(inventory: readonly InventoryItem[], items: ItemTable | 
     underOre,
     ofSlot: (slot, unified = false) => {
       if (slot.kind === 'item') {
-        const ore = unified ? unifiedOre(items?.get(slot.id, slot.meta)) : undefined
+        const info = items?.get(slot.id, slot.meta)
+        const ore = placeholderOre(info) ?? (unified ? unifiedOre(info) : undefined)
         return ore ? Math.max(of(slot.id, slot.meta), oreCount(ore)) : of(slot.id, slot.meta)
       }
       const listed = slot.any.reduce((sum, [id, meta]) => sum + of(id, meta), 0)
@@ -1795,7 +1807,7 @@ export interface ProcessPlan {
    * that aren't consumed, with stays (that is how the body knows when a batch left there counts as done:
    * what isn't consumed staying in the input slots doesn't mean it is unfinished).
    */
-  inputs: { id: string; meta?: number; count: number; stays?: true }[]
+  inputs: { id: string; meta?: number; ore?: string; count: number; stays?: true }[]
   /**
    * The programmed circuit number the recipe needs (not searched for as an item but set by the circuit parameter).
    * GregTech recipes that need no circuit have 0 (clear it): a circuit left in the machine would make the same
@@ -1837,14 +1849,61 @@ export function processPlan(recipe: Recipe, rounds: number, have?: Carried, item
     const stays = slot.n === 0 ? { stays: true as const } : {}
     if (slot.kind === 'item') {
       // Not enough is carried of the id the recipe names, while there is enough of another one under the same
-      // material part's ore dictionary name: put that in (the machine takes them for the same thing)
-      const ore = have && slot.meta !== ANY_META && have.of(slot.id, slot.meta) < count ? unifiedOre(items?.get(slot.id, slot.meta)) : undefined
-      const twin = ore ? have!.underOre(ore).find((x) => x.count >= count && !(x.id === slot.id && x.meta === slot.meta)) : undefined
-      plan.inputs.push({ ...(twin ? { id: twin.id, meta: twin.meta } : itemRef(slot.id, slot.meta)), count, ...stays })
+      // material part's or circuit tier placeholder's ore dictionary name: put that in
+      const info = items?.get(slot.id, slot.meta)
+      const placeholder = placeholderOre(info)
+      const ore = placeholder ?? (have && slot.meta !== ANY_META && have.of(slot.id, slot.meta) < count ? unifiedOre(info) : undefined)
+      if (ore && have) {
+        const twin = have.underOre(ore).find((x) => x.count >= count && !(x.id === slot.id && x.meta === slot.meta))
+        if (twin) {
+          plan.inputs.push({ id: twin.id, meta: twin.meta, count, ...stays })
+          continue
+        }
+        const carriedUnder = have.underOre(ore).filter((x) => !CIRCUIT_PLACEHOLDER_ID.test(x.id))
+        if (slot.n > 0 && carriedUnder.reduce((sum, x) => sum + x.count, 0) >= count) {
+          let rem = count
+          for (const x of carriedUnder) {
+            if (rem <= 0) break
+            const take = Math.min(rem, x.count)
+            if (take > 0) {
+              plan.inputs.push({ id: x.id, meta: x.meta, count: take })
+              rem -= take
+            }
+          }
+          continue
+        }
+      }
+      if (placeholder) {
+        const member = items?.withOre(placeholder).find((x) => !CIRCUIT_PLACEHOLDER_ID.test(x.id) && x.meta !== ANY_META)
+        const base = member ? itemRef(member.id, member.meta) : itemRef(slot.id, slot.meta)
+        plan.inputs.push({ ...base, ore: placeholder, count, ...stays })
+        continue
+      }
+      plan.inputs.push({ ...itemRef(slot.id, slot.meta), count, ...stays })
       continue
     }
     // Several will do (an ore dictionary name or a group of items): put in whichever is carried, or write the first
     // one listed when none is
+    if (slot.kind === 'ore' && have && slot.n > 0) {
+      const single = have.underOre(slot.ore).find((x) => x.count >= count)
+      if (single) {
+        plan.inputs.push({ ...itemRef(single.id, single.meta), count, ...stays })
+        continue
+      }
+      const carriedUnder = have.underOre(slot.ore)
+      if (carriedUnder.reduce((sum, x) => sum + x.count, 0) >= count) {
+        let rem = count
+        for (const x of carriedUnder) {
+          if (rem <= 0) break
+          const take = Math.min(rem, x.count)
+          if (take > 0) {
+            plan.inputs.push({ ...itemRef(x.id, x.meta), count: take })
+            rem -= take
+          }
+        }
+        continue
+      }
+    }
     const pick = pickOf(slot, have)
     if (pick) plan.inputs.push({ ...itemRef(...pick), count, ...stays })
   }

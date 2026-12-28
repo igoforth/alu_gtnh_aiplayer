@@ -125,7 +125,7 @@ export const runProgramTool: Tool = {
         ...(ctx.programSlot !== undefined ? { slot: ctx.programSlot } : {}),
         hooks: {
           signal: wall.signal,
-          onWait: (ms) => waitInTurn(ms, PROGRAM_WALL_MAX_MS - (performance.now() - startedMono), wall.signal),
+          onWait: (ms) => waitInTurn(ms, PROGRAM_WALL_MAX_MS - (performance.now() - startedMono), wall.signal, ctx.arrival?.()),
           ...(query
             ? {
                 onCall: async (call) => {
@@ -180,8 +180,9 @@ export const runProgramTool: Tool = {
 /**
  * A wait inside a run_program program (wait, setTimeout): allowed as long as it ends within the time the program has
  * left; one that wouldn't is refused on the spot, saying how much is left, so the program isn't stopped mid-wait.
+ * Also yields early as soon as a new waking event arrives for the line so urgent messages are not held up.
  */
-function waitInTurn(ms: number, leftMs: number, signal: AbortSignal): Promise<{ ok: boolean; text: string }> {
+function waitInTurn(ms: number, leftMs: number, signal: AbortSignal, arrival?: AbortSignal): Promise<{ ok: boolean; text: string }> {
   const seconds = Math.round(ms / 100) / 10
   if (ms > leftMs) {
     return Promise.resolve({
@@ -190,16 +191,21 @@ function waitInTurn(ms: number, leftMs: number, signal: AbortSignal): Promise<{ 
     })
   }
   return new Promise((resolve) => {
-    const stopped = (): void => {
+    const done = (res: { ok: boolean; text: string }): void => {
       clearTimeout(timer)
-      resolve({ ok: false, text: 'the program was stopped while it waited' })
-    }
-    const timer = setTimeout(() => {
       signal.removeEventListener('abort', stopped)
-      resolve({ ok: true, text: `waited ${seconds} s` })
-    }, ms)
+      arrival?.removeEventListener('abort', arrived)
+      resolve(res)
+    }
+    const stopped = (): void => done({ ok: false, text: 'the program was stopped while it waited' })
+    const arrived = (): void => done({ ok: false, text: 'wait ended early: a new event arrived for you to handle after this step' })
+    const timer = setTimeout(() => done({ ok: true, text: `waited ${seconds} s` }), ms)
     if (signal.aborted) stopped()
-    else signal.addEventListener('abort', stopped, { once: true })
+    else if (arrival?.aborted) arrived()
+    else {
+      signal.addEventListener('abort', stopped, { once: true })
+      arrival?.addEventListener('abort', arrived, { once: true })
+    }
   })
 }
 

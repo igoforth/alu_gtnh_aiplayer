@@ -2456,6 +2456,16 @@ export class Agent {
     this.arrivalWaits.clear()
   }
 
+  /** Clears unconsumed background events and, when idle, queued events after a conversation history wipe. */
+  clearConversation(): void {
+    this.background = []
+    this.listens.clear()
+    if (!this.running) {
+      this.pending = []
+      this.persist()
+    }
+  }
+
   /** A signal for the tool call in progress: fired already when something is queued for this line, else when it is. */
   private arrival(): AbortSignal {
     const wait = new AbortController()

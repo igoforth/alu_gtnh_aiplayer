@@ -78,6 +78,7 @@ public final class PathSearch {
     private static final double JUMP = 4.0;
     private static final double FALL_PER_BLOCK = 2.0;
     private static final double WATER_FACTOR = 2.5;
+    private static final double DEEP_WATER_FACTOR = 4.0;
     private static final double PILLAR_COST = 22.0;
     private static final int DOOR_COST = 12;
     private static final double ELEVATOR_COST = 14.0;
@@ -108,7 +109,7 @@ public final class PathSearch {
     private static final class Node {
 
         final int x, y, z;
-        double g, f, h;
+        double g, f, h, walked;
         Node parent;
         byte move;
         boolean closed;
@@ -151,6 +152,9 @@ public final class PathSearch {
     private boolean canRun = true;
     /** How fast the body walks against the usual. */
     private double pace = 1;
+    /** Longest path length in blocks allowed, or -1 when unbounded. */
+    private int maxWalk = -1;
+    private boolean hitMaxWalk;
     private String closest;
     private boolean everything;
 
@@ -158,6 +162,12 @@ public final class PathSearch {
     public PathSearch body(boolean canRun, double pace) {
         this.canRun = canRun;
         this.pace = pace;
+        return this;
+    }
+
+    /** Refuses routes longer than this many blocks along the path. */
+    public PathSearch maxWalk(int blocks) {
+        this.maxWalk = blocks;
         return this;
     }
     private final Map<Long, Node> nodes = new HashMap<>();
@@ -217,6 +227,23 @@ public final class PathSearch {
         return everything;
     }
 
+    /**
+     * Whether a lower cell right beside (bx, by, bz) has an open drop shaft from the body's level down to y, rather
+     * than being a hollow pocket sealed underneath the floor the body stands on.
+     */
+    private boolean openDropShaft(int bx, int by, int bz, int x, int y, int z) {
+        for (int cy = y; cy <= by + 1; cy++) {
+            if (!passable(nav.cls(x, cy, z))) return false;
+        }
+        int dx = x - bx, dz = z - bz;
+        if (Math.abs(dx) == 1 && Math.abs(dz) == 1) {
+            boolean viaX = passable(nav.cls(bx + dx, by, bz)) && passable(nav.cls(bx + dx, by + 1, bz));
+            boolean viaZ = passable(nav.cls(bx, by, bz + dz)) && passable(nav.cls(bx, by + 1, bz + dz));
+            if (!viaX && !viaZ) return false;
+        }
+        return true;
+    }
+
     private String describeClosest() {
         Node b = best;
         while (b.parent != null && inAir(b)) b = b.parent;
@@ -224,6 +251,8 @@ public final class PathSearch {
         sb.append(b == start ? "no way leads on from where the bot stands" : "the nearest a way gets is (" + b.x + "," + b.y + "," + b.z + ")");
         int[] past = null;
         double pastGap = 0;
+        int[] narrow = null;
+        double narrowGap = 0;
         for (int dx = -6; dx <= 6; dx++) {
             for (int dz = -6; dz <= 6; dz++) {
                 for (int dy = -Leaps.DEEPEST; dy <= 3; dy++) {
@@ -231,19 +260,30 @@ public final class PathSearch {
                     if (dx == 0 && dz == 0 || y < 1 || y > 254) continue;
                     // A floor right beside and two or more up is a climb, which no jump or step makes.
                     if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1 && dy >= 2) continue;
+                    // A pocket sealed under the floor next to b is not open space to drop into.
+                    if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1 && dy < 0 && !openDropShaft(b.x, b.y, b.z, x, y, z)) continue;
                     Node seen = nodes.get(NavWorld.key(x, y, z));
-                    if (seen != null && seen.closed || stand(x, y, z) == 0) continue;
+                    if (seen != null && seen.closed) continue;
                     if (goal.heuristic(x, y, z) >= b.h) continue;
                     double gap = Math.hypot(Math.max(0, Math.abs(dx) - 1), Math.max(0, Math.abs(dz) - 1));
-                    if (past == null || gap < pastGap || gap == pastGap && Math.abs(dy) < Math.abs(past[1] - b.y)) {
-                        past = new int[] { x, y, z };
-                        pastGap = gap;
+                    if (stand(x, y, z) != 0) {
+                        if (past == null || gap < pastGap || gap == pastGap && Math.abs(dy) < Math.abs(past[1] - b.y)) {
+                            past = new int[] { x, y, z };
+                            pastGap = gap;
+                        }
+                    } else if (nav.cls(x, y, z) == NavWorld.OPEN && passable(nav.cls(x, y + 1, z)) && nav.narrowTop(x, y - 1, z)) {
+                        if (narrow == null || gap < narrowGap || gap == narrowGap && Math.abs(dy) < Math.abs(narrow[1] - b.y)) {
+                            narrow = new int[] { x, y, z };
+                            narrowGap = gap;
+                        }
                     }
                 }
             }
         }
         String jump = notMadeText(past, b.h);
-        if (past == null) {
+        if (hitMaxWalk) {
+            sb.append("; routes longer than maxWalk=").append(maxWalk).append(" blocks were refused");
+        } else if (past == null) {
             sb.append("; no floor nearer the goal lies within 6 blocks of that");
         } else {
             int up = past[1] - b.y;
@@ -252,7 +292,13 @@ public final class PathSearch {
                 .append(Math.round(pastGap * 10) / 10.0).append(" blocks of open space away and ")
                 .append(up == 0 ? "level with it" : Math.abs(up) + (up > 0 ? " higher" : " lower"));
             if (nav.cls(past[0], past[1], past[2]) == NavWorld.CLIMB) sb.append(" (a ladder or vine, which a jump does not land on)");
-            else if (pastGap == 0 && -up > maxDrop) sb.append(" (a drop of ").append(-up).append(", and maxDrop is ").append(maxDrop).append(")");
+            else if (-up > maxDrop) sb.append(" (a drop of ").append(-up).append(", and maxDrop is ").append(maxDrop).append(")");
+        }
+        if (!hitMaxWalk && narrow != null && (past == null || narrowGap <= pastGap)) {
+            sb.append("; narrow top ").append(nav.blockId(narrow[0], narrow[1] - 1, narrow[2]))
+                .append(" under (").append(narrow[0]).append(",").append(narrow[1]).append(",").append(narrow[2])
+                .append(") lies ").append(Math.round(narrowGap * 10) / 10.0)
+                .append(" blocks away, which go_to does not walk or jump onto");
         }
         if (jump != null) sb.append("; ").append(jump);
         return sb.toString();
@@ -269,13 +315,14 @@ public final class PathSearch {
                 // Everything reachable has been seen. Heading for the closest point only helps if part of the
                 // world was unloaded and may open up on the way.
                 everything = true;
-                if (best != start && nav.sawUnloaded) return finish(best, Status.PARTIAL);
+                if (best != start && nav.sawUnloaded && !hitMaxWalk) return finish(best, Status.PARTIAL);
                 return finish(null, Status.NONE);
             }
             if (n.closed || e.f > n.f) continue;
             n.closed = true;
-            // A cell where the bot only hangs on a ladder, or hovers, is no place to stop.
-            if (goal.reached(n.x, n.y, n.z) && stand(n.x, n.y, n.z) != HANGING && !inAir(n)) return finish(n, Status.FOUND);
+            // A cell where the bot only hangs on a ladder, hovers, or still has its head under water is no place to stop.
+            int footing = stand(n.x, n.y, n.z);
+            if (goal.reached(n.x, n.y, n.z) && footing != 0 && footing != HANGING && !inAir(n)) return finish(n, Status.FOUND);
             if (n.h < best.h) best = n;
             if (++expanded >= maxNodes) {
                 return best != start && best.h < start.h - 0.5 ? finish(best, Status.PARTIAL)
@@ -318,19 +365,30 @@ public final class PathSearch {
     private int stand(int x, int y, int z) {
         byte feet = nav.cls(x, y, z);
         byte head = nav.cls(x, y + 1, z);
+        boolean headClear = swim ? passable(head) : (head == NavWorld.OPEN || head == NavWorld.CLIMB);
         if (feet == NavWorld.SLAB) {
-            return passable(head) && nav.passable(x, y + 2, z) && !nav.nearHazard(x, y, z) ? 2 : 0;
+            byte top = nav.cls(x, y + 2, z);
+            boolean topClear = swim ? passable(top) : (top == NavWorld.OPEN || top == NavWorld.CLIMB);
+            return headClear && topClear && !nav.nearHazard(x, y, z) ? 2 : 0;
         }
         if (feet == NavWorld.WATER) {
             return (head == NavWorld.OPEN || (swim && head == NavWorld.WATER)) && !nav.nearHazard(x, y, z) ? 3 : 0;
         }
         if (feet == NavWorld.CLIMB) {
-            if (!passable(head) || nav.nearHazard(x, y, z)) return 0;
+            if (!headClear || nav.nearHazard(x, y, z)) return 0;
             return nav.cls(x, y - 1, z) == NavWorld.SOLID ? 1 : HANGING;
         }
-        if (feet != NavWorld.OPEN || !passable(head)) return 0;
+        if (feet != NavWorld.OPEN || !headClear) return 0;
         if (nav.cls(x, y - 1, z) != NavWorld.SOLID) return 0;
         return nav.nearHazard(x, y, z) ? 0 : 1;
+    }
+
+    /** Whether a cell has the head under water (entered only to escape when the body already starts submerged). */
+    private boolean submerged(int x, int y, int z) {
+        byte feet = nav.cls(x, y, z);
+        return (feet == NavWorld.WATER || feet == NavWorld.OPEN || feet == NavWorld.SLAB || feet == NavWorld.CLIMB)
+            && nav.cls(x, y + 1, z) == NavWorld.WATER
+            && !nav.nearHazard(x, y, z);
     }
 
     /** Whether the bot is in flight at this node with nothing to stand on: flown to, or where a flying bot starts. */
@@ -378,7 +436,17 @@ public final class PathSearch {
         // Only from where the floor ends: elsewhere walking is the way.
         boolean atEdge = false;
         for (int[] d : DIRS) if (gapToLeap(x + d[0], y, z + d[1])) atEdge = true;
-        if (!atEdge || !nav.plainFloor(x, y, z)) return;
+        if (!atEdge) return;
+        if (!nav.plainFloor(x, y, z)) {
+            if (nav.nonPlainSupport(x, y, z)) {
+                for (Leaps.Offset o : Leaps.OFFSETS) {
+                    int lx = x + o.dx, lz = z + o.dz;
+                    int dy = landing(lx, by, lz);
+                    if (dy != NO_LANDING) notMade(n, lx, by + dy, lz, FROM_NOT_PLAIN, null, o, 0, null);
+                }
+            }
+            return;
+        }
         for (Leaps.Offset o : Leaps.OFFSETS) {
             int lx = x + o.dx, lz = z + o.dz;
             int dy = landing(lx, by, lz);
@@ -422,7 +490,7 @@ public final class PathSearch {
         }
     }
 
-    private static final int SHORT = 1, IN_THE_WAY = 2, NOT_PLAIN = 3;
+    private static final int SHORT = 1, IN_THE_WAY = 2, NOT_PLAIN = 3, FROM_NOT_PLAIN = 4;
     /** The cell that stopped the last look across a gap, when a block in the way did. */
     private int[] inTheWay;
     /** A jump to a floor that was looked at and is not made: where from, where to, and what rules it out. */
@@ -474,6 +542,11 @@ public final class PathSearch {
         StringBuilder sb = new StringBuilder("the jump from (").append(r.from[0]).append(",").append(r.from[1])
             .append(",").append(r.from[2]).append(") to (").append(r.to[0]).append(",").append(r.to[1])
             .append(",").append(r.to[2]).append(") is not made: ");
+        if (r.why == FROM_NOT_PLAIN) {
+            int fy = nav.cls(r.from[0], r.from[1], r.from[2]) == NavWorld.SLAB ? r.from[1] : r.from[1] - 1;
+            return sb.append("it would take off from ").append(nav.blockId(r.from[0], fy, r.from[2]))
+                .append(", and jumps are made only from plain ground (not ice, soul sand or slime)").toString();
+        }
         if (r.why == NOT_PLAIN) {
             int fy = nav.cls(r.to[0], r.to[1], r.to[2]) == NavWorld.SLAB ? r.to[1] : r.to[1] - 1;
             return sb.append("it would land on ").append(nav.blockId(r.to[0], fy, r.to[2]))
@@ -588,7 +661,8 @@ public final class PathSearch {
         }
         int here = n == start ? Math.max(1, stand(x, y, z)) : stand(x, y, z);
         if (here == 0) here = 1; // reached by breaking into a cell whose floor is solid
-        boolean inWater = here == 3;
+        boolean underWater = !swim && submerged(x, y, z);
+        boolean inWater = here == 3 || underWater;
 
         for (int[] d : DIRS) {
             int nx = x + d[0], nz = z + d[1];
@@ -596,7 +670,13 @@ public final class PathSearch {
             // Same level.
             int s = stand(nx, y, nz);
             if (s != 0) {
-                relax(n, nx, y, nz, TRAVERSE, WALK * (s == 3 || inWater ? WATER_FACTOR : 1.0));
+                double waterCost = s == 3 ? (nav.cls(nx, y - 1, nz) == NavWorld.WATER ? DEEP_WATER_FACTOR : WATER_FACTOR)
+                    : (inWater ? WATER_FACTOR : 1.0);
+                relax(n, nx, y, nz, TRAVERSE, WALK * waterCost);
+            } else if (underWater && submerged(nx, y, nz)) {
+                relax(n, nx, y, nz, TRAVERSE, WALK * DEEP_WATER_FACTOR);
+            } else if (nav.plateOpensIronDoor(x, y, z, nx, nz) && nav.cls(nx, y - 1, nz) == NavWorld.SOLID && !nav.nearHazard(nx, y, nz)) {
+                relax(n, nx, y, nz, TRAVERSE, WALK + DOOR_COST);
             } else if (nav.cls(nx, y - 1, nz) == NavWorld.SOLID && !nav.nearHazard(nx, y, nz)) {
                 int c1 = openCost(nx, y, nz), c2 = openCost(nx, y + 1, nz);
                 if (c1 >= 0 && c2 >= 0 && c1 + c2 > 0) relax(n, nx, y, nz, TRAVERSE, WALK + c1 + c2);
@@ -626,11 +706,14 @@ public final class PathSearch {
 
         if ((here == 1 || here == 2) && !inWater) leapFrom(n);
 
-        // Underwater pickups need real water-column edges, not a tunnel under the lake bed.
+        // Underwater pickups need real water-column edges, not a tunnel under the lake bed; a submerged non-swimming
+        // body also rises to air.
         if (swim && nav.cls(x, y, z) == NavWorld.WATER) {
             for (int to = y + 1; to >= y - 1; to -= 2) {
                 if (stand(x, to, z) == 3) relax(n, x, to, z, SWIM, WALK * WATER_FACTOR);
             }
+        } else if (underWater && (stand(x, y + 1, z) != 0 || submerged(x, y + 1, z))) {
+            relax(n, x, y + 1, z, SWIM, WALK * WATER_FACTOR);
         }
 
         // Up a ladder: from the foot of it or from a cell of it, into the cell of it above. A ladder that starts at
@@ -700,6 +783,11 @@ public final class PathSearch {
 
     /** Returns the node when this way to it is the best so far, null when it is not. */
     private Node relax(Node from, int x, int y, int z, byte move, double cost) {
+        double walked = from.walked + Math.hypot(x - from.x, z - from.z) + Math.abs(y - from.y);
+        if (maxWalk > 0 && walked > maxWalk + 1.0e-6) {
+            hitMaxWalk = true;
+            return null;
+        }
         long k = NavWorld.key(x, y, z);
         Node n = nodes.get(k);
         double g = from.g + cost * crowding(x, y, z);
@@ -711,6 +799,7 @@ public final class PathSearch {
             return null;
         }
         n.g = g;
+        n.walked = walked;
         n.f = g + n.h * HEURISTIC_WEIGHT;
         n.parent = from;
         n.move = move;

@@ -9,7 +9,7 @@
 
 # 工具和材料
 - **挖一格要什么工具，是那个方块自己说的：** 一类工具（pickaxe 镐、axe 斧、shovel 铲，GregTech 的 wrench 扳手……）加一个最低等级。拿不准就用库函数 probe_block 看（不在工具清单里，run_program 写一行：`return (await tool("probe_block", { x, y, z })).text`）：它写着这一格要哪一类、几级，身上每件工具为什么不行（不是这一类、等级不够、一点进度都没有）。挖的任务以 no_tool 失败时，消息里也写着这些。
-  - 石头、矿石这一类用匠魂（Tinkers' Construct，id 以 TConstruct: 开头）的镐。这个整合包里原版的铁镐挖石头一点进度都没有。
+  - 石头、矿石这一类用匠魂或格雷科技的镐（id 以 TConstruct: 或 gregtech: 开头）。这个整合包里原版和其他模组的普通镐（如铁路的钢镐）被禁用了采掘，挖石头一点进度都没有。
   - GregTech 的机器外壳、机器、总线、仓、管道要的是扳手（wrench 类）：钢管道方块要 wrench 2 级，输入总线 wrench 0 级。GregTech 的扳手是 gregtech:gt.metatool.01 的一种，等级看它的材料（钢扳手 3 级）；/give 出来没有材料的扳手是 0 级。
 - **挖得动不等于会掉所要的东西。** probe_block 的 harvest / toolRequired 是采掘资格，不是掉落表；工具不同也可能掉不同东西。方块声明能剪时，probe_block 另列原版剪刀现在能不能剪；没列不代表所有模组剪刀都不行。查询不试抽随机掉落。
   - 用指定物品左键一格：`use_item {id:"minecraft:shears", on:{x,y,z}, left:true}`。这会保持剪刀在手里，走正常点击；dig_blocks 则按速度自动选工具，对一碰就掉的植物可能选空手。硬方块只点一下不会持续挖。
@@ -35,7 +35,7 @@
 - inventory_full 之后，用同样的参数重启任务会接着做。overflow: "leave" 把挖出来的东西留在地上。
 
 # 施工时怎么走
-- flatten_area、clear_area、fill_area、dig_blocks、place_blocks、build_blueprint 共用 dig / climb / maxDrop：默认不挖路、不自动垫脚、单次规划落差最多 3 格，无敌也一样。dig 只管为走路额外挖块，不取消点名的 dig_blocks 或任务本身的清障。
+- flatten_area、clear_area、fill_area、dig_blocks、place_blocks、build_blueprint 共用 dig / climb / maxDrop / maxWalk：默认不挖路、不自动垫脚、单次规划落差最多 3 格，无敌也一样。dig 只管为走路额外挖块，不取消点名的 dig_blocks 或任务本身的清障。maxWalk（1–256）限制路线走过的最大格数，这样室内施工遇到漏看的墙会直接以 unreachable 失败，不会绕远路走出室外。
 - 只挖你看得见的方块，和玩家挖准星所指的方块一样。同一个任务里挡在它前面的方块先挖；挡路的雪层或高草会清掉，并列在 clearedInFront 里。藏在任务没点名的方块后面的方块按到不了跳过：把那些也点上，或者先挖掉它们。
 - 允许改路时给 dig:true：先找不改地形的路，走不通再按天然方块规则挖。允许垫脚时给 climb:true，并带泥土、圆石等填料；maxDrop 是愿意走下的最大落差（0–40），不是挖坑深度或施工高度。这些选择也约束补料、卸货、捡掉落时的走路。
 - 高处没有站位、低矮洞里只有掉落物能塞进去时，unreachable 就是当前限制下的正常结果。

@@ -186,6 +186,7 @@ async function main(): Promise<void> {
   }
   const opened = openWorld({ dataDir, sharedDir, world: reportedWorld, log: (message) => info(`[world] ${message}`) })
   const world = opened.world
+  log.setWorld(world?.id)
   /** This bot's files of the loaded world, and the squad's. */
   const worldData = opened.botDir
   const worldShared = opened.sharedDir
@@ -222,6 +223,7 @@ async function main(): Promise<void> {
   // The first start with old data: there is a work history but no file of the talk line yet
   const migrated = fs.existsSync(path.join(worldData, 'history.json')) && !fs.existsSync(talkStateFile) && !fs.existsSync(path.join(worldData, 'talk-history.json'))
   const turnIds = new TurnIds()
+  turnIds.atLeast(log.lastTurn() + 1)
   const history = new HistoryStore(worldData, { ids: turnIds })
   const talkHistory = new HistoryStore(worldData, { file: 'talk-history.json', ids: turnIds })
   const chatLog = new ChatLog(worldData)

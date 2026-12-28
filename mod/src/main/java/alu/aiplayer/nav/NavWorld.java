@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Set;
 
 import net.minecraft.block.Block;
+import net.minecraft.block.BlockBasePressurePlate;
+import net.minecraft.block.BlockDoor;
 import net.minecraft.block.BlockLadder;
 import net.minecraft.block.BlockVine;
 import net.minecraft.block.material.Material;
@@ -297,6 +299,40 @@ public class NavWorld {
         if (feet == SLAB) return true;
         // A floor a little lower than a whole block (a path) is jumped from and onto at its own height.
         return floorHeight(x, y, z) >= -0.1;
+    }
+
+    /** Whether the block supporting feet in (x, y, z) is slippery or sticky ground (ice, soul sand, slime). */
+    public boolean nonPlainSupport(int x, int y, int z) {
+        int under = cls(x, y, z) == SLAB ? y : y - 1;
+        byte c = cls(x, under, z);
+        return (c == SOLID || c == SLAB) && !plainGround(x, under, z);
+    }
+
+    /**
+     * Whether this cell holds a sub-block-width obstacle (a pane, iron bars, a fence, an open trapdoor) whose
+     * collision box still has a top a player can stand on with manual movement controls.
+     */
+    public boolean narrowTop(int x, int y, int z) {
+        if (cls(x, y, z) != OBSTACLE) return false;
+        List<AxisAlignedBB> b = boxesOf(x, y, z);
+        if (b == null || b.isEmpty()) return false;
+        double top = Double.NEGATIVE_INFINITY;
+        for (AxisAlignedBB bb : b) top = Math.max(top, bb.maxY - y);
+        return top >= 0.85 && top <= 1.55;
+    }
+
+    /**
+     * Whether stepping onto (fromX, y, fromZ) steps on a pressure plate right next to an iron door at (doorX, y, doorZ)
+     * that has not previously failed to open from a plate on this walk.
+     */
+    public boolean plateOpensIronDoor(int fromX, int y, int fromZ, int doorX, int doorZ) {
+        if (world == null || Math.abs(fromX - doorX) + Math.abs(fromZ - doorZ) != 1) return false;
+        if (shutDoors.contains(key(doorX, y, doorZ))) return false;
+        if (!world.blockExists(fromX, y, fromZ) || !world.blockExists(doorX, y, doorZ)
+            || !world.blockExists(doorX, y + 1, doorZ)) return false;
+        if (!(world.getBlock(fromX, y, fromZ) instanceof BlockBasePressurePlate)) return false;
+        Block lower = world.getBlock(doorX, y, doorZ), upper = world.getBlock(doorX, y + 1, doorZ);
+        return lower instanceof BlockDoor && lower.getMaterial() == Material.iron && upper == lower;
     }
 
     /**

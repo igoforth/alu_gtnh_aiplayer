@@ -2,9 +2,11 @@ package alu.aiplayer.nav;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 import net.minecraft.util.AxisAlignedBB;
 
@@ -15,9 +17,31 @@ import net.minecraft.util.AxisAlignedBB;
 final class SimWorld extends NavWorld {
 
     private final Map<Long, Byte> cells = new HashMap<>();
+    private final Set<Long> narrow = new HashSet<>();
+    private final Set<Long> slippery = new HashSet<>();
+    private final Set<String> plateDoors = new HashSet<>();
     /** Ticks to break a whole block, or -1 when nothing may be broken. */
     int breakTicks = -1;
     long classifyCalls, boxCalls, groundCalls, groundNanos;
+
+    SimWorld setNarrow(int x, int y, int z) {
+        cells.put(key(x, y, z), OBSTACLE);
+        narrow.add(key(x, y, z));
+        return this;
+    }
+
+    SimWorld setSlippery(int x, int y, int z) {
+        cells.put(key(x, y, z), SOLID);
+        slippery.add(key(x, y, z));
+        return this;
+    }
+
+    SimWorld setPlateIronDoor(int plateX, int y, int plateZ, int doorX, int doorZ) {
+        cells.put(key(doorX, y, doorZ), OBSTACLE);
+        cells.put(key(doorX, y + 1, doorZ), OBSTACLE);
+        plateDoors.add(plateX + "," + y + "," + plateZ + "->" + doorX + "," + doorZ);
+        return this;
+    }
 
     SimWorld set(int x, int y, int z, byte c) {
         if (c == OPEN) cells.remove(key(x, y, z));
@@ -56,12 +80,18 @@ final class SimWorld extends NavWorld {
         if (c == null) return out;
         if (c == SOLID) out.add(AxisAlignedBB.getBoundingBox(x, y, z, x + 1, y + 1, z + 1));
         else if (c == SLAB) out.add(AxisAlignedBB.getBoundingBox(x, y, z, x + 1, y + 0.5, z + 1));
+        else if (narrow.contains(key(x, y, z))) out.add(AxisAlignedBB.getBoundingBox(x + 0.375, y, z, x + 0.625, y + 1, z + 1));
         return out;
     }
 
     @Override
     protected boolean plainGround(int x, int y, int z) {
-        return true;
+        return !slippery.contains(key(x, y, z));
+    }
+
+    @Override
+    public boolean plateOpensIronDoor(int fromX, int y, int fromZ, int doorX, int doorZ) {
+        return plateDoors.contains(fromX + "," + y + "," + fromZ + "->" + doorX + "," + doorZ);
     }
 
     @Override

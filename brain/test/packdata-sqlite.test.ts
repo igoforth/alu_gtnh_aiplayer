@@ -17,7 +17,7 @@ import { ALMANAC_APP_ID, openAlmanacDb, splitItemKey } from '../src/packdata/sql
 import { VENDING_HANDLER } from '../src/packdata/recipes.ts'
 import { describeRecipes, portHandle, prepareProject } from '../src/planner/adapter.ts'
 import type { DescribedRecipe, FactoryProject } from '../src/planner/model.ts'
-import { craftGrid, namer, processPlan, recipeData, recipeLine } from '../src/tools/recipe-book.ts'
+import { carried, craftGrid, namer, placeholderOre, processPlan, recipeData, recipeLine } from '../src/tools/recipe-book.ts'
 import { DATA_DDL, IMAGES_DDL, insert } from './fixture-dataset.ts'
 import { has, tmpDir } from './helpers.ts'
 
@@ -453,6 +453,49 @@ describe('SQLite PackData loader', () => {
     assert.deepEqual(recipes.makesOf('mod:tool', 5), [10])
     assert.deepEqual(recipes.usesOf('mod:tool', 5), [9])
     assert.deepEqual(processPlan(wild, 2).expect, [{ id: 'mod:tool', count: 2 }])
+
+    // Circuit tier placeholder ("Any MV Circuit" = dreamcraft:CircuitMV/0) matches carried real circuits under circuitGood
+    const fakeItems = {
+      get: (id: string, meta: number) => {
+        if (id === 'dreamcraft:CircuitMV' && meta === 0) return { id, meta, name: 'Any MV Circuit', ores: ['circuitGood'] }
+        if (id === 'gregtech:gt.metaitem.01' && meta === 32702) return { id, meta, name: 'Good Electronic Circuit', ores: ['circuitGood'] }
+        if (id === 'gregtech:gt.metaitem.01' && meta === 32704) return { id, meta, name: 'Good Integrated Circuit', ores: ['circuitGood'] }
+        return undefined
+      },
+      withOre: (ore: string) =>
+        ore === 'circuitGood'
+          ? [
+              { id: 'dreamcraft:CircuitMV', meta: 0, name: 'Any MV Circuit', ores: ['circuitGood'] },
+              { id: 'gregtech:gt.metaitem.01', meta: 32702, name: 'Good Electronic Circuit', ores: ['circuitGood'] },
+              { id: 'gregtech:gt.metaitem.01', meta: 32704, name: 'Good Integrated Circuit', ores: ['circuitGood'] },
+            ]
+          : [],
+    } as unknown as NonNullable<typeof data.items>
+    assert.equal(placeholderOre(fakeItems.get('dreamcraft:CircuitMV', 0)), 'circuitGood')
+    const mvRecipe = {
+      ...solder,
+      in: [{ kind: 'item' as const, id: 'dreamcraft:CircuitMV', meta: 0, n: 2 }],
+      fin: [],
+      out: [{ id: 'gregtech:gt.metaitem.01', meta: 32681, n: 1 }],
+    }
+    const haveTwo = carried([{ slot: 0, id: 'gregtech:gt.metaitem.01', meta: 32702, count: 2 }], fakeItems)
+    assert.equal(haveTwo.ofSlot(mvRecipe.in[0]!, true), 2)
+    assert.deepEqual(processPlan(mvRecipe, 1, haveTwo, fakeItems).inputs, [{ id: 'gregtech:gt.metaitem.01', meta: 32702, count: 2 }])
+    const haveMixed = carried(
+      [
+        { slot: 0, id: 'gregtech:gt.metaitem.01', meta: 32702, count: 1 },
+        { slot: 1, id: 'gregtech:gt.metaitem.01', meta: 32704, count: 1 },
+      ],
+      fakeItems,
+    )
+    assert.deepEqual(processPlan(mvRecipe, 1, haveMixed, fakeItems).inputs, [
+      { id: 'gregtech:gt.metaitem.01', meta: 32702, count: 1 },
+      { id: 'gregtech:gt.metaitem.01', meta: 32704, count: 1 },
+    ])
+    const haveNone = carried([], fakeItems)
+    assert.deepEqual(processPlan(mvRecipe, 1, haveNone, fakeItems).inputs, [
+      { id: 'gregtech:gt.metaitem.01', meta: 32702, ore: 'circuitGood', count: 2 },
+    ])
     const same = recipes.get(11)!
     has(same.out[0], { sameAsInput: true, alt: undefined })
     assert.match(recipeLine(same, nm), /Culture \(the same kind as the one put in\)/)

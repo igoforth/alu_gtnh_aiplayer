@@ -627,6 +627,13 @@ export class Lines {
     return this[line].compactNow(opts)
   }
 
+  /** Clears background/queued events alongside a panel conversation history wipe. */
+  clearConversation(line?: LineName): void {
+    if (line !== 'talk') this.work.clearConversation()
+    if (line !== 'work') this.talk.clearConversation()
+    this.saveLinks({ ...this.links, waiting: undefined, lastReport: undefined, reports: undefined })
+  }
+
   /**
    * Whether the brain has anything going on: a line running a turn or with queued events, the work line tracking a
    * task, a routine running, open items on the to-do list (those waiting for someone don't count), or a helper
@@ -654,12 +661,14 @@ export class Lines {
   private doing(): Doing {
     if (this.shared.online === false) return { state: 'offline' }
     const peek = this.work.peek()
-    const outage = peek.state.model.outage
+    const talk = this.talk.peek()
+    const outage = peek.state.model.outage ?? talk.state.model.outage
     if (outage) return { state: 'stuck', detail: firstLine(outage.lastError, 120) }
     const task = peek.trackedTasks[0]
     if (task !== undefined) return { state: 'task', detail: peek.taskTypes[task] ?? task }
     if (peek.routine?.status === 'running') return { state: 'routine', detail: peek.routine.name }
-    return { state: peek.state.turn ? 'thinking' : 'idle' }
+    const thinking = Boolean(peek.state.turn || talk.state.turn || peek.state.compacting?.waiting || talk.state.compacting?.waiting)
+    return { state: thinking ? 'thinking' : 'idle' }
   }
 
   /**
@@ -780,6 +789,7 @@ export class Lines {
   private outside(): void {
     this.volley = 0
     this.lastFrom = undefined
+    this.squad?.resetWakes()
   }
 
   /**
