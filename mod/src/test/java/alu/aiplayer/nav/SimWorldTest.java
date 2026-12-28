@@ -126,4 +126,58 @@ class SimWorldTest {
         assertEquals(PathSearch.Status.NONE, runAll(iceSearch));
         assertTrue(iceSearch.closest().contains("it would take off from sim:block"), iceSearch.closest());
     }
+
+    @Test
+    void doorwayLaneCenters2x1HoleAndShiftsPastOpenDoorLeaf() {
+        SimWorld w = new SimWorld().fill(8, 63, 3, 12, 63, 7, NavWorld.SOLID);
+        // Wall at x=10 with a 2x1 hole at z=5 (y=64..65 open, y=66 lintel solid).
+        w.fill(10, 64, 3, 10, 66, 7, NavWorld.SOLID).fill(10, 64, 5, 10, 65, 5, NavWorld.OPEN);
+
+        double[] hole = w.doorwayLane(9, 64, 5, 10, 64, 5, 64.0, 0.3);
+        assertEquals(5.3, hole[0], 1e-6);
+        assertEquals(5.7, hole[1], 1e-6);
+        assertEquals(5.5, hole[2], 1e-6);
+
+        // Open door leaf hugging the -Z face of the 2x1 doorway (3/16 = 0.1875 thick).
+        SimWorld door = new SimWorld().fill(8, 63, 3, 12, 63, 7, NavWorld.SOLID);
+        door.fill(10, 64, 3, 10, 66, 7, NavWorld.SOLID).fill(10, 64, 5, 10, 65, 5, NavWorld.OPEN);
+        door.setBox(10, 64, 5, NavWorld.OPEN, net.minecraft.util.AxisAlignedBB.getBoundingBox(10, 64, 5, 11, 65, 5.1875));
+        door.setBox(10, 65, 5, NavWorld.OPEN, net.minecraft.util.AxisAlignedBB.getBoundingBox(10, 65, 5, 11, 66, 5.1875));
+
+        double[] shifted = door.doorwayLane(9, 64, 5, 10, 64, 5, 64.0, 0.3);
+        assertEquals(5.4875, shifted[0], 1e-6);
+        assertEquals(5.7, shifted[1], 1e-6);
+        assertEquals(5.59375, shifted[2], 1e-6);
+    }
+
+    @Test
+    void slabTransitionIntoOrUnder2x1CeilingRequiresThirdCellHeadroom() {
+        // Slab at (1,64,0) facing a 2x1 hole at (2,64..65,0) with solid lintel at (2,66,0): head at 66.3 hits lintel.
+        SimWorld offSlabBlocked = new SimWorld().fill(0, 63, 0, 3, 63, 0, NavWorld.SOLID)
+            .set(1, 64, 0, NavWorld.SLAB)
+            .set(2, 66, 0, NavWorld.SOLID);
+        assertEquals(
+            PathSearch.Status.NONE,
+            runAll(new PathSearch(offSlabBlocked, 1, 64, 0, Goal.near(3, 64, 0, 0), false, 16000, 3, false, false)));
+
+        SimWorld offSlabClear = new SimWorld().fill(0, 63, 0, 3, 63, 0, NavWorld.SOLID)
+            .set(1, 64, 0, NavWorld.SLAB);
+        assertEquals(
+            PathSearch.Status.FOUND,
+            runAll(new PathSearch(offSlabClear, 1, 64, 0, Goal.near(3, 64, 0, 0), false, 16000, 3, false, false)));
+
+        // Full floor at (1,64,0) under a 2-high ceiling at (1,66,0) stepping onto a slab at (2,64,0).
+        SimWorld ontoSlabBlocked = new SimWorld().fill(0, 63, 0, 3, 63, 0, NavWorld.SOLID)
+            .set(1, 66, 0, NavWorld.SOLID)
+            .set(2, 64, 0, NavWorld.SLAB);
+        assertEquals(
+            PathSearch.Status.NONE,
+            runAll(new PathSearch(ontoSlabBlocked, 1, 64, 0, Goal.near(3, 64, 0, 0), false, 16000, 3, false, false)));
+
+        SimWorld ontoSlabClear = new SimWorld().fill(0, 63, 0, 3, 63, 0, NavWorld.SOLID)
+            .set(2, 64, 0, NavWorld.SLAB);
+        assertEquals(
+            PathSearch.Status.FOUND,
+            runAll(new PathSearch(ontoSlabClear, 1, 64, 0, Goal.near(3, 64, 0, 0), false, 16000, 3, false, false)));
+    }
 }

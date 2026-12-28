@@ -17,6 +17,7 @@ import net.minecraft.util.AxisAlignedBB;
 final class SimWorld extends NavWorld {
 
     private final Map<Long, Byte> cells = new HashMap<>();
+    private final Map<Long, AxisAlignedBB> customBoxes = new HashMap<>();
     private final Set<Long> narrow = new HashSet<>();
     private final Set<Long> slippery = new HashSet<>();
     private final Set<String> plateDoors = new HashSet<>();
@@ -27,6 +28,12 @@ final class SimWorld extends NavWorld {
     SimWorld setNarrow(int x, int y, int z) {
         cells.put(key(x, y, z), OBSTACLE);
         narrow.add(key(x, y, z));
+        return this;
+    }
+
+    SimWorld setBox(int x, int y, int z, byte cls, AxisAlignedBB box) {
+        set(x, y, z, cls);
+        customBoxes.put(key(x, y, z), box);
         return this;
     }
 
@@ -76,6 +83,11 @@ final class SimWorld extends NavWorld {
     protected List<AxisAlignedBB> cellBoxes(int x, int y, int z) {
         boxCalls++;
         List<AxisAlignedBB> out = new ArrayList<>();
+        AxisAlignedBB custom = customBoxes.get(key(x, y, z));
+        if (custom != null) {
+            out.add(custom);
+            return out;
+        }
         Byte c = cells.get(key(x, y, z));
         if (c == null) return out;
         if (c == SOLID) out.add(AxisAlignedBB.getBoundingBox(x, y, z, x + 1, y + 1, z + 1));

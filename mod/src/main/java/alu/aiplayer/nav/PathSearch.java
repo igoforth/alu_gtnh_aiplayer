@@ -669,17 +669,22 @@ public final class PathSearch {
 
             // Same level.
             int s = stand(nx, y, nz);
-            if (s != 0) {
+            int slabHeadroom = s == 2 && here != 2 ? openCost(x, y + 2, z)
+                : here == 2 && s != 2 ? openCost(nx, y + 2, nz) : 0;
+            if (s != 0 && slabHeadroom >= 0) {
                 double waterCost = s == 3 ? (nav.cls(nx, y - 1, nz) == NavWorld.WATER ? DEEP_WATER_FACTOR : WATER_FACTOR)
                     : (inWater ? WATER_FACTOR : 1.0);
-                relax(n, nx, y, nz, TRAVERSE, WALK * waterCost);
+                relax(n, nx, y, nz, TRAVERSE, WALK * waterCost + slabHeadroom);
             } else if (underWater && submerged(nx, y, nz)) {
                 relax(n, nx, y, nz, TRAVERSE, WALK * DEEP_WATER_FACTOR);
             } else if (nav.plateOpensIronDoor(x, y, z, nx, nz) && nav.cls(nx, y - 1, nz) == NavWorld.SOLID && !nav.nearHazard(nx, y, nz)) {
                 relax(n, nx, y, nz, TRAVERSE, WALK + DOOR_COST);
             } else if (nav.cls(nx, y - 1, nz) == NavWorld.SOLID && !nav.nearHazard(nx, y, nz)) {
                 int c1 = openCost(nx, y, nz), c2 = openCost(nx, y + 1, nz);
-                if (c1 >= 0 && c2 >= 0 && c1 + c2 > 0) relax(n, nx, y, nz, TRAVERSE, WALK + c1 + c2);
+                int c3 = here == 2 ? openCost(nx, y + 2, nz) : 0;
+                if (c1 >= 0 && c2 >= 0 && c3 >= 0 && c1 + c2 + c3 > 0) {
+                    relax(n, nx, y, nz, TRAVERSE, WALK + c1 + c2 + c3);
+                }
             }
 
             // Up one. From a full block onto a half block a level higher is a 1.5 rise, too much for one jump.

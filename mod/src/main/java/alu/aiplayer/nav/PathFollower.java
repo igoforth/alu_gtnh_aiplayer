@@ -8,6 +8,7 @@ import net.minecraft.block.BlockDoor;
 import net.minecraft.block.BlockFenceGate;
 import net.minecraft.block.BlockTrapDoor;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 import net.minecraftforge.fluids.IFluidBlock;
@@ -296,8 +297,8 @@ public final class PathFollower {
             // which would make it climb again.
             case PathSearch.CLIMB_DOWN -> centering(p, s.x, s.z, 0.15);
             case PathSearch.ASCEND -> {
-                head(p, s.x, s.z);
-                if ((p.onGround || p.isInWater()) && s.y - p.posY > 0.6) bot.motion.jump = true;
+                boolean aligning = steerThrough(nav, p, s, from);
+                if (!aligning && (p.onGround || p.isInWater()) && s.y - p.posY > 0.6) bot.motion.jump = true;
             }
             case PathSearch.PILLAR -> {
                 return pillar(p, s);
@@ -305,15 +306,62 @@ public final class PathFollower {
             // The floor is gone; gravity does the rest.
             case PathSearch.DIG_DOWN -> centering(p, s.x, s.z, 0.25);
             default -> {
-                head(p, s.x, s.z);
-                // Pushing against something low the planner did not model (a rim, a snow drift): hop over it.
+                steerThrough(nav, p, s, from);
+                // Pushing against something low the planner did not model (a rim, a snow drift): hop over it,
+                // only when there is headroom here and into the cell ahead so the body does not jump into a lintel.
                 if (!p.isCollidedHorizontally || !p.onGround) pushTicks = 0;
-                else if (++pushTicks > 4) bot.motion.jump = true;
+                else if (++pushTicks > 4 && canHop(nav, p, s, from)) bot.motion.jump = true;
                 bot.motion.sprint = pushTicks == 0 && p.onGround
                     && (straightAhead(p, SPRINT_CLEAR_STEPS) || (straightWay && sprintRoom(p, s)) || runsUpToJump(p, s));
             }
         }
         return Status.MOVING;
+    }
+
+    /**
+     * Steers into a cardinal step along its clear lane when flanking walls or an open door narrow the opening. Returns
+     * true while holding back at the threshold to line up before entering; false once aligned and heading through.
+     */
+    private boolean steerThrough(NavWorld nav, EntityPlayerMP p, Step s, Step from) {
+        if (straightWay) {
+            head(p, s.x, s.z);
+            return false;
+        }
+        double[] lane = nav.doorwayLane(from.x, from.y, from.z, s.x, s.y, s.z, p.boundingBox.minY, p.width / 2.0);
+        if (lane == null) {
+            head(p, s.x, s.z);
+            return false;
+        }
+        int dx = s.x - from.x, dz = s.z - from.z;
+        double min = lane[0], max = lane[1], aim = lane[2];
+        double margin = Math.min(0.02, Math.max(0.0, (max - min) * 0.25));
+        double along = dx != 0 ? (p.posX - (from.x + 0.5)) * dx : (p.posZ - (from.z + 0.5)) * dz;
+        double lat = dx != 0 ? p.posZ : p.posX;
+        double nextLat = lat + (dx != 0 ? p.motionZ : p.motionX);
+        boolean outside = lat < min + margin || lat > max - margin
+            || nextLat < min + margin * 0.5
+            || nextLat > max - margin * 0.5;
+        if (stepTicks <= 15 && along < 0.35 && min < max && outside) {
+            if (dx != 0) bot.motion.moveToward(p, from.x + 0.5 + dx * 0.15, aim);
+            else bot.motion.moveToward(p, aim, from.z + 0.5 + dz * 0.15);
+            return true;
+        }
+        if (dx != 0) bot.motion.moveToward(p, s.x + 0.5, aim);
+        else bot.motion.moveToward(p, aim, s.z + 0.5);
+        return false;
+    }
+
+    /** Whether there is room above the head here and toward {@code s} to hop without hitting a ceiling or lintel. */
+    private boolean canHop(NavWorld nav, EntityPlayerMP p, Step s, Step from) {
+        if (!straightWay && s.y >= from.y && !nav.passable(s.x, s.y + 2, s.z)) return false;
+        AxisAlignedBB b = p.boundingBox;
+        AxisAlignedBB overhead = AxisAlignedBB.getBoundingBox(b.minX, b.maxY, b.minZ, b.maxX, b.maxY + 0.45, b.maxZ);
+        if (!Bot.collidingBlocks(p, overhead).isEmpty()) return false;
+        double dx = s.x + 0.5 - p.posX, dz = s.z + 0.5 - p.posZ;
+        double len = Math.hypot(dx, dz);
+        if (len < 1.0e-4) return true;
+        double sx = dx / len * 0.35, sz = dz / len * 0.35;
+        return Bot.collidingBlocks(p, overhead.getOffsetBoundingBox(sx, 0.0, sz)).isEmpty();
     }
 
     /**
@@ -569,7 +617,7 @@ public final class PathFollower {
      */
     private static boolean floorAllTheWay(NavWorld nav, EntityPlayerMP p, Step s) {
         double dx = s.x + 0.5 - p.posX, dz = s.z + 0.5 - p.posZ;
-        int n = Math.max(1, (int) Math.ceil(Math.sqrt(dx * dx + dz * dz) * 4));
+        int n = Math.max(1, (int) Math.ceil(Math.sqrt(dx * dx + dz * dz) * 10));
         for (int i = 0; i <= n; i++) {
             double x = p.posX + dx * i / n, z = p.posZ + dz * i / n;
             int mx = MathHelper.floor_double(x), mz = MathHelper.floor_double(z);
@@ -792,9 +840,21 @@ public final class PathFollower {
         switch (s.move) {
             case PathSearch.ASCEND:
                 if (!nav.passable(from.x, from.y + 2, from.z)) return new int[] { from.x, from.y + 2, from.z };
-                // then as on the level
-            case PathSearch.TRAVERSE:
+                if (nav.cls(s.x, s.y, s.z) == NavWorld.SLAB && !nav.passable(s.x, s.y + 2, s.z)) {
+                    return new int[] { s.x, s.y + 2, s.z };
+                }
                 return !headOpen ? head : enter ? null : feet;
+            case PathSearch.TRAVERSE: {
+                boolean fromSlab = nav.cls(from.x, from.y, from.z) == NavWorld.SLAB;
+                boolean toSlab = nav.cls(s.x, s.y, s.z) == NavWorld.SLAB;
+                if (toSlab && !fromSlab && !nav.passable(from.x, from.y + 2, from.z)) {
+                    return new int[] { from.x, from.y + 2, from.z };
+                }
+                if ((fromSlab || toSlab) && !nav.passable(s.x, s.y + 2, s.z)) {
+                    return new int[] { s.x, s.y + 2, s.z };
+                }
+                return !headOpen ? head : enter ? null : feet;
+            }
             case PathSearch.DESCEND:
                 for (int y = from.y + 1; y > s.y; y--) {
                     if (!nav.passable(s.x, y, s.z)) return y >= from.y ? new int[] { s.x, y, s.z } : closed;
@@ -905,6 +965,7 @@ public final class PathFollower {
     /** Whether the bot should settle in the middle of this step's cell before going on. */
     private boolean needsCentering() {
         if (index + 1 >= steps.size()) return true;
+        if (straightWay) return true;
         Step s = steps.get(index);
         // Down from a jump across a gap anywhere on the floor is there; the next step lines itself up.
         if (PathSearch.leaps(s.move)) return false;

@@ -19,6 +19,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.management.ServerConfigurationManager;
+import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.FoodStats;
 import net.minecraft.util.IChatComponent;
@@ -346,12 +347,94 @@ public final class Bot implements BotConnection.Listener {
         if (p.motionY > rest) p.motionY = (p.motionY - 0.08) * 0.98;
     }
 
+    /** Margin by which a body resting flush on a block is shrunk so touching faces do not count as inside it. */
+    private static final double CLIP_MARGIN = 0.001;
+
+    /** Block collision boxes for {@code p} that intersect {@code box}. */
+    public static List<AxisAlignedBB> collidingBlocks(EntityPlayerMP p, AxisAlignedBB box) {
+        World w = p.worldObj;
+        List<AxisAlignedBB> out = new ArrayList<>();
+        int x0 = MathHelper.floor_double(box.minX), x1 = MathHelper.floor_double(box.maxX + 1.0);
+        int y0 = MathHelper.floor_double(box.minY), y1 = MathHelper.floor_double(box.maxY + 1.0);
+        int z0 = MathHelper.floor_double(box.minZ), z1 = MathHelper.floor_double(box.maxZ + 1.0);
+        for (int x = x0; x < x1; x++) {
+            for (int z = z0; z < z1; z++) {
+                if (!w.blockExists(x, 64, z)) continue;
+                for (int y = Math.max(0, y0 - 1); y < Math.min(256, y1); y++) {
+                    try {
+                        w.getBlock(x, y, z)
+                            .addCollisionBoxesToList(w, x, y, z, box, out, p);
+                    } catch (Throwable ignored) {}
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Highest top among {@code hit} that lies above {@code minY} and no higher than {@code maxTop}, or null. */
+    static Double unembedTop(List<AxisAlignedBB> hit, double minY, double maxTop) {
+        double top = Double.NEGATIVE_INFINITY;
+        for (AxisAlignedBB bb : hit) {
+            if (bb.maxY > minY && bb.maxY <= maxTop) top = Math.max(top, bb.maxY);
+        }
+        return top > Double.NEGATIVE_INFINITY ? top : null;
+    }
+
+    private static net.minecraft.util.AxisAlignedBB bodyAt(EntityPlayerMP p, double x, double y, double z) {
+        double half = p.width / 2.0;
+        double lowY = y - p.yOffset + p.ySize;
+        return net.minecraft.util.AxisAlignedBB.getBoundingBox(x - half, lowY, z - half, x + half, lowY + p.height, z + half);
+    }
+
+    private static boolean embeddedInBlocks(EntityPlayerMP p, net.minecraft.util.AxisAlignedBB box) {
+        if (box.maxX - box.minX <= CLIP_MARGIN * 2 || box.maxY - box.minY <= CLIP_MARGIN * 2
+            || box.maxZ - box.minZ <= CLIP_MARGIN * 2) return false;
+        return !collidingBlocks(p, box.contract(CLIP_MARGIN, CLIP_MARGIN, CLIP_MARGIN)).isEmpty();
+    }
+
+    /**
+     * Keeps a physics step from leaving a clear body embedded in a block. In 1.7.10 {@code Entity.moveEntity}'s
+     * step-up pass under a two-high ceiling clips its rise at the ceiling and still drops by the full
+     * {@code -stepHeight} against a box list that omitted the floor, sinking {@code minY} below the floor top; real
+     * clients are caught by {@code NetHandlerPlayServer.processPlayer}.
+     */
+    private static void keepOutOfBlocks(EntityPlayerMP p, double ox, double oy, double oz) {
+        net.minecraft.util.AxisAlignedBB box = p.boundingBox;
+        if (box.maxX - box.minX <= CLIP_MARGIN * 2 || box.maxY - box.minY <= CLIP_MARGIN * 2
+            || box.maxZ - box.minZ <= CLIP_MARGIN * 2) return;
+        List<net.minecraft.util.AxisAlignedBB> hit = collidingBlocks(
+            p,
+            box.contract(CLIP_MARGIN, CLIP_MARGIN, CLIP_MARGIN));
+        if (hit.isEmpty()) return;
+        Double top = unembedTop(hit, box.minY, oy + Math.max(0.5, p.stepHeight) + CLIP_MARGIN);
+        if (top != null) {
+            p.ySize = 0.0F;
+            if (!embeddedInBlocks(p, bodyAt(p, p.posX, top, p.posZ))) {
+                p.setPosition(p.posX, top, p.posZ);
+                p.onGround = true;
+                if (p.motionY < 0.0) p.motionY = 0.0;
+                return;
+            }
+        }
+        p.ySize = 0.0F;
+        if (!embeddedInBlocks(p, bodyAt(p, ox, oy, oz))) {
+            p.setPosition(ox, oy, oz);
+            p.motionX = 0.0;
+            p.motionY = 0.0;
+            p.motionZ = 0.0;
+        }
+    }
+
     /** One tick of player physics, standing in for the movement packets a client would send. */
     private void step(ServerConfigurationManager scm, EntityPlayerMP p) {
         if (!conn.confirmTeleport()) {
             double ox = p.posX, oy = p.posY, oz = p.posZ, falling = p.motionY;
+            boolean clearBefore = !p.noClip && !p.isPlayerSleeping() && !embeddedInBlocks(p, p.boundingBox);
             p.onUpdateEntity();
             if (p != player() || p.isDead) return;
+            if (clearBefore && !p.noClip && !p.isPlayerSleeping() && !conn.teleportPending()) {
+                keepOutOfBlocks(p, ox, oy, oz);
+            }
             if (hunger) p.addMovementStat(p.posX - ox, p.posY - oy, p.posZ - oz);
             land(p, oy, falling);
         }

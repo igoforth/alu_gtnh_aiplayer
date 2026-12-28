@@ -420,6 +420,66 @@ public class NavWorld {
         return b == THREW ? null : b;
     }
 
+    /**
+     * For a cardinal step from {@code (fromX, fromY, fromZ)} into {@code (toX, toY, toZ)}, returns the clear lateral
+     * interval and aim point {@code {minCenter, maxCenter, aimCenter}} for a body of half-width {@code halfWidth}
+     * entering {@code (toX, toZ)} above step-up height. Accounts for walls, hazards, and side obstructions such as an
+     * open door leaf inside {@code (toX, toZ)}. Null when the cells are not cardinal neighbours.
+     */
+    public double[] doorwayLane(int fromX, int fromY, int fromZ, int toX, int toY, int toZ, double feetY,
+        double halfWidth) {
+        int dx = toX - fromX, dz = toZ - fromZ;
+        if (Math.abs(dx) + Math.abs(dz) != 1) return null;
+        double baseY = toY > fromY ? toY : Math.max(feetY, toY);
+        double yLow = baseY + 0.51, yHigh = baseY + 1.79;
+        if (dx != 0) {
+            double minZ = sideOpen(toX, toZ - 1, baseY, yLow, yHigh) ? toZ - 0.2 : toZ + halfWidth;
+            double maxZ = sideOpen(toX, toZ + 1, baseY, yLow, yHigh) ? toZ + 1.2 : toZ + 1.0 - halfWidth;
+            for (AxisAlignedBB bb : columnBoxes(toX, toZ, yLow, yHigh)) {
+                if (bb.maxX <= toX + 0.001 || bb.minX >= toX + 0.999) continue;
+                if (bb.minZ <= toZ + 0.05 && bb.maxZ < toZ + 0.5) minZ = Math.max(minZ, bb.maxZ + halfWidth);
+                if (bb.maxZ >= toZ + 0.95 && bb.minZ > toZ + 0.5) maxZ = Math.min(maxZ, bb.minZ - halfWidth);
+            }
+            return new double[] { minZ, maxZ, aimCenter(toZ + 0.5, minZ, maxZ) };
+        }
+        double minX = sideOpen(toX - 1, toZ, baseY, yLow, yHigh) ? toX - 0.2 : toX + halfWidth;
+        double maxX = sideOpen(toX + 1, toZ, baseY, yLow, yHigh) ? toX + 1.2 : toX + 1.0 - halfWidth;
+        for (AxisAlignedBB bb : columnBoxes(toX, toZ, yLow, yHigh)) {
+            if (bb.maxZ <= toZ + 0.001 || bb.minZ >= toZ + 0.999) continue;
+            if (bb.minX <= toX + 0.05 && bb.maxX < toX + 0.5) minX = Math.max(minX, bb.maxX + halfWidth);
+            if (bb.maxX >= toX + 0.95 && bb.minX > toX + 0.5) maxX = Math.min(maxX, bb.minX - halfWidth);
+        }
+        return new double[] { minX, maxX, aimCenter(toX + 0.5, minX, maxX) };
+    }
+
+    private static double aimCenter(double nominal, double min, double max) {
+        return max - min < 0.26 ? (min + max) * 0.5 : MathHelper.clamp_double(nominal, min + 0.06, max - 0.06);
+    }
+
+    private boolean sideOpen(int x, int z, double baseY, double yLow, double yHigh) {
+        int c0 = MathHelper.floor_double(baseY), c1 = MathHelper.floor_double(yHigh);
+        for (int cy = c0; cy <= c1; cy++) {
+            if (cls(x, cy, z) != OPEN) return false;
+        }
+        return columnBoxes(x, z, yLow, yHigh).isEmpty();
+    }
+
+    private List<AxisAlignedBB> columnBoxes(int x, int z, double yLow, double yHigh) {
+        List<AxisAlignedBB> out = new ArrayList<>();
+        int c0 = Math.max(0, MathHelper.floor_double(yLow) - 1), c1 = Math.min(255, MathHelper.floor_double(yHigh));
+        for (int cy = c0; cy <= c1; cy++) {
+            List<AxisAlignedBB> cell = boxesOf(x, cy, z);
+            if (cell == null) {
+                out.add(AxisAlignedBB.getBoundingBox(x, cy, z, x + 1, cy + 1, z + 1));
+                continue;
+            }
+            for (AxisAlignedBB bb : cell) {
+                if (bb.maxY > yLow && bb.minY < yHigh) out.add(bb);
+            }
+        }
+        return out;
+    }
+
     /** Narrows t to where start + u * t lies between low and high; false when it never does. */
     private static boolean within(double[] t, double start, double u, double low, double high) {
         if (Math.abs(u) < 1.0e-9) return start >= low && start <= high;
