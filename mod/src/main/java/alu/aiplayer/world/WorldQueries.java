@@ -109,7 +109,7 @@ public final class WorldQueries {
         JsonObject turns = Claims.view(w, x, y, z);
         if (turns != null) o.add("turns", turns);
         if (te instanceof TileEntitySign) o.add("sign", J.strings(java.util.Arrays.asList(((TileEntitySign) te).signText)));
-        JsonArray wiring = Wiring.describe(te);
+        JsonArray wiring = Wiring.describe(w, x, y, z);
         if (wiring != null) o.add("wiring", wiring);
         int front = Drawers.is(te) ? Drawers.front(te) : -1;
         if (front >= 0 && front < SIDE_NAMES.length) {

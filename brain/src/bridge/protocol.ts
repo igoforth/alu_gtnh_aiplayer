@@ -370,7 +370,9 @@ export interface WiringPiece {
   notes?: Record<string, string>
   /** Per face, a device that sits on the piece inside the block itself (an ME terminal on a cable). */
   parts?: Record<string, string>
-  /** The network does not serve this piece now (no power, no channel). */
+  /** Summary of this piece's own state or role ("subtract mode, facing north, out 7/15", "2x3 screen"). */
+  detail?: string
+  /** The network does not serve this piece now (no power, no channel, locked or disabled). */
   idle?: boolean
 }
 
@@ -386,8 +388,11 @@ export interface WiringNetwork {
   /** Pieces joined to three or more other pieces. */
   branches: number
   idle?: number
-  /** Signal range (0..15) across the walked pieces, for redstone wire networks. */
+  /** Signal range (0..15) across the walked pieces, for redstone circuits. */
   signal?: { min: number; max: number }
+  /** Active devices walked as pieces of this network (logic gates, comparators, timers, OC components, hoppers, pipeline endpoints). */
+  devices?: (BlockPos & { name: string; note?: string })[]
+  devicesNotListed?: number
   /** What the network is joined to that is not a piece of it: the block and the face entered, or a device on a piece's own face. */
   ends?: (BlockPos & { name: string; face?: string; onFace?: string; note?: string })[]
   endsNotListed?: number

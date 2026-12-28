@@ -2169,17 +2169,21 @@ describe('trace_network: a cable, pipe or conduit followed along its real joins'
     s.game.handlers['world.wiring'] = (p) => ({
       x: p.x, y: p.y, z: p.z, piece: true,
       networks: [{
-        kind: 'ProjectRed redstone wire', pieces: 8, whole: true, names: [{ name: 'Red Alloy Wire', count: 8 }],
-        min: { x: 194, y: 54, z: -623 }, max: { x: 195, y: 60, z: -623 }, branches: 0,
-        signal: { min: 14, max: 15 },
+        kind: 'Redstone circuit', pieces: 10, whole: true,
+        names: [{ name: 'Red Alloy Wire', count: 8 }, { name: 'Pulse Former', count: 1 }, { name: 'Redstone Clock', count: 1 }],
+        min: { x: 192, y: 54, z: -623 }, max: { x: 195, y: 60, z: -623 }, branches: 0,
+        signal: { min: 0, max: 15 },
+        devices: [
+          { x: 192, y: 54, z: -623, name: 'Redstone Clock', note: 'pulsing (15/15)' },
+          { x: 193, y: 54, z: -623, name: 'Pulse Former (down)', note: 'facing east, in west, out east=15' },
+        ],
         ends: [
           { x: 196, y: 60, z: -623, name: 'Basic Fluid Tank (LV)', face: 'west', note: 'cover: Activity Detector' },
-          { x: 193, y: 54, z: -623, name: 'Pulse Former', face: 'east', note: 'facing west' },
         ],
       }],
     })
-    const prTraced = await s.run('trace_network', { x: 195, y: 58, z: -623 })
-    assert.match(prTraced.content, /^ProjectRed redstone wire: 8 piece\(s\) joined together \(8× Red Alloy Wire\), from \(194,54,-623\) to \(195,60,-623\), 0 branch point\(s\)\. Signal: 14–15\/15\.\nJoined to: Basic Fluid Tank \(LV\) at \(196,60,-623\) \(entered on its west face\) \[cover: Activity Detector\]; Pulse Former at \(193,54,-623\) \(entered on its east face\) \[facing west\]$/)
+    const prTraced = await s.run('trace_network', { x: 192, y: 54, z: -623 })
+    assert.match(prTraced.content, /^Redstone circuit: 10 piece\(s\) joined together \(8× Red Alloy Wire, 1× Pulse Former, 1× Redstone Clock\), from \(192,54,-623\) to \(195,60,-623\), 0 branch point\(s\)\. Signal: 0–15\/15\.\nDevices in network: Redstone Clock at \(192,54,-623\) \[pulsing \(15\/15\)\]; Pulse Former \(down\) at \(193,54,-623\) \[facing east, in west, out east=15\]\nJoined to: Basic Fluid Tank \(LV\) at \(196,60,-623\) \(entered on its west face\) \[cover: Activity Detector\]$/)
   })
 })
 

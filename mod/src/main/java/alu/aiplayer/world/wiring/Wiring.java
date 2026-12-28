@@ -3,33 +3,37 @@ package alu.aiplayer.world.wiring;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.block.Block;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import alu.aiplayer.AiPlayerMod;
-import alu.aiplayer.act.Machines;
 import alu.aiplayer.util.J;
 import alu.aiplayer.world.WorldQueries;
 
 /**
- * Cables, pipes and conduits as networks: what one piece is joined to, and where a run that starts at one piece
- * really goes. Two pieces side by side are one network only if they are joined, which is what each mod keeps per
- * side; this reads that, so a run that looks whole and is not shows as the gap it has.
+ * Cables, pipes, conduits and directly joined device chains as networks: what one piece is joined to, and where a run
+ * that starts at one piece really goes. Two pieces side by side are one network only if they are joined, which is what
+ * each mod keeps per side; this reads that, so a run that looks whole and is not shows as the gap it has.
  */
 public final class Wiring {
 
     private Wiring() {}
 
     public static final String[] SIDES = { "down", "up", "north", "south", "west", "east" };
-    private static final int[][] STEP = { { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 }, { -1, 0, 0 }, { 1, 0, 0 } };
+    static final int[][] STEP = { { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 }, { -1, 0, 0 }, { 1, 0, 0 } };
 
     /** How many pieces one trace walks unless told otherwise, and at the most. */
     public static final int DEFAULT_PIECES = 1024, MAX_PIECES = 4096;
@@ -49,6 +53,7 @@ public final class Wiring {
         add(found, "IndustrialCraft 2", Ic2Wiring::new);
         add(found, "Thaumcraft", TubeWiring::new);
         add(found, "Galacticraft", GalacticraftWiring::new);
+        add(found, "Hoppers", HopperWiring::new);
         readers = found;
         return found;
     }
@@ -74,13 +79,16 @@ public final class Wiring {
         return WorldQueries.blockName(te.getBlockType(), te.getBlockMetadata());
     }
 
-    /** The pieces of networks this block holds; empty for any other block. */
-    static List<Segment> segments(TileEntity te) {
+    /** The pieces of networks this block cell holds (with or without a tile entity); empty for any other block. */
+    static List<Segment> segments(World w, int x, int y, int z) {
         List<Segment> out = new ArrayList<>(2);
-        if (te == null) return out;
+        if (w == null || y < 0 || y > 255 || !w.blockExists(x, y, z) || w.isAirBlock(x, y, z)) return out;
+        Block b = w.getBlock(x, y, z);
+        int meta = w.getBlockMetadata(x, y, z);
+        TileEntity te = w.getTileEntity(x, y, z);
         for (WiringReader r : readers()) {
             try {
-                r.read(te, out);
+                r.read(w, x, y, z, b, meta, te, out);
             } catch (Throwable t) {
                 // a block this reader does not know after all
             }
@@ -89,38 +97,50 @@ public final class Wiring {
         return out;
     }
 
-    /** What a block that is a piece of a network is joined to, per piece; null for any other block. */
-    public static JsonArray describe(TileEntity te) {
-        List<Segment> segs = segments(te);
-        if (segs.isEmpty()) return ProjectRedWiring.describe(te);
-        JsonArray out = new JsonArray();
-        for (Segment s : segs) {
-            JsonObject o = new JsonObject();
-            o.addProperty("kind", s.medium);
-            o.addProperty("name", s.name);
-            JsonArray joined = new JsonArray();
-            JsonObject notes = new JsonObject(), parts = new JsonObject();
-            for (int i = 0; i < 6; i++) {
-                if (s.joined[i]) joined.add(J.prim(SIDES[i]));
-                if (s.note[i] != null) notes.addProperty(SIDES[i], s.note[i]);
-                if (s.part[i] != null) parts.addProperty(SIDES[i], s.part[i]);
-            }
-            o.add("joined", joined);
-            if (!notes.entrySet()
-                .isEmpty()) o.add("notes", notes);
-            if (!parts.entrySet()
-                .isEmpty()) o.add("parts", parts);
-            if (s.idle) o.addProperty("idle", true);
-            out.add(o);
-        }
-        return out;
+    /** Convenience for callers holding a placed tile entity. */
+    static List<Segment> segments(TileEntity te) {
+        if (te == null || te.getWorldObj() == null) return new ArrayList<>(0);
+        return segments(te.getWorldObj(), te.xCoord, te.yCoord, te.zCoord);
     }
 
-    private static long key(int x, int y, int z) {
+    static JsonObject describeSegment(Segment s) {
+        JsonObject o = new JsonObject();
+        o.addProperty("kind", s.medium);
+        o.addProperty("name", s.name);
+        JsonArray joined = new JsonArray();
+        JsonObject notes = new JsonObject(), parts = new JsonObject();
+        for (int i = 0; i < 6; i++) {
+            if (s.joined[i]) joined.add(J.prim(SIDES[i]));
+            if (s.note[i] != null) notes.addProperty(SIDES[i], s.note[i]);
+            if (s.part[i] != null) parts.addProperty(SIDES[i], s.part[i]);
+        }
+        o.add("joined", joined);
+        if (!notes.entrySet().isEmpty()) o.add("notes", notes);
+        if (!parts.entrySet().isEmpty()) o.add("parts", parts);
+        if (s.detail != null && !s.detail.isEmpty()) o.addProperty("detail", s.detail);
+        if (s.idle) o.addProperty("idle", true);
+        return o;
+    }
+
+    /** What a block cell that is a piece of a network is joined to, per piece; null for any other block. */
+    public static JsonArray describe(World w, int x, int y, int z) {
+        if (w == null || y < 0 || y > 255 || !w.blockExists(x, y, z)) return null;
+        JsonArray out = new JsonArray();
+        for (Segment s : segments(w, x, y, z)) out.add(describeSegment(s));
+        JsonArray redstone = ProjectRedWiring.describe(w, x, y, z);
+        if (redstone != null) for (JsonElement e : redstone) out.add(e);
+        if (out.size() == 0) {
+            JsonArray hub = OcWiring.describeIsolator(w, x, y, z);
+            if (hub != null) for (JsonElement e : hub) out.add(e);
+        }
+        return out.size() > 0 ? out : null;
+    }
+
+    static long key(int x, int y, int z) {
         return ((long) (x + 30000000) << 36) | ((long) y << 28) | (z + 30000000);
     }
 
-    private static JsonObject at(int x, int y, int z) {
+    static JsonObject at(int x, int y, int z) {
         JsonObject o = new JsonObject();
         o.addProperty("x", x);
         o.addProperty("y", y);
@@ -129,7 +149,7 @@ public final class Wiring {
     }
 
     /** A list that keeps its first entries and counts the rest. */
-    private static final class Listed {
+    static final class Listed {
 
         final JsonArray shown = new JsonArray();
         int more;
@@ -148,7 +168,7 @@ public final class Wiring {
 
     /**
      * Follows the networks the block at a position is a piece of, along real joins only. {@code kind}, when given,
-     * keeps the pieces whose medium or name contains it (a conduit bundle holds several).
+     * keeps the pieces whose medium or name contains it (a conduit bundle or multipart block can hold several).
      */
     public static JsonObject trace(World w, int x, int y, int z, String kind, int limit) {
         JsonObject out = at(x, y, z);
@@ -156,26 +176,21 @@ public final class Wiring {
             out.addProperty("loaded", false);
             return out;
         }
-        JsonObject projectRed = ProjectRedWiring.trace(w, x, y, z, kind, limit);
-        if (projectRed != null) return projectRed;
-        Map<Long, List<Segment>> read = new HashMap<>();
-        List<Segment> here = segments(w.getTileEntity(x, y, z));
-        read.put(key(x, y, z), here);
-        int left = limit;
-        if (here.isEmpty()) {
-            out.addProperty("piece", false);
-            return out;
-        }
-        String want = kind == null ? "" : kind.trim()
-            .toLowerCase();
+        String want = kind == null ? "" : kind.trim().toLowerCase(Locale.ROOT);
         JsonArray networks = new JsonArray();
-        JsonArray others = new JsonArray();
+        Set<String> skipped = new LinkedHashSet<>();
+        int left = limit;
+
+        left -= ProjectRedWiring.traceInto(w, x, y, z, want, Math.max(1, left), networks, skipped);
+
+        Map<Long, List<Segment>> read = new HashMap<>();
+        List<Segment> here = segments(w, x, y, z);
+        read.put(key(x, y, z), here);
         for (Segment s : here) {
-            if (!want.isEmpty() && !s.medium.toLowerCase()
-                .contains(want)
-                && !s.name.toLowerCase()
-                    .contains(want)) {
-                others.add(J.prim(s.medium));
+            if (!want.isEmpty()
+                && !s.medium.toLowerCase(Locale.ROOT).contains(want)
+                && !s.name.toLowerCase(Locale.ROOT).contains(want)) {
+                skipped.add(s.medium);
                 continue;
             }
             // One budget for the whole answer: a block of several conduits does not get the limit once for each.
@@ -183,25 +198,44 @@ public final class Wiring {
             networks.add(walk.from(x, y, z));
             left -= walk.walked.size();
         }
+
+        if (networks.size() == 0 && skipped.isEmpty()) {
+            OcWiring.traceIsolator(w, x, y, z, want, Math.max(1, left), read, networks, skipped);
+        }
+
+        if (networks.size() == 0 && skipped.isEmpty()) {
+            out.addProperty("piece", false);
+            return out;
+        }
         out.addProperty("piece", true);
         out.add("networks", networks);
-        if (others.size() > 0) out.add("notTraced", others);
+        if (!skipped.isEmpty()) {
+            JsonArray others = new JsonArray();
+            for (String m : skipped) others.add(J.prim(m));
+            out.add("notTraced", others);
+        }
         return out;
     }
 
+    static JsonObject walkMediumFrom(World w, String medium, int limit, Map<Long, List<Segment>> read, int sx, int sy,
+        int sz) {
+        return new Walk(w, medium, limit, read).from(sx, sy, sz);
+    }
+
     /** One walk over one network of one medium. */
-    private static final class Walk {
+    static final class Walk {
 
         final World w;
         final String medium;
         final int limit;
         /** What each block looked at holds, of every medium: read once, whichever walk came by first. */
         final Map<Long, List<Segment>> read;
-        final java.util.Set<Long> listed = new java.util.HashSet<>();
+        final Set<Long> listed = new HashSet<>();
         final Map<Long, int[]> walked = new LinkedHashMap<>();
         final Map<String, Integer> names = new LinkedHashMap<>();
-        final Listed ends = new Listed(), notJoined = new Listed(), open = new Listed(), loose = new Listed(), deadEnds = new Listed(),
-            notes = new Listed(), beyond = new Listed(), unloaded = new Listed();
+        final Listed devices = new Listed(), ends = new Listed(), notJoined = new Listed(), open = new Listed(),
+            loose = new Listed(), deadEnds = new Listed(), notes = new Listed(), beyond = new Listed(),
+            unloaded = new Listed();
         final List<long[]> gaps = new ArrayList<>();
         int branches, idle;
 
@@ -216,7 +250,7 @@ public final class Wiring {
             long k = key(x, y, z);
             List<Segment> held = read.get(k);
             if (held == null) {
-                held = segments(w.getTileEntity(x, y, z));
+                held = segments(w, x, y, z);
                 read.put(k, held);
             }
             for (Segment s : held) if (s.medium.equals(medium)) return s;
@@ -235,6 +269,12 @@ public final class Wiring {
                 if (s == null) continue;
                 names.merge(s.name, 1, Integer::sum);
                 if (s.idle) idle++;
+                if (s.device) {
+                    JsonObject d = at(p[0], p[1], p[2]);
+                    d.addProperty("name", s.name);
+                    if (s.detail != null && !s.detail.isEmpty()) d.addProperty("note", s.detail);
+                    devices.add(d);
+                }
                 for (int i = 0; i < 3; i++) {
                     min[i] = Math.min(min[i], p[i]);
                     max[i] = Math.max(max[i], p[i]);
@@ -281,7 +321,7 @@ public final class Wiring {
                     } else if (n != null) {
                         // Side by side and not one network. Seen from both pieces when both are walked: kept once.
                         gaps.add(new long[] { key(p[0], p[1], p[2]), key(nx, ny, nz), side, s.joined[side] ? 1 : n.joined[back] ? 2 : 0 });
-                    } else if (s.joined[side] && w.getTileEntity(nx, ny, nz) == null && s.reader.keepsJoins()) {
+                    } else if (s.joined[side] && w.getTileEntity(nx, ny, nz) == null && s.reader.keepsJoins(s)) {
                         // A join someone set, with nothing there that could take it.
                         JsonObject o = at(p[0], p[1], p[2]);
                         o.addProperty("side", SIDES[side]);
@@ -294,13 +334,21 @@ public final class Wiring {
                         JsonObject e = at(nx, ny, nz);
                         e.addProperty("name", nameOf(nx, ny, nz));
                         e.addProperty("face", SIDES[back]);
-                        if (s.note[side] != null) e.addProperty("note", s.note[side]);
+                        String endNote = null;
+                        try {
+                            endNote = s.reader.endNote(s, w, p[0], p[1], p[2], side, nx, ny, nz);
+                        } catch (Throwable ignored) {
+                            endNote = s.note[side];
+                        }
+                        if (endNote != null && !endNote.isEmpty()) e.addProperty("note", endNote);
                         ends.add(e);
-                    } else if (s.part[side] == null) {
+                    } else if (s.part[side] == null && !w.isAirBlock(nx, ny, nz)) {
+                        Block nb = w.getBlock(nx, ny, nz);
+                        int nmeta = w.getBlockMetadata(nx, ny, nz);
                         TileEntity other = w.getTileEntity(nx, ny, nz);
                         boolean could = false;
                         try {
-                            could = other != null && s.reader.couldJoin(s, te, side, other);
+                            could = s.reader.couldJoin(s, w, p[0], p[1], p[2], te, side, nb, nmeta, other);
                         } catch (Throwable t) {
                             // not known: say nothing about this side
                         }
@@ -313,9 +361,11 @@ public final class Wiring {
                     }
                 }
                 if (toPieces >= 3) branches++;
-                if (toOthers == 0 && notSeen == 0 && toPieces <= 1 && (toPieces == 1 || walked.size() == 1)) deadEnds.add(at(p[0], p[1], p[2]));
+                if (!s.device && toOthers == 0 && notSeen == 0 && toPieces <= 1 && (toPieces == 1 || walked.size() == 1)) {
+                    deadEnds.add(at(p[0], p[1], p[2]));
+                }
             }
-            java.util.Set<String> told = new java.util.HashSet<>();
+            Set<String> told = new HashSet<>();
             for (long[] g : gaps) {
                 boolean both = walked.containsKey(g[1]);
                 long lo = Math.min(g[0], g[1]), hi = Math.max(g[0], g[1]);
@@ -357,6 +407,7 @@ public final class Wiring {
             o.add("max", at(max[0], max[1], max[2]));
             o.addProperty("branches", branches);
             if (idle > 0) o.addProperty("idle", idle);
+            devices.into(o, "devices");
             ends.into(o, "ends");
             notJoined.into(o, "notJoined");
             open.into(o, "open");

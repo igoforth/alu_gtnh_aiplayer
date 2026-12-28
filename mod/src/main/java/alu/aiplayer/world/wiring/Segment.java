@@ -1,8 +1,9 @@
 package alu.aiplayer.world.wiring;
 
 /**
- * One piece of one network in one block: a cable, a pipe, or one of the conduits a bundle holds. A block that carries
- * several networks at once has one of these for each.
+ * One piece of one network in one block: a cable, a pipe, one of the conduits a bundle holds, or a device that joins
+ * and passes on that network directly (an OpenComputers component, a hopper, a long-distance pipeline endpoint). A
+ * block that carries several networks at once has one of these for each.
  */
 public final class Segment {
 
@@ -18,8 +19,12 @@ public final class Segment {
     public final String[] part = new String[6];
     /** Its paint, for the mods where pieces of different colours stay apart; -1 when it has none. */
     public int colour = -1;
-    /** True when the network does not serve this piece now (no power, no channel). */
+    /** True when the network does not serve this piece now (no power, no channel, redstone-locked, disabled). */
     public boolean idle;
+    /** True when this piece is a functional device in the network rather than a passive cable or pipe run. */
+    public boolean device;
+    /** Optional summary of this piece's own state or role ("subtract mode, out 7/15", "2x3 screen", "locked"). */
+    public String detail;
 
     final WiringReader reader;
     /** The reader's own object for the piece. */

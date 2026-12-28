@@ -100,7 +100,7 @@ function multipartPartText(p: MultipartPart): string {
 function wiringPieceText(p: WiringPiece): string {
   const sides = p.joined.map((side) => (p.notes?.[side] ? `${side} (${p.notes[side]})` : side))
   const parts = Object.entries(p.parts ?? {}).map(([face, name]) => `${name} on its ${face} face`)
-  return `${p.name} (${p.kind}): ${sides.length > 0 ? `joined ${sides.join(', ')}` : 'joined on no side'}${parts.length > 0 ? `; ${parts.join(', ')}` : ''}${p.idle ? '; the network does not serve it now (no power or no channel)' : ''}`
+  return `${p.name} (${p.kind}): ${sides.length > 0 ? `joined ${sides.join(', ')}` : 'joined on no side'}${parts.length > 0 ? `; ${parts.join(', ')}` : ''}${p.detail ? ` [${p.detail}]` : ''}${p.idle ? '; the network does not serve it now (no power or no channel)' : ''}`
 }
 
 function more(n: number | undefined): string {
@@ -117,6 +117,10 @@ function wiringNetworkLines(n: WiringNetwork): string[] {
   if (!n.whole) {
     lines.push(`NOT ALL OF IT: the walk stopped${n.beyond ? ` at its limit; it goes on at ${n.beyond.map(formatPos).join(', ')}${more(n.beyondNotListed)}` : ''}${n.unloaded ? `${n.beyond ? ', and' : ''} at chunks that are not loaded: ${n.unloaded.map(formatPos).join(', ')}${more(n.unloadedNotListed)}` : ''}. Ends and gaps past there are not in this answer.`)
   }
+  if (n.devices && n.devices.length > 0) {
+    const devs = n.devices.map((d) => `${d.name} at ${formatPos(d)}${d.note ? ` [${d.note}]` : ''}`)
+    lines.push(`Devices in network: ${devs.join('; ')}${more(n.devicesNotListed)}`)
+  }
   const ends = (n.ends ?? []).map((e) => `${e.name} ${e.onFace !== undefined ? `on the ${e.onFace} face of the piece at ${formatPos(e)}` : `at ${formatPos(e)} (entered on its ${e.face} face)`}${e.note ? ` [${e.note}]` : ''}`)
   lines.push(ends.length > 0 ? `Joined to: ${ends.join('; ')}${more(n.endsNotListed)}` : 'Joined to: nothing but its own pieces.')
   const gaps = (n.notJoined ?? []).map((g) => `${formatPos(g.a)} and ${formatPos(g.b)} (${g.side} of the first)${g.reachedAnotherWay ? ', though the second is reached along other pieces' : ''}${g.why ? `: ${g.why}` : ''}`)
@@ -132,7 +136,7 @@ function wiringNetworkLines(n: WiringNetwork): string[] {
 export const traceNetwork: Tool = {
   name: 'trace_network',
   description:
-    'Follows a cable, pipe or conduit from one block along its real joins (GregTech, EnderIO, ME, OpenComputers, ProjectRed, BuildCraft, Logistics Pipes, IC2, essentia tubes, Galacticraft): how many pieces are one network, what it is joined to, and where two pieces sit side by side without being joined.',
+    'Follows a cable, pipe, conduit, redstone circuit or hopper chain from one block along its real joins (GregTech, EnderIO, ME, OpenComputers, ProjectRed, vanilla redstone, ExtraUtils timers, hoppers, BuildCraft, Logistics Pipes, IC2, essentia tubes, Galacticraft): pieces, devices, ends and unjoined gaps.',
   inputSchema: obj({
     x: must(int('x')),
     y: must(int('y', { min: 0, max: 255 })),

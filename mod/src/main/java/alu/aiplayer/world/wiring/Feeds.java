@@ -16,9 +16,9 @@ import alu.aiplayer.act.Machines;
 import alu.aiplayer.util.J;
 
 /**
- * What brings things into a block by itself: the pipes, conduits and hoppers joined to its faces, and the covers on
- * them that move things in. A look at the block's own six faces, by the joins each piece keeps ({@link Wiring}); no
- * network is followed.
+ * What brings things into a block by itself: the pipes, conduits, hoppers and pipeline outputs joined to its faces,
+ * and the covers on them that move things in. A look at the block's own six faces, by the joins each piece keeps
+ * ({@link Wiring}); no network is followed.
  */
 public final class Feeds {
 
@@ -69,12 +69,12 @@ public final class Feeds {
             int back = side ^ 1;
             String kind = null, setting = null;
             if (n instanceof TileEntityHopper) {
-                // A hopper feeds what it points at.
-                if (BlockHopper.getDirectionFromMetadata(n.getBlockMetadata()) != back) continue;
+                int meta = n.getBlockMetadata();
+                if (BlockHopper.getDirectionFromMetadata(meta) != back) continue;
                 kind = "hopper";
-                setting = "points at it";
+                setting = BlockHopper.func_149917_c(meta) ? "points at it" : "points at it (locked by redstone)";
             } else {
-                List<Segment> pieces = Wiring.segments(n);
+                List<Segment> pieces = Wiring.segments(w, x, y, z);
                 if (!pieces.isEmpty()) {
                     for (Segment s : pieces) {
                         if (s.medium.equals("ME cable")) {
@@ -83,10 +83,15 @@ public final class Feeds {
                             kind = "ME " + s.part[back];
                             setting = "on the face towards it";
                         } else if (!NOT_GOODS.matcher(s.medium).find() && s.joined[back]) {
-                            // EnderIO: "input" takes out of the block into the conduit, and nothing the other way.
-                            if ("mode input".equals(s.note[back])) continue;
+                            String note = s.note[back];
+                            // Skip faces that only draw out of the target block rather than pushing into it.
+                            if ("mode input".equals(note)
+                                || (note != null && (note.startsWith("pipeline input") || note.startsWith("pulls items")))) {
+                                continue;
+                            }
                             kind = s.medium;
-                            setting = s.note[back] != null ? s.note[back] : "joined";
+                            setting = note != null ? note : "joined";
+                            if (s.idle && s.detail != null) setting += " (" + s.detail + ")";
                         } else continue;
                         break;
                     }
@@ -97,7 +102,10 @@ public final class Feeds {
                 } else continue;
             }
             String name = Machines.name(n);
-            out.add(J.put(J.pos(x, y, z), "name", name != null ? name : Wiring.blockName(n), "kind", kind, "face", Wiring.SIDES[side], "setting", setting));
+            out.add(
+                J.put(
+                    J.pos(x, y, z), "name", name != null ? name : Wiring.blockName(n), "kind", kind,
+                    "face", Wiring.SIDES[side], "setting", setting));
         }
         for (JsonElement e : Machines.feedingCovers(te)) {
             JsonObject cover = e.getAsJsonObject();
