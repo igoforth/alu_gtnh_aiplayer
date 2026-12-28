@@ -13,7 +13,8 @@
 
 import { N_, _, t } from '../i18n/agent.ts'
 import { LlmError, keepLatestImages, textOf } from '../llm/index.ts'
-import type { GenerateRequest, GenerateResult, LlmClient, Message, TextPart, UserPart } from '../llm/index.ts'
+import type { TaskInfo } from '../bridge/protocol.ts'
+import type { GenerateRequest, GenerateResult, LlmClient, Message, TextPart, ToolCallPart, UserPart } from '../llm/index.ts'
 import type { ActivityInput } from '../store/activity-log.ts'
 import type { TodoAccess } from '../tools/todo.ts'
 import type { FeedbackTask, FeedbackToolCall } from '../store/feedback.ts'
@@ -22,21 +23,21 @@ import type { SquadRole } from '../store/squad.ts'
 import type { SquadAccess } from '../tools/types.ts'
 import { speakInChat } from '../tools/chat.ts'
 import { SPEAKING_TOOLS, lineToolSpecs } from '../tools/index.ts'
-import type { HelperAccess, LineName, Tool, ToolContext, WatcherAccess } from '../tools/index.ts'
+import type { HelperAccess, LineName, Tool, ToolContext, ToolResult, WatcherAccess } from '../tools/index.ts'
 import { HARD_LIMIT_SHARE, compactHistory, contextTokens, estimateTokens, historyMessages, stripThinkingInTurns } from './compaction.ts'
 import type { CompactOptions, CompactResult, ContextGauge, TurnRange } from './compaction.ts'
 import { requestTokens, windowLimits } from './window.ts'
 import type { WindowLimits } from './window.ts'
 import { buildSnapshot, composeArrivals, composeTurnMessage, manualStatusLine, manualsInContext, savedPlansLine, talkClosing } from './context.ts'
 import type { ActiveWatcherSummary } from './context.ts'
-import { agoText, clauses, describeEvent, eventHeadline, eventLine, isHumanInput, modelCallsText, sentences } from './events.ts'
+import { agoText, clauses, describeEvent, describeTaskEnd, eventHeadline, eventLine, isHumanInput, modelCallsText, sentences } from './events.ts'
 import type { AgentEvent, ReportsHeard, SaidEvent, WorkerNote } from './events.ts'
 import { toolParts } from './parts.ts'
 import type { BrainParts, Caches } from './parts.ts'
 import { RoutineRunner, describeRoutine, routineStateLines } from './routine.ts'
 import type { RoutineLimits, RoutineView } from './routine.ts'
 import { Shown } from './shown.ts'
-import { LIVE_IMAGES_MAX, ProgramRuns, TRACE_CALLS_KEPT, callBrief, callMeant, callModel, llmErrorText, runToolCall } from './steps.ts'
+import { LIVE_IMAGES_MAX, ProgramRuns, TRACE_CALLS_KEPT, callBrief, callMeant, callModel, isBodyActionCall, llmErrorText, runToolCall, waitsForBatchTasks } from './steps.ts'
 import type { OwnLog } from './steps.ts'
 import { addressed, DEFAULT_WAKE_TUNING, decideWake, isOwner } from './wake.ts'
 import type { WakeDecision, WakePolicy } from './wake.ts'
@@ -128,6 +129,11 @@ export interface AgentTiming {
    * end of a turn). A call this expensive (it reads well over a hundred thousand characters) is not retried every
    * turn.
    */
+  /**
+   * How long a multi-call step waits in-turn for an earlier task in that step before a dependent call runs (tasks still
+   * running after this continue in the background and wake the work line when done).
+   */
+  inTurnTaskMs: number
   backgroundRetryMs: number[]
 }
 
@@ -139,6 +145,7 @@ export const DEFAULT_TIMING: AgentTiming = {
   announceIntervalMs: 600_000,
   afterDeathDelayMs: 2500,
   todoNudgeMs: 3000,
+  inTurnTaskMs: 30_000,
   backgroundRetryMs: [5 * 60_000, 15 * 60_000, 30 * 60_000, 60 * 60_000],
 }
 
@@ -674,6 +681,8 @@ export class Agent {
    */
   private tracked = new Map<string, string | undefined>()
   private endedSeen: string[] = []
+  /** Tasks started earlier in the current multi-call step that a later call in the same step is waiting to finish. */
+  private inTurnTasks = new Map<string, { done?: TaskInfo; resolve?: (task: TaskInfo) => void }>()
   /**
    * Talk line: since when written text is no longer spoken in the game, and whether it has been told (the fields of
    * the same names in PersistedAgentState).
@@ -895,6 +904,22 @@ export class Agent {
       }
       return
     }
+    // Tasks awaited in-turn by a multi-call step on the work line: fold their outcome directly into the step's tool
+    // result rather than queuing a duplicate wakeup turn
+    const inTurn = (ev.type === 'task_ended' || ev.type === 'task_started') ? this.inTurnTasks.get(ev.task.id) : undefined
+    if (inTurn) {
+      if (ev.type === 'task_ended') {
+        this.traceTask(ev.task)
+        if (this.firstEnd(ev.task.id)) {
+          if (ev.task.state === 'failed') this.failureStreak++
+          else if (ev.task.state === 'done') this.failureStreak = 0
+          this.persist()
+        }
+        inTurn.done = ev.task
+        inTurn.resolve?.(ev.task)
+      }
+      return
+    }
     // An unknown task that arrives while the routine is calling a tool: most likely that call started it and the
     // "started" reply just hasn't been processed yet. The routine holds it first; once its call returns, tasks that
     // are its own stay with it, and others come back here to be handled as usual
@@ -986,6 +1011,58 @@ export class Agent {
    * enough; duplicates come from resumed streams overlapping the live one, reconciliation after a reconnect, and the
    * body sending failed twice when a task fails right at the start.
    */
+  /**
+   * Waits up to `until` for an in-turn task to finish before running a dependent tool call in the same step. Returns
+   * undefined on timeout or abort, leaving the task tracked so its later completion wakes the line normally.
+   */
+  private waitInTurnTask(id: string, until: number, signal: AbortSignal): Promise<TaskInfo | undefined> {
+    const entry = this.inTurnTasks.get(id)
+    if (!entry) return Promise.resolve(undefined)
+    if (entry.done) {
+      this.inTurnTasks.delete(id)
+      return Promise.resolve(entry.done)
+    }
+    const waitMs = until - Date.now()
+    if (waitMs <= 0 || signal.aborted) {
+      this.inTurnTasks.delete(id)
+      return Promise.resolve(undefined)
+    }
+    return new Promise((resolve) => {
+      let settled = false
+      const finish = (task: TaskInfo | undefined): void => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        clearInterval(poll)
+        signal.removeEventListener('abort', onAbort)
+        this.inTurnTasks.delete(id)
+        resolve(task)
+      }
+      const onAbort = (): void => finish(undefined)
+      entry.resolve = (task) => finish(task)
+      const timer = setTimeout(() => finish(undefined), waitMs)
+      signal.addEventListener('abort', onAbort, { once: true })
+      const botName = this.deps.settings().botName
+      const poll = setInterval(() => {
+        this.deps.bridge.taskList(botName).then(
+          (list) => {
+            const ended = (list.recent ?? []).find((t) => t.id === id && (t.state === 'done' || t.state === 'failed' || t.state === 'canceled'))
+            if (ended && this.inTurnTasks.has(id)) {
+              this.traceTask(ended)
+              if (this.firstEnd(id)) {
+                if (ended.state === 'failed') this.failureStreak++
+                else if (ended.state === 'done') this.failureStreak = 0
+                this.persist()
+              }
+              finish(ended)
+            }
+          },
+          () => {},
+        )
+      }, 2000)
+    })
+  }
+
   private firstEnd(id: string): boolean {
     if (this.endedSeen.includes(id)) return false
     keepLast(this.endedSeen, ENDED_SEEN_MAX, id)
@@ -1699,18 +1776,114 @@ export class Agent {
       }
 
       const results: UserPart[] = []
-      for (const made of calls) {
-        const call = callMeant(this.deps.tools, made)
-        const refused = signal.aborted ? (this.halting ? NOT_RUN_HALTED : NOT_RUN_SHUTDOWN) : closing && !speaking.includes(call.name) ? closingRefusal(speaking) : undefined
-        this.toolRunning = refused === undefined
-        const { res, part } = await runToolCall(call, { log: this.log, where: { turn: turnId, step: steps }, tools: this.deps.tools, ctx, cutOff: result.stopReason === 'max_tokens', pictures: this.deps.pictures }, refused).finally(() => {
-          this.toolRunning = false
-          this.arrivalWaits.clear()
-        })
-        if (call.name === 'todo' && !res.isError) this.shown.sawTodo(res.content, this.deps.todo?.list() ?? [], this.now())
-        keepLast(this.turnTrace.calls, TRACE_CALLS_KEPT, callBrief(call, res))
-        keepLast(this.turnSteps, PEEK_STEPS_KEPT, { step: steps, ...callBrief(call, res, PEEK_INPUT_CHARS, PEEK_RESULT_CHARS) })
-        results.push(part)
+      const meant = calls.map((made) => callMeant(this.deps.tools, made))
+      const pendingBatch: { task: TaskInfo; call: ToolCallPart; resultIndex: number; traceOffset: number; stepOffset: number; entryId: number; prefix: string }[] = []
+      let chainBroken: string | undefined
+      const clearBatchWaiters = (): void => {
+        for (const item of pendingBatch) this.inTurnTasks.delete(item.task.id)
+        pendingBatch.length = 0
+      }
+
+      try {
+        for (let i = 0; i < meant.length; i++) {
+          const call = meant[i]!
+          if (!talk && chainBroken === undefined && !signal.aborted && !closing && pendingBatch.length > 0 && waitsForBatchTasks(call)) {
+            const deadline = Date.now() + this.timing.inTurnTaskMs
+            for (const item of pendingBatch) {
+              const final = await this.waitInTurnTask(item.task.id, deadline, signal)
+              if (!final) {
+                if (!signal.aborted) {
+                  chainBroken = `earlier task ${item.task.id} (${item.task.type}) is still running after ${Math.max(1, Math.round(this.timing.inTurnTaskMs / 1000))} s (its outcome will wake you when it ends)`
+                }
+                break
+              }
+              const content = item.prefix ? `${item.prefix}\n${describeTaskEnd(final)}` : describeTaskEnd(final)
+              const isError = final.state !== 'done'
+              const updatedRes: ToolResult = isError ? { content, isError: true } : { content }
+              const resultPart = results[item.resultIndex]
+              if (resultPart && resultPart.type === 'tool_result') {
+                resultPart.content = content
+                if (isError) resultPart.isError = true
+              }
+              const textLine = firstLine(content, 160)
+              this.log.update(
+                item.entryId,
+                { text: textLine, ...(textLine !== content ? { detail: content } : {}), ...(isError ? { isError: true } : {}) },
+                { persist: true },
+              )
+              const traceIdx = this.turnTrace.calls.length - item.traceOffset
+              if (traceIdx >= 0 && traceIdx < this.turnTrace.calls.length) {
+                this.turnTrace.calls[traceIdx] = callBrief(item.call, updatedRes)
+              }
+              const stepIdx = this.turnSteps.length - item.stepOffset
+              if (stepIdx >= 0 && stepIdx < this.turnSteps.length) {
+                this.turnSteps[stepIdx] = { step: steps, ...callBrief(item.call, updatedRes, PEEK_INPUT_CHARS, PEEK_RESULT_CHARS) }
+              }
+              if (isError) {
+                chainBroken = `earlier call ${item.call.name} (${final.id}) ${final.state === 'canceled' ? 'was canceled' : 'failed'}`
+                break
+              }
+            }
+            clearBatchWaiters()
+          }
+
+          const refused = signal.aborted
+            ? (this.halting ? NOT_RUN_HALTED : NOT_RUN_SHUTDOWN)
+            : closing && !speaking.includes(call.name)
+              ? closingRefusal(speaking)
+              : chainBroken !== undefined
+                ? `Not executed: skipped because ${chainBroken}.`
+                : undefined
+
+          const laterWaits = refused === undefined && !talk && meant.slice(i + 1).some(waitsForBatchTasks)
+          let startedInCall: TaskInfo | undefined
+          const callCtx: ToolContext = laterWaits
+            ? {
+                ...ctx,
+                hooks: {
+                  ...ctx.hooks,
+                  taskStarted: (task) => {
+                    if (task.state === 'running' || task.state === 'queued') this.inTurnTasks.set(task.id, {})
+                    ctx.hooks.taskStarted?.(task)
+                    startedInCall = task
+                  },
+                },
+              }
+            : ctx
+
+          this.toolRunning = refused === undefined
+          const { res, part, entryId, touchedBridge } = await runToolCall(call, { log: this.log, where: { turn: turnId, step: steps }, tools: this.deps.tools, ctx: callCtx, cutOff: result.stopReason === 'max_tokens', pictures: this.deps.pictures }, refused).finally(() => {
+            this.toolRunning = false
+            this.arrivalWaits.clear()
+          })
+          if (call.name === 'todo' && !res.isError) this.shown.sawTodo(res.content, this.deps.todo?.list() ?? [], this.now())
+          for (const item of pendingBatch) {
+            item.traceOffset++
+            item.stepOffset++
+          }
+          keepLast(this.turnTrace.calls, TRACE_CALLS_KEPT, callBrief(call, res))
+          keepLast(this.turnSteps, PEEK_STEPS_KEPT, { step: steps, ...callBrief(call, res, PEEK_INPUT_CHARS, PEEK_RESULT_CHARS) })
+          const resultIndex = results.push(part) - 1
+
+          const taskStarted = startedInCall as TaskInfo | undefined
+          if (taskStarted && !res.isError) {
+            if (taskStarted.state === 'running' || taskStarted.state === 'queued') {
+              const marker = res.content.indexOf(`Task ${taskStarted.id} `)
+              const prefix = marker > 0 ? res.content.slice(0, marker).trimEnd() : ''
+              pendingBatch.push({ task: taskStarted, call, resultIndex, traceOffset: 1, stepOffset: 1, entryId, prefix })
+            } else {
+              this.inTurnTasks.delete(taskStarted.id)
+            }
+          } else {
+            if (taskStarted) this.inTurnTasks.delete(taskStarted.id)
+            if (refused === undefined && res.isError && !talk && touchedBridge && isBodyActionCall(call)) {
+              chainBroken = `earlier call ${call.name} failed`
+              clearBatchWaiters()
+            }
+          }
+        }
+      } finally {
+        clearBatchWaiters()
       }
       turnMessages.push({ role: 'user', content: results })
 

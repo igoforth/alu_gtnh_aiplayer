@@ -287,6 +287,8 @@ const screenRefusal = refusal({
   busy: 'A task of yours is still running: screens can only be used while you have no task. Wait for it to end (or cancel_task), then try again.',
   block_busy: (why) => `Not opened: ${why}. Blocks with a screen are used in turns; without failIfBusy this waits for yours.`,
   out_of_reach: (why) => `That block is out of reach (${why}). Walk next to it first (go_to), then open it.`,
+  unreachable: (why) => `Not opened: could not walk there (${why}).`,
+  stuck: (why) => `Not opened: got stuck walking there (${why}).`,
   no_material: 'You do not carry that item, so its screen cannot be opened.',
 })
 
@@ -321,10 +323,16 @@ async function opened(ctx: ToolContext, target: Parameters<ToolContext['bridge']
   let state: ScreenState
   for (;;) {
     const left = until - Date.now()
-    // Only a block is used in turns: an item's or an entity's screen has nobody to wait for
+    const slice = Math.max(1, Math.min(screenTurns.sliceMs, left))
+    // Walk into reach when opening a block or an entity; only a block is used in turns
+    const walks = typeof target.x === 'number' || target.entity !== undefined
     const waits = typeof target.x === 'number' && opts.failIfBusy !== true
-    state = await ctx.bridge.screenOpen(ctx.botName, waits ? { ...target, waitMs: Math.max(1, Math.min(screenTurns.sliceMs, left)) } : target)
-    if (state.waiting === undefined) break
+    state = await ctx.bridge.screenOpen(ctx.botName, {
+      ...target,
+      ...(walks ? { walkMs: slice } : {}),
+      ...(waits ? { waitMs: slice } : opts.failIfBusy === true ? { failIfBusy: true } : {}),
+    })
+    if (state.walking === undefined && state.waiting === undefined) break
     if (Date.now() >= until || ctx.signal?.aborted === true) return state
   }
   for (let n = 0; n < SCREEN_SETTLE_TRIES && state.open !== true && !state.clientOnly; n++) {
@@ -337,6 +345,13 @@ async function opened(ctx: ToolContext, target: Parameters<ToolContext['bridge']
 /** The result when no screen came of opening. */
 function notOpened(state: ScreenState): ToolResult {
   if (state.clientOnly) return { content: clientOnlyText(state.clientOnly), data: state }
+  if (state.walking) {
+    return {
+      content: `Not opened: could not reach ${formatPos(state.walking)} within ${Math.round(screenTurns.waitMs / 1000)} s.`,
+      data: state,
+      isError: true,
+    }
+  }
   if (state.waiting) {
     const w = state.waiting
     return {
@@ -357,7 +372,7 @@ const shown = (state: ScreenState): ToolResult => ({
 /** The click that opens a block's screen, as open_screen takes it and as the tools that open one for themselves do. */
 type BlockOpening = { at?: BlockPos; side?: string; sneak?: boolean; failIfBusy?: boolean }
 const OPENING = {
-  side: str('With "at": the face to click; you must already stand in front of it.', { enum: USE_SIDES }),
+  side: str('With "at": the face to click (walks in front of it first).', { enum: USE_SIDES }),
   sneak: bool('Use while sneaking.'),
   failIfBusy,
 }
@@ -394,7 +409,7 @@ const ENTITY_TARGET = obj({ uuid: must(str()), dim: must(int()) }, 'The entity t
 export const openScreen: Tool = {
   name: 'open_screen',
   description:
-    'Open the screen of a block within your reach (any block with a screen, of any mod), of an entity within reach (a villager\'s trades) or of an item you carry, and see its slots and its other controls. A block is used in turns: this waits for yours, and it is yours while its screen is open. Which face is clicked, and whether sneaking, can change which screen opens (a cover on a machine\'s face has its own). Without arguments: the screen you already have open, as it is now. Works only while you have no task running, and does not walk. Details: screens manual.',
+    'Open the screen of a block (any block with a screen, of any mod), of an entity (a villager\'s trades) or of an item you carry, walking into reach first if needed, and see its slots and other controls. A block is used in turns: this waits for yours, and it is yours while its screen is open. Which face is clicked, and whether sneaking, can change which screen opens (a cover on a machine\'s face has its own). Without arguments: the screen you already have open, as it is now. Works only while you have no task running. Details: screens manual.',
   inputSchema: obj({
     at: pos('The block to open.'),
     entity: ENTITY_TARGET,

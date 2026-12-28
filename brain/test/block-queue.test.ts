@@ -85,6 +85,23 @@ describe('block queue and failIfBusy (Part A)', () => {
       const list = await api.taskList('Alu')
       return !list.active && (list.recent ?? []).some((t) => t.type === 'deposit' && t.state === 'done')
     })
+
+    // Queued tasks stop on failure: when task 1 fails while task 2 is queued behind it, task 2 is canceled instead of running
+    bridge.hold(CHEST, { bot: 'Beta', how: 'task', ticks: 200 })
+    await ok(run('deposit_items', { container: CHEST }))
+    await ok(run('go_to', { x: 10, y: 64, z: 0, queue: true }))
+    const beforeFail = await api.taskList('Alu')
+    assert.equal(beforeFail.active?.type, 'deposit')
+    assert.equal(beforeFail.queue?.length, 1)
+    bridge.finishTask('Alu', { state: 'failed', error: { code: 'stuck', message: 'blocked on the way' } })
+    const afterFail = await api.taskList('Alu')
+    assert.equal(afterFail.active, null)
+    assert.equal(afterFail.queue?.length, 0)
+    assert.equal(afterFail.recent?.[0]?.type, 'goto')
+    assert.equal(afterFail.recent?.[0]?.state, 'canceled')
+    assert.equal(afterFail.recent?.[1]?.type, 'deposit')
+    assert.equal(afterFail.recent?.[1]?.state, 'failed')
+    bridge.release(CHEST)
   })
 
   it('open_screen and use_control with "at" wait in line, fail with failIfBusy, time out cleanly, and note lapsed products', async () => {
@@ -112,6 +129,28 @@ describe('block queue and failIfBusy (Part A)', () => {
     bridge.hold(CHEST, { bot: 'Alu', how: 'batch', ticks: 20 }, { lapsed: { bot: 'Gamma', ticks: 2400 } })
     await ok(run('open_screen', { at: CHEST }), /includes products of Gamma, whose claim lapsed/)
     await ok(run('close_screen'))
+
+    // Walking slices: open_screen keeps polling while the body walks, opens on arrival, and reports unreachable / timeout
+    const h = makeAgent()
+    let stepsLeft = 2
+    h.game.handlers['screen.open'] = async (p) => {
+      if (stepsLeft > 0) {
+        stepsLeft--
+        await sleep(15)
+        return { open: false, walking: { x: Number(p.x), y: Number(p.y), z: Number(p.z) } }
+      }
+      return { open: true, screen: 'Chest', slotCount: 27, slots: [] }
+    }
+    await ok(modelCalls(h, 'open_screen', { at: CHEST }), /Screen "Chest" is open/)
+    assert.equal(h.game.callsOf('screen.open').length, 3)
+
+    stepsLeft = 100
+    screenTurns.waitMs = 50
+    screenTurns.sliceMs = 15
+    await fails(modelCalls(h, 'open_screen', { at: CHEST }), /Not opened: could not reach \(12,64,-4\) within/)
+
+    h.game.refuse('screen.open', 'unreachable', "cannot get to where the block's screen can be opened: closed iron door (dig=false)")
+    await fails(modelCalls(h, 'open_screen', { at: CHEST }), /Not opened: could not walk there \(.*closed iron door/)
   })
 
   it('find_machines, list_containers, and inspect_block show who holds a block (using "you" for self), who waits, and what feeds it', async () => {

@@ -17,7 +17,9 @@ import net.minecraft.inventory.Slot;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.MathHelper;
 import net.minecraft.util.Vec3;
+import net.minecraft.world.World;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -30,6 +32,7 @@ import alu.aiplayer.bot.ModClients;
 import alu.aiplayer.bot.Motion;
 import alu.aiplayer.bridge.BridgeServer;
 import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.nav.Goal;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.Kinds;
 import alu.aiplayer.util.Names;
@@ -75,39 +78,84 @@ public final class Screens {
      * Once the screen is open the block is the bot's until the screen closes.
      */
     public static BridgeServer.Later opening(Bot bot, int[] at, ItemFilter item, int side, float[] hit, boolean sneak, int waitMs) {
+        return opening(bot, at, item, side, hit, sneak, waitMs, waitMs <= 0, 0);
+    }
+
+    public static BridgeServer.Later opening(Bot bot, int[] at, ItemFilter item, int side, float[] hit, boolean sneak,
+        int waitMs, boolean failIfBusy, int walkMs) {
         JsonObject closedBefore = begin(bot);
         boolean plain = at == null || (item == null && side < 0 && hit == null && !sneak);
-        Turn turn = at == null ? null : new Turn(bot, at, Turn.SCREEN, waitMs <= 0);
-        long until = System.currentTimeMillis() + Math.max(0, waitMs);
-        return () -> {
-            try {
-                if (!bot.online()) throw RpcException.offline(bot.name + " is not in the game");
-                if (!bot.tasks.idle()) throw new RpcException("busy", "a task is running; screens are for when the bot is idle");
-                if (turn != null) {
-                    Turn.State state = turn.ask();
-                    JsonObject waiting = bot.turn;
-                    bot.turn = null;
-                    if (state == Turn.State.REFUSED) throw new RpcException(Turn.BUSY, turn.refusal);
-                    if (state == Turn.State.WAITING) {
-                        return System.currentTimeMillis() < until ? null : looked(J.obj("open", false, "waiting", waiting), closedBefore);
-                    }
-                }
-                JsonObject screen;
+        Turn turn = at == null ? null : new Turn(bot, at, Turn.SCREEN, failIfBusy);
+        try {
+            if (item != null && !hasItem(bot, item)) throw new RpcException("no_material", "the bot carries no such item");
+            if (failIfBusy && turn != null && !turn.free()) throw new RpcException(Turn.BUSY, turn.refusal);
+        } catch (RpcException e) {
+            throw afterClosing(e, closedBefore);
+        }
+        long start = System.currentTimeMillis();
+        long walkUntil = start + Math.max(0, walkMs);
+        long waitUntil = start + Math.max(0, waitMs);
+        String key = at == null ? null
+            : "screen:" + at[0] + "," + at[1] + "," + at[2] + ":" + side + ":"
+                + (hit == null ? "" : hit[0] + "," + hit[1] + "," + hit[2]);
+        return new BridgeServer.Later() {
+
+            @Override
+            public JsonElement poll() throws Exception {
                 try {
-                    screen = plain ? openPlain(bot, at, item, sneak) : openAt(bot, at, item, side, hit, sneak);
-                } catch (RuntimeException e) {
-                    if (turn != null) turn.leave();
-                    throw e;
+                    if (!bot.online()) throw RpcException.offline(bot.name + " is not in the game");
+                    if (!bot.tasks.idle()) throw new RpcException("busy", "a task is running; screens are for when the bot is idle");
+                    if (at != null && !canOpenBlock(bot.player(), at, side, hit, plain)) {
+                        if (walkMs > 0) {
+                            Approach ap = bot.approach(
+                                key,
+                                () -> Approach.toGoal(
+                                    bot,
+                                    key,
+                                    blockGoal(bot.player(), at, side, hit, plain),
+                                    at[0],
+                                    at[2],
+                                    "cannot get to where the block's screen can be opened: "));
+                            if (!ap.poll(bot)) {
+                                return System.currentTimeMillis() < walkUntil ? null
+                                    : looked(J.obj("open", false, "walking", J.pos(at[0], at[1], at[2])), closedBefore);
+                            }
+                        }
+                    }
+                    bot.stopApproach();
+                    if (turn != null) {
+                        Turn.State state = turn.ask();
+                        JsonObject waiting = bot.turn;
+                        bot.turn = null;
+                        if (state == Turn.State.REFUSED) throw new RpcException(Turn.BUSY, turn.refusal);
+                        if (state == Turn.State.WAITING) {
+                            return System.currentTimeMillis() < waitUntil ? null
+                                : looked(J.obj("open", false, "waiting", waiting), closedBefore);
+                        }
+                    }
+                    JsonObject screen;
+                    try {
+                        screen = plain ? openPlain(bot, at, item, sneak) : openAt(bot, at, item, side, hit, sneak);
+                    } catch (RuntimeException e) {
+                        if (turn != null) turn.leave();
+                        throw e;
+                    }
+                    if (turn != null) {
+                        Claims.screenOpened(bot, turn.key());
+                        JsonObject view = Claims.queue().view(turn.key(), Claims.now());
+                        // Products of a claim that lapsed are still in there, and not this bot's.
+                        if (view != null && view.has("lapsed")) screen.add("lapsed", view.get("lapsed"));
+                    }
+                    return looked(screen, closedBefore);
+                } catch (RpcException e) {
+                    throw afterClosing(e, closedBefore);
                 }
-                if (turn != null) {
-                    Claims.screenOpened(bot, turn.key());
-                    JsonObject view = Claims.queue().view(turn.key(), Claims.now());
-                    // Products of a claim that lapsed are still in there, and not this bot's.
-                    if (view != null && view.has("lapsed")) screen.add("lapsed", view.get("lapsed"));
-                }
-                return looked(screen, closedBefore);
-            } catch (RpcException e) {
-                throw afterClosing(e, closedBefore);
+            }
+
+            @Override
+            public void cancel() {
+                if (turn != null) turn.leave();
+                bot.stopApproach();
             }
         };
     }
@@ -142,7 +190,7 @@ public final class Screens {
 
     /**
      * Opens the screen a right-click on an entity opens (a villager's trades), with the item in hand or an empty
-     * hand, from where the bot stands.
+     * hand, walking up to it first when {@code walkMs > 0}.
      */
     public static JsonObject openOn(Bot bot, java.util.UUID uuid, ItemFilter item, boolean sneak) {
         JsonObject closedBefore = begin(bot);
@@ -151,6 +199,52 @@ public final class Screens {
         } catch (RpcException e) {
             throw afterClosing(e, closedBefore);
         }
+    }
+
+    public static BridgeServer.Later openingEntity(Bot bot, java.util.UUID uuid, int dim, ItemFilter item, boolean sneak,
+        int walkMs) {
+        JsonObject closedBefore = begin(bot);
+        try {
+            if (item != null && !hasItem(bot, item)) throw new RpcException("no_material", "the bot carries no such item");
+            Approach.checkEntity(bot, uuid, dim);
+        } catch (RpcException e) {
+            throw afterClosing(e, closedBefore);
+        }
+        long walkUntil = System.currentTimeMillis() + Math.max(0, walkMs);
+        String key = "screen-entity:" + uuid;
+        return new BridgeServer.Later() {
+
+            @Override
+            public JsonElement poll() throws Exception {
+                try {
+                    if (!bot.online()) throw RpcException.offline(bot.name + " is not in the game");
+                    if (!bot.tasks.idle()) throw new RpcException("busy", "a task is running; screens are for when the bot is idle");
+                    Entity e = Approach.checkEntity(bot, uuid, dim);
+                    if (walkMs > 0 && EntityReach.point(bot.player(), e, false) == null) {
+                        Approach ap = bot.approach(key, () -> Approach.toEntity(bot, key, uuid, dim));
+                        if (!ap.poll(bot)) {
+                            return System.currentTimeMillis() < walkUntil ? null
+                                : looked(
+                                    J.obj(
+                                        "open",
+                                        false,
+                                        "walking",
+                                        J.pos(MathHelper.floor_double(e.posX), MathHelper.floor_double(e.posY), MathHelper.floor_double(e.posZ))),
+                                    closedBefore);
+                        }
+                    }
+                    bot.stopApproach();
+                    return looked(openEntity(bot, uuid, item, sneak), closedBefore);
+                } catch (RpcException e) {
+                    throw afterClosing(e, closedBefore);
+                }
+            }
+
+            @Override
+            public void cancel() {
+                bot.stopApproach();
+            }
+        };
     }
 
     private static JsonObject openEntity(Bot bot, java.util.UUID uuid, ItemFilter item, boolean sneak) {
@@ -210,6 +304,76 @@ public final class Screens {
         }
     }
 
+    private static boolean hasItem(Bot bot, ItemFilter item) {
+        for (int i = 0; i < Inventories.CARRY_SLOTS; i++) {
+            ItemStack s = bot.player().inventory.mainInventory[i];
+            if (s != null && item.matches(s)) return true;
+        }
+        return false;
+    }
+
+    private static int preferredSide(EntityPlayerMP p, int[] at, int side, boolean plain) {
+        if (side >= 0 || !plain || !p.worldObj.blockExists(at[0], at[1], at[2])) return side;
+        int term = MeNetworks.terminalSide(p.worldObj.getTileEntity(at[0], at[1], at[2]), p);
+        return term >= 2 ? term : -1;
+    }
+
+    private static boolean canOpenBlock(EntityPlayerMP p, int[] at, int side, float[] hit, boolean plain) {
+        if (!p.worldObj.blockExists(at[0], at[1], at[2]) || !Reach.canReach(p, at[0], at[1], at[2])) return false;
+        int aim = preferredSide(p, at, side, plain);
+        if (aim >= 0 && !Drawers.inFront(p, at[0], at[1], at[2], aim)) return false;
+        return Sight.lookPoint(p, at[0], at[1], at[2], aim, hit, false) != null;
+    }
+
+    private static boolean inFrontEye(double ex, double ey, double ez, int bx, int by, int bz, int side) {
+        return switch (side) {
+            case 0 -> ey < by;
+            case 1 -> ey > by + 1;
+            case 2 -> ez < bz;
+            case 3 -> ez > bz + 1;
+            case 4 -> ex < bx;
+            case 5 -> ex > bx + 1;
+            default -> true;
+        };
+    }
+
+    private static double[] faceMiddle(int face) {
+        return switch (face) {
+            case 0 -> new double[] { 0.5, 0.0, 0.5 };
+            case 1 -> new double[] { 0.5, 1.0, 0.5 };
+            case 2 -> new double[] { 0.5, 0.5, 0.0 };
+            case 3 -> new double[] { 0.5, 0.5, 1.0 };
+            case 4 -> new double[] { 0.0, 0.5, 0.5 };
+            default -> new double[] { 1.0, 0.5, 0.5 };
+        };
+    }
+
+    private static Goal blockGoal(final EntityPlayerMP p, final int[] at, final int side, final float[] hit,
+        final boolean plain) {
+        final World w = p.worldObj;
+        final int aim = preferredSide(p, at, side, plain);
+        final int[] faces = aim >= 0 ? new int[] { aim } : new int[] { 1, 2, 3, 4, 5, 0 };
+        return new Goal.Beside(at[0], at[1], at[2]) {
+
+            @Override
+            public boolean reached(EntityPlayerMP who) {
+                return canOpenBlock(who, at, side, hit, plain);
+            }
+
+            @Override
+            protected boolean from(int sx, int sy, int sz) {
+                double ex = sx + 0.5, ey = sy + Reach.EYE_HEIGHT, ez = sz + 0.5;
+                if (!Reach.canPlanReachFrom(ex, sy, ez, at[0], at[1], at[2])) return false;
+                if (aim >= 0 && !inFrontEye(ex, ey, ez, at[0], at[1], at[2], aim)) return false;
+                for (int face : faces) {
+                    double[] pt = hit != null ? new double[] { hit[0], hit[1], hit[2] } : faceMiddle(face);
+                    if (Sight.sees(w, ex, ey, ez, at[0], at[1], at[2], face, pt, Reach.PLANNING_REACH, false)) return true;
+                }
+                return false;
+            }
+        };
+    }
+
     private static void hold(Bot bot, ItemFilter item) {
         for (int i = 0; i < Inventories.CARRY_SLOTS; i++) {
             ItemStack s = bot.player().inventory.mainInventory[i];
@@ -228,7 +392,9 @@ public final class Screens {
             clicking(p, sneak, () -> bot.conn().useItem());
         } else {
             reachable(p, at);
-            double[] seen = seen(p, at, -1, null);
+            int aim = preferredSide(p, at, -1, true);
+            double[] seen = aim >= 2 ? Sight.lookPoint(p, at[0], at[1], at[2], aim, null, false) : null;
+            if (seen == null) seen = seen(p, at, -1, null);
             Motion.face(p, at[0] + seen[1], at[1] + seen[2], at[2] + seen[3]);
             ContainerSession.clickEmptyHanded(bot, at[0], at[1], at[2], (int) seen[0], (float) seen[1], (float) seen[2], (float) seen[3]);
             if (bot.clickWasRefused(at[0], at[1], at[2])) throw RpcException.denied(bot.refused("opening that"));

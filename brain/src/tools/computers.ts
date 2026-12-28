@@ -13,7 +13,7 @@
 // returns at once: the wait goes on here, outside any turn, and its outcome is handed to the line that started it.
 
 import { BridgeError } from '../bridge/protocol.ts'
-import type { BlockPos, ComputerFacts, ComputerScreen, ComputerWait } from '../bridge/protocol.ts'
+import type { BlockPos, ComputerDropResult, ComputerFacts, ComputerInputResult, ComputerScreen, ComputerWait } from '../bridge/protocol.ts'
 import { N_, _, t } from '../i18n/agent.ts'
 import { formatPos } from './format.ts'
 import { answered, refusal, unlessRefused } from './refusals.ts'
@@ -38,6 +38,9 @@ export const computerSettings = {
   promptWaitMs: 30_000,
   /** The longest one part of a typed file is waited for while it keeps growing. */
   pasteMaxMs: 10 * 60_000,
+  /** How long a tool walks toward a computer's keyboard in all, and in one request slice. */
+  walkWaitMs: 90_000,
+  walkSliceMs: 4000,
   /** The part of a temporary file's name that tells one command from the next. */
   newId: (): string => Math.random().toString(36).slice(2, 6).padEnd(4, '0'),
 }
@@ -148,7 +151,7 @@ function explain(e: unknown, acting: boolean): ToolResult | undefined {
     not_installed: (why) => _('No computer here can be used: {{reason}}.', { reason: why }),
     out_of_reach: (why) => _('Nothing was sent: {{reason}}. Walk there with go_to, then call this again.', { reason: why }),
     busy: () => _('Nothing was sent: a task of yours is running, and a computer is used while you have none. Wait for it to end (or cancel_task), then call this again.'),
-    ...Object.fromEntries(['not_found', 'bad_request', 'too_large', 'denied', 'no_keyboard', 'no_screen', 'not_running', 'io_error'].map((code) => [code, reason])),
+    ...Object.fromEntries(['not_found', 'bad_request', 'too_large', 'denied', 'no_keyboard', 'no_screen', 'not_running', 'io_error', 'unreachable', 'stuck'].map((code) => [code, reason])),
   })(e)
 }
 
@@ -350,18 +353,44 @@ export function pasteChunks(text: string, maxLines = PASTE_MAX_LINES, maxChars =
  * all and closed the file: a screen read too early still shows the prompt from before. Returns what the disk holds
  * at the end, or undefined when there is no such file.
  */
+/** Sends keyboard input, walking up to the computer's keyboard first if the body supports walkMs. */
+async function sendInput(ctx: ToolContext, at: BlockPos, input: { text?: string; paste?: string; keys?: string[] }): Promise<ComputerInputResult> {
+  const until = Date.now() + computerSettings.walkWaitMs
+  for (;;) {
+    const slice = Math.max(1, Math.min(computerSettings.walkSliceMs, until - Date.now()))
+    const res = await ctx.bridge.computerInput(ctx.botName, at, { ...input, walkMs: slice })
+    if (res.walking === undefined) return res
+    if (Date.now() >= until || ctx.signal?.aborted === true) {
+      throw new BridgeError('stuck', `could not reach the computer's keyboard at ${formatPos(res.walking)}`)
+    }
+  }
+}
+
+/** Drops a file onto the computer's screen, walking up to its keyboard first if the body supports walkMs. */
+async function sendDrop(ctx: ToolContext, at: BlockPos, name: string, content: string): Promise<ComputerDropResult> {
+  const until = Date.now() + computerSettings.walkWaitMs
+  for (;;) {
+    const slice = Math.max(1, Math.min(computerSettings.walkSliceMs, until - Date.now()))
+    const res = await ctx.bridge.computerDrop(ctx.botName, at, name, content, { walkMs: slice })
+    if (res.walking === undefined) return res
+    if (Date.now() >= until || ctx.signal?.aborted === true) {
+      throw new BridgeError('stuck', `could not reach the computer's keyboard at ${formatPos(res.walking)}`)
+    }
+  }
+}
+
 async function typeIntoCat(ctx: ToolContext, at: BlockPos, word: string, path: string, text: string): Promise<WholeFile | undefined> {
-  const first = await ctx.bridge.computerInput(ctx.botName, at, { paste: `cat > ${word}\n` })
+  const first = await sendInput(ctx, at, { paste: `cat > ${word}\n` })
   // The body says how many signals the computer queues; a paste is one for each line.
   const maxLines = Math.max(16, Math.min(PASTE_MAX_LINES, (first.queue ?? 1024) - 24))
   const chunks = pasteChunks(text, maxLines)
   let typed = ''
   let now: WholeFile | undefined
   for (let i = 0; i < Math.max(1, chunks.length); i++) {
-    if (i > 0) await ctx.bridge.computerInput(ctx.botName, at, { paste: `cat >> ${word}\n` })
+    if (i > 0) await sendInput(ctx, at, { paste: `cat >> ${word}\n` })
     await sleep(computerSettings.settleMs)
     const chunk = chunks[i]
-    await ctx.bridge.computerInput(ctx.botName, at, { ...(chunk ? { paste: chunk } : {}), keys: ['ctrl+d'] })
+    await sendInput(ctx, at, { ...(chunk ? { paste: chunk } : {}), keys: ['ctrl+d'] })
     typed += chunk ?? ''
     now = await readUntil(ctx, at, path, typed, computerSettings.promptWaitMs, computerSettings.pasteMaxMs)
     if (!now || now.text !== typed) return now
@@ -399,7 +428,7 @@ async function writeWhole(ctx: ToolContext, at: BlockPos, path: string, content:
 
   const name = dropName(prompt.cwd, path)
   if (name !== undefined && bytes <= DROP_MAX_BYTES) {
-    if (await unlessRefused(async () => { await ctx.bridge.computerDrop(ctx.botName, at, name, content); return true }, (e) => e.code === 'too_large' || e.code === 'bad_request')) {
+    if (await unlessRefused(async () => { await sendDrop(ctx, at, name, content); return true }, (e) => e.code === 'too_large' || e.code === 'bad_request')) {
       const now = await readUntil(ctx, at, path, content, computerSettings.writeWaitMs)
       if (now && now.whole && now.text === content) {
         return { content: _('Wrote {{path}} ({{bytes}} bytes) by dropping the file onto the screen. Read back from the disk, it matches.', { path, bytes }) }
@@ -438,7 +467,7 @@ async function writeWhole(ctx: ToolContext, at: BlockPos, path: string, content:
 export const computerScreen: Tool = {
   name: 'computer_screen',
   description: N_(
-    'The text on the screen of an OpenComputers computer and whether it runs. With "text" or "keys": typed at its keyboard first (text, then keys; from within reach). For what computer_shell cannot do: answering a program, ctrl+c to interrupt one, ctrl+alt+c to kill it. Details: computers manual.',
+    'The text on the screen of an OpenComputers computer and whether it runs. With "text" or "keys": walks into reach if needed and types at its keyboard first (text, then keys). For what computer_shell cannot do: answering a program, ctrl+c to interrupt one, ctrl+alt+c to kill it. Details: computers manual.',
   ),
   inputSchema: obj({
     at: must(pos(N_('Its case, screen or keyboard.'))),
@@ -453,7 +482,7 @@ export const computerScreen: Tool = {
         if (ctx.helper !== undefined) return fail(t(HELPER_ONLY_LOOKS))
         const text = i.text ?? ''
         const pasted = text.length > TYPE_MAX_CHARS
-        const sent = await ctx.bridge.computerInput(ctx.botName, i.at, {
+        const sent = await sendInput(ctx, i.at, {
           ...(text === '' ? {} : pasted ? { paste: text } : { text }),
           ...(i.keys && i.keys.length > 0 ? { keys: i.keys } : {}),
         })
@@ -641,7 +670,7 @@ async function followInBackground(ctx: ToolContext, at: BlockPos, key: string, r
 export const computerShell: Tool = {
   name: 'computer_shell',
   description: N_(
-    'Run a command line in the OpenOS shell of an OpenComputers computer, typed at its keyboard: gives stdout, stderr and the exit status the shell reported. Only at a shell prompt, from within reach of its screen or keyboard. A program that draws on the screen or waits for keys needs computer_screen. OpenOS is not bash: read the computers manual first.',
+    'Run a command line in the OpenOS shell of an OpenComputers computer, typed at its keyboard (walking into reach first if needed): gives stdout, stderr and the exit status the shell reported. Only at a shell prompt, while no task runs. A program that draws on the screen or waits for keys needs computer_screen. OpenOS is not bash: read the computers manual first.',
   ),
   inputSchema: obj({
     at: must(pos(N_('Its case, screen or keyboard.'))),
@@ -667,7 +696,7 @@ export const computerShell: Tool = {
         return failSeeing(_('The command was not run: its script did not arrive in {{script}} as typed (is /tmp full, or did the computer drop input?).', { script: files.script }), at, s)
       }
 
-      await ctx.bridge.computerInput(ctx.botName, at, { paste: shellRunLine(files) })
+      await sendInput(ctx, at, { paste: shellRunLine(files) })
       if (i.background !== true || !ctx.background) return shellOutcome(ctx, at, files, Math.round((i.timeout ?? SHELL_TIMEOUT_DEFAULT_SEC) * 1000))
 
       const id = files.script.slice('/tmp/alu-'.length, -'.sh'.length)
@@ -758,7 +787,7 @@ async function editable(ctx: ToolContext, i: EditInput): Promise<WholeFile | Too
 export const computerEdit: Tool = {
   name: 'computer_edit',
   description: N_(
-    'View or edit a file on an OpenComputers computer, with the commands of a text editor tool. view reads from its disk (a directory is listed). create, str_replace (old_str must occur exactly once) and insert write the whole file back through the keyboard, at a shell prompt and from within reach, then read it back to confirm.',
+    'View or edit a file on an OpenComputers computer, with the commands of a text editor tool. view reads from its disk (a directory is listed). create, str_replace (old_str must occur exactly once) and insert walk into reach if needed, write the whole file back through the keyboard at a shell prompt, then read it back to confirm.',
   ),
   inputSchema: obj({
     at: must(pos(N_('Its case, screen or keyboard.'))),

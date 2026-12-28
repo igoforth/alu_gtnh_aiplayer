@@ -12,6 +12,7 @@ import type {
   BotStatus,
   Center,
   ClientOnlyScreen,
+  ComputerDropResult,
   ComputerFile,
   ComputerInputResult,
   ComputerListing,
@@ -75,10 +76,11 @@ export class BridgeApi {
   }
 
   /** The same body, with every answer it gives also shown to `seen` (the method asked, and what came back). */
-  watching(seen: (method: string, answer: unknown) => void): BridgeApi {
+  watching(seen: (method: string, answer: unknown) => void, attempted?: (method: string) => void): BridgeApi {
     const { requester } = this
     return new BridgeApi({
       request: async (method, params, opts) => {
+        attempted?.(method)
         const answer = await requester.request(method, params, opts)
         seen(method, answer)
         return answer
@@ -201,7 +203,7 @@ export class BridgeApi {
     return this.call('recipe.tradeRules', item)
   }
 
-  screenOpen(bot: string, target: { x?: number; y?: number; z?: number; entity?: { uuid: string; dim: number }; item?: { id: string; meta?: number }; side?: string; hit?: { x: number; y: number; z: number }; sneak?: boolean; waitMs?: number }): Promise<ScreenState> {
+  screenOpen(bot: string, target: { x?: number; y?: number; z?: number; entity?: { uuid: string; dim: number }; item?: { id: string; meta?: number }; side?: string; hit?: { x: number; y: number; z: number }; sneak?: boolean; waitMs?: number; walkMs?: number; failIfBusy?: boolean }): Promise<ScreenState> {
     return this.call('screen.open', { bot, ...target })
   }
   screenLook(bot: string): Promise<ScreenState> {
@@ -416,12 +418,12 @@ export class BridgeApi {
   computerWait(bot: string, at: BlockPos, path: string, opts: { timeoutMs: number; size?: number; fs?: string }): Promise<ComputerWait> {
     return this.requester.request('computer.wait', { bot, ...at, path, ...opts }, { timeoutMs: opts.timeoutMs + 10_000 }) as Promise<ComputerWait>
   }
-  computerInput(bot: string, at: BlockPos, input: { text?: string; paste?: string; keys?: string[] }): Promise<ComputerInputResult> {
+  computerInput(bot: string, at: BlockPos, input: { text?: string; paste?: string; keys?: string[]; walkMs?: number }): Promise<ComputerInputResult> {
     return this.call('computer.input', { bot, ...at, ...input })
   }
   /** Drops a file onto the screen; OpenOS writes it under the directory its shell is in. */
-  computerDrop(bot: string, at: BlockPos, name: string, content: string): Promise<{ name?: string; bytes?: number }> {
-    return this.call('computer.drop', { bot, ...at, name, content })
+  computerDrop(bot: string, at: BlockPos, name: string, content: string, opts: { walkMs?: number } = {}): Promise<ComputerDropResult> {
+    return this.call('computer.drop', { bot, ...at, name, content, ...opts })
   }
 
   // Managed mode

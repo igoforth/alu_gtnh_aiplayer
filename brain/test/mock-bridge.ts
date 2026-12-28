@@ -2398,6 +2398,10 @@ export class MockBridge {
   private endTask(bot: MockBot, task: MockTask, outcome: Outcome, state: TaskState = outcome.error ? 'failed' : 'done'): void {
     if (bot.task === task) bot.task = null
     this.finalize(bot, task, state, outcome)
+    if (state === 'failed' && bot.queue.length > 0) {
+      this.cancelAll(bot)
+      return
+    }
     const next = bot.queue.shift()
     if (next && bot.online) {
       this.closeScreenFor(bot, next)

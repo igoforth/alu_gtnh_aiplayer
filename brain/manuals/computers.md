@@ -4,7 +4,7 @@
 - 一台电脑是一个机箱（`OpenComputers:case1`、`case2`、`case3`），加一块屏幕（`OpenComputers:screen1`…`screen3`）和一个贴在屏幕上或挨着屏幕的键盘（`OpenComputers:keyboard`）。`find_blocks` 能找到它们。每个电脑工具都要 `at`：机箱、屏幕或键盘的位置，三个里任何一个指的都是同一台电脑。
 - 要能运行，机箱里得有 CPU、内存、带 Lua BIOS 的 EEPROM、装了操作系统的盘（或者软驱里放着 OpenOS 软盘）、给屏幕用的显卡，还要有电。机箱是个容器：这些零件就在它的格子里。
 - 开机：空手潜行右键机箱：`use_item { on: <机箱>, sneak: true }`。然后 `computer_screen { at }`：第一行说电脑是不是在运行，停了的话还有上次的错误。
-- 读（不带 text、keys 的 computer_screen，`computer_edit` 的 view）在哪都行。打字要你够得着屏幕或键盘、身上没有任务在跑、屏幕上接着键盘；有用户名单的电脑只收名单上的人的输入（在电脑上 `useradd` 加名字）。够不着：先用 `go_to` 走过去，再调一次。
+- 读（不带 text、keys 的 computer_screen，`computer_edit` 的 view）在哪都行。打字要身上没有任务在跑、屏幕上接着键盘，够不着时会自己先走到键盘旁；有用户名单的电脑只收名单上的人的输入（在电脑上 `useradd` 加名字）。
 
 # 三个工具
 - `computer_shell { at, command }` 跑一行命令，给出 stdout、stderr 和退出状态。只有屏幕最后一行是 shell 提示符（一个路径，后面 ` #`，比如 `/home #`）时才能用。它是这样做的：把一个小脚本敲进 `/tmp`，运行它并把输出送进 `/tmp` 里的文件，读这些文件，再删掉。这几行你会在屏幕上看到滚过去。命令里的相对路径从提示符显示的目录算起。

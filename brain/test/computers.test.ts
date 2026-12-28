@@ -30,6 +30,8 @@ class FakeComputer {
   error: string | undefined
   keyboard = true
   reach = true
+  /** How many walking slices to answer before reaching the keyboard. */
+  walkSlices = 0
   installed = true
   cwd = '/home'
   /** Rows above the prompt. */
@@ -150,6 +152,11 @@ class FakeComputer {
   }
 
   private input(p: Json): Json {
+    if (this.walkSlices > 0 && Number(p.walkMs ?? 0) > 0) {
+      this.walkSlices--
+      if (this.walkSlices === 0) this.reach = true
+      return { walking: { x: 4, y: 64, z: 10 } }
+    }
     if (!this.reach) throw new BridgeError('out_of_reach', "the computer's screen and keyboard are out of reach; go next to the keyboard at 4,64,10 first")
     if (!this.keyboard) throw new BridgeError('no_keyboard', 'no keyboard is attached to the screen; without one the screen takes no input')
     if (!this.running) throw new BridgeError('not_running', 'the computer is switched off; nothing was sent, since a computer that is not running takes no input')
@@ -253,6 +260,11 @@ class FakeComputer {
   }
 
   private drop(p: Json): Json {
+    if (this.walkSlices > 0 && Number(p.walkMs ?? 0) > 0) {
+      this.walkSlices--
+      if (this.walkSlices === 0) this.reach = true
+      return { walking: { x: 4, y: 64, z: 10 } }
+    }
     if (!this.reach) throw new BridgeError('out_of_reach', "the computer's screen and keyboard are out of reach; go next to the keyboard at 4,64,10 first")
     const name = String(p.name)
     if (name.startsWith('/') || name.includes('..')) throw new BridgeError('bad_request', 'name must be relative: a dropped file lands under the directory the computer\'s shell is in')
@@ -363,9 +375,9 @@ describe('computer_shell', () => {
     const res = await lists({ pc, ctx })
     assert.deepEqual(res.data, { finished: true, status: 0, stdout: 'hello.lua\n', stderr: '' })
     assert.deepEqual(game.callsOf('computer.input'), [
-      { bot: 'Alu', ...AT, paste: 'cat > /tmp/alu-k3f9.sh\n' },
-      { bot: 'Alu', ...AT, paste: 'ls /home\necho $? > /tmp/alu-k3f9.rc\n', keys: ['ctrl+d'] },
-      { bot: 'Alu', ...AT, paste: 'source /tmp/alu-k3f9.sh > /tmp/alu-k3f9.out 2> /tmp/alu-k3f9.err < /dev/null; echo 1 > /tmp/alu-k3f9.end\n' },
+      { bot: 'Alu', ...AT, paste: 'cat > /tmp/alu-k3f9.sh\n', walkMs: 4000 },
+      { bot: 'Alu', ...AT, paste: 'ls /home\necho $? > /tmp/alu-k3f9.rc\n', keys: ['ctrl+d'], walkMs: 4000 },
+      { bot: 'Alu', ...AT, paste: 'source /tmp/alu-k3f9.sh > /tmp/alu-k3f9.out 2> /tmp/alu-k3f9.err < /dev/null; echo 1 > /tmp/alu-k3f9.end\n', walkMs: 4000 },
       { bot: 'Alu', ...AT, paste: 'rm /tmp/alu-k3f9.*\n' },
     ])
     assert.deepEqual([...pc.files.keys()], ['/home/hello.lua'])
@@ -689,7 +701,7 @@ describe('computer_edit', () => {
 
   it('create below the directory the shell is in: the file is dropped onto the screen under its relative name, read back, and confirmed', async ({ s: { game, pc, ctx } }) => {
     assert.equal(await ok(edit(ctx, 'create', '/home/lib/a.lua', { file_text: 'return 1' })), 'Wrote /home/lib/a.lua (8 bytes) by dropping the file onto the screen. Read back from the disk, it matches.')
-    assert.deepEqual(game.callsOf('computer.drop'), [{ bot: 'Alu', ...AT, name: 'lib/a.lua', content: 'return 1' }])
+    assert.deepEqual(game.callsOf('computer.drop'), [{ bot: 'Alu', ...AT, name: 'lib/a.lua', content: 'return 1', walkMs: 4000 }])
     assert.equal(pc.files.get('/home/lib/a.lua'), 'return 1')
     assert.deepEqual(game.callsOf('computer.input'), [])
   })
@@ -697,8 +709,8 @@ describe('computer_edit', () => {
   it('create elsewhere: typed into cat and ended with Ctrl+D, read back and confirmed; a last line left open gets its line break, and the result says so', async ({ s: { game, pc, ctx } }) => {
     assert.equal(await ok(edit(ctx, 'create', '/etc/motd.txt', { file_text: 'hello\nworld' })), 'Wrote /etc/motd.txt (12 bytes) by typing it into cat. Read back from the disk, it matches. A line break was added at the end: typing into cat cannot leave the last line open.')
     assert.deepEqual(game.callsOf('computer.input'), [
-      { bot: 'Alu', ...AT, paste: 'cat > /etc/motd.txt\n' },
-      { bot: 'Alu', ...AT, paste: 'hello\nworld\n', keys: ['ctrl+d'] },
+      { bot: 'Alu', ...AT, paste: 'cat > /etc/motd.txt\n', walkMs: 4000 },
+      { bot: 'Alu', ...AT, paste: 'hello\nworld\n', keys: ['ctrl+d'], walkMs: 4000 },
     ])
     assert.equal(pc.files.get('/etc/motd.txt'), 'hello\nworld\n')
     assert.deepEqual(game.callsOf('computer.drop'), [])
@@ -786,13 +798,13 @@ describe('computer_screen', () => {
         'sh: lua: file not found',
         '/home #',
       ].join('\n'))
-    assert.deepEqual(game.callsOf('computer.input'), [{ bot: 'Alu', ...AT, text: 'lua', keys: ['enter'] }])
+    assert.deepEqual(game.callsOf('computer.input'), [{ bot: 'Alu', ...AT, text: 'lua', keys: ['enter'], walkMs: 4000 }])
   })
 
   it('Text longer than a line is pasted and not typed key by key; ctrl+c alone interrupts a program that hangs', async ({ s: { game, pc, ctx } }) => {
     const long = 'x'.repeat(200)
     await screen(ctx, { text: long })
-    assert.deepEqual(game.callsOf('computer.input')[0], { bot: 'Alu', ...AT, paste: long })
+    assert.deepEqual(game.callsOf('computer.input')[0], { bot: 'Alu', ...AT, paste: long, walkMs: 4000 })
     pc.pending = ''
     pc.commands.set('lua wait.lua', 'hang')
     await shell(ctx, 'lua wait.lua', { timeout: 0.5 })
@@ -802,6 +814,26 @@ describe('computer_screen', () => {
   it('A computer that is off takes no input: the body refuses, and the result says nothing was sent', async ({ s: { pc, ctx } }) => {
     pc.running = false
     assert.equal(await fails(screen(ctx, { keys: ['enter'] })), 'Nothing was sent: the computer is switched off; nothing was sent, since a computer that is not running takes no input.')
+  })
+
+  it('Walks up to the keyboard across walkMs slices before typing or dropping a file, and reports unreachable cleanly', async ({ s: { game, pc, ctx } }) => {
+    pc.reach = false
+    pc.walkSlices = 2
+    pc.commands.set('uptime', { out: 'up 10s\n' })
+    const res = await shell(ctx, 'uptime')
+    assert.equal(res.isError, undefined)
+    assert.match(res.content, /up 10s/)
+    assert.equal(pc.reach, true)
+
+    pc.reach = false
+    pc.walkSlices = 2
+    await ok(edit(ctx, 'create', '/home/walked.lua', { file_text: 'return 42' }), /Wrote \/home\/walked\.lua/)
+    assert.equal(game.callsOf('computer.drop').length, 3)
+
+    game.handlers['computer.input'] = () => {
+      throw new BridgeError('unreachable', "cannot reach the computer's keyboard: no route (dig=false)")
+    }
+    assert.equal(await fails(screen(ctx, { keys: ['enter'] })), "Nothing was sent: cannot reach the computer's keyboard: no route (dig=false).")
   })
 })
 

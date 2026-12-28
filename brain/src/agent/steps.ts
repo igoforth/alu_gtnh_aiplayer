@@ -158,20 +158,109 @@ function unusable(call: ToolCallPart, cutOff: boolean): string | undefined {
   return undefined
 }
 
+/** Whether a tool call asks to append a task behind the active queue rather than run after it finishes. */
+export function isQueuedTaskCall(call: ToolCallPart): boolean {
+  return typeof call.input === 'object' && call.input !== null && (call.input as { queue?: unknown }).queue === true
+}
+
+const NON_BODY_TOOLS = new Set<string>([
+  'report',
+  'recent_chat',
+  'read_log',
+  'todo',
+  'remember',
+  'forget',
+  'set_reminder',
+  'watch',
+  'base_methods',
+  'set_base_method',
+  'list_manuals',
+  'read_manual',
+  'write_manual',
+  'report_problem',
+  'start_helper',
+  'helper_status',
+  'ask',
+  'say',
+  'whisper',
+  'share_waypoint',
+  'tell_work_line',
+  'tell_worker',
+  'work_line_status',
+  'worker_status',
+  'stop_work',
+  'task_status',
+  'cancel_task',
+  'routine_status',
+  'stop_routine',
+  'publish_draft',
+  'delete_draft',
+  'summon',
+  'roster',
+  'find_tools',
+])
+
+const NON_WORLD_TOOLS = new Set<string>([
+  ...NON_BODY_TOOLS,
+  'find_item',
+  'find_quests',
+  'list_quest_lines',
+  'read_guide',
+  'total_materials',
+  'planner',
+  'production_plan',
+  'list_designs',
+  'list_blueprints',
+  'list_drafts',
+  'list_images',
+  'view_image',
+  'view_draft',
+  'read_blueprint',
+])
+
+/**
+ * Whether a tool call acts on the body or the game world (starting a task, opening/clicking a screen, typing at a
+ * computer, pressing a mod key, running a command, starting a routine). When one fails in a multi-call step, remaining
+ * calls in that step are skipped rather than run on broken preconditions.
+ */
+export function isBodyActionCall(call: ToolCallPart): boolean {
+  if (QUERY_TOOLS.includes(call.name) || NON_BODY_TOOLS.has(call.name)) return false
+  const input = typeof call.input === 'object' && call.input !== null ? (call.input as Record<string, unknown>) : {}
+  if (call.name === 'computer_edit') return input.command !== 'view'
+  if (call.name === 'computer_screen') {
+    return (typeof input.text === 'string' && input.text !== '') || (Array.isArray(input.keys) && input.keys.length > 0)
+  }
+  if (call.name === 'press_key') return typeof input.key === 'string' && input.key.trim() !== ''
+  if (call.name === 'open_screen') return input.at !== undefined || input.entity !== undefined || input.item !== undefined
+  return true
+}
+
+/**
+ * Whether a tool call in a multi-call step depends on earlier task(s) started in the same step finishing first (any
+ * non-queued body action, or a live world/inventory lookup). Brain-local records, relays, static packdata lookups, and
+ * tasks explicitly marked `queue: true` do not block on an in-flight task.
+ */
+export function waitsForBatchTasks(call: ToolCallPart): boolean {
+  if (isQueuedTaskCall(call)) return false
+  return !NON_WORLD_TOOLS.has(call.name)
+}
+
 /**
  * Runs one tool call the model asked for, unless it is refused, and logs the call and its result. part is the result
- * as the model gets it; pictures names the copies kept of its images.
+ * as the model gets it; pictures names the copies kept of its images; entryId is the activity log entry of the result.
  */
-export async function runToolCall(call: ToolCallPart, { log, where, tools, ctx, cutOff, pictures }: StepTools, refused?: string): Promise<{ res: ToolResult; part: ToolResultPart; pictures?: string[] }> {
+export async function runToolCall(call: ToolCallPart, { log, where, tools, ctx, cutOff, pictures }: StepTools, refused?: string): Promise<{ res: ToolResult; part: ToolResultPart; entryId: number; touchedBridge: boolean; pictures?: string[] }> {
   // Panel log: when it fits on one line, no "details" are attached
   const text = argumentsText(call, 160)
   const detail = call.invalid?.raw ?? (text.endsWith('…') ? JSON.stringify(call.input, null, 2) : undefined)
   log.add({ kind: 'tool_call', ...where, source: 'model', who: call.name, text, ...defined({ detail }) })
   const refusal = refused ?? unusable(call, cutOff)
+  let touchedBridge = false
+  const watchedCtx: ToolContext = refusal !== undefined ? ctx : { ...ctx, bridge: ctx.bridge.watching(() => {}, () => { touchedBridge = true }) }
   // runTool also finds names that aren't in the list (library functions, old names merged away, image tools when the
   // model can't see images) and runs them as usual; what is the business of another line (speaking, moving the body,
   // recording things) isn't run, and the result says whose it is
-  const res: ToolResult = refusal !== undefined ? { content: refusal, isError: true } : await runTool(tools, ctx, call.name, call.input, defined({ maxResultChars: ctx.maxResultChars?.() }))
+  const res: ToolResult = refusal !== undefined ? { content: refusal, isError: true } : await runTool(tools, watchedCtx, call.name, call.input, defined({ maxResultChars: ctx.maxResultChars?.() }))
   const failed = res.isError ? { isError: true } : {}
   const entry: ActivityInput = { kind: 'tool_result', ...where, source: 'model', who: call.name, text: firstLine(res.content, 160), ...failed }
   if (entry.text !== res.content) entry.detail = res.content
@@ -186,13 +275,13 @@ export async function runToolCall(call: ToolCallPart, { log, where, tools, ctx, 
       log.add({ kind: 'error', ...where, text: _('The picture in the tool result could not be saved (the owner will not see it): {{error}}', { error: errorText(e) }) })
     }
   }
-  log.add(entry)
+  const added = log.add(entry)
   const part: ToolResultPart = { type: 'tool_result', toolCallId: call.id, content: res.content, ...failed }
   if (res.toolReferences && res.toolReferences.length > 0) part.toolReferences = res.toolReferences
   // Images go only to models that can see them; they stay with this turn only and are replaced by a placeholder
   // sentence when stored in the history
   if (ctx.canSeeImages?.() && images.length > 0) part.images = images.map(({ label, mediaType, data }) => ({ label, mediaType, data: data.toString('base64') }))
-  return { res, part, ...defined({ pictures: entry.pictures }) }
+  return { res, part, entryId: added.id, touchedBridge, ...defined({ pictures: entry.pictures }) }
 }
 
 // ── A run_program program ──

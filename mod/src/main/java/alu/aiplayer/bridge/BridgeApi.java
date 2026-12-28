@@ -124,6 +124,50 @@ public final class BridgeApi {
         });
     }
 
+    /** A method about one bot whose answer may come on a later tick. */
+    private interface BotLaterHandler {
+
+        BridgeServer.Later handle(Bot bot, JsonObject params) throws Exception;
+    }
+
+    /**
+     * Like {@link #acting}, for a method whose answer may take ticks (walking up to a computer's keyboard first).
+     */
+    private void actingLater(String method, BotLaterHandler handler) {
+        bridge.registerLater(method, (caller, p) -> {
+            Bot b = online(p);
+            if (!b.tasks.idle()) throw new RpcException("busy", "a task is running; a computer is used while the bot is idle");
+            JsonObject closed = Screens.putAway(b);
+            BridgeServer.Later later;
+            try {
+                later = handler.handle(b, p);
+            } catch (RpcException e) {
+                throw Screens.afterClosing(e, closed);
+            }
+            return new BridgeServer.Later() {
+
+                @Override
+                public JsonElement poll() throws Exception {
+                    try {
+                        JsonElement answer = later.poll();
+                        if (answer == null) return null;
+                        if (closed == null) return answer;
+                        if (answer.isJsonNull()) return J.obj("closedScreen", closed);
+                        if (answer.isJsonObject()) answer.getAsJsonObject().add("closedScreen", closed);
+                        return answer;
+                    } catch (RpcException e) {
+                        throw Screens.afterClosing(e, closed);
+                    }
+                }
+
+                @Override
+                public void cancel() {
+                    later.cancel();
+                }
+            };
+        });
+    }
+
     /** The quest book's buttons, on a server that has the book. */
     private static alu.aiplayer.bot.BetterQuestingClient questBook() {
         if (!Quests.present()) throw RpcException.notFound("this server has no quest book (BetterQuesting)");
@@ -476,6 +520,10 @@ public final class BridgeApi {
             JsonObject h = J.object(p, "hit");
             float[] hit = h == null ? null
                 : new float[] { (float) J.d(h, "x", 0.5), (float) J.d(h, "y", 0.5), (float) J.d(h, "z", 0.5) };
+            int walkMs = clamped(p, "walkMs", 0, 0, SCREEN_WAIT_MAX_MS);
+            int waitMs = clamped(p, "waitMs", 0, 0, SCREEN_WAIT_MAX_MS);
+            ItemFilter filter = item == null ? null : new ItemFilter(J.reqStr(item, "id"), J.has(item, "meta") ? J.i(item, "meta", 0) : -1, 1);
+            boolean sneak = J.bool(p, "sneak", false);
             JsonObject entity = J.object(p, "entity");
             if (entity != null) {
                 if (J.has(p, "x") || side >= 0 || hit != null) throw RpcException.badRequest("entity is opened by a click on it: x/y/z, side and hit belong to a block");
@@ -485,20 +533,13 @@ public final class BridgeApi {
                 } catch (IllegalArgumentException e) {
                     throw RpcException.badRequest("entity.uuid is not a UUID");
                 }
-                if (J.has(entity, "dim") && J.i(entity, "dim", 0) != b.player().dimension) {
-                    throw new RpcException("wrong_dimension", "the entity was seen in dimension " + J.i(entity, "dim", 0) + "; the bot is in " + b.player().dimension);
-                }
-                JsonObject onEntity = Screens.openOn(
-                    b, uuid,
-                    item == null ? null : new ItemFilter(J.reqStr(item, "id"), J.has(item, "meta") ? J.i(item, "meta", 0) : -1, 1),
-                    J.bool(p, "sneak", false));
-                return () -> onEntity;
+                int dim = J.has(entity, "dim") ? J.i(entity, "dim", 0) : b.player().dimension;
+                return Screens.openingEntity(b, uuid, dim, filter, sneak, walkMs);
             }
             return Screens.opening(
                 b,
                 item != null && !J.has(p, "x") ? null : new int[] { J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z") },
-                item == null ? null : new ItemFilter(J.reqStr(item, "id"), J.has(item, "meta") ? J.i(item, "meta", 0) : -1, 1),
-                side, hit, J.bool(p, "sneak", false), clamped(p, "waitMs", 0, 0, SCREEN_WAIT_MAX_MS));
+                filter, side, hit, sneak, waitMs, J.bool(p, "failIfBusy", false) || waitMs <= 0, walkMs);
         });
         forBot("screen.look", (b, p) -> Screens.look(b));
         forBot("screen.click", (b, p) -> Screens.click(b, J.reqInt(p, "slot"), J.i(p, "button", 0), J.bool(p, "shift", false)));
@@ -516,7 +557,7 @@ public final class BridgeApi {
         bridge.registerLater("computer.wait", (caller, p) -> Computers.await(
             world(p), J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z"), J.reqStr(p, "path"), J.str(p, "fs", null),
             J.l(p, "size", -1), J.i(p, "timeoutMs", 0)));
-        acting("computer.input", (b, p) -> {
+        actingLater("computer.input", (b, p) -> {
             List<String> keys = new ArrayList<>();
             JsonArray named = J.array(p, "keys");
             if (named != null) {
@@ -526,11 +567,13 @@ public final class BridgeApi {
                     keys.add(e.getAsString());
                 }
             }
-            return Computers.input(
-                b, J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z"), J.str(p, "text", null), J.str(p, "paste", null), keys);
+            return Computers.inputLater(
+                b, J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z"), J.str(p, "text", null), J.str(p, "paste", null), keys,
+                clamped(p, "walkMs", 0, 0, SCREEN_WAIT_MAX_MS));
         });
-        acting("computer.drop", (b, p) -> Computers.drop(
-            b, J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z"), J.reqStr(p, "name"), J.str(p, "content", "")));
+        actingLater("computer.drop", (b, p) -> Computers.dropLater(
+            b, J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z"), J.reqStr(p, "name"), J.str(p, "content", ""),
+            clamped(p, "walkMs", 0, 0, SCREEN_WAIT_MAX_MS)));
     }
 
     private void registerTasks() {

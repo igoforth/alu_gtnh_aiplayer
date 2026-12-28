@@ -1080,6 +1080,8 @@ export interface ScreenState {
   closedScreen?: ClosedScreen
   /** From screen.open with waitMs: it is not the bot's turn at the block yet; asking again keeps its place. */
   waiting?: AwaitedTurn
+  /** From screen.open with walkMs: the bot is still walking into reach of the block or entity; asking again continues the walk. */
+  walking?: BlockPos
   /** From screen.open: products of this bot's lapsed claim are still in the block. */
   lapsed?: { bot: string; ticks?: number }
 }
@@ -1858,6 +1860,15 @@ export interface ComputerInputResult {
   sent?: { text?: number; paste?: number; pasteSignals?: number; keys?: string[] }
   signals?: number
   queue?: number
+  /** From computer.input with walkMs: the bot is still walking up to the keyboard; asking again continues the walk. */
+  walking?: BlockPos
+}
+
+export interface ComputerDropResult {
+  name?: string
+  bytes?: number
+  /** From computer.drop with walkMs: the bot is still walking up to the keyboard; asking again continues the walk. */
+  walking?: BlockPos
 }
 
 export type BridgeErrorCode =

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -31,6 +32,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 
+import alu.aiplayer.act.Approach;
 import alu.aiplayer.act.ContainerSession;
 import alu.aiplayer.act.Doors;
 import alu.aiplayer.act.Inventories;
@@ -77,6 +79,7 @@ public final class Bot implements BotConnection.Listener {
     public final Reflex reflex = new Reflex(this);
     private boolean reflexHolds;
     public final TaskQueue tasks;
+    private Approach approach;
     /**
      * The turn the bot waits for at a block someone else holds, as {@link alu.aiplayer.act.Turn} describes it; null
      * when it waits for none.
@@ -128,6 +131,24 @@ public final class Bot implements BotConnection.Listener {
         return ticksOnline;
     }
 
+    /** Gets or starts an idle walk for this target key, replacing any earlier walk for another target. */
+    public Approach approach(String key, Supplier<Approach> start) {
+        if (approach == null || !approach.key.equals(key)) {
+            stopApproach();
+            approach = start.get();
+        }
+        return approach;
+    }
+
+    /** Ends any idle walk in progress. */
+    public boolean stopApproach() {
+        if (approach == null) return false;
+        approach.stop();
+        approach = null;
+        motion.clear();
+        return true;
+    }
+
     // ---- per-tick driver ------------------------------------------------------------------------------------
 
     void tick(ServerConfigurationManager scm) {
@@ -136,6 +157,7 @@ public final class Bot implements BotConnection.Listener {
         tellHurt(p);
         if (p.getHealth() <= 0.0F || p.isDead) {
             if (deadTicks == 0) {
+                stopApproach();
                 tasks.interrupt("the bot died");
                 reflex.reset();
                 reflexHolds = false;
@@ -211,16 +233,18 @@ public final class Bot implements BotConnection.Listener {
      */
     private void defend(EntityPlayerMP p) {
         boolean landed = p.onGround || p.isInWater() || p.isOnLadder() || p.capabilities.isFlying;
-        boolean holds = reflex.tick(p, reflexHolds || landed || tasks.active() == null);
+        boolean holds = reflex.tick(p, reflexHolds || landed || (tasks.active() == null && approach == null));
         if (!holds || tasks.next() instanceof Reflex.Order) {
             reflexHolds = false;
             tasks.tick();
+            if (tasks.idle() && approach != null) approach.tick(this);
             return;
         }
         if (reflexHolds) return;
         reflexHolds = true;
         closeScreen();
         tasks.suspend();
+        if (approach != null) approach.suspend();
         motion.clear();
         // What the reflex asked of the body this tick was asked before the task let go of it; it asks again next tick.
     }
@@ -237,7 +261,7 @@ public final class Bot implements BotConnection.Listener {
      */
     private Float attend(EntityPlayerMP p) {
         EntityPlayerMP other = p.isPlayerSleeping() ? null : seenSpeaker(p);
-        if (!tasks.idle() || reflexHolds || attention.ownsView(ticksOnline)) {
+        if (!tasks.idle() || approach != null || reflexHolds || attention.ownsView(ticksOnline)) {
             attention.forgetHome();
             return other == null ? null : Motion.yawTo(p, other.posX, other.posZ);
         }

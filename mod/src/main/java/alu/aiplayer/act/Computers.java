@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 
 import com.github.bsideup.jabel.Desugar;
@@ -28,6 +29,7 @@ import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Motion;
 import alu.aiplayer.bridge.BridgeServer;
 import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.nav.Goal;
 import alu.aiplayer.util.Cells;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.OptionalMod;
@@ -125,8 +127,49 @@ public final class Computers {
         return guarded(() -> Oc.input(bot, x, y, z, text, paste, keys));
     }
 
+    public static BridgeServer.Later inputLater(Bot bot, int x, int y, int z, String text, String paste, List<String> keys,
+        int walkMs) {
+        BridgeServer.Later inner = guarded(() -> Oc.inputLater(bot, x, y, z, text, paste, keys, walkMs));
+        return new BridgeServer.Later() {
+
+            @Override
+            public com.google.gson.JsonElement poll() throws Exception {
+                try {
+                    return inner.poll();
+                } catch (LinkageError e) {
+                    throw unknownVersion();
+                }
+            }
+
+            @Override
+            public void cancel() {
+                inner.cancel();
+            }
+        };
+    }
+
     public static JsonObject drop(Bot bot, int x, int y, int z, String name, String content) {
         return guarded(() -> Oc.drop(bot, x, y, z, name, content));
+    }
+
+    public static BridgeServer.Later dropLater(Bot bot, int x, int y, int z, String name, String content, int walkMs) {
+        BridgeServer.Later inner = guarded(() -> Oc.dropLater(bot, x, y, z, name, content, walkMs));
+        return new BridgeServer.Later() {
+
+            @Override
+            public com.google.gson.JsonElement poll() throws Exception {
+                try {
+                    return inner.poll();
+                } catch (LinkageError e) {
+                    throw unknownVersion();
+                }
+            }
+
+            @Override
+            public void cancel() {
+                inner.cancel();
+            }
+        };
     }
 
     /** Everything that names an OpenComputers type. Loaded only when the mod is. */
@@ -763,37 +806,69 @@ public final class Computers {
             return blocks.stream().anyMatch(at -> distanceSq(p, at) <= USE_RANGE_SQ);
         }
 
-        /**
-         * What has to hold before a player can send anything to a computer: its screen opens only with a keyboard
-         * on it and from within arm's reach, the keyboard and the screen take input only from close by, and a
-         * computer with a list of users only from them.
-         */
-        private static Target usable(Bot bot, int x, int y, int z) {
-            EntityPlayerMP p = bot.player();
-            if (!bot.tasks.idle()) throw new RpcException("busy", "a task is running; a computer is used while the bot is idle");
-            Target t = resolve(bot.world(), x, y, z);
-            if (t.buffer == null) {
-                throw new RpcException("no_screen", t.machine == null ? "this keyboard is on no screen" : "the computer has no screen connected");
+        private static final double PLAN_USE_RANGE_SQ = 7.5 * 7.5;
+
+        private static boolean planNear(double px, double py, double pz, List<int[]> blocks) {
+            for (int[] at : blocks) {
+                double dx = px - (at[0] + 0.5), dy = py - (at[1] + 0.5), dz = pz - (at[2] + 0.5);
+                if (dx * dx + dy * dy + dz * dz <= PLAN_USE_RANGE_SQ) return true;
             }
-            if (t.keyboards.isEmpty()) {
-                throw new RpcException("no_keyboard", "no keyboard is attached to the screen; without one the screen takes no input");
-            }
+            return false;
+        }
+
+        private static List<int[]> touchBlocks(Target t) {
             List<int[]> touch = new ArrayList<>(t.parts);
             touch.addAll(t.keyboards);
+            return touch;
+        }
+
+        private static boolean inReach(EntityPlayerMP p, Target t) {
             boolean reach = false;
-            int[] nearest = touch.get(0);
-            for (int[] at : touch) {
-                reach |= p.worldObj.blockExists(at[0], at[1], at[2]) && Reach.canReach(p, at[0], at[1], at[2]);
-                if (distanceSq(p, at) < distanceSq(p, nearest)) nearest = at;
+            for (int[] at : touchBlocks(t)) {
+                if (p.worldObj.blockExists(at[0], at[1], at[2]) && Reach.canReach(p, at[0], at[1], at[2])) {
+                    reach = true;
+                    break;
+                }
             }
-            boolean keyboardNear = near(p, t.keyboards);
-            boolean screenNear = t.parts.isEmpty() || near(p, t.parts);
-            if (!reach || !keyboardNear || !screenNear) {
-                int[] k = t.keyboards.get(0);
-                throw new RpcException(
-                    "out_of_reach",
-                    "the computer's screen and keyboard are out of reach; go next to the keyboard at " + k[0] + "," + k[1] + "," + k[2] + " first");
-            }
+            return reach && near(p, t.keyboards) && (t.parts.isEmpty() || near(p, t.parts));
+        }
+
+        private static Goal computerGoal(final World w, final Target t) {
+            final List<int[]> touch = touchBlocks(t);
+            final List<Goal> heuristics = new ArrayList<>(t.keyboards.size());
+            for (int[] k : t.keyboards) heuristics.add(Goal.reach(k[0], k[1], k[2], false));
+            final Goal hGoal = Goal.any(heuristics);
+            return new Goal() {
+
+                @Override
+                public boolean reached(EntityPlayerMP p) {
+                    return inReach(p, t);
+                }
+
+                @Override
+                public boolean reached(int sx, int sy, int sz) {
+                    for (int[] at : touch) {
+                        if (sx == at[0] && sz == at[2] && (sy == at[1] || sy + 1 == at[1])) return false;
+                    }
+                    double px = sx + 0.5, py = sy, pz = sz + 0.5;
+                    boolean reach = false;
+                    for (int[] at : touch) {
+                        if ((!w.blockExists(at[0], at[1], at[2]) || Reach.canPlanReachFrom(px, py, pz, at[0], at[1], at[2]))) {
+                            reach = true;
+                            break;
+                        }
+                    }
+                    return reach && planNear(px, py, pz, t.keyboards) && (t.parts.isEmpty() || planNear(px, py, pz, t.parts));
+                }
+
+                @Override
+                public double heuristic(int sx, int sy, int sz) {
+                    return hGoal.heuristic(sx, sy, sz);
+                }
+            };
+        }
+
+        private static void checkRunningAndAllowed(EntityPlayerMP p, Target t) {
             if (t.machine == null || !t.machine.isRunning()) {
                 String error = t.machine == null ? null : t.machine.lastError();
                 throw new RpcException(
@@ -805,10 +880,119 @@ public final class Computers {
             if (!t.machine.canInteract(p.getCommandSenderName())) {
                 throw RpcException.denied("the computer has a list of users and " + p.getCommandSenderName() + " is not on it; nothing was sent");
             }
+        }
+
+        private static Target checkHardware(Bot bot, int x, int y, int z) {
+            if (!bot.online()) throw RpcException.offline(bot.name + " is not in the game");
+            if (!bot.tasks.idle()) throw new RpcException("busy", "a task is running; a computer is used while the bot is idle");
+            Target t = resolve(bot.world(), x, y, z);
+            if (t.buffer == null) {
+                throw new RpcException("no_screen", t.machine == null ? "this keyboard is on no screen" : "the computer has no screen connected");
+            }
+            if (t.keyboards.isEmpty()) {
+                throw new RpcException("no_keyboard", "no keyboard is attached to the screen; without one the screen takes no input");
+            }
+            return t;
+        }
+
+        /**
+         * What has to hold before a player can send anything to a computer: its screen opens only with a keyboard
+         * on it and from within arm's reach, the keyboard and the screen take input only from close by, and a
+         * computer with a list of users only from them.
+         */
+        private static Target usable(Bot bot, int x, int y, int z) {
+            Target t = checkHardware(bot, x, y, z);
+            EntityPlayerMP p = bot.player();
+            List<int[]> touch = touchBlocks(t);
+            int[] nearest = touch.get(0);
+            for (int[] at : touch) {
+                if (distanceSq(p, at) < distanceSq(p, nearest)) nearest = at;
+            }
+            if (!inReach(p, t)) {
+                int[] k = t.keyboards.get(0);
+                throw new RpcException(
+                    "out_of_reach",
+                    "the computer's screen and keyboard are out of reach; go next to the keyboard at " + k[0] + "," + k[1] + "," + k[2] + " first");
+            }
+            checkRunningAndAllowed(p, t);
             if (p.openContainer != p.inventoryContainer) bot.conn()
                 .closeWindow();
             Motion.face(p, nearest[0] + 0.5, nearest[1] + 0.5, nearest[2] + 0.5);
             return t;
+        }
+
+        private static BridgeServer.Later atKeyboard(Bot bot, int x, int y, int z, int walkMs, Supplier<JsonObject> act) {
+            if (walkMs <= 0) return () -> act.get();
+            Target initial = checkHardware(bot, x, y, z);
+            checkRunningAndAllowed(bot.player(), initial);
+            long walkUntil = System.currentTimeMillis() + walkMs;
+            int[] k0 = initial.keyboards.get(0);
+            String key = "computer:" + k0[0] + "," + k0[1] + "," + k0[2];
+            return new BridgeServer.Later() {
+
+                @Override
+                public com.google.gson.JsonElement poll() throws Exception {
+                    Target t = checkHardware(bot, x, y, z);
+                    checkRunningAndAllowed(bot.player(), t);
+                    if (!inReach(bot.player(), t)) {
+                        int[] k = t.keyboards.get(0);
+                        Approach ap = bot.approach(
+                            key,
+                            () -> Approach.toGoal(bot, key, computerGoal(bot.world(), t), k[0], k[2], "cannot reach the computer's keyboard: "));
+                        if (!ap.poll(bot)) {
+                            return System.currentTimeMillis() < walkUntil ? null : J.obj("walking", J.pos(k[0], k[1], k[2]));
+                        }
+                    }
+                    bot.stopApproach();
+                    return act.get();
+                }
+
+                @Override
+                public void cancel() {
+                    bot.stopApproach();
+                }
+            };
+        }
+
+        static BridgeServer.Later inputLater(Bot bot, int x, int y, int z, String text, String paste, List<String> keys,
+            int walkMs) {
+            validateInput(text, paste, keys);
+            return atKeyboard(bot, x, y, z, walkMs, () -> input(bot, x, y, z, text, paste, keys));
+        }
+
+        private static void validateInput(String text, String paste, List<String> keys) {
+            boolean hasText = text != null && !text.isEmpty();
+            boolean hasPaste = paste != null && !paste.isEmpty();
+            boolean hasKeys = keys != null && !keys.isEmpty();
+            if (!hasText && !hasPaste && !hasKeys) throw RpcException.badRequest("give text, paste or keys");
+            List<ComputerKeys.Stroke> typed = new ArrayList<>();
+            List<ComputerKeys.Stroke> pressed = new ArrayList<>();
+            try {
+                if (hasText) typed = ComputerKeys.type(text);
+                if (hasKeys) for (String key : keys) pressed.addAll(ComputerKeys.chord(key));
+            } catch (IllegalArgumentException e) {
+                throw RpcException.badRequest(e.getMessage());
+            }
+            int queue = intSetting("maxSignalQueueSize", 256);
+            int signals = typed.size() + pressed.size();
+            if (hasPaste) {
+                int most = intSetting("maxClipboardLength", 65536);
+                if (paste.length() > most) throw RpcException.tooLarge("a paste carries at most " + most + " characters; this one has " + paste.length());
+                int pasteSignals;
+                if (Boolean.TRUE.equals(setting("enableClipboardBatching"))) {
+                    int batch = Math.max(1, intSetting("clipboardBatchSize", 256));
+                    pasteSignals = (paste.length() + batch - 1) / batch;
+                } else {
+                    pasteSignals = 1;
+                    for (int i = 0; i < paste.length() - 1; i++) if (paste.charAt(i) == '\n') pasteSignals++;
+                }
+                signals += pasteSignals;
+            }
+            if (signals > queue) {
+                throw RpcException.tooLarge(
+                    "this is " + signals + " signals (one for each key going down or up and for each pasted line) and the computer queues at most "
+                        + queue + ", dropping the rest unseen; send less at a time");
+            }
         }
 
         static JsonObject input(Bot bot, int x, int y, int z, String text, String paste, List<String> keys) {
@@ -863,6 +1047,15 @@ public final class Computers {
             } else {
                 buffer.keyUp(s.character(), s.code(), p);
             }
+        }
+
+        static BridgeServer.Later dropLater(Bot bot, int x, int y, int z, String name, String content, int walkMs) {
+            String problem = ComputerKeys.dropNameProblem(name, intSetting("maxDropFileNameLength", 128));
+            if (problem != null) throw RpcException.badRequest(problem);
+            byte[] bytes = (content == null ? "" : content).getBytes(StandardCharsets.UTF_8);
+            int most = intSetting("maxDropFileSize", 65536);
+            if (bytes.length > most) throw RpcException.tooLarge("a dropped file carries at most " + most + " bytes; this one has " + bytes.length);
+            return atKeyboard(bot, x, y, z, walkMs, () -> drop(bot, x, y, z, name, content));
         }
 
         static JsonObject drop(Bot bot, int x, int y, int z, String name, String content) {

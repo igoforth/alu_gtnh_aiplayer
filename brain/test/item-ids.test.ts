@@ -167,7 +167,7 @@ describe('the tools that act take exact ids and hand the body {id, meta}', () =>
     await ok(s.run('open_screen', { item: 'demo:ingot/3' }))
     assert.deepEqual(s.game.callsOf('screen.open').at(-1), { bot: 'Alu', item: { id: 'demo:ingot', meta: 3 } })
     await ok(s.run('open_screen', { item: 'demo:ingot/*', at: CHEST }))
-    assert.deepEqual(s.game.callsOf('screen.open').at(-1), { bot: 'Alu', ...CHEST, item: { id: 'demo:ingot' }, waitMs: 4000 })
+    assert.deepEqual(s.game.callsOf('screen.open').at(-1), { bot: 'Alu', ...CHEST, item: { id: 'demo:ingot' }, walkMs: 4000, waitMs: 4000 })
     await s.refused('open_screen', { item: 'demo:ingot' }, needsMeta('item', 'demo:ingot', INGOT_METAS, 12))
     await s.refused('open_screen', { item: { id: 'demo:ingot', meta: 3 } }, 'Invalid arguments for open_screen: item must be a string')
     assert.equal(s.game.callsOf('screen.open').length, 2)

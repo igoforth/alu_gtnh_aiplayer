@@ -66,6 +66,7 @@ public final class TaskQueue {
         if (append && queue.size() >= MAX_QUEUED) {
             throw alu.aiplayer.bridge.RpcException.tooLarge("at most " + MAX_QUEUED + " tasks may wait in the queue");
         }
+        bot.stopApproach();
         List<String> replaced = append ? new ArrayList<String>() : cancel(null);
         task.id = nextId();
         queue.addLast(task);
@@ -90,6 +91,7 @@ public final class TaskQueue {
 
     /** Cancels one task by id, or everything when id is null. Returns the ids of the tasks it canceled. */
     public List<String> cancel(String id) {
+        if (id == null) bot.stopApproach();
         List<String> canceled = new ArrayList<>();
         if (active != null && (id == null || id.equals(active.id))) {
             canceled.add(active.id);
@@ -114,6 +116,7 @@ public final class TaskQueue {
 
     /** Fails the running task and drops the queue, e.g. because the bot died. */
     public void interrupt(String message) {
+        bot.stopApproach();
         if (active != null) {
             active.fail("interrupted", message);
             endActive();
@@ -124,6 +127,7 @@ public final class TaskQueue {
 
     /** Lets a running task release what it holds without ending it; used when the bot goes offline. */
     public void suspend() {
+        bot.stopApproach();
         if (active == null) return;
         release(active);
         Claims.taskEnded(bot);
@@ -189,12 +193,17 @@ public final class TaskQueue {
     }
 
     private void endActive() {
-        release(active);
+        Task finished = active;
+        release(finished);
         // Whatever block the task was at, or waited for, is the next one's: a batch it left in a machine keeps its claim.
         Claims.taskEnded(bot);
         bot.motion.clear();
-        ended(active);
         active = null;
+        ended(finished);
+        // Queued tasks build on the ones ahead of them: when a task fails, drop what waited behind it.
+        if (finished.state == Task.State.FAILED && !queue.isEmpty()) {
+            cancel(null);
+        }
     }
 
     private void ended(Task task) {

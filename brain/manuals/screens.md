@@ -9,7 +9,7 @@
 1. **能通过投料开工的，可以试 process_items。** 给 machine（方块坐标）和受支持的 recipe（配方编号），或者自己写 inputs。身体会尝试打开容器、把原料放进识别出的输入格、等待加工并取回产物；特殊机器是否适用以返回结果为准。需要按钮或指定格子的，用下面的界面操作。
    - 配方里没列的东西要你自己加进 inputs：**熔炉要燃料**（木炭、煤，1 个烧 8 个东西），有的机器要催化剂。
    - 失败说 nothing inside it changed（10 秒里面什么都没变）：身体没有观察到开工；实际放入和取回多少看结果。可能是缺燃料、没电、没蒸汽、配方不匹配或还需其他交互，不能仅凭这句断定是哪一种。
-2. **不行就打开界面自己看。** 走到它旁边，open_screen 给它的坐标。结果分两段：
+2. **不行就打开界面自己看。** open_screen 给它的坐标（没有任务在跑时，够不着会自己先走过去）。结果分两段：
    - Its slots：它自己的格子。标着 OUTPUT 的是产物格（放不进东西）；标着 display only 的只是显示（编程电路的设置），里面没有真东西；标着 takes only some things 的只收某些东西（燃料格、装流体的单元和桶的格子、模具格），后面写着你身上的东西里它收哪几种，一种都没有时再写游戏里它收的几样（it takes e.g.），看得出是哪一类；别的是什么都能放的格子（原料、材料）。
    - 方括号里是这一格在代码里的种类（SlotPattern、SlotOnlyTake……），普通的格子没有；名字常常就说了它是干什么的。
    - 最后一行 Where the screen draws them 是格子在界面上的位置：一行行从上到下、每行从左到右。玩家靠位置认格子，同一行的常常是一组（左边模具、中间材料、右边产物）。GregTech 的界面自己摆格子，没有这一行。
@@ -51,10 +51,10 @@
 - **铁砧**：把物品放进第一格（要合并的东西放第二格）；name 是名字框（最多 30 个字符），cost 是结果要的等级，yourLevels 是你有的等级。等级够时可以从结果格拿走。
 - **附魔台**：格子里放了物品后，enchant1 到 enchant3 是三项可选的附魔，各标着要多少级；按一个就给物品附魔。
 - **信标**：往它的格子里放一个绿宝石、钻石、金锭或铁锭，把 primary（四层的金字塔还有 secondary）设成列出的选项之一，再按 confirm。它拿走那个物品并关掉界面。
-- **村民**：站到村民旁边，`open_screen { entity: { uuid, dim } }`，村民从 list_entities 里取。trade 把每项交易列成“它要的 → 它给的”；`use_control { key: "trade", value: "2" }` 选一项。把它要的东西放进前两格，从第三格拿结果。标着 (locked) 的交易已经用完，要等村民补货。
+- **村民**：`open_screen { entity: { uuid, dim } }`，村民从 list_entities 里取（够不着会自己先走到村民旁边）。trade 把每项交易列成“它要的 → 它给的”；`use_control { key: "trade", value: "2" }` 选一项。把它要的东西放进前两格，从第三格拿结果。标着 (locked) 的交易已经用完，要等村民补货。
 
 # 点哪个面、蹲不蹲
-- 有的方块点不同的面、蹲不蹲，打开的界面不一样。open_screen 的 side 是点哪个面（down / up / north / south / west / east），sneak: true 是蹲着点，hit 是点在那个面的哪一点（各 0–1）。给了 side 时你得已经站在那个面的前方（先 go_to 过去）。
+- 有的方块点不同的面、蹲不蹲，打开的界面不一样。open_screen 的 side 是点哪个面（down / up / north / south / west / east），sneak: true 是蹲着点，hit 是点在那个面的哪一点（各 0–1）。给了 side 时会先走到那个面的前方。
 - 例：机器某个面上贴着覆盖板“基础槽位扩展”，蹲着右键那个面，打开的是覆盖板自己的 9 格：`open_screen { at: { x: -525, y: 70, z: 41 }, side: "west", sneak: true }`。只是存取里面的东西，用 deposit_items / withdraw_items 带同样的 side、sneak 更省事（containers 手册）。
 
 - 物品也可能要点方块、潜行才开界面：`open_screen {item:"ifu:ifu_buildingKit",at:{x,y,z},sneak:true}` 是手持寻矿魔杖潜行点那格，打开后留着供 click_slot 操作。只有 item 是空气右键；item 与 at 可以一起给。use_item 仍会自动关闭打开的界面。

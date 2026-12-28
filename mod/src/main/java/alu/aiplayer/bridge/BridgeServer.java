@@ -77,6 +77,9 @@ public final class BridgeServer {
 
         /** The result, or null while there is none yet. */
         JsonElement poll() throws Exception;
+
+        /** Called when the connection closes or the server stops before an answer was sent. */
+        default void cancel() {}
     }
 
     /** A handler whose answer may come on a later tick. */
@@ -278,6 +281,12 @@ public final class BridgeServer {
                 ss.close();
             } catch (IOException ignored) {}
         }
+        for (Waiting w : waiting) {
+            try {
+                w.later.cancel();
+            } catch (Throwable ignored) {}
+        }
+        waiting.clear();
         for (Conn c : conns) c.closeAfterFlush();
         long deadline = System.currentTimeMillis() + 400;
         for (Conn c : conns) c.awaitWriter(Math.max(1, deadline - System.currentTimeMillis()));
@@ -324,7 +333,15 @@ public final class BridgeServer {
     public void pump() {
         for (Runnable event; (event = deferredEvents.poll()) != null;) event.run();
         // A client that left, or whose token was revoked, is owed nothing.
-        waiting.removeIf(w -> w.conn.closed || !w.conn.authed || answered(w));
+        waiting.removeIf(w -> {
+            if (w.conn.closed || !w.conn.authed) {
+                try {
+                    w.later.cancel();
+                } catch (Throwable ignored) {}
+                return true;
+            }
+            return answered(w);
+        });
         long deadline = System.nanoTime() + PUMP_BUDGET_NANOS;
         for (int n = 0; n < MAX_REQUESTS_PER_TICK; n++) {
             Incoming in = inbox.poll();

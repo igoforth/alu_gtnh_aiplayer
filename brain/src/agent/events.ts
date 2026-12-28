@@ -276,7 +276,7 @@ export function fromBridgeEvent(e: BridgeEvent, botName: string, now: number): A
  * taskLines lays out as a few short lines (field names as in the protocol), since otherwise truncation would hide the
  * second half from the model.
  */
-function describeTaskEnd(task: TaskInfo): string {
+export function describeTaskEnd(task: TaskInfo): string {
   const text = taskEndText(task)
   // A screen the body closed when a queued task started: the answer to starting it could not say so
   return task.closedScreen && task.closedScreen.atRequest !== true ? `${text}\n${closedScreenText(task.closedScreen)}` : text

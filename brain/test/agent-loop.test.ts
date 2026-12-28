@@ -1067,3 +1067,135 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     assert.deepEqual(sentToTalk(h), ["The work line reached the 2-step limit per turn this turn and was cut short. It was given no wrap-up step (today's model usage reached its limit); the last thing it wrote this turn: Checked the state twice, all normal\nIt has stopped; to have it carry on, pass it a message (tell_work_line)."])
   })
 })
+
+describe('multi-call step chaining and abort-on-failure', () => {
+  it('awaits short tasks in-turn before dependent world/body calls in the same step, folding the finished outcome into the tool result without duplicate wakeups', async () => {
+    const h = makeAgent()
+    const chest = { x: 12, y: 64, z: -4 }
+    let activeTaskId = ''
+    let seq = 1
+    h.game.handlers['task.start'] = (p) => {
+      const spec = p.task as Record<string, unknown>
+      const id = `t${seq++}`
+      activeTaskId = id
+      setTimeout(() => {
+        if (activeTaskId === id && spec.type === 'goto') {
+          activeTaskId = ''
+          h.agent.handleEvent(taskEnded(id, 'done', { type: 'goto', result: { x: 12, y: 64, z: -3 } }))
+        }
+      }, 15)
+      return { task: { id, type: String(spec.type), state: 'queued', params: spec }, replaced: [] }
+    }
+    h.game.handlers['screen.open'] = () => {
+      if (activeTaskId !== '') throw new Error('screen.open called while goto task was still active')
+      return { open: true, screen: 'Chest', slotCount: 27, slots: [{ slot: 0, item: { id: 'minecraft:iron_ingot', meta: 0, count: 8, name: 'Iron Ingot' } }] }
+    }
+    h.game.handlers['screen.click'] = () => ({ open: true, screen: 'Chest', slotCount: 27, slots: [] })
+
+    h.llm.enqueue(
+      reply('', [
+        { id: 'c_walk', name: 'go_to', input: { x: 12, y: 64, z: -3 } },
+        { id: 'c_open', name: 'open_screen', input: { at: chest } },
+        { id: 'c_click', name: 'click_slot', input: { slot: 0, shift: true } },
+      ]),
+      reply('Took the iron.'),
+    )
+    await h.settle(told('Go open the chest and take slot 0'))
+
+    assert.equal(h.llm.requests.length, 2, 'completed in one turn without a duplicate wakeup turn')
+    const turn = h.history.get().turns[0]!
+    assertToolPairs(turn.messages)
+    const stepResults = h.llm.requests[1]!.messages
+    assert.match(toolResultIn(stepResults, 'c_walk').content, /^Task t1 \(goto\) finished\. Result: \{"x":12,"y":64,"z":-3\}$/)
+    assert.equal(toolResultIn(stepResults, 'c_walk').isError, false)
+    assert.match(toolResultIn(stepResults, 'c_open').content, /^Screen "Chest" is open/)
+    assert.match(toolResultIn(stepResults, 'c_click').content, /^Screen "Chest" is open/)
+  })
+
+  it('aborts remaining calls in the step when an awaited task or synchronous body action fails, while letting independent read-only lookups run and allowing non-world tools alongside ongoing tasks', async () => {
+    const h = makeAgent()
+    const chest = { x: 12, y: 64, z: -4 }
+
+    // 1. Async task fails -> skips craft_item and optimistic report
+    let seq = 1
+    h.game.handlers['task.start'] = (p) => {
+      const spec = p.task as Record<string, unknown>
+      const id = `t${seq++}`
+      if (spec.type === 'withdraw') {
+        setTimeout(() => {
+          h.agent.handleEvent(taskEnded(id, 'failed', { type: 'withdraw', error: { code: 'unreachable', message: 'door is locked' } }))
+        }, 10)
+      }
+      return { task: { id, type: String(spec.type), state: 'queued', params: spec }, replaced: [] }
+    }
+    h.llm.enqueue(
+      reply('', [
+        { id: 'c_w', name: 'withdraw_items', input: { container: chest, items: [{ id: 'minecraft:stick/0', count: 4 }] } },
+        { id: 'c_c', name: 'craft_item', input: { id: 'minecraft:torch/0' } },
+        { id: 'c_r', name: 'report', input: { text: 'Torches crafted!' } },
+      ]),
+      reply('Could not reach the chest.'),
+    )
+    await h.settle(told('Fetch sticks and craft torches'))
+    const firstReq = h.llm.requests[1]!.messages
+    assert.equal(h.game.callsOf('task.start').length, 1, 'craft_item was not started after withdraw_items failed')
+    assert.deepEqual(toolResultIn(firstReq, 'c_w'), { isError: true, content: 'Task t1 (withdraw) failed: unreachable — door is locked' })
+    assert.deepEqual(toolResultIn(firstReq, 'c_c'), { isError: true, content: 'Not executed: skipped because earlier call withdraw_items (t1) failed.' })
+    assert.deepEqual(toolResultIn(firstReq, 'c_r'), { isError: true, content: 'Not executed: skipped because earlier call withdraw_items (t1) failed.' })
+    assert.equal(relays(h, 'report').length, 0, 'optimistic report was not sent')
+
+    // 2. Synchronous body action fails -> skips subsequent click_slot; independent lookups both run
+    h.game.refuse('screen.open', 'block_busy', 'Steve has it open')
+    let blockReads = 0
+    h.game.handlers['world.block'] = (p) => {
+      blockReads++
+      if (p.x === 999) throw new Error('unloaded')
+      return { x: p.x, y: p.y, z: p.z, id: 'minecraft:stone', meta: 0, name: 'Stone' }
+    }
+    h.llm.enqueue(
+      reply('', [
+        { id: 's_open', name: 'open_screen', input: { at: chest, failIfBusy: true } },
+        { id: 's_click', name: 'click_slot', input: { slot: 0 } },
+      ]),
+      reply('', [
+        { id: 'q_bad', name: 'inspect_block', input: { x: 999, y: 64, z: 0 } },
+        { id: 'q_ok', name: 'inspect_block', input: { x: 1, y: 64, z: 0 } },
+      ]),
+      reply('', [
+        { id: 'f_follow', name: 'follow_player', input: { player: 'Steve' } },
+        { id: 'f_rep', name: 'report', input: { text: 'Following Steve now.' } },
+      ]),
+      reply(''),
+    )
+    await h.settle(told('Check screen, blocks, and follow'))
+    assert.equal(toolResultIn(h.llm.requests[3]!.messages, 's_open').isError, true)
+    assert.deepEqual(toolResultIn(h.llm.requests[3]!.messages, 's_click'), { isError: true, content: 'Not executed: skipped because earlier call open_screen failed.' })
+    assert.equal(blockReads, 2, 'second read-only lookup still ran after first lookup errored')
+    assert.equal(toolResultIn(h.llm.requests[4]!.messages, 'q_ok').isError, false)
+    assert.equal(toolResultIn(h.llm.requests[5]!.messages, 'f_rep').isError, false, 'report ran without waiting for follow_player to finish')
+    assert.equal(relays(h, 'report').length, 1)
+  })
+
+  it('skips dependent follow-up calls when an earlier task exceeds inTurnTaskMs, keeping the running task alive to wake the line when it finishes', async () => {
+    const h = makeAgent({ timing: { inTurnTaskMs: 40 } })
+    const chest = { x: 12, y: 64, z: -4 }
+    h.llm.enqueue(
+      reply('', [
+        { id: 't_long', name: 'go_to', input: { x: 100, y: 64, z: 100 } },
+        { id: 't_open', name: 'open_screen', input: { at: chest } },
+      ]),
+      reply('Still walking; waiting for arrival.'),
+      reply('Arrived now.'),
+    )
+    await h.settle(told('Walk far and open chest'))
+    assert.equal(h.game.callsOf('task.cancel').length, 0, 'long task was not canceled')
+    assert.equal(h.game.callsOf('screen.open').length, 0, 'open_screen was not called while task still ran')
+    const firstReq = h.llm.requests[1]!.messages
+    assert.match(toolResultIn(firstReq, 't_open')?.content ?? '', /Not executed: skipped because earlier task t1 \(goto\) is still running after 1 s/)
+
+    // When t1 eventually finishes, it wakes the work line normally
+    await h.settle(taskEnded('t1', 'done', { type: 'goto', result: { x: 100, y: 64, z: 100 } }))
+    assert.equal(h.llm.requests.length, 3)
+    assert.match(h.llm.lastUserText(2), /Task t1 \(goto\) finished/)
+  })
+})
