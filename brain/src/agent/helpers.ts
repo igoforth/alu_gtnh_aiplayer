@@ -44,8 +44,8 @@ import type { AgentEvent, HelperEnd } from './events.ts'
 import { toolParts } from './parts.ts'
 import type { BrainParts, Caches } from './parts.ts'
 import { buildHelperPrompt } from './prompt.ts'
-import { LIVE_IMAGES_MAX, ProgramRuns, TRACE_CALLS_KEPT, argumentsText, callBrief, callMeant, callModel, llmErrorText, runToolCall } from './steps.ts'
-import type { OwnLog } from './steps.ts'
+import { LIVE_IMAGES_MAX, ProgramRuns, TRACE_CALLS_KEPT, appendToStepMessages, argumentsText, callBrief, callMeant, callModel, llmErrorText, runToolCall } from './steps.ts'
+import type { ActiveStepLog, OwnLog } from './steps.ts'
 import { requestTokens, windowLimits } from './window.ts'
 import type { ModelWindow, WindowLimits } from './window.ts'
 import { atMost, defined, errorText, firstLine, keepLast } from '../util.ts'
@@ -311,8 +311,9 @@ export class Helpers {
     const model = this.deps.model.name()
     const record: HelperRecord = { id, task, ...(line === 'work' ? { from: 'work' as const } : {}), ...(asked ? { asked: true as const } : {}), ...(manuals.length > 0 ? { manuals: [...manuals] } : {}), status: 'running', startedAt: now, steps: 0, maxSteps: this.deps.maxSteps(), ...(model ? { model } : {}), usage: { inputTokens: 0, outputTokens: 0 }, transcript: [] }
     const log: OwnLog = {
-      add: (entry) => this.deps.log.add({ ...entry, agent: 'helper', helper: id }),
+      add: (entry, opts) => this.deps.log.add({ ...entry, agent: 'helper', helper: id }, opts),
       update: (entryId, patch, opts) => this.deps.log.update(entryId, patch, opts),
+      remove: (entryId) => this.deps.log.remove(entryId),
     }
     const r: Running = {
       record,
@@ -409,6 +410,8 @@ export class Helpers {
     const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: opening }] }]
     const signal = r.abort.signal
     let lastText = ''
+    let activeStep: ActiveStepLog | undefined
+    let finalNoted = false
 
     for (;;) {
       if (signal.aborted) return this.finish(r, 'stopped', lastText)
@@ -422,13 +425,26 @@ export class Helpers {
       const requestMax = this.limits().requestMax
       const full = rec.steps > 0 && requestMax !== undefined && requestTokens({ system, tools, messages }) > requestMax
       const final = rec.steps >= rec.maxSteps || full
-      if (final) {
+      if (final && !finalNoted) {
         const last = messages[messages.length - 1]
-        if (last && last.role === 'user') last.content.push({ type: 'text', text: full ? FULL_NOTE() : FINAL_NOTE(rec.maxSteps) })
+        if (last && last.role === 'user') {
+          last.content.push({ type: 'text', text: full ? FULL_NOTE() : FINAL_NOTE(rec.maxSteps) })
+          finalNoted = true
+        }
       }
       let result: GenerateResult
       try {
-        result = await this.callModel(r, llm, { system, messages: keepLatestImages(messages, LIVE_IMAGES_MAX), tools, ...(deferredTools.length > 0 ? { deferredTools } : {}), signal }, rec.steps + 1, final)
+        result = await this.callModel(
+          r,
+          llm,
+          { system, messages: keepLatestImages(messages, LIVE_IMAGES_MAX), tools, ...(deferredTools.length > 0 ? { deferredTools } : {}), signal },
+          rec.steps + 1,
+          final,
+          activeStep,
+          (next) => {
+            activeStep = next
+          },
+        )
       } catch (e) {
         if (signal.aborted) return this.finish(r, 'stopped', lastText)
         const before = lastText ? _('Below is the last thing it wrote before that.') : ''
@@ -438,18 +454,24 @@ export class Helpers {
         }
         return this.finish(r, 'failed', lastText, sentences(_('The model interface failed ({{error}}); it stopped at step {{step}}.', { error: llmErrorText(e), step: rec.steps + 1 }), lastText ? _('Below is the last thing it wrote before the error.') : ''))
       }
-      rec.steps++
+      const continuing = result.sameStep === true && rec.transcript.length > 0
+      if (continuing) {
+        rec.usage.inputTokens += result.usage.inputTokens
+        rec.usage.outputTokens += result.usage.outputTokens
+      } else {
+        rec.steps++
+      }
       r.updatedAt = this.now()
       const step = rec.transcript[rec.transcript.length - 1]!
-      messages.push(result.message)
+      if (!continuing) messages.push(result.message)
       const text = textOf(result.message.content).trim()
       if (text.length > 0) {
-        step.text = text
+        step.text = step.text ? `${step.text}\n${text}` : text
         lastText = text
         r.log.add({ kind: 'model_text', step: rec.steps, text })
       }
       const calls = result.message.content.filter((p) => p.type === 'tool_call')
-      if (final) {
+      if (final && !continuing) {
         const ignored = calls.length === 0 ? '' : calls.length === 1 ? _('It also wanted to call 1 tool in this step; that call was not run.') : _('It also wanted to call {{count}} tools in this step; they were not run.', { count: calls.length })
         const limitNote = full
           ? _("Its context was nearly full ({{steps}} steps in), so it wrote this without calling more tools.", { steps: rec.steps })
@@ -477,31 +499,53 @@ export class Helpers {
         keepLast(r.trace, TRACE_CALLS_KEPT, callBrief(call, res))
         results.push(part)
       }
-      messages.push({ role: 'user', content: results })
+      if (continuing) appendToStepMessages(messages, result.message.content, results)
+      else messages.push({ role: 'user', content: results })
       r.updatedAt = this.now()
       this.persist()
     }
   }
 
-  /** Makes one model call, as the two lines do, and adds one step to the course. */
-  private async callModel(r: Running, llm: LlmClient, req: GenerateRequest, n: number, closing: boolean): Promise<GenerateResult> {
+  /** Makes one model call, as the two lines do, and adds one step to the course when a new step settles. */
+  private async callModel(
+    r: Running,
+    llm: LlmClient,
+    req: GenerateRequest,
+    n: number,
+    closing: boolean,
+    continuing?: ActiveStepLog,
+    onActiveStep?: (step: ActiveStepLog | undefined) => void,
+  ): Promise<GenerateResult> {
     const startedAt = this.now()
     const final = closing ? { final: true as const } : {}
-    const step: HelperStep = { n, at: startedAt, calls: [], ...final }
-    r.record.transcript.push(step)
+    let recordedStep: HelperStep | undefined
+    const ensureStep = (): HelperStep => {
+      if (!recordedStep) {
+        recordedStep = { n, at: startedAt, calls: [], ...final }
+        r.record.transcript.push(recordedStep)
+      }
+      return recordedStep
+    }
     r.thinkingSince = startedAt
-    return callModel(llm, req, { state: 'thinking', purpose: 'helper', step: n, startedAt, ...final }, {
-      log: r.log,
-      settled: ({ state, ms, inputTokens, outputTokens, cacheReadTokens, error }) => {
-        r.thinkingSince = undefined
-        Object.assign(step, defined({ ms, inputTokens, outputTokens, cacheReadTokens, error: state === 'halted' ? _('Stopped partway through thinking') : error }))
-        r.record.usage.inputTokens += inputTokens ?? 0
-        r.record.usage.outputTokens += outputTokens ?? 0
-      },
-      // Being stopped (by the talk line or the owner) is not an error; an abort because the brain is stopping is
-      // still recorded as aborted
-      aborted: () => (r.stopping !== undefined && !r.closing ? undefined : _('The brain is stopping, so this call was aborted')),
-    })
+    try {
+      return await callModel(llm, req, { state: 'thinking', purpose: 'helper', step: n, startedAt, ...final }, {
+        log: r.log,
+        continuing,
+        onActiveStep,
+        settled: ({ state, ms, inputTokens, outputTokens, cacheReadTokens, error }) => {
+          r.thinkingSince = undefined
+          const step = ensureStep()
+          Object.assign(step, defined({ ms, inputTokens, outputTokens, cacheReadTokens, error: state === 'halted' ? _('Stopped partway through thinking') : error }))
+          r.record.usage.inputTokens += inputTokens ?? 0
+          r.record.usage.outputTokens += outputTokens ?? 0
+        },
+        // Being stopped (by the talk line or the owner) is not an error; an abort because the brain is stopping is
+        // still recorded as aborted
+        aborted: () => (r.stopping !== undefined && !r.closing ? undefined : _('The brain is stopping, so this call was aborted')),
+      })
+    } finally {
+      r.thinkingSince = undefined
+    }
   }
 
   /** The last text it wrote. */

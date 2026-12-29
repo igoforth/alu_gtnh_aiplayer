@@ -659,4 +659,51 @@ describe('helpers: the brain restarts', () => {
     assert.ok(h.llm.requests.every((_, n) => !h.llm.lastUserText(n).includes('Helper h8')))
     assert.deepEqual([h3.helperStore.get('h8')!.status, h3.helperStore.get('h8')!.steps], ['interrupted', 5])
   })
+
+  it('folds Antigravity sameStep parallel tool calls into one helper step without burning maxSteps or logging 0-token phantom steps', async () => {
+    const h = setup({ helperSteps: 2 })
+    h.helper!.mayContinueStep = true
+    const continued = (id: string, name: string, input: Record<string, unknown> = {}) => ({
+      ...reply('', [{ id, name, input }]),
+      usage: { inputTokens: 0, outputTokens: 0 },
+      sameStep: true,
+    })
+    // Step 1 makes 4 parallel tool calls; Step 2 (at maxSteps = 2) makes 3 parallel tool calls; Step 3 wraps up.
+    h.helper!.enqueue(
+      reply('Checking four items in parallel.', [{ id: 'p1', name: 'get_status' }]),
+      continued('p2', 'get_status'),
+      continued('p3', 'get_status'),
+      continued('p4', 'get_status'),
+      reply('Checking three more on step 2.', [{ id: 'p5', name: 'get_status' }]),
+      continued('p6', 'get_status'),
+      continued('p7', 'get_status'),
+      reply('All 7 lookups completed cleanly inside the 2-step budget.'),
+    )
+    h.agent.helpers.access('talk').start(TASK)
+    await askedInAll(h, h.talk, 1)
+
+    const record = h.helperStore.get('h1')!
+    assert.equal(record.status, 'limit', 'reached wrap-up after 2 real steps, not after call 2 of step 1')
+    assert.equal(record.steps, 3, '2 tool steps + 1 wrap-up step (instead of 8)')
+    assert.deepEqual(
+      record.transcript.map((s) => [s.n, s.calls.length, s.final === true]),
+      [
+        [1, 4, false],
+        [2, 3, false],
+        [3, 0, true],
+      ],
+    )
+    const modelCalls = h.log.recent(0, 500).filter((e) => e.agent === 'helper' && e.kind === 'model_call')
+    assert.deepEqual(
+      modelCalls.map((e) => [e.step, e.call?.toolCalls, e.call?.final === true]),
+      [
+        [1, 4, false],
+        [2, 3, false],
+        [3, 0, true],
+      ],
+    )
+    assert.match(modelCalls[0]!.text, /wants to call 4 tools$/)
+    assert.match(modelCalls[1]!.text, /wants to call 3 tools$/)
+    assert.ok(h.talk.lastUserText(0).includes('All 7 lookups completed cleanly inside the 2-step budget.'))
+  })
 })

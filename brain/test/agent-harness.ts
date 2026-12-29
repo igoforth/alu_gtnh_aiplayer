@@ -155,6 +155,8 @@ export class ScriptedLlm implements LlmClient {
   readonly script: Scripted[] = []
   /** Stands for a model API that loads deferred tool definitions itself: requests then carry deferredTools. */
   loadsFoundTools = false
+  /** Stands for an adapter (Antigravity) that delivers parallel tool calls one at a time via `sameStep: true`. */
+  mayContinueStep = false
   /**
    * How to answer once the script is used up. seen is all text newly seen in this step (the text and tool results in
    * the last user message).

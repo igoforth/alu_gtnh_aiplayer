@@ -1231,4 +1231,52 @@ describe('multi-call step chaining and abort-on-failure', () => {
     const afterCatchUp = h.agent.contextTokens('work')
     assert.ok(afterCatchUp >= 13_000 && afterCatchUp <= 22_000, `expected ~16k single-step calibration, got ${afterCatchUp}`)
   })
+
+  it('folds sameStep parallel tool calls into one work-line step and preserves speculative task chaining across them', async () => {
+    const h = makeAgent()
+    h.llm.mayContinueStep = true
+    const chest = { x: 12, y: 64, z: -4 }
+    let openedScreen = false
+    h.game.handlers['screen.open'] = () => {
+      openedScreen = true
+      assert.equal(h.game.callsOf('task.start').length, 1, 'go_to ran before open_screen')
+      return { screenId: 1, kind: 'chest', title: 'Chest', slots: [] }
+    }
+    // Step 1 streams go_to then open_screen via sameStep: true; go_to finishes while open_screen waits on pendingBatch
+    h.llm.enqueue(
+      reply('Walking over and opening chest.', [{ id: 'ag1', name: 'go_to', input: chest }]),
+      async () => {
+        setTimeout(() => h.agent.handleEvent(taskEnded('t1', 'done', { type: 'goto', result: chest })), 15)
+        return {
+          ...reply('', [{ id: 'ag2', name: 'open_screen', input: { at: chest } }]),
+          usage: { inputTokens: 0, outputTokens: 0 },
+          sameStep: true,
+        }
+      },
+      reply('Chest is open.'),
+    )
+    await h.settle(told('Open the chest'))
+    assert.equal(openedScreen, true, 'open_screen waited for go_to from the earlier sameStep sub-call and ran')
+
+    const saved = h.history.get().turns
+    assert.equal(saved.length, 1)
+    const turnMsgs = saved[0]!.messages
+    // [user(trigger), assistant(go_to + open_screen), user(res1 + res2), assistant('Chest is open.')]
+    assert.equal(turnMsgs.length, 4)
+    assert.deepEqual(
+      turnMsgs[1]!.content.filter((p) => p.type === 'tool_call').map((p) => p.name),
+      ['go_to', 'open_screen'],
+    )
+    assert.equal(turnMsgs[2]!.content.filter((p) => p.type === 'tool_result').length, 2)
+
+    const modelCalls = h.log.recent(0, 200).filter((e) => e.agent === 'work' && e.kind === 'model_call')
+    assert.deepEqual(
+      modelCalls.map((e) => [e.step, e.call?.toolCalls]),
+      [
+        [1, 2],
+        [2, 0],
+      ],
+    )
+    assert.match(modelCalls[0]!.text, /wants to call 2 tools$/)
+  })
 })

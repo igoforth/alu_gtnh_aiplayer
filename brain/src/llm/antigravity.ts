@@ -43,7 +43,7 @@ import { CONTEXT_LENGTH_RE, LlmError } from './errors.ts'
 import type { LlmErrorKind } from './errors.ts'
 import { asNumber, asText, requestTimeoutMs } from './http.ts'
 import { normalizeMessages, toolCall } from './messages.ts'
-import type { Adapter, AdapterDeps, AssistantPart, GenerateRequest, GenerateResult, LlmClient, Message, ProviderConfig, RemoteModel, ToolSpec, Usage, UserMessage } from './types.ts'
+import type { Adapter, AdapterDeps, AssistantMessage, AssistantPart, GenerateRequest, GenerateResult, LlmClient, Message, ProviderConfig, RemoteModel, ToolSpec, Usage, UserMessage } from './types.ts'
 import { errorText } from '../util.ts'
 import { N_ } from '../i18n/index.ts'
 
@@ -311,6 +311,8 @@ interface Session {
   /** Calls of the brain's tools the session's output has shown, and how many of them were handed to the brain. */
   shown: number
   taken: number
+  /** Tool calls handed to the brain since the latest user_input or agent_response step. */
+  callsInStep: number
   /** The ends of turns the session has reported and that were not read yet. */
   results: Record<string, unknown>[]
   /** Why the process is gone, once it is. */
@@ -321,6 +323,8 @@ interface Session {
   changed: () => void
   /** The conversation as the session has it, through the model's last message: one JSON text per message. */
   sent: string[]
+  /** State for callers that fold `sameStep` tool calls into a single assistant + user message pair. */
+  folded?: { prefix: readonly string[]; assistant: AssistantMessage; seenIds: Set<string>; afterSent: number }
   /** The id of the tool call the session waits on; none when it rests. */
   waitsOn: string[]
   idle?: ReturnType<typeof setTimeout>
@@ -383,6 +387,7 @@ function take(session: Session, event: Record<string, unknown>): void {
   }
   if (event.event !== 'step_update') return
   const step = (event.step_update ?? {}) as Record<string, unknown>
+  if (step.step_type === 'user_input' || step.step_type === 'agent_response') session.callsInStep = 0
   if (step.step_type === 'agent_response') session.text += asText(step.text_delta)
   if (step.step_type === 'tool' && step.state === 'ACTIVE' && asText(step.tool_name).startsWith(TOOL_PREFIX)) session.shown++
   if (step.state === 'DONE') {
@@ -471,13 +476,14 @@ function createAntigravityClient(config: ProviderConfig, deps: AdapterDeps): Llm
   }
 
   const say = (session: Session, text: string): void => {
+    session.callsInStep = 0
     session.child.stdin.write(`${JSON.stringify({ event: 'user', message: { content: text } })}\n`)
   }
 
   const start = async (req: GenerateRequest, key: string): Promise<Session> => {
     const id = randomUUID()
     const wantsTools = req.tools.length > 0
-    const session = { key, id, stderr: [], text: '', seen: noUsage(), reported: noUsage(), shown: 0, taken: 0, results: [], closed: false, changed: () => {}, sent: [], waitsOn: [] } as unknown as Session
+    const session = { key, id, stderr: [], text: '', seen: noUsage(), reported: noUsage(), shown: 0, taken: 0, callsInStep: 0, results: [], closed: false, changed: () => {}, sent: [], waitsOn: [] } as unknown as Session
     session.calls = new Calls(() => session.changed())
     session.close = () => closeSession(session)
     const url = wantsTools ? await host.open(id, { tools: req.tools, calls: session.calls }) : undefined
@@ -512,19 +518,38 @@ function createAntigravityClient(config: ProviderConfig, deps: AdapterDeps): Llm
 
   /**
    * The session this request goes on from: a waiting one, if the request is its conversation plus the result it
-   * waits for, or a resting one, if the request is its conversation plus one user message without tool results.
+   * waits for (either unfolded or folded into the current step's assistant/user message pair), or a resting one, if
+   * the request is its conversation plus one user message without tool results.
    */
-  const resume = (key: string, wire: readonly string[], last: Message | undefined): Session | undefined => {
+  const resume = (key: string, wire: readonly string[], last: Message | undefined): { session: Session; folded: boolean } | undefined => {
     if (last?.role !== 'user') return undefined
     const results = new Set(last.content.flatMap((p) => (p.type === 'tool_result' ? [p.toolCallId] : [])))
-    const at = waiting.findIndex(
-      (s) => s.key === key && s.sent.length === wire.length - 1 && s.waitsOn.length === results.size && s.waitsOn.every((id) => results.has(id)) && s.sent.every((text, n) => text === wire[n]),
-    )
-    if (at < 0) return undefined
-    const [session] = waiting.splice(at, 1)
-    clearTimeout(session!.idle)
-    session!.release?.()
-    return session
+    for (let at = 0; at < waiting.length; at++) {
+      const s = waiting[at]!
+      if (s.key !== key) continue
+      const unfoldedMatch =
+        s.sent.length === wire.length - 1 &&
+        s.waitsOn.length === results.size &&
+        s.waitsOn.every((id) => results.has(id)) &&
+        s.sent.every((text, n) => text === wire[n])
+      const foldedMatch =
+        !unfoldedMatch &&
+        s.folded !== undefined &&
+        s.waitsOn.length > 0 &&
+        wire.length === s.folded.prefix.length + 2 &&
+        wire[s.folded.prefix.length] === JSON.stringify(s.folded.assistant) &&
+        results.size === s.folded.seenIds.size + s.waitsOn.length &&
+        s.waitsOn.every((id) => results.has(id)) &&
+        [...s.folded.seenIds].every((id) => results.has(id)) &&
+        s.folded.prefix.every((text, n) => text === wire[n])
+      if (unfoldedMatch || foldedMatch) {
+        waiting.splice(at, 1)
+        clearTimeout(s.idle)
+        s.release?.()
+        return { session: s, folded: foldedMatch }
+      }
+    }
+    return undefined
   }
 
   /**
@@ -549,13 +574,15 @@ function createAntigravityClient(config: ProviderConfig, deps: AdapterDeps): Llm
   }
 
   return {
+    mayContinueStep: true,
     async generate(req: GenerateRequest): Promise<GenerateResult> {
       const timeoutMs = requestTimeoutMs(config.timeoutMs, req.minTimeoutMs)
       const normalized = normalizeMessages(req.messages, { keepOpaque: () => false })
       const wire = normalized.map((m) => JSON.stringify(m))
       const key = JSON.stringify([config.model, req.system, req.tools])
 
-      let session = resume(key, wire, normalized.at(-1))
+      const resumed = resume(key, wire, normalized.at(-1))
+      let session = resumed?.session
       // Any other session that began as this conversation did has been left behind by it. So has one that rests
       // for a lasting conversation with the same prompt and tools: that is this one, before the brain rewrote its start.
       for (let n = waiting.length - 1; n >= 0; n--) {
@@ -580,10 +607,19 @@ function createAntigravityClient(config: ProviderConfig, deps: AdapterDeps): Llm
         if (session) {
           const last = normalized.at(-1) as UserMessage
           const after = last.content.filter((p) => p.type !== 'tool_result')
+          const newAfter = resumed?.folded && session.folded ? after.slice(session.folded.afterSent) : after
+          if (!resumed?.folded && session.folded && session.folded.seenIds.size > 0) delete session.folded
           session.text = ''
           delete session.stepInputTokens
           if (session.waitsOn.length === 0) say(session, plainText(last))
-          for (const p of last.content) if (p.type === 'tool_result') session.calls.bring(p.toolCallId, toolAnswer(p, after))
+          const wanted = new Set(session.waitsOn)
+          for (const p of last.content) {
+            if (p.type === 'tool_result' && wanted.has(p.toolCallId)) session.calls.bring(p.toolCallId, toolAnswer(p, newAfter))
+          }
+          if (session.folded && wanted.size > 0) {
+            for (const id of wanted) session.folded.seenIds.add(id)
+            session.folded.afterSent = after.length
+          }
         } else {
           session = await start(req, key)
           if (stopped) closeSession(session)
@@ -593,11 +629,35 @@ function createAntigravityClient(config: ProviderConfig, deps: AdapterDeps): Llm
         const text = ownWords(session.text).trim()
         if (text.length > 0) content.push({ type: 'text', text })
         if ('call' in reply) content.push(toolCall(reply.call.id, reply.call.name, reply.call.json))
-        const result: GenerateResult = { message: { role: 'assistant', content }, stopReason: 'call' in reply ? 'tool_use' : 'end', usage: takeUsage(session, 'end' in reply), model: config.model }
+        const usage = takeUsage(session, 'end' in reply)
+        let sameStep = false
+        if ('call' in reply) {
+          if (usage.inputTokens > 0 || usage.outputTokens > 0 || text.length > 0) session.callsInStep = 0
+          sameStep = ++session.callsInStep > 1
+        } else {
+          session.callsInStep = 0
+        }
+        const result: GenerateResult = {
+          message: { role: 'assistant', content },
+          stopReason: 'call' in reply ? 'tool_use' : 'end',
+          usage,
+          model: config.model,
+          ...(sameStep ? { sameStep: true } : {}),
+        }
         const told = normalizeMessages([result.message], { keepOpaque: () => false })[0]
         if (told && !stopped && session.gone === undefined && ('call' in reply || req.lasting)) {
           session.sent = [...wire, JSON.stringify(told)]
           session.waitsOn = 'call' in reply ? [reply.call.id] : []
+          if ('call' in reply) {
+            if (sameStep && session.folded) {
+              const merged = normalizeMessages([session.folded.assistant, told], { keepOpaque: () => false })[0]
+              if (merged?.role === 'assistant') session.folded.assistant = merged
+            } else {
+              session.folded = { prefix: wire, assistant: told as AssistantMessage, seenIds: new Set(), afterSent: 0 }
+            }
+          } else {
+            delete session.folded
+          }
           wait(session, 'call' in reply ? req.signal : undefined)
           kept = true
         }

@@ -3,8 +3,8 @@
 
 import { _ } from '../i18n/agent.ts'
 import { LlmError } from '../llm/index.ts'
-import type { GenerateRequest, GenerateResult, InputTransformation, LlmClient, ToolCallPart, ToolResultPart } from '../llm/index.ts'
-import type { ActivityInput, ActivityLog, ActivityModelCall } from '../store/activity-log.ts'
+import type { AssistantPart, GenerateRequest, GenerateResult, InputTransformation, LlmClient, Message, ToolCallPart, ToolResultPart, UserPart } from '../llm/index.ts'
+import type { ActivityEntry, ActivityInput, ActivityLog, ActivityModelCall } from '../store/activity-log.ts'
 import type { FeedbackToolCall } from '../store/feedback.ts'
 import type { RunLogStore } from './run-log.ts'
 import { RunRecorder } from './run-log.ts'
@@ -15,7 +15,7 @@ import { defined, errorText, firstLine } from '../util.ts'
 import type { BrainParts } from './parts.ts'
 
 /** The activity log as one line or helper writes it: every entry says whose it is. */
-export type OwnLog = Pick<ActivityLog, 'add' | 'update'>
+export type OwnLog = Pick<ActivityLog, 'add' | 'update' | 'remove'>
 
 /**
  * At most this many images are attached at once within a turn: when a new one is needed, the oldest is replaced by
@@ -71,10 +71,23 @@ export function llmErrorText(e: unknown): string {
   return e instanceof LlmError ? `${e.kind}${e.status !== undefined ? ` (HTTP ${e.status})` : ''}: ${e.message}` : errorText(e)
 }
 
+/** Active tool-call step that a `mayContinueStep` adapter may still be delivering parallel calls for. */
+export interface ActiveStepLog {
+  entryId: number
+  call: ActivityModelCall
+}
+
+/** How long a `mayContinueStep` call waits before publishing a new "thinking…" log entry. */
+const THINKING_DEFER_MS = 150
+
 export interface CallWatcher {
   log: OwnLog
   /** The turn the call belongs to. */
   turn?: number | undefined
+  /** Active tool-call step that may receive another parallel tool call (`result.sameStep`). */
+  continuing?: ActiveStepLog | undefined
+  /** Updated whenever a tool-call step settles or receives another parallel call. */
+  onActiveStep?: ((step: ActiveStepLog | undefined) => void) | undefined
   /** The call is over; called before its log entry is updated. */
   settled(call: ActivityModelCall): void
   /**
@@ -87,26 +100,59 @@ export interface CallWatcher {
 /**
  * Makes one model call. Each is one model_call entry in the conversation log: recorded when thinking starts (the panel
  * shows "thinking, step N") and changed in place to the outcome when it returns or fails (time, tokens, cache hits,
- * how it ended).
+ * how it ended). When an adapter yields another parallel tool call from the preceding response (`result.sameStep`), it
+ * folds into `continuing` instead of recording a separate 0-token step.
  */
-export async function callModel(llm: LlmClient, req: GenerateRequest, begun: ActivityModelCall, { log, turn, settled, aborted }: CallWatcher): Promise<GenerateResult> {
+export async function callModel(llm: LlmClient, req: GenerateRequest, begun: ActivityModelCall, { log, turn, continuing, onActiveStep, settled, aborted }: CallWatcher): Promise<GenerateResult> {
   const started = performance.now()
   const where = defined({ turn, step: begun.step })
-  const entry = log.add({ kind: 'model_call', ...where, text: modelCallText(begun), call: begun })
-  const settle = (end: Partial<ActivityModelCall>): void => {
+  const deferThinking = llm.mayContinueStep === true && continuing !== undefined
+  let entry: ActivityEntry | undefined = deferThinking ? undefined : log.add({ kind: 'model_call', ...where, text: modelCallText(begun), call: begun })
+  const thinkingTimer = deferThinking
+    ? setTimeout(() => {
+        entry = log.add({ kind: 'model_call', ...where, text: modelCallText(begun), call: begun }, { persist: false })
+      }, THINKING_DEFER_MS)
+    : undefined
+  const ensureEntry = (): ActivityEntry => {
+    entry ??= log.add({ kind: 'model_call', ...where, text: modelCallText(begun), call: begun }, { persist: false })
+    return entry
+  }
+  const settle = (end: Partial<ActivityModelCall>): ActivityModelCall => {
+    const target = ensureEntry()
     const call: ActivityModelCall = { ...begun, ...end, ms: Math.round(performance.now() - started) }
     settled(call)
     const patch = { text: modelCallText(call), call, ...(call.state === 'failed' ? { isError: true } : {}) }
     // The entry has already scrolled out of memory (unlikely: a call takes only tens of seconds): log another one,
     // since the result must not be lost
-    if (!log.update(entry.id, patch, { persist: true })) log.add({ kind: 'model_call', ...where, ...patch })
+    if (!log.update(target.id, patch, { persist: true })) {
+      entry = log.add({ kind: 'model_call', ...where, ...patch })
+    }
+    return call
   }
   try {
     const result = await llm.generate(req)
+    clearTimeout(thinkingTimer)
     const { stopReason, inputTransformations: changed } = result
     const toolCalls = result.message.content.filter((p) => p.type === 'tool_call').length
+    if (result.sameStep && continuing !== undefined) {
+      if (entry) log.remove(entry.id)
+      const updated: ActivityModelCall = {
+        ...continuing.call,
+        toolCalls: (continuing.call.toolCalls ?? 0) + toolCalls,
+        ...(result.usage.inputTokens > 0 ? { inputTokens: (continuing.call.inputTokens ?? 0) + result.usage.inputTokens } : {}),
+        ...(result.usage.outputTokens > 0 ? { outputTokens: (continuing.call.outputTokens ?? 0) + result.usage.outputTokens } : {}),
+        ...(result.usage.cacheReadTokens ? { cacheReadTokens: (continuing.call.cacheReadTokens ?? 0) + result.usage.cacheReadTokens } : {}),
+      }
+      const prevWhere = defined({ turn, step: updated.step })
+      if (changed && changed.length > 0) log.add({ kind: 'info', ...prevWhere, text: inputTransformationsText(changed), detail: JSON.stringify(changed, null, 2) })
+      const patch = { text: modelCallText(updated), call: updated }
+      const entryId = log.update(continuing.entryId, patch, { persist: true }) ? continuing.entryId : log.add({ kind: 'model_call', ...prevWhere, ...patch }).id
+      const next: ActiveStepLog = { entryId, call: updated }
+      onActiveStep?.(next)
+      return result
+    }
     if (changed && changed.length > 0) log.add({ kind: 'info', ...where, text: inputTransformationsText(changed), detail: JSON.stringify(changed, null, 2) })
-    settle({
+    const call = settle({
       state: 'done',
       model: result.model,
       ...result.usage,
@@ -115,12 +161,32 @@ export async function callModel(llm: LlmClient, req: GenerateRequest, begun: Act
       stop: stopReason === 'max_tokens' ? 'truncated' : toolCalls > 0 || stopReason === 'tool_use' ? 'tool_calls' : stopReason === 'end' ? 'end' : 'other',
       toolCalls,
     })
+    onActiveStep?.(call.stop === 'tool_calls' ? { entryId: entry!.id, call } : undefined)
     return result
   } catch (e) {
+    clearTimeout(thinkingTimer)
     const errorKind = e instanceof LlmError ? e.kind : 'unknown'
     const error = errorKind === 'aborted' ? aborted() : errorText(e)
     settle(error === undefined ? { state: 'halted', stop: 'halted' } : { state: 'failed', stop: 'error', errorKind, error })
+    onActiveStep?.(undefined)
     throw e
+  }
+}
+
+/**
+ * Folds another parallel tool call (`result.sameStep`) and its results into the current step's `[..., assistant, user]`
+ * message pair, keeping all `tool_result` parts ahead of any trailing user text or notes.
+ */
+export function appendToStepMessages(messages: Message[], assistantParts: readonly AssistantPart[], resultParts: readonly UserPart[]): void {
+  const prevAssistant = messages.at(-2)
+  const prevUser = messages.at(-1)
+  if (prevAssistant?.role === 'assistant' && prevUser?.role === 'user') {
+    prevAssistant.content.push(...assistantParts)
+    let insertAt = 0
+    while (insertAt < prevUser.content.length && prevUser.content[insertAt]!.type === 'tool_result') insertAt++
+    prevUser.content.splice(insertAt, 0, ...resultParts)
+  } else {
+    messages.push({ role: 'assistant', content: [...assistantParts] }, { role: 'user', content: [...resultParts] })
   }
 }
 

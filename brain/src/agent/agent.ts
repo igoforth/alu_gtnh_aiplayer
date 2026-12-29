@@ -14,7 +14,7 @@
 import { N_, _, t } from '../i18n/agent.ts'
 import { LlmError, keepLatestImages, textOf } from '../llm/index.ts'
 import type { TaskInfo } from '../bridge/protocol.ts'
-import type { GenerateRequest, GenerateResult, LlmClient, Message, TextPart, ToolCallPart, UserPart } from '../llm/index.ts'
+import type { GenerateRequest, GenerateResult, LlmClient, Message, TextPart, ToolCallPart, ToolResultPart, UserPart } from '../llm/index.ts'
 import type { ActivityInput } from '../store/activity-log.ts'
 import type { TodoAccess } from '../tools/todo.ts'
 import type { FeedbackTask, FeedbackToolCall } from '../store/feedback.ts'
@@ -37,8 +37,8 @@ import type { BrainParts, Caches } from './parts.ts'
 import { RoutineRunner, describeRoutine, routineStateLines } from './routine.ts'
 import type { RoutineLimits, RoutineView } from './routine.ts'
 import { Shown } from './shown.ts'
-import { LIVE_IMAGES_MAX, ProgramRuns, TRACE_CALLS_KEPT, callBrief, callMeant, callModel, isBodyActionCall, llmErrorText, runToolCall, waitsForBatchTasks } from './steps.ts'
-import type { OwnLog } from './steps.ts'
+import { LIVE_IMAGES_MAX, ProgramRuns, TRACE_CALLS_KEPT, appendToStepMessages, callBrief, callMeant, callModel, isBodyActionCall, llmErrorText, runToolCall, waitsForBatchTasks } from './steps.ts'
+import type { ActiveStepLog, OwnLog } from './steps.ts'
 import { addressed, DEFAULT_WAKE_TUNING, decideWake, isOwner } from './wake.ts'
 import type { WakeDecision, WakePolicy } from './wake.ts'
 import { atMost, defined, errorText, firstLine, keepLast } from '../util.ts'
@@ -682,7 +682,7 @@ export class Agent {
   private tracked = new Map<string, string | undefined>()
   private endedSeen: string[] = []
   /** Tasks started earlier in the current multi-call step that a later call in the same step is waiting to finish. */
-  private inTurnTasks = new Map<string, { done?: TaskInfo; resolve?: (task: TaskInfo) => void }>()
+  private inTurnTasks = new Map<string, { done?: TaskInfo; events: AgentEvent[]; resolve?: (task: TaskInfo) => void }>()
   /**
    * Talk line: since when written text is no longer spoken in the game, and whether it has been told (the fields of
    * the same names in PersistedAgentState).
@@ -770,8 +770,9 @@ export class Agent {
     this.shared = deps.shared
     this.links = deps.links
     this.log = {
-      add: (entry) => deps.log.add({ ...entry, agent: this.line }),
+      add: (entry, opts) => deps.log.add({ ...entry, agent: this.line }, opts),
       update: (id, patch, opts) => deps.log.update(id, patch, opts),
+      remove: (id) => deps.log.remove(id),
     }
     this.timing = { ...DEFAULT_TIMING, ...deps.timing }
     this.programs = new ProgramRuns({
@@ -908,13 +909,8 @@ export class Agent {
     // result rather than queuing a duplicate wakeup turn
     const inTurn = (ev.type === 'task_ended' || ev.type === 'task_started') ? this.inTurnTasks.get(ev.task.id) : undefined
     if (inTurn) {
+      inTurn.events.push(ev)
       if (ev.type === 'task_ended') {
-        this.traceTask(ev.task)
-        if (this.firstEnd(ev.task.id)) {
-          if (ev.task.state === 'failed') this.failureStreak++
-          else if (ev.task.state === 'done') this.failureStreak = 0
-          this.persist()
-        }
         inTurn.done = ev.task
         inTurn.resolve?.(ev.task)
       }
@@ -1011,6 +1007,15 @@ export class Agent {
    * enough; duplicates come from resumed streams overlapping the live one, reconciliation after a reconnect, and the
    * body sending failed twice when a task fails right at the start.
    */
+  private consumeInTurnEnd(task: TaskInfo): void {
+    this.traceTask(task)
+    if (this.firstEnd(task.id)) {
+      if (task.state === 'failed') this.failureStreak++
+      else if (task.state === 'done') this.failureStreak = 0
+      this.persist()
+    }
+  }
+
   /**
    * Waits up to `until` for an in-turn task to finish before running a dependent tool call in the same step. Returns
    * undefined on timeout or abort, leaving the task tracked so its later completion wakes the line normally.
@@ -1020,11 +1025,11 @@ export class Agent {
     if (!entry) return Promise.resolve(undefined)
     if (entry.done) {
       this.inTurnTasks.delete(id)
+      this.consumeInTurnEnd(entry.done)
       return Promise.resolve(entry.done)
     }
     const waitMs = until - Date.now()
     if (waitMs <= 0 || signal.aborted) {
-      this.inTurnTasks.delete(id)
       return Promise.resolve(undefined)
     }
     return new Promise((resolve) => {
@@ -1035,7 +1040,11 @@ export class Agent {
         clearTimeout(timer)
         clearInterval(poll)
         signal.removeEventListener('abort', onAbort)
-        this.inTurnTasks.delete(id)
+        delete entry.resolve
+        if (task) {
+          this.inTurnTasks.delete(id)
+          this.consumeInTurnEnd(task)
+        }
         resolve(task)
       }
       const onAbort = (): void => finish(undefined)
@@ -1047,15 +1056,7 @@ export class Agent {
         this.deps.bridge.taskList(botName).then(
           (list) => {
             const ended = (list.recent ?? []).find((t) => t.id === id && (t.state === 'done' || t.state === 'failed' || t.state === 'canceled'))
-            if (ended && this.inTurnTasks.has(id)) {
-              this.traceTask(ended)
-              if (this.firstEnd(id)) {
-                if (ended.state === 'failed') this.failureStreak++
-                else if (ended.state === 'done') this.failureStreak = 0
-                this.persist()
-              }
-              finish(ended)
-            }
+            if (ended && this.inTurnTasks.has(id)) finish(ended)
           },
           () => {},
         )
@@ -1686,236 +1687,267 @@ export class Agent {
       this.turnNow = undefined
     }
 
-    for (;;) {
-      if (this.halting) return haltedHere()
-      if (steps > 0 && this.overBudget(settings)) {
-        appendNote(t(BUDGET_NOTE))
-        this.log.add({ kind: 'error', turn: turnId, text: _("Today's token usage has reached its limit; this turn ends early.") })
-        break
+    let activeStep: ActiveStepLog | undefined
+    const pendingBatch: { task: TaskInfo; call: ToolCallPart; part: ToolResultPart; traceOffset: number; stepOffset: number; entryId: number; prefix: string }[] = []
+    let chainBroken: string | undefined
+    const clearBatchWaiters = (): void => {
+      const stale = pendingBatch.splice(0)
+      for (const item of stale) {
+        const held = this.inTurnTasks.get(item.task.id)
+        this.inTurnTasks.delete(item.task.id)
+        if (held) for (const ev of held.events) this.handleEvent(ev)
       }
-      // The wrap-up step takes no newly arrived events: it can't act in that step (the talk line can only speak, the
-      // work line can only write), so joining them would count them as handled by this turn.
-      // They stay in the queue and start another turn after this one
-      if (steps > 0 && !closing) absorbArrivals()
-      // A finished background handoff note is not swapped in mid-turn: it waits until the turn ends (the finally of
-      // startTurn), so it doesn't break this turn's prompt cache and thinking blocks.
+    }
 
-      let result: GenerateResult
-      try {
-        // The wrap-up step still sends the whole tool list (every tool called in the history stays defined, and the
-        // prompt cache stays valid); which ones will run is written at the end of the message. A tool not available
-        // in this step (all of them for the work line) isn't run, and the result says so. tool_choice isn't used to
-        // block them: some upstreams accept only auto and answer 400 to the whole request for any other value, which
-        // would leave this line stuck halfway
-        let request: GenerateRequest = { system, messages: [...prior, ...keepLatestImages(turnMessages, LIVE_IMAGES_MAX)], tools: toolSpecs, ...(deferredTools.length > 0 ? { deferredTools } : {}), lasting: true, signal }
-        // A model whose window is set: a server that drops what does not fit says nothing about it, so the request is
-        // measured here, and the history compacted once before a call that would not fit
-        const requestMax = this.limits(settings).requestMax
-        if (requestMax !== undefined && !compactedForContext && requestTokens(request, this.gauge) > requestMax && prior.length > 0) {
-          compactedForContext = true
-          this.log.add({ kind: 'info', turn: turnId, text: _("The next request would be about {{tokens}} tokens, more than fits the model's context window with room for its reply ({{max}}); compacting the history first.", { tokens: requestTokens(request, this.gauge), max: requestMax }) })
-          await this.forceCompact(this.compactor(llm, turnId), signal)
-          prior = this.priorMessages()
-          request = { ...request, messages: [...prior, ...keepLatestImages(turnMessages, LIVE_IMAGES_MAX)] }
+    try {
+      for (;;) {
+        if (this.halting) return haltedHere()
+        if (steps > 0 && this.overBudget(settings)) {
+          appendNote(t(BUDGET_NOTE))
+          this.log.add({ kind: 'error', turn: turnId, text: _("Today's token usage has reached its limit; this turn ends early.") })
+          break
         }
-        result = await this.callModel(llm, request, { purpose: 'turn', turn: turnId, step: steps + 1, ...(closing ? { final: true } : {}) })
-      } catch (e) {
-        returnUnanswered()
-        if (!(e instanceof LlmError)) throw e
-        if (e.kind === 'aborted') {
-          if (this.halting) return haltedHere()
-          // The process is stopping. What was done stays in the history; the triggering events are still in the saved
-          // queue and are handled after the next start.
-          if (steps > 0) this.deps.history.appendTurn({ id: turnId, startedAt, messages: turnMessages })
+        // The wrap-up step takes no newly arrived events: it can't act in that step (the talk line can only speak, the
+        // work line can only write), so joining them would count them as handled by this turn.
+        // They stay in the queue and start another turn after this one
+        if (steps > 0 && !closing) absorbArrivals()
+        // A finished background handoff note is not swapped in mid-turn: it waits until the turn ends (the finally of
+        // startTurn), so it doesn't break this turn's prompt cache and thinking blocks.
+
+        let result: GenerateResult
+        try {
+          // The wrap-up step still sends the whole tool list (every tool called in the history stays defined, and the
+          // prompt cache stays valid); which ones will run is written at the end of the message. A tool not available
+          // in this step (all of them for the work line) isn't run, and the result says so. tool_choice isn't used to
+          // block them: some upstreams accept only auto and answer 400 to the whole request for any other value, which
+          // would leave this line stuck halfway
+          let request: GenerateRequest = { system, messages: [...prior, ...keepLatestImages(turnMessages, LIVE_IMAGES_MAX)], tools: toolSpecs, ...(deferredTools.length > 0 ? { deferredTools } : {}), lasting: true, signal }
+          // A model whose window is set: a server that drops what does not fit says nothing about it, so the request is
+          // measured here, and the history compacted once before a call that would not fit
+          const requestMax = this.limits(settings).requestMax
+          if (requestMax !== undefined && !compactedForContext && requestTokens(request, this.gauge) > requestMax && prior.length > 0) {
+            compactedForContext = true
+            this.log.add({ kind: 'info', turn: turnId, text: _("The next request would be about {{tokens}} tokens, more than fits the model's context window with room for its reply ({{max}}); compacting the history first.", { tokens: requestTokens(request, this.gauge), max: requestMax }) })
+            await this.forceCompact(this.compactor(llm, turnId), signal)
+            prior = this.priorMessages()
+            request = { ...request, messages: [...prior, ...keepLatestImages(turnMessages, LIVE_IMAGES_MAX)] }
+          }
+          result = await this.callModel(llm, request, {
+            purpose: 'turn',
+            turn: turnId,
+            step: steps + 1,
+            ...(closing ? { final: true } : {}),
+            continuing: activeStep,
+            onActiveStep: (next) => {
+              activeStep = next
+            },
+          })
+        } catch (e) {
+          clearBatchWaiters()
+          returnUnanswered()
+          if (!(e instanceof LlmError)) throw e
+          if (e.kind === 'aborted') {
+            if (this.halting) return haltedHere()
+            // The process is stopping. What was done stays in the history; the triggering events are still in the saved
+            // queue and are handled after the next start.
+            if (steps > 0) this.deps.history.appendTurn({ id: turnId, startedAt, messages: turnMessages })
+            return
+          }
+          if (e.kind === 'context_length' && !compactedForContext) {
+            compactedForContext = true
+            this.log.add({ kind: 'info', turn: turnId, text: _('The model says the context is too long; compacting the history first, then trying again.') })
+            await this.forceCompact(this.compactor(llm, turnId), signal)
+            prior = this.priorMessages()
+            continue
+          }
+          await this.onModelFailure(e, fromGame())
+          this.lastTurn = { id: turnId, endedAt: this.now(), steps, how: 'failed' }
+          if (steps === 0) {
+            requeue()
+          } else if (e.kind === 'context_length') {
+            // This turn alone is too long; storing it would only make every later turn fail
+            giveBack()
+            this.log.add({ kind: 'error', turn: turnId, text: _("This turn's own content is larger than the model's context, so the turn was given up.") })
+          } else {
+            saveTurn()
+            this.pending.unshift(this.notice(_('The last turn broke off partway through on a model interface error.')))
+          }
           return
         }
-        if (e.kind === 'context_length' && !compactedForContext) {
-          compactedForContext = true
-          this.log.add({ kind: 'info', turn: turnId, text: _('The model says the context is too long; compacting the history first, then trying again.') })
-          await this.forceCompact(this.compactor(llm, turnId), signal)
-          prior = this.priorMessages()
-          continue
+        const continuing = result.sameStep === true && steps > 0
+        if (!continuing) {
+          clearBatchWaiters()
+          chainBroken = undefined
+          steps++
+          if (this.turnNow) this.turnNow.steps = steps
         }
-        await this.onModelFailure(e, fromGame())
-        this.lastTurn = { id: turnId, endedAt: this.now(), steps, how: 'failed' }
-        if (steps === 0) {
-          requeue()
-        } else if (e.kind === 'context_length') {
-          // This turn alone is too long; storing it would only make every later turn fail
-          giveBack()
-          this.log.add({ kind: 'error', turn: turnId, text: _("This turn's own content is larger than the model's context, so the turn was given up.") })
-        } else {
-          saveTurn()
-          this.pending.unshift(this.notice(_('The last turn broke off partway through on a model interface error.')))
+        const isClosingStep = closing && !continuing
+        if (!this.textNotSaidTold) {
+          this.textNotSaidTold = true
+          this.persist()
         }
-        return
-      }
-      steps++
-      if (this.turnNow) this.turnNow.steps = steps
-      if (!this.textNotSaidTold) {
-        this.textNotSaidTold = true
-        this.persist()
-      }
-      unanswered = undefined
-      this.unseenArrivals = 0
+        unanswered = undefined
+        this.unseenArrivals = 0
 
-      turnMessages.push(result.message)
-      const text = textOf(result.message.content).trim()
-      const calls = result.message.content.filter((p) => p.type === 'tool_call')
-      // Written text doesn't enter the game: the talk line's is only for the owner on the panel (when the owner
-      // speaks from the panel, this is the reply; in the game it speaks with say and whisper), and the work line's
-      // only goes to the log (the text left at the end of a turn is also sent to the talk line)
-      if (text.length > 0) this.log.add(talk ? { kind: 'reply', turn: turnId, step: steps, who: settings.botName, text } : { kind: 'model_text', turn: turnId, step: steps, text })
-      // The talk line's written text also goes into the chat record (recent_chat): the work line can look up what the
-      // owner said on the panel and how she replied
-      if (talk && text.length > 0) this.deps.chatLog?.add({ time: this.now(), kind: 'replied', who: settings.botName, text })
-      if (text.length > 0) lastText = text
-      if (calls.length === 0) {
-        finalText = text
-        break
-      }
+        if (!continuing) turnMessages.push(result.message)
+        const text = textOf(result.message.content).trim()
+        const calls = result.message.content.filter((p) => p.type === 'tool_call')
+        // Written text doesn't enter the game: the talk line's is only for the owner on the panel (when the owner
+        // speaks from the panel, this is the reply; in the game it speaks with say and whisper), and the work line's
+        // only goes to the log (the text left at the end of a turn is also sent to the talk line)
+        if (text.length > 0) this.log.add(talk ? { kind: 'reply', turn: turnId, step: steps, who: settings.botName, text } : { kind: 'model_text', turn: turnId, step: steps, text })
+        // The talk line's written text also goes into the chat record (recent_chat): the work line can look up what the
+        // owner said on the panel and how she replied
+        if (talk && text.length > 0) this.deps.chatLog?.add({ time: this.now(), kind: 'replied', who: settings.botName, text })
+        if (text.length > 0) lastText = text
+        if (calls.length === 0) {
+          finalText = text
+          break
+        }
 
-      const results: UserPart[] = []
-      const meant = calls.map((made) => callMeant(this.deps.tools, made))
-      const pendingBatch: { task: TaskInfo; call: ToolCallPart; resultIndex: number; traceOffset: number; stepOffset: number; entryId: number; prefix: string }[] = []
-      let chainBroken: string | undefined
-      const clearBatchWaiters = (): void => {
-        for (const item of pendingBatch) this.inTurnTasks.delete(item.task.id)
-        pendingBatch.length = 0
-      }
+        const results: UserPart[] = []
+        const meant = calls.map((made) => callMeant(this.deps.tools, made))
+        const keepStepBatch = !talk && llm.mayContinueStep === true
 
-      try {
-        for (let i = 0; i < meant.length; i++) {
-          const call = meant[i]!
-          if (!talk && chainBroken === undefined && !signal.aborted && !closing && pendingBatch.length > 0 && waitsForBatchTasks(call)) {
-            const deadline = Date.now() + this.timing.inTurnTaskMs
-            for (const item of pendingBatch) {
-              const final = await this.waitInTurnTask(item.task.id, deadline, signal)
-              if (!final) {
-                if (!signal.aborted) {
-                  chainBroken = `earlier task ${item.task.id} (${item.task.type}) is still running after ${Math.max(1, Math.round(this.timing.inTurnTaskMs / 1000))} s (its outcome will wake you when it ends)`
+        try {
+          for (let i = 0; i < meant.length; i++) {
+            const call = meant[i]!
+            if (!talk && chainBroken === undefined && !signal.aborted && !isClosingStep && pendingBatch.length > 0 && waitsForBatchTasks(call)) {
+              const deadline = Date.now() + this.timing.inTurnTaskMs
+              for (const item of pendingBatch) {
+                const final = await this.waitInTurnTask(item.task.id, deadline, signal)
+                if (!final) {
+                  if (!signal.aborted) {
+                    chainBroken = `earlier task ${item.task.id} (${item.task.type}) is still running after ${Math.max(1, Math.round(this.timing.inTurnTaskMs / 1000))} s (its outcome will wake you when it ends)`
+                  }
+                  break
                 }
-                break
+                const content = item.prefix ? `${item.prefix}\n${describeTaskEnd(final)}` : describeTaskEnd(final)
+                const isError = final.state !== 'done'
+                const updatedRes: ToolResult = isError ? { content, isError: true } : { content }
+                item.part.content = content
+                if (isError) item.part.isError = true
+                const textLine = firstLine(content, 160)
+                this.log.update(
+                  item.entryId,
+                  { text: textLine, ...(textLine !== content ? { detail: content } : {}), ...(isError ? { isError: true } : {}) },
+                  { persist: true },
+                )
+                const traceIdx = this.turnTrace.calls.length - item.traceOffset
+                if (traceIdx >= 0 && traceIdx < this.turnTrace.calls.length) {
+                  this.turnTrace.calls[traceIdx] = callBrief(item.call, updatedRes)
+                }
+                const stepIdx = this.turnSteps.length - item.stepOffset
+                if (stepIdx >= 0 && stepIdx < this.turnSteps.length) {
+                  this.turnSteps[stepIdx] = { step: steps, ...callBrief(item.call, updatedRes, PEEK_INPUT_CHARS, PEEK_RESULT_CHARS) }
+                }
+                if (isError) {
+                  chainBroken = `earlier call ${item.call.name} (${final.id}) ${final.state === 'canceled' ? 'was canceled' : 'failed'}`
+                  break
+                }
               }
-              const content = item.prefix ? `${item.prefix}\n${describeTaskEnd(final)}` : describeTaskEnd(final)
-              const isError = final.state !== 'done'
-              const updatedRes: ToolResult = isError ? { content, isError: true } : { content }
-              const resultPart = results[item.resultIndex]
-              if (resultPart && resultPart.type === 'tool_result') {
-                resultPart.content = content
-                if (isError) resultPart.isError = true
-              }
-              const textLine = firstLine(content, 160)
-              this.log.update(
-                item.entryId,
-                { text: textLine, ...(textLine !== content ? { detail: content } : {}), ...(isError ? { isError: true } : {}) },
-                { persist: true },
-              )
-              const traceIdx = this.turnTrace.calls.length - item.traceOffset
-              if (traceIdx >= 0 && traceIdx < this.turnTrace.calls.length) {
-                this.turnTrace.calls[traceIdx] = callBrief(item.call, updatedRes)
-              }
-              const stepIdx = this.turnSteps.length - item.stepOffset
-              if (stepIdx >= 0 && stepIdx < this.turnSteps.length) {
-                this.turnSteps[stepIdx] = { step: steps, ...callBrief(item.call, updatedRes, PEEK_INPUT_CHARS, PEEK_RESULT_CHARS) }
-              }
-              if (isError) {
-                chainBroken = `earlier call ${item.call.name} (${final.id}) ${final.state === 'canceled' ? 'was canceled' : 'failed'}`
-                break
-              }
-            }
-            clearBatchWaiters()
-          }
-
-          const refused = signal.aborted
-            ? (this.halting ? NOT_RUN_HALTED : NOT_RUN_SHUTDOWN)
-            : closing && !speaking.includes(call.name)
-              ? closingRefusal(speaking)
-              : chainBroken !== undefined
-                ? `Not executed: skipped because ${chainBroken}.`
-                : undefined
-
-          const laterWaits = refused === undefined && !talk && meant.slice(i + 1).some(waitsForBatchTasks)
-          let startedInCall: TaskInfo | undefined
-          const callCtx: ToolContext = laterWaits
-            ? {
-                ...ctx,
-                hooks: {
-                  ...ctx.hooks,
-                  taskStarted: (task) => {
-                    if (task.state === 'running' || task.state === 'queued') this.inTurnTasks.set(task.id, {})
-                    ctx.hooks.taskStarted?.(task)
-                    startedInCall = task
-                  },
-                },
-              }
-            : ctx
-
-          this.toolRunning = refused === undefined
-          const { res, part, entryId, touchedBridge } = await runToolCall(call, { log: this.log, where: { turn: turnId, step: steps }, tools: this.deps.tools, ctx: callCtx, cutOff: result.stopReason === 'max_tokens', pictures: this.deps.pictures }, refused).finally(() => {
-            this.toolRunning = false
-            this.arrivalWaits.clear()
-          })
-          if (call.name === 'todo' && !res.isError) this.shown.sawTodo(res.content, this.deps.todo?.list() ?? [], this.now())
-          for (const item of pendingBatch) {
-            item.traceOffset++
-            item.stepOffset++
-          }
-          keepLast(this.turnTrace.calls, TRACE_CALLS_KEPT, callBrief(call, res))
-          keepLast(this.turnSteps, PEEK_STEPS_KEPT, { step: steps, ...callBrief(call, res, PEEK_INPUT_CHARS, PEEK_RESULT_CHARS) })
-          const resultIndex = results.push(part) - 1
-
-          const taskStarted = startedInCall as TaskInfo | undefined
-          if (taskStarted && !res.isError) {
-            if (taskStarted.state === 'running' || taskStarted.state === 'queued') {
-              const marker = res.content.indexOf(`Task ${taskStarted.id} `)
-              const prefix = marker > 0 ? res.content.slice(0, marker).trimEnd() : ''
-              pendingBatch.push({ task: taskStarted, call, resultIndex, traceOffset: 1, stepOffset: 1, entryId, prefix })
-            } else {
-              this.inTurnTasks.delete(taskStarted.id)
-            }
-          } else {
-            if (taskStarted) this.inTurnTasks.delete(taskStarted.id)
-            if (refused === undefined && res.isError && !talk && touchedBridge && isBodyActionCall(call)) {
-              chainBroken = `earlier call ${call.name} failed`
               clearBatchWaiters()
             }
-          }
-        }
-      } finally {
-        clearBatchWaiters()
-      }
-      turnMessages.push({ role: 'user', content: results })
 
-      if (signal.aborted) {
-        if (this.halting) return haltedHere()
-        this.deps.history.appendTurn({ id: turnId, startedAt, messages: turnMessages })
-        return
+            const refused = signal.aborted
+              ? (this.halting ? NOT_RUN_HALTED : NOT_RUN_SHUTDOWN)
+              : isClosingStep && !speaking.includes(call.name)
+                ? closingRefusal(speaking)
+                : chainBroken !== undefined
+                  ? `Not executed: skipped because ${chainBroken}.`
+                  : undefined
+
+            const laterWaits = refused === undefined && !talk && (meant.slice(i + 1).some(waitsForBatchTasks) || keepStepBatch)
+            let startedInCall: TaskInfo | undefined
+            const callCtx: ToolContext = laterWaits
+              ? {
+                  ...ctx,
+                  hooks: {
+                    ...ctx.hooks,
+                    taskStarted: (task) => {
+                      if (task.state === 'running' || task.state === 'queued') this.inTurnTasks.set(task.id, { events: [] })
+                      ctx.hooks.taskStarted?.(task)
+                      startedInCall = task
+                    },
+                  },
+                }
+              : ctx
+
+            this.toolRunning = refused === undefined
+            const { res, part, entryId, touchedBridge } = await runToolCall(call, { log: this.log, where: { turn: turnId, step: steps }, tools: this.deps.tools, ctx: callCtx, cutOff: result.stopReason === 'max_tokens', pictures: this.deps.pictures }, refused).finally(() => {
+              this.toolRunning = false
+              this.arrivalWaits.clear()
+            })
+            if (call.name === 'todo' && !res.isError) this.shown.sawTodo(res.content, this.deps.todo?.list() ?? [], this.now())
+            for (const item of pendingBatch) {
+              item.traceOffset++
+              item.stepOffset++
+            }
+            keepLast(this.turnTrace.calls, TRACE_CALLS_KEPT, callBrief(call, res))
+            keepLast(this.turnSteps, PEEK_STEPS_KEPT, { step: steps, ...callBrief(call, res, PEEK_INPUT_CHARS, PEEK_RESULT_CHARS) })
+            results.push(part)
+
+            const taskStarted = startedInCall as TaskInfo | undefined
+            if (taskStarted && !res.isError) {
+              if (taskStarted.state === 'running' || taskStarted.state === 'queued') {
+                const marker = res.content.indexOf(`Task ${taskStarted.id} `)
+                const prefix = marker > 0 ? res.content.slice(0, marker).trimEnd() : ''
+                pendingBatch.push({ task: taskStarted, call, part, traceOffset: 1, stepOffset: 1, entryId, prefix })
+              } else {
+                const held = this.inTurnTasks.get(taskStarted.id)
+                this.inTurnTasks.delete(taskStarted.id)
+                if (held) for (const ev of held.events) this.handleEvent(ev)
+              }
+            } else {
+              if (taskStarted) {
+                const held = this.inTurnTasks.get(taskStarted.id)
+                this.inTurnTasks.delete(taskStarted.id)
+                if (held) for (const ev of held.events) this.handleEvent(ev)
+              }
+              if (refused === undefined && res.isError && !talk && touchedBridge && isBodyActionCall(call)) {
+                chainBroken = `earlier call ${call.name} failed`
+                clearBatchWaiters()
+              }
+            }
+          }
+        } finally {
+          if (!keepStepBatch) clearBatchWaiters()
+        }
+        if (continuing) appendToStepMessages(turnMessages, result.message.content, results)
+        else turnMessages.push({ role: 'user', content: results })
+
+        if (signal.aborted) {
+          if (this.halting) return haltedHere()
+          this.deps.history.appendTurn({ id: turnId, startedAt, messages: turnMessages })
+          return
+        }
+        // The wrap-up step is the last step (tools it called in that step already got a truthful result above)
+        if (isClosingStep) {
+          finalText = text
+          break
+        }
+        // The step limit is reached: no more work, but one more step to wrap up, since otherwise it may be halfway
+        // through, or even done, and people hear nothing at all
+        // (the talk line's text can't enter the game, so it speaks through say and whisper; the work line's text goes
+        // to the talk line). The limit itself doesn't change
+        if (!closing && steps >= settings.maxSteps) {
+          hitLimit = true
+          closing = true
+          const note = closingNote(settings.maxSteps, speaking, talk ? talkClosing(triggers) : undefined)
+          appendNote(note)
+          this.log.add({
+            kind: 'error',
+            turn: turnId,
+            text:
+              speaking.length > 0
+                ? _('Reached the {{max}}-step limit per turn; this turn is cut short. It gets one more step to wrap up (only {{tools}} will run, and the text it writes is for the owner), then the turn ends.', { max: settings.maxSteps, tools: speaking.join(_(', ')) })
+                : _('Reached the {{max}}-step limit per turn; this turn is cut short. It gets one more step to wrap up (no tools can be called, and what it writes goes to the talk line), then the turn ends.', { max: settings.maxSteps }),
+            detail: note,
+          })
+        }
       }
-      // The wrap-up step is the last step (tools it called in that step already got a truthful result above)
-      if (closing) {
-        finalText = text
-        break
-      }
-      // The step limit is reached: no more work, but one more step to wrap up, since otherwise it may be halfway
-      // through, or even done, and people hear nothing at all
-      // (the talk line's text can't enter the game, so it speaks through say and whisper; the work line's text goes
-      // to the talk line). The limit itself doesn't change
-      if (steps >= settings.maxSteps) {
-        hitLimit = true
-        closing = true
-        const note = closingNote(settings.maxSteps, speaking, talk ? talkClosing(triggers) : undefined)
-        appendNote(note)
-        this.log.add({
-          kind: 'error',
-          turn: turnId,
-          text:
-            speaking.length > 0
-              ? _('Reached the {{max}}-step limit per turn; this turn is cut short. It gets one more step to wrap up (only {{tools}} will run, and the text it writes is for the owner), then the turn ends.', { max: settings.maxSteps, tools: speaking.join(_(', ')) })
-              : _('Reached the {{max}}-step limit per turn; this turn is cut short. It gets one more step to wrap up (no tools can be called, and what it writes goes to the talk line), then the turn ends.', { max: settings.maxSteps }),
-          detail: note,
-        })
-      }
+    } finally {
+      clearBatchWaiters()
     }
 
     saveTurn()
@@ -2035,7 +2067,19 @@ export class Agent {
    * Makes one model call. A background one (a handoff note) is only logged and leaves this line's record of what it is
    * doing alone: the line is running its own turn at the same time.
    */
-  private async callModel(llm: LlmClient, req: GenerateRequest, at: { purpose: 'turn' | 'compact'; turn?: number | undefined; step?: number; background?: boolean; final?: boolean }): Promise<GenerateResult> {
+  private async callModel(
+    llm: LlmClient,
+    req: GenerateRequest,
+    at: {
+      purpose: 'turn' | 'compact'
+      turn?: number | undefined
+      step?: number
+      background?: boolean
+      final?: boolean
+      continuing?: ActiveStepLog | undefined
+      onActiveStep?: ((step: ActiveStepLog | undefined) => void) | undefined
+    },
+  ): Promise<GenerateResult> {
     const own = !at.background
     const { purpose, turn, step } = at
     const startedAt = this.now()
@@ -2043,6 +2087,8 @@ export class Agent {
     const result = await callModel(llm, req, { state: 'thinking', purpose, startedAt, ...defined({ step }), ...(at.final ? { final: true } : {}) }, {
       log: this.log,
       turn,
+      continuing: at.continuing,
+      onActiveStep: at.onActiveStep,
       settled: (call) => {
         if (!own) return
         this.thinking = undefined
@@ -2058,6 +2104,8 @@ export class Agent {
           : this.halting
             ? undefined
             : _('The brain is stopping, so this call was aborted'),
+    }).finally(() => {
+      if (own) this.thinking = undefined
     })
     if (!own) return result
     // A call within a turn: record the input tokens the API reported and the character estimate of the same request,

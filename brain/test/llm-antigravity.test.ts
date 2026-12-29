@@ -6,6 +6,7 @@ import path from 'node:path'
 import { describe, it, onTestFinished } from 'vitest'
 import { createClient } from '../src/llm/index.ts'
 import type { GenerateRequest, LlmClient, Message, ProviderConfig } from '../src/llm/index.ts'
+import { appendToStepMessages } from '../src/agent/steps.ts'
 import { childEnv, classifyAntigravityError, parseModels, promptText } from '../src/llm/antigravity.ts'
 import type { SpawnFn } from '../src/llm/antigravity.ts'
 import { REPLAY_NOTE } from '../src/llm/claude-code.ts'
@@ -66,7 +67,7 @@ describe('Antigravity adapter', () => {
 
     const second = await q.client.generate(ask([HELLO, first.message, user(toolResult(firstCall.id, 'said'), 'Steve joined')]))
     assert.equal(second.message.content.length, 1, 'the second call of the same model message comes alone')
-    has(second, { stopReason: 'tool_use', usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } })
+    has(second, { stopReason: 'tool_use', sameStep: true, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } })
     has(second.message.content[0], { type: 'tool_call', name: 'go_to', input: { x: 3 } })
     const secondCall = second.message.content[0] as { id: string }
 
@@ -211,5 +212,85 @@ describe('Antigravity adapter', () => {
       outputTokens: 12,
       cacheReadTokens: 20_500,
     })
+  })
+
+  it('resumes a session when sameStep tool calls are folded into one assistant/user pair, without re-sending arrived user text or double-counting usage calls', async () => {
+    const usageRecords: unknown[] = []
+    const dir = mkdtempSync(path.join(tmpdir(), 'aiplayer-agy-fold-'))
+    const children: ReturnType<typeof spawn>[] = []
+    const dirs: string[] = []
+    const scripts: Step[][][] = [
+      [
+        [
+          { say: 'Checking three.' },
+          { call: { name: 'say', args: { message: 'a' } } },
+          { call: { name: 'go_to', args: { x: 1 } } },
+          { call: { name: 'go_to', args: { x: 2 } } },
+          { say: 'All three done.' },
+        ],
+        [{ say: 'Second turn ok.' }],
+      ],
+    ]
+    const run: SpawnFn = (_command, args, options) => {
+      const n = children.length
+      writeFileSync(path.join(dir, `script-${n}.json`), JSON.stringify(scripts[n] ?? []))
+      const child = spawn(process.execPath, [FIXTURE, ...args], {
+        cwd: options.cwd,
+        env: { ...options.env, FAKE_AGY_SCRIPT: path.join(dir, `script-${n}.json`), FAKE_AGY_LOG: path.join(dir, `log-${n}.jsonl`) },
+        stdio: 'pipe',
+      })
+      children.push(child)
+      dirs.push(options.cwd)
+      return child
+    }
+    onTestFinished(() => {
+      for (const child of children) child.kill()
+      for (const session of dirs) rmSync(session, { recursive: true, force: true })
+      rmSync(dir, { recursive: true, force: true })
+    })
+    const client = createClient(CONFIG, { retry: false, antigravitySpawn: run, onUsage: (r) => usageRecords.push(r) })
+    assert.equal(client.mayContinueStep, true)
+
+    const history: Message[] = [HELLO]
+    const r1 = await client.generate(ask(history, { lasting: true }))
+    assert.equal(r1.sameStep, undefined)
+    const c1 = (r1.message.content[1] as { id: string }).id
+    history.push(r1.message, user(toolResult(c1, 'res-a'), 'Steve joined'))
+
+    const r2 = await client.generate(ask(history, { lasting: true }))
+    assert.equal(r2.sameStep, true)
+    const c2 = (r2.message.content[0] as { id: string }).id
+    appendToStepMessages(history, r2.message.content, [toolResult(c2, 'res-b')])
+
+    const r3 = await client.generate(ask(history, { lasting: true }))
+    assert.equal(r3.sameStep, true)
+    const c3 = (r3.message.content[0] as { id: string }).id
+    appendToStepMessages(history, r3.message.content, [toolResult(c3, 'res-c')])
+    // A second arrival happens during the third tool call
+    ;(history.at(-1) as { content: unknown[] }).content.push({ type: 'text', text: 'Alex joined' })
+
+    const r4 = await client.generate(ask(history, { lasting: true }))
+    assert.equal(r4.sameStep, undefined)
+    assert.deepEqual(r4.message.content, [{ type: 'text', text: 'All three done.' }])
+    history.push(r4.message, user('what next?'))
+
+    const r5 = await client.generate(ask(history, { lasting: true }))
+    assert.deepEqual(r5.message.content, [{ type: 'text', text: 'Second turn ok.' }])
+    assert.equal(children.length, 1, 'kept the same agy process across folded tool calls and the resting turn')
+
+    const entries: Entry[] = readFileSync(path.join(dir, 'log-0.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Entry)
+    assert.deepEqual(
+      entries.flatMap((e) => (e.answer ? [e.answer] : [])),
+      [
+        { content: [{ type: 'text', text: 'res-a' }, { type: 'text', text: '[user]\nSteve joined' }] },
+        { content: [{ type: 'text', text: 'res-b' }] },
+        { content: [{ type: 'text', text: 'res-c' }, { type: 'text', text: '[user]\nAlex joined' }] },
+      ],
+      'each arrived user note was forwarded once, on the sub-call it followed',
+    )
+    assert.equal(usageRecords.length, 3, 'only the 3 real model generations were metered (not the 2 sameStep continuations)')
   })
 })

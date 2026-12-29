@@ -151,6 +151,11 @@ export interface GenerateResult {
   model: string
   /** Server-side input adjustments reported by the endpoint (e.g. Anthropic dropped thinking blocks). */
   inputTransformations?: InputTransformation[]
+  /**
+   * True when this tool-call reply is another call from the same model response as the preceding step rather than a
+   * fresh model call (Antigravity delivers parallel tool calls one by one as each MCP request arrives).
+   */
+  sameStep?: boolean
 }
 
 export interface LlmClient {
@@ -160,6 +165,11 @@ export interface LlmClient {
    * toolReferences), so the model calls a tool it found by the tool's own name.
    */
   loadsFoundTools?: boolean
+  /**
+   * Parallel tool calls from a single model response arrive across consecutive generate() calls (`sameStep: true`)
+   * rather than all at once.
+   */
+  mayContinueStep?: boolean
 }
 
 export interface ProviderConfig {

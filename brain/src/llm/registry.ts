@@ -110,16 +110,21 @@ export function createClient(config: ProviderConfig, opts: CreateClientOptions =
     get loadsFoundTools() {
       return raw.loadsFoundTools === true
     },
+    get mayContinueStep() {
+      return raw.mayContinueStep === true
+    },
     async generate(req: GenerateRequest) {
       const started = performance.now()
       const result = await raw.generate(req)
-      opts.onUsage?.({
-        providerId: config.id,
-        kind: config.kind,
-        model: result.model,
-        usage: result.usage,
-        durationMs: Math.round(performance.now() - started),
-      })
+      if (!result.sameStep || result.usage.inputTokens > 0 || result.usage.outputTokens > 0) {
+        opts.onUsage?.({
+          providerId: config.id,
+          kind: config.kind,
+          model: result.model,
+          usage: result.usage,
+          durationMs: Math.round(performance.now() - started),
+        })
+      }
       return result
     },
   }

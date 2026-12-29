@@ -314,7 +314,7 @@ export class ActivityLog {
     return max
   }
 
-  add(input: ActivityInput): ActivityEntry {
+  add(input: ActivityInput, opts: { persist?: boolean } = {}): ActivityEntry {
     const entry: ActivityEntry = {
       ...(this.world !== undefined && input.world === undefined ? { world: this.world } : {}),
       ...input,
@@ -326,8 +326,16 @@ export class ActivityLog {
       entry.detail = `${entry.detail.slice(0, max)}\n${t(CUT_NOTE, { length: entry.detail.length })}`
     }
     keepLast(this.entries, this.memoryLimit, entry)
-    this.publish(entry, true)
+    this.publish(entry, opts.persist !== false)
     return entry
+  }
+
+  /** Drops an in-memory entry (used to discard an unpersisted transient thinking placeholder). */
+  remove(id: number): boolean {
+    const at = this.entries.findIndex((e) => e.id === id)
+    if (at < 0) return false
+    this.entries.splice(at, 1)
+    return true
   }
 
   /** Appends an entry to its day's file when it is to be kept, and hands it to the subscribers. */

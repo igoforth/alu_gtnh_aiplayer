@@ -62,6 +62,9 @@ export function withRetry(client: LlmClient, opts: RetryOptions = {}): LlmClient
     get loadsFoundTools() {
       return client.loadsFoundTools === true
     },
+    get mayContinueStep() {
+      return client.mayContinueStep === true
+    },
     async generate(req: GenerateRequest): Promise<GenerateResult> {
       for (let attempt = 1; ; attempt++) {
         try {
