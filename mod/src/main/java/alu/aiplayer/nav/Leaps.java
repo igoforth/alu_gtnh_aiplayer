@@ -28,6 +28,17 @@ public final class Leaps {
     public static final int FURTHEST_BACK = 2;
     /** How far down a jump is planned to land, whatever the drop limit: further than this is a fall, not a jump. */
     public static final int DEEPEST = 8;
+    /** How high a jump rises above the floor it leaves before the body begins to fall. */
+    public static final double JUMP_RISE = jumpRise();
+
+    private static double jumpRise() {
+        double y = 0, vy = 0.42;
+        while (vy > 0) {
+            y += vy;
+            vy = (vy - 0.08) * 0.98;
+        }
+        return y;
+    }
 
     /** One floor a jump can land on, counted from the floor it leaves. */
     public static final class Offset {

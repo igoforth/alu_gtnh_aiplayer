@@ -33,7 +33,7 @@ class SimWorldTest {
      */
     @Test
     void theWaysAreTheOnesRecorded() {
-        int[] recorded = { 0x04d56a73, 0xea1bbb93, 0x3df8c6f0, 0xfa5044d2, 0x24d7f5f9, 0x0000268d, 0x0c4a5760, 0x00000216 };
+        int[] recorded = { 0x04d56a73, 0xea1bbb93, 0x3df8c6f0, 0xfa5044d2, 0xbd7ba077, 0x0000268d, 0x0c4a5760, 0x00000216 };
         java.util.List<SimWorld.Scenario> all = SimWorld.all();
         for (int i = 0; i < all.size(); i++) {
             PathSearch search = run(all.get(i));
@@ -179,5 +179,138 @@ class SimWorldTest {
         assertEquals(
             PathSearch.Status.FOUND,
             runAll(new PathSearch(ontoSlabClear, 1, 64, 0, Goal.near(3, 64, 0, 0), false, 16000, 3, false, false)));
+    }
+
+    private static void assertNoDamagingFalls(SimWorld w, int sx, int sy, int sz, PathSearch search, int limit) {
+        double curY = sy + (w.cls(sx, sy, sz) == NavWorld.SLAB ? 0.5 : 0.0);
+        for (PathSearch.Step step : search.path()) {
+            double nextY = step.y + (w.cls(step.x, step.y, step.z) == NavWorld.SLAB ? 0.5 : 0.0);
+            if (PathSearch.leaps(step.move)) {
+                double drop = curY - nextY;
+                if (drop > 1.0e-6) {
+                    assertTrue(drop + Leaps.JUMP_RISE <= Math.max(PathSearch.SAFE_DROP, limit) + 1.0e-6,
+                        "jump to (" + step.x + "," + step.y + "," + step.z + ") falls " + (drop + Leaps.JUMP_RISE));
+                }
+            } else if (step.move == PathSearch.DESCEND && w.cls(step.x, step.y, step.z) != NavWorld.WATER
+                && w.cls(step.x, step.y, step.z) != NavWorld.CLIMB) {
+                assertTrue(curY - nextY <= limit + 1.0e-6,
+                    "step down to (" + step.x + "," + step.y + "," + step.z + ") drops " + (curY - nextY));
+            }
+            curY = nextY;
+        }
+    }
+
+    @Test
+    void downhillSlopesWalkWithoutJumpingOrDamagingDrops() {
+        // Straight 1-in-2 downhill (reverse of SimWorld.hill).
+        SimWorld.Scenario up = SimWorld.hill();
+        PathSearch straightDown = new PathSearch(up.world, 68, 98, 0, Goal.near(0, 64, 0, 1), false, 16000, PathSearch.SAFE_DROP, true, false)
+            .body(true, 1);
+        assertEquals(PathSearch.Status.FOUND, runAll(straightDown));
+        assertEquals(0L, straightDown.path().stream().filter(s -> PathSearch.leaps(s.move)).count());
+        assertNoDamagingFalls(up.world, 68, 98, 0, straightDown, PathSearch.SAFE_DROP);
+
+        // Diagonal 3D hillside sloping down across both X and Z (like walking down a mountain ridge to base).
+        SimWorld diag = new SimWorld();
+        for (int x = -4; x <= 54; x++) {
+            for (int z = -4; z <= 54; z++) {
+                int top = 63 + Math.max(0, (x + z) / 3);
+                diag.column(x, z, top);
+            }
+        }
+        PathSearch diagDown = new PathSearch(diag, 48, 96, 48, Goal.near(0, 64, 0, 1), false, 16000, PathSearch.SAFE_DROP, true, false)
+            .body(true, 1);
+        assertEquals(PathSearch.Status.FOUND, runAll(diagDown));
+        assertEquals(0L, diagDown.path().stream().filter(s -> PathSearch.leaps(s.move)).count());
+        assertNoDamagingFalls(diag, 48, 96, 48, diagDown, PathSearch.SAFE_DROP);
+
+        // Stepped 2-block terraces descending: still walked via DESCEND without leaping.
+        SimWorld terraces = new SimWorld();
+        for (int x = -2; x <= 30; x++) {
+            int top = 83 - (Math.max(0, x) / 3) * 2;
+            for (int z = -4; z <= 4; z++) terraces.column(x, z, top);
+        }
+        PathSearch terraceDown = new PathSearch(terraces, 0, 84, 0, Goal.near(27, 66, 0, 0), false, 16000, PathSearch.SAFE_DROP, true, false)
+            .body(true, 1);
+        assertEquals(PathSearch.Status.FOUND, runAll(terraceDown));
+        assertEquals(0L, terraceDown.path().stream().filter(s -> PathSearch.leaps(s.move)).count());
+        assertNoDamagingFalls(terraces, 0, 84, 0, terraceDown, PathSearch.SAFE_DROP);
+
+        // Rough terrain takes zero fall-damage drops at SAFE_DROP.
+        SimWorld.Scenario rough = SimWorld.rough();
+        PathSearch roughSearch = run(rough);
+        assertNoDamagingFalls(rough.world, rough.from[0], rough.from[1], rough.from[2], roughSearch, PathSearch.SAFE_DROP);
+    }
+
+    @Test
+    void downwardGapJumpsCountJumpRiseAgainstFallDamage() {
+        // 2-block void gap (x=1..2 open) from (0,64,0) to (3, landY, 0).
+        // 1 block lower (fall = 2.25 <= 3.0): safe at maxDrop=3 and maxDrop=1, refused at maxDrop=0.
+        SimWorld downOne = new SimWorld().fill(-2, 63, 0, 0, 63, 0, NavWorld.SOLID).set(3, 62, 0, NavWorld.SOLID);
+        assertEquals(PathSearch.Status.FOUND,
+            runAll(new PathSearch(downOne, 0, 64, 0, Goal.near(3, 63, 0, 0), false, 16000, 3, false, false).body(true, 1)));
+        assertEquals(PathSearch.Status.FOUND,
+            runAll(new PathSearch(downOne, 0, 64, 0, Goal.near(3, 63, 0, 0), false, 16000, 1, false, false).body(true, 1)));
+        assertEquals(PathSearch.Status.NONE,
+            runAll(new PathSearch(downOne, 0, 64, 0, Goal.near(3, 63, 0, 0), false, 16000, 0, false, false).body(true, 1)));
+
+        // 1.5 blocks lower onto a slab (fall = 2.75 <= 3.0): safe at maxDrop=3.
+        SimWorld downOneHalf = new SimWorld().fill(-2, 63, 0, 0, 63, 0, NavWorld.SOLID).set(3, 62, 0, NavWorld.SLAB);
+        assertEquals(PathSearch.Status.FOUND,
+            runAll(new PathSearch(downOneHalf, 0, 64, 0, Goal.near(3, 62, 0, 0), false, 16000, 3, false, false).body(true, 1)));
+
+        // 2 blocks lower onto full block (fall = 3.25 > 3.0 -> 1 fall damage): refused at maxDrop=3, allowed at maxDrop=4.
+        SimWorld downTwo = new SimWorld().fill(-2, 63, 0, 0, 63, 0, NavWorld.SOLID).set(3, 61, 0, NavWorld.SOLID);
+        PathSearch safeTwo = new PathSearch(downTwo, 0, 64, 0, Goal.near(3, 62, 0, 0), false, 16000, 3, false, false).body(true, 1);
+        assertEquals(PathSearch.Status.NONE, runAll(safeTwo));
+        assertTrue(safeTwo.closest().contains("falls 3.25 blocks from the top of the jump, past maxDrop=3"), safeTwo.closest());
+        assertEquals(PathSearch.Status.FOUND,
+            runAll(new PathSearch(downTwo, 0, 64, 0, Goal.near(3, 62, 0, 0), false, 16000, 4, false, false).body(true, 1)));
+
+        // 3 blocks lower onto full block (fall = 4.25 > 4.0 -> 2 fall damage): refused at maxDrop=4, allowed at maxDrop=5.
+        SimWorld downThree = new SimWorld().fill(-2, 63, 0, 0, 63, 0, NavWorld.SOLID).set(3, 60, 0, NavWorld.SOLID);
+        assertEquals(PathSearch.Status.NONE,
+            runAll(new PathSearch(downThree, 0, 64, 0, Goal.near(3, 61, 0, 0), false, 16000, 4, false, false).body(true, 1)));
+        assertEquals(PathSearch.Status.FOUND,
+            runAll(new PathSearch(downThree, 0, 64, 0, Goal.near(3, 61, 0, 0), false, 16000, 5, false, false).body(true, 1)));
+
+        // Level slab-to-slab jump works at maxDrop=0; stepping off a slab 3.5 blocks down to a full block is refused at maxDrop=3.
+        SimWorld slabLevel = new SimWorld().set(0, 64, 0, NavWorld.SLAB).set(2, 64, 0, NavWorld.SLAB);
+        assertEquals(PathSearch.Status.FOUND,
+            runAll(new PathSearch(slabLevel, 0, 64, 0, Goal.near(2, 64, 0, 0), false, 16000, 0, false, false).body(true, 1)));
+
+        SimWorld slabDrop = new SimWorld().set(0, 64, 0, NavWorld.SLAB).set(1, 60, 0, NavWorld.SOLID);
+        assertEquals(PathSearch.Status.NONE,
+            runAll(new PathSearch(slabDrop, 0, 64, 0, Goal.near(1, 61, 0, 0), false, 16000, 3, false, false)));
+    }
+
+    @Test
+    void ditchesCreeksAndCornerGapsStillLeap() {
+        // 2-wide deep creek (water at x=1..2, y=61..62) with lower bank at (3, 63, 0): leaps dry across the creek.
+        SimWorld creek = new SimWorld()
+            .fill(-1, 63, 0, 0, 63, 0, NavWorld.SOLID)
+            .fill(1, 60, 0, 2, 60, 0, NavWorld.SOLID).fill(1, 61, 0, 2, 62, 0, NavWorld.WATER)
+            .set(3, 62, 0, NavWorld.SOLID);
+        PathSearch overCreek = new PathSearch(creek, 0, 64, 0, Goal.near(3, 63, 0, 0), false, 16000, 3, false, false).body(true, 1);
+        assertEquals(PathSearch.Status.FOUND, runAll(overCreek));
+        assertTrue(overCreek.path().stream().anyMatch(s -> PathSearch.leaps(s.move)));
+
+        // 2-block-deep dry trench (x=1..2 at feet y=62) between (0,64,0) and (3,64,0): cannot climb +2 out, leaps across.
+        SimWorld trench = new SimWorld()
+            .fill(-1, 63, 0, 0, 63, 0, NavWorld.SOLID)
+            .fill(1, 61, 0, 2, 61, 0, NavWorld.SOLID)
+            .set(3, 63, 0, NavWorld.SOLID);
+        PathSearch overTrench = new PathSearch(trench, 0, 64, 0, Goal.near(3, 64, 0, 0), false, 16000, 3, false, false).body(true, 1);
+        assertEquals(PathSearch.Status.FOUND, runAll(overTrench));
+        assertEquals(1L, overTrench.path().stream().filter(s -> PathSearch.leaps(s.move)).count());
+
+        // Checkerboard islands touching only at corners: (0,0), (1,1), (2,2) have floor, cardinal neighbours are void.
+        SimWorld corners = new SimWorld()
+            .set(0, 63, 0, NavWorld.SOLID)
+            .set(1, 63, 1, NavWorld.SOLID)
+            .set(2, 63, 2, NavWorld.SOLID);
+        PathSearch diagJump = new PathSearch(corners, 0, 64, 0, Goal.near(2, 64, 2, 0), false, 16000, 3, false, false).body(true, 1);
+        assertEquals(PathSearch.Status.FOUND, runAll(diagJump));
+        assertEquals(1L, diagJump.path().stream().filter(s -> PathSearch.leaps(s.move)).count());
     }
 }

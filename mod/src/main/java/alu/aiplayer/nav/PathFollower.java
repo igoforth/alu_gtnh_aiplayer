@@ -856,7 +856,7 @@ public final class PathFollower {
                 return !headOpen ? head : enter ? null : feet;
             }
             case PathSearch.DESCEND:
-                for (int y = from.y + 1; y > s.y; y--) {
+                for (int y = (nav.cls(from.x, from.y, from.z) == NavWorld.SLAB ? from.y + 2 : from.y + 1); y > s.y; y--) {
                     if (!nav.passable(s.x, y, s.z)) return y >= from.y ? new int[] { s.x, y, s.z } : closed;
                 }
                 return enter ? null : closed;
