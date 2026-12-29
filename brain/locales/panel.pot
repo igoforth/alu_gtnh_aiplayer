@@ -148,7 +148,7 @@ msgid "1 book"
 msgstr ""
 
 #: panel/src/shell/side.tsx:259
-#: panel/src/shell/side.tsx:570
+#: panel/src/shell/side.tsx:572
 #: panel/src/views/chat/tools.tsx:351
 msgid "1 call"
 msgstr ""
@@ -382,7 +382,7 @@ msgstr ""
 msgid "A provider (API address and key) can hold several models. Keys are write-only: once saved, only a mask is shown anywhere."
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:87
+#: panel/src/views/settings/limits.tsx:89
 msgid "A routine is a program it writes that calls tools step by step in the background. The number of tool calls is not limited; it is kept in check by this time limit, by stopping after repeated errors, and by the stop button at any time. Default 120."
 msgstr ""
 
@@ -474,11 +474,11 @@ msgstr ""
 msgid "Adds game events (system messages, tasks starting…) and all the notes"
 msgstr ""
 
-#: panel/src/views/settings/records.tsx:154
+#: panel/src/views/settings/records.tsx:157
 msgid "Alarms it set itself: when one is due, it is woken with the note it wrote at the time. They survive a brain restart."
 msgstr ""
 
-#: panel/src/views/settings/records.tsx:153
+#: panel/src/views/settings/records.tsx:156
 msgid "Alarms it set itself: when one is due, it wakes the line that set it, with the note it wrote at the time. They survive a brain restart."
 msgstr ""
 
@@ -645,7 +645,7 @@ msgstr ""
 msgid "Back when someone comes"
 msgstr ""
 
-#: panel/src/views/settings/records.tsx:193
+#: panel/src/views/settings/records.tsx:196
 msgid "Background condition checks it set itself (machine state, item counts, fluid levels, players nearby). They are read-only, do not use the routine slot, and survive a brain restart."
 msgstr ""
 
@@ -798,7 +798,7 @@ msgstr ""
 msgid "Calculation failed"
 msgstr ""
 
-#: panel/src/views/settings/records.tsx:130
+#: panel/src/views/settings/records.tsx:133
 msgid "Calls"
 msgstr ""
 
@@ -1048,7 +1048,7 @@ msgstr ""
 msgid "Compact now: without waiting for the threshold, write the turns before this line's latest stretch (a quarter of the threshold, at least 2 turns) into a handoff note now, replacing them in the history (the original text stays in the log on the Chat page). It uses this line's own model, takes a minute or two and tens of thousands of tokens, and cannot run while this line is in the middle of a turn. Trial write: writes the same way but only shows it to you; nothing is saved and the history stays as it is."
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:64
+#: panel/src/views/settings/limits.tsx:66
 msgid "Compact the history above (tokens)"
 msgstr ""
 
@@ -1057,7 +1057,7 @@ msgstr ""
 msgid "Confirming ({{k}}/{{n}})"
 msgstr ""
 
-#: panel/src/shell/side.tsx:541
+#: panel/src/shell/side.tsx:543
 #: panel/src/views/settings/game.tsx:36
 msgid "Connected"
 msgstr ""
@@ -1070,7 +1070,7 @@ msgstr ""
 msgid "Connecting"
 msgstr ""
 
-#: panel/src/shell/side.tsx:543
+#: panel/src/shell/side.tsx:545
 msgid "Connecting now"
 msgstr ""
 
@@ -1329,7 +1329,7 @@ msgstr ""
 msgid "Cut open to see inside"
 msgstr ""
 
-#: panel/src/views/settings/records.tsx:138
+#: panel/src/views/settings/records.tsx:141
 msgid "Daily limit"
 msgstr ""
 
@@ -1361,11 +1361,11 @@ msgstr ""
 msgid "Default 120"
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:72
+#: panel/src/views/settings/limits.tsx:74
 msgid "Default 120000. The talk line's history is short anyway; a lower value makes its replies faster."
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:65
+#: panel/src/views/settings/limits.tsx:67
 msgid "Default 240000. How it is measured and compacted is explained below."
 msgstr ""
 
@@ -1373,7 +1373,7 @@ msgstr ""
 msgid "Default prompt filled back in; it takes effect once saved"
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:86
+#: panel/src/views/settings/limits.tsx:88
 msgid "Default routine time limit (minutes)"
 msgstr ""
 
@@ -2080,7 +2080,7 @@ msgstr ""
 msgid "Furnace"
 msgstr ""
 
-#: panel/src/shell/side.tsx:556
+#: panel/src/shell/side.tsx:558
 msgid "Game"
 msgstr ""
 
@@ -2308,7 +2308,7 @@ msgstr ""
 msgid "History changed"
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:110
+#: panel/src/views/settings/limits.tsx:112
 msgid "History compaction: what counts is roughly how many tokens the whole request will be the next time this line calls the model (the current figure is under “History and reminders”). It is checked at the end of each turn. When over, it first cuts overlong tool results in earlier turns and drops stale state, without calling the model; if it is still over 70%, it calls the model once to write the earlier events into a handoff note, keeping the latest quarter as it is. Writing the note takes a minute or two and tens of thousands of tokens, so do not set the threshold too low."
 msgstr ""
 
@@ -2482,6 +2482,14 @@ msgstr ""
 msgid "Ingot"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:59
+msgid "Input (excluding cache reads) plus output, for both lines and the helpers together. 0 means no limit."
+msgstr ""
+
+#: panel/src/views/settings/limits.tsx:60
+msgid "Input (excluding cache reads) plus output. 0 means no limit."
+msgstr ""
+
 #: panel/src/views/knowledge/method-kinds.tsx:572
 msgid "Input chest"
 msgstr ""
@@ -2494,19 +2502,11 @@ msgstr ""
 msgid "Input failed the checks"
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:58
-msgid "Input plus output, for both lines and the helpers together. 0 means no limit."
-msgstr ""
-
-#: panel/src/views/settings/limits.tsx:58
-msgid "Input plus output. 0 means no limit."
-msgstr ""
-
 #: panel/src/views/knowledge/production.tsx:63
 msgid "Input rejected"
 msgstr ""
 
-#: panel/src/views/settings/records.tsx:132
+#: panel/src/views/settings/records.tsx:135
 msgid "Input tokens"
 msgstr ""
 
@@ -2872,7 +2872,7 @@ msgstr ""
 msgid "Limit"
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:106
+#: panel/src/views/settings/limits.tsx:108
 #: panel/src/views/settings/page.tsx:27
 msgid "Limits"
 msgstr ""
@@ -2926,10 +2926,10 @@ msgstr ""
 #: panel/src/views/settings/chatgpt.tsx:208
 #: panel/src/views/settings/claude-code.tsx:37
 #: panel/src/views/settings/game.tsx:201
-#: panel/src/views/settings/limits.tsx:124
+#: panel/src/views/settings/limits.tsx:126
 #: panel/src/views/settings/models.tsx:347
 #: panel/src/views/settings/player.tsx:451
-#: panel/src/views/settings/records.tsx:214
+#: panel/src/views/settings/records.tsx:217
 #: panel/src/views/todo/page.tsx:56
 msgid "Loading…"
 msgstr ""
@@ -2951,7 +2951,7 @@ msgstr ""
 msgid "Long rod"
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:96
+#: panel/src/views/settings/limits.tsx:98
 msgid "Longest time a routine can ask for (minutes)"
 msgstr ""
 
@@ -3079,7 +3079,7 @@ msgstr ""
 msgid "Materials needed"
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:79
+#: panel/src/views/settings/limits.tsx:81
 msgid "Max length of one tool result (characters)"
 msgstr ""
 
@@ -3091,7 +3091,7 @@ msgstr ""
 msgid "Max model calls per turn"
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:75
+#: panel/src/views/settings/limits.tsx:77
 msgid "Max total memory length (characters)"
 msgstr ""
 
@@ -3137,14 +3137,14 @@ msgstr ""
 msgid "Model API outage"
 msgstr ""
 
-#. Keep the placeholders: {{cached}} {{calls}} {{input}} {{output}}
-#: panel/src/shell/side.tsx:566
-msgid "Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}"
+#. Keep the placeholders: {{cached}} {{calls}} {{fresh}} {{output}}
+#: panel/src/shell/side.tsx:568
+msgid "Model calls today: {{calls}}; fresh input {{fresh}} tokens (+ {{cached}} from cache), output {{output}}"
 msgstr ""
 
-#. Keep the placeholders: {{cached}} {{calls}} {{input}} {{limit}} {{output}}
-#: panel/src/shell/side.tsx:565
-msgid "Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}; daily limit {{limit}}"
+#. Keep the placeholders: {{cached}} {{calls}} {{fresh}} {{limit}} {{output}}
+#: panel/src/shell/side.tsx:567
+msgid "Model calls today: {{calls}}; fresh input {{fresh}} tokens (+ {{cached}} from cache), output {{output}}; daily limit {{limit}}"
 msgstr ""
 
 #: panel/src/views/now/work.tsx:460
@@ -3264,7 +3264,7 @@ msgstr ""
 msgid "No activity yet"
 msgstr ""
 
-#: panel/src/views/settings/records.tsx:198
+#: panel/src/views/settings/records.tsx:201
 msgid "No condition watchers right now."
 msgstr ""
 
@@ -3305,7 +3305,7 @@ msgstr ""
 msgid "No key"
 msgstr ""
 
-#: panel/src/views/settings/records.tsx:138
+#: panel/src/views/settings/records.tsx:141
 msgid "No limit (set under “Limits”)"
 msgstr ""
 
@@ -3376,7 +3376,7 @@ msgstr ""
 msgid "No records."
 msgstr ""
 
-#: panel/src/views/settings/records.tsx:157
+#: panel/src/views/settings/records.tsx:160
 msgid "No reminders right now."
 msgstr ""
 
@@ -3473,11 +3473,11 @@ msgstr ""
 msgid "Not chosen yet"
 msgstr ""
 
-#: panel/src/shell/side.tsx:545
+#: panel/src/shell/side.tsx:547
 msgid "Not configured yet"
 msgstr ""
 
-#: panel/src/shell/side.tsx:546
+#: panel/src/shell/side.tsx:548
 msgid "Not connected"
 msgstr ""
 
@@ -3910,7 +3910,7 @@ msgstr ""
 msgid "Output slot"
 msgstr ""
 
-#: panel/src/views/settings/records.tsx:137
+#: panel/src/views/settings/records.tsx:140
 msgid "Output tokens"
 msgstr ""
 
@@ -4186,12 +4186,12 @@ msgid "Relies on supply or discharge outside the graph"
 msgstr ""
 
 #. Keep the placeholders: {{count}}
-#: panel/src/views/settings/records.tsx:150
+#: panel/src/views/settings/records.tsx:153
 msgid "Reminders ({{count}})"
 msgstr ""
 
 #: panel/src/components/watchers.tsx:155
-#: panel/src/views/settings/records.tsx:176
+#: panel/src/views/settings/records.tsx:179
 msgid "Remove"
 msgstr ""
 
@@ -4215,7 +4215,7 @@ msgid ""
 msgstr ""
 
 #. Keep the placeholders: {{note}}
-#: panel/src/views/settings/records.tsx:172
+#: panel/src/views/settings/records.tsx:175
 msgid ""
 "Remove this reminder?\n"
 "{{note}}"
@@ -4230,7 +4230,7 @@ msgstr ""
 
 #: panel/src/components/watchers.tsx:152
 #: panel/src/views/knowledge/methods.tsx:112
-#: panel/src/views/settings/records.tsx:173
+#: panel/src/views/settings/records.tsx:176
 msgid "Removed"
 msgstr ""
 
@@ -4427,7 +4427,7 @@ msgstr ""
 msgid "Running tools"
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:107
+#: panel/src/views/settings/limits.tsx:109
 msgid "Safeguards against it running away or spending too much. Changes apply at once, with no restart."
 msgstr ""
 
@@ -4500,7 +4500,7 @@ msgstr ""
 msgid "Saved; takes effect from the next turn"
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:104
+#: panel/src/views/settings/limits.tsx:106
 #: panel/src/views/settings/player.tsx:181
 #: panel/src/views/settings/player.tsx:301
 msgid "Saved; takes effect now"
@@ -4652,11 +4652,11 @@ msgstr ""
 msgid "Set by itself"
 msgstr ""
 
-#: panel/src/views/settings/records.tsx:165
+#: panel/src/views/settings/records.tsx:168
 msgid "Set by the talk line"
 msgstr ""
 
-#: panel/src/views/settings/records.tsx:165
+#: panel/src/views/settings/records.tsx:168
 msgid "Set by the work line"
 msgstr ""
 
@@ -5089,7 +5089,7 @@ msgstr ""
 msgid "Talk line"
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:71
+#: panel/src/views/settings/limits.tsx:73
 msgid "Talk line: compact the history above (tokens)"
 msgstr ""
 
@@ -5586,7 +5586,7 @@ msgstr ""
 msgid "The value in use comes from the environment variable {{name}}: {{value}}. A value changed here only takes effect once that variable is removed."
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:80
+#: panel/src/views/settings/limits.tsx:82
 msgid "The values its programs return are cut to this length too."
 msgstr ""
 
@@ -6080,7 +6080,7 @@ msgstr ""
 msgid "Usage limit reached"
 msgstr ""
 
-#: panel/src/views/settings/records.tsx:127
+#: panel/src/views/settings/records.tsx:130
 msgid "Usage today"
 msgstr ""
 
@@ -6100,7 +6100,7 @@ msgstr ""
 msgid "Use this one"
 msgstr ""
 
-#: panel/src/shell/side.tsx:569
+#: panel/src/shell/side.tsx:571
 msgid "Used today"
 msgstr ""
 
@@ -6195,7 +6195,7 @@ msgstr ""
 msgid "Waiting on…"
 msgstr ""
 
-#: panel/src/views/settings/records.tsx:166
+#: panel/src/views/settings/records.tsx:169
 msgid "Wakes the talk line when due"
 msgstr ""
 
@@ -6203,7 +6203,7 @@ msgstr ""
 msgid "Wakes the talk line when triggered"
 msgstr ""
 
-#: panel/src/views/settings/records.tsx:166
+#: panel/src/views/settings/records.tsx:169
 msgid "Wakes the work line when due"
 msgstr ""
 
@@ -6236,7 +6236,7 @@ msgid "Watchers"
 msgstr ""
 
 #. Keep the placeholders: {{count}}
-#: panel/src/views/settings/records.tsx:191
+#: panel/src/views/settings/records.tsx:194
 msgid "Watchers ({{count}})"
 msgstr ""
 
@@ -6368,7 +6368,7 @@ msgstr ""
 msgid "When it asks someone a question, it can listen for their reply: for this long, or until it has answered that reply, what they say wakes it without its name. 0: it never listens, and only its name wakes it."
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:97
+#: panel/src/views/settings/limits.tsx:99
 msgid "When it starts a routine it can ask for more time, up to this. Default 720 (12 hours)."
 msgstr ""
 
@@ -6577,7 +6577,7 @@ msgstr ""
 msgid "Work line report"
 msgstr ""
 
-#: panel/src/views/settings/limits.tsx:64
+#: panel/src/views/settings/limits.tsx:66
 msgid "Work line: compact the history above (tokens)"
 msgstr ""
 
@@ -7212,6 +7212,11 @@ msgstr ""
 msgid "{{fluid}} {{op}} {{mb}} mB at {{pos}}"
 msgstr ""
 
+#. Keep the placeholders: {{cached}} {{fresh}}
+#: panel/src/views/settings/records.tsx:137
+msgid "{{fresh}} fresh (+ {{cached}} from cache)"
+msgstr ""
+
 #. Keep the placeholders: {{from}} {{to}}
 #: panel/src/views/knowledge/method-kinds.tsx:593
 msgid "{{from}} to {{to}}"
@@ -7568,7 +7573,7 @@ msgstr ""
 
 #. Keep the placeholders: {{n}}
 #: panel/src/shell/side.tsx:259
-#: panel/src/shell/side.tsx:570
+#: panel/src/shell/side.tsx:572
 #: panel/src/views/chat/tools.tsx:351
 msgid "{{n}} calls"
 msgstr ""
@@ -7727,7 +7732,7 @@ msgid "{{n}} thinking"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:570
+#: panel/src/shell/side.tsx:572
 msgid "{{n}} tokens"
 msgstr ""
 
@@ -7940,11 +7945,6 @@ msgstr ""
 #. Keep the placeholders: {{englishOnly}} {{pages}} {{title}}
 #: panel/src/views/knowledge/guide.tsx:618
 msgid "{{title}} ({{pages}}, {{englishOnly}} only in English)"
-msgstr ""
-
-#. Keep the placeholders: {{cached}} {{tokens}}
-#: panel/src/views/settings/records.tsx:134
-msgid "{{tokens}} ({{cached}} from cache)"
 msgstr ""
 
 #. Keep the placeholders: {{shown}} {{total}}

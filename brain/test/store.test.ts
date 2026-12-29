@@ -244,16 +244,17 @@ describe('memory, history, usage', () => {
     assert.deepEqual([new HistoryStore(tmp.dir).get().summary, new HistoryStore(tmp.dir).get().turns.length], ['', 0])
   })
 
-  it('Usage adds up by day and starts from zero on a new day', ({ tmp }) => {
+  it('Usage adds up by day and starts from zero on a new day, excluding cache reads from todayTokens', ({ tmp }) => {
     const day1 = new Date(2026, 10, 10, 23, 50).getTime()
     const day2 = new Date(2026, 10, 11, 0, 10).getTime()
     const u = new UsageStore(tmp.dir)
-    u.add({ inputTokens: 1000, outputTokens: 100, cacheReadTokens: 800 }, day1)
+    u.add({ inputTokens: 1000, outputTokens: 100, cacheReadTokens: 800, cacheWriteTokens: 150 }, day1)
     u.add({ inputTokens: 500, outputTokens: 50 }, day1)
-    assert.deepEqual(u.today(day1), { calls: 2, inputTokens: 1500, outputTokens: 150, cacheReadTokens: 800, cacheWriteTokens: 0 })
-    assert.equal(u.todayTokens(day1), 1650)
+    assert.deepEqual(u.today(day1), { calls: 2, inputTokens: 1500, outputTokens: 150, cacheReadTokens: 800, cacheWriteTokens: 150 })
+    // Fresh tokens = (1500 - 800) + 150 = 850 (cache writes stay included in inputTokens; cache reads are excluded)
+    assert.equal(u.todayTokens(day1), 850)
     assert.equal(u.todayTokens(day2), 0)
-    assert.equal(new UsageStore(tmp.dir).todayTokens(day1), 1650)
+    assert.equal(new UsageStore(tmp.dir).todayTokens(day1), 850)
   })
 
   it('After a restart the activity log still has the earlier entries, and the numbers go on from there', ({ tmp }) => {

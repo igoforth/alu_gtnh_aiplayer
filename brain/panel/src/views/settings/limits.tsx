@@ -55,7 +55,9 @@ function LimitsForm({ limits }: { limits: Limits }) {
       name: 'dailyTokenLimit',
       id: 'lf-daily',
       label: _('Daily token limit'),
-      hint: two ? _('Input plus output, for both lines and the helpers together. 0 means no limit.') : _('Input plus output. 0 means no limit.'),
+      hint: two
+        ? _('Input (excluding cache reads) plus output, for both lines and the helpers together. 0 means no limit.')
+        : _('Input (excluding cache reads) plus output. 0 means no limit.'),
       min: 0,
     },
     {

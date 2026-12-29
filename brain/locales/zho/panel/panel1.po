@@ -826,6 +826,12 @@ msgstr "这一轮里"
 msgid "In use"
 msgstr "当前使用"
 
+msgid "Input (excluding cache reads) plus output, for both lines and the helpers together. 0 means no limit."
+msgstr "输入（不含读缓存）加输出，两条线和子思维合计。0 表示不限。"
+
+msgid "Input (excluding cache reads) plus output. 0 means no limit."
+msgstr "输入（不含读缓存）加输出。0 表示不限。"
+
 msgid "Input plus output, for both lines and the helpers together. 0 means no limit."
 msgstr "输入加输出，两条线和子思维合计。0 表示不限。"
 
@@ -981,6 +987,12 @@ msgstr "模型"
 
 msgid "Model API outage"
 msgstr "模型接口故障"
+
+msgid "Model calls today: {{calls}}; fresh input {{fresh}} tokens (+ {{cached}} from cache), output {{output}}"
+msgstr "今天调了 {{calls}} 次模型，新输入 {{fresh}}（另读缓存 {{cached}}）、输出 {{output}} token"
+
+msgid "Model calls today: {{calls}}; fresh input {{fresh}} tokens (+ {{cached}} from cache), output {{output}}; daily limit {{limit}}"
+msgstr "今天调了 {{calls}} 次模型，新输入 {{fresh}}（另读缓存 {{cached}}）、输出 {{output}} token；每日上限 {{limit}}"
 
 msgid "Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}"
 msgstr "今天调了 {{calls}} 次模型，输入 {{input}}（其中缓存 {{cached}}）、输出 {{output}} token"
@@ -2386,6 +2398,9 @@ msgstr "{{facing}}，抬着头"
 
 msgid "{{facts}}."
 msgstr "{{facts}}。"
+
+msgid "{{fresh}} fresh (+ {{cached}} from cache)"
+msgstr "新输入 {{fresh}}（另读缓存 {{cached}}）"
 
 msgid "{{head}}: {{sample}}"
 msgstr "{{head}}：{{sample}}"

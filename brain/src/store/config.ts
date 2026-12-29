@@ -118,7 +118,7 @@ const readLimitFields = fields({
    * draft, changing it and looking again.
    */
   helperMaxSteps: amount(40, 1, MAX_STEPS_LIMIT),
-  /** Daily token limit (input + output, both lines together); 0 means unlimited. */
+  /** Daily token limit (input minus cache reads, plus output, both lines together); 0 means unlimited. */
   dailyTokenLimit: amount(0, 0, 1_000_000_000),
   /**
    * The work line's history is compacted when its context (prompt, tool list and history, calibrated with the input

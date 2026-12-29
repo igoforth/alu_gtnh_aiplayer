@@ -535,7 +535,9 @@ export function SideFoot() {
   const b = o.bridge ?? {}
   const u = o.usage?.today
   const limit = o.usage?.dailyTokenLimit ?? 0
-  const used = u ? u.inputTokens + u.outputTokens : 0
+  const cached = u?.cacheReadTokens ?? 0
+  const freshInput = u ? Math.max(0, u.inputTokens - cached) : 0
+  const used = u ? freshInput + u.outputTokens : 0
   const bridgeText =
     b.state === 'connected'
       ? _('Connected')
@@ -545,7 +547,7 @@ export function SideFoot() {
           ? _('Not configured yet')
           : _('Not connected')
   const usage = u
-    ? { calls: num(u.calls), input: num(u.inputTokens), cached: num(u.cacheReadTokens ?? 0), output: num(u.outputTokens), limit: num(limit) }
+    ? { calls: num(u.calls), fresh: num(freshInput), cached: num(cached), output: num(u.outputTokens), limit: num(limit) }
     : undefined
   return (
     <div className="side-foot flex flex-col gap-0.5 text-xs">
@@ -562,8 +564,8 @@ export function SideFoot() {
           className="flex gap-2 items-center whitespace-nowrap overflow-hidden"
           title={
             limit > 0
-              ? _('Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}; daily limit {{limit}}', usage)
-              : _('Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}', usage)
+              ? _('Model calls today: {{calls}}; fresh input {{fresh}} tokens (+ {{cached}} from cache), output {{output}}; daily limit {{limit}}', usage)
+              : _('Model calls today: {{calls}}; fresh input {{fresh}} tokens (+ {{cached}} from cache), output {{output}}', usage)
           }
         >
           <span className="muted">{_('Used today')}</span>

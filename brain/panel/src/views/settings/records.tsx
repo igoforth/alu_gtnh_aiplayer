@@ -122,6 +122,9 @@ function UsageCard({ o }: { o: SettingsOverview }) {
   const { _ } = useTranslation()
   const u = o.usage?.today
   const limit = o.usage?.dailyTokenLimit ?? 0
+  const cached = u?.cacheReadTokens ?? 0
+  const freshInput = Math.max(0, (u?.inputTokens ?? 0) - cached)
+  const used = freshInput + (u?.outputTokens ?? 0)
   return (
     <div className="card">
       <h2>{_('Usage today')}</h2>
@@ -130,12 +133,12 @@ function UsageCard({ o }: { o: SettingsOverview }) {
           [_('Calls'), num(u?.calls)],
           [
             _('Input tokens'),
-            (u?.cacheReadTokens ?? 0) > 0
-              ? _('{{tokens}} ({{cached}} from cache)', { tokens: num(u?.inputTokens), cached: num(u?.cacheReadTokens) })
+            cached > 0
+              ? _('{{fresh}} fresh (+ {{cached}} from cache)', { fresh: num(freshInput), cached: num(cached) })
               : num(u?.inputTokens),
           ],
           [_('Output tokens'), num(u?.outputTokens)],
-          [_('Daily limit'), limit > 0 ? `${num((u?.inputTokens ?? 0) + (u?.outputTokens ?? 0))} / ${num(limit)}` : _('No limit (set under “Limits”)')],
+          [_('Daily limit'), limit > 0 ? `${num(used)} / ${num(limit)}` : _('No limit (set under “Limits”)')],
         ]}
       />
     </div>

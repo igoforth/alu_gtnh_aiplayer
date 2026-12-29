@@ -44,7 +44,7 @@ const OVERVIEW = {
   bot: { name: 'Alu', wantOnline: true, status: { online: true, dim: 0, block: { x: 1, y: 64, z: -3 } } },
   provider: { id: 'p', modelId: 'm1', label: 'Mock', modelLabel: 'm1' },
   models: [{ providerId: 'p', modelId: 'm1', providerLabel: 'Mock', label: 'm1' }],
-  usage: { today: { calls: 3, inputTokens: 1000, outputTokens: 200 } },
+  usage: { today: { calls: 3, inputTokens: 5000, cacheReadTokens: 4000, outputTokens: 200 }, dailyTokenLimit: 2000 },
   feedback: { unread: 2 },
   server: { tps: 20 },
 }
@@ -123,6 +123,11 @@ describe('the shell in Chinese', () => {
     await waitFor(() => assert.equal(document.getElementById('nav-todo-count')?.textContent, '3'))
     assert.equal(document.getElementById('nav-feedback-count')?.textContent, '2')
     assert.equal(document.title, '测试服 · 现在 · Alu')
+    // Sidebar daily usage excludes cache reads (5000 - 4000 + 200 = 1200 = 1.2k, under the 2k limit) while showing cached reads in tooltip
+    const usedRow = screen.getByText('今日').parentElement
+    assert.ok(usedRow?.textContent?.includes('3 次调用 · 1200 token'), usedRow?.textContent ?? '')
+    assert.ok(usedRow?.textContent?.includes('/ 2000'), usedRow?.textContent ?? '')
+    assert.equal(usedRow?.getAttribute('title'), '今天调了 3 次模型，新输入 1,000（另读缓存 4,000）、输出 200 token；每日上限 2,000')
     // The test server is green in the tab and on the side
     assert.equal(document.getElementById('app')?.dataset.env, 'test')
 
