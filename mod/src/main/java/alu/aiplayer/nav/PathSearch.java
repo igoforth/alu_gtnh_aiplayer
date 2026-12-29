@@ -79,6 +79,7 @@ public final class PathSearch {
     private static final double FALL_PER_BLOCK = 2.0;
     private static final double WATER_FACTOR = 2.5;
     private static final double DEEP_WATER_FACTOR = 4.0;
+    private static final double PIPE_STEP_COST = 10.0;
     private static final double PILLAR_COST = 22.0;
     private static final int DOOR_COST = 12;
     private static final double ELEVATOR_COST = 14.0;
@@ -266,7 +267,8 @@ public final class PathSearch {
                     if (seen != null && seen.closed) continue;
                     if (goal.heuristic(x, y, z) >= b.h) continue;
                     double gap = Math.hypot(Math.max(0, Math.abs(dx) - 1), Math.max(0, Math.abs(dz) - 1));
-                    if (stand(x, y, z) != 0) {
+                    int st = stand(x, y, z);
+                    if (canStop(st) || st == HANGING) {
                         if (past == null || gap < pastGap || gap == pastGap && Math.abs(dy) < Math.abs(past[1] - b.y)) {
                             past = new int[] { x, y, z };
                             pastGap = gap;
@@ -320,10 +322,10 @@ public final class PathSearch {
             }
             if (n.closed || e.f > n.f) continue;
             n.closed = true;
-            // A cell where the bot only hangs on a ladder, hovers, or still has its head under water is no place to stop.
+            // A cell where the bot only hangs on a ladder, balances on a pipe, hovers, or still has its head under water is no place to stop.
             int footing = stand(n.x, n.y, n.z);
-            if (goal.reached(n.x, n.y, n.z) && footing != 0 && footing != HANGING && !inAir(n)) return finish(n, Status.FOUND);
-            if (n.h < best.h) best = n;
+            if (goal.reached(n.x, n.y, n.z) && canStop(footing) && !inAir(n)) return finish(n, Status.FOUND);
+            if (n.h < best.h && (n == start || canStop(footing))) best = n;
             if (++expanded >= maxNodes) {
                 return best != start && best.h < start.h - 0.5 ? finish(best, Status.PARTIAL)
                     : finish(null, Status.NONE);
@@ -338,8 +340,8 @@ public final class PathSearch {
     private Status finish(Node end, Status result) {
         status = result;
         if (end != null) {
-            // A way that only gets closer does not end in the air: it ends at the last place to stand.
-            while (end.parent != null && inAir(end)) end = end.parent;
+            // A way that only gets closer does not end in the air or balanced on a narrow pipe: it ends at the last place to stand.
+            while (end.parent != null && (inAir(end) || pipeFooting(stand(end.x, end.y, end.z)))) end = end.parent;
             progress = start.h - end.h;
             List<Step> steps = new ArrayList<>();
             for (Node n = end; n != null && n.parent != null; n = n.parent) steps.add(new Step(n.x, n.y, n.z, n.move));
@@ -357,30 +359,66 @@ public final class PathSearch {
 
     /** Feet in a ladder cell with nothing under them: holding on, not standing. */
     private static final int HANGING = 4;
+    /** Feet resting on a centered sub-block obstacle in (x, y, z) (0.26 < centerTop < 0.85, e.g. Tiny/Small/Normal pipe or cable). */
+    private static final int PIPE_LOW = 5;
+    /** Feet resting on a centered sub-block obstacle in (x, y - 1, z) (0.85 <= centerTop <= 1.01, e.g. Large/Huge pipe or chest). */
+    private static final int PIPE_HIGH = 6;
+
+    private static boolean pipeFooting(int footing) {
+        return footing == PIPE_LOW || footing == PIPE_HIGH;
+    }
+
+    private static boolean canStop(int footing) {
+        return footing == 1 || footing == 2 || footing == 3;
+    }
 
     /**
      * 0 cannot stand, 1 on a full block (or at the foot of a ladder), 2 on a half block, 3 in water (surface only
-     * unless swimming was requested), 4 hanging on a ladder.
+     * unless swimming was requested), 4 hanging on a ladder, 5 on a low/mid centered pipe/obstacle in (x, y, z),
+     * 6 on a high centered pipe/obstacle in (x, y - 1, z).
      */
     private int stand(int x, int y, int z) {
         byte feet = nav.cls(x, y, z);
         byte head = nav.cls(x, y + 1, z);
-        boolean headClear = swim ? passable(head) : (head == NavWorld.OPEN || head == NavWorld.CLIMB);
+        boolean headOpen = swim ? passable(head) : (head == NavWorld.OPEN || head == NavWorld.CLIMB);
         if (feet == NavWorld.SLAB) {
-            byte top = nav.cls(x, y + 2, z);
-            boolean topClear = swim ? passable(top) : (top == NavWorld.OPEN || top == NavWorld.CLIMB);
-            return headClear && topClear && !nav.nearHazard(x, y, z) ? 2 : 0;
+            boolean topClear = nav.headClear(x, y + 2, z, y + 0.5 + 1.82, swim);
+            return headOpen && topClear && !nav.nearHazard(x, y, z) ? 2 : 0;
         }
         if (feet == NavWorld.WATER) {
             return (head == NavWorld.OPEN || (swim && head == NavWorld.WATER)) && !nav.nearHazard(x, y, z) ? 3 : 0;
         }
         if (feet == NavWorld.CLIMB) {
-            if (!headClear || nav.nearHazard(x, y, z)) return 0;
+            if (!headOpen || nav.nearHazard(x, y, z)) return 0;
             return nav.cls(x, y - 1, z) == NavWorld.SOLID ? 1 : HANGING;
         }
-        if (feet != NavWorld.OPEN || !headClear) return 0;
-        if (nav.cls(x, y - 1, z) != NavWorld.SOLID) return 0;
-        return nav.nearHazard(x, y, z) ? 0 : 1;
+        if (feet == NavWorld.OBSTACLE) {
+            NavWorld.StepSupport low = nav.lowStep(x, y, z);
+            if (low != null) {
+                double clearTop = y + low.entryTop + 1.82;
+                boolean h1 = headOpen || nav.clearColumnLane(x, z, y + low.entryTop + 0.02, clearTop, swim) != null;
+                boolean h2 = nav.headClear(x, y + 2, z, clearTop, swim);
+                if (h1 && h2 && !nav.nearHazard(x, y, z)) return PIPE_LOW;
+            }
+        }
+        if (nav.nearHazard(x, y, z)) return 0;
+        byte below = nav.cls(x, y - 1, z);
+        if (below == NavWorld.SOLID) {
+            if (feet == NavWorld.OPEN && headOpen) return 1;
+            double floorY = y + nav.floorHeight(x, y, z);
+            if (feet == NavWorld.OPEN && nav.headClear(x, y + 1, z, floorY + 1.82, swim)) return 1;
+            if ((feet == NavWorld.OPEN || feet == NavWorld.OBSTACLE)
+                && nav.clearColumnLane(x, z, floorY + 0.02, floorY + 1.82, swim) != null) return 1;
+            return 0;
+        }
+        NavWorld.StepSupport high = nav.highStep(x, y - 1, z);
+        if (high != null) {
+            double topY = (y - 1) + high.entryTop;
+            if (feet == NavWorld.OPEN && (headOpen || nav.headClear(x, y + 1, z, topY + 1.82, swim))) return PIPE_HIGH;
+            if ((feet == NavWorld.OPEN || feet == NavWorld.OBSTACLE)
+                && nav.clearColumnLane(x, z, topY + 0.02, topY + 1.82, swim) != null) return PIPE_HIGH;
+        }
+        return 0;
     }
 
     /** Whether a cell has the head under water (entered only to escape when the body already starts submerged). */
@@ -718,12 +756,14 @@ public final class PathSearch {
      */
     private int landing(int x, int y, int z, int extra) {
         byte up = nav.cls(x, y + 1, z);
-        if (stand(x, y + 1, z) != 0 && (up == NavWorld.OPEN || up == NavWorld.SLAB)) return 1;
+        int sup = stand(x, y + 1, z);
+        if (canStop(sup) && (up == NavWorld.OPEN || up == NavWorld.SLAB)) return 1;
         int limit = Math.min(maxDrop, Leaps.DEEPEST) + extra;
         for (int k = 0; k <= limit; k++) {
             byte feet = nav.cls(x, y - k, z);
             if (feet != NavWorld.OPEN && feet != NavWorld.SLAB) return NO_LANDING;
-            if (stand(x, y - k, z) != 0) return nav.nearHazard(x, y - k, z) ? NO_LANDING : -k;
+            int sk = stand(x, y - k, z);
+            if (canStop(sk)) return nav.nearHazard(x, y - k, z) ? NO_LANDING : -k;
             if (feet == NavWorld.SLAB) return NO_LANDING;
         }
         return NO_LANDING;
@@ -741,20 +781,28 @@ public final class PathSearch {
             if (!sweep.over(i)) continue;
             int cx = x + o.cells[i][0], cz = z + o.cells[i][1];
             boolean leaves = o.cells[i][0] == 0 && o.cells[i][1] == 0, lands = o.cells[i][0] == o.dx && o.cells[i][1] == o.dz;
+            double lowY = y + sweep.low[i], highY = y + sweep.high[i];
+            if (!high) highY = Math.min(highY, by + 3.0 - 1.0e-4);
             // Where the body is over this cell: from its feet at their lowest there to its head at its highest.
-            int lowest = (int) Math.floor(y + sweep.low[i] + 1.0e-6), highest = (int) Math.floor(y + sweep.high[i] - 1.0e-6);
+            int lowest = (int) Math.floor(lowY + 1.0e-6), highest = (int) Math.floor(highY - 1.0e-6);
             if (!high) highest = Math.min(highest, by + 2);
             // The floors it leaves and lands on are under it, not in its way.
-            if (leaves) lowest = Math.max(lowest, by);
-            else if (lands) lowest = Math.max(lowest, nav.cls(cx, landY, cz) == NavWorld.SLAB ? landY + 1 : landY);
-            else {
+            if (leaves) {
+                lowest = Math.max(lowest, by);
+                lowY = Math.max(lowY, by);
+            } else if (lands) {
+                int landBody = nav.cls(cx, landY, cz) == NavWorld.SLAB ? landY + 1 : landY;
+                lowest = Math.max(lowest, landBody);
+                lowY = Math.max(lowY, landBody);
+            } else {
                 for (int hy = Math.min(y, lowest); hy <= y; hy++) {
                     if (nav.nearHazard(cx, hy, cz)) return false;
                 }
-                if (stand(cx, y, cz) == 0) gap = true;
+                int midStand = stand(cx, y, cz);
+                if (midStand == 0 || pipeFooting(midStand)) gap = true;
             }
             for (int cy = lowest; cy <= highest; cy++) {
-                if (nav.cls(cx, cy, cz) != NavWorld.OPEN) {
+                if (!nav.jumpSliceClear(cx, cy, cz, lowY, highY)) {
                     inTheWay = new int[] { cx, cy, cz };
                     return false;
                 }
@@ -768,12 +816,17 @@ public final class PathSearch {
     }
 
     /**
-     * A cell to jump over: open for a body, with nothing to stand on, and no lava or fire in it or right by it, as
-     * for any cell the body passes through. What is under it does not count: a route is planned as if every move in
-     * it is made, and only a drop that is itself part of the route is held to the drop limit.
+     * A cell to jump over: open for a body (or holding a low floor pipe/obstacle the jump arc may clear), with no
+     * plain floor to walk across, and no lava or fire in it or right by it.
      */
     private boolean gapToLeap(int x, int y, int z) {
-        return nav.cls(x, y, z) == NavWorld.OPEN && nav.cls(x, y + 1, z) == NavWorld.OPEN && stand(x, y, z) == 0 && !nav.nearHazard(x, y, z);
+        if (nav.nearHazard(x, y, z) || nav.cls(x, y + 1, z) != NavWorld.OPEN) return false;
+        byte feet = nav.cls(x, y, z);
+        if (feet == NavWorld.OPEN) {
+            int s = stand(x, y, z);
+            return s == 0 || pipeFooting(s);
+        }
+        return feet == NavWorld.OBSTACLE || feet == NavWorld.SLAB;
     }
 
     private static boolean passable(byte c) {
@@ -789,20 +842,87 @@ public final class PathSearch {
         return nav.breakCost(x, y, z);
     }
 
+    /** Cost to have a cell open above {@code minClearY}: 0 if clear, digging time if breakable, -1 if blocked. */
+    private int openCostAbove(int x, int y, int z, double minClearY) {
+        if (nav.headClear(x, y, z, minClearY, swim)) return 0;
+        return openCost(x, y, z);
+    }
+
+    private double surfaceOffset(int x, int y, int z, int footing) {
+        if (footing == 2) return 0.5;
+        if (footing == PIPE_LOW) {
+            NavWorld.StepSupport s = nav.lowStep(x, y, z);
+            return s != null ? s.centerTop : 0.5;
+        }
+        if (footing == PIPE_HIGH) {
+            NavWorld.StepSupport s = nav.highStep(x, y - 1, z);
+            return s != null ? s.centerTop - 1.0 : 0.0;
+        }
+        if (footing == 3 || nav.cls(x, y, z) == NavWorld.CLIMB) return 0.0;
+        return nav.floorHeight(x, y, z);
+    }
+
+    private double entryOffset(int x, int y, int z, int footing) {
+        if (footing == 2) return 0.5;
+        if (footing == PIPE_LOW) {
+            NavWorld.StepSupport s = nav.lowStep(x, y, z);
+            return s != null ? s.entryTop : 0.5;
+        }
+        if (footing == PIPE_HIGH) {
+            NavWorld.StepSupport s = nav.highStep(x, y - 1, z);
+            return s != null ? s.entryTop - 1.0 : 0.0;
+        }
+        return surfaceOffset(x, y, z, footing);
+    }
+
+    private boolean unflooredPipe(int x, int y, int z, int footing) {
+        if (!pipeFooting(footing)) return false;
+        int supportY = footing == PIPE_LOW ? y : y - 1;
+        return !nav.backedByFloor(x, supportY, z, maxDrop);
+    }
+
+    /** Whether stepping onto an unfloored 1-block pipe at (px, py, pz) along (dx, dz) has real floor straight ahead. */
+    private boolean realFloorAhead(int px, int py, int pz, int dx, int dz) {
+        int bx = px + dx, bz = pz + dz;
+        for (int dy = 1; dy >= -Math.max(1, maxDrop); dy--) {
+            if (py + dy < 1 || py + dy > 254) continue;
+            int st = stand(bx, py + dy, bz);
+            if (st == 1 || st == 2) return true;
+        }
+        return false;
+    }
+
+    private boolean horizontalLaneClear(int fx, int fy, int fz, int fFoot, boolean fromCleared, int tx, int ty, int tz,
+        int tFoot) {
+        byte f0 = nav.cls(fx, fy, fz), f1 = nav.cls(fx, fy + 1, fz);
+        byte t0 = nav.cls(tx, ty, tz), t1 = nav.cls(tx, ty + 1, tz);
+        boolean fHasWall = !fromCleared && ((f0 == NavWorld.OBSTACLE && fFoot != PIPE_LOW) || f1 == NavWorld.OBSTACLE);
+        boolean tHasWall = (t0 == NavWorld.OBSTACLE && tFoot != PIPE_LOW) || t1 == NavWorld.OBSTACLE;
+        if (!fHasWall && !tHasWall) return true;
+        double fLow = fy + surfaceOffset(fx, fy, fz, fFoot);
+        double tLow = ty + entryOffset(tx, ty, tz, tFoot);
+        double baseY = Math.max(fLow, tLow);
+        if (fromCleared) return nav.clearColumnLane(tx, tz, baseY + 0.02, baseY + 1.80, swim) != null;
+        return nav.cardinalLaneClear(fx, fz, tx, tz, baseY + 0.02, baseY + 1.80, swim);
+    }
+
     /** How far down feet that let go in this cell find ground, or a ladder that catches them; 0 if not within the limit. */
-    private int fall(int x, int y, int z, double fromHeight) {
-        for (int k = 1; k <= maxDrop; k++) {
-            byte below = nav.cls(x, y - k, z);
-            if (!passable(below)) return 0;
-            int s = stand(x, y - k, z);
-            if (s != 0) {
-                if (k == maxDrop && s != 3 && below != NavWorld.CLIMB
-                    && k + fromHeight - nav.floorHeight(x, y - k, z) > maxDrop + 1.0e-6) {
+    private int fall(int x, int y, int z, double fromHeight, boolean allowUnflooredPipe, int dx, int dz) {
+        int limit = Math.max(1, maxDrop);
+        for (int k = 1; k <= limit; k++) {
+            int ty = y - k;
+            byte below = nav.cls(x, ty, z);
+            int s = stand(x, ty, z);
+            if (s != 0 && (!unflooredPipe(x, ty, z, s) || (allowUnflooredPipe && realFloorAhead(x, ty, z, dx, dz)))) {
+                boolean onCellItself = s == 2 || s == PIPE_LOW;
+                if (onCellItself || passable(below)) {
+                    double drop = k + fromHeight - surfaceOffset(x, ty, z, s);
+                    double maxAllowed = maxDrop == 0 ? 0.5 : maxDrop;
+                    if (s == 3 || below == NavWorld.CLIMB || drop <= maxAllowed + 1.0e-6) return k;
                     return 0;
                 }
-                return k;
             }
-            if (below == NavWorld.CLIMB) return 0;
+            if (!passable(below) || below == NavWorld.CLIMB) return 0;
         }
         return 0;
     }
@@ -814,54 +934,106 @@ public final class PathSearch {
             // In the air there is nothing to walk on, dig or build from.
             if (inAir(n)) return;
         }
-        int here = n == start ? Math.max(1, stand(x, y, z)) : stand(x, y, z);
-        if (here == 0) here = 1; // reached by breaking into a cell whose floor is solid
+        int rawHere = stand(x, y, z);
+        boolean fromCleared = n != start && rawHere == 0;
+        int here = n == start ? Math.max(1, rawHere) : (rawHere == 0 ? 1 : rawHere); // 0 -> reached by breaking/opening into solid floor
         boolean underWater = !swim && submerged(x, y, z);
         boolean inWater = here == 3 || underWater;
+        double hereOff = surfaceOffset(x, y, z, here);
+        double hereY = y + hereOff;
+        boolean hereElevatedInCell = here == 2 || here == PIPE_LOW;
+        boolean hereUnflooredPipe = unflooredPipe(x, y, z, here);
+        boolean mayEnterUnflooredPipe = n == start || here == 1 || here == 2;
 
         for (int[] d : DIRS) {
+            // An unfloored pipe suspended over a >maxDrop drop is crossed straight onto real floor only.
+            if (hereUnflooredPipe && n.parent != null && (d[0] != x - n.parent.x || d[1] != z - n.parent.z)) continue;
             int nx = x + d[0], nz = z + d[1];
 
             // Same level.
             int s = stand(nx, y, nz);
-            int slabHeadroom = s == 2 && here != 2 ? openCost(x, y + 2, z)
-                : here == 2 && s != 2 ? openCost(nx, y + 2, nz) : 0;
+            boolean pipeStepAllowed = !hereUnflooredPipe || (s == 1 || s == 2);
+            if (s != 0 && !pipeStepAllowed) s = 0;
+            if (s != 0 && unflooredPipe(nx, y, nz, s) && (!mayEnterUnflooredPipe || !realFloorAhead(nx, y, nz, d[0], d[1]))) s = 0;
+            if (s != 0 && !horizontalLaneClear(x, y, z, here, fromCleared, nx, y, nz, s)) s = 0;
+
+            boolean toElevatedInCell = s == 2 || s == PIPE_LOW;
+            double toEntryY = s != 0 ? y + entryOffset(nx, y, nz, s) : y;
+            double sameRise = toEntryY - hereY;
+            int slabHeadroom = 0;
+            if (s != 0) {
+                if (toElevatedInCell && sameRise > 0.02) {
+                    int h1 = sameRise > 0.501 ? openCostAbove(x, y + 1, z, y + 2.0) : 0;
+                    int h2 = openCostAbove(x, y + 2, z, toEntryY + 1.82);
+                    slabHeadroom = h1 < 0 || h2 < 0 ? -1 : h1 + h2;
+                } else if (hereElevatedInCell && hereY - (y + surfaceOffset(nx, y, nz, s)) > 0.02) {
+                    slabHeadroom = openCostAbove(nx, y + 2, nz, hereY + 1.82);
+                }
+            }
             if (s != 0 && slabHeadroom >= 0) {
                 double waterCost = s == 3 ? (nav.cls(nx, y - 1, nz) == NavWorld.WATER ? DEEP_WATER_FACTOR : WATER_FACTOR)
                     : (inWater ? WATER_FACTOR : 1.0);
-                relax(n, nx, y, nz, TRAVERSE, WALK * waterCost + slabHeadroom);
-            } else if (underWater && submerged(nx, y, nz)) {
+                double hopCost = sameRise > 0.501 ? JUMP : 0.0;
+                double pipeCost = pipeFooting(s) ? PIPE_STEP_COST : 0.0;
+                relax(n, nx, y, nz, TRAVERSE, WALK * waterCost + slabHeadroom + hopCost + pipeCost);
+            } else if (!hereUnflooredPipe && underWater && submerged(nx, y, nz)) {
                 relax(n, nx, y, nz, TRAVERSE, WALK * DEEP_WATER_FACTOR);
-            } else if (nav.plateOpensIronDoor(x, y, z, nx, nz) && nav.cls(nx, y - 1, nz) == NavWorld.SOLID && !nav.nearHazard(nx, y, nz)) {
+            } else if (!hereUnflooredPipe && nav.plateOpensIronDoor(x, y, z, nx, nz) && nav.cls(nx, y - 1, nz) == NavWorld.SOLID && !nav.nearHazard(nx, y, nz)) {
                 relax(n, nx, y, nz, TRAVERSE, WALK + DOOR_COST);
-            } else if (nav.cls(nx, y - 1, nz) == NavWorld.SOLID && !nav.nearHazard(nx, y, nz)) {
+            } else if (!hereUnflooredPipe && nav.cls(nx, y - 1, nz) == NavWorld.SOLID && !nav.nearHazard(nx, y, nz)) {
                 int c1 = openCost(nx, y, nz), c2 = openCost(nx, y + 1, nz);
-                int c3 = here == 2 ? openCost(nx, y + 2, nz) : 0;
+                int c3 = hereElevatedInCell ? openCostAbove(nx, y + 2, nz, hereY + 1.82) : 0;
                 if (c1 >= 0 && c2 >= 0 && c3 >= 0 && c1 + c2 + c3 > 0) {
                     relax(n, nx, y, nz, TRAVERSE, WALK + c1 + c2 + c3);
                 }
             }
 
             // Up one. From a full block onto a half block a level higher is a 1.5 rise, too much for one jump.
-            int headroom = openCost(x, y + 2, z);
-            if (headroom >= 0) {
-                int up = stand(nx, y + 1, nz);
-                if (up == 1 || (up == 2 && here == 2)) {
-                    relax(n, nx, y + 1, nz, ASCEND, WALK + JUMP + headroom);
-                } else if (up == 0 && nav.cls(nx, y, nz) == NavWorld.SOLID && !nav.nearHazard(nx, y + 1, nz)) {
+            int up = stand(nx, y + 1, nz);
+            if (up != 0 && hereUnflooredPipe && up != 1 && up != 2) up = 0;
+            if (up != 0 && unflooredPipe(nx, y + 1, nz, up) && (!mayEnterUnflooredPipe || !realFloorAhead(nx, y + 1, nz, d[0], d[1]))) up = 0;
+            if (up != 0 && !horizontalLaneClear(x, y, z, here, fromCleared, nx, y + 1, nz, up)) up = 0;
+            if (up != 0) {
+                double upEntryY = (y + 1) + entryOffset(nx, y + 1, nz, up);
+                double rise = upEntryY - hereY;
+                if (rise <= 1.01) {
+                    boolean needsJump = rise > 0.501;
+                    int h1 = needsJump ? openCostAbove(x, y + 1, z, y + 2.0) : 0;
+                    int h2 = openCostAbove(x, y + 2, z, upEntryY + 1.82);
+                    int h3 = upEntryY + 1.82 > y + 3.0 ? openCostAbove(x, y + 3, z, upEntryY + 1.82) : 0;
+                    if (h1 >= 0 && h2 >= 0 && h3 >= 0) {
+                        double jumpCost = needsJump ? JUMP : 0.0;
+                        double pipeCost = pipeFooting(up) ? PIPE_STEP_COST : 0.0;
+                        relax(n, nx, y + 1, nz, ASCEND, WALK + jumpCost + pipeCost + h1 + h2 + h3);
+                    }
+                }
+            } else if (!hereUnflooredPipe && nav.cls(nx, y, nz) == NavWorld.SOLID && !nav.nearHazard(nx, y + 1, nz)) {
+                int headroom = openCost(x, y + 2, z);
+                int h1 = openCostAbove(x, y + 1, z, y + 2.0);
+                if (headroom >= 0 && h1 >= 0) {
                     int c1 = openCost(nx, y + 1, nz), c2 = openCost(nx, y + 2, nz);
                     if (c1 >= 0 && c2 >= 0 && c1 + c2 > 0) {
-                        relax(n, nx, y + 1, nz, ASCEND, WALK + JUMP + headroom + c1 + c2);
+                        relax(n, nx, y + 1, nz, ASCEND, WALK + JUMP + headroom + h1 + c1 + c2);
                     }
                 }
             }
 
-            // Off the edge and down: onto the ground, or onto a ladder below, which catches the bot.
+            // Off the edge and down: onto the ground, a recessed pipe, or onto a ladder below, which catches the bot.
             if (s == 0 && nav.cls(nx, y - 1, nz) != NavWorld.SOLID) {
-                int c1 = openCost(nx, y, nz), c2 = openCost(nx, y + 1, nz);
-                int c3 = here == 2 ? openCost(nx, y + 2, nz) : 0;
-                int k = c1 >= 0 && c2 >= 0 && c3 >= 0 ? fall(nx, y, nz, here == 2 ? 0.5 : 0.0) : 0;
-                if (k > 0) relax(n, nx, y - k, nz, DESCEND, WALK + FALL_PER_BLOCK * k + c1 + c2 + c3);
+                int c1 = openCost(nx, y, nz), c2 = openCostAbove(nx, y + 1, nz, hereY + 1.82);
+                int c3 = hereElevatedInCell ? openCostAbove(nx, y + 2, nz, hereY + 1.82) : 0;
+                int k = c1 >= 0 && c2 >= 0 && c3 >= 0
+                    ? fall(nx, y, nz, hereOff, !hereUnflooredPipe && mayEnterUnflooredPipe, d[0], d[1])
+                    : 0;
+                if (k > 0) {
+                    int downStand = stand(nx, y - k, nz);
+                    if (!hereUnflooredPipe || downStand == 1 || downStand == 2) {
+                        if (horizontalLaneClear(x, y, z, here, fromCleared, nx, y - k, nz, downStand)) {
+                            double pipeCost = pipeFooting(downStand) ? PIPE_STEP_COST : 0.0;
+                            relax(n, nx, y - k, nz, DESCEND, WALK + FALL_PER_BLOCK * k + pipeCost + c1 + c2 + c3);
+                        }
+                    }
+                }
             }
         }
 
@@ -886,7 +1058,7 @@ public final class PathSearch {
         }
         // Down a ladder: let go and slide, to the next cell of it or to the ground under it.
         if (here == HANGING) {
-            int k = fall(x, y, z, 0.0);
+            int k = fall(x, y, z, 0.0, false, 0, 0);
             boolean ladder = k > 0 && nav.cls(x, y - k, z) == NavWorld.CLIMB;
             if (k > 0) {
                 relax(n, x, y - k, z, CLIMB_DOWN, ladder ? LADDER_DOWN_COST * k : LADDER_DOWN_COST + FALL_PER_BLOCK * k);

@@ -217,7 +217,8 @@ public final class PathFollower {
         }
 
         if (straighten(p, s)) return tick();
-        if (arrived(p, s)) {
+        NavWorld nav = look(p);
+        if (arrived(nav, p, s)) {
             index++;
             stepsDone++;
             stepTicks = 0;
@@ -249,10 +250,9 @@ public final class PathFollower {
         if (s.move == PathSearch.FLY) return fly(p);
         // Walking is done on the ground: let go of the flight and come down the little that is left.
         if (p.capabilities.isFlying) bot.fly(false);
-        NavWorld nav = look(p);
         if (s.move == PathSearch.ELEVATOR) return ride(p, s, from);
         if (PathSearch.leaps(s.move)) return leap(nav, p, s, from);
-        int[] blocked = firstBlocked(nav, s, from);
+        int[] blocked = firstBlocked(nav, s, from, swim);
         if (blocked != null) {
             if (blocked.length == 0) return blocked("something is in the way that digging cannot open");
             int x = blocked[0], y = blocked[1], z = blocked[2];
@@ -298,7 +298,8 @@ public final class PathFollower {
             case PathSearch.CLIMB_DOWN -> centering(p, s.x, s.z, 0.15);
             case PathSearch.ASCEND -> {
                 boolean aligning = steerThrough(nav, p, s, from);
-                if (!aligning && (p.onGround || p.isInWater()) && s.y - p.posY > 0.6) bot.motion.jump = true;
+                double entryY = nav.standEntryY(s.x, s.y, s.z);
+                if (!aligning && (p.onGround || p.isInWater()) && entryY - p.posY > 0.501) bot.motion.jump = true;
             }
             case PathSearch.PILLAR -> {
                 return pillar(p, s);
@@ -306,13 +307,18 @@ public final class PathFollower {
             // The floor is gone; gravity does the rest.
             case PathSearch.DIG_DOWN -> centering(p, s.x, s.z, 0.25);
             default -> {
-                steerThrough(nav, p, s, from);
-                // Pushing against something low the planner did not model (a rim, a snow drift): hop over it,
-                // only when there is headroom here and into the cell ahead so the body does not jump into a lintel.
-                if (!p.isCollidedHorizontally || !p.onGround) pushTicks = 0;
-                else if (++pushTicks > 4 && canHop(nav, p, s, from)) bot.motion.jump = true;
+                boolean aligning = steerThrough(nav, p, s, from);
+                double entryY = nav.standEntryY(s.x, s.y, s.z);
+                if (!aligning && (p.onGround || p.isInWater()) && entryY - p.posY > 0.501) {
+                    bot.motion.jump = true;
+                    pushTicks = 0;
+                } else if (!p.isCollidedHorizontally || !p.onGround) {
+                    pushTicks = 0;
+                } else if (++pushTicks > 4 && canHop(nav, p, s, from)) {
+                    bot.motion.jump = true;
+                }
                 bot.motion.sprint = pushTicks == 0 && p.onGround
-                    && (straightAhead(p, SPRINT_CLEAR_STEPS) || (straightWay && sprintRoom(p, s)) || runsUpToJump(p, s));
+                    && (straightAhead(nav, p, SPRINT_CLEAR_STEPS) || (straightWay && sprintRoom(p, s)) || runsUpToJump(nav, p, s));
             }
         }
         return Status.MOVING;
@@ -832,48 +838,82 @@ public final class PathFollower {
      * The first cell that has to be opened for this step and is not. An empty array means something is in the way
      * that digging cannot fix.
      */
-    private static int[] firstBlocked(NavWorld nav, Step s, Step from) {
+    static int[] firstBlocked(NavWorld nav, Step s, Step from, boolean swim) {
         int[] feet = { s.x, s.y, s.z }, head = { s.x, s.y + 1, s.z }, closed = {};
         boolean open = nav.passable(s.x, s.y, s.z);
-        boolean enter = open || nav.cls(s.x, s.y, s.z) == NavWorld.SLAB;
-        boolean headOpen = nav.passable(s.x, s.y + 1, s.z);
+        NavWorld.StepSupport toLow = nav.lowStep(s.x, s.y, s.z);
+        NavWorld.StepSupport fromLow = nav.lowStep(from.x, from.y, from.z);
+        boolean fromElevated = nav.cls(from.x, from.y, from.z) == NavWorld.SLAB || fromLow != null;
+        boolean toElevated = nav.cls(s.x, s.y, s.z) == NavWorld.SLAB || toLow != null;
+        double fromY = nav.standSurfaceY(from.x, from.y, from.z);
+        if (Double.isNaN(fromY)) fromY = from.y;
+        double toEntryY = nav.standEntryY(s.x, s.y, s.z);
+        boolean laneSqueeze = !open && !toElevated
+            && nav.cardinalLaneClear(from.x, from.z, s.x, s.z, Math.max(fromY, toEntryY) + 0.02, Math.max(fromY, toEntryY) + 1.80, swim);
+        boolean enter = open || toElevated || laneSqueeze;
+        boolean headOpen = nav.headClear(s.x, s.y + 1, s.z, toEntryY + 1.82, swim)
+            || nav.cardinalLaneClear(from.x, from.z, s.x, s.z, Math.max(fromY, toEntryY) + 0.02, Math.max(fromY, toEntryY) + 1.80, swim);
         switch (s.move) {
-            case PathSearch.ASCEND:
-                if (!nav.passable(from.x, from.y + 2, from.z)) return new int[] { from.x, from.y + 2, from.z };
-                if (nav.cls(s.x, s.y, s.z) == NavWorld.SLAB && !nav.passable(s.x, s.y + 2, s.z)) {
-                    return new int[] { s.x, s.y + 2, s.z };
+            case PathSearch.ASCEND: {
+                double rise = toEntryY - fromY;
+                if (rise > 0.501 && !nav.headClear(from.x, from.y + 1, from.z, from.y + 2.0, swim)) {
+                    return new int[] { from.x, from.y + 1, from.z };
                 }
-                return !headOpen ? head : enter ? null : feet;
-            case PathSearch.TRAVERSE: {
-                boolean fromSlab = nav.cls(from.x, from.y, from.z) == NavWorld.SLAB;
-                boolean toSlab = nav.cls(s.x, s.y, s.z) == NavWorld.SLAB;
-                if (toSlab && !fromSlab && !nav.passable(from.x, from.y + 2, from.z)) {
+                if (!nav.headClear(from.x, from.y + 2, from.z, toEntryY + 1.82, swim)) {
                     return new int[] { from.x, from.y + 2, from.z };
                 }
-                if ((fromSlab || toSlab) && !nav.passable(s.x, s.y + 2, s.z)) {
+                if (toEntryY + 1.82 > from.y + 3.0 && !nav.headClear(from.x, from.y + 3, from.z, toEntryY + 1.82, swim)) {
+                    return new int[] { from.x, from.y + 3, from.z };
+                }
+                if (toElevated && !nav.headClear(s.x, s.y + 2, s.z, toEntryY + 1.82, swim)) {
                     return new int[] { s.x, s.y + 2, s.z };
                 }
                 return !headOpen ? head : enter ? null : feet;
             }
-            case PathSearch.DESCEND:
-                for (int y = (nav.cls(from.x, from.y, from.z) == NavWorld.SLAB ? from.y + 2 : from.y + 1); y > s.y; y--) {
-                    if (!nav.passable(s.x, y, s.z)) return y >= from.y ? new int[] { s.x, y, s.z } : closed;
+            case PathSearch.TRAVERSE: {
+                double rise = toEntryY - fromY;
+                if (toElevated && rise > 0.02) {
+                    if (rise > 0.501 && !nav.headClear(from.x, from.y + 1, from.z, from.y + 2.0, swim)) {
+                        return new int[] { from.x, from.y + 1, from.z };
+                    }
+                    if (!nav.headClear(from.x, from.y + 2, from.z, toEntryY + 1.82, swim)) {
+                        return new int[] { from.x, from.y + 2, from.z };
+                    }
+                }
+                if (toElevated && !nav.headClear(s.x, s.y + 2, s.z, toEntryY + 1.82, swim)) {
+                    return new int[] { s.x, s.y + 2, s.z };
+                }
+                if (fromElevated && fromY - toEntryY > 0.02 && !nav.headClear(s.x, s.y + 2, s.z, fromY + 1.82, swim)) {
+                    return new int[] { s.x, s.y + 2, s.z };
+                }
+                return !headOpen ? head : enter ? null : feet;
+            }
+            case PathSearch.DESCEND: {
+                int topCell = fromElevated ? from.y + 2 : from.y + 1;
+                for (int y = topCell; y > s.y; y--) {
+                    boolean clear = y == topCell
+                        ? nav.headClear(s.x, y, s.z, fromY + 1.82, swim)
+                            || nav.cardinalLaneClear(from.x, from.z, s.x, s.z, fromY + 0.02, fromY + 1.80, swim)
+                        : nav.passable(s.x, y, s.z)
+                            || nav.cardinalLaneClear(from.x, from.z, s.x, s.z, y + 0.02, y + 1.0, swim);
+                    if (!clear) return y >= from.y ? new int[] { s.x, y, s.z } : closed;
                 }
                 return enter ? null : closed;
+            }
             case PathSearch.PILLAR:
                 return headOpen ? null : head;
             case PathSearch.DIG_DOWN:
                 return open ? null : feet;
             case PathSearch.SWIM:
-                return open && headOpen ? null : closed;
+                return open && nav.passable(s.x, s.y + 1, s.z) ? null : closed;
             case PathSearch.CLIMB_UP:
-                return !headOpen ? head : open ? null : closed;
+                return !nav.passable(s.x, s.y + 1, s.z) ? head : open ? null : closed;
             default:
                 return null;
         }
     }
 
-    private boolean arrived(EntityPlayerMP p, Step s) {
+    private boolean arrived(NavWorld nav, EntityPlayerMP p, Step s) {
         // Down from a jump that the next is made on from: anywhere on the floor it jumped for, its lip too, since
         // walking on to the middle first would spend the speed the next jump counts on.
         if (leapStage == 2 && PathSearch.leaps(s.move) && index + 1 < steps.size() && steps.get(index + 1).move == PathSearch.LEAP_ON) {
@@ -889,8 +929,17 @@ public final class PathFollower {
             // Holding on to a ladder: there once the feet are in the step's cell.
             return p.isOnLadder() && NavWorld.feetCell(p.posY) == s.y && index + 1 < steps.size();
         }
-        if (Math.abs(p.posY - s.y) > (swim && p.isInWater() ? 0.25 : 0.75)) return false;
-        if (!needsCentering()) return true;
+        if (swim && p.isInWater()) {
+            if (Math.abs(p.posY - s.y) > 0.25) return false;
+        } else {
+            double standY = nav.standSurfaceY(s.x, s.y, s.z);
+            if (!Double.isNaN(standY)) {
+                if (Math.abs(p.posY - standY) > 0.30) return false;
+            } else if (Math.abs(p.posY - s.y) > 0.75) {
+                return false;
+            }
+        }
+        if (!needsCentering(nav)) return true;
         if (!centered(p, s.x, s.z, 0.3)) return false;
         // Where the walk ends the body is there once it stands still: it stops near the middle whichever side it
         // came from, and what is done next starts from a body at rest.
@@ -905,39 +954,43 @@ public final class PathFollower {
      * Whether the way goes level and in one line from here into a jump across a gap within a few steps: the body
      * runs at it, and whether it can go straight on into the jump is worked out when it gets there.
      */
-    private boolean runsUpToJump(EntityPlayerMP p, Step s) {
+    private boolean runsUpToJump(NavWorld nav, EntityPlayerMP p, Step s) {
         if (!bot.manager()
             .config().sprint || s.move != PathSearch.TRAVERSE) return false;
         Step from = previous();
         int dx = s.x - from.x, dz = s.z - from.z;
-        if (s.y != from.y || !plainGround(p, s)) return false;
+        if (s.y != from.y || isPipeStep(nav, s) || !plainGround(p, s)) return false;
         from = s;
         for (int i = 1; i <= SPRINT_CLEAR_STEPS && index + i < steps.size(); i++) {
             Step next = steps.get(index + i);
             if (PathSearch.leaps(next.move)) return true;
             if (next.move != PathSearch.TRAVERSE || next.y != s.y || next.x - from.x != dx || next.z - from.z != dz
-                || !plainGround(p, next)) return false;
+                || isPipeStep(nav, next) || !plainGround(p, next)) return false;
             from = next;
         }
         return false;
     }
 
-    private boolean straightAhead(EntityPlayerMP p, int more) {
+    private boolean straightAhead(NavWorld nav, EntityPlayerMP p, int more) {
         if (!bot.manager()
             .config().sprint || index + more >= steps.size()) return false;
         Step s = steps.get(index);
         if (s.move != PathSearch.TRAVERSE) return false;
         Step from = previous();
         int dx = s.x - from.x, dz = s.z - from.z;
-        if (s.y != from.y || !plainGround(p, s)) return false;
+        if (s.y != from.y || isPipeStep(nav, s) || !plainGround(p, s)) return false;
         from = s;
         for (int i = 1; i <= more; i++) {
             Step next = steps.get(index + i);
             if (next.move != PathSearch.TRAVERSE || next.y != s.y || next.x - from.x != dx || next.z - from.z != dz
-                || !plainGround(p, next)) return false;
+                || isPipeStep(nav, next) || !plainGround(p, next)) return false;
             from = next;
         }
         return true;
+    }
+
+    private static boolean isPipeStep(NavWorld nav, Step c) {
+        return nav.lowStep(c.x, c.y, c.z) != null || nav.highStep(c.x, c.y - 1, c.z) != null;
     }
 
     /**
@@ -963,13 +1016,15 @@ public final class PathFollower {
     }
 
     /** Whether the bot should settle in the middle of this step's cell before going on. */
-    private boolean needsCentering() {
+    private boolean needsCentering(NavWorld nav) {
         if (index + 1 >= steps.size()) return true;
         if (straightWay) return true;
         Step s = steps.get(index);
+        if (isPipeStep(nav, s)) return true;
         // Down from a jump across a gap anywhere on the floor is there; the next step lines itself up.
         if (PathSearch.leaps(s.move)) return false;
         Step next = steps.get(index + 1);
+        if (isPipeStep(nav, next)) return true;
         if (next.move == PathSearch.PILLAR || next.move == PathSearch.DIG_DOWN) return true;
         if (s.move == PathSearch.PILLAR || s.move == PathSearch.DIG_DOWN) return false;
         if (s.move == PathSearch.CLIMB_UP || s.move == PathSearch.CLIMB_DOWN

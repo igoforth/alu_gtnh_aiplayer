@@ -309,6 +309,202 @@ public class NavWorld {
     }
 
     /**
+     * Centered sub-block support in cell (x, y, z) (pipes, cables, conduits, chests): {centerTop, entryTop, wide}
+     * with heights 0..1 above y, or null when the cell has no centered top <= 1.01 that a 0.6-wide body rests on.
+     */
+    public static final class StepSupport {
+
+        public final double centerTop;
+        public final double entryTop;
+        public final boolean wide;
+
+        StepSupport(double centerTop, double entryTop, boolean wide) {
+            this.centerTop = centerTop;
+            this.entryTop = entryTop;
+            this.wide = wide;
+        }
+    }
+
+    private final Map<Long, StepSupport> stepSupports = new HashMap<>();
+    private static final StepSupport NO_STEP_SUPPORT = new StepSupport(0, 0, false);
+
+    /** Centered sub-block support of an OBSTACLE cell (x, y, z), or null when it cannot support centered feet. */
+    public StepSupport stepSupport(int x, int y, int z) {
+        if (cls(x, y, z) != OBSTACLE) return null;
+        long k = key(x, y, z);
+        StepSupport cached = stepSupports.get(k);
+        if (cached == null) {
+            cached = computeStepSupport(x, y, z);
+            stepSupports.put(k, cached == null ? NO_STEP_SUPPORT : cached);
+        }
+        return cached == NO_STEP_SUPPORT ? null : cached;
+    }
+
+    private StepSupport computeStepSupport(int x, int y, int z) {
+        List<AxisAlignedBB> b = boxesOf(x, y, z);
+        if (b == null || b.isEmpty()) return null;
+        double top = Double.NEGATIVE_INFINITY;
+        double centerTop = Double.NEGATIVE_INFINITY;
+        double midTop = Double.NEGATIVE_INFINITY;
+        boolean wide = false;
+        for (AxisAlignedBB bb : b) {
+            double h = bb.maxY - y;
+            top = Math.max(top, h);
+            if (bb.minX <= x + 0.441 && bb.maxX >= x + 0.559 && bb.minZ <= z + 0.441 && bb.maxZ >= z + 0.559) {
+                centerTop = Math.max(centerTop, h);
+            }
+            if (bb.maxX > x + 0.21 && bb.minX < x + 0.79 && bb.maxZ > z + 0.21 && bb.minZ < z + 0.79) {
+                midTop = Math.max(midTop, h);
+            }
+        }
+        if (centerTop <= 0.26 || centerTop > 1.01 || top > 1.01) return null;
+        if (midTop > centerTop + 0.02 || top - centerTop > 0.501) return null;
+        for (AxisAlignedBB bb : b) {
+            if (bb.maxY - y >= centerTop - 0.05
+                && bb.minX <= x + 0.151 && bb.maxX >= x + 0.849
+                && bb.minZ <= z + 0.151 && bb.maxZ >= z + 0.849) {
+                wide = true;
+                break;
+            }
+        }
+        return new StepSupport(centerTop, Math.max(centerTop, top), wide);
+    }
+
+    /** Centered obstacle in (x, y, z) whose top puts feetCell(y + centerTop) == y (0.26 < centerTop < 0.85). */
+    public StepSupport lowStep(int x, int y, int z) {
+        StepSupport s = stepSupport(x, y, z);
+        return s != null && s.centerTop < 0.85 ? s : null;
+    }
+
+    /** Centered obstacle in (x, y, z) whose top puts feetCell(y + centerTop) == y + 1 (0.85 <= centerTop <= 1.01). */
+    public StepSupport highStep(int x, int y, int z) {
+        StepSupport s = stepSupport(x, y, z);
+        return s != null && s.centerTop >= 0.85 ? s : null;
+    }
+
+    /**
+     * Whether a centered sub-block obstacle at (x, supportY, z) is wide enough on its own or has solid/slab floor
+     * within {@code maxDrop} cells underneath, so turning or chaining steps across it cannot drop past maxDrop.
+     */
+    public boolean backedByFloor(int x, int supportY, int z, int maxDrop) {
+        StepSupport s = stepSupport(x, supportY, z);
+        if (s != null && s.wide) return true;
+        int depth = Math.max(1, maxDrop);
+        for (int d = 1; d <= depth; d++) {
+            int by = supportY - d;
+            if (by < 0) return false;
+            byte c = cls(x, by, z);
+            if (c == HAZARD || c == UNLOADED) return false;
+            if (nearHazard(x, by + 1, z)) return false;
+            if (c == SOLID || c == SLAB) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Expected resting feet Y when standing centered at planner cell (x, y, z), or NaN when no floor/pipe supports it.
+     */
+    public double standSurfaceY(int x, int y, int z) {
+        byte feet = cls(x, y, z);
+        if (feet == SLAB) return y + 0.5;
+        StepSupport low = lowStep(x, y, z);
+        if (low != null) return y + low.centerTop;
+        if (feet == WATER || feet == CLIMB) return y;
+        byte below = cls(x, y - 1, z);
+        if (below == SOLID) return y + floorHeight(x, y, z);
+        StepSupport high = highStep(x, y - 1, z);
+        if (high != null) return (y - 1) + high.centerTop;
+        return Double.NaN;
+    }
+
+    /** Highest lip Y the feet must rise to when entering planner cell (x, y, z). */
+    public double standEntryY(int x, int y, int z) {
+        byte feet = cls(x, y, z);
+        if (feet == SLAB) return y + 0.5;
+        StepSupport low = lowStep(x, y, z);
+        if (low != null) return y + low.entryTop;
+        byte below = cls(x, y - 1, z);
+        if (below == SOLID) return y + floorHeight(x, y, z);
+        StepSupport high = highStep(x, y - 1, z);
+        if (high != null) return (y - 1) + high.entryTop;
+        return y;
+    }
+
+    /**
+     * Whether cell (x, cy, z) leaves everything below {@code minClearY} free of collision boxes (true when OPEN/CLIMB,
+     * or when every box in the cell sits at or above {@code minClearY}, such as a ceiling wire or high pipe).
+     */
+    public boolean headClear(int x, int cy, int z, double minClearY, boolean swim) {
+        byte c = cls(x, cy, z);
+        if (c == OPEN || c == CLIMB || (swim && c == WATER)) return true;
+        if (c != OBSTACLE && c != SOLID) return false;
+        if (minClearY <= cy + 0.02) return false;
+        List<AxisAlignedBB> b = boxesOf(x, cy, z);
+        if (b == null || b.isEmpty()) return false;
+        for (AxisAlignedBB bb : b) {
+            if (bb.minY < minClearY) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Whether cell (x, cy, z) has no collision box intersecting the vertical body interval [lowY, highY] of a jump.
+     */
+    public boolean jumpSliceClear(int x, int cy, int z, double lowY, double highY) {
+        byte c = cls(x, cy, z);
+        if (c == OPEN) return true;
+        if (c != OBSTACLE && c != SLAB) return false;
+        List<AxisAlignedBB> b = boxesOf(x, cy, z);
+        if (b == null || b.isEmpty()) return false;
+        for (AxisAlignedBB bb : b) {
+            if (bb.maxY > lowY - 0.02 && bb.minY < highY + 0.02) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Clear horizontal rectangle {minX, maxX, minZ, maxZ} inside column (x, z) over [yLow, yHigh] when only thin
+     * wall-hugging attachments (<= 0.26 thick, leaving >= 0.74 clear width on both axes) are present; null otherwise.
+     */
+    public double[] clearColumnLane(int x, int z, double yLow, double yHigh, boolean swim) {
+        double minX = x, maxX = x + 1.0, minZ = z, maxZ = z + 1.0;
+        int c0 = Math.max(0, MathHelper.floor_double(yLow)), c1 = Math.min(255, MathHelper.floor_double(yHigh - 1.0e-6));
+        for (int cy = c0; cy <= c1; cy++) {
+            byte c = cls(x, cy, z);
+            if (c == OPEN || c == CLIMB || (swim && c == WATER)) continue;
+            if (c != OBSTACLE && c != SOLID) return null;
+            List<AxisAlignedBB> b = boxesOf(x, cy, z);
+            if (b == null || b.isEmpty()) return null;
+            for (AxisAlignedBB bb : b) {
+                if (bb.maxY <= yLow || bb.minY >= yHigh) continue;
+                if (bb.minX <= x + 0.05 && bb.maxX <= x + 0.26) minX = Math.max(minX, bb.maxX);
+                else if (bb.maxX >= x + 0.95 && bb.minX >= x + 0.74) maxX = Math.min(maxX, bb.minX);
+                else if (bb.minZ <= z + 0.05 && bb.maxZ <= z + 0.26) minZ = Math.max(minZ, bb.maxZ);
+                else if (bb.maxZ >= z + 0.95 && bb.minZ >= z + 0.74) maxZ = Math.min(maxZ, bb.minZ);
+                else return null;
+            }
+        }
+        return maxX - minX >= 0.74 && maxZ - minZ >= 0.74 ? new double[] { minX, maxX, minZ, maxZ } : null;
+    }
+
+    /**
+     * Whether a body can pass horizontally across the shared cardinal face from (fromX, fromZ) into (toX, toZ) over
+     * the vertical span [yLow, yHigh], accounting for thin wall-mounted wires or covers on either cell.
+     */
+    public boolean cardinalLaneClear(int fromX, int fromZ, int toX, int toZ, double yLow, double yHigh, boolean swim) {
+        double[] a = clearColumnLane(fromX, fromZ, yLow, yHigh, swim);
+        if (a == null) return false;
+        double[] b = clearColumnLane(toX, toZ, yLow, yHigh, swim);
+        if (b == null) return false;
+        int dx = toX - fromX, dz = toZ - fromZ;
+        if (dx == 1) return a[1] >= fromX + 0.999 && b[0] <= toX + 0.001 && Math.min(a[3], b[3]) - Math.max(a[2], b[2]) >= 0.74;
+        if (dx == -1) return a[0] <= fromX + 0.001 && b[1] >= toX + 0.999 && Math.min(a[3], b[3]) - Math.max(a[2], b[2]) >= 0.74;
+        if (dz == 1) return a[3] >= fromZ + 0.999 && b[2] <= toZ + 0.001 && Math.min(a[1], b[1]) - Math.max(a[0], b[0]) >= 0.74;
+        if (dz == -1) return a[2] <= fromZ + 0.001 && b[3] >= toZ + 0.999 && Math.min(a[1], b[1]) - Math.max(a[0], b[0]) >= 0.74;
+        return false;
+    }
+
+    /**
      * Whether this cell holds a sub-block-width obstacle (a pane, iron bars, a fence, an open trapdoor) whose
      * collision box still has a top a player can stand on with manual movement controls.
      */
@@ -431,7 +627,7 @@ public class NavWorld {
         int dx = toX - fromX, dz = toZ - fromZ;
         if (Math.abs(dx) + Math.abs(dz) != 1) return null;
         double baseY = toY > fromY ? toY : Math.max(feetY, toY);
-        double yLow = baseY + 0.51, yHigh = baseY + 1.79;
+        double yLow = baseY + 0.27, yHigh = baseY + 1.79;
         if (dx != 0) {
             double minZ = sideOpen(toX, toZ - 1, baseY, yLow, yHigh) ? toZ - 0.2 : toZ + halfWidth;
             double maxZ = sideOpen(toX, toZ + 1, baseY, yLow, yHigh) ? toZ + 1.2 : toZ + 1.0 - halfWidth;

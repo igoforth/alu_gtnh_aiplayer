@@ -17,7 +17,7 @@ import net.minecraft.util.AxisAlignedBB;
 final class SimWorld extends NavWorld {
 
     private final Map<Long, Byte> cells = new HashMap<>();
-    private final Map<Long, AxisAlignedBB> customBoxes = new HashMap<>();
+    private final Map<Long, List<AxisAlignedBB>> customBoxes = new HashMap<>();
     private final Set<Long> narrow = new HashSet<>();
     private final Set<Long> slippery = new HashSet<>();
     private final Set<String> plateDoors = new HashSet<>();
@@ -33,7 +33,28 @@ final class SimWorld extends NavWorld {
 
     SimWorld setBox(int x, int y, int z, byte cls, AxisAlignedBB box) {
         set(x, y, z, cls);
-        customBoxes.put(key(x, y, z), box);
+        List<AxisAlignedBB> list = new ArrayList<>(1);
+        list.add(box);
+        customBoxes.put(key(x, y, z), list);
+        return this;
+    }
+
+    /**
+     * Centered pipe or cable (core plus arms for ForgeDirection mask: 1=DOWN, 2=UP, 4=NORTH, 8=SOUTH, 16=WEST, 32=EAST),
+     * matching GregTech MetaPipeEntity's physical collision boxes.
+     */
+    SimWorld setPipe(int x, int y, int z, double thickness, int connections) {
+        double space = (1.0 - thickness) * 0.5;
+        List<AxisAlignedBB> boxes = new ArrayList<>();
+        boxes.add(AxisAlignedBB.getBoundingBox(x + space, y + space, z + space, x + 1 - space, y + 1 - space, z + 1 - space));
+        if ((connections & 1) != 0) boxes.add(AxisAlignedBB.getBoundingBox(x + space, y, z + space, x + 1 - space, y + space, z + 1 - space));
+        if ((connections & 2) != 0) boxes.add(AxisAlignedBB.getBoundingBox(x + space, y + 1 - space, z + space, x + 1 - space, y + 1, z + 1 - space));
+        if ((connections & 4) != 0) boxes.add(AxisAlignedBB.getBoundingBox(x + space, y + space, z, x + 1 - space, y + 1 - space, z + space));
+        if ((connections & 8) != 0) boxes.add(AxisAlignedBB.getBoundingBox(x + space, y + space, z + 1 - space, x + 1 - space, y + 1 - space, z + 1));
+        if ((connections & 16) != 0) boxes.add(AxisAlignedBB.getBoundingBox(x, y + space, z + space, x + space, y + 1 - space, z + 1 - space));
+        if ((connections & 32) != 0) boxes.add(AxisAlignedBB.getBoundingBox(x + 1 - space, y + space, z + space, x + 1, y + 1 - space, z + 1 - space));
+        set(x, y, z, OBSTACLE);
+        customBoxes.put(key(x, y, z), boxes);
         return this;
     }
 
@@ -83,9 +104,9 @@ final class SimWorld extends NavWorld {
     protected List<AxisAlignedBB> cellBoxes(int x, int y, int z) {
         boxCalls++;
         List<AxisAlignedBB> out = new ArrayList<>();
-        AxisAlignedBB custom = customBoxes.get(key(x, y, z));
+        List<AxisAlignedBB> custom = customBoxes.get(key(x, y, z));
         if (custom != null) {
-            out.add(custom);
+            out.addAll(custom);
             return out;
         }
         Byte c = cells.get(key(x, y, z));

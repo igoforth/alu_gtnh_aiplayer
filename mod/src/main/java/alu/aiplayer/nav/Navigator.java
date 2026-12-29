@@ -274,7 +274,7 @@ public final class Navigator {
                 bot.blockZ(),
                 goal,
                 probing || (!gentle && mayPillar && Rules.scaffold(p) != null),
-                gentle ? MAX_NODES : MAX_NODES_CLIMBING,
+                gentle || probing ? MAX_NODES : MAX_NODES_CLIMBING,
                 maxDrop(),
                 swim,
                 mayFly).body(bot.motion.canSprint(p), bot.motion.pace(p))
@@ -283,6 +283,10 @@ public final class Navigator {
         }
 
         if (++planTicks > MAX_PLAN_TICKS) {
+            if (probing) {
+                probing = false;
+                return noWay();
+            }
             return fail("stuck", "route planning timed out after 30 seconds of game ticks", null);
         }
         long began = System.nanoTime();
@@ -319,10 +323,10 @@ public final class Navigator {
         }
         if (st == PathSearch.Status.NONE) {
             closest = finished.closest();
-            // A second look may dig and stack blocks, and looks further. When this walk may do neither and the
-            // first look saw every cell a way reaches, it would only see the same again.
+            // A second look may dig and stack blocks, and looks further. When this walk may do neither, a second
+            // search would run with the exact same permissions and should not burn the planning budget.
             boolean mayAlter = rule != Rules.NO_BREAK || (mayPillar && Rules.scaffold(p) != null);
-            if (gentle && (mayAlter || !finished.sawEverything())) {
+            if (gentle && mayAlter) {
                 gentle = false;
                 return Status.WORKING;
             }

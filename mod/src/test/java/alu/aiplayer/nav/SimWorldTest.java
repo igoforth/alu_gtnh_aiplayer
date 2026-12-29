@@ -2,7 +2,10 @@ package alu.aiplayer.nav;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -312,5 +315,154 @@ class SimWorldTest {
         PathSearch diagJump = new PathSearch(corners, 0, 64, 0, Goal.near(2, 64, 2, 0), false, 16000, 3, false, false).body(true, 1);
         assertEquals(PathSearch.Status.FOUND, runAll(diagJump));
         assertEquals(1L, diagJump.path().stream().filter(s -> PathSearch.leaps(s.move)).count());
+    }
+
+    private static void assertFollowerAgrees(NavWorld w, int sx, int sy, int sz, List<PathSearch.Step> path, boolean swim) {
+        PathSearch.Step from = new PathSearch.Step(sx, sy, sz, (byte) 0);
+        for (PathSearch.Step s : path) {
+            int[] blocked = PathFollower.firstBlocked(w, s, from, swim);
+            assertNull(blocked, "follower rejected planned step (" + from.x + "," + from.y + "," + from.z + ") -> ("
+                + s.x + "," + s.y + "," + s.z + ") move=" + s.move);
+            from = s;
+        }
+    }
+
+    @Test
+    void recessedFloorPipeTrenchCrossesBothWaysUnderTwoHighCeiling() {
+        // Mirrors Alpha's basement at (185..190, 49..53, -605): solid y=49 subfloor, solid y=50 floor on both sides,
+        // Small Tin Item Pipe (0.375 thick, joined N-S) in the y=50 trench at x=186, and a full-block generator at
+        // (187, 53, -605) leaving only 2 blocks of headroom (y=51..52) on the east side.
+        for (double thickness : new double[] { 0.125, 0.25, 0.375, 0.50, 0.75, 0.875 }) {
+            SimWorld w = new SimWorld()
+                .fill(185, 49, -606, 190, 49, -604, NavWorld.SOLID)
+                .fill(185, 50, -606, 185, 50, -604, NavWorld.SOLID)
+                .fill(187, 50, -606, 190, 50, -604, NavWorld.SOLID)
+                // Side walls so x=186 must be crossed at z=-605.
+                .fill(185, 51, -606, 190, 53, -606, NavWorld.SOLID)
+                .fill(185, 51, -604, 190, 53, -604, NavWorld.SOLID)
+                // 2-high ceiling on the east side (generator at y=53).
+                .set(187, 53, -605, NavWorld.SOLID)
+                .setPipe(186, 50, -605, thickness, 4 | 8);
+
+            PathSearch east = new PathSearch(w, 185, 51, -605, Goal.near(189, 51, -605, 0), false, 16000, 0, false, false);
+            assertEquals(PathSearch.Status.FOUND, runAll(east), "east failed for thickness=" + thickness + ": " + east.closest());
+            assertFollowerAgrees(w, 185, 51, -605, east.path(), false);
+
+            PathSearch west = new PathSearch(w, 189, 51, -605, Goal.near(185, 51, -605, 0), false, 16000, 0, false, false);
+            assertEquals(PathSearch.Status.FOUND, runAll(west), "west failed for thickness=" + thickness + ": " + west.closest());
+            assertFollowerAgrees(w, 189, 51, -605, west.path(), false);
+        }
+    }
+
+    @Test
+    void surfaceLaidFloorPipesStepOverWhenBlockingAndDetourWhenOpenFloorExists() {
+        // Surface-laid Small pipe (0.375) and Large pipe (0.75) on top of y=49 floor at x=186, z=-603,
+        // with overhead Tiny pipe at (186, 53, -603) and generator at (187, 53, -603).
+        for (double thickness : new double[] { 0.25, 0.375, 0.75 }) {
+            SimWorld corridor = new SimWorld()
+                .fill(184, 49, -604, 188, 49, -602, NavWorld.SOLID)
+                .fill(184, 50, -604, 188, 52, -604, NavWorld.SOLID)
+                .fill(184, 50, -602, 188, 52, -602, NavWorld.SOLID)
+                .setPipe(186, 50, -603, thickness, 4 | 8)
+                .setPipe(186, 53, -603, 0.25, 4 | 8)
+                .set(187, 53, -603, NavWorld.SOLID);
+
+            PathSearch across = new PathSearch(corridor, 185, 50, -603, Goal.near(187, 50, -603, 0), false, 16000, 3, false, false);
+            assertEquals(PathSearch.Status.FOUND, runAll(across), "surface pipe thickness=" + thickness);
+            assertFollowerAgrees(corridor, 185, 50, -603, across.path(), false);
+
+            // Range-1 goal centered on the pipe cell itself finishes on solid floor, never balanced on the pipe.
+            PathSearch nearPipe = new PathSearch(corridor, 184, 50, -603, Goal.near(186, 50, -603, 1), false, 16000, 3, false, false);
+            assertEquals(PathSearch.Status.FOUND, runAll(nearPipe));
+            PathSearch.Step last = nearPipe.path().get(nearPipe.path().size() - 1);
+            assertFalse(last.x == 186 && last.z == -603, "walk stopped perched on the pipe");
+        }
+
+        // Open room with a 1-block stub pipe at (2, 64, 0) and open solid floor at z=1: detours around the stub pipe.
+        SimWorld room = new SimWorld()
+            .fill(0, 63, -1, 4, 63, 2, NavWorld.SOLID)
+            .setPipe(2, 64, 0, 0.375, 0);
+        PathSearch aroundStub = new PathSearch(room, 0, 64, 0, Goal.near(4, 64, 0, 0), false, 16000, 3, false, false);
+        assertEquals(PathSearch.Status.FOUND, runAll(aroundStub));
+        assertFalse(aroundStub.path().stream().anyMatch(s -> s.x == 2 && s.z == 0), "walk climbed stub pipe instead of walking beside it");
+    }
+
+    @Test
+    void unflooredPipeChannelBridgesOneBlockStraightAcrossAndRefusesAerialTightropes() {
+        // Upper floor y=57 suspended 7 blocks above y=50 (exceeding maxDrop=3): 1-block pipe gap at x=2 bridges straight across.
+        SimWorld oneWide = new SimWorld()
+            .fill(0, 57, -1, 1, 57, 1, NavWorld.SOLID)
+            .fill(3, 57, -1, 4, 57, 1, NavWorld.SOLID)
+            .fill(0, 58, -1, 4, 60, -1, NavWorld.SOLID)
+            .fill(0, 58, 1, 4, 60, 1, NavWorld.SOLID)
+            .fill(0, 60, 0, 4, 60, 0, NavWorld.SOLID) // 2-high ceiling blocks leaping
+            .setPipe(2, 57, 0, 0.375, 4 | 8);
+        PathSearch bridge = new PathSearch(oneWide, 0, 58, 0, Goal.near(4, 58, 0, 0), false, 16000, 3, false, false);
+        assertEquals(PathSearch.Status.FOUND, runAll(bridge));
+        assertFollowerAgrees(oneWide, 0, 58, 0, bridge.path(), false);
+
+        // 2-block-long aerial cable over >maxDrop void under 2-high ceiling: refuses tightrope walk.
+        SimWorld twoWideAerial = new SimWorld()
+            .fill(0, 57, -1, 1, 57, 1, NavWorld.SOLID)
+            .fill(4, 57, -1, 5, 57, 1, NavWorld.SOLID)
+            .fill(0, 58, -1, 5, 60, -1, NavWorld.SOLID)
+            .fill(0, 58, 1, 5, 60, 1, NavWorld.SOLID)
+            .fill(0, 60, 0, 5, 60, 0, NavWorld.SOLID)
+            .setPipe(2, 57, 0, 0.25, 16 | 32)
+            .setPipe(3, 57, 0, 0.25, 16 | 32);
+        assertEquals(PathSearch.Status.NONE,
+            runAll(new PathSearch(twoWideAerial, 0, 58, 0, Goal.near(5, 58, 0, 0), false, 16000, 3, false, false)));
+
+        // L-turn on an unfloored pipe over >maxDrop void: refused.
+        SimWorld lTurnAerial = new SimWorld()
+            .set(1, 57, 0, NavWorld.SOLID)
+            .setPipe(2, 57, 0, 0.25, 16 | 8)
+            .set(2, 57, 1, NavWorld.SOLID)
+            .fill(1, 60, 0, 2, 60, 1, NavWorld.SOLID);
+        assertEquals(PathSearch.Status.NONE,
+            runAll(new PathSearch(lTurnAerial, 1, 58, 0, Goal.near(2, 58, 1, 0), false, 16000, 3, false, false)));
+    }
+
+    @Test
+    void wallMountedWiresCeilingCoversAndOverheadPipesClearExactPlayerBounds() {
+        // 1-wide east-west hallway with a 0.125-thick ProjectRed wall wire on the north wall of (2, 64..65, 0)
+        // and a 0.125-thick ceiling cover at the top of head cell (3, 65, 0) (y=65.875..66.0 > 65.80).
+        SimWorld hall = new SimWorld()
+            .fill(0, 63, -1, 5, 63, 1, NavWorld.SOLID)
+            .fill(0, 64, -1, 5, 65, -1, NavWorld.SOLID)
+            .fill(0, 64, 1, 5, 65, 1, NavWorld.SOLID)
+            .setBox(2, 64, 0, NavWorld.OBSTACLE, net.minecraft.util.AxisAlignedBB.getBoundingBox(2, 64, 0, 3, 65, 0.125))
+            .setBox(2, 65, 0, NavWorld.OBSTACLE, net.minecraft.util.AxisAlignedBB.getBoundingBox(2, 65, 0, 3, 66, 0.125))
+            .setBox(3, 65, 0, NavWorld.OBSTACLE, net.minecraft.util.AxisAlignedBB.getBoundingBox(3, 65.875, 0, 4, 66, 1));
+        PathSearch eastWest = new PathSearch(hall, 0, 64, 0, Goal.near(5, 64, 0, 0), false, 16000, 3, false, false);
+        assertEquals(PathSearch.Status.FOUND, runAll(eastWest), eastWest.closest());
+        assertFollowerAgrees(hall, 0, 64, 0, eastWest.path(), false);
+
+        // Walking north THROUGH the 0.125 wall cover between z=0 and z=-1 is blocked.
+        SimWorld coverWall = new SimWorld()
+            .fill(2, 63, -2, 2, 63, 1, NavWorld.SOLID)
+            .fill(1, 64, -2, 1, 66, 1, NavWorld.SOLID)
+            .fill(3, 64, -2, 3, 66, 1, NavWorld.SOLID)
+            .setBox(2, 64, 0, NavWorld.OBSTACLE, net.minecraft.util.AxisAlignedBB.getBoundingBox(2, 64, 0, 3, 65, 0.125))
+            .setBox(2, 65, 0, NavWorld.OBSTACLE, net.minecraft.util.AxisAlignedBB.getBoundingBox(2, 65, 0, 3, 66, 0.125));
+        assertEquals(PathSearch.Status.NONE,
+            runAll(new PathSearch(coverWall, 2, 64, 1, Goal.near(2, 64, -2, 0), false, 16000, 3, false, false)));
+
+        // Centered 4x cable in head cell (2, 65, 0) (minY = 65.3125 < 65.80) still blocks walking straight under it.
+        SimWorld lowCable = new SimWorld()
+            .fill(0, 63, -1, 4, 63, 1, NavWorld.SOLID)
+            .fill(0, 64, -1, 4, 65, -1, NavWorld.SOLID)
+            .fill(0, 64, 1, 4, 65, 1, NavWorld.SOLID)
+            .setPipe(2, 65, 0, 0.375, 4 | 8);
+        assertEquals(PathSearch.Status.NONE,
+            runAll(new PathSearch(lowCable, 0, 64, 0, Goal.near(4, 64, 0, 0), false, 16000, 3, false, false)));
+
+        // Gap leap from (0,64,0) to (2,64,0) under an overhead Tiny pipe at (1,67,0) (minY=67.375 > jump apex 67.05).
+        SimWorld leapUnderPipe = new SimWorld()
+            .fill(-1, 63, 0, 0, 63, 0, NavWorld.SOLID)
+            .set(2, 63, 0, NavWorld.SOLID)
+            .setPipe(1, 67, 0, 0.25, 4 | 8);
+        PathSearch jump = new PathSearch(leapUnderPipe, 0, 64, 0, Goal.near(2, 64, 0, 0), false, 16000, 3, false, false).body(true, 1);
+        assertEquals(PathSearch.Status.FOUND, runAll(jump), jump.closest());
     }
 }
