@@ -118,7 +118,20 @@ class RewardQuotasTest {
                 u -> false,
                 false));
 
-        // All-bot party gets 1 share across the squad.
+        // All-bot party gets 1 share across the squad (never 0).
+        assertEquals(0, PartyRewardPool.rewardShares(0, 0, false));
+        assertEquals(1, PartyRewardPool.rewardShares(0, 7, false));
+        assertEquals(1, PartyRewardPool.rewardShares(1, 6, false));
+        assertEquals(2, PartyRewardPool.rewardShares(2, 5, false));
+        assertEquals(1, PartyRewardPool.rewardShares(2, 5, true));
+        assertEquals(
+            Collections.emptySet(),
+            PartyRewardPool.reconcile(
+                Collections.emptyList(),
+                Arrays.asList(alpha, beta),
+                u -> false,
+                u -> true,
+                false));
         assertEquals(
             Collections.singleton(beta),
             PartyRewardPool.afterClaim(

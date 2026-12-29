@@ -297,12 +297,13 @@ function requiresHead(quest: PackQuest): string {
  */
 export function partyText(player: string, party: QuestParty): string {
   const others = (party.members ?? []).filter((m) => m.toLowerCase() !== player.toLowerCase())
-  return (
-    `${player} is in the quest book party "${party.name ?? ''}"${others.length > 0 ? ` with ${others.join(', ')}` : ''}: a tick or a hand-in counts for the whole party; ` +
-    (party.claimForAll === true
+  const claimRule =
+    party.claimForAll === true
       ? 'a claim marks the reward claimed for every member.'
-      : "bots share the human members' reward claims rather than adding extra copies (claiming as a bot uses an unclaimed human member's reward).")
-  )
+      : party.humans === 0
+        ? 'this all-bot party has 1 shared reward slot per quest across the squad (once one bot claims a quest reward, it is marked claimed for all members).'
+        : `bots share the human members' reward claims${typeof party.rewardShares === 'number' ? ` (${party.rewardShares} per quest)` : ''} rather than adding extra copies (claiming as a bot uses an unclaimed human member's reward slot; an all-bot party with no humans gets 1 shared slot).`
+  return `${player} is in the quest book party "${party.name ?? ''}"${others.length > 0 ? ` with ${others.join(', ')}` : ''}: a tick or a hand-in counts for the whole party; ${claimRule}`
 }
 
 function formatLocalQuest(ctx: ToolContext, book: QuestBook, quest: PackQuest, progress: Progress, detail?: QuestDetail): string {

@@ -1377,6 +1377,10 @@ export interface QuestParty {
   name?: string
   members?: string[]
   claimForAll?: boolean
+  /** Number of non-bot human players in the party (0 for an all-bot party). */
+  humans?: number
+  /** Redeemable reward claims per quest across the party (at least 1, even in an all-bot party). */
+  rewardShares?: number
 }
 
 /** A change to one thing in the quest book: the count is by how much it changed. */

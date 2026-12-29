@@ -664,7 +664,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 - 每个子任务的 `complete`；`optional:true`（可做可不做，不影响完成）；`progress`：子任务自己记着的数——每样物品（或流体）一个数，和 `items`（或 `fluids`）一一对应，是交了几个 / 数到几个；猎杀、经验这类是一个数；打勾、到某地这类不计数的没有。
 - 挑一样的奖励（`type:"choice"`）的 `chosen`：他现在选的是 `items` 里的第几样（从 0 数），没选不带。
 - `buttons:{submit, claim}`（玩家在线时）：任务界面上“检测/提交”“领取”两个按钮在他的客户端里能不能按，用的是任务书自己的判断（`canSubmit`；有奖励且 `canClaim`）。
-- `party:{name, members, claimForAll}`（他在任务书的队伍里时）：队伍里打勾、交东西算全队；`claimForAll` 是服务器设置（questbook.cfg 的 syncQuestRewards），为真时一个人领了全队都算领过，为假时每个真人成员有一份名额，机器人与真人成员共用奖励池而不会增加额外份数。
+- `party:{name, members, claimForAll, humans, rewardShares}`（他在任务书的队伍里时）：队伍里打勾、交东西算全队；`claimForAll` 是服务器设置（questbook.cfg 的 syncQuestRewards），为真时一个人领了全队都算领过（`rewardShares:1`）；为假时 `humans` 是队里的真人成员数，`rewardShares`（`max(1, humans)`）是全队在每个任务上的总领奖名额（每个真人成员一份，全员均为机器人的队伍也保底共用 1 份名额）。
 
 ### 任务书的按钮
 

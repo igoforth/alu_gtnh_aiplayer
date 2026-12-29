@@ -367,22 +367,29 @@ public final class Quests {
         return J.obj("submit", q.canSubmit(p), "claim", q.getRewards().size() > 0 && q.canClaim(p));
     }
 
-    /** {name, members:[names], claimForAll} of the player's party, or null when the player is in none. */
+    /** {name, members:[names], claimForAll, humans, rewardShares} of the player's party, or null when in none. */
     public static JsonObject party(UUID who) {
         DBEntry<IParty> entry = PartyManager.INSTANCE.getParty(who);
         if (entry == null) return null;
         JsonObject o = J.obj("name", plain(entry.getValue().getProperties().getProperty(NativeProps.NAME)));
         JsonArray members = new JsonArray();
+        alu.aiplayer.bot.BotManager bots = alu.aiplayer.AiPlayerMod.bots();
+        int humans = 0, partyBots = 0;
         for (UUID m : entry.getValue()
             .getMembers()) {
+            if (bots != null && bots.isBotUuid(m)) partyBots++;
+            else humans++;
             String n = NameCache.INSTANCE.getName(m);
             EntityPlayerMP p = online(m);
             members.add(new JsonPrimitive(p != null ? p.getCommandSenderName() : n != null ? n : m.toString()));
         }
+        boolean sync = drethic.questbook.config.QBConfig.syncQuestRewards;
         J.put(o,
             "members", members,
             // Ticks and hand-ins always count for every member; a claim marks every member as claimed only with this set.
-            "claimForAll", drethic.questbook.config.QBConfig.syncQuestRewards);
+            "claimForAll", sync,
+            "humans", humans,
+            "rewardShares", alu.aiplayer.bot.PartyRewardPool.rewardShares(humans, partyBots, sync));
         return o;
     }
 

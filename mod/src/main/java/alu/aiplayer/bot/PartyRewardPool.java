@@ -19,6 +19,16 @@ public final class PartyRewardPool {
     private PartyRewardPool() {}
 
     /**
+     * Number of redeemable reward shares per quest for a party: 1 when {@code claimForAll} is enabled, otherwise 1 per
+     * human member with a floor of 1 for a non-empty all-bot party.
+     */
+    public static int rewardShares(int humanCount, int botCount, boolean claimForAll) {
+        if (humanCount <= 0 && botCount <= 0) return 0;
+        if (claimForAll) return 1;
+        return Math.max(1, humanCount);
+    }
+
+    /**
      * Members whose completed quest entry should be marked {@code claimed = true} without dispensing a reward because
      * the party's reward pool for that quest is already exhausted (or reserved for humans on a material auto-claim).
      *

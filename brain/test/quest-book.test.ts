@@ -205,16 +205,27 @@ describe('the buttons of the quest book (with the quest book in the local packda
     ])
   })
 
-  it('In a party: the result says that ticks and handed-in items count for the whole party, and bots share human members reward claims', async ({ s }) => {
+  it('In a party: the result says that ticks and handed-in items count for the whole party, and distinguishes human-shared pools from all-bot parties (1 shared slot)', async ({ s }) => {
     s.game.handlers['quest.check'] = () => ({
       pressed: true,
       quest: { id: '50', name: 'All Roads', state: 'available' },
       tasks: [{ task: 0, type: 'checkbox', complete: true, was: false }],
-      party: { name: 'Base', members: ['Alu', 'Steve'], claimForAll: false },
+      party: { name: 'Base', members: ['Alu', 'Steve'], claimForAll: false, humans: 1, rewardShares: 1 },
     })
     await ok(
       s.run('quest_book', { id: '50', action: 'tick' }),
-      /^Alu is in the quest book party "Base" with Steve: a tick or a hand-in counts for the whole party; bots share the human members' reward claims rather than adding extra copies \(claiming as a bot uses an unclaimed human member's reward\)\.$/m,
+      /^Alu is in the quest book party "Base" with Steve: a tick or a hand-in counts for the whole party; bots share the human members' reward claims \(1 per quest\) rather than adding extra copies \(claiming as a bot uses an unclaimed human member's reward slot; an all-bot party with no humans gets 1 shared slot\)\.$/m,
+    )
+
+    s.game.handlers['quest.check'] = () => ({
+      pressed: true,
+      quest: { id: '50', name: 'All Roads', state: 'available' },
+      tasks: [{ task: 0, type: 'checkbox', complete: true, was: false }],
+      party: { name: 'Titans', members: ['Alu', 'Beta'], claimForAll: false, humans: 0, rewardShares: 1 },
+    })
+    await ok(
+      s.run('quest_book', { id: '50', action: 'tick' }),
+      /^Alu is in the quest book party "Titans" with Beta: a tick or a hand-in counts for the whole party; this all-bot party has 1 shared reward slot per quest across the squad \(once one bot claims a quest reward, it is marked claimed for all members\)\.$/m,
     )
   })
 
