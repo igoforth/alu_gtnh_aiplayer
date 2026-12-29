@@ -23,7 +23,7 @@ import { CarvingBook } from './carving.ts'
 import type { CarvingGroup, CarvingVariant } from './carving.ts'
 import { FluidTable } from './fluids.ts'
 import { GuideBook } from './guide.ts'
-import type { GuideItemRef, GuidePage } from './guide.ts'
+import type { GuideItemRef, GuidePage, GuideRedirect } from './guide.ts'
 import type { ItemIcons } from './icons.ts'
 import { ItemTable } from './items.ts'
 import type { PackItemInfo } from './items.ts'
@@ -552,11 +552,24 @@ export function machinesName(machines: readonly string[]): string | undefined {
 }
 
 function loadSqliteGuide(db: DatabaseSync): GuideBook | undefined {
+  if (!hasTable(db, 'guide_pages')) return undefined
+  const columns = new Set((db.prepare("SELECT name FROM pragma_table_info('guide_pages')").all() as { name: string }[]).map((c) => c.name))
+  const sourceCol = columns.has('source') ? ', source' : ''
   const rows = rowsOf<{
     book: string; path: string; lang: string; title: string | null; parent: string | null; position: number | null
-    items: string; quests: string; categories: string; author: string | null; date: string | null; markdown: string
-  }>(db, ['guide_pages'], 'SELECT book, path, lang, title, parent, position, items, quests, categories, author, date, markdown FROM guide_pages ORDER BY book, path, lang')
+    items: string; quests: string; categories: string; author: string | null; date: string | null; markdown: string; source?: string | null
+  }>(db, ['guide_pages'], `SELECT book, path, lang, title, parent, position, items, quests, categories, author, date, markdown${sourceCol} FROM guide_pages ORDER BY book, path, lang`)
   if (rows.length === 0) return undefined
+  const redirects = rowsOf<{ title: string; book: string; path: string; fragment: string | null }>(
+    db,
+    ['guide_redirects'],
+    'SELECT title, book, path, fragment FROM guide_redirects ORDER BY title',
+  ).map((r): GuideRedirect => ({
+    title: r.title,
+    book: r.book,
+    path: r.path,
+    ...(r.fragment ? { fragment: r.fragment } : {}),
+  }))
   return new GuideBook(rows.map((r): GuidePage => {
     const items = parseJson(r.items)
     return {
@@ -571,9 +584,10 @@ function loadSqliteGuide(db: DatabaseSync): GuideBook | undefined {
       categories: parseStrings(r.categories) ?? [],
       ...(r.author ? { author: r.author } : {}),
       ...(r.date ? { date: r.date } : {}),
+      ...(r.source ? { source: r.source } : {}),
       text: r.markdown,
     }
-  }))
+  }), redirects)
 }
 
 interface TooltipRow {

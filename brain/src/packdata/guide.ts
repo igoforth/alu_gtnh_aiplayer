@@ -49,8 +49,18 @@ export interface GuidePage {
   categories: string[]
   author?: string
   date?: string
+  /** Where the row came from in gtnh-almanac ('pack', 'wiki', …). */
+  source?: string
   /** The text as it is. */
   text: string
+}
+
+/** A title or acronym redirect into a guide page (`guide_redirects` in data.sqlite). */
+export interface GuideRedirect {
+  title: string
+  book: string
+  path: string
+  fragment?: string
 }
 
 /**
@@ -341,6 +351,15 @@ const NOTE_PLACES: Readonly<Record<string, (a: Record<string, string>) => string
 /** The pieces that say something, joined. */
 const joined = (pieces: readonly (string | undefined)[], by: string): string => pieces.filter((piece) => piece).join(by)
 
+/** Normalized lookup key for a redirect or wiki article title. */
+function redirectKey(raw: string): string {
+  let decoded = raw
+  try {
+    decoded = decodeURIComponent(raw)
+  } catch { /* keep as written */ }
+  return decoded.trim().replace(/\.md$/i, '').replaceAll('_', ' ').replace(/\s+/g, ' ').toLowerCase()
+}
+
 export class GuideBook {
   /** All lines (each language counted separately). */
   readonly pages: readonly GuidePage[]
@@ -352,11 +371,13 @@ export class GuideBook {
   private readonly kids = new Map<string, GuideEntry[]>()
   private readonly byItem = new Map<string, GuideEntry[]>()
   private readonly byCategory = new Map<string, GuideEntry[]>()
+  private readonly byRedirect = new Map<string, { entry: GuideEntry; fragment?: string }[]>()
+  private readonly aliasesByRef = new Map<string, string[]>()
   private readonly rendered = new Map<string, RenderedGuidePage>()
   private names: GuideNames = {}
   private haystacks: { lang: Language; rows: { entry: GuideEntry; title: string; about: string; body: string; text: string }[] } | undefined
 
-  constructor(pages: readonly GuidePage[]) {
+  constructor(pages: readonly GuidePage[], redirects: readonly GuideRedirect[] = []) {
     this.pages = pages
     for (const page of pages) {
       const ref = `${page.book}:${page.path}`
@@ -372,6 +393,15 @@ export class GuideBook {
       pushTo(books, entry.book, entry)
       for (const id of new Set(entry.page.items.map((ref) => ref.id))) pushTo(this.byItem, id, entry)
       for (const category of entry.page.categories) pushTo(this.byCategory, `${entry.book}\n${category.toLowerCase()}`, entry)
+    }
+    for (const r of redirects) {
+      const entry = this.byRef.get(`${r.book}:${r.path}`)
+      const key = redirectKey(r.title)
+      if (!entry || key.length === 0) continue
+      pushTo(this.byRedirect, key, { entry, ...(r.fragment ? { fragment: r.fragment } : {}) })
+      if (!r.fragment && redirectKey(entry.page.title) !== key && redirectKey(entry.english?.title ?? '') !== key) {
+        pushTo(this.aliasesByRef, entry.ref, r.title)
+      }
     }
     // Order among siblings: those with a Chinese version first and English-only ones after, each by the position
     // written in the page, then by path
@@ -441,6 +471,13 @@ export class GuideBook {
     return this.byRef.get(ref)
   }
 
+  /** Resolves a title or acronym redirect (optionally scoped to `book`) to its guide entry and section anchor. */
+  resolveRedirect(raw: string, book?: string): { entry: GuideEntry; anchor?: string } | undefined {
+    const hits = this.byRedirect.get(redirectKey(raw))
+    const hit = hits?.find((h) => book === undefined || h.entry.book === book)
+    return hit ? { entry: hit.entry, ...(hit.fragment !== undefined ? { anchor: hit.fragment } : {}) } : undefined
+  }
+
   parentOf(entry: GuideEntry): GuideEntry | undefined {
     return entry.page.parent !== undefined && entry.page.parent !== entry.path ? this.byRef.get(`${entry.book}:${entry.page.parent}`) : undefined
   }
@@ -451,12 +488,14 @@ export class GuideBook {
 
   /**
    * Pages that describe this item (the page itself says so). Without meta only the id counts. Those with a Chinese
-   * version come first. (In English: those with an English version first.)
+   * version come first (in English: those with an English version first), and curated pack pages come ahead of Wiki
+   * pages.
    */
   about(id: string, meta?: number): GuideEntry[] {
     const list = (this.byItem.get(id) ?? []).filter((e) => e.page.items.some((ref) => refMatches(ref, id, meta)))
     const later = (e: GuideEntry): number => (inOtherLanguageOnly(e) ? 1 : 0)
-    return [...list].sort((a, b) => later(a) - later(b))
+    const fromWiki = (e: GuideEntry): number => (shownPage(e).source === 'wiki' ? 1 : 0)
+    return [...list].sort((a, b) => later(a) - later(b) || fromWiki(a) - fromWiki(b))
   }
 
   // ── Names ──
@@ -544,17 +583,31 @@ export class GuideBook {
         const what = joined([alt.trim(), title?.trim()], ' — ')
         return `[image shown here in the game: ${what.length > 0 ? `${what} (${fileName(src)})` : fileName(src)}]`
       })
-      .replace(/\]\(([^)\s]+)((?:\s+"[^"]*")?)\)/g, (all, target: string, title: string) => {
+      .replace(/\]\((?:<([^>\n]+)>|((?:[^()\s]+|\([^()\s]*\))+))((?:\s+"[^"]*")?)\)/g, (all, bracketed: string | undefined, bare: string | undefined, title: string) => {
+        const target = bracketed ?? bare ?? ''
         const ref = this.resolveLink(ctx.entry, target)
         return ref !== undefined ? `](${ref}${title})` : all
       })
   }
 
   /**
-   * Which page a link in the text (../x.md, ./a/b.md#section, /a.md, x.md) points to: book:path#section. Returns
-   * undefined when it doesn't point to a page of the guide (a URL, an image).
+   * Which page a link in the text (../x.md, ./a/b.md#section, /a.md, x.md, or a GTNH Wiki URL when the wiki book is
+   * present) points to: book:path#section. Returns undefined when it doesn't point to a page of the guide.
    */
   resolveLink(from: GuideEntry, target: string): string | undefined {
+    const wikiUrl = /^https?:\/\/wiki\.gtnewhorizons\.com\/wiki\/([^?#]+)(?:\?[^#]*)?(?:#(.*))?$/i.exec(target)
+    if (wikiUrl) {
+      const hit = this.resolveRedirect(wikiUrl[1]!, 'wiki')
+      if (!hit) return undefined
+      let frag = wikiUrl[2]
+      if (frag !== undefined) {
+        try {
+          frag = decodeURIComponent(frag)
+        } catch { /* keep as written */ }
+      }
+      const slug = frag ? guideSlug(frag.replaceAll('_', ' ')) : hit.anchor
+      return `${hit.entry.ref}${slug ? `#${slug}` : ''}`
+    }
     const hash = target.indexOf('#')
     const file = hash >= 0 ? target.slice(0, hash) : target
     const anchor = hash >= 0 ? target.slice(hash) : ''
@@ -755,7 +808,8 @@ export class GuideBook {
             return `${info?.name ?? ''} ${info?.en ?? ''} ${ref.id}${ref.meta !== undefined ? `/${ref.meta}` : ''}`
           })
           .join('\n')
-        rows.push({ entry, title: `${entry.page.title}\n${entry.english?.title ?? ''}`.toLowerCase(), about: about.toLowerCase(), body: `${text}\n${entry.path}`.toLowerCase(), text })
+        const aliases = this.aliasesByRef.get(entry.ref) ?? []
+        rows.push({ entry, title: [entry.page.title, entry.english?.title ?? '', ...aliases].join('\n').toLowerCase(), about: about.toLowerCase(), body: `${text}\n${entry.path}`.toLowerCase(), text })
       }
     }
     this.haystacks = { lang, rows }

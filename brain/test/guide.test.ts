@@ -13,7 +13,8 @@ import { LINE_TOOLS, runTool } from '../src/tools/index.ts'
 import type { LineName } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
 import { FakeGame, chat, helperCalls, lineCalls, makeAgent, modelCalls, reply, told } from './agent-harness.ts'
-import { EBF, VF, buildGuidePackdata } from './fixture-guide.ts'
+import { EBF, GUIDE_ITEMS, VF, buildGuidePackdata } from './fixture-guide.ts'
+import { writePackdata } from './fixture-dataset.ts'
 import { writeStructureFixture } from './fixture-structures.ts'
 import { openPackData, reachable, tmpDir } from './helpers.ts'
 import { hears, ok, toolContext } from './tool-harness.ts'
@@ -478,5 +479,75 @@ describe('the in-game guide: the work line and helpers', () => {
     bare.llm.enqueue(reply('OK'))
     await hears(bare, told('Go to the storage'))
     assert.equal(bare.llm.requests[0]!.system.includes('# In-game guide'), false)
+  })
+})
+
+describe('wiki pages and redirects merged into the guide', () => {
+  it('Prefers curated pack pages over wiki pages for items, rewrites wiki.gtnewhorizons.com links, and resolves redirects in path and search', async () => {
+    const tmp = tmpDir()
+    writePackdata(tmp.dir, {
+      items: GUIDE_ITEMS,
+      guide: [
+        {
+          book: 'gregtech',
+          path: 'multiblocks/vacuum_freezer.md',
+          lang: 'en_US',
+          title: 'Vacuum Freezer',
+          items: [VF],
+          source: 'pack',
+          text: '# Vacuum Freezer\n\nSee [Wiki VF](https://wiki.gtnewhorizons.com/wiki/Vacuum_Freezer) and [LV Goals](https://wiki.gtnewhorizons.com/wiki/Low_Voltage_(LV)#Goals).',
+        },
+        {
+          book: 'wiki',
+          path: 'multiblocks/vacuum_freezer.md',
+          lang: 'en_US',
+          title: 'Vacuum Freezer',
+          items: [VF],
+          source: 'wiki',
+          text: '# Vacuum Freezer\n\n## Cooling\n\nUses liquid oxygen.',
+        },
+        {
+          book: 'wiki',
+          path: 'tiers/low_voltage_lv.md',
+          lang: 'en_US',
+          title: 'Low Voltage (LV)',
+          items: [{ id: 'gregtech:gt.metaitem.01', meta: 17305 }],
+          source: 'wiki',
+          text: '# Low Voltage (LV)\n\nIntro.\n\n## Goals\n\nBuild a Bending Machine.',
+        },
+      ],
+      guideRedirects: [
+        { title: 'Vacuum Freezer', book: 'wiki', path: 'multiblocks/vacuum_freezer.md' },
+        { title: 'VF', book: 'wiki', path: 'multiblocks/vacuum_freezer.md' },
+        { title: 'Low Voltage (LV)', book: 'wiki', path: 'tiers/low_voltage_lv.md' },
+        { title: 'LV', book: 'wiki', path: 'tiers/low_voltage_lv.md' },
+        { title: 'LV Goals', book: 'wiki', path: 'tiers/low_voltage_lv.md', fragment: 'goals' },
+      ],
+    })
+    const packdata = openPackData(tmp.dir)
+    useLocalNames(packdata.items, packdata.fluids)
+    const game = new FakeGame()
+    const call = (name: string, input: unknown) => runTool(LINE_TOOLS.work, toolContext(game, tmp.dir, { line: 'work', packdata, now: () => 0 }), name, input)
+
+    // 1. Pack page wins ahead of Wiki page for an item covered by both; Wiki-only item still surfaces its Wiki page
+    const aboutVf = await call('read_guide', { query: VF_ID })
+    assert.deepEqual((aboutVf.data as any).pages.map((p: any) => p.path), ['gregtech:multiblocks/vacuum_freezer.md', 'wiki:multiblocks/vacuum_freezer.md'])
+    const steelItem = await call('find_item', { query: 'gregtech:gt.metaitem.01/17305' })
+    assert.ok(steelItem.content.includes('in the guide: "Low Voltage (LV)" — read_guide {path: "wiki:tiers/low_voltage_lv.md"}'), steelItem.content)
+
+    // 2. External wiki.gtnewhorizons.com URLs (including parentheses and #Section) rewrite to direct guide paths
+    const packVf = await call('read_guide', { path: 'gregtech:multiblocks/vacuum_freezer.md' })
+    assert.ok(packVf.content.includes('[Wiki VF](wiki:multiblocks/vacuum_freezer.md) and [LV Goals](wiki:tiers/low_voltage_lv.md#goals)'), packVf.content)
+
+    // 3. Redirect titles and section redirects resolve in `path` and score as title matches in `query`
+    const byAlias = await call('read_guide', { path: 'wiki:VF' })
+    assert.equal((byAlias.data as any).path, 'wiki:multiblocks/vacuum_freezer.md')
+    const byFragRedirect = await call('read_guide', { path: 'LV Goals' })
+    assert.ok(byFragRedirect.content.split('\n---\n')[1]!.startsWith('## Goals\n\nBuild a Bending Machine.'), byFragRedirect.content)
+    const searchAlias = await call('read_guide', { query: 'VF' })
+    assert.deepEqual((searchAlias.data as any).hits.map((h: any) => [h.path, h.score]), [
+      ['wiki:multiblocks/vacuum_freezer.md', 3],
+      ['gregtech:multiblocks/vacuum_freezer.md', 1],
+    ])
   })
 })

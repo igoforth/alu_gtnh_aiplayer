@@ -177,7 +177,7 @@ function pagesAbout(ctx: ToolContext, guide: GuideBook, id: string, meta: number
   return { content: [`${pages.length} guide page(s) about ${item}. Read one with path.`, ...pages.map((e) => `- ${title(e)}${mark(e)} — ${e.ref}`)].join('\n'), data }
 }
 
-/** The page written in path: book:path, optionally with #section; a missing .md is added. */
+/** The page written in path: book:path (or a title/acronym redirect), optionally with #section; a missing .md is added. */
 function findPage(guide: GuideBook, raw: string, book: string | undefined): { entry: GuideEntry; anchor?: string } | undefined {
   const hash = raw.indexOf('#')
   const anchor = hash >= 0 ? raw.slice(hash + 1) : undefined
@@ -186,6 +186,12 @@ function findPage(guide: GuideBook, raw: string, book: string | undefined): { en
   for (const ref of refs) {
     const entry = guide.get(ref)
     if (entry) return { entry, ...(anchor !== undefined && anchor.length > 0 ? { anchor } : {}) }
+  }
+  const prefixed = /^([A-Za-z0-9_]+):(.+)$/.exec(file)
+  const redirected = prefixed ? guide.resolveRedirect(prefixed[2]!, prefixed[1]!) : guide.resolveRedirect(file, book)
+  if (redirected) {
+    const chosenAnchor = anchor !== undefined && anchor.length > 0 ? anchor : redirected.anchor
+    return { entry: redirected.entry, ...(chosenAnchor !== undefined ? { anchor: chosenAnchor } : {}) }
   }
   return undefined
 }

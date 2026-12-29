@@ -117,6 +117,9 @@ CREATE TABLE guide_pages (
   icon TEXT, items TEXT NOT NULL, quests TEXT NOT NULL, categories TEXT NOT NULL, author TEXT, date TEXT,
   markdown TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY (book, path, lang)
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE guide_redirects (
+  title TEXT PRIMARY KEY, book TEXT NOT NULL, path TEXT NOT NULL, fragment TEXT
+) STRICT, WITHOUT ROWID;
 `
 
 export const IMAGES_DDL = `
@@ -159,7 +162,7 @@ const CRAFTING = 'minecraft:crafting'
  *   structureInfo?}. blocks: a BlockColor per row.
  * - dataset: rows of the dataset table, over the ones every fixture has.
  */
-export type PackdataFixture = Partial<Record<'items' | 'handlers' | 'recipes' | 'quests' | 'questLines' | 'guide' | 'tooltips' | 'structures' | 'carving' | 'blocks', readonly unknown[]>> & {
+export type PackdataFixture = Partial<Record<'items' | 'handlers' | 'recipes' | 'quests' | 'questLines' | 'guide' | 'guideRedirects' | 'tooltips' | 'structures' | 'carving' | 'blocks', readonly unknown[]>> & {
   dataset?: Readonly<Record<string, string>>
 }
 
@@ -376,7 +379,10 @@ export function writePackdata(dir: string, rows: PackdataFixture): string {
   })
 
   for (const row of rowsOf(rows.guide)) {
-    put('guide_pages', String(row.book), String(row.path), String(row.lang), text(row.title), text(row.parent), whole(row.position), json(row.icon), JSON.stringify(row.items ?? []), JSON.stringify(row.quests ?? []), JSON.stringify(row.categories ?? []), text(row.author), text(row.date), String(row.text ?? ''), 'fixture')
+    put('guide_pages', String(row.book), String(row.path), String(row.lang), text(row.title), text(row.parent), whole(row.position), json(row.icon), JSON.stringify(row.items ?? []), JSON.stringify(row.quests ?? []), JSON.stringify(row.categories ?? []), text(row.author), text(row.date), String(row.text ?? ''), text(row.source) ?? 'fixture')
+  }
+  for (const row of rowsOf(rows.guideRedirects)) {
+    put('guide_redirects', String(row.title), String(row.book), String(row.path), text(row.fragment))
   }
 
   db.exec('COMMIT')

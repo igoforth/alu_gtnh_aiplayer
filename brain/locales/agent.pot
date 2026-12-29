@@ -68,7 +68,7 @@ msgid "\"{{note}}\" in {{minutes}} min"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{quest}}
-#: src/packdata/guide.ts:485
+#: src/packdata/guide.ts:524
 msgid "\"{{quest}}\" [quest {{id}}]"
 msgstr ""
 
@@ -2078,7 +2078,7 @@ msgstr ""
 msgid "With \"part\": the way, as find_recipes names it, e.g. \"Bending Machine\"."
 msgstr ""
 
-#: src/tools/guide.ts:281
+#: src/tools/guide.ts:287
 msgid "With path: false gives the Chinese version, where a page has both (the English one is given otherwise)."
 msgstr ""
 
