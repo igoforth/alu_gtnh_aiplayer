@@ -113,6 +113,13 @@ public final class BotManager implements TaskQueue.Listener {
             && ((EntityPlayerMP) player).playerNetServerHandler instanceof BotConnection;
     }
 
+    /** True when {@code uuid} belongs to a known or retired bot in this world rather than a human player. */
+    public boolean isBotUuid(UUID uuid) {
+        if (uuid == null) return false;
+        for (Bot b : bots.values()) if (uuid.equals(b.uuid)) return true;
+        return retired.containsValue(uuid);
+    }
+
     public Bot botOf(EntityPlayer player) {
         if (!isBot(player)) return null;
         return find(player.getCommandSenderName());

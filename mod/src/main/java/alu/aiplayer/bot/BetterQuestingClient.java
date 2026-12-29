@@ -165,11 +165,16 @@ public final class BetterQuestingClient implements ModClient {
 
     /** The quest screen's Claim button. */
     public JsonObject claim(Bot bot, String id) {
-        Press press = new Press(bot, Quests.find(id));
+        Map.Entry<UUID, IQuest> found = Quests.find(id);
+        QuestPartyRewards.reconcileQuestForPlayer(found.getKey(), found.getValue(), QuestingAPI.getQuestingUUID(bot.player()));
+        Press press = new Press(bot, found);
         if (rewards(press.q).isEmpty() || !press.q.canClaim(press.p)) {
             return Json.put(press.notPressed("Claim", press.whyNoClaim()), "choices", Json.some(press.unchosen()));
         }
         press.action(CLAIM);
+        if (!alu.aiplayer.asm.RewardQuotaTransformer.questHookInstalled()) {
+            QuestPartyRewards.onQuestClaimed(press.q, press.p);
+        }
         JsonObject o = press.after(false);
         JsonArray also = new JsonArray();
         for (Map.Entry<UUID, IQuest> other : QuestDatabase.INSTANCE.entrySet()) {

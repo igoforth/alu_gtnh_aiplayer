@@ -299,7 +299,9 @@ export function partyText(player: string, party: QuestParty): string {
   const others = (party.members ?? []).filter((m) => m.toLowerCase() !== player.toLowerCase())
   return (
     `${player} is in the quest book party "${party.name ?? ''}"${others.length > 0 ? ` with ${others.join(', ')}` : ''}: a tick or a hand-in counts for the whole party; ` +
-    (party.claimForAll === true ? 'a claim marks the reward claimed for every member.' : 'each member claims rewards for themselves.')
+    (party.claimForAll === true
+      ? 'a claim marks the reward claimed for every member.'
+      : "bots share the human members' reward claims rather than adding extra copies (claiming as a bot uses an unclaimed human member's reward).")
   )
 }
 

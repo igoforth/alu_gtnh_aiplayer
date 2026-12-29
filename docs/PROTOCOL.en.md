@@ -666,7 +666,7 @@ When `player` is given, there is also this player's:
 - `complete` for each sub-task; `optional:true` (can be done or skipped, doesn't affect completion); `progress`: the counts the sub-task itself keeps — one number per item (or fluid), matching `items` (or `fluids`) one to one, meaning how many were submitted / counted so far; hunting, experience and the like have one number; non-counting ones like checkboxes and reaching a location have none.
 - For pick-one rewards (`type:"choice"`), `chosen`: which entry in `items` they currently have selected (counting from 0); absent when none is selected.
 - `buttons:{submit, claim}` (when the player is online): whether the "Detect/Submit" and "Claim" buttons on the quest screen can be pressed in their client, using the quest book's own judgment (`canSubmit`; has rewards and `canClaim`).
-- `party:{name, members, claimForAll}` (when they are in a quest book party): checkboxes and submissions in a party count for the whole party; `claimForAll` is a server setting (syncQuestRewards in questbook.cfg); when true, one person claiming counts as claimed for the whole party, when false each claims their own.
+- `party:{name, members, claimForAll}` (when they are in a quest book party): checkboxes and submissions in a party count for the whole party; `claimForAll` is a server setting (syncQuestRewards in questbook.cfg); when true, one person claiming counts as claimed for the whole party, when false each human member gets one share and bots share the human members' reward pool without adding extra copies.
 
 ### Quest book buttons
 

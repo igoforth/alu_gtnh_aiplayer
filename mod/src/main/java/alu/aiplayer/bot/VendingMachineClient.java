@@ -126,8 +126,9 @@ final class VendingMachineClient implements ModClient {
 
     /**
      * A trade group's limits as they stand for the player's team: how many of its trades may still be made in all,
-     * and how many in each stretch of time. The second is one for each member of the player's team who is online
-     * (TradeManager.getMaxTradesInCooldown), counted from the team's last trade, and the counts are the team's.
+     * and how many in each stretch of time. The second is one for each human member of the player's team who is online
+     * (at least one while any member is online; TradeManager.getMaxTradesInCooldown capped by VendingQuota), counted
+     * from the team's last trade, and the counts are the team's.
      */
     private String limits(UUID id, Object group) throws ReflectiveOperationException {
         if (mostEver == null || window == null || madeInWindow == null || lastMade == null || perWindow == null) return "";
@@ -143,7 +144,7 @@ final class VendingMachineClient implements ModClient {
             int used = since < seconds ? madeInWindow.getInt(state) : 0;
             out.add(
                 Math.max(0, each - used) + " of " + each + " left for the next " + (since < seconds ? seconds - since : seconds)
-                    + " s (" + each + " every " + seconds + " s: one for each member of your team online)");
+                    + " s (" + each + " every " + seconds + " s: one for each human member of your team online)");
         }
         return out.isEmpty() ? "" : "; " + String.join("; ", out);
     }

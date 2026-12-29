@@ -80,6 +80,18 @@ public final class Teams {
         return Loader.isModLoaded("gtnhlib") && GTNH_TEAMS.usable();
     }
 
+    /** Member UUIDs of {@code playerId}'s GTNH Team, or null when GTNH Teams is absent or the player has no team. */
+    @SuppressWarnings("unchecked")
+    public static Collection<UUID> gtnhTeamMembers(UUID playerId) {
+        if (playerId == null || !hasGtnhTeams()) return null;
+        try {
+            Object team = gtGetTeamByPlayer.invoke(null, playerId);
+            return team == null ? null : (Collection<UUID>) Reflect.call(gtTeam, team, "getMembers");
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     private static BetterQuestingClient bq() {
         if (!Loader.isModLoaded("betterquesting")) return null;
         try {

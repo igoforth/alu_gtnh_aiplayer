@@ -205,14 +205,17 @@ describe('the buttons of the quest book (with the quest book in the local packda
     ])
   })
 
-  it('In a party: the result says that ticks and handed-in items count for the whole party, and everyone claims their own rewards', async ({ s }) => {
+  it('In a party: the result says that ticks and handed-in items count for the whole party, and bots share human members reward claims', async ({ s }) => {
     s.game.handlers['quest.check'] = () => ({
       pressed: true,
       quest: { id: '50', name: 'All Roads', state: 'available' },
       tasks: [{ task: 0, type: 'checkbox', complete: true, was: false }],
       party: { name: 'Base', members: ['Alu', 'Steve'], claimForAll: false },
     })
-    await ok(s.run('quest_book', { id: '50', action: 'tick' }), /^Alu is in the quest book party "Base" with Steve: a tick or a hand-in counts for the whole party; each member claims rewards for themselves\.$/m)
+    await ok(
+      s.run('quest_book', { id: '50', action: 'tick' }),
+      /^Alu is in the quest book party "Base" with Steve: a tick or a hand-in counts for the whole party; bots share the human members' reward claims rather than adding extra copies \(claiming as a bot uses an unclaimed human member's reward\)\.$/m,
+    )
   })
 
   it('A task is running, the body is too old, or the quest id is wrong: nothing is pressed, and it says so', async ({ s }) => {

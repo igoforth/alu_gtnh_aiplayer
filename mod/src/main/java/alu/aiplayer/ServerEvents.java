@@ -54,6 +54,7 @@ public final class ServerEvents {
     /** The dropped item a bot is about to take, and its stack before any of it went into the inventory. */
     private EntityItem taking;
     private ItemStack takingStack;
+    private int questPartyTicks;
 
     private static final class Dropper {
 
@@ -85,6 +86,10 @@ public final class ServerEvents {
         bridge.pump();
         bots.tick();
         BlockHighlights.tick();
+        if (++questPartyTicks >= 60) {
+            questPartyTicks = 0;
+            alu.aiplayer.bot.QuestPartyRewards.reconcileAll(bots);
+        }
         for (JsonObject given : handovers.tick()) bridge.emit("bot.given", given);
     }
 

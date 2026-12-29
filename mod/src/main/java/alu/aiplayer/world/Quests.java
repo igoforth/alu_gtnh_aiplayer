@@ -104,7 +104,7 @@ public final class Quests {
      * as completed, takes its claim away and resets its tasks: it then reads as "complete, not claimed" although
      * there is nothing to claim until its tasks are done once more (QuestInstance.getState: REPEATABLE).
      */
-    static boolean again(IQuest q, UUID who) {
+    public static boolean again(IQuest q, UUID who) {
         if (!q.isComplete(who) || q.hasClaimed(who) || q.getProperty(NativeProps.REPEAT_TIME) < 0) return false;
         List<DBEntry<ITask>> tasks = q.getTasks()
             .getEntries();
@@ -133,6 +133,7 @@ public final class Quests {
             out.addProperty("known", false);
             return out;
         }
+        alu.aiplayer.bot.QuestPartyRewards.reconcileForPlayer(who);
         for (Map.Entry<UUID, IQuest> e : new ArrayList<>(QuestDatabase.INSTANCE.entrySet())) {
             IQuest q = e.getValue();
             if (!q.isComplete(who)) continue;
@@ -160,6 +161,7 @@ public final class Quests {
     }
 
     public static JsonObject lines(UUID who) {
+        alu.aiplayer.bot.QuestPartyRewards.reconcileForPlayer(who);
         JsonArray lines = new JsonArray();
         for (Map.Entry<UUID, IQuestLine> line : QuestLineDatabase.INSTANCE.getOrderedEntries()) {
             JsonObject o = J.obj("name", plain(QuestTranslation.translateQuestLineName(line)));
@@ -209,6 +211,7 @@ public final class Quests {
      */
     public static JsonObject search(String query, String line, String state, UUID who, int limit) {
         if (state != null && who == null) throw RpcException.badRequest("state needs a player");
+        alu.aiplayer.bot.QuestPartyRewards.reconcileForPlayer(who);
         String[] words = query == null || query.trim()
             .isEmpty() ? new String[0]
                 : query.trim()
@@ -276,6 +279,7 @@ public final class Quests {
     public static JsonObject get(String id, UUID who) {
         Map.Entry<UUID, IQuest> e = find(id);
         IQuest q = e.getValue();
+        alu.aiplayer.bot.QuestPartyRewards.reconcileQuestForPlayer(e.getKey(), q, who);
         JsonObject o = J.obj("id", shortId(e.getKey()), "name", name(e.getKey(), q));
         String chapter = chapters().get(e.getKey());
         if (chapter != null) o.addProperty("line", chapter);

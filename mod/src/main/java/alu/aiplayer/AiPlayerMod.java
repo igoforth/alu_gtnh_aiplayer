@@ -114,6 +114,7 @@ public class AiPlayerMod {
         event.registerServerCommand(new CommandAiTeam(bots));
         event.registerServerCommand(new CommandHighlight());
         alu.aiplayer.bot.WaypointShare.listen(bridge, bots);
+        alu.aiplayer.bot.QuestPartyRewards.register();
     }
 
     @Mod.EventHandler
@@ -154,6 +155,7 @@ public class AiPlayerMod {
         bridge.emit("server.stopping", null);
         // Their standard input ends here, which is how a brain is asked to stop; none outlives the server.
         brains.shutdown();
+        alu.aiplayer.bot.QuestPartyRewards.unregister();
         alu.aiplayer.bot.WaypointShare.stop();
         alu.aiplayer.bot.BlockHighlights.clear();
         bots.onServerStopping();

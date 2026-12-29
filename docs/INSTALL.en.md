@@ -119,7 +119,7 @@ Then click **Go online** on the player card at the top left, and it appears at s
 To let it work in the game:
 
 - **Give it tools**: in GTNH, vanilla and GT pickaxes and shovels can't dig anything, so give it Tinkers' Construct tools. Drop them at its feet and it picks them up itself.
-- **Teams, land claims, quests and vending**: run `/aiteam` in game (`aiteam [invite [bot|all] | status [bot]]`, no operator permission required). It invites the bots to your **ServerUtilities** claim team, **GTNH Team** (shared Vending Machine team wallet and ore veins), and **BetterQuesting** quest party (shared quest progress and Vending Machine trade unlocks) using your normal player permissions, and online bots accept right away.
+- **Teams, land claims, quests and vending**: run `/aiteam` in game (`aiteam [invite [bot|all] | status [bot]]`, no operator permission required). It invites the bots to your **ServerUtilities** claim team, **GTNH Team** (shared Vending Machine team wallet and ore veins), and **BetterQuesting** quest party (shared quest progress and Vending Machine trade unlocks) using your normal player permissions, and online bots accept right away. Bots share human teammates' quest reward claims and Vending Machine cooldown quotas instead of multiplying them.
 - **Skin**: in the panel, "Settings → Player", fill in the Skin field with the name of a premium Minecraft account; it wears that account's skin. (A server with a skin mod of its own can also use that mod's command, for example `skin <its name> set <premium username>`; GTNH itself has none.)
 
 Then just say its name and talk to it in game.

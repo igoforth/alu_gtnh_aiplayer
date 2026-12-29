@@ -23,7 +23,7 @@ Read this when the owner asks about the quest book or "what should I do next", a
 - For tasks that don't take things away, the quest book counts by itself whenever your inventory changes, so they complete without pressing anything; pressing submit also makes it count right away.
 - Tasks such as hunting, crafting or reaching a place are recorded by the quest book itself when you do them in game; there is no button to press.
 - Quests that are still locked can be ticked too: the tick stays, and counts once the prerequisites are done and the quest unlocks. Submitting does nothing for a quest that is still locked.
-- When you are in a quest book party, the result says who your party members are: ticks and handed-in things count for the whole party, and rewards are claimed by each person (if the server is set up that way).
+- When you are in a quest book party, the result says who your party members are: ticks and handed-in things count for the whole party, and bots share the human members' reward pool rather than adding extra copies (claiming a quest reward yourself uses an unclaimed human member's reward slot, so only claim when asked or working solo).
 - While a task is running, the buttons can't be pressed; wait for it to end first.
 
 # Unclaimed rewards
