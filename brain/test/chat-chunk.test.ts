@@ -62,6 +62,14 @@ describe('splitChatText', () => {
       glue: '', limits: { limit: 60 }, atLeast: 2, each: (line) => !line.startsWith('/'),
     },
     'never splits UTF-16 surrogate pairs': { text: '🙂'.repeat(60), glue: '', each: (line) => line.isWellFormed() },
+    'keeps 3D coordinate tuples and ranges intact on one line instead of breaking at their commas': {
+      text: 'The clean east-west utility trench runs along (172..195, 53, -618..-616) right under the concrete floor north of the LV wall.',
+      count: 2, each: (line) => !line.includes('172..195') || line.includes('(172..195, 53, -618..-616)'),
+    },
+    'keeps corner-pair coordinate ranges intact across line wraps': {
+      text: 'The clean east-west utility trench runs from 172, 53, -618 to 195, 53, -616 right under the concrete floor north of the LV wall.',
+      count: 2, each: (line) => !line.includes('172, 53, -618') || line.includes('172, 53, -618 to 195, 53, -616'),
+    },
   }
   it.each(Object.entries(CASES))('%s', (_, { text, glue = ' ', lines, count, atLeast = 0, each = () => true, limits }) => {
     const room = { limit: 100, ...limits }

@@ -68,7 +68,8 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // The talk line chooses what it listens to: when chat wakes it and when to add listen (about 175 characters), and
     // that reports: "all" makes each report of a job wake it (about 80); the work line is told that the job's message
     // says which reports are heard (about 75). Talk 3,436 → 3,693 (ceiling 3,450 → 3,700), work 2,991 → 3,061 (ceiling 3,000 → 3,075)
-    const ceilings = { talk: 3700, work: 3075 } as const
+    // Talk line: full 3D coordinates and ranges in say/whisper highlight in-world and link in chat (+104 chars, 3,693 → 3,797; ceiling 3,700 → 3,825)
+    const ceilings = { talk: 3825, work: 3075 } as const
     for (const line of ['talk', 'work'] as const) assert.ok(corePrompt(line, 'Alu').length <= ceilings[line], `the ${line} core prompt is ${corePrompt(line, 'Alu').length} chars`)
     // The table of manuals has one limit of its own, here and nowhere else: a manual added to brain/manuals/ adds its
     // line (name and "when to read it") to every prompt, and this is the number to raise for it. The limits on the
@@ -78,10 +79,10 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     assert.ok(table(work).length < 1450, `the work line's table of manuals is ${table(work).length} chars`)
     assert.ok(table(talk).length <= table(work).length + 20, `the talk line's table of manuals is ${table(talk).length} chars`)
     // The rest of each prompt (the core, the base methods' section, memory, the current state), without the table:
-    // work 3,365, talk 3,997
+    // work 3,365, talk 4,101
     const rest = { work: work.length - table(work).length, talk: talk.length - table(talk).length }
     assert.ok(rest.work < 3400, `the work system prompt without its table of manuals is ${rest.work} chars`)
-    assert.ok(rest.talk < 4050, `the talk system prompt without its table of manuals is ${rest.talk} chars`)
+    assert.ok(rest.talk < 4175, `the talk system prompt without its table of manuals is ${rest.talk} chars`)
   })
 
   it("The talk line's prompt has two facts: only writing without calling a tool ends the turn; what takes many steps to look up can be given to the work line, with the steps per turn of each line taken from the settings. The work line's prompt has neither", async () => {

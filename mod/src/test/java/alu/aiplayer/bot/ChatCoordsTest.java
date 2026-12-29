@@ -1,5 +1,6 @@
 package alu.aiplayer.bot;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -159,6 +160,88 @@ class ChatCoordsTest {
         assertTrue(parts.get(1).getChatStyle().getUnderlined());
         assertNotNull(parts.get(1).getChatStyle().getChatHoverEvent());
         assertEquals(", want them?", parts.get(2).getUnformattedTextForChat());
+    }
+
+    @Test
+    void detectsCoordinateRangesAcrossCornerPairsPermutedLabelsAndFormattingCodes() {
+        // Alpha's live corner-pair trench ranges: bare "x1, y1, z1 to x2, y2, z2"
+        String ewLine = "E-W 3x1 trench: 172, 53, -618 to 195, 53, -616 (2x2: 172, 53, -618 to 195, 54, -617).";
+        List<ChatCoords.Span> ew = ChatCoords.find(ewLine, 0);
+        assertEquals(2, ew.size());
+        assertEquals("172, 53, -618 to 195, 53, -616", ewLine.substring(ew.get(0).start(), ew.get(0).end()));
+        assertEquals("/aihighlight 0 172 53 -618 195 53 -616", ew.get(0).command());
+        assertEquals(72L, ew.get(0).volume());
+        assertEquals("172, 53, -618 to 195, 54, -617", ewLine.substring(ew.get(1).start(), ew.get(1).end()));
+        assertEquals("/aihighlight 0 172 53 -618 195 54 -617", ew.get(1).command());
+        assertEquals(96L, ew.get(1).volume());
+
+        String nsLine = "N-S 3x1 trench: 180, 56, -621 to 182, 56, -607. Alt N-S 2x2: 175, 55, -621 to 176, 56, -607.";
+        List<ChatCoords.Span> ns = ChatCoords.find(nsLine, 0);
+        assertEquals(2, ns.size());
+        assertEquals("/aihighlight 0 180 56 -621 182 56 -607", ns.get(0).command());
+        assertEquals("/aihighlight 0 175 55 -621 176 56 -607", ns.get(1).command());
+        assertArrayEquals(new int[] { 8, 8 }, BlockHighlights.allocateGlowQuotas(ns, 16));
+
+        // Alpha's live labeled-axis trenches starting with y= instead of x=, ignoring trailing 2-axis note
+        String yFirst = "Clean E-W 3x1 trench: y=53, z=-618..-616, x=172..195 (or 2x2 at y=53..54, z=-618..-617).";
+        List<ChatCoords.Span> yf = ChatCoords.find(yFirst, 0);
+        assertEquals(1, yf.size());
+        assertEquals("y=53, z=-618..-616, x=172..195", yFirst.substring(yf.get(0).start(), yf.get(0).end()));
+        assertEquals("/aihighlight 0 172 53 -618 195 53 -616", yf.get(0).command());
+
+        String yxFirst = "Clean N-S 3x1 trench: y=56, x=180..182, z=-621..-607";
+        List<ChatCoords.Span> yxf = ChatCoords.find(yxFirst, 0);
+        assertEquals(1, yxf.size());
+        assertEquals("/aihighlight 0 180 56 -621 182 56 -607", yxf.get(0).command());
+
+        // Delimited corner pairs: "to", "..", "-", "between A and B", and "to" / "~" inside axes
+        List<ChatCoords.Span> pTo = ChatCoords.find("Dig (172, 53, -618) to (195, 53, -616) and (180,56,-621)..(182,56,-607).", 0);
+        assertEquals(2, pTo.size());
+        assertEquals("/aihighlight 0 172 53 -618 195 53 -616", pTo.get(0).command());
+        assertEquals("/aihighlight 0 180 56 -621 182 56 -607", pTo.get(1).command());
+
+        List<ChatCoords.Span> pDash = ChatCoords.find("Box (172,53,-618)-(174,55,-616) or between (10,64,20) and (12,64,24).", 0);
+        assertEquals(2, pDash.size());
+        assertEquals("/aihighlight 0 172 53 -618 174 55 -616", pDash.get(0).command());
+        assertEquals("/aihighlight 0 10 64 20 12 64 24", pDash.get(1).command());
+
+        List<ChatCoords.Span> pAxis = ChatCoords.find("Lane (172 to 195, 53, -618~-616) or 172,53,-618..195,53,-616.", 0);
+        assertEquals(2, pAxis.size());
+        assertEquals("/aihighlight 0 172 53 -618 195 53 -616", pAxis.get(0).command());
+        assertEquals("/aihighlight 0 172 53 -618 195 53 -616", pAxis.get(1).command());
+
+        // Angelica & formatting codes wrapping bare coords and Chinese dimension cues
+        List<ChatCoords.Span> fmt = ChatCoords.find("Spine &b172, 53, -618 to 195, 53, -616&r and &ey=56, x=180..182, z=-621..-607&r.", 0);
+        assertEquals(2, fmt.size());
+        assertEquals("/aihighlight 0 172 53 -618 195 53 -616", fmt.get(0).command());
+        assertEquals("/aihighlight 0 180 56 -621 182 56 -607", fmt.get(1).command());
+
+        List<ChatCoords.Span> zhDim = ChatCoords.find("\u4f20\u9001\u95e8\u5728\u4e0b\u754c (-22..0, 64, 78..80)\uff0c\u77ff\u673a\u5728 \u7ef4\u5ea6 7 (80, 63, -596)\u3002", 0);
+        assertEquals(2, zhDim.size());
+        assertEquals(-1, zhDim.get(0).dim());
+        assertEquals(7, zhDim.get(1).dim());
+
+        List<ChatCoords.Span> preClauseDim = ChatCoords.find("Portal in the nether (-22,64,78), miner in dim 7 (80,63,-596).", 0);
+        assertEquals(2, preClauseDim.size());
+        assertEquals(-1, preClauseDim.get(0).dim());
+        assertEquals(7, preClauseDim.get(1).dim());
+
+        // Guards: comma-separated list after a z-range stays two items; cross-map >512 endpoints stay separate; prose lists rejected
+        List<ChatCoords.Span> listAfterRange = ChatCoords.find("Pipes at 186, 52, -608..-606, 190, 52, -608.", 0);
+        assertEquals(2, listAfterRange.size());
+        assertEquals("/aihighlight 0 186 52 -608 186 52 -606", listAfterRange.get(0).command());
+        assertEquals("/aihighlight 0 190 52 -608", listAfterRange.get(1).command());
+
+        List<ChatCoords.Span> far = ChatCoords.find("Rail runs from (172, 64, -618) to (1200, 64, 900).", 0);
+        assertEquals(2, far.size());
+        assertTrue(far.get(0).isSingle() && far.get(1).isSingle());
+
+        assertTrue(ChatCoords.find("Upgrade tiers 1, 2, 3 to 4, 5, 6.", 0).isEmpty());
+
+        // Glow quota gives a single block 1 cell and lets an accompanying range use the remaining 15
+        List<ChatCoords.Span> rangeAndPoint = ChatCoords.find("Trench (172..195, 53, -618..-616) feeds chest (183, 57, -616).", 0);
+        assertEquals(2, rangeAndPoint.size());
+        assertArrayEquals(new int[] { 15, 1 }, BlockHighlights.allocateGlowQuotas(rangeAndPoint, 16));
     }
 
     private static void collectClicks(IChatComponent node, List<ClickEvent> out) {

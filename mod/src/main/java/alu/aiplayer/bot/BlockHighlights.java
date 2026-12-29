@@ -269,17 +269,48 @@ public final class BlockHighlights {
         Set<Integer> dims = new LinkedHashSet<>();
         for (ChatCoords.Span s : spans) dims.add(s.dim());
         for (int dim : dims) {
-            Set<ChatCoords.Cell> cells = new LinkedHashSet<>();
+            List<ChatCoords.Span> dimSpans = new ArrayList<>();
             for (ChatCoords.Span s : spans) {
-                if (s.dim() != dim) continue;
+                if (s.dim() == dim) dimSpans.add(s);
+            }
+            int[] quotas = allocateGlowQuotas(dimSpans, MAX_GLOW_CELLS);
+            Set<ChatCoords.Cell> cells = new LinkedHashSet<>();
+            for (int i = 0; i < dimSpans.size(); i++) {
+                if (quotas[i] <= 0) continue;
                 int room = MAX_GLOW_CELLS - cells.size();
                 if (room <= 0) break;
-                cells.addAll(s.cells(room));
+                cells.addAll(dimSpans.get(i).cells(Math.min(room, quotas[i])));
             }
             if (!cells.isEmpty()) {
                 sendGlowCells(speakerName, new ArrayList<>(cells), dim, recipients);
             }
         }
+    }
+
+    /** Divides {@code budget} fairly across spans so an early range cannot starve later coordinates on the same line. */
+    static int[] allocateGlowQuotas(List<ChatCoords.Span> spans, int budget) {
+        int n = spans.size();
+        int[] quotas = new int[n];
+        int[] demands = new int[n];
+        for (int i = 0; i < n; i++) {
+            demands[i] = (int) Math.min(budget, Math.max(1L, spans.get(i).volume()));
+        }
+        int remaining = budget;
+        while (remaining > 0) {
+            int unsatisfied = 0;
+            for (int i = 0; i < n; i++) {
+                if (quotas[i] < demands[i]) unsatisfied++;
+            }
+            if (unsatisfied == 0) break;
+            int share = Math.max(1, remaining / unsatisfied);
+            for (int i = 0; i < n && remaining > 0; i++) {
+                if (quotas[i] >= demands[i]) continue;
+                int add = Math.min(remaining, Math.min(share, demands[i] - quotas[i]));
+                quotas[i] += add;
+                remaining -= add;
+            }
+        }
+        return quotas;
     }
 
     private static void sendGlowCells(String baseKey, List<ChatCoords.Cell> cells, int dim,

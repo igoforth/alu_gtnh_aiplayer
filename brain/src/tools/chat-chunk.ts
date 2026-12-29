@@ -102,6 +102,19 @@ function isStandaloneDash(word: string): boolean {
   return /^(?:[—–-]|--)$/.test(word)
 }
 
+/** Coordinates like "(172..195, 53, -618..-616)" or "172, 53, -618 to 195, 53, -616" highlight only when kept on one chat line. */
+const COORD_AXIS_END_RE = /(?:\d|[)\]])$/
+const COORD_COMMA_PRE_RE = /\d[,;]$/
+const COORD_AXIS_NEXT_RE = /^(?:&[0-9a-fk-or]|&#[0-9a-f]{6})*[\[(]?(?:[xyz][:=]?)?-?\d/i
+const COORD_RANGE_CONNECTOR_RE = /^(?:to|through|thru|\.\.\.?|[—–~-])$/i
+
+function isInsideCoordSpan(prev: string, word: string, next: string | undefined): boolean {
+  if (COORD_COMMA_PRE_RE.test(prev) && COORD_AXIS_NEXT_RE.test(word)) return true
+  if (COORD_AXIS_END_RE.test(prev) && COORD_RANGE_CONNECTOR_RE.test(word) && next !== undefined && COORD_AXIS_NEXT_RE.test(next)) return true
+  if (COORD_RANGE_CONNECTOR_RE.test(prev) && COORD_AXIS_NEXT_RE.test(word)) return true
+  return false
+}
+
 /**
  * Splits a single token that exceeds `available` UTF-16 code units into
  * smaller atoms that each fit within `available`. Prefers breaking after
@@ -162,7 +175,8 @@ function splitInlineBoundaries(word: string): { text: string; breakAfter: BreakT
 function tokenize(normalized: string, available: number): Atom[] {
   const atoms: Atom[] = []
   for (const [li, line] of normalized.split('\n').entries()) {
-    for (const [wi, word] of line.split(' ').entries()) {
+    const words = line.split(' ')
+    for (const [wi, word] of words.entries()) {
       const prev = atoms.at(-1)?.text
       let sepBefore: Atom['sepBefore'] = ' '
       let breakTier: BreakTier | undefined = TIER_SPACE
@@ -170,6 +184,7 @@ function tokenize(normalized: string, available: number): Atom[] {
         sepBefore = '\n'
         breakTier = TIER_NEWLINE
       } else if (prev === undefined) sepBefore = ''
+      else if (isInsideCoordSpan(prev, word, words[wi + 1])) breakTier = TIER_HARD
       else if (isSentenceEnd(prev)) breakTier = TIER_SENTENCE
       else if (CLAUSE_END_RE.test(prev) || isStandaloneDash(word)) breakTier = TIER_CLAUSE
 
