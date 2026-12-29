@@ -29,6 +29,7 @@ final class ClientPackets {
     static final int DIG_START = 0;
     static final int DIG_ABORT = 1;
     static final int DIG_FINISH = 2;
+    static final int RELEASE_USE = 5;
 
     static C07PacketPlayerDigging digging(int status, int x, int y, int z, int face) {
         PacketBuffer b = buffer();

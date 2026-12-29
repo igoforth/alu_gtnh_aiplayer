@@ -252,6 +252,11 @@ public final class BotConnection extends NetHandlerPlayServer {
         ModClients.usedInAir(this, held);
     }
 
+    /** Lets go of a held right-click (looses a drawn bow or thrown weapon, stops eating or blocking). */
+    public void releaseUseItem() {
+        processPlayerDigging(ClientPackets.digging(ClientPackets.RELEASE_USE, 0, 0, 0, 255));
+    }
+
     /** Ordinary C02 handler: Forge interaction/attack hooks, PvP and the target/item's own behavior all apply. */
     public JsonObject useOnEntity(Entity target, boolean left) {
         clickingEntity = target;

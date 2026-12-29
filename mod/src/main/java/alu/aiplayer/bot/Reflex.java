@@ -17,20 +17,19 @@ import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.IRangedAttackMob;
-import net.minecraft.entity.monster.EntityBlaze;
-import net.minecraft.entity.monster.EntityEnderman;
-import net.minecraft.pathfinding.PathEntity;
-import net.minecraft.pathfinding.PathPoint;
 import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.ai.attributes.AttributeModifier;
 import net.minecraft.entity.ai.attributes.IAttributeInstance;
+import net.minecraft.entity.monster.EntityBlaze;
 import net.minecraft.entity.monster.EntityCreeper;
+import net.minecraft.entity.monster.EntityEnderman;
 import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemBow;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.pathfinding.PathEntity;
+import net.minecraft.pathfinding.PathPoint;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.EnumDifficulty;
 
@@ -44,17 +43,17 @@ import alu.aiplayer.nav.Goal;
 import alu.aiplayer.nav.Navigator;
 import alu.aiplayer.nav.Rules;
 import alu.aiplayer.util.J;
-import alu.aiplayer.util.Names;
 
 /**
- * What a bot does about creatures that are after it, by itself and before anything it was told to do: it fights
- * the ones it can beat and gets away from the ones it cannot (see {@link Odds}), and with nowhere to go it fights.
- * While it does, it has the body, and the bot's tasks wait. It also carries out the fights the bot was told to pick
- * ({@link #designate}), by the same rules.
+ * What a bot does about creatures that are after it (or its nearby squad-mates), by itself and before anything it was
+ * told to do: it fights the ones it and its nearby squad-mates can beat — shooting from afar when armed for it,
+ * spreading across targets in melee — and gets away from the ones they cannot (see {@link Odds}), and with nowhere to
+ * go it fights. While it does, it has the body, and the bot's tasks wait. It also carries out the fights the bot was
+ * told to pick ({@link #designate}), by the same rules.
  * <p>
  * A creature is after the bot when the game says the bot is its target and it can get at the bot (see
- * {@link #canGetAt}), when it hurt the bot a moment ago, or when it is a creeper about to go off beside it. Being
- * near is not being after it, and players never count.
+ * {@link #canGetAt}), when it hurt the bot a moment ago, or when it is a creeper about to go off beside it. Nearby
+ * squad bots (never human players) share odds, assist on winnable pack fights, and spread targets.
  */
 public final class Reflex {
 
@@ -96,6 +95,9 @@ public final class Reflex {
     private final Set<UUID> spared = new LinkedHashSet<>();
     private final Set<UUID> wanted = new LinkedHashSet<>();
     private final Map<UUID, String> killed = new LinkedHashMap<>();
+    private final Set<UUID> directIds = new LinkedHashSet<>();
+    private final List<EntityLivingBase> directAggro = new ArrayList<>();
+    private final List<EntityLivingBase> packAggro = new ArrayList<>();
     private final List<EntityLivingBase> aggro = new ArrayList<>();
     private final List<EntityLivingBase> targets = new ArrayList<>();
     private final List<String> fallen = new ArrayList<>();
@@ -118,14 +120,20 @@ public final class Reflex {
     private UUID struckNow;
     private double gx, gy, gz;
     private UUID approaching;
+    private boolean seekingVantage;
+    private UUID engaging;
     private int bumped;
+    private long drawBegan = -1;
+    private int drawSlot = -1;
     /** The task that was running when the reflex took the body. */
     String interrupted;
 
     private double margin = Double.POSITIVE_INFINITY;
     private double killTicks, dieTicks, myHit = 1;
-    private int weaponSlot = -1;
+    private Arsenal.Weapon meleeWeapon = Arsenal.Weapon.melee(-1, null, 1.0);
+    private Arsenal.Weapon rangedWeapon;
     private String weapon;
+    private int allyCount;
     private boolean guessed;
 
     Reflex(Bot bot) {
@@ -134,7 +142,7 @@ public final class Reflex {
         nav.terrain(false, false);
     }
 
-    // ---- what tasks and events tell it ------------------------------------------------------------------------
+    // ---- what tasks, squad-mates and events tell it -----------------------------------------------------------
 
     /** Something hurt the bot. */
     public void struckBy(Entity by) {
@@ -176,6 +184,21 @@ public final class Reflex {
         return stance;
     }
 
+    /** Creature UUID this bot is currently attacking or approaching in a fight, for squad target spreading. */
+    UUID engaging() {
+        return (stance == Stance.FIGHT || stance == Stance.CORNERED) ? engaging : null;
+    }
+
+    /**
+     * True when {@code e} is directly after this bot or is a hostile creature designated on this bot's own attack
+     * order. Non-transitive so pack-assist never daisy-chains across the map or pulls squad-mates onto passive livestock.
+     */
+    boolean directlyEngagedWith(EntityLivingBase e) {
+        if (e == null || !e.isEntityAlive()) return false;
+        UUID id = e.getUniqueID();
+        return directIds.contains(id) || (e instanceof IMob && wanted.contains(id));
+    }
+
     /** Whether the fight in front of the bot is one it does not take: it was weighed and found lost. */
     public boolean outmatched() {
         return stance != Stance.FIGHT && stance != Stance.CORNERED && margin < Odds.FIGHT;
@@ -190,6 +213,7 @@ public final class Reflex {
             "health", J.round(p.getHealth()),
             "hit", J.round(myHit),
             "weapon", weapon == null ? "an empty hand" : weapon,
+            "allies", Json.some(allyCount),
             "theirHitsGuessed", Json.flag(guessed));
     }
 
@@ -198,7 +222,11 @@ public final class Reflex {
     }
 
     void reset() {
+        if (bot.online()) cancelDraw(bot.player());
         nav.stop();
+        directIds.clear();
+        directAggro.clear();
+        packAggro.clear();
         aggro.clear();
         targets.clear();
         struck.clear();
@@ -209,6 +237,10 @@ public final class Reflex {
         interrupted = null;
         began = -1;
         told = false;
+        engaging = null;
+        approaching = null;
+        seekingVantage = false;
+        allyCount = 0;
         fallen.clear();
     }
 
@@ -226,6 +258,8 @@ public final class Reflex {
             scan(p, now);
             if (stance != Stance.CALM || ready) decide(p, now);
         } else {
+            prune(p, directAggro);
+            prune(p, packAggro);
             prune(p, aggro);
             prune(p, targets);
         }
@@ -240,6 +274,7 @@ public final class Reflex {
         if (stance != Stance.CALM && !aggro.isEmpty() && idle(p, now)) {
             // Ten seconds with the body and nothing to show for it, neither a hit nor ground covered: whatever
             // holds the bot here, its work is the better use of it.
+            cancelDraw(p);
             for (EntityLivingBase e : aggro) leftAlone.put(e.getUniqueID(), now + LEFT_ALONE_TICKS);
             nextScan = 0;
             return true;
@@ -254,10 +289,10 @@ public final class Reflex {
     private double ix, iy, iz;
     private long lastHit;
 
-    /** Whether the reflex has had the body for ten seconds without landing a hit or moving it two blocks. */
+    /** Whether the reflex has had the body for ten seconds without landing/firing a hit or moving it two blocks. */
     private boolean idle(EntityPlayerMP p, long now) {
         double dx = p.posX - ix, dy = p.posY - iy, dz = p.posZ - iz;
-        if (idleSince < 0 || lastHit >= idleSince || dx * dx + dy * dy + dz * dz >= 4.0) {
+        if (idleSince < 0 || lastHit >= idleSince || dx * dx + mySq(dy, dz) >= 4.0) {
             idleSince = now;
             ix = p.posX;
             iy = p.posY;
@@ -265,6 +300,10 @@ public final class Reflex {
             return false;
         }
         return now - idleSince >= IDLE_TICKS;
+    }
+
+    private static double mySq(double dy, double dz) {
+        return dy * dy + dz * dz;
     }
 
     private void learn(EntityPlayerMP p) {
@@ -279,8 +318,11 @@ public final class Reflex {
     private void prune(EntityPlayerMP p, List<EntityLivingBase> list) {
         for (Iterator<EntityLivingBase> it = list.iterator(); it.hasNext();) {
             EntityLivingBase e = it.next();
-            if (e.worldObj != p.worldObj) it.remove();
-            else if (!e.isEntityAlive()) {
+            if (e.worldObj != p.worldObj) {
+                directIds.remove(e.getUniqueID());
+                it.remove();
+            } else if (!e.isEntityAlive()) {
+                directIds.remove(e.getUniqueID());
                 if (e.getHealth() <= 0.0F) fell(e);
                 it.remove();
             }
@@ -296,6 +338,8 @@ public final class Reflex {
     }
 
     private void scan(EntityPlayerMP p, long now) {
+        prune(p, directAggro);
+        prune(p, packAggro);
         prune(p, aggro);
         prune(p, targets);
         for (Iterator<Long> it = unreachable.values()
@@ -305,23 +349,64 @@ public final class Reflex {
         if (seen.size() > 256) seen.clear();
         for (Iterator<Long> it = leftAlone.values()
             .iterator(); it.hasNext();) if (it.next() <= now) it.remove();
-        Set<EntityLivingBase> after = new LinkedHashSet<>();
+
+        directIds.clear();
+        directAggro.clear();
+        packAggro.clear();
+
         if (automatic) {
+            List<Bot> squadNear = onlineSquadNear(p);
+            Arsenal.Weapon carriedRanged = Arsenal.bestRanged(p);
             for (Object o : p.worldObj.getEntitiesWithinAABB(EntityLivingBase.class, p.boundingBox.expand(RANGE, RANGE / 2, RANGE))) {
                 EntityLivingBase e = (EntityLivingBase) o;
                 if (e == p || e instanceof EntityPlayer || !e.isEntityAlive() || spared.contains(e.getUniqueID())) continue;
-                if (after(e, p, now)) after.add(e);
+                if (after(e, p, now)) {
+                    directIds.add(e.getUniqueID());
+                    directAggro.add(e);
+                    continue;
+                }
+                if (squadNear.isEmpty()) continue;
+                Long alone = leftAlone.get(e.getUniqueID());
+                if (alone != null && now < alone && e.getDistanceSqToEntity(p) > BESIDE_SQ) continue;
+                for (Bot mate : squadNear) {
+                    if (mate.reflex.directlyEngagedWith(e)) {
+                        if (carriedRanged != null || shoots(e) || canGetAt(e, p, now)) {
+                            packAggro.add(e);
+                        }
+                        break;
+                    }
+                }
             }
         }
+
         aggro.clear();
-        aggro.addAll(after);
+        aggro.addAll(directAggro);
+
         targets.clear();
         if (wanted.isEmpty()) return;
         for (Object o : p.worldObj.loadedEntityList) {
             if (!(o instanceof EntityLivingBase)) continue;
             EntityLivingBase e = (EntityLivingBase) o;
-            if (e.isEntityAlive() && wanted.contains(e.getUniqueID()) && !after.contains(e) && !spared.contains(e.getUniqueID())) targets.add(e);
+            UUID id = e.getUniqueID();
+            if (e.isEntityAlive() && wanted.contains(id) && !directIds.contains(id) && !spared.contains(id)) {
+                targets.add(e);
+                packAggro.remove(e);
+            }
         }
+    }
+
+    /** Other online bots of our squad within {@code RANGE} in the same dimension (never human players). */
+    private List<Bot> onlineSquadNear(EntityPlayerMP p) {
+        BotManager mgr = bot.manager();
+        if (mgr == null) return java.util.Collections.emptyList();
+        List<Bot> out = new ArrayList<>();
+        for (Bot other : mgr.all()) {
+            if (other == bot || !other.online()) continue;
+            EntityPlayerMP op = other.player();
+            if (op == null || op.dimension != p.dimension || !op.isEntityAlive()) continue;
+            if (p.getDistanceSqToEntity(op) <= RANGE * RANGE) out.add(other);
+        }
+        return out;
     }
 
     /** A creature this near is looked at whether or not it is coming. */
@@ -353,12 +438,20 @@ public final class Reflex {
         Long at = struck.get(id);
         if (at != null && now - at < GRUDGE_TICKS) return true;
         if (e instanceof EntityCreeper && ((EntityCreeper) e).getCreeperState() > 0 && d2 < 49.0) return true;
-        boolean target = e instanceof EntityLiving && ((EntityLiving) e).getAttackTarget() == p
-            || e instanceof EntityCreature && ((EntityCreature) e).getEntityToAttack() == p;
+        boolean target = targetOf(e) == p;
         if (!target) return false;
         if (shoots(e)) return d2 <= SHOT * SHOT && e.canEntityBeSeen(p);
         boolean coming = coming(e, p, now);
         return (d2 <= NEAR * NEAR || coming) && canGetAt(e, p, now);
+    }
+
+    private static Entity targetOf(EntityLivingBase e) {
+        if (e instanceof EntityLiving) {
+            Entity t = ((EntityLiving) e).getAttackTarget();
+            if (t != null) return t;
+        }
+        if (e instanceof EntityCreature) return ((EntityCreature) e).getEntityToAttack();
+        return null;
     }
 
     /** Whether a creature moved toward the bot a moment ago. */
@@ -428,25 +521,63 @@ public final class Reflex {
     // ---- weighing ---------------------------------------------------------------------------------------------
 
     private void decide(EntityPlayerMP p, long now) {
-        if (aggro.isEmpty() && targets.isEmpty()) return;
+        if (directAggro.isEmpty() && packAggro.isEmpty() && targets.isEmpty()) {
+            allyCount = 0;
+            return;
+        }
         arm(p);
-        List<EntityLivingBase> all = all();
-        List<Odds.Foe> foes = new ArrayList<>();
+
+        List<EntityLivingBase> considered = new ArrayList<>(directAggro);
+        for (EntityLivingBase e : packAggro) if (!considered.contains(e)) considered.add(e);
+        for (EntityLivingBase e : targets) if (!considered.contains(e)) considered.add(e);
+
+        List<Odds.Fighter> allies = fightingAllies(p, considered, now);
+        allyCount = allies.size();
+
+        Odds.Fighter self = fighterOf(p, meleeWeapon, rangedWeapon);
+        List<Odds.Foe> foes = new ArrayList<>(considered.size());
         guessed = false;
-        for (EntityLivingBase e : all) foes.add(foe(e, p));
-        killTicks = Odds.ticksToKill(foes, myHit);
-        dieTicks = Odds.ticksToDie(foes, p.getHealth());
-        margin = Odds.margin(foes, p.getHealth(), myHit);
+        for (EntityLivingBase e : considered) foes.add(foe(e, p, allies.size()));
+
+        Odds.Weighing w = Odds.weigh(self, allies, foes);
+        killTicks = w.killTicks;
+        dieTicks = w.dieTicks;
+        margin = w.margin;
+        selectReportedWeapon(w.prefersRanged);
+
         reachable = false;
-        for (EntityLivingBase e : all) reachable |= !unreachable.containsKey(e.getUniqueID());
+        for (EntityLivingBase e : considered) reachable |= !unreachable.containsKey(e.getUniqueID());
+
+        boolean assistOnly = directAggro.isEmpty() && targets.isEmpty();
         Stance next;
-        if (aggro.isEmpty()) {
+        if (assistOnly) {
+            // Nothing is after this bot itself: step in to help a squad-mate when the squad wins, otherwise keep
+            // working rather than fleeing from a mob chasing someone else.
+            boolean win = !Odds.low(p.getHealth(), wasLow)
+                && reachable
+                && margin >= (stance == Stance.FIGHT ? Odds.HOLD : Odds.FIGHT);
+            if (win) {
+                aggro.clear();
+                aggro.addAll(packAggro);
+                next = Stance.FIGHT;
+            } else {
+                aggro.clear();
+                next = Stance.CALM;
+            }
+        } else if (directAggro.isEmpty()) {
             // Only a fight the bot was told to pick: it is taken or it is not, and nothing has to be got away from.
-            next = reachable && margin >= (stance == Stance.FIGHT ? Odds.HOLD : Odds.FIGHT) ? Stance.FIGHT : Stance.CALM;
+            aggro.clear();
+            next = !Odds.low(p.getHealth(), wasLow)
+                && reachable
+                && margin >= (stance == Stance.FIGHT ? Odds.HOLD : Odds.FIGHT) ? Stance.FIGHT : Stance.CALM;
         } else {
+            aggro.clear();
+            aggro.addAll(directAggro);
+            for (EntityLivingBase e : packAggro) if (!aggro.contains(e)) aggro.add(e);
             next = Odds.next(stance, held, margin, p.getHealth(), wasLow, reachable, noWayOut);
             wasLow = Odds.low(p.getHealth(), wasLow);
         }
+
         noWayOut = false;
         if (!aggro.isEmpty() && began < 0) began = now;
         if (next == stance) {
@@ -458,11 +589,16 @@ public final class Reflex {
             alu.aiplayer.task.Task running = bot.tasks.active();
             if (running != null && !(running instanceof Order)) interrupted = running.id;
         }
+        if (next != Stance.FIGHT && next != Stance.CORNERED) {
+            cancelDraw(p);
+            engaging = null;
+        }
         stance = next;
         held = 0;
         nav.stop();
         approaching = null;
-        // A fight the bot was told to pick and does not take: whoever asked reads why off the weighing.
+        seekingVantage = false;
+        // A fight the bot was told to pick (or a squad-mate's unwinnable fight) and does not take.
         if (next == Stance.CALM) return;
         if (next == Stance.EVADE) {
             checkAt = now + 60;
@@ -472,80 +608,104 @@ public final class Reflex {
         if (!aggro.isEmpty()) report(p, now, next.name().toLowerCase());
     }
 
+    private List<Odds.Fighter> fightingAllies(EntityPlayerMP p, List<EntityLivingBase> foes, long now) {
+        List<Bot> near = onlineSquadNear(p);
+        if (near.isEmpty()) return java.util.Collections.emptyList();
+        List<Odds.Fighter> out = new ArrayList<>();
+        for (Bot mate : near) {
+            EntityPlayerMP op = mate.player();
+            if (op == null) continue;
+            if (!(mate.defends || !mate.reflex.wanted.isEmpty())) continue;
+            if (Odds.low(op.getHealth(), mate.reflex.wasLow)) continue;
+            Arsenal.Weapon mMelee = Arsenal.bestMelee(op);
+            Arsenal.Weapon mRanged = Arsenal.bestRanged(op);
+            boolean canParticipate = false;
+            for (EntityLivingBase f : foes) {
+                UUID id = f.getUniqueID();
+                if (mate.reflex.unreachable.containsKey(id)) continue;
+                Long alone = mate.reflex.leftAlone.get(id);
+                if (alone != null && now < alone && f.getDistanceSqToEntity(op) > BESIDE_SQ) continue;
+                if (op.getDistanceSqToEntity(f) <= RANGE * RANGE) {
+                    canParticipate = true;
+                    break;
+                }
+            }
+            if (canParticipate) out.add(fighterOf(op, mMelee, mRanged));
+        }
+        return out;
+    }
+
+    private static Odds.Fighter fighterOf(EntityPlayerMP p, Arsenal.Weapon melee, Arsenal.Weapon ranged) {
+        Odds.Armament arm = ranged == null
+            ? Odds.Armament.melee(melee.hit)
+            : new Odds.Armament(melee.hit, ranged.hit, ranged.every, ranged.firstShotTicks(), ranged.ammo, ranged.maxRange);
+        return new Odds.Fighter(p.getHealth(), arm);
+    }
+
     private List<EntityLivingBase> all() {
         List<EntityLivingBase> all = new ArrayList<>(aggro);
-        all.addAll(targets);
+        for (EntityLivingBase e : targets) if (!all.contains(e)) all.add(e);
         return all;
     }
 
-    /** Finds the best thing to hit with among what the bot carries. */
+    /** Refreshes the best melee and ranged weapons carried. */
     private void arm(EntityPlayerMP p) {
-        int current = p.inventory.currentItem;
-        double best = hit(p.inventory.mainInventory[current]);
-        int slot = current;
-        for (int i = 0; i < Inventories.CARRY_SLOTS; i++) {
-            double d = hit(p.inventory.mainInventory[i]);
-            if (d > best) {
-                best = d;
-                slot = i;
-            }
-        }
-        myHit = best;
-        weaponSlot = slot;
-        ItemStack s = p.inventory.mainInventory[slot];
-        weapon = s == null ? null : Names.displayName(s);
+        meleeWeapon = Arsenal.bestMelee(p);
+        rangedWeapon = Arsenal.bestRanged(p);
+        selectReportedWeapon(rangedWeapon != null && rangedWeapon.dps() >= meleeWeapon.dps());
     }
 
-    /** What a hit with this in hand takes off an ordinary creature without armor. */
+    private void selectReportedWeapon(boolean useRanged) {
+        Arsenal.Weapon chosen = useRanged && rangedWeapon != null ? rangedWeapon : meleeWeapon;
+        myHit = chosen.hit;
+        weapon = chosen.name;
+    }
+
     static double hit(ItemStack s) {
-        double base = 1.0;
-        if (s == null) return base;
-        try {
-            NBTTagCompound tag = s.getTagCompound();
-            if (tag != null && tag.hasKey("InfiTool", 10)) {
-                // Tinkers' tools keep what they add to a hit in their own data, and add nothing once broken.
-                NBTTagCompound tool = tag.getCompoundTag("InfiTool");
-                return tool.getBoolean("Broken") ? base : base + tool.getInteger("Attack");
-            }
-            double bonus = 0;
-            String key = SharedMonsterAttributes.attackDamage.getAttributeUnlocalizedName();
-            for (Object m : s.getAttributeModifiers()
-                .get(key)) {
-                AttributeModifier mod = (AttributeModifier) m;
-                if (mod.getOperation() == 0) bonus += mod.getAmount();
-            }
-            return base + bonus + net.minecraft.enchantment.EnchantmentHelper.func_152377_a(s, net.minecraft.entity.EnumCreatureAttribute.UNDEFINED);
-        } catch (Throwable t) {
-            return base;
-        }
+        return Arsenal.meleeHit(s);
     }
 
-    private Odds.Foe foe(EntityLivingBase e, EntityPlayerMP p) {
+    private Odds.Foe foe(EntityLivingBase e, EntityPlayerMP p, int allies) {
         double mine = p.capabilities.disableDamage ? 0 : (25.0 - Math.min(25, p.getTotalArmorValue())) / 25.0;
-        boolean hostile = aggro.contains(e) || e instanceof IMob;
-        Double seen = taken.get(e.getUniqueID());
+        boolean hostile = aggro.contains(e) || directIds.contains(e.getUniqueID()) || packAggro.contains(e) || e instanceof IMob;
+        Double seenHit = taken.get(e.getUniqueID());
+        double dist = Math.sqrt(p.getDistanceSqToEntity(e));
+        boolean archer = shoots(e);
+        Entity foeTarget = targetOf(e);
+        boolean onMe = foeTarget == p || directIds.contains(e.getUniqueID());
+
         double hit;
-        int every = MELEE_EVERY;
-        ItemStack inHand = e.getHeldItem();
-        boolean archer = inHand != null && inHand.getItem() instanceof ItemBow;
-        if (archer) every = ARROW_EVERY;
+        int every = archer ? ARROW_EVERY : MELEE_EVERY;
         if (mine == 0 || !hostile) {
             hit = 0;
         } else if (e instanceof EntityCreeper) {
-            // It dies before it goes off, or it goes off once.
-            double blast = ((EntityCreeper) e).getPowered() ? CREEPER_BLAST * 2 : CREEPER_BLAST;
-            boolean first = Math.ceil(e.getHealth() / Math.max(0.01, myHit)) * Odds.HIT_TICKS <= CREEPER_FUSE;
-            hit = first ? 0 : scaled(p, blast) * mine;
-            every = CREEPER_FUSE;
-        } else if (seen != null) {
-            hit = seen;
+            EntityCreeper creeper = (EntityCreeper) e;
+            double blast = creeper.getPowered() ? CREEPER_BLAST * 2 : CREEPER_BLAST;
+            boolean swelling = creeper.getCreeperState() > 0;
+            // A creeper outside 3 blocks must close into ignition range before its 30-tick fuse begins.
+            int deadline = CREEPER_FUSE + (!swelling && rangedWeapon != null ? (int) Math.max(0, (dist - 3.0) * 4.0) : 0);
+            double bestDps = meleeWeapon.dps();
+            int firstTicks = Odds.HIT_TICKS;
+            if (rangedWeapon != null && (dist > Arsenal.CLOSE_MELEE_RANGE || rangedWeapon.dps() > bestDps)) {
+                bestDps = rangedWeapon.dps();
+                firstTicks = rangedWeapon.firstShotTicks();
+            }
+            double teamFactor = 1.0 + Math.min(2, allies) * 0.6;
+            double estKillTicks = firstTicks + (e.getHealth() / Math.max(0.01, bestDps * teamFactor));
+            boolean killedBeforeBlast = estKillTicks <= deadline;
+            hit = killedBeforeBlast ? 0 : scaled(p, blast) * mine;
+            every = Math.max(CREEPER_FUSE, deadline);
+        } else if (seenHit != null) {
+            hit = seenHit;
         } else {
+            ItemStack inHand = e.getHeldItem();
+            boolean bow = inHand != null && inHand.getItem() instanceof ItemBow;
             IAttributeInstance a = e.getEntityAttribute(SharedMonsterAttributes.attackDamage);
-            double raw = archer ? ARROW_HIT : a == null ? UNKNOWN_HIT : a.getAttributeValue();
-            if (archer || a == null) guessed = true;
+            double raw = (archer || bow) ? ARROW_HIT : a == null ? UNKNOWN_HIT : a.getAttributeValue();
+            if (archer || bow || a == null) guessed = true;
             hit = scaled(p, raw) * mine;
         }
-        return new Odds.Foe(e.getHealth(), e.getTotalArmorValue(), hit, every);
+        return new Odds.Foe(e.getHealth(), e.getTotalArmorValue(), hit, every, dist, archer, onMe);
     }
 
     /** What the game makes of a creature's hit on a player at the world's difficulty. */
@@ -556,36 +716,81 @@ public final class Reflex {
         return d == EnumDifficulty.HARD ? raw * 1.5 : raw;
     }
 
-    // ---- fighting ---------------------------------------------------------------------------------------------
+    // ---- fighting (ranged, melee & target spreading) ----------------------------------------------------------
 
     private void fight(EntityPlayerMP p, long now) {
-        EntityLivingBase t = null;
-        Vec3 point = null;
-        double least = Double.MAX_VALUE;
+        meleeWeapon = Arsenal.bestMelee(p);
+        rangedWeapon = Arsenal.bestRanged(p);
+
+        List<EntityLivingBase> candidates = new ArrayList<>();
+        double nearestHostileSq = Double.MAX_VALUE;
         for (EntityLivingBase e : all()) {
             if (unreachable.containsKey(e.getUniqueID())) continue;
-            Vec3 at = EntityReach.point(p, e, true);
-            // One the bot can hit now comes before one it has to walk to.
-            double d = p.getDistanceSqToEntity(e) + (at == null ? 10000 : 0);
-            if (d < least) {
-                least = d;
-                t = e;
-                point = at;
+            candidates.add(e);
+            if (aggro.contains(e) || e instanceof IMob) {
+                nearestHostileSq = Math.min(nearestHostileSq, p.getDistanceSqToEntity(e));
             }
         }
-        if (t == null) {
-            // Nothing the bot can get at, and (cornered) nothing it can get away from: standing here helps nothing.
-            // They are left alone for a while, and the bot goes back to its work.
+        if (candidates.isEmpty()) {
+            cancelDraw(p);
+            engaging = null;
             for (EntityLivingBase e : aggro) leftAlone.put(e.getUniqueID(), now + LEFT_ALONE_TICKS);
             nextScan = 0;
             return;
         }
-        if (weaponSlot >= 0 && p.inventory.currentItem != weaponSlot) Inventories.hold(bot, weaponSlot);
-        if (point != null) {
+
+        boolean canRange = rangedWeapon != null
+            && (nearestHostileSq > Arsenal.CLOSE_MELEE_RANGE * Arsenal.CLOSE_MELEE_RANGE
+                || (meleeWeapon.hit <= 2.0 && rangedWeapon.hit > 4.0));
+        selectReportedWeapon(canRange);
+
+        List<Bot> squadNear = onlineSquadNear(p);
+        int n = candidates.size();
+        double[] distSq = new double[n];
+        Vec3[] meleePoints = new Vec3[n];
+        boolean[] inMelee = new boolean[n];
+        Arsenal.Aim[] shots = new Arsenal.Aim[n];
+        boolean[] inShot = new boolean[n];
+        int[] crowd = new int[n];
+
+        for (int i = 0; i < n; i++) {
+            EntityLivingBase e = candidates.get(i);
+            UUID id = e.getUniqueID();
+            distSq[i] = p.getDistanceSqToEntity(e);
+            meleePoints[i] = EntityReach.point(p, e, true);
+            inMelee[i] = meleePoints[i] != null;
+            if (canRange) {
+                shots[i] = Arsenal.findShot(p, e, rangedWeapon);
+                inShot[i] = shots[i] != null;
+            }
+            for (Bot mate : squadNear) {
+                if (id.equals(mate.reflex.engaging())) crowd[i]++;
+            }
+        }
+
+        int pick = Odds.pickTarget(distSq, inMelee, inShot, crowd, canRange);
+        if (pick < 0) {
+            cancelDraw(p);
+            engaging = null;
+            return;
+        }
+
+        EntityLivingBase t = candidates.get(pick);
+        engaging = t.getUniqueID();
+        Vec3 meleeAt = meleePoints[pick];
+        Arsenal.Aim shot = shots[pick];
+
+        // 1. Close-quarters melee strike
+        if (meleeAt != null && (!canRange || shot == null || distSq[pick] <= Arsenal.CLOSE_MELEE_RANGE * Arsenal.CLOSE_MELEE_RANGE)) {
+            cancelDraw(p);
+            if (meleeWeapon.slot >= 0 && p.inventory.currentItem != meleeWeapon.slot) {
+                Inventories.hold(bot, meleeWeapon.slot);
+            }
             nav.stop();
             approaching = null;
-            Motion.face(p, point.xCoord, point.yCoord, point.zCoord);
-            // The game takes one full hit off a body every half of this time; a click before that is wasted.
+            seekingVantage = false;
+            Motion.face(p, meleeAt.xCoord, meleeAt.yCoord, meleeAt.zCoord);
+            bot.motion.lookAt(p, meleeAt.xCoord, meleeAt.yCoord, meleeAt.zCoord);
             if (t.hurtResistantTime > t.maxHurtResistantTime / 2) return;
             JsonObject receipt = bot.conn()
                 .useOnEntity(t, true);
@@ -593,8 +798,8 @@ public final class Reflex {
                 .swingArm();
             UUID id = t.getUniqueID();
             if (J.bool(receipt, "denied", false) || !J.bool(receipt, "event", false)) {
-                int n = refusals.merge(id, 1, Integer::sum);
-                if (n >= REFUSALS) {
+                int c = refusals.merge(id, 1, Integer::sum);
+                if (c >= REFUSALS) {
                     spared.add(id);
                     nextScan = 0;
                 }
@@ -604,8 +809,24 @@ public final class Reflex {
             }
             return;
         }
+
+        // 2. Ranged engagement when we have a ballistic shot
+        if (canRange && shot != null) {
+            shootOrReposition(p, t, rangedWeapon, shot, distSq[pick], now);
+            return;
+        }
+
+        // 3. Move into reach or ranged line of sight
+        cancelDraw(p);
+        if (!canRange && meleeWeapon.slot >= 0 && p.inventory.currentItem != meleeWeapon.slot) {
+            Inventories.hold(bot, meleeWeapon.slot);
+        } else if (canRange && rangedWeapon.slot >= 0 && p.inventory.currentItem != rangedWeapon.slot) {
+            Inventories.hold(bot, rangedWeapon.slot);
+        }
+
         double dx = t.posX - p.posX, dz = t.posZ - p.posZ, flat = Math.sqrt(dx * dx + dz * dz);
-        boolean open = flat < 5.0 && flat > 0.01
+        boolean open = !canRange
+            && flat < 5.0 && flat > 0.01
             && Math.abs(t.posY - p.posY) < 0.6
             && p.onGround
             && p.canEntityBeSeen(t)
@@ -613,30 +834,192 @@ public final class Reflex {
         if (p.isCollidedHorizontally) bumped = 20;
         else if (bumped > 0) bumped--;
         if (open && bumped == 0) {
-            // A few steps of open floor: walk straight at it, as a player does.
             nav.stop();
             approaching = null;
+            seekingVantage = false;
             bot.motion.moveToward(p, t.posX, t.posZ);
             bot.motion.lookAt(p, t.posX, t.posY + t.getEyeHeight(), t.posZ);
             bot.motion.sprint = flat > 3.0;
             return;
         }
+
         UUID id = t.getUniqueID();
         double mx = t.posX - gx, my = t.posY - gy, mz = t.posZ - gz;
         boolean moved = mx * mx + my * my + mz * mz > 2.25;
-        if (!id.equals(approaching) || !nav.active() || moved && !nav.planning()) {
+        if (!id.equals(approaching) || !nav.active() || (moved && !nav.planning())) {
+            if (!id.equals(approaching)) seekingVantage = false;
             approaching = id;
             gx = t.posX;
             gy = t.posY;
             gz = t.posZ;
             nav.avoid(null);
-            nav.go(EntityReach.goal(p.worldObj, t, true), Rules.NO_BREAK, false);
+            Goal goal = seekingVantage && canRange
+                ? Arsenal.vantageGoal(p.worldObj, t, rangedWeapon)
+                : EntityReach.goal(p.worldObj, t, true);
+            nav.go(goal, Rules.NO_BREAK, false);
         }
         if (nav.tick() == Navigator.Status.FAILED) {
+            if (canRange && !seekingVantage) {
+                // No melee footpath (pillar, pit, lava gap): step to a ranged firing vantage instead.
+                seekingVantage = true;
+                nav.avoid(null);
+                nav.go(Arsenal.vantageGoal(p.worldObj, t, rangedWeapon), Rules.NO_BREAK, false);
+                return;
+            }
             unreachable.put(id, now + UNREACHABLE_TICKS);
             approaching = null;
+            seekingVantage = false;
             nextScan = 0;
         }
+    }
+
+    private void shootOrReposition(EntityPlayerMP p, EntityLivingBase t, Arsenal.Weapon w, Arsenal.Aim aim,
+        double distSq, long now) {
+        nav.stop();
+        approaching = null;
+        seekingVantage = false;
+
+        if (w.slot >= 0 && p.inventory.currentItem != w.slot) {
+            cancelDraw(p);
+            Inventories.hold(bot, w.slot);
+        }
+
+        boolean clearOfFriends = Arsenal.lineClearOfFriendlies(p, t, w, aim);
+        if (!clearOfFriends) {
+            // Hold fire when a squad-mate, player or tamed pet stands in the shot corridor; sidestep for a clean lane.
+            ItemStack held = p.inventory.getCurrentItem();
+            if (w.mode == Arsenal.Mode.AUTO_WINDUP && throwingTicksLeft(held) <= 3) {
+                cancelDraw(p);
+            }
+            strafeAroundFriendly(p, t, aim);
+            return;
+        }
+
+        // Gentle backpedal while reloading or drawing if a melee walker is closing within 6 blocks on safe open floor.
+        if (distSq < 36.0 && distSq > Arsenal.CLOSE_MELEE_RANGE * Arsenal.CLOSE_MELEE_RANGE && p.onGround && !shoots(t)) {
+            double dx = t.posX - p.posX, dz = t.posZ - p.posZ, flat = Math.sqrt(dx * dx + dz * dz);
+            if (flat > 0.1 && !bot.motion.leavesFloor(p, -dx / flat, -dz / flat, 0.85)) {
+                bot.motion.moveToward(p, p.posX - dx / flat, p.posZ - dz / flat);
+            }
+        }
+
+        snapLook(p, aim.yaw, aim.pitch);
+        bot.motion.lookTo(aim.yaw, aim.pitch);
+        boolean readyToHit = t.hurtResistantTime <= t.maxHurtResistantTime / 2;
+
+        switch (w.mode) {
+            case DRAW_RELEASE: {
+                if (!p.isUsingItem() || drawSlot != p.inventory.currentItem) {
+                    bot.conn()
+                        .useItem();
+                    drawBegan = now;
+                    drawSlot = p.inventory.currentItem;
+                    return;
+                }
+                if (now - drawBegan >= w.drawTicks && readyToHit) {
+                    snapLook(p, aim.yaw, aim.pitch);
+                    bot.conn()
+                        .releaseUseItem();
+                    drawBegan = -1;
+                    drawSlot = -1;
+                    lastHit = now;
+                }
+                break;
+            }
+            case CROSSBOW: {
+                if (p.isSneaking()) p.setSneaking(false);
+                ItemStack held = p.inventory.getCurrentItem();
+                NBTTagCompound tool = infiTool(held);
+                if (tool == null) return;
+                if (tool.getBoolean("Loaded")) {
+                    if (readyToHit) {
+                        snapLook(p, aim.yaw, aim.pitch);
+                        bot.conn()
+                            .useItem();
+                        lastHit = now;
+                    }
+                } else if (!tool.hasKey("Reloading")) {
+                    bot.conn()
+                        .useItem();
+                }
+                break;
+            }
+            case AUTO_WINDUP: {
+                ItemStack held = p.inventory.getCurrentItem();
+                NBTTagCompound tool = infiTool(held);
+                if (tool == null) return;
+                if (!tool.hasKey("Throwing")) {
+                    if (readyToHit) {
+                        bot.conn()
+                            .useItem();
+                    }
+                } else if (tool.getInteger("Throwing") <= 2) {
+                    lastHit = now;
+                }
+                break;
+            }
+            case INSTANT_THROW: {
+                if (!p.isUsingItem() && readyToHit) {
+                    snapLook(p, aim.yaw, aim.pitch);
+                    bot.conn()
+                        .useItem();
+                    lastHit = now;
+                }
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    private void strafeAroundFriendly(EntityPlayerMP p, EntityLivingBase t, Arsenal.Aim aim) {
+        bot.motion.lookTo(aim.yaw, aim.pitch);
+        if (!p.onGround) return;
+        double dx = t.posX - p.posX, dz = t.posZ - p.posZ, flat = Math.sqrt(dx * dx + dz * dz);
+        if (flat < 0.05) return;
+        double lx = -dz / flat, lz = dx / flat;
+        // Prefer deterministic side per bot UUID so two archers behind a melee bot split left and right.
+        boolean preferRight = (bot.uuid != null && (bot.uuid.getLeastSignificantBits() & 1L) != 0L);
+        double ax = preferRight ? -lx : lx, az = preferRight ? -lz : lz;
+        if (!bot.motion.leavesFloor(p, ax, az, 0.9)) {
+            bot.motion.moveToward(p, p.posX + ax, p.posZ + az);
+        } else if (!bot.motion.leavesFloor(p, -ax, -az, 0.9)) {
+            bot.motion.moveToward(p, p.posX - ax, p.posZ - az);
+        }
+    }
+
+    /**
+     * Cancels an active bow/knife draw or javelin throw countdown without loosing a projectile, by scrolling hotbar
+     * selection via a normal client held-item packet. Leaves crossbows untouched so {@code Reloading} continues.
+     */
+    private void cancelDraw(EntityPlayerMP p) {
+        drawBegan = -1;
+        drawSlot = -1;
+        if (p == null) return;
+        ItemStack held = p.inventory.getCurrentItem();
+        boolean windingJavelin = throwingTicksLeft(held) > 0;
+        if (p.isUsingItem() || windingJavelin) {
+            int other = (p.inventory.currentItem + 1) % 9;
+            bot.conn()
+                .selectHotbar(other);
+        }
+    }
+
+    private static NBTTagCompound infiTool(ItemStack s) {
+        if (s == null || !s.hasTagCompound()) return null;
+        NBTTagCompound tag = s.getTagCompound();
+        return tag.hasKey("InfiTool", 10) ? tag.getCompoundTag("InfiTool") : null;
+    }
+
+    private static int throwingTicksLeft(ItemStack s) {
+        NBTTagCompound tool = infiTool(s);
+        return tool != null && tool.hasKey("Throwing") ? tool.getInteger("Throwing") : 0;
+    }
+
+    private static void snapLook(EntityPlayerMP p, float yaw, float pitch) {
+        p.rotationYaw = yaw;
+        p.rotationPitch = pitch;
+        p.rotationYawHead = yaw;
     }
 
     // ---- getting away -----------------------------------------------------------------------------------------
@@ -649,6 +1032,7 @@ public final class Reflex {
 
     private void evade(EntityPlayerMP p, long now) {
         if (aggro.isEmpty()) return;
+        cancelDraw(p);
         double near = nearest(p);
         if (now >= checkAt) {
             // Still beside them after three seconds of trying, and no farther than before: there is no getting away.
@@ -681,6 +1065,7 @@ public final class Reflex {
     // ---- telling the brain ------------------------------------------------------------------------------------
 
     private void calm(EntityPlayerMP p, long now) {
+        cancelDraw(p);
         nav.stop();
         boolean reportIt = told;
         told = false;
@@ -688,11 +1073,17 @@ public final class Reflex {
         taken.clear();
         refusals.clear();
         ways.clear();
+        directIds.clear();
+        directAggro.clear();
+        packAggro.clear();
         idleSince = -1;
         stance = Stance.CALM;
         held = 0;
         wasLow = false;
         approaching = null;
+        seekingVantage = false;
+        engaging = null;
+        allyCount = 0;
         if (reportIt) report(p, now, "clear");
         interrupted = null;
         began = -1;

@@ -3,7 +3,8 @@ Read this when creatures are after you, when you want to kill one, or when a tas
 # What your body does by itself
 - When a creature comes after you, your body deals with it before anything else. A creature is after you when the game says you are its target and it can get at you, when it hurt you a moment ago, or when it is a creeper about to go off beside you. One that stands far off and does not come, or has no way to you (in a pit, behind a wall, on a roof), is left alone until that changes. One that is only near is not after you, and players never count.
 - Your body keeps you only while it has a use for you: what it can neither reach nor get away from it leaves alone for 10 seconds at a time, and your tasks run.
-- It weighs the fight: how long it needs to kill all of them with the best weapon you carry, against how long they need to kill you. It fights when you outlast them 1.5 times over, and keeps fighting down to even odds; otherwise it gets 24 blocks away from them.
+- At distance it shoots your best stocked ranged weapon (bows with arrows, Tinkers' shortbows and longbows with arrows, crossbows with bolts, shurikens, throwing knives, javelins), aiming for drop and motion, sidestepping around players, squad-mates and tamed pets for a clear shot, and swapping to your best melee weapon within 3 blocks.
+- It weighs the fight across you and healthy squad bots within 24 blocks (counting bots only, while human players act on their own): how long your side needs to kill all of them, against how long they need to kill your side. It fights when your side outlasts them 1.5 times over down to even odds, steps in to help a squad-mate on winnable monster fights, spreads bots across separate targets, and otherwise gets 24 blocks away.
 - At 8 health or less it gets away whatever the odds, and fights again from 14.
 - With no way out it fights whatever the odds.
 - Meanwhile your task waits, and the queue behind it; afterwards the task starts again from the beginning (failures manual). attack and go_home run during it, and go_home takes you out of it.
@@ -14,10 +15,10 @@ Read this when creatures are after you, when you want to kill one, or when a tas
 # Killing something
 - `attack {entities:[{uuid,dim}]}` kills up to 16 creatures from list_entities by the same rules; animals count. The result has killed, alive and notFound. Drops stay on the ground (collect_items).
 - outmatched: the fight was weighed as lost. The message has the two times, your health and what you hit with.
-- out_of_reach: no way on foot to within reach of any of them in 30 seconds. denied: the server refuses your hits on one.
+- out_of_reach: no way into melee reach or a clear ranged shot of any of them in 30 seconds. denied: the server refuses your hits on one.
 
 # What changes the odds
-- The weapon: what you carry with the highest attack damage is taken in hand by itself (inspect_item shows attackDamage).
-- The armor you wear and your health; health comes back by itself while you are fed.
+- Weapons and ammo: carry matching arrows or bolts for bows and crossbows, or stocked Tinkers' thrown weapons, alongside a strong melee weapon for close quarters (inspect_item shows attackDamage and InfiTool stats).
+- Healthy squad bots within 24 blocks (each peels off at 8 health), the armor you wear, and your health; health comes back by itself while you are fed.
 - How many are after you at once.
 - look_around says whom a creature is after ("mob Zombie after Alpha"). The state from inspect_entity has targets, attackDamage and, for a creeper about to go off, swelling.

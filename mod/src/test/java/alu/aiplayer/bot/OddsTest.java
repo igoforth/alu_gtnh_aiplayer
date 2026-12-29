@@ -77,4 +77,64 @@ class OddsTest {
     void whatCannotBeReachedIsNotFought() {
         assertEquals(Stance.EVADE, Odds.next(Stance.CALM, 0, 9, 20, false, false, false));
     }
+
+    @Test
+    void squadAlliesTurnALosingPackFightIntoAWinnableOneRespectingHurtImmunity() {
+        Odds.Fighter solo = new Odds.Fighter(20, Odds.Armament.melee(7));
+        List<Foe> fourZombies = Arrays.asList(ZOMBIE, ZOMBIE, ZOMBIE, ZOMBIE);
+
+        // Solo loses 1v4 (margin < 1.0), matching classic margin()
+        Odds.Weighing soloW = Odds.weigh(solo, Collections.<Odds.Fighter>emptyList(), fourZombies);
+        assertEquals(160, soloW.killTicks, 1e-9);
+        assertEquals(Odds.ticksToDie(fourZombies, 20), soloW.dieTicks, 1e-9);
+        assertTrue(soloW.margin < Odds.HOLD);
+
+        // With two healthy squad-mates (3v4), bots spread across separate zombies and outlast the pack > 1.5x
+        List<Odds.Fighter> twoMates = Arrays.asList(
+            new Odds.Fighter(20, Odds.Armament.melee(7)),
+            new Odds.Fighter(20, Odds.Armament.melee(7)));
+        Odds.Weighing squadW = Odds.weigh(solo, twoMates, fourZombies);
+        assertEquals(80, squadW.killTicks, 1e-9);
+        assertTrue(squadW.margin >= Odds.FIGHT);
+
+        // Against ONE zombie, 4 melee bots cannot bypass MC 1.7.10's 10-tick single-entity hurt immunity
+        List<Odds.Fighter> threeMates = Arrays.asList(
+            new Odds.Fighter(20, Odds.Armament.melee(7)),
+            new Odds.Fighter(20, Odds.Armament.melee(7)),
+            new Odds.Fighter(20, Odds.Armament.melee(7)));
+        Odds.Weighing dogpile = Odds.weigh(solo, threeMates, Collections.singletonList(ZOMBIE));
+        assertEquals(40, dogpile.killTicks, 1e-9);
+
+        // Two slower-cadence archers (every 22 ticks) DO stagger shots within the 10-tick i-frame cap on a single target
+        Odds.Fighter archer = new Odds.Fighter(20, new Odds.Armament(1, 8, 22, 20, 64, 18));
+        Foe tough = new Foe(40, 0, 3, 20, 12, false, true);
+        Odds.Weighing oneArcher = Odds.weigh(archer, Collections.<Odds.Fighter>emptyList(), Collections.singletonList(tough));
+        Odds.Weighing twoArchers = Odds.weigh(archer, Collections.singletonList(archer), Collections.singletonList(tough));
+        assertTrue(twoArchers.killTicks < oneArcher.killTicks * 0.7);
+    }
+
+    @Test
+    void rangedWeaponCountsPreContactWindowAndFallsBackToMeleeWhenAmmoRunsOut() {
+        Foe distantWalker = new Foe(24, 0, 6, 20, 14.0, false, true);
+        // Unarmed save for 1 bolt (14 dmg) + fist (1 dmg) vs unlimited bolts
+        Odds.Fighter oneBoltAndSword = new Odds.Fighter(20, new Odds.Armament(6, 14, 24, 0, 1, 18));
+        Odds.Fighter oneBoltAndFist = new Odds.Fighter(20, new Odds.Armament(1, 14, 24, 0, 1, 18));
+
+        Odds.Weighing withSwordBackup = Odds.weigh(oneBoltAndSword, Collections.<Odds.Fighter>emptyList(), Collections.singletonList(distantWalker));
+        Odds.Weighing withFistBackup = Odds.weigh(oneBoltAndFist, Collections.<Odds.Fighter>emptyList(), Collections.singletonList(distantWalker));
+        assertTrue(withSwordBackup.killTicks < withFistBackup.killTicks);
+        // Pre-contact walk time adds survival margin beyond immediate contact
+        assertTrue(withSwordBackup.dieTicks > 20.0 / (6.0 / 20.0));
+    }
+
+    @Test
+    void targetSelectionSpreadsSquadBotsAcrossUnengagedFoes() {
+        double[] distSq = { 4.0, 5.0 };
+        boolean[] inMelee = { true, true };
+        boolean[] inShot = { false, false };
+        // Foe 0 is slightly closer, but an ally is already hitting Foe 0: pick unengaged Foe 1
+        assertEquals(1, Odds.pickTarget(distSq, inMelee, inShot, new int[] { 1, 0 }, false));
+        // When nobody is on Foe 0, pick closer Foe 0
+        assertEquals(0, Odds.pickTarget(distSq, inMelee, inShot, new int[] { 0, 0 }, false));
+    }
 }

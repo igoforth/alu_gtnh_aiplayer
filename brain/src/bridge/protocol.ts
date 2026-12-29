@@ -215,7 +215,7 @@ export interface BotThreat {
   state: 'fight' | 'evade' | 'cornered' | 'wary'
   threats?: { uuid?: string; kind: string; health?: number; maxHealth?: number; distance?: number }[]
   more?: number
-  weighing?: { margin?: number; secondsToKillThem?: number; secondsToBeKilled?: number; health?: number; hit?: number; weapon?: string; theirHitsGuessed?: boolean }
+  weighing?: { margin?: number; secondsToKillThem?: number; secondsToBeKilled?: number; health?: number; hit?: number; weapon?: string; allies?: number; theirHitsGuessed?: boolean }
   seconds?: number
   task?: string
 }

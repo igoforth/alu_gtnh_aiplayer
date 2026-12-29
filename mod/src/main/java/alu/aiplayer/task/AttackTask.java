@@ -115,10 +115,13 @@ public final class AttackTask extends Task implements Reflex.Order {
         }
         if (reflex.outmatched() && ++lost >= WEIGHED_AFTER) {
             JsonObject w = reflex.weighing(bot.player());
+            int allies = J.i(w, "allies", 0);
+            String withAllies = allies > 0 ? " alongside " + allies + " nearby squad bot" + (allies == 1 ? "" : "s") : "";
             fail(
                 "outmatched",
-                "the fight was weighed and is not one the bot wins: killing them takes it about " + text(w, "secondsToKillThem")
-                    + " s with " + J.str(w, "weapon", "an empty hand") + " (" + text(w, "hit") + " a hit), and they kill it in about "
+                "the fight was weighed and is not one the bot wins: killing them takes about " + text(w, "secondsToKillThem")
+                    + " s with " + J.str(w, "weapon", "an empty hand") + " (" + text(w, "hit") + " a hit)" + withAllies
+                    + ", and they kill it in about "
                     + text(w, "secondsToBeKilled") + " s at " + text(w, "health") + " health. A fight is taken when the bot outlasts it "
                     + Odds.FIGHT + " times over",
                 w);
@@ -128,7 +131,7 @@ public final class AttackTask extends Task implements Reflex.Order {
         // A way that was not there is looked for again every few seconds; only finding one counts the time back down.
         stuck = reachable ? Math.max(0, stuck - 1) : stuck + 1;
         if (stuck > UNREACHABLE_LIMIT) {
-            fail("out_of_reach", "found no way on foot to within reach of any of them in 30 seconds; killed so far: " + killed.size());
+            fail("out_of_reach", "found no way to get within melee or ranged sight of any of them in 30 seconds; killed so far: " + killed.size());
             return;
         }
         if (++ticks > TIME_LIMIT) {
