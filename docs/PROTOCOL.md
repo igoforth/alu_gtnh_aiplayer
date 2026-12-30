@@ -464,7 +464,7 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 - **撤**：其余情况，以及生命值 8 或更低时不管 margin（直到回到 14）：找一条离它们全部 24 格远的路，不挖也不垫方块，能绕就离它们 4 格以上。
 - **被逼到角落**：没有这样的路，或者试了 3 秒最近的那个仍在 6 格内而且没有变远时，bot 不管 margin 打 5 秒，然后再找出路。
 - 一个姿态至少保持 1 秒。最后一个走掉或死掉 1 秒后结束。
-- **任务。**这期间 bot 的任务不运行。正在跑的任务放下手里占着的东西，回到队列最前面，之后按它的参数从头开始（`resumed`，和 bot 掉线回来一样）。`attack` 和 `home` 任务这期间照常运行。
+- **任务。**这期间 bot 的任务不运行。正在跑的任务放下手里占着的东西，回到队列最前面，之后按它的参数从头开始（`resumed`，和 bot 掉线回来一样）。`attack` 和 `home` 任务这期间照常运行；带 `ignoreThreats:true` 的任务则会让自动反射在它运行期间让出身体（若先前已发出威胁状态则发 `clear`，任务结束后立即重新扫描）。
 
 **被踢或被顶号**：变为离线并保持离线（发 `bot.despawned`，`reason` 是踢人理由），需要再次 `bot.spawn`。
 
@@ -815,11 +815,11 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 
 | type | 参数 | 行为 |
 |---|---|---|
-| `goto` | `{x,z, y?, range?=1, yRange?, dig?=true, climb?=true, maxDrop?, maxWalk?, fly?=true, takeBack?=false, dim?}` | 走到离目标水平 range 格以内。给了 `y`（脚的高度）时，脚和 `y` 的高度差不超过 `yRange`；不给 `yRange` 时是 2（range 大于 2 时至多 4）。不给 `y` 则以该处地面为准。`climb:false` 时不垫方块往上爬；`takeBack:true` 时到了以后把这次垫的、站着够得着的方块挖掉。见下“走路的结果” |
+| `goto` | `{x,z, y?, range?=1, yRange?, dig?=true, climb?=true, maxDrop?, maxWalk?, fly?=true, takeBack?=false, ignoreThreats?=false, dim?}` | 走到离目标水平 range 格以内。给了 `y`（脚的高度）时，脚和 `y` 的高度差不超过 `yRange`；不给 `yRange` 时是 2（range 大于 2 时至多 4）。不给 `y` 则以该处地面为准。`climb:false` 时不垫方块往上爬；`takeBack:true` 时到了以后把这次垫的、站着够得着的方块挖掉。见下“走路的结果” |
 | `goto_player` | `{player, range?=2, dig?=true, climb?=true}` | 走到某玩家身边；5 分钟追不上以 `stuck` 失败。`climb` 同 `goto`；`climb:false` 而垫块才走得到时以 `unreachable` 失败，消息和 `detail.climbingBlocksWouldTake` 同 `goto` |
 | `follow` | `{player, distance?=3, dig?=true, climb?=true}` | 一直跟着，直到被取消。对方离线、在别的维度或暂时走不到时原地等，`progress.note` 写着为什么（走不到时是 `cannot reach <名字> right now: ` 加原因；`climb:false` 而垫块才跟得上时原因同 `goto` 的那句） |
 | `home` | `{name}` | 执行 `/home name` 并等传送完成 |
-| `dig` | `{blocks:[{x,y,z}]}`，≤256 | 逐个挖掉，由近到远。点名的方块里装着东西（箱子、抽屉、机器）也照样挖，像玩家挖一样，里面的东西掉出来；区域类任务（`clear` `flatten` 和图纸的清障）碰到装着东西的方块是跳过的（`has contents`） |
+| `dig` | `{blocks:[{x,y,z}], ignoreThreats?=false}`，≤256 | 逐个挖掉，由近到远。点名的方块里装着东西（箱子、抽屉、机器）也照样挖，像玩家挖一样，里面的东西掉出来；区域类任务（`clear` `flatten` 和图纸的清障）碰到装着东西的方块是跳过的（`has contents`） |
 | `place` | `{blocks:[{x,y,z,item,meta?,blockMeta?,against?,look?}], supply?}`，≤256 | 逐个放置，由低到高，材料从背包拿。给了 `meta` 就只用这个 meta 的物品放（用完了去 `supply` 取这一种，取不到以 `no_material` 停下）；不给是这个 id 的哪种都行，背包里先找到哪种用哪种，可能混着放（`fill` 同）。`blockMeta`（0–15）是放下去以后那一格方块的 meta（`world.block` 读到的那个）：楼梯朝哪边升、原木横竖、台阶上半下半。给了就照它放，见下面“放成指定的 meta”；给了 `blockMeta` 不给 `meta` 时用哪种物品由身体挑（能放出这个 meta 的那种：云杉原木横放 `blockMeta` 5 用的是物品 `log` 1） |
 | `clear` | `{x1,y1,z1,x2,y2,z2, dropoff?, overflow?}`，体积 ≤ 32768 | 把盒子里所有方块挖掉，一层一层从上往下 |
 | `fill` | `{x1,y1,z1,x2,y2,z2, item, meta?, blockMeta?, against?, look?, shape?:"solid"\|"hollow"\|"walls", supply?}` | 在盒子里的空位放方块，由低到高。`hollow` 只放六个面，`walls` 只放四周。`blockMeta` 是每一块放下去以后的 meta，同 `place`（一整排朝向相同的楼梯、横放的原木）；给了它不给 `meta` 时用哪种物品由身体挑（在第一格判断），哪种都放不出这个 meta 时以 `invalid` 失败。实测：一排五格原木 `blockMeta 4`（东西向），西头有一块石头，五格都是 /4；不照 `blockMeta` 放的话五格都是竖着的 /0 |
@@ -829,7 +829,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 | `order` | `{at:{x,y,z, side?}, item:{id,meta?} \| fluid, count, quoteOnly?=false, choices?, dig?}` | 走到网络接单的地方，在那里下一个单；见“向网络下单”。单一开始任务就结束，不等货到 |
 | `cancel_order` | `{at:{x,y,z, side?}, cpu, dig?}` | 走到网络接单的地方，撤掉一个单；见“向网络下单” |
 | `haul` | `{from:{x,y,z}, to:{x,y,z}, items?:[ItemFilter]}` | 在两个箱子之间来回搬，直到源箱子里符合条件的搬完或数量够。只搬这一趟取出来的东西，bot 自己的物品不动 |
-| `collect` | `{x,y,z, radius?=8, dig?=true, climb?=true, maxDrop?, maxWalk?}` | 捡起范围内的掉落物（包括水下）。`dig:false` 不挖任何路，包括旧垫脚；`climb:false` 不垫块。协议旧调用默认仍允许；大脑 `collect_items` 默认两者都是 false，能显式开启 |
+| `collect` | `{x,y,z, radius?=8, dig?=true, climb?=true, maxDrop?, maxWalk?, ignoreThreats?=false}` | 捡起范围内的掉落物（包括水下）。`dig:false` 不挖任何路，包括旧垫脚；`climb:false` 不垫块。协议旧调用默认仍允许；大脑 `collect_items` 默认两者都是 false，能显式开启 |
 | `give` | `{player, items:[ItemFilter]}` | 走到玩家面前，把物品扔给他 |
 | `blueprint` | `{name, x,y,z, 范围和方块选项, supply?, dropoff?, overflow?}`，一次最多 64×64 列 | 照图纸建：先把挡路又允许挖的方块从上往下挖掉，再由低到高放方块。见“图纸” |
 | `craft` | `{id, meta?=0, count?=1, recipe?=0, table?:{x,y,z}}`，或 `{grid:[9 格], gives?:{id,meta?,count?}, rounds?=1, table?}` | 手工合成：用身上的材料按配方摆好、取成品。第一种写法按服务器自己知道的配方：`count` 是想要的个数，`recipe` 是 `recipe.find` 里的 `index`。第二种写法由调用方把摆法说出来，见下 |

@@ -7,7 +7,7 @@ Read this when creatures are after you, when you want to kill one, or when a tas
 - It weighs the fight across you and healthy squad bots within 24 blocks (counting bots only, while human players act on their own): how long your side needs to kill all of them, against how long they need to kill your side. It fights when your side outlasts them 1.5 times over down to even odds, steps in to help a squad-mate on winnable monster fights, spreads bots across separate targets, and otherwise gets 24 blocks away.
 - At 8 health or less it gets away whatever the odds, and fights again from 14.
 - With no way out it fights whatever the odds.
-- Meanwhile your task waits, and the queue behind it; afterwards the task starts again from the beginning (failures manual). attack and go_home run during it, and go_home takes you out of it.
+- Meanwhile your task waits, and the queue behind it; afterwards the task starts again from the beginning (failures manual). attack and go_home run during it (go_home takes you out of it), and go_to, dig_blocks or collect_items with ignoreThreats: true keeps going without fighting or fleeing until that task ends.
 - You hear of it as events: fighting, getting away, cornered, over. You are woken when it is cornered, or still getting away after 20 seconds.
 - Monsters do not target a bot set invulnerable, so none of this happens to one. The owner can also turn it off for you; attack still works then.
 - get_status has an `After you` line while it goes on.

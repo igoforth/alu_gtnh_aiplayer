@@ -251,6 +251,9 @@ export const safeTravel = (i: TravelOptions): TravelOptions => ({
  * No pillaring by default (the body's climb defaults to yes, so it is always written out here): leaving blocks in the
  * world should be the model's own choice.
  */
+const ignoreThreats = bool('true: keep going while creatures are after you instead of pausing to fight or flee.')
+const threatOption = (i: { ignoreThreats?: boolean }): { ignoreThreats?: true } => (i.ignoreThreats === true ? { ignoreThreats: true } : {})
+
 export const goTo: Tool = {
   name: 'go_to',
   description:
@@ -263,9 +266,10 @@ export const goTo: Tool = {
     ...terrainTravel,
     fly: bool('false: stay on foot.'),
     takeBack: bool('With climb: on arrival, dig out reachable blocks you stacked.'),
+    ignoreThreats,
     queue,
   }),
-  run: starts('goto', (i: TravelOptions & { x: number; y?: number; z: number; range?: number; fly?: boolean; takeBack?: boolean; queue?: boolean }) => ({
+  run: starts('goto', (i: TravelOptions & { x: number; y?: number; z: number; range?: number; fly?: boolean; takeBack?: boolean; ignoreThreats?: boolean; queue?: boolean }) => ({
     x: i.x,
     y: i.y,
     z: i.z,
@@ -274,6 +278,7 @@ export const goTo: Tool = {
     ...safeTravel(i),
     ...(i.fly === false ? { fly: false } : {}),
     takeBack: i.takeBack === true ? true : undefined,
+    ...threatOption(i),
   })),
 }
 
@@ -475,8 +480,8 @@ export const fillArea: Tool = {
 export const digBlocks: Tool = {
   name: 'dig_blocks',
   description: `Dig specific blocks, nearest first (task, at most ${BLOCK_LIST_MAX}). A chest, drawer or machine listed here is dug as a player digs it: what is inside drops on the ground. clear_area does whole boxes.`,
-  inputSchema: obj({ blocks: must(arr('Positions to dig.', pos(), { min: 1, max: BLOCK_LIST_MAX })), ...terrainTravel, queue }),
-  run: starts('dig', (i: TravelOptions & { blocks: unknown[]; queue?: boolean }) => ({ blocks: i.blocks, ...safeTravel(i) })),
+  inputSchema: obj({ blocks: must(arr('Positions to dig.', pos(), { min: 1, max: BLOCK_LIST_MAX })), ...terrainTravel, ignoreThreats, queue }),
+  run: starts('dig', (i: TravelOptions & { blocks: unknown[]; ignoreThreats?: boolean; queue?: boolean }) => ({ blocks: i.blocks, ...safeTravel(i), ...threatOption(i) })),
 }
 
 export const placeBlocks: Tool = {
@@ -582,13 +587,14 @@ export const collectItems: Tool = {
     z: int('z of the center.'),
     radius: int('Radius in blocks (default 8).', { min: 1, max: 32 }),
     ...terrainTravel,
+    ignoreThreats,
     queue,
   }),
-  async run(ctx, i: TravelOptions & { x?: number; y?: number; z?: number; radius?: number; queue?: boolean }) {
+  async run(ctx, i: TravelOptions & { x?: number; y?: number; z?: number; radius?: number; ignoreThreats?: boolean; queue?: boolean }) {
     const coordinates = [i.x, i.y, i.z].filter((v) => v !== undefined).length
     if (coordinates !== 0 && coordinates !== 3) return fail('give all of x, y, z or none of them')
     const { x, y, z } = coordinates === 3 ? i : await botBlock(ctx)
-    return startTask(ctx, { type: 'collect', x, y, z, radius: i.radius, ...safeTravel(i) }, i.queue)
+    return startTask(ctx, { type: 'collect', x, y, z, radius: i.radius, ...safeTravel(i), ...threatOption(i) }, i.queue)
   },
 }
 

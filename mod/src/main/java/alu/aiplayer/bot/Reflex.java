@@ -246,6 +246,11 @@ public final class Reflex {
 
     // ---- once a tick ------------------------------------------------------------------------------------------
 
+    /** True when {@code task} has asked automatic self-defense to stand aside while it runs. */
+    static boolean ignoresAutomaticThreats(alu.aiplayer.task.Task task) {
+        return task != null && !(task instanceof Order) && task.ignoresThreats();
+    }
+
     /**
      * @param ready whether the body can be taken now: a bot in the middle of a jump lands first
      * @return whether the reflex has the body this tick
@@ -253,6 +258,11 @@ public final class Reflex {
     boolean tick(EntityPlayerMP p, boolean ready) {
         long now = bot.ticksOnline();
         learn(p);
+        if (ignoresAutomaticThreats(bot.tasks.next())) {
+            if (stance != Stance.CALM || !aggro.isEmpty()) calm(p, now);
+            nextScan = 0;
+            return false;
+        }
         if (now >= nextScan) {
             nextScan = now + SCAN_EVERY;
             scan(p, now);
@@ -344,7 +354,7 @@ public final class Reflex {
         prune(p, targets);
         for (Iterator<Long> it = unreachable.values()
             .iterator(); it.hasNext();) if (it.next() <= now) it.remove();
-        boolean automatic = bot.defends;
+        boolean automatic = bot.defends && !ignoresAutomaticThreats(bot.tasks.next());
         if (ways.size() > 256) ways.clear();
         if (seen.size() > 256) seen.clear();
         for (Iterator<Long> it = leftAlone.values()
@@ -615,7 +625,7 @@ public final class Reflex {
         for (Bot mate : near) {
             EntityPlayerMP op = mate.player();
             if (op == null) continue;
-            if (!(mate.defends || !mate.reflex.wanted.isEmpty())) continue;
+            if (!((mate.defends && !ignoresAutomaticThreats(mate.tasks.next())) || !mate.reflex.wanted.isEmpty())) continue;
             if (Odds.low(op.getHealth(), mate.reflex.wasLow)) continue;
             Arsenal.Weapon mMelee = Arsenal.bestMelee(op);
             Arsenal.Weapon mRanged = Arsenal.bestRanged(op);

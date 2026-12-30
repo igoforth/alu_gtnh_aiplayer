@@ -32,6 +32,7 @@ public abstract class Task {
     public String id;
     public final String type;
     public final JsonObject params;
+    private final boolean ignoreThreats;
     public State state = State.QUEUED;
     public long createdAt = System.currentTimeMillis();
     public long startedAt;
@@ -57,6 +58,12 @@ public abstract class Task {
     protected Task(String type, JsonObject params) {
         this.type = type;
         this.params = params;
+        this.ignoreThreats = params != null && J.bool(params, "ignoreThreats", false);
+    }
+
+    /** Whether automatic fighting and fleeing stands aside while this task runs. */
+    public final boolean ignoresThreats() {
+        return ignoreThreats;
     }
 
     /** Whether a player could do this with a screen open; the open screen is closed before any other task starts. */

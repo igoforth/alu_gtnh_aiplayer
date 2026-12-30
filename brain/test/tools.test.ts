@@ -650,6 +650,17 @@ describe('task tools', () => {
     assert.deepEqual(s.game.tasks.map(({ dig, climb, maxDrop }) => ({ dig, climb, maxDrop })), Array(8).fill(options))
   })
 
+  it('go_to, dig_blocks and collect_items pass ignoreThreats only when true', async ({ s }) => {
+    await sends(
+      s,
+      ['go_to', { x: 10, z: 20, ignoreThreats: true }, { type: 'goto', ...WALK, ignoreThreats: true }],
+      ['dig_blocks', { blocks: [{ x: 1, y: 64, z: 1 }], ignoreThreats: true }, { type: 'dig', ...WALK, ignoreThreats: true }],
+      ['collect_items', { x: 1, y: 64, z: 1, ignoreThreats: true }, { type: 'collect', ...WALK, ignoreThreats: true }],
+    )
+    await s.run('go_to', { x: 10, z: 20, ignoreThreats: false })
+    assert.equal(s.game.tasks[3]!.ignoreThreats, undefined)
+  })
+
   it("The choice to click a block from where it stands now isn't swallowed by the tool", async ({ s }) => {
     await sends(s, ['use_item', { on: { x: 1, y: 64, z: 1 }, side: 'south', approach: 'current' }, { type: 'use', dig: false }])
   })

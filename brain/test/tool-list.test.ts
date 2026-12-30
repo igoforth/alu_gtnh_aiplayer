@@ -506,7 +506,9 @@ describe('the list of tools the model gets', () => {
   // terrainTravel gains maxWalk across go_to, collect_items, dig_blocks, place_blocks, clear_area, fill_area,
   // flatten_area and build_blueprint (+600).
   // work 78,962 (ceiling 78,400 → 79,000).
-  for (const [line, ceiling] of [['work', 79_000], ['talk', 26_000]] as const) {
+  // go_to, dig_blocks and collect_items gain ignoreThreats (+336).
+  // work 79,298 (ceiling 79,000 → 79,350).
+  for (const [line, ceiling] of [['work', 79_350], ['talk', 26_000]] as const) {
     it(`Against growing back: all the tools ${line === 'work' ? 'the work line' : 'the talk line'} has, those in its list and those it finds (for a model that cannot see pictures), are at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))
