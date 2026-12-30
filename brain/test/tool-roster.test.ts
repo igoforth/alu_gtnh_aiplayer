@@ -71,7 +71,9 @@ describe('the roster: what is always in the list', () => {
   // work 21,539 (ceiling 21,050 → 21,600), helper 13,504 (ceiling 13,450 → 13,550).
   // go_to (loaded on the work line) gains maxWalk from terrainTravel (+75 work).
   // work 21,614 (ceiling 21,600 → 21,650).
-  for (const [line, ceiling] of [['work', 21_650], ['talk', 11_050], ['helper', 13_550]] as const) {
+  // go_to (loaded on the work line) gains ignoreThreats (+96 work).
+  // work 21,685 (ceiling 21,650 → 21,720).
+  for (const [line, ceiling] of [['work', 21_720], ['talk', 11_050], ['helper', 13_550]] as const) {
     it(`Against growing back: what the ${line} line is sent every turn is at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const specs = lineToolSpecs(LISTS[line], { canSee: false, line })
       const sizes = specs.tools.map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length })).sort((a, b) => b.chars - a.chars)

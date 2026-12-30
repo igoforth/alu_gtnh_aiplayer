@@ -251,7 +251,7 @@ export const safeTravel = (i: TravelOptions): TravelOptions => ({
  * No pillaring by default (the body's climb defaults to yes, so it is always written out here): leaving blocks in the
  * world should be the model's own choice.
  */
-const ignoreThreats = bool('true: keep going while creatures are after you instead of pausing to fight or flee.')
+const ignoreThreats = bool('true: keep going instead of fighting or fleeing creatures after you.')
 const threatOption = (i: { ignoreThreats?: boolean }): { ignoreThreats?: true } => (i.ignoreThreats === true ? { ignoreThreats: true } : {})
 
 export const goTo: Tool = {
