@@ -723,8 +723,9 @@ describe('what the work line leaves while still working', () => {
     const asked = h.talk.lastUserText(2)
     assert.match(
       asked,
-      /\nWork line: at work, waiting for a task it started to end \(it is woken by itself then\)\.\n {2}Its task t1 \(withdraw\): running, progress 3\/8, running for 1[23] s\.\n {2}The last thing it sent \(still working, left this on the way, \d+ s ago\): Taking 8 iron dust from the chest; 3 go back once I have them\n\n\[Who is talking to you\] /,
+      /\nWork line: at work, waiting for a task it started to end \(it is woken by itself then\)\.\n {2}Its task t1 \(withdraw\): running, progress 3\/8, running for 1[23] s\.\n\n\[Who is talking to you\] /,
     )
+    assert.doesNotMatch(asked, /The last thing it sent/)
     assert.match(asked.slice(asked.indexOf('[Recent events')), /The work line is still working \(waiting for the task it started to end: t1 \(withdraw\)\); this is what it left on the way: Taking 8 iron dust from the chest; 3 go back once I have them/)
     assert.equal(todo(asked).includes('The work line'), false)
 

@@ -381,7 +381,7 @@ export class Lines {
       history: deps.histories[name],
       persist: deps.persist?.[name],
       links: {
-        ...(squad ? { squad: { role: squad.store.role, access: squad.access(), stateText: () => squad.stateText() } } : {}),
+        ...(squad ? { squad: { role: squad.store.role, access: squad.access(), stateText: (l) => squad.stateText(l) } } : {}),
         helpers: this.helpers.access(name),
         ...links,
       },
@@ -400,7 +400,7 @@ export class Lines {
         tell: (text, said, saidBefore, at, reports) => this.tell(text, said, saidBefore, at, reports),
         workerStatus: (detail) => this.workerStatus(detail),
         stopWork: async (reason, said, at) => this.stopText(await this.stopWork(reason, 'talk', said, at)),
-        workerLine: (now) => this.workerLine(now),
+        workerLine: (now, showReport) => this.workerLine(now, showReport),
       }),
     )
     // Old data: with only one line, "someone spoke" and "reminder due" were in that one queue too. They belong to the
@@ -1071,7 +1071,7 @@ export class Lines {
    * without calling a tool, and needn't urge it on. It is stated plainly whether the work line is thinking, waiting
    * for a task or routine it started (whose end wakes it to carry on), or really stopped.
    */
-  private async workerLine(now: number): Promise<string> {
+  private async workerLine(now: number, showReport?: (key: string, text: string) => boolean): Promise<string> {
     const peek = this.work.peek()
     const { state } = peek
     const routine = peek.routine?.status === 'running' ? peek.routine : undefined
@@ -1122,7 +1122,10 @@ export class Lines {
     if (this.links.waiting) lines.push(`  ${_('It is waiting for your answer (asked {{ago}}): {{text}}', { ago: ago(now, this.links.waiting.since), text: shown(this.links.waiting.text, 300) })}`)
     const report = this.links.lastReport
     if (report && !(this.links.waiting && report.type === 'question')) {
-      lines.push(`  ${_('The last thing it sent ({{kind}}, {{ago}}): {{text}}', { kind: t(NOTE_WORD[report.type]), ago: ago(now, report.time), text: shown(report.text, 200) })}`)
+      const reportKey = `${report.time}:${report.type}:${report.text}`
+      if (!showReport || showReport(reportKey, report.text)) {
+        lines.push(`  ${_('The last thing it sent ({{kind}}, {{ago}}): {{text}}', { kind: t(NOTE_WORD[report.type]), ago: ago(now, report.time), text: shown(report.text, 200) })}`)
+      }
     }
     // Helpers the talk line sent off: those still thinking (nothing is written when there are none)
     const helpers = this.helpers.stateLines(now, 'talk')

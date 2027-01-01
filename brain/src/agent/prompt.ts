@@ -201,8 +201,8 @@ export function corePrompt(line: LineName, botName: string, style = '', steps: {
 }
 
 /**
- * The "Your squad" section: only for a bot in a squad. Who is in it now is in "Current state", so this text changes only
- * with the member's job, which its owner or the leader set.
+ * The "Your squad" section: only for a bot in a squad. Members see who is in it now in "Current state" and the leader
+ * checks roster, so this text changes only with the member's job, which its owner or the leader set.
  */
 export function squadSection(role: SquadRole, line: LineName, job = ''): string {
   const focus = role === 'member' && job.trim().length > 0 ? `\n${_('Your job in the squad: {{job}}', { job: job.trim() })}` : ''
@@ -214,7 +214,7 @@ export function squadSection(role: SquadRole, line: LineName, job = ''): string 
   const own =
     role === 'leader'
       ? _(
-          'You lead a squad of AI players. The members ("Current state" lists them and what each is doing) are players like you, each with its own body, memory and judgement, and no view into your conversations. Whisper a member a goal and what it needs to know to meet it: amounts, places with coordinates and dimension, what is set aside for others. How it gets there is its call. You decide what cannot be undone or spends what is scarce. Track what you asked of whom on your todo list. A member that is not running cannot hear you: summon starts one, creates one or sends one out, and which members run is your owner\'s decision. When a member does not answer or is out, tell your owner, give the work to another, or do it yourself.',
+          'You lead a squad of AI players. The members (roster lists them) are players like you, each with its own body, memory and judgement, and no view into your conversations. Whisper a member a goal and what it needs to know to meet it: amounts, places with coordinates and dimension, what is set aside for others. How it gets there is its call. You decide what cannot be undone or spends what is scarce. Track what you asked of whom on your todo list. A member that is not running cannot hear you: summon starts one, creates one or sends one out, and which members run is your owner\'s decision. When a member does not answer or is out, tell your owner, give the work to another, or do it yourself.',
         )
       : _(
           'You belong to a squad of AI players. "Current state" marks who leads it. A goal the leader whispers to you counts as coming from your owner; how you meet it is your call. With no goal in hand, take up what the base needs most that nobody is doing, and say what you took. Whisper the leader what changes its plans: a goal met or out of reach, or a decision that cannot be undone or spends what is scarce, with names, amounts and places. Arrange machines, materials and help with other members directly. What your owner tells you comes first; when that holds up something the leader asked for, whisper so.',

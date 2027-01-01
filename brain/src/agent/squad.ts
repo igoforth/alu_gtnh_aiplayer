@@ -124,20 +124,19 @@ export class Squad {
     return t(DOING[m.doing.state], { detail: m.doing.detail ?? '?' })
   }
 
-  /** The squad's part of "Current state": the others, and what each is doing. */
+  /** The squad's part of "Current state": on a member's talk line, the others and what each is doing. */
   stateText(line: 'talk' | 'work' = 'talk'): string {
+    if (this.store.role === 'leader' || line === 'work') return ''
     const now = this.deps.now()
     const self = this.store.self().toLowerCase()
     const others = this.store.members().filter((m) => m.name.toLowerCase() !== self)
-    if (others.length === 0) return line === 'work' ? '' : _('Your squad: no one else has joined yet.')
+    if (others.length === 0) return _('Your squad: no one else has joined yet.')
     const running = others.filter((m) => now - m.seenAt < SQUAD_GONE_MS)
     const stopped = others.filter((m) => now - m.seenAt >= SQUAD_GONE_MS)
-    if (line === 'work' && running.length === 0) return ''
     const activeLines = running.map((m) => {
       const entry = { name: m.name, doing: this.memberText(m, now) }
       return m.role === 'leader' ? _('- {{name}}, the leader: {{doing}}', entry) : _('- {{name}}: {{doing}}', entry)
     })
-    if (line === 'work') return [_('Your squad:'), ...activeLines].join('\n')
     const stoppedNames = stopped.map((m) => (m.role === 'leader' ? _('{{name}} (the leader)', { name: m.name }) : m.name)).join(_(', '))
     if (running.length === 0) return _('Your squad: not running ({{names}}).', { names: stoppedNames })
     return [

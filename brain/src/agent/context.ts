@@ -53,7 +53,10 @@ export interface SnapshotOptions {
   compact?: boolean
   filter?: SnapshotFilter
   omitPlayers?: ReadonlySet<string>
+  line?: 'talk' | 'work'
 }
+
+const WORK_NEARBY_PLAYER_RADIUS = 24
 
 /**
  * Snapshot of the current state: position, health, inventory summary, current task and queue, online players,
@@ -75,18 +78,30 @@ export async function buildSnapshot(
   const code = failure instanceof BridgeError ? failure.code : ''
   const notInGame = code === 'not_found' || code === 'offline'
   const online = body ? body.online === true : notInGame ? false : undefined
+  const selfPos = body?.online ? (body.block ?? body.pos) : undefined
   const text = joined('\n', [
     body
       ? formatStatus(
           { ...body, name: body.name ?? botName },
-          { ...(opts.compact ? { compact: true } : {}), ...(opts.filter ? { filter: opts.filter } : {}) },
+          {
+            ...(opts.compact ? { compact: true } : {}),
+            ...(opts.filter ? { filter: opts.filter } : {}),
+            ...(opts.line ? { line: opts.line } : {}),
+          },
         )
       : code === 'disconnected'
         ? _('The brain is not connected to the game server right now (the bridge is down). Nothing in the game can be done and nothing can be said until it reconnects.')
         : notInGame
           ? `${botName}: OFFLINE (not in the game world; nothing can be done until it is brought online)`
           : _('Could not get your own status: {{error}}', { error: errorText(failure) }),
-    (info.status === 'fulfilled' && formatServerInfo(info.value, botName, body?.dim, opts.omitPlayers ? { omitPlayers: opts.omitPlayers } : {})) || undefined,
+    (info.status === 'fulfilled' &&
+      formatServerInfo(info.value, botName, body?.dim, {
+        ...(opts.omitPlayers ? { omitPlayers: opts.omitPlayers } : {}),
+        ...(opts.line === 'work'
+          ? { nearbyOnly: true, nearbyRadius: WORK_NEARBY_PLAYER_RADIUS, ...(selfPos ? { nearbyFrom: selfPos } : {}) }
+          : {}),
+      })) ||
+      undefined,
     firstFive('Pending reminders', reminders, (r) => _('"{{note}}" in {{minutes}} min', { note: r.note, minutes: Math.max(0, Math.round((r.dueAt - now) / 60_000)) })),
     firstFive('Active watchers', activeWatchers, (w) => `${w.id}${w.label ? ` [${w.label}]` : ''} (${w.kind}/${w.mode}): "${w.note}"`),
     todo || undefined,

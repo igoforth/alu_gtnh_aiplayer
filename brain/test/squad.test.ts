@@ -240,17 +240,22 @@ describe('a squad the game server runs: summon and roster', () => {
 })
 
 describe('a squad: what each sees', () => {
-  it('each sees the others and what they are doing in its state, and hears what they say in public chat', async () => {
-    const { alpha, beta } = squadOf()
-    beta.store.beat('Beta', { state: 'task', detail: 'dig' }, Date.now())
+  it('members see the others on talk only while the leader sees none in state, and each hears public chat', async () => {
+    const { alpha, beta, make } = squadOf()
+    const gamma = make('Gamma', 'member')
+    gamma.store.beat('Gamma', { state: 'task', detail: 'dig' }, Date.now())
     await hears(alpha.h, told('look'))
-    assert.match(alpha.h.llm.lastUserText(0), /Your squad:\n- Beta: its body is on a task \(dig\)/)
+    await hears(alpha.h, chat('Steve', 'Alpha hi'))
+    assert.equal(alpha.h.llm.lastUserText(0).includes('Your squad'), false)
+    assert.equal(alpha.h.talk.lastUserText(0).includes('Your squad'), false)
     assert.match(alpha.h.llm.requests[0]!.system ?? '', /^# Your squad$/m)
+    await hears(beta.h, told('look'))
+    assert.equal(beta.h.llm.lastUserText(0).includes('Your squad'), false)
     await hears(beta.h, { type: 'chat', time: Date.now(), player: 'Alpha', message: 'I have the lathe at 9,64,9 until dusk', isBot: true })
     assert.equal(beta.h.talk.requests.length, 0)
     await hears(beta.h, chat('Steve', 'Beta hi'))
     const seen = beta.h.talk.lastUserText(0)
-    assert.match(seen, /Your squad:\n- Alpha, the leader: /)
+    assert.match(seen, /Your squad:\n- Alpha, the leader: .*\n- Gamma: its body is on a task \(dig\)/)
     assert.ok(seen.includes('I have the lathe at 9,64,9 until dusk'))
   })
 

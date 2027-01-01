@@ -428,15 +428,10 @@ export function formatItem(m: MergedItem, opts: FormatItemOptions = {}): string 
   if (showDurability && m.minDurability !== undefined) {
     const minPct = percentLeft(m.minDurability)
     const maxPct = m.maxDurability !== undefined ? percentLeft(m.maxDurability) : minPct
-    s += minPct !== maxPct && !m.wearRanges?.length ? ` (${minPct}–${maxPct} durability)` : ` (${minPct} durability)`
+    s += minPct !== maxPct && (!m.wearRanges?.length || opts.compact) ? ` (${minPct}–${maxPct} durability)` : ` (${minPct} durability)`
   }
-  if (m.wearRanges?.length) s += ` [wear ${m.wearRanges.map((r) => `${r.min}${r.max !== r.min ? `–${r.max}` : ''}/${r.limit}`).join(', ')}]`
-  const showRawDamage =
-    Boolean(m.damageRanges?.length) &&
-    !m.wearRanges?.length &&
-    (!opts.compact ||
-      (opts.armorThreshold === undefined &&
-        m.damageRanges!.some((r) => r.min !== r.max || (r.min > 0 && m.minDurability !== undefined && Math.round(m.minDurability * 100) === 100))))
+  if (!opts.compact && m.wearRanges?.length) s += ` [wear ${m.wearRanges.map((r) => `${r.min}${r.max !== r.min ? `–${r.max}` : ''}/${r.limit}`).join(', ')}]`
+  const showRawDamage = !opts.compact && Boolean(m.damageRanges?.length) && !m.wearRanges?.length
   if (showRawDamage && m.damageRanges) s += ` [raw damage ${m.damageRanges.map((r) => `${r.min}${r.max !== r.min ? `–${r.max}` : ''}/${r.limit}`).join(', ')}]`
   if (m.fluidContainer) s += ` {container: ${tankText(m.fluidContainer)}}`
   if (opts.dataSlots && m.dataSlots?.length) s += ` <data: slot ${m.dataSlots.join(', ')}${m.moreDataSlots ? ` and ${m.moreDataSlots} more` : ''}>`
@@ -666,10 +661,12 @@ export function formatDayTime(dayTime: number): string {
 }
 
 export interface SnapshotFilter {
-  section(key: string, line: string | undefined, opts?: { everyTurns?: number }): string | undefined
+  section(key: string, line: string | undefined): string | undefined
 }
 
-export function formatStatus(status: BotStatus, opts: { itemLimit?: number; compact?: boolean; filter?: SnapshotFilter } = {}): string {
+const HARMFUL_EFFECT_RE = /\b(poison|wither|hunger|slowness|fatigue|weakness|blindness|nausea|confusion|bleed|radiation|pollution|frost|burn|decay|curse|stun|paraly)/i
+
+export function formatStatus(status: BotStatus, opts: { itemLimit?: number; compact?: boolean; filter?: SnapshotFilter; line?: 'talk' | 'work' } = {}): string {
   if (!status.online) return `${status.name}: OFFLINE (not in the game world; nothing can be done until it is brought online)`
   // Tools get a line of their own and are all listed: what the model most needs to know before working is which tools
   // it has, and that must not be crowded out by a long string of odds and ends.
@@ -677,9 +674,11 @@ export function formatStatus(status: BotStatus, opts: { itemLimit?: number; comp
   const armor = (status.armor ?? []).filter((a): a is Item => a !== null && a !== undefined)
   const queue = status.queue ?? []
   const settings = Object.entries(status.settings ?? {})
-  const effects = (status.effects ?? []).map((e) => `${e.name}${e.level > 1 ? ` ${e.level}` : ''} (${e.seconds} s left)`)
   const compact = opts.compact === true
+  const onTalk = opts.line === 'talk'
   const filter = opts.filter
+  const shownEffects = (status.effects ?? []).filter((e) => !onTalk || HARMFUL_EFFECT_RE.test(e.name))
+  const effects = shownEffects.map((e) => `${e.name}${e.level > 1 ? ` ${e.level}` : ''} (${e.seconds} s left)`)
   const itemOpts: FormatItemOptions = compact ? { compact: true } : {}
   const invulnerable = status.settings?.invulnerable === true
   const noHunger = status.settings?.hunger === false
@@ -693,12 +692,12 @@ export function formatStatus(status: BotStatus, opts: { itemLimit?: number; comp
   const showFood = !compact || !noHunger || typeof status.food !== 'number' || status.food < 20
   const vitals = joined(', ', showHealth && `health ${status.health ?? '?'}/${status.maxHealth ?? '?'}`, showFood && `food ${status.food ?? '?'}`)
   const speedPct = typeof status.walkSpeed === 'number' ? Math.round(status.walkSpeed * 100) : undefined
-  const effectsLine = compact
-    ? (effects.length > 0 || (speedPct !== undefined && speedPct !== 100)) &&
-      `Effects: ${effects.join(', ') || 'none'}${speedPct !== undefined && speedPct !== 100 ? `; you walk at ${speedPct}% of a player's usual speed` : ''}`
-    : (effects.length > 0 || speedPct !== undefined) &&
-      `Effects: ${effects.join(', ') || 'none'}${speedPct !== undefined ? `; you walk at ${speedPct}% of a player's usual speed` : ''}`
+  const showSpeed = speedPct !== undefined && (onTalk ? speedPct < 100 : !compact || speedPct !== 100)
+  const effectsLine =
+    (effects.length > 0 || showSpeed) &&
+    `Effects: ${effects.join(', ') || 'none'}${showSpeed ? `; you walk at ${speedPct}% of a player's usual speed` : ''}`
   const heldLabel = compact ? (typeof (status.held as InventoryItem | undefined)?.durability === 'number' ? 'Holding (in tools)' : 'Holding (in inventory)') : 'Holding'
+  const toolsLine = `Tools: ${tools.length > 0 ? formatItems(tools, 12, itemOpts) : 'none'}`
   const inventoryLine = `Inventory (${status.freeSlots ?? '?'} of 36 slots free): ${formatItems(others, opts.itemLimit ?? 40, itemOpts)}`
   const armorOpts: FormatItemOptions = compact ? { compact: true, armorThreshold: 0.2 } : {}
   const equipmentBlock = joined(
@@ -707,6 +706,7 @@ export function formatStatus(status: BotStatus, opts: { itemLimit?: number; comp
     (status.worn ?? []).map((w) => `Worn ${wornText(w)}`),
   )
   const settingsLine = settings.length > 0 ? `Settings: ${settings.map(([k, v]) => `${k}=${String(v)}`).join(', ')}` : undefined
+  const minorStepAir = compact && status.flying !== true && typeof status.aboveGround === 'number' && status.aboveGround < 1.5 && (onTalk || status.task?.state === 'running')
   return joined(
     '\n',
     joined(
@@ -714,17 +714,17 @@ export function formatStatus(status: BotStatus, opts: { itemLimit?: number; comp
       `${status.name}: online in ${dimName(status.dim)} at block ${formatPos(status.block ?? status.pos)}`,
       vitals,
       status.inWater && 'in water',
-      status.onGround === false && airText(status.aboveGround, status.motion),
+      status.onGround === false && !minorStepAir && airText(status.aboveGround, status.motion),
       status.flying === true ? 'flying (hold_keys)' : status.canFly === true && 'able to fly (hold_keys)',
     ),
     status.threat !== undefined && threatLine(status.threat),
     effectsLine,
-    status.held && `${heldLabel}: ${formatItem(mergeItems([status.held])[0]!, itemOpts)}`,
-    `Tools: ${tools.length > 0 ? formatItems(tools, 12, itemOpts) : 'none'}`,
-    filter ? filter.section('inventory', inventoryLine, { everyTurns: 12 }) : inventoryLine,
+    !onTalk && status.held && `${heldLabel}: ${formatItem(mergeItems([status.held])[0]!, itemOpts)}`,
+    !onTalk && (filter ? filter.section('tools', toolsLine) : toolsLine),
+    filter ? filter.section('inventory', inventoryLine) : inventoryLine,
     filter ? filter.section('armor', equipmentBlock || undefined) : equipmentBlock,
-    `Current task: ${status.task ? formatTask(status.task) : 'none'}`,
-    queue.length > 0 && `Queued tasks: ${queue.map((t) => `${t.id} ${t.type}`).join(', ')}`,
+    !onTalk && `Current task: ${status.task ? formatTask(status.task) : 'none'}`,
+    !onTalk && queue.length > 0 && `Queued tasks: ${queue.map((t) => `${t.id} ${t.type}`).join(', ')}`,
     filter ? filter.section('settings', settingsLine) : settingsLine,
   )
 }
@@ -779,7 +779,12 @@ export function wornText(w: WornItem): string {
   return joined('; ', `on your ${w.slot}: ${name ? `"${name}" ` : ''}[${itemKey(w)}]`, tanksText(w.tanks), values && `its data: ${values}${w.dataCut === true ? ' (cut short)' : ''}`)
 }
 
-export function formatServerInfo(info: ServerInfo, botName: string, botDim: number | undefined, opts: { omitPlayers?: ReadonlySet<string> } = {}): string {
+export function formatServerInfo(
+  info: ServerInfo,
+  botName: string,
+  botDim: number | undefined,
+  opts: { omitPlayers?: ReadonlySet<string>; nearbyOnly?: boolean; nearbyFrom?: Vec3; nearbyRadius?: number } = {},
+): string {
   const time = joined(
     ', ',
     typeof info.dayTime === 'number' && `${formatDayTime(info.dayTime)} (${info.isDay === false ? 'night' : 'day'})`,
@@ -787,6 +792,21 @@ export function formatServerInfo(info: ServerInfo, botName: string, botDim: numb
     typeof info.tps === 'number' && info.tps < 15 && `server is lagging (TPS ${info.tps.toFixed(1)})`,
   )
   const others = (info.players ?? []).filter((p) => p.name !== botName)
+  if (opts.nearbyOnly) {
+    const from = opts.nearbyFrom
+    const radius = opts.nearbyRadius ?? 24
+    const nearby = from
+      ? others.filter(
+          (p) =>
+            p.pos !== undefined &&
+            !opts.omitPlayers?.has(p.name) &&
+            (botDim === undefined || p.dim === undefined || p.dim === botDim) &&
+            Math.hypot(p.pos.x - from.x, p.pos.y - from.y, p.pos.z - from.z) <= radius,
+        )
+      : []
+    const shown = nearby.slice(0, 20).map((p) => `${p.name}${p.isBot ? ' (bot)' : ''} at ${formatPos(p.pos)}`)
+    return joined('\n', time && `Game time: ${time}`, shown.length > 0 && `Players nearby: ${joined('; ', shown, nearby.length > 20 && `… ${nearby.length - 20} more`)}`)
+  }
   const allOmitted = others.length > 0 && opts.omitPlayers !== undefined && others.every((p) => opts.omitPlayers!.has(p.name))
   const shown = others.slice(0, 20).map((p) => {
     const where = p.dim !== undefined && botDim !== undefined && p.dim !== botDim ? `in ${dimName(p.dim)} ` : ''

@@ -229,7 +229,7 @@ export interface LineLinks {
    * The lines in "current state" describing what the work line is doing (it asks the body for its task list once,
    * hence async).
    */
-  workerLine?(now: number): Promise<string>
+  workerLine?(now: number, showReport?: (key: string, text: string) => boolean): Promise<string>
   /**
    * From the work line to the talk line: a report, a question, the words left at the end of a turn, or trouble.
    * waiting: for progress, what it is still waiting for (one sentence).
@@ -975,6 +975,7 @@ export class Agent {
     if (!opts.logged) this.logEvent(ev, decision)
 
     if (!decision.wake) {
+      if (ev.type === 'task_started' && (this.tracked.has(ev.task.id) || this.endedSeen.includes(ev.task.id))) return
       this.pushBackground(ev)
       if (decision.reason === 'failure_streak') {
         void this.trouble(
@@ -1530,7 +1531,7 @@ export class Agent {
       startedAt,
       this.shown.todoText(this.deps.todo?.list() ?? [], startedAt),
       activeWatchers,
-      { compact: true, filter: this.shown, omitPlayers: positionedSpeakers(triggers) },
+      { compact: true, filter: this.shown, omitPlayers: positionedSpeakers(triggers), line: this.line },
     )
     if (snapshot.online !== undefined) this.shared.online = snapshot.online
     // A to-do reminder is not an order from the owner: between queueing and the actual call the item may have been
@@ -1549,10 +1550,18 @@ export class Agent {
     // Which manuals' original text is still in the history: those cut by compaction or changed by the owner don't
     // count, and the model reads them again when it needs them
     const manuals = this.deps.manuals.list()
-    const manualLine = manualStatusLine(manuals, manualsInContext(this.priorMessages(), manuals), this.line)
+    const manualLine = this.shown.section('manuals', manualStatusLine(manuals, manualsInContext(this.priorMessages(), manuals), this.line) || undefined)
     // The talk line sees what the work line is doing in every turn, so it can answer "what are you doing" without
     // calling a tool
-    const workerLine = talk ? await links.workerLine?.(startedAt) : undefined
+    const workerLine = talk
+      ? await links.workerLine?.(startedAt, (key, text) => {
+          const seenBefore = this.shown.section('lastReport', key) === undefined
+          const inThisTurn =
+            triggers.some((e) => e.type === 'worker' && e.text === text) ||
+            background.some((e) => e.type === 'worker' && e.text === text)
+          return !inThisTurn && !seenBefore
+        })
+      : undefined
     const routineLine = talk ? undefined : this.routine?.view() ? routineStateLines(this.routine.view()!, startedAt) : undefined
     const plansLine = this.shown.section('plans', (await savedPlansLine(this.deps.planner?.store)) || undefined)
     const squadLine = this.shown.section('squad', links.squad?.stateText(this.line) || undefined)
@@ -2767,6 +2776,7 @@ export class Agent {
           // no need to track it then
           if ((task.state === 'running' || task.state === 'queued') && !this.endedSeen.includes(task.id)) {
             this.tracked.set(task.id, task.type)
+            this.background = this.background.filter((e) => !(e.type === 'task_started' && e.task.id === task.id))
             this.persist()
           }
         },
