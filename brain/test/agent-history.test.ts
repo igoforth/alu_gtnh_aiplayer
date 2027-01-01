@@ -724,7 +724,7 @@ describe('the history after the agent has run for a long time', () => {
   it('"Compact now" on the panel: first a trial (written but not stored) to see what it would write, with the history unchanged; then for real, and the history is replaced; while this line is in a turn it refuses to do it for real and says so, and a trial isn\'t affected', async () => {
     const h = makeAgent({ settings: { historyTokenThreshold: 5000 } })
     for (let i = 1; i <= 8; i++) {
-      h.llm.enqueue(reply(`Turn ${i} is done.${'话'.repeat(600)}`))
+      h.llm.enqueue(reply(`Turn ${i} is done.${'话'.repeat(700)}`))
       await h.settle(told(`Alu do job ${i}`))
     }
     const before = structuredClone(h.history.get())

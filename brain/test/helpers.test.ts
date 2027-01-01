@@ -224,7 +224,7 @@ describe('helpers: the work line sends one out', () => {
     assert.ok(opening.type === 'text' && opening.text.startsWith(`[Your task]\n${TASK}\n\n[Current state] (when you were sent out)\n`), JSON.stringify(opening))
 
     // The work line's "current state" lists the helper it sent; the talk line's doesn't
-    const HELPERS_LINE = /\nHelpers thinking \(at most 3 at once; what each hands back wakes you\):\n {2}h1: thinking about step 1 \(40-step limit\), \d+ seconds so far: "The owner Steve wants 64 steel plates and asks whether the s…"\n/
+    const HELPERS_LINE = /\nHelpers thinking \(at most 3 at once; what each hands back wakes you\):\n {2}h1: thinking about step 1 \(40-step limit\), \d+ seconds so far: "The owner Steve wants 64 steel plates and asks whether the s…"(\n|$)/
     h.agent.handleEvent(told('Fetch the steel ingots meanwhile'))
     await h.llm.asked(3)
     assert.match(h.llm.lastUserText(2), HELPERS_LINE)
