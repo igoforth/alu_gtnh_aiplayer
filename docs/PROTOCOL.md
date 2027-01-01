@@ -453,7 +453,7 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 **设置**：`defends`（默认开）：bot 自己处理冲它来的生物，见“冲着 bot 来的生物”。`invulnerable`（默认开）不受伤害，怪物也不把它当目标（关着时，创造模式下的机器人仍然不受伤害，和该模式下的任何玩家一样）；`hunger`（默认关）关着时饱食度不下降。
 进食用 `use` 任务（把食物拿在手里右键）；打开 `hunger` 后没人让它吃它就会饿死。
 
-**死亡**：和玩家一样。发 `bot.death`，当前任务以 `interrupted` 失败、队列清空；约 1.5 秒后自动重生（发 `bot.spawned`），位置和掉落物按服务器规则。死亡到重生之间 `bot.status` 的 `health` 是 0。
+**死亡**：和玩家一样。发 `bot.death`，当前任务以 `interrupted` 失败、队列清空；约 1.5 秒后自动重生（发带 `respawn` 的 `bot.spawned`），位置和掉落物按服务器规则。死亡到重生之间 `bot.status` 的 `health` 是 0。
 
 **冲着 bot 来的生物**（2026 年 12 月 26 日加入；尚未在游戏里测试）。会受伤的 bot 会自己处理冲它来的生物，排在任务之前。“冲它来”是指：游戏里那个生物的目标是这个 bot 并且它够得着 bot，或者它在最近 10 秒内伤到过 bot，或者它是一只在 7 格内正在膨胀的苦力怕。只算 24 格以内的生物。会射或会扔的（`IRangedAttackMob`、烈焰人、手里拿弓的）在 16 格以内并且看得见 bot 时算够得着。其他生物必须在 8 格以内、或者最近 3 秒内朝 bot 移动过，并且游戏自己给这个生物做的寻路（每秒看一次）能找到一条通到 bot 的路（蜘蛛也一样；末影人和不按普通生物方式走路的视为有路）：站在远处不动的、掉在坑里的、隔着墙又绕不过来的，不去管它。2.5 格以内的一律算。只是在附近不算，玩家从来不算。
 
@@ -1011,7 +1011,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 | `bot.message` | `{bot, text}` | 发给 bot 的其他系统消息（指令回显、死亡信息等） |
 | `task.update` | `{bot, task:TaskInfo}` | 任务开始、完成、失败、取消时各发一次；进度变化不推送 |
 | `machine.circuit` | `{bot, task, machine:{x,y,z}, bus?:{x,y,z}, dim, set, was, now?, restored, reason?}` | 放进去就走的、或者被取消、中断的 `process` 设过的编程电路，在那一批做完后设回去了（`restored:true`，`now` 就是 `was`），或者没设回去（`restored:false`，`reason` 说为什么：中途被设成了 `now`、那里没有电路设置了）。`bus` 是电路在的输入总线（多方块）；`set` 是那个任务设的 |
-| `bot.spawned` | `{bot, was?}` | 上线，以及死亡后重生。`was`：`bot.profile` 改名之后的那次上线，带上它原来的名字 |
+| `bot.spawned` | `{bot, was?, respawn?}` | 上线，或死亡后重生（`respawn`：`{dim, pos:{x,y,z}, bed:"used"\|"missing"\|"none", bedPos?:{x,y,z}, drops?:"kept"\|"none"\|"grave"\|"grave_failed"\|"dropped", grave?:{x,y,z}}`，设过床重生点时带 `bedPos`，生成了 OpenBlocks 坟墓时 `grave` 给出坟墓坐标）。`was`：`bot.profile` 改名之后的那次上线，带上它原来的名字 |
 | `bot.despawned` | `{bot, reason, rejoin?}` | `rejoin:true`：`bot.profile` 重新上线的下线那一半；同一个 tick 里它就又上线了（后面跟着 `bot.spawned`） |
 | `bot.hurt` | `{bot, source, amount, health, taken}` | 每个 bot 最多每 2 秒一次。`amount` 是护甲减免前的伤害，`taken` 是 bot 实际掉的生命值，`health` 是剩下的生命值（2026 年 12 月 26 日之前的身体发的是挨打前的生命值，没有 `taken`） |
 | `bot.threat` | `{bot, state, threats?, more?, weighing?, health, seconds?, killed?, task?}` | 有生物冲着 bot 来，身体正在处理（见“冲着 bot 来的生物”）。`state`：`fight`、`evade`、`cornered`，结束时是 `clear`。状态变化时发，`evade` 持续期间每 20 秒再发一次。`threats`：最多 8 个 `{uuid, kind, health, maxHealth, distance}`，`more` 是另外还有几个；`weighing` 同 `attack` 任务的 `outmatched`；`seconds` 是从它们来算起的秒数；`killed`：这期间死掉的种类；`task`：被搁下的任务的 id。还没在游戏里测过 |

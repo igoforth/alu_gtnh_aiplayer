@@ -18,6 +18,7 @@ import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.EntityInteractEvent;
 import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
+import net.minecraftforge.event.entity.player.PlayerDropsEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.world.BlockEvent;
 
@@ -246,6 +247,11 @@ public final class ServerEvents {
     public void onDeath(LivingDeathEvent event) {
         Bot bot = botOf(event.entityLiving);
         if (bot == null) return;
+        bot.noteDeath(
+            event.entityLiving.dimension,
+            event.entityLiving.posX,
+            event.entityLiving.posY,
+            event.entityLiving.posZ);
         JsonObject data = J.obj(
             "bot", bot.name,
             "cause", event.source == null ? "unknown" : event.source.getDamageType(),
@@ -253,6 +259,23 @@ public final class ServerEvents {
             "pos", J.pos(event.entityLiving.posX, event.entityLiving.posY, event.entityLiving.posZ));
         alu.aiplayer.act.Claims.gone(bot.name);
         bridge.emit("bot.death", data);
+    }
+
+    /**
+     * Registered in {@code FMLServerStartingEvent}, so this runs after mods' {@code NORMAL} drop handlers (Baubles,
+     * Tinkers', Soulbound) and right before OpenBlocks' {@code LOW} grave handler clears {@code event.drops}.
+     */
+    @SubscribeEvent(priority = EventPriority.NORMAL)
+    public void onPlayerDrops(PlayerDropsEvent event) {
+        Bot bot = bots.botOf(event.entityPlayer);
+        if (bot != null && !event.drops.isEmpty()) bot.noteDrops();
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public void onPlayerDropsEnd(PlayerDropsEvent event) {
+        if (!event.isCanceled()) return;
+        Bot bot = bots.botOf(event.entityPlayer);
+        if (bot != null) bot.noteDropsCanceled();
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

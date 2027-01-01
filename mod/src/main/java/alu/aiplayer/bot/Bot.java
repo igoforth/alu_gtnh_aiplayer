@@ -21,6 +21,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.management.ServerConfigurationManager;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ChatComponentTranslation;
+import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.util.FoodStats;
 import net.minecraft.util.IChatComponent;
 import net.minecraft.util.MathHelper;
@@ -95,6 +96,10 @@ public final class Bot implements BotConnection.Listener {
     private long heardSeq;
     private int spam;
     private int deadTicks;
+    private int deathDim;
+    private int deathX, deathY, deathZ;
+    private long diedAtMs;
+    private boolean hadDrops;
     private long ticksOnline;
     private String sightOf;
     private long sightChecked;
@@ -167,9 +172,9 @@ public final class Bot implements BotConnection.Listener {
             if (p.isSprinting()) p.setSprinting(false);
             if (++deadTicks >= RESPAWN_DELAY) {
                 deadTicks = 0;
-                conn.respawn();
+                JsonObject respawn = respawn(scm);
                 applySettings();
-                manager.emitBot("bot.spawned", this);
+                manager.emitBot("bot.spawned", this, "respawn", respawn);
             }
             return;
         }
@@ -197,6 +202,70 @@ public final class Bot implements BotConnection.Listener {
         // A client ends its flight when it touches the ground.
         if (p == player() && p.onGround && p.capabilities.isFlying) fly(false);
         motion.clear();
+    }
+
+    public void noteDeath(int dim, double x, double y, double z) {
+        deathDim = dim;
+        deathX = MathHelper.floor_double(x);
+        deathY = MathHelper.floor_double(y);
+        deathZ = MathHelper.floor_double(z);
+        diedAtMs = System.currentTimeMillis();
+        hadDrops = false;
+    }
+
+    public void noteDrops() {
+        hadDrops = true;
+    }
+
+    public void noteDropsCanceled() {
+        hadDrops = false;
+    }
+
+    private JsonObject respawn(ServerConfigurationManager scm) {
+        EntityPlayerMP dead = player();
+        MinecraftServer server = scm.getServerInstance();
+        WorldServer deadWorld = server.worldServerForDimension(diedAtMs > 0 ? deathDim : dead.dimension);
+        if (deadWorld == null && dead.worldObj instanceof WorldServer ws) deadWorld = ws;
+        String drops = null;
+        JsonObject gravePos = null;
+        if (deadWorld != null) {
+            if (deadWorld.getGameRules()
+                .getGameRuleBooleanValue("keepInventory")) {
+                drops = "kept";
+            } else {
+                int gx = diedAtMs > 0 ? deathX : MathHelper.floor_double(dead.posX);
+                int gy = diedAtMs > 0 ? deathY : MathHelper.floor_double(dead.posY);
+                int gz = diedAtMs > 0 ? deathZ : MathHelper.floor_double(dead.posZ);
+                long when = diedAtMs > 0 ? diedAtMs : System.currentTimeMillis();
+                int[] grave = Graves.find(deadWorld, uuid, name, gx, gy, gz, when, hadDrops);
+                if (grave != null) {
+                    drops = "grave";
+                    gravePos = J.pos(grave[0], grave[1], grave[2]);
+                } else if (diedAtMs > 0 && !hadDrops) {
+                    drops = "none";
+                } else {
+                    drops = Graves.enabled(deadWorld) ? "grave_failed" : "dropped";
+                }
+            }
+        }
+        diedAtMs = 0L;
+        hadDrops = false;
+        World currentWorld = server.worldServerForDimension(dead.dimension);
+        int targetDim = currentWorld == null ? 0
+            : !currentWorld.provider.canRespawnHere() ? currentWorld.provider.getRespawnDimension(dead)
+                : dead.dimension;
+        ChunkCoordinates bed = dead.getBedLocation(targetDim);
+        boolean bedMissing = conn.respawn();
+        EntityPlayerMP alive = player();
+        if (bed == null && alive.dimension != targetDim) bed = dead.getBedLocation(alive.dimension);
+        String bedState = bed == null ? "none" : bedMissing ? "missing" : "used";
+        return Json.of(
+            "dim", alive.dimension,
+            "pos", J.pos(alive.posX, alive.posY, alive.posZ),
+            "bed", bedState,
+            "bedPos", bed == null ? null : J.pos(bed.posX, bed.posY, bed.posZ),
+            "drops", drops,
+            "grave", gravePos);
     }
 
     private String hurtBy;

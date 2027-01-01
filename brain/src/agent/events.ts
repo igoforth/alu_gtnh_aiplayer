@@ -36,7 +36,7 @@ export type AgentEvent =
    * seconds: how long this has gone on. killed: what died in it. task: the task that was set aside and starts again.
    */
   | { type: 'threat'; time: number; state: 'fight' | 'evade' | 'cornered' | 'clear'; threats: { kind: string; health?: number; distance?: number }[]; more?: number; kill?: number; die?: number; health: number; seconds?: number; killed?: string[]; task?: string }
-  | { type: 'death'; time: number; cause: string; at?: { x: number; y: number; z: number; dim?: number } }
+  | { type: 'death'; time: number; cause: string; at?: { x: number; y: number; z: number; dim?: number }; respawn?: RespawnInfo }
   /**
    * It picked up stacks that a player had dropped: how someone hands it things. items: what went into its inventory,
    * one entry per kind; moreKinds: how many further kinds the body left out. isBot: another bot dropped them.
@@ -44,9 +44,9 @@ export type AgentEvent =
   | { type: 'given'; time: number; from: string; isBot?: boolean; items: Item[]; moreKinds?: number }
   /**
    * renamed: the owner changed its name (bot.profile); it came online again under the new name, name, and used to be
-   * called was.
+   * called was. respawn: where it woke up after a death and whether a bed spawn point applied.
    */
-  | { type: 'spawned'; time: number; renamed?: { name: string; was: string } }
+  | { type: 'spawned'; time: number; renamed?: { name: string; was: string }; respawn?: RespawnInfo }
   | { type: 'despawned'; time: number; reason: string }
   /**
    * Someone joined the server. isBot: another bot joined (provided by the body; treated as no when an older body
@@ -155,6 +155,33 @@ function diedAt(d: Record<string, unknown>): { x: number; y: number; z: number; 
   return { x: d.pos.x, y: d.pos.y, z: d.pos.z, ...(typeof d.dim === 'number' ? { dim: d.dim } : {}) }
 }
 
+export type DeathDrops = 'kept' | 'none' | 'grave' | 'grave_failed' | 'dropped'
+
+/** Where a respawn after death placed the bot, whether its bed applied, and what became of its inventory. */
+export interface RespawnInfo {
+  at: { x: number; y: number; z: number; dim?: number }
+  bed: 'used' | 'missing' | 'none'
+  bedPos?: { x: number; y: number; z: number }
+  drops?: DeathDrops
+  grave?: { x: number; y: number; z: number }
+}
+
+function respawnOf(v: unknown): RespawnInfo | undefined {
+  if (v === null || typeof v !== 'object') return undefined
+  const r = v as Record<string, unknown>
+  if (!isPos(r.pos)) return undefined
+  const bed = r.bed === 'used' || r.bed === 'missing' || r.bed === 'none' ? r.bed : undefined
+  if (!bed) return undefined
+  const drops = r.drops === 'kept' || r.drops === 'none' || r.drops === 'grave' || r.drops === 'grave_failed' || r.drops === 'dropped' ? r.drops : undefined
+  return {
+    at: { x: r.pos.x, y: r.pos.y, z: r.pos.z, ...(typeof r.dim === 'number' ? { dim: r.dim } : {}) },
+    bed,
+    ...(isPos(r.bedPos) ? { bedPos: { x: r.bedPos.x, y: r.bedPos.y, z: r.bedPos.z } } : {}),
+    ...(drops ? { drops } : {}),
+    ...(isPos(r.grave) ? { grave: { x: r.grave.x, y: r.grave.y, z: r.grave.z } } : {}),
+  }
+}
+
 function isPos(v: unknown): v is { x: number; y: number; z: number } {
   if (v === null || typeof v !== 'object') return false
   const p = v as Record<string, unknown>
@@ -227,11 +254,14 @@ export function fromBridgeEvent(e: BridgeEvent, botName: string, now: number): A
         ...(typeof d.reason === 'string' ? { reason: d.reason } : {}),
       }
     }
-    case 'bot.spawned':
+    case 'bot.spawned': {
       // Back online after a rename: the event has the new name, and was is the old name still remembered here (the
       // brain's settings change only after the body has answered)
       if (!mine && sameName(d.was, botName)) return { type: 'spawned', time, renamed: { name: s(d.bot), was: s(d.was) } }
-      return mine ? { type: 'spawned', time } : undefined
+      if (!mine) return undefined
+      const respawn = respawnOf(d.respawn)
+      return { type: 'spawned', time, ...(respawn ? { respawn } : {}) }
+    }
     case 'bot.despawned':
       return mine ? { type: 'despawned', time, reason: s(d.reason, 'unknown') } : undefined
     case 'bot.hurt':
@@ -412,11 +442,10 @@ export function describeEvent(ev: AgentEvent): string {
         : _('You picked up what {{who}} dropped: {{items}}', given)
     }
     case 'death':
-      return ev.at
-        ? _('You died ({{cause}}) at {{at}} in {{dimension}}. What was in your inventory may have dropped there.', { at: formatPos(ev.at), dimension: dimName(ev.at.dim), cause: ev.cause })
-        : _('You died ({{cause}}). What was in your inventory may have dropped where you died.', { cause: ev.cause })
+      return describeDeath(ev)
     case 'spawned':
-      return ev.renamed ? _('You came back online under a new name, {{name}} (you were {{was}}); you are the same player', ev.renamed) : _('You came online')
+      if (ev.renamed) return _('You came back online under a new name, {{name}} (you were {{was}}); you are the same player', ev.renamed)
+      return ev.respawn ? describeRespawn(ev.respawn) : _('You came online')
     case 'despawned':
       return _('You went offline ({{reason}})', { reason: ev.reason })
     case 'player_join': {
@@ -548,6 +577,58 @@ export function sentences(first: string, next: string): string {
 /** Clauses of one sentence, in order: joined with commas (Chinese ，, not the 、 of a list of names). */
 export function clauses(parts: readonly string[]): string {
   return parts.length === 0 ? '' : parts.reduce((list, item) => _('{{list}}, {{item}}', { list, item }))
+}
+
+function describeDeath(ev: Extract<AgentEvent, { type: 'death' }>): string {
+  const r = ev.respawn
+  if (!r) {
+    return ev.at
+      ? _('You died ({{cause}}) at {{at}} in {{dimension}}. What was in your inventory may have dropped there.', { at: formatPos(ev.at), dimension: dimName(ev.at.dim), cause: ev.cause })
+      : _('You died ({{cause}}). What was in your inventory may have dropped where you died.', { cause: ev.cause })
+  }
+  const died = ev.at
+    ? _('You died ({{cause}}) at {{at}} in {{dimension}}.', { at: formatPos(ev.at), dimension: dimName(ev.at.dim), cause: ev.cause })
+    : _('You died ({{cause}}).', { cause: ev.cause })
+  const drops = describeDeathDrops(r, ev.at !== undefined)
+  const sameDim = ev.at?.dim !== undefined && r.at.dim !== undefined && ev.at.dim === r.at.dim
+  return sentences(sentences(died, drops), describeRespawn(r, sameDim))
+}
+
+function describeDeathDrops(r: RespawnInfo, hasDeathPos: boolean): string {
+  if (r.drops === 'grave' && r.grave) return _('Your inventory is in a grave at {{at}}.', { at: formatPos(r.grave) })
+  if (r.drops === 'kept') return _('Your inventory was kept.')
+  if (r.drops === 'none') return ''
+  if (r.drops === 'grave_failed') {
+    return hasDeathPos
+      ? _('No grave could be placed; what was in your inventory dropped there.')
+      : _('No grave could be placed; what was in your inventory dropped where you died.')
+  }
+  if (r.drops === 'dropped') {
+    return hasDeathPos ? _('What was in your inventory dropped there.') : _('What was in your inventory dropped where you died.')
+  }
+  return hasDeathPos ? _('What was in your inventory may have dropped there.') : _('What was in your inventory may have dropped where you died.')
+}
+
+/** Where a post-death respawn placed the bot, and whether its bed spawn point applied. */
+function describeRespawn(r: RespawnInfo, sameDim = false): string {
+  const at = formatPos(r.at)
+  if (sameDim || r.at.dim === undefined) {
+    if (r.bed === 'used') return _('You respawned with your bed at {{at}}.', { at })
+    if (r.bed === 'missing') {
+      return r.bedPos
+        ? _('You respawned near spawn at {{at}} (your bed at {{bed}} was missing or obstructed).', { at, bed: formatPos(r.bedPos) })
+        : _('You respawned near spawn at {{at}} (your bed was missing or obstructed).', { at })
+    }
+    return _('You respawned near spawn at {{at}}.', { at })
+  }
+  const where = { at, dimension: dimName(r.at.dim) }
+  if (r.bed === 'used') return _('You respawned with your bed at {{at}} in {{dimension}}.', where)
+  if (r.bed === 'missing') {
+    return r.bedPos
+      ? _('You respawned near spawn at {{at}} in {{dimension}} (your bed at {{bed}} was missing or obstructed).', { ...where, bed: formatPos(r.bedPos) })
+      : _('You respawned near spawn at {{at}} in {{dimension}} (your bed was missing or obstructed).', where)
+  }
+  return _('You respawned near spawn at {{at}} in {{dimension}}.', where)
 }
 
 /**

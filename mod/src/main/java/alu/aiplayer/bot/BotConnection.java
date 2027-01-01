@@ -11,6 +11,7 @@ import net.minecraft.network.Packet;
 import net.minecraft.network.play.client.C01PacketChatMessage;
 import net.minecraft.network.play.client.C16PacketClientStatus;
 import net.minecraft.network.play.server.S02PacketChat;
+import net.minecraft.network.play.server.S2BPacketChangeGameState;
 import net.minecraft.network.play.server.S36PacketSignEditorOpen;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatAllowedCharacters;
@@ -50,6 +51,7 @@ public final class BotConnection extends NetHandlerPlayServer {
     private volatile String kickReason;
     private boolean teleported;
     private int teleports;
+    private boolean bedMissing;
     private Entity clickingEntity;
     private boolean entityEvent, entityDenied, damageDenied;
     private double teleX, teleY, teleZ;
@@ -64,6 +66,10 @@ public final class BotConnection extends NetHandlerPlayServer {
     public void sendPacket(Packet packet) {
         if (packet instanceof S36PacketSignEditorOpen) {
             if (listener != null) listener.onDrawnScreen(new VanillaClient.SignEditor(ClientPackets.signEditor(packet)));
+            return;
+        }
+        if (packet instanceof S2BPacketChangeGameState) {
+            if (ClientPackets.gameState(packet) == 0) bedMissing = true;
             return;
         }
         if (packet instanceof S02PacketChat && CHAT_COMPONENT != null && listener != null) {
@@ -295,9 +301,14 @@ public final class BotConnection extends NetHandlerPlayServer {
         playerEntity.func_143004_u();
     }
 
-    /** Asks for a respawn after death. The server replaces {@link #playerEntity} with a new entity. */
-    public void respawn() {
+    /**
+     * Asks for a respawn after death. The server replaces {@link #playerEntity} with a new entity; returns true when
+     * the server reported that the player's bed was missing or obstructed.
+     */
+    public boolean respawn() {
+        bedMissing = false;
         processClientStatus(new C16PacketClientStatus(C16PacketClientStatus.EnumState.PERFORM_RESPAWN));
+        return bedMissing;
     }
 
     private static Field findChatField() {

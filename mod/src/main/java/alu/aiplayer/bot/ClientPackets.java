@@ -158,6 +158,17 @@ final class ClientPackets {
         return new int[] { b.readInt(), b.readInt(), b.readInt() };
     }
 
+    /** Which game-state notice the server sent ({@link net.minecraft.network.play.server.S2BPacketChangeGameState}). */
+    static int gameState(Packet changed) {
+        PacketBuffer b = buffer();
+        try {
+            changed.writePacketData(b);
+        } catch (IOException e) {
+            throw new IllegalStateException("cannot read game-state packet", e);
+        }
+        return b.readUnsignedByte();
+    }
+
     private static PacketBuffer buffer() {
         return new PacketBuffer(Unpooled.buffer(64));
     }

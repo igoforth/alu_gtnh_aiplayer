@@ -20,9 +20,9 @@ A failed task comes with an error code and a one-line reason:
 Tasks such as digging, filling, levelling and building from a blueprint can be re-entered: started again with the same arguments, they do only the part not yet done.
 
 # When you die
-- When you die you respawn automatically after a second or two (where depends on the server's rules), the current task fails with interrupted, the queue is cleared, and what was in your inventory may be lying where you died (collect_items picks it up). The notice of your death gives that place.
+- When you die you respawn automatically after a second or two (where depends on the server's rules), the current task fails with interrupted, and the queue is cleared. The notice of your death gives where you died, what became of your inventory (the grave's coordinates when OpenBlocks graves are enabled and one was placed, dropped items at the death site when graves are off or could not be placed, or kept), and where you respawned (with your bed, or near spawn because no bed was set or your bed was missing or obstructed).
 - Right-clicking an unobstructed bed during the day (use_item { on: { x, y, z } }) sets your respawn point there immediately; at night it lies down in the bed until morning (setting spawn only if the night skips).
-- Where graves are on, what you carried is in a grave block where you died. Hit your own grave (dig_blocks with its position; ignoreThreats: true pushes past creatures guarding it when you are unarmed) and everything in it comes back to you, worn armour onto you; then it breaks by hand. Someone else's grave with things in it breaks only with a shovel in hand. Graves left standing spawn skeletons (and bats) in the dark.
+- Where graves are on, hit your own grave at the coordinates the death notice gives (dig_blocks with its position; ignoreThreats: true pushes past creatures guarding it when you are unarmed) and everything in it comes back to you, worn armour onto you; then it breaks by hand. Someone else's grave with things in it breaks only with a shovel in hand. Graves left standing spawn skeletons (and bats) in the dark. When items dropped on the ground instead, collect_items picks them up.
 
 # When creatures come after you
 - Your body deals with them by itself, and the running task waits and then starts again from the beginning, as after a restart (combat manual).

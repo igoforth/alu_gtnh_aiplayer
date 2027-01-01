@@ -68,7 +68,27 @@ describe('agent text in English', () => {
 
   it('follows the bot language as it changes', () => {
     assert.equal(describeEvent({ type: 'spawned', time: NOW }), 'You came online')
+    assert.equal(
+      describeEvent({
+        type: 'death',
+        time: NOW,
+        cause: 'Zombie',
+        at: { x: 10, y: 64, z: -4, dim: 0 },
+        respawn: { at: { x: -13, y: 72, z: 140, dim: 0 }, bed: 'none', drops: 'grave', grave: { x: 10, y: 65, z: -4 } },
+      }),
+      'You died (Zombie) at (10,64,-4) in overworld (dim 0). Your inventory is in a grave at (10,65,-4). You respawned near spawn at (-13,72,140).',
+    )
     setFallbackLanguage('zho')
     assert.equal(describeEvent({ type: 'spawned', time: NOW }), '你上线了')
+    assert.equal(
+      describeEvent({
+        type: 'death',
+        time: NOW,
+        cause: 'Zombie',
+        at: { x: 10, y: 64, z: -4, dim: 0 },
+        respawn: { at: { x: -13, y: 72, z: 140, dim: 0 }, bed: 'none', drops: 'grave', grave: { x: 10, y: 65, z: -4 } },
+      }),
+      '你死了（Zombie），地点是overworld (dim 0)的 (10,64,-4)。背包里的东西在 (10,65,-4) 的坟墓里。你在出生点附近的 (-13,72,140) 重生了。',
+    )
   })
 })

@@ -937,6 +937,17 @@ export class Agent {
       this.background = this.background.filter(
         (e) => !(e.type === 'bot_message' && e.time <= ev.time && ev.time - e.time <= JOIN_SPAM_WINDOW_MS),
       )
+      if (ev.respawn) {
+        for (let i = this.pending.length - 1; i >= 0; i--) {
+          const p = this.pending[i]!
+          if (p.type === 'death' && !p.respawn) {
+            this.pending[i] = { ...p, respawn: ev.respawn }
+            if (!opts.logged) this.logEvent(ev, { wake: false, reason: 'background' })
+            this.persist()
+            return
+          }
+        }
+      }
     } else if (ev.type === 'despawned') {
       this.shared.online = false
     } else if (ev.type === 'bot_message') {

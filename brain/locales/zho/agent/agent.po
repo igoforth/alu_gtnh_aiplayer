@@ -364,6 +364,12 @@ msgstr "周一"
 msgid "My tasks have failed several times in a row, so I'm stopping for now until someone takes a look."
 msgstr "我这边任务连着失败好几次了，先停下，等人来看看。"
 
+msgid "No grave could be placed; what was in your inventory dropped there."
+msgstr "没能放下坟墓，背包里的东西掉在了那里。"
+
+msgid "No grave could be placed; what was in your inventory dropped where you died."
+msgstr "没能放下坟墓，背包里的东西掉在了死亡地点。"
+
 msgid "No one spoke to you this turn; only your owner sees the text you write."
 msgstr "这一轮没有人跟你说话；你写的字只有主人看得到。"
 
@@ -752,6 +758,18 @@ msgstr ""
 msgid "What it wrote in the wrap-up step (with no tools): {{text}}"
 msgstr "收尾的那一步（不能再调工具）它写的话：{{text}}"
 
+msgid "What was in your inventory dropped there."
+msgstr "背包里的东西掉在了那里。"
+
+msgid "What was in your inventory dropped where you died."
+msgstr "背包里的东西掉在了死亡地点。"
+
+msgid "What was in your inventory may have dropped there."
+msgstr "背包里的东西可能掉在了那里。"
+
+msgid "What was in your inventory may have dropped where you died."
+msgstr "背包里的东西可能掉在了死亡地点。"
+
 msgid "What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood and what they pointed at):"
 msgstr "当时的原话（程序原样附上的，不是转述；括号里是说话的人站在哪、指着什么）："
 
@@ -785,8 +803,14 @@ msgstr "干活线：模型接口故障（{{failed}}：{{error}}），{{pending}}
 msgid "You came online"
 msgstr "你上线了"
 
+msgid "You died ({{cause}}) at {{at}} in {{dimension}}."
+msgstr "你死了（{{cause}}），地点是{{dimension}}的 {{at}}。"
+
 msgid "You died ({{cause}}) at {{at}} in {{dimension}}. What was in your inventory may have dropped there."
 msgstr "你死了（{{cause}}），地点是{{dimension}}的 {{at}}。背包里的东西可能掉在了那里。"
+
+msgid "You died ({{cause}})."
+msgstr "你死了（{{cause}}）。"
 
 msgid "You died ({{cause}}). What was in your inventory may have dropped where you died."
 msgstr "你死了（{{cause}}）。背包里的东西可能掉在了死亡地点。"
@@ -796,6 +820,30 @@ msgstr "你捡起了 {{who}} 丢下的东西：{{items}}"
 
 msgid "You picked up what {{who}} dropped: {{items}}, and {{more}} more kinds"
 msgstr "你捡起了 {{who}} 丢下的东西：{{items}}，另有 {{more}} 种"
+
+msgid "You respawned near spawn at {{at}} (your bed at {{bed}} was missing or obstructed)."
+msgstr "你在出生点附近的 {{at}} 重生了（在 {{bed}} 的床已丢失或被挡住）。"
+
+msgid "You respawned near spawn at {{at}} (your bed was missing or obstructed)."
+msgstr "你在出生点附近的 {{at}} 重生了（床已丢失或被挡住）。"
+
+msgid "You respawned near spawn at {{at}} in {{dimension}} (your bed at {{bed}} was missing or obstructed)."
+msgstr "你在{{dimension}}出生点附近的 {{at}} 重生了（在 {{bed}} 的床已丢失或被挡住）。"
+
+msgid "You respawned near spawn at {{at}} in {{dimension}} (your bed was missing or obstructed)."
+msgstr "你在{{dimension}}出生点附近的 {{at}} 重生了（床已丢失或被挡住）。"
+
+msgid "You respawned near spawn at {{at}} in {{dimension}}."
+msgstr "你在{{dimension}}出生点附近的 {{at}} 重生了。"
+
+msgid "You respawned near spawn at {{at}}."
+msgstr "你在出生点附近的 {{at}} 重生了。"
+
+msgid "You respawned with your bed at {{at}} in {{dimension}}."
+msgstr "你在{{dimension}}床边的 {{at}} 重生了。"
+
+msgid "You respawned with your bed at {{at}}."
+msgstr "你在床边的 {{at}} 重生了。"
 
 msgid "You took {{amount}} damage (source: {{source}}); health left: {{health}}"
 msgstr "你受到 {{amount}} 点伤害（来源：{{source}}），剩余血量 {{health}}"
@@ -808,6 +856,12 @@ msgstr "你被叫停了（{{by}}）。"
 
 msgid "You were stopped ({{by}}): {{reason}}"
 msgstr "你被叫停了（{{by}}）：{{reason}}"
+
+msgid "Your inventory is in a grave at {{at}}."
+msgstr "背包里的东西在 {{at}} 的坟墓里。"
+
+msgid "Your inventory was kept."
+msgstr "背包里的东西保留在身上。"
 
 msgid "Your owner messaged you directly and can see the text you write."
 msgstr "这是主人直接跟你说的，你写的字他看得到。"

@@ -722,6 +722,44 @@ describe("a turn of the agent's decisions", () => {
     assert.match(h.llm.lastUserText(0), /You died \(Zombie\) at \(10,64,-4\) in nether \(dim -1\)\. What was in your inventory may have dropped there\./)
   })
 
+  it('A death paired with respawn reports grave or drop state, respawn position, and bed status', async () => {
+    for (const [deathDim, respawn, expected] of [
+      [
+        0,
+        { dim: 0, pos: { x: -12.5, y: 72, z: 140.5 }, bed: 'none', drops: 'grave', grave: { x: 10, y: 65, z: -3 } },
+        /You died \(Zombie\) at \(10,64,-4\) in overworld \(dim 0\)\. Your inventory is in a grave at \(10,65,-3\)\. You respawned near spawn at \(-13,72,140\)\./,
+      ],
+      [
+        0,
+        { dim: 0, pos: { x: 84.5, y: 65.1, z: -19.5 }, bed: 'used', bedPos: { x: 84, y: 64, z: -20 }, drops: 'none' },
+        /You died \(Zombie\) at \(10,64,-4\) in overworld \(dim 0\)\. You respawned with your bed at \(84,65,-20\)\./,
+      ],
+      [
+        -1,
+        { dim: 0, pos: { x: -12.5, y: 72, z: 140.5 }, bed: 'missing', bedPos: { x: 84, y: 64, z: -20 }, drops: 'grave_failed' },
+        /You died \(Zombie\) at \(10,64,-4\) in nether \(dim -1\)\. No grave could be placed; what was in your inventory dropped there\. You respawned near spawn at \(-13,72,140\) in overworld \(dim 0\) \(your bed at \(84,64,-20\) was missing or obstructed\)\./,
+      ],
+      [
+        0,
+        { dim: 0, pos: { x: 84.5, y: 65.1, z: -19.5 }, bed: 'used', bedPos: { x: 84, y: 64, z: -20 }, drops: 'dropped' },
+        /You died \(Zombie\) at \(10,64,-4\) in overworld \(dim 0\)\. What was in your inventory dropped there\. You respawned with your bed at \(84,65,-20\)\./,
+      ],
+      [
+        0,
+        { dim: 0, pos: { x: 84.5, y: 65.1, z: -19.5 }, bed: 'used', bedPos: { x: 84, y: 64, z: -20 }, drops: 'kept' },
+        /You died \(Zombie\) at \(10,64,-4\) in overworld \(dim 0\)\. Your inventory was kept\. You respawned with your bed at \(84,65,-20\)\./,
+      ],
+    ] as const) {
+      const h = makeAgent({ timing: { afterDeathDelayMs: 80 } })
+      h.agent.handleBridgeEvent({ event: 'bot.death', time: Date.now(), data: { bot: 'Alu', cause: 'Zombie', dim: deathDim, pos: { x: 10.5, y: 64, z: -3.2 } } })
+      h.agent.handleBridgeEvent({ event: 'bot.spawned', time: Date.now(), data: { bot: 'Alu', respawn } })
+      await h.agent.whenIdle()
+      const text = h.llm.lastUserText(0)
+      assert.match(text, expected)
+      assert.doesNotMatch(text, /You came online/)
+    }
+  })
+
   it('The end of the same task delivered twice (overlap when resuming) is dealt with only once', async ({ h }) => {
     const ev = taskEnded('t3', 'done')
     h.agent.handleEvent(ev)

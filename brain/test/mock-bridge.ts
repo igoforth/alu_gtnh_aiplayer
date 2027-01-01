@@ -1125,7 +1125,7 @@ export class MockBridge {
     this.cancelAll(bot)
     this.later(1500, () => {
       bot.health = 20
-      this.emit('bot.spawned', { bot: bot.name })
+      this.emit('bot.spawned', { bot: bot.name, respawn: { dim: bot.dim, pos: { ...bot.pos }, bed: 'none', drops: 'dropped' } })
     })
   }
 
